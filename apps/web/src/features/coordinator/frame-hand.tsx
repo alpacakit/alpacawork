@@ -128,9 +128,14 @@ export function groundPress(target: Element): number | null {
   return target.closest("[data-frame-ground]") && !control ? 0 : null;
 }
 
-/** The frame sized from `start` by a hand that moved dx, dy on `edge`'s side(s); `asked`, the conversation's height it asks. */
-export function sized(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["at"]>>, sides: "left" | "right" | null, far: boolean, opened: boolean, dx: number, dy: number) {
+/** The far edge goes away from the input: up by the foot, down by the top. */
+const pulledHeight = (placed: Placed, opened: boolean, dy: number) =>
+  (opened ? placed.height : 0) + (placed.edge === "bottom" ? -dy : dy);
+
+/** Size from the starting geometry. A null height leaves the conversation's saved height alone. */
+export function sized(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["at"]>>, sides: "left" | "right" | null, dx: number, askedHeight: number | null = null) {
   const { placed, room } = start;
+  const kept = hand.frame();
   let { left, width } = placed;
   // The side held moves; the other stays. Where the side held meets the room it first stands at from that edge (the
   // room it snaps to, SIDE) it stops, never pushing the other side away; within SNAP of it, it goes to it, as a
@@ -147,14 +152,12 @@ export function sized(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
     if (placed.left + placed.width - width - room.left < SNAP && snapped <= most) width = Math.max(width, snapped);
     left = placed.left + placed.width - width;
   }
-  // The far edge goes away from the input: up by the foot, down by the top.
-  const asked = (opened ? placed.height : 0) + (placed.edge === "bottom" ? -dy : dy);
-  const height = far ? Math.max(LEAST_HEIGHT, Math.min(asked, tallest(placed, room))) : hand.frame().height;
+  const height = askedHeight === null ? kept.height : Math.max(LEAST_HEIGHT, Math.min(askedHeight, tallest(placed, room)));
   // Sizing never moves it, up and down or across.
-  const sizedAt = keptAt({ ...placed, left, width, height }, room, hand.frame());
-  const frame = sides ? sizedAt : keptAcross(sizedAt, hand.frame());
+  const sizedAt = keptAt({ ...placed, left, width, height }, room, kept);
+  const frame = sides ? sizedAt : keptAcross(sizedAt, kept);
   const wanted = sides === "right" ? placed.width + dx : placed.width - dx;
-  return { frame, asked, pull: sides ? { side: sides, wanted } : null };
+  return { frame, pull: sides ? { side: sides, wanted } : null };
 }
 
 /**
@@ -174,10 +177,10 @@ export function FrameGrip({ className, touch }: { className?: string; touch?: bo
     event.preventDefault();
     if (!event.altKey) { const by = event.shiftKey ? 64 : 16; hand.keep(moved(hand, start, dir[0]! * by, dir[1]! * by)); return; }
     const by = event.shiftKey ? 96 : 24;
-    if (dir[0]) { hand.keep(sized(hand, start, "right", false, hand.expanded(), dir[0] * by, 0).frame); return; }
+    if (dir[0]) { hand.keep(sized(hand, start, "right", dir[0] * by).frame); return; }
     const out = (start.placed.edge === "bottom" ? -dir[1]! : dir[1]!) > 0;
     if (!hand.expanded()) { if (out) hand.setExpanded(true); return; }
-    hand.keep(sized(hand, start, null, true, true, 0, dir[1]! * by).frame);
+    hand.keep(sized(hand, start, null, 0, pulledHeight(start.placed, true, dir[1]! * by)).frame);
   };
   return <button type="button" data-frame-grip aria-label={t("coordinatorCard.move")} title={t("coordinatorCard.moveHint")}
     onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); moveFrame(hand, event, 0); }}
@@ -275,11 +278,16 @@ export function FrameEdge({ side, edge }: { side: Side; edge: Edge }) {
     const panel = () => document.querySelector<HTMLElement>("[data-coordinator-panel]");
     let letGo = false;
     const session = follow(view, event.pointerId, (next) => {
-      const now = sized(hand, start, sides, far, wasOpen, next.clientX - x, next.clientY - y);
-      if (far && !wasOpen && !hand.expanded() && now.asked >= PULL) hand.setExpanded(true);
-      letGo = far && wasOpen && now.asked < LEAST_HEIGHT / 2;
+      const askedHeight = pulledHeight(start.placed, wasOpen, next.clientY - y);
+      if (far && !wasOpen && !hand.expanded() && askedHeight >= PULL) hand.setExpanded(true);
+      const resizeHeight = far && (wasOpen || hand.expanded());
+      letGo = far && wasOpen && askedHeight < LEAST_HEIGHT / 2;
       panel()?.toggleAttribute("data-frame-let-go", letGo);
-      if (!far || wasOpen || hand.expanded()) hand.hold(now.frame, now.pull);
+      // A corner can resize the width before the vertical pull is large enough to open the conversation.
+      if (sides || resizeHeight) {
+        const now = sized(hand, start, sides, next.clientX - x, resizeHeight ? askedHeight : null);
+        hand.hold(now.frame, now.pull);
+      }
     }, () => {
       panel()?.removeAttribute("data-frame-let-go");
       // Folded by letting go, it keeps the height it had, to open at again.
