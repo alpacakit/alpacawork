@@ -17,7 +17,7 @@ import { leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReferen
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, screenSettings, setUrlValue, urlValue } from "./screen-settings";
 import { applyTimeViewUrl, useTimeView } from "./time-view";
-import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, replaceStep, showScreen, type Write } from "@/lib/history";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 
 /** The same screen showing another URL of it (a link pressed), for the intent applying it to write as its step. */
@@ -285,11 +285,20 @@ export function useUrlBootstrap(index: TaskIndex) {
       rememberNavigation(root, canonical, !!navigation.taskAddress);
     };
     /** Where the browser is, shown: Back, Forward, the page's own move there, a link to a state of the screen. */
-    const show = () => {
+    const show = (from?: URL) => {
       resume?.cancel();
       // A browser history step is a new navigation. A search edit made while
       // the previous entry was unresolved belongs to that entry alone.
       useViewStore.setState({ queryEditedBeforeNavigation: false });
+      // Folding away a surface keeps the current timeline settings as the list comes back into view.
+      if (from) {
+        const url = new URL(location.href);
+        for (const key of Object.keys(screenSettings)) {
+          const value = from.searchParams.get(key);
+          if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
+        }
+        if (url.href !== location.href) replaceStep(history.state, url);
+      }
       applyTimeViewUrl();
       applyUrl();
     };

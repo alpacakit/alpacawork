@@ -140,7 +140,7 @@ function useStripInput(scroller: RefObject<HTMLElement | null>, zoom: (factor: n
 const ZOOM_SETTLE_MS = 600;
 /** A physical drawing window stays within this width; the time axis can extend beyond it. */
 const STRIP_MAX = 60_000;
-const MIN_VIEW = 20 * 60_000;
+const MIN_VIEW = 10 * 60_000;
 /**
  * `from` and `end`: where the strip starts and ends at a zoom. The list reaches back at least a screen and leaves room
  * after now that depends on the zoom, so they are rules, not times.
@@ -454,7 +454,9 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   const atEnd = useRef(true);
   /** On the way to now (toNow's smooth scroll): the strip counts as at its end until it gets there or the reader takes over. */
   const seeking = useRef(false);
-  const laidOut = useRef<{ axis: Piece[]; drawing: Piece[]; origin: number } | null>(null);
+  const laidOut = useRef<{
+    axis: Piece[]; drawing: Piece[]; origin: number; left: number;
+  } | null>(null);
   const zoomedAt = useRef(Number.NEGATIVE_INFINITY);
   const [seen, setSeen] = useState<{ from: number; to: number } | null>(null);
   const look = () => {
@@ -474,7 +476,7 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
       return;
     }
     const before = laidOut.current;
-    const previousLeft = (before?.origin ?? origin) + element.scrollLeft;
+    const previousLeft = before ? before.origin + before.left : origin + element.scrollLeft;
     let anchor = hold.current;
     if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
       const offset = xOf(before.axis, now) - previousLeft;
@@ -487,12 +489,12 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
       setOrigin(nextOrigin);
       return;
     }
-    laidOut.current = { axis: axisPieces, drawing: pieces, origin };
     if (list.letGo && settledFor.current !== list && before && before.axis !== axisPieces)
       settleStrip(element, before.drawing, pieces, now);
     const left = atEnd.current && !anchor ? element.scrollWidth : logicalLeft - origin;
     // Update the drawing window and its scroll position together before paint.
     if (left !== element.scrollLeft) element.scrollLeft = left;
+    laidOut.current = { axis: axisPieces, drawing: pieces, origin, left: element.scrollLeft };
     hold.current = null;
     if (!readerEdgeHeld.get()) look();
   }, [axisPieces, pieces, origin, screen, shown]);
@@ -504,8 +506,14 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     if (!element || !shown) return;
     let frame = 0;
     const scrolled = () => {
+      const drawn = laidOut.current;
+      // A resize can clamp scrollLeft before the next axis is laid out. Keep the position on the old geometry.
+      if (!drawn) return;
+      const maxLeft = element.scrollWidth - element.clientWidth;
+      if (drawn.left > maxLeft + 1 && element.scrollLeft >= maxLeft - 1) return;
+      drawn.left = element.scrollLeft;
       const { origin, width, length } = latest.current;
-      const end = origin + width >= length - 2 && element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
+      const end = origin + width >= length - 2 && drawn.left >= maxLeft - 2;
       if (end) seeking.current = false;
       atEnd.current = end || seeking.current;
       if (!frame && !readerEdgeHeld.get()) frame = requestAnimationFrame(() => {

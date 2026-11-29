@@ -109,6 +109,30 @@ test("zooming keeps the time under the pointer where it is", () => {
   expect(xOf(after, under) - settled).toBeCloseTo(offset, 6);
 });
 
+test("narrowing the list keeps the time being read even if the browser clamped the scroll position", () => {
+  const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)], viewMs: hour, setViewMs: () => {} };
+  const element = document.createElement("div");
+  const scroller = { current: element };
+  let clientWidth = 900, scrollWidth = 60_000, left = 0;
+  Object.defineProperties(element, {
+    clientWidth: { get: () => clientWidth },
+    scrollWidth: { get: () => scrollWidth },
+    scrollLeft: { get: () => Math.min(left, scrollWidth - clientWidth), set: (next: number) => {
+      left = Math.max(0, Math.min(next, scrollWidth - clientWidth));
+    } },
+  });
+  const { result, rerender } = renderHook(({ width }) => useStrip(scroller, { width, zoomWidth: width, letGo: false }, 0, busy, true),
+    { initialProps: { width: clientWidth } });
+  element.scrollLeft = 45_000;
+  act(() => element.dispatchEvent(new Event("scroll")));
+  const reading = atOf(result.current.pieces, element.scrollLeft);
+  clientWidth = 400;
+  scrollWidth = 73 * clientWidth;
+  act(() => element.dispatchEvent(new Event("scroll")));
+  rerender({ width: clientWidth });
+  expect(result.current.seen!.from).toBeCloseTo(reading, 3);
+});
+
 test("a changed zoom refreshes the visible interval before the next frame", () => {
   const element = document.createElement("div");
   Object.defineProperty(element, "clientWidth", { value: 900 });
@@ -200,8 +224,8 @@ test("a strip fitted into the screen zooms from what is drawn, so the first notc
 
 test("zoom stops at twenty minutes a screen and at the longest strip", () => {
   const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)] };
-  expect(zoomStrip({ ...busy, viewMs: 20 * 60_000 }, 900, 0, 0, 0.5)).toBeNull();
-  expect(zoomStrip({ ...busy, viewMs: 12 * hour }, 900, 0, 0, 0.01)!.viewMs).toBe(20 * 60_000);
+  expect(zoomStrip({ ...busy, viewMs: 10 * 60_000 }, 900, 0, 0, 0.5)).toBeNull();
+  expect(zoomStrip({ ...busy, viewMs: 12 * hour }, 900, 0, 0, 0.01)!.viewMs).toBe(10 * 60_000);
 });
 
 test("the room left after now may depend on the zoom: a step in is still a step that shows", () => {

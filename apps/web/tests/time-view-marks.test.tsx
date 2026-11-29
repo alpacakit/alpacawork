@@ -24,6 +24,7 @@ function UrlSync() { useUrlBootstrap(useTaskIndex()); return null; }
 test("the keyboard zooms the strip", () => {
   // Give zoom a real viewport; English labels reserve more future-band space than Japanese labels.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+  useTimeView.setState({ viewMs: 30 * minute });
   render(<TestWorkspace data={fixture()}><TimeTree /></TestWorkspace>);
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
   expect(useTimeView.getState().viewMs).toBe(30 * minute);
@@ -376,7 +377,7 @@ test("an edge note rides with the strip while it scrolls or is held, and stands 
   }
 });
 
-test("a quiet list starts at thirty minutes and keeps the chosen period when revisited", async () => {
+test("a quiet list starts at ten minutes and keeps the chosen period when revisited", async () => {
   wideSheet();
   const task = dto({ id: "T1", state: "waiting", log: [created(now - 12 * 60 * minute)] });
   const earlier = dto({ id: "T2", state: "todo", log: [created(now - 36 * 60 * minute)] });
@@ -403,7 +404,7 @@ test("a quiet list starts at thirty minutes and keeps the chosen period when rev
     expect(period().value).not.toBe(saved);
   };
 
-  expect(period().value).toBe(String(30 * minute));
+  expect(period().value).toBe(String(10 * minute));
   fireEvent.change(period(), { target: { value: saved } });
   expect(period().value).toBe(saved);
   await jump();
@@ -430,6 +431,22 @@ test("zero fits a recent branch with room before its first line", () => {
   const start = () => Number(document.querySelector('[data-row="T1"] svg[data-time-strip] g g line')?.getAttribute("x1"));
   fireEvent.keyDown(sheet, { key: "0" });
   expect(start()).toBeGreaterThan(5);
+});
+
+test("ten and thirty minutes can be selected again after fitting a short history", () => {
+  const task = dto({ id: "T1", state: "todo", log: [created(now - 4 * minute)] });
+  const data = served(tree({ tasks: [task], home: homeFixture([{ taskId: "T1", section: "todo" }]) }));
+  render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const period = screen.getByRole<HTMLSelectElement>("combobox", { name: "Time span" });
+  for (const minutes of [10, 30]) {
+    fireEvent.change(period, { target: { value: "all" } });
+    expect(period.value).toBe("all");
+    const value = String(minutes * minute);
+    const option = [...period.options].find(option => option.value === value);
+    expect(option?.disabled).toBe(false);
+    fireEvent.change(period, { target: { value } });
+    expect(period.value).toBe(value);
+  }
 });
 
 test("zero and repeated minus reach a record older than ninety days", () => {

@@ -87,7 +87,7 @@ export function holdReaderEdge(held: boolean) {
   letGo = requestAnimationFrame(() => { letGo = requestAnimationFrame(() => readerEdgeHeld.set(false)); });
 }
 
-export const DEFAULT_TIMELINE_VIEW_MS = 30 * 60_000;
+export const DEFAULT_TIMELINE_VIEW_MS = 10 * 60_000;
 const SCREEN_KEYS = {
   strip: { storage: true, default: "off", valid: (v: string) => STRIP_OPTIONS.some((each) => each === v) },
   width: { storage: false },

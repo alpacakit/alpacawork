@@ -68,7 +68,8 @@ import { ROW_CONTROLS } from "./row-press";
 
 /** The flat home list and its time strips. */
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-const PERIODS = [30 * MINUTE, HOUR, 6 * HOUR, DAY, 7 * DAY] as const;
+const SHORT_PERIODS = [DEFAULT_TIMELINE_VIEW_MS, 30 * MINUTE] as const;
+const PERIODS = [HOUR, 6 * HOUR, DAY, 7 * DAY] as const;
 const MOBILE_PERIOD_W = 72;
 
 function periodText(ms: number, locale: string): string {
@@ -86,7 +87,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
   chosen: number | "all"; previewScale: number | null; fullScale: number; onScale: (ms: number) => void; onShowAll: () => void;
 }) {
   const { t, i18n } = useTranslation("tree");
-  const periods: number[] = PERIODS.filter((ms) => ms === chosen || ms < fullScale * 0.98);
+  const periods: number[] = [...SHORT_PERIODS, ...PERIODS.filter((ms) => ms === chosen || ms < fullScale * 0.98)];
   const custom = typeof chosen === "number" && !periods.includes(chosen) ? chosen : null;
   if (custom !== null) periods.push(custom);
   periods.sort((a, b) => a - b);
@@ -159,6 +160,13 @@ const useRowTime = () => {
 /** The list with its time strips. */
 /** `entering`: drawn in place of the analysis just now, so its lines come in (useListEntrance). */
 export function TimeTree({ entering = false }: { entering?: boolean }) {
+  const root = useWorkspaceInfo(info => info.root);
+  const project = useViewStore((state) => state.project);
+  // Each list has its own reading position and holds only its own chronology.
+  return <TimeTreeList key={JSON.stringify([root, project])} entering={entering} project={project} />;
+}
+
+function TimeTreeList({ entering, project }: { entering: boolean; project: string | null }) {
   const { t, i18n } = useTranslation("tree");
   const { t: pt } = useTranslation("people");
   const index = useTaskIndex();
@@ -168,10 +176,9 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const now = useNow();
   const narrow = useNarrow();
   const preferred = useTimeView((state) => state.viewMs);
-  const project = useViewStore((state) => state.project);
-  const [preview, setPreview] = useState<{ root: string; project: string | null; preferred: typeof preferred; viewMs: number } | null>(null);
+  const [preview, setPreview] = useState<{ preferred: typeof preferred; viewMs: number } | null>(null);
   // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
-  const inPreview = preview !== null && preview.root === info.root && preview.project === project && preview.preferred === preferred;
+  const inPreview = preview !== null && preview.preferred === preferred;
   if (preview && !inPreview) setPreview(null);
   const chosen = inPreview ? preview.viewMs : preferred;
   const selected = useViewStore((state) => state.selected);
@@ -404,7 +411,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
-    (viewMs) => setPreview({ root: info.root, project, preferred, viewMs })), [info.root, project, preferred]);
+    (viewMs) => setPreview({ preferred, viewMs })), [preferred]);
   const rowTime = useMemo<RowTime>(() => ({ histories, scale, pieces, now, seen, show: showTime }),
     [histories, scale, pieces, now, seen, showTime]);
   // A pull briefly opens a new stream itself. As with the progress line, only the shown offline state
