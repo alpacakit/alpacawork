@@ -298,12 +298,12 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
       return;
     }
     if (!nextBuild) return;
-    if (draftUnavailable || !canRetryReload(target)) {
+    if (draftUnavailable) {
       setManualTarget(target);
       return;
     }
     const controller = new AbortController();
-    void waitForBuild(nextBuild, controller.signal).then((ready) => {
+    void waitForBuild(target, nextBuild, controller.signal).then((ready) => {
       if (controller.signal.aborted || hasWorkAtRisk()) return;
       if (ready && !useDraftStore.getState().unavailable && reloadForVersion(target, undefined, true)) setReloading(true);
       else setManualTarget(target);
@@ -339,21 +339,32 @@ export function reloadByRequest(reload: () => void = () => location.reload()): v
 }
 
 /**
- * Persist each attempt before navigating. A stale page can only retry once after verifying network access.
- * If the tab cannot record an attempt, it leaves the reload to the user.
+ * Reserve each step before taking it, so a stale page, an interrupted request, or a reconnect
+ * cannot start the same step again. A tab that cannot write the record leaves recovery to the user.
  */
 const reloadKey = (target: string) => `alpacawork:reload-attempt:${target}`;
-function canRetryReload(target: string): boolean {
-  try { return sessionStorage.getItem(reloadKey(target)) === "1"; }
-  catch { return false; }
+type ReloadStep = "initial-reload" | "first-check" | "second-check" | "retry-reload";
+function reserveReloadStep(target: string, previous: readonly (ReloadStep | null)[], next: ReloadStep): boolean {
+  try {
+    const key = reloadKey(target);
+    const current = sessionStorage.getItem(key);
+    if (!previous.some((step) => step === current)) return false;
+    sessionStorage.setItem(key, next);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** A transient HTML failure gets one more check without waiting for another live connection. */
-async function waitForBuild(build: string, signal: AbortSignal): Promise<boolean> {
-  if (await canReadBuild(build, signal)) return true;
+/** Resume any available HTML check even if the previous checking effect was interrupted. */
+async function waitForBuild(target: string, build: string, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return false;
-  await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-  return !signal.aborted && canReadBuild(build, signal);
+  if (reserveReloadStep(target, ["initial-reload"], "first-check")) {
+    if (await canReadBuild(build, signal)) return true;
+    if (signal.aborted) return false;
+    await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+  }
+  return !signal.aborted && reserveReloadStep(target, ["first-check"], "second-check") && canReadBuild(build, signal);
 }
 
 /** A non-navigation request for the HTML bypasses the Service Worker's offline shell. */
@@ -374,11 +385,10 @@ async function canReadBuild(build: string, signal: AbortSignal): Promise<boolean
 }
 
 export function reloadForVersion(target: string, reload: () => void = () => location.reload(), retry = false): boolean {
-  try {
-    const key = reloadKey(target);
-    if (sessionStorage.getItem(key) !== (retry ? "1" : null)) return false;
-    sessionStorage.setItem(key, retry ? "2" : "1");
-  } catch { return false; }
+  const reserved = retry
+    ? reserveReloadStep(target, ["first-check", "second-check"], "retry-reload")
+    : reserveReloadStep(target, [null], "initial-reload");
+  if (!reserved) return false;
   reload();
   return true;
 }

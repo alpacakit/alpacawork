@@ -53,7 +53,7 @@ test("a new build waits for the unsaved form to finish before attempting a reloa
   openOldBuild();
   expect(storage).not.toHaveBeenCalled();
   act(() => hold("form", false));
-  expect(storage).toHaveBeenCalledExactlyOnceWith("alpacawork:reload-attempt:build:new", "1");
+  expect(storage).toHaveBeenCalledExactlyOnceWith("alpacawork:reload-attempt:build:new", "initial-reload");
 });
 
 test("a draft storage fault prevents reload even when the reload marker could still be stored", () => {
@@ -65,7 +65,7 @@ test("a draft storage fault prevents reload even when the reload marker could st
 
 test("manual recovery persists after a failed check without probing the same build on reconnect", async () => {
   vi.useFakeTimers();
-  sessionStorage.setItem("alpacawork:reload-attempt:build:new", "1");
+  sessionStorage.setItem("alpacawork:reload-attempt:build:new", "initial-reload");
   const fetch = vi.fn(async () => new Response(null, { status: 503 }));
   vi.stubGlobal("fetch", fetch);
   const { rerender } = openOldBuild();
@@ -80,6 +80,27 @@ test("manual recovery persists after a failed check without probing the same bui
   expect(reloadNotice()).toBeDefined();
   rerender({ build: "old" });
   expect(reloadNotice()).toBeUndefined();
+});
+
+test.each(["reconnection", "editing"])("%s between checks does not reset the build's probe budget", async (interruption) => {
+  vi.useFakeTimers();
+  sessionStorage.setItem("alpacawork:reload-attempt:build:new", "initial-reload");
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = openOldBuild();
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(fetch).toHaveBeenCalledOnce();
+
+  if (interruption === "reconnection") {
+    rerender({ build: null });
+    rerender({ build: "new" });
+  } else {
+    act(() => useReloadHolds.getState().hold("form", true));
+    act(() => useReloadHolds.getState().hold("form", false));
+  }
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(useToasts.getState().toasts.find(({ id }) => id === "browser-reload-required")).toBeDefined();
 });
 
 test("a manual reload checks current work at the moment it is requested", () => {
