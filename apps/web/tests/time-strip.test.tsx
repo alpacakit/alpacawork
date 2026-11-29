@@ -222,10 +222,26 @@ test("a strip fitted into the screen zooms from what is drawn, so the first notc
   expect(zoomStrip({ ...axis, viewMs: 24 * hour }, 900, 0, 450, 1.5)).toBeNull();
 });
 
-test("zoom stops at twenty minutes a screen and at the longest strip", () => {
+test("zoom stops at ten minutes a screen", () => {
   const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)] };
   expect(zoomStrip({ ...busy, viewMs: 10 * 60_000 }, 900, 0, 0, 0.5)).toBeNull();
   expect(zoomStrip({ ...busy, viewMs: 12 * hour }, 900, 0, 0, 0.01)!.viewMs).toBe(10 * 60_000);
+});
+
+test("zooming out of a finer linked scale starts at the ten-minute limit", () => {
+  const from = () => now - hour;
+  const linked = { ...axis, from, busy: [work("T1", from(), now)], viewMs: 90_000 };
+  expect(shownScaleMs(stripAxis(linked, 900), 900)).toBeCloseTo(90_000, 3);
+  expect(zoomStrip(linked, 900, 0, 450, 0.5)).toBeNull();
+  expect(zoomStrip(linked, 900, 0, 450, 1.5)?.viewMs).toBe(10 * 60_000);
+});
+
+test("zoom starts from the drawn scale when the future band leaves less than sixty pixels", () => {
+  const viewMs = 10 * 60_000, screen = 120, futureWidth = 63.75;
+  const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)], viewMs, futureWidth };
+  expect(shownScaleMs(stripAxis(busy, screen), screen, futureWidth)).toBeCloseTo(viewMs, 3);
+  expect(zoomStrip(busy, screen, 0, 40, 0.9)).toBeNull();
+  expect(zoomStrip(busy, screen, 0, 40, 1.05)?.viewMs).toBeCloseTo(viewMs * 1.05, 3);
 });
 
 test("the room left after now may depend on the zoom: a step in is still a step that shows", () => {

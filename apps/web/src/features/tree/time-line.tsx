@@ -150,13 +150,15 @@ export type StripAxis = { from: (viewMs: number) => number; end: (viewMs: number
   futureWidth?: number };
 /** Whether all of the strip is in `screen`, what is in sight of it: "all of time" is shown. */
 export const wholeIn = (pieces: Piece[], screen: number) => (pieces.at(-1)?.x1 ?? 0) <= screen + 0.5;
+/** The width that determines the linear time scale, excluding room reserved for forecasts. */
+export const pastWidth = (width: number, futureWidth = 0): number => Math.max(60, width - futureWidth);
 /**
  * The zoom that brings `first` to `last` onto `screen`, what is in sight of a strip zoomed for `layout`, with a little air
  * on both sides, and the time it starts at.
  */
 export function showZoom(first: number, last: number, screen: number, layout: number, futureWidth = 0): { viewMs: number; at: number } {
   const air = Math.max(60_000, (last - first) * 0.06);
-  const sight = Math.max(60, layout - futureWidth) / Math.max(60, screen - futureWidth);
+  const sight = pastWidth(layout, futureWidth) / pastWidth(screen, futureWidth);
   return { viewMs: Math.max(MIN_VIEW, last - first + 2 * air) * sight, at: first - air };
 }
 /** A time kept `offset` px from the strip's left edge of the screen: what a zoom holds still. */
@@ -169,13 +171,15 @@ export type Hold = { at: number; offset: number };
  */
 export function stripAxis(axis: StripAxis, screen: number, open = screen, fit = false): Piece[] {
   if (open <= screen) return axisAt(axis, screen, fit);
-  const past = (width: number) => Math.max(60, width - (axis.futureWidth ?? 0)), from = axis.from(axis.viewMs), to = axis.end(axis.viewMs);
-  return axisAt({ ...axis, viewMs: axis.viewMs * past(screen) / past(open), from: () => from, end: () => to }, screen, fit);
+  const { futureWidth, viewMs } = axis;
+  const from = axis.from(viewMs), to = axis.end(viewMs);
+  return axisAt({ ...axis, viewMs: viewMs * pastWidth(screen, futureWidth) / pastWidth(open, futureWidth),
+    from: () => from, end: () => to }, screen, fit);
 }
 
 function axisAt({ from: start, end, now, busy, viewMs, futureWidth = 0 }: StripAxis, screen: number, fit: boolean): Piece[] {
   const from = start(viewMs);
-  const room = Math.max(60, screen - futureWidth);
+  const room = pastWidth(screen, futureWidth);
   const to = futureWidth ? now : end(viewMs);
   let pieces = buildAxis(from, to, now, busy, 0, viewMs, room / viewMs);
   const width = pieces.at(-1)?.x1 ?? 0;
@@ -221,7 +225,7 @@ function drawnStrip(axis: Piece[], origin: number, width: number): Piece[] {
 /** The amount of linear time drawn across the past part of one screen. Folded gaps have their own fixed width. */
 export function shownScaleMs(pieces: Piece[], screen: number, futureWidth = 0): number {
   const linear = pieces.find((piece) => !piece.gap && piece.to > piece.from && piece.x1 > piece.x0);
-  return linear ? Math.max(1, screen - futureWidth) * (linear.to - linear.from) / (linear.x1 - linear.x0) : 0;
+  return linear ? pastWidth(screen, futureWidth) * (linear.to - linear.from) / (linear.x1 - linear.x0) : 0;
 }
 
 /**
@@ -230,21 +234,20 @@ export function shownScaleMs(pieces: Piece[], screen: number, futureWidth = 0): 
  * (a strip fitted into the screen is drawn closer than its `viewMs` says) and, zooming in, goes on until the
  * strip is longer than the screen: what is folded away changes with the zoom, so one step may not be enough,
  * and a notch that changes nothing would read as a dead control.
- * Null at the ends: a strip already fully in view cannot go wider, and one at the minimum scale cannot go closer.
+ * An explicitly linked scale can be finer than the minimum for a new zoom. From there only zooming out takes effect.
  */
 export function zoomStrip(axis: StripAxis, screen: number, scrollLeft: number, offset: number, factor: number, open = screen, fit = false): { viewMs: number; hold: Hold } | null {
   const pieces = stripAxis(axis, screen, open, fit);
-  const linear = pieces.find((piece) => !piece.gap && piece.to > piece.from && piece.x1 > piece.x0);
-  if (!linear) return null;
-  if (factor >= 1 && wholeIn(pieces, screen)) return null;
   const shown = shownScaleMs(pieces, open, axis.futureWidth);
-  const floor = Math.min(MIN_VIEW, shown);
-  let next = Math.max(floor, shown * factor);
+  if (!shown || factor === 1) return null;
+  const whole = wholeIn(pieces, screen);
+  if (factor < 1 ? shown <= MIN_VIEW : whole && shown >= MIN_VIEW) return null;
+  let next = Math.max(MIN_VIEW, shown * factor);
   // From All time, one step should visibly release the fitted axis into a scrollable strip.
-  if (wholeIn(pieces, screen) && factor < 1) {
-    for (let step = 0; step < 12 && next > floor
+  if (whole && factor < 1) {
+    for (let step = 0; step < 12 && next > MIN_VIEW
       && wholeIn(stripAxis({ ...axis, viewMs: next }, screen, open), screen); step++)
-      next = Math.max(floor, next * factor);
+      next = Math.max(MIN_VIEW, next * factor);
   }
   return Math.abs(next - shown) < 1 ? null : { viewMs: next, hold: { at: atOf(pieces, scrollLeft + offset), offset } };
 }

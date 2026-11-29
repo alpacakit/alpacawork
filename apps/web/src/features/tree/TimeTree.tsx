@@ -46,7 +46,7 @@ import { BarRoom } from "@/features/chrome/Bar";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TIMELINE_VIEW_MS, listColumns, SPEED_LANE } from "@/state/screen-settings";
 import { useListWidth } from "@/lib/use-list-width";
-import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
+import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { ShelvedRow } from "./ShelvedRow";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
@@ -379,7 +379,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const tail = fitted.at(-1);
   const fittedPerMs = tail && tail.to > tail.from ? (tail.x1 - tail.x0) / (tail.to - tail.from) : 0;
   // Keep 2px of rounding room so the last pixel stays inside the future band.
-  const room = (ms: number) => Math.min(ms * (futureWidth - 2) / Math.max(60, laid - futureWidth),
+  const room = (ms: number) => Math.min(ms * (futureWidth - 2) / pastWidth(laid, futureWidth),
     fittedPerMs > 0 ? (futureWidth - 2) / fittedPerMs : Number.POSITIVE_INFINITY);
   const strip = useStrip(box, list, lead, { from: startAt, end: (ms) => now + room(ms), now, busy: axisBusy, viewMs, all: chosen === "all", futureWidth,
     setViewMs: (zoom) => { setPreview(null); useTimeView.getState().setViewMs(zoom); },
