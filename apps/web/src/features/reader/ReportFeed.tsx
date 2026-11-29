@@ -967,7 +967,7 @@ function WorkingRuns({ task, runs, onFollow }: { task: TaskDetail; runs: Control
     className="group/row flex cursor-pointer flex-col py-1 outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:pb-0">
     <WorkingPerson run={lead} task={task} onFollow={onFollow} open={open} lead
       others={others > 0 && !open ? <span data-working-others>{t("reportFeed.working.others", { count: others })}</span> : null} />
-    {others > 0 && <DisclosureBody open={open}><div className="flex flex-col gap-2 pt-2">
+    {others > 0 && <DisclosureBody open={open}><div className="flex flex-col">
       {rest.map(run => <WorkingPerson key={run.id} run={run} task={task} onFollow={onFollow} open={open} lead={false} />)}
     </div></DisclosureBody>}
   </div>;
@@ -1007,14 +1007,14 @@ function WorkingPerson({ run, task, onFollow, open, lead, others }: { run: Contr
   // The Run it took the request over from, when the one before stopped on a limit.
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
   const beforeCause = before?.availability?.cause ?? before?.errorCause?.cause;
-  return <div data-working-person={run.placementId} className="flex min-w-0 flex-col">
+  return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-2 border-t border-lit-line pt-2 narrow:mt-1"}`}>
     <div className="flex min-w-0 items-baseline gap-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
         <RailTime mark={lead ? WORKING_MARK : undefined} live>
           <span className="text-sm font-semibold text-ink">{ui("state.doing")} · {duration(run.startedAt)}</span>
         </RailTime>
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 text-xs text-soft">
-          <span className="shrink-0">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
+          <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
           <AgentLabel data-working-model label={model} mark={false} />
         </span>
         {others && <span className="whitespace-nowrap text-xs text-soft">{others}</span>}
