@@ -12,7 +12,7 @@ import { finishFacts, finishOf, finishWords, type OwnFinish } from "../src/domai
 import { indexTasks } from "../src/domain/tasks";
 import { finishFactsFor } from "../src/features/people/labels";
 import { TimeTree } from "../src/features/tree/TimeTree";
-import { useTimeView } from "../src/state/time-view";
+import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, logEntry, run, screenData, serveTimeline, tree, homeFixture } from "./fixtures";
 
@@ -180,7 +180,8 @@ test("an estimate an instruction or send-back made void says it waits for a new 
 });
 
 test("a parent's future band says its children's end, or a not-before time", () => {
-  useTimeView.setState({ viewMs: null, picked: null });
+  applyTimeViewUrl();
+  useTimeView.setState({ picked: null });
   useViewStore.setState({ ...useViewStore.getInitialState() });
   const rows = (specs: Spec[]) => list(specs);
   rows([parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90 })]);

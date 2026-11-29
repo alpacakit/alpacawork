@@ -13,6 +13,7 @@ import { closeReaderStep } from "../src/state/history-step";
 import { useCloseOnBack } from "../src/lib/close-on-back";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
+import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -45,6 +46,18 @@ test("the list, A, then B, then ×: the browser goes to the list's step, so Back
   act(() => closeReaderStep()); await wait(20);
   expect(closed()).toBe(true);
   expect(session._currentIndex).toBe(0);
+});
+
+test("closing the reader keeps the period chosen while it was open", async () => {
+  history.replaceState(null, "", "/?zoom=3600000");
+  sessionHistory(); fakeNavigation();
+  mount(); await wait(5);
+  await open("T1");
+  act(() => useTimeView.getState().setViewMs(600_000));
+  act(() => closeReaderStep()); await wait(20);
+  expect(closed()).toBe(true);
+  expect(new URL(location.href).searchParams.get("zoom")).toBe("600000");
+  expect(useTimeView.getState().viewMs).toBe(600_000);
 });
 
 test("a URL opened straight on A, then B, then ×: the browser goes to A's step, written over without the reader", async () => {

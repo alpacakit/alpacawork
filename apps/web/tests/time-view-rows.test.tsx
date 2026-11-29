@@ -9,6 +9,7 @@ import { projectTimeHistory, timeHistoryBase, type TaskHistory } from "../src/do
 import { STRIP_LEVELS, TimeTree } from "../src/features/tree/TimeTree";
 import { compactMark, futureBandWidth, futureWords, Lane, laneMarks, lineOf, MARK_REACH } from "../src/features/tree/time-line";
 import { useViewStore } from "../src/state/view-store";
+import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { indexKey, resources } from "../src/data/resources";
 import { TestWorkspace, dto, homeFixture, indexOf, logEntry, narrowScreen, decideItem, questionFixture, run, screenData, taskFixture, tree, userBall } from "./fixtures";
@@ -175,6 +176,7 @@ const stripWords = (id: string) => [...document.querySelectorAll(`[data-row="${i
   .map((text) => [...text.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(""));
 
 test("beside the strips a row uses its state icon and the future band says only the time or overrun", () => {
+  useTimeView.setState({ viewMs: 30 * minute });
   render(<TestWorkspace data={fixture()}><TimeTree /></TestWorkspace>);
   // All four tasks at work fit the viewport's budget, independently of the list scrollport's height.
   expect(document.querySelectorAll('[data-section="doing"] + ol > [data-row]')).toHaveLength(4);

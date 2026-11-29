@@ -87,10 +87,11 @@ export function holdReaderEdge(held: boolean) {
   letGo = requestAnimationFrame(() => { letGo = requestAnimationFrame(() => readerEdgeHeld.set(false)); });
 }
 
+export const DEFAULT_TIMELINE_VIEW_MS = 10 * 60_000;
 const SCREEN_KEYS = {
   strip: { storage: true, default: "off", valid: (v: string) => STRIP_OPTIONS.some((each) => each === v) },
   width: { storage: false },
-  zoom: { storage: true, default: "", valid: (v: string) => v === "all" || /^\d+$/.test(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 60_000 },
+  zoom: { storage: true, default: String(DEFAULT_TIMELINE_VIEW_MS), valid: (v: string) => v === "all" || /^\d+$/.test(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 60_000 },
   project: { storage: false }, task: { storage: false }, tab: { storage: false }, path: { storage: false },
   q: { storage: false }, set: { storage: false }, event: { storage: false }, image: { storage: false },
   view: { storage: false },

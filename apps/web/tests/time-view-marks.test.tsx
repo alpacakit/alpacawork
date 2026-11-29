@@ -1,4 +1,4 @@
-import { titleColumnWidth } from "@/state/screen-settings";
+import { listColumns } from "@/state/screen-settings";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { recordNotes } from "./time-history-fixture";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -10,11 +10,11 @@ import { eventKey, logKey } from "../src/domain/history";
 import { Reader } from "../src/features/reader/Reader";
 import { useTaskIndex } from "../src/data/queries";
 import { useUrlBootstrap } from "../src/state/bootstrap";
-import { useTimeView } from "../src/state/time-view";
+import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { TestWorkspace, dto, historyFixture, homeFixture, logEntry, narrowScreen, run, screenData, tree, userBall } from "./fixtures";
+import { TestWorkspace, dto, historyFixture, homeFixture, logEntry, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { setupTimeView, canonical, minute, iso, now, created, report, asked, fixture, openGroup, served } from "./time-view-fixture";
 
 setupTimeView();
@@ -24,11 +24,12 @@ function UrlSync() { useUrlBootstrap(useTaskIndex()); return null; }
 test("the keyboard zooms the strip", () => {
   // Give zoom a real viewport; English labels reserve more future-band space than Japanese labels.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+  useTimeView.setState({ viewMs: 30 * minute });
   render(<TestWorkspace data={fixture()}><TimeTree /></TestWorkspace>);
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
-  expect(useTimeView.getState().viewMs).toBeNull();
+  expect(useTimeView.getState().viewMs).toBe(30 * minute);
   fireEvent.keyDown(sheet, { key: "+" });
-  expect(useTimeView.getState().viewMs).toBeLessThan(24 * 60 * minute);
+  expect(useTimeView.getState().viewMs).toBeLessThan(30 * minute);
   act(() => useTimeView.setState({ viewMs: 20 * minute }));
   fireEvent.keyDown(sheet, { key: "-" });
   expect(useTimeView.getState().viewMs).toBeGreaterThan(20 * minute);
@@ -50,6 +51,7 @@ test("the period control writes the same zoom used by the keys", () => {
   const data = served(tree({ tasks: [task], placements: [placement], runs: [run("R1", {
     taskId: "T1", placementId: "P1", state: "running", startedAt: iso(now - 90 * minute), endedAt: null,
   })], home: homeFixture([{ taskId: "T1", section: "doing" }]) }));
+  useTimeView.setState({ viewMs: 60 * minute });
   render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   const period = document.querySelector<HTMLSelectElement>("[data-span]")!;
   expect(period.querySelector('option[value="1800000"]')).toBeTruthy();
@@ -193,7 +195,8 @@ test("the whole of it, chosen at the strip's left end, follows new work", () => 
 function laidOutSheet() {
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
   const strip = () => Number(document.querySelector("[data-time-clock]")!.getAttribute("width"));
-  Object.defineProperty(sheet, "scrollWidth", { configurable: true, get: () => titleColumnWidth(1200) + strip() });
+  const { title, lane } = listColumns(1200);
+  Object.defineProperty(sheet, "scrollWidth", { configurable: true, get: () => title + lane + strip() });
   const nowOnScreen = () => Number(document.querySelector("[data-time-clock] line.stroke-ink")!.getAttribute("x1")) - sheet.scrollLeft;
   return { sheet, end: () => sheet.scrollWidth - 1200, nowOnScreen };
 }
@@ -223,7 +226,8 @@ test("just short of the strip's end, new work keeps now where it was on screen",
   fireEvent.scroll(sheet);
   const was = nowOnScreen();
   expect(was).toBeGreaterThan(0);
-  expect(was).toBeLessThan(1200 - titleColumnWidth(1200));
+  const { title, lane } = listColumns(1200);
+  expect(was).toBeLessThan(1200 - title - lane);
   view.rerender(<TestWorkspace data={later}><TimeTree /></TestWorkspace>);
   expect(nowOnScreen()).toBeCloseTo(was, 0);
 });
@@ -373,24 +377,76 @@ test("an edge note rides with the strip while it scrolls or is held, and stands 
   }
 });
 
-test("without zoom the clock uses the same width as an explicit twenty four hours", () => {
-  const data = fixture();
-  const first = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-  const defaultClock = document.querySelector("[data-time-clock]")?.outerHTML;
-  first.unmount();
-  useTimeView.setState({ viewMs: 24 * 60 * minute });
-  render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-  expect(document.querySelector("[data-time-clock]")?.outerHTML).toBe(defaultClock);
+test("a quiet list starts at ten minutes and keeps the chosen period when revisited", async () => {
+  wideSheet();
+  const task = dto({ id: "T1", state: "waiting", log: [created(now - 12 * 60 * minute)] });
+  const earlier = dto({ id: "T2", state: "todo", log: [created(now - 36 * 60 * minute)] });
+  const other = taskFixture({ id: "T3", projectId: "P300", parentId: "P300", state: "todo", log: [created(now - 48 * 60 * minute)] });
+  const placement = { ...canonical.placements[0]!, id: "P1", taskId: "T1" };
+  const data = served(tree({ tasks: [task, earlier, other, project({ id: "P300" })], placements: [placement], runs: [run("R1", {
+    taskId: "T1", placementId: "P1", state: "succeeded", startedAt: iso(now - 12 * 60 * minute),
+    endedAt: iso(now - 2 * 60 * minute),
+  })], home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T2", section: "todo" }, { taskId: "T3", section: "todo" }]) }));
+  const scene = (shown = true) => <TestWorkspace data={data}>{shown && <TimeTree />}</TestWorkspace>;
+  const list = render(scene());
+  const period = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Time span" });
+  const saved = String(6 * 60 * minute);
+  const jump = async () => {
+    const { sheet, end } = laidOutSheet();
+    sheet.scrollLeft = end();
+    fireEvent.scroll(sheet);
+    const edge = await waitFor(() => {
+      const note = sheet.querySelector('[data-row="T2"] [data-edge="todo"]');
+      expect(note).not.toBeNull();
+      return note!;
+    });
+    fireEvent.click(edge);
+    expect(period().value).not.toBe(saved);
+  };
+
+  expect(period().value).toBe(String(10 * minute));
+  fireEvent.change(period(), { target: { value: saved } });
+  expect(period().value).toBe(saved);
+  await jump();
+  list.rerender(scene(false));
+  list.rerender(scene());
+  expect(period().value).toBe(saved);
+
+  await jump();
+  act(() => useViewStore.setState({ project: "P300" }));
+  expect(period().value).toBe(saved);
+  act(() => useViewStore.setState({ project: null }));
+  expect(period().value).toBe(saved);
+  list.unmount();
+
+  history.replaceState({}, "", "/");
+  applyTimeViewUrl();
+  render(scene());
+  expect(period().value).toBe(saved);
 });
 
-test("a recent branch keeps the twenty four hour axis and zero leaves five minutes before its first line", () => {
+test("zero fits a recent branch with room before its first line", () => {
   render(<TestWorkspace data={fixture()}><TimeTree /></TestWorkspace>);
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
   const start = () => Number(document.querySelector('[data-row="T1"] svg[data-time-strip] g g line')?.getAttribute("x1"));
-  const nowX = () => Number(document.querySelector("[data-time-clock] line.stroke-ink")?.getAttribute("x1"));
-  expect(start()).toBeGreaterThan(20);
   fireEvent.keyDown(sheet, { key: "0" });
   expect(start()).toBeGreaterThan(5);
+});
+
+test("ten and thirty minutes can be selected again after fitting a short history", () => {
+  const task = dto({ id: "T1", state: "todo", log: [created(now - 4 * minute)] });
+  const data = served(tree({ tasks: [task], home: homeFixture([{ taskId: "T1", section: "todo" }]) }));
+  render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const period = screen.getByRole<HTMLSelectElement>("combobox", { name: "Time span" });
+  for (const minutes of [10, 30]) {
+    fireEvent.change(period, { target: { value: "all" } });
+    expect(period.value).toBe("all");
+    const value = String(minutes * minute);
+    const option = [...period.options].find(option => option.value === value);
+    expect(option?.disabled).toBe(false);
+    fireEvent.change(period, { target: { value } });
+    expect(period.value).toBe(value);
+  }
 });
 
 test("zero and repeated minus reach a record older than ninety days", () => {
@@ -409,7 +465,7 @@ test("zero and repeated minus reach a record older than ninety days", () => {
   expect(new URL(location.href).searchParams.get("zoom")).toBe("all");
   expect(sheet.querySelector<HTMLSelectElement>("[data-span]")!.value).toBe("all");
   unmount();
-  useTimeView.setState({ viewMs: null });
+  useTimeView.setState({ viewMs: 30 * minute });
   render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   const again = document.querySelector<HTMLElement>("[data-time-tree]")!;
   for (let i = 0; i < 30; i++) fireEvent.keyDown(again, { key: "-" });

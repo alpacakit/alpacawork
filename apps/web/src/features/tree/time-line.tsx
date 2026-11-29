@@ -138,9 +138,9 @@ function useStripInput(scroller: RefObject<HTMLElement | null>, zoom: (factor: n
 
 /** After the last zoom step, how long the strip still counts as being zoomed (wheel notches and key presses have no end). */
 const ZOOM_SETTLE_MS = 600;
-/** A strip is never longer than this: a longer one is drawn at the closest zoom that fits it. */
+/** A physical drawing window stays within this width; the time axis can extend beyond it. */
 const STRIP_MAX = 60_000;
-const MIN_VIEW = 20 * 60_000;
+const MIN_VIEW = 10 * 60_000;
 /**
  * `from` and `end`: where the strip starts and ends at a zoom. The list reaches back at least a screen and leaves room
  * after now that depends on the zoom, so they are rules, not times.
@@ -150,13 +150,15 @@ export type StripAxis = { from: (viewMs: number) => number; end: (viewMs: number
   futureWidth?: number };
 /** Whether all of the strip is in `screen`, what is in sight of it: "all of time" is shown. */
 export const wholeIn = (pieces: Piece[], screen: number) => (pieces.at(-1)?.x1 ?? 0) <= screen + 0.5;
+/** The width that determines the linear time scale, excluding room reserved for forecasts. */
+export const pastWidth = (width: number, futureWidth = 0): number => Math.max(60, width - futureWidth);
 /**
  * The zoom that brings `first` to `last` onto `screen`, what is in sight of a strip zoomed for `layout`, with a little air
  * on both sides, and the time it starts at.
  */
 export function showZoom(first: number, last: number, screen: number, layout: number, futureWidth = 0): { viewMs: number; at: number } {
   const air = Math.max(60_000, (last - first) * 0.06);
-  const sight = Math.max(60, layout - futureWidth) / Math.max(60, screen - futureWidth);
+  const sight = pastWidth(layout, futureWidth) / pastWidth(screen, futureWidth);
   return { viewMs: Math.max(MIN_VIEW, last - first + 2 * air) * sight, at: first - air };
 }
 /** A time kept `offset` px from the strip's left edge of the screen: what a zoom holds still. */
@@ -164,38 +166,66 @@ export type Hold = { at: number; offset: number };
 
 /**
  * The strip's axis at the zoom `viewMs` (how much time one screen-width shows), as long as it needs to be.
- * It is never shorter than the screen (zoomed out that far, it is fitted into it) nor longer than STRIP_MAX.
- * `open` is the screen the zoom is for, when wider than what is in sight (a reader past half the screen): the
- * strip keeps that screen's scale, so the reader hides its oldest part rather than squeezing it. It is laid out as
- * what is in sight shows at that scale (what it folds away goes with that), and so is fitted into it only when shorter.
+ * `open` is the screen the zoom is for. A reader past half the screen hides the oldest part without squeezing it.
+ * A short numeric axis leaves room on its left; fitting is reserved for the whole-history view.
  */
-export function stripAxis(axis: StripAxis, screen: number, open = screen): Piece[] {
-  if (open <= screen) return axisAt(axis, screen);
-  const past = (width: number) => Math.max(60, width - (axis.futureWidth ?? 0)), from = axis.from(axis.viewMs), to = axis.end(axis.viewMs);
-  return axisAt({ ...axis, viewMs: axis.viewMs * past(screen) / past(open), from: () => from, end: () => to }, screen);
+export function stripAxis(axis: StripAxis, screen: number, open = screen, fit = false): Piece[] {
+  if (open <= screen) return axisAt(axis, screen, fit);
+  const { futureWidth, viewMs } = axis;
+  const from = axis.from(viewMs), to = axis.end(viewMs);
+  return axisAt({ ...axis, viewMs: viewMs * pastWidth(screen, futureWidth) / pastWidth(open, futureWidth),
+    from: () => from, end: () => to }, screen, fit);
 }
 
-function axisAt({ from: start, end, now, busy, viewMs, futureWidth = 0 }: StripAxis, screen: number): Piece[] {
+function axisAt({ from: start, end, now, busy, viewMs, futureWidth = 0 }: StripAxis, screen: number, fit: boolean): Piece[] {
   const from = start(viewMs);
-  // Shorter than the room it is fitted into it; longer than the most a strip takes it is drawn closer.
-  const fit = (to: number, room: number, most: number) => {
-    const perMs = room / viewMs;
-    const strip = buildAxis(from, to, now, busy, 0, viewMs, perMs);
-    const width = strip.at(-1)?.x1 ?? 0;
-    if (width < room) return buildAxis(from, to, now, busy, room, viewMs);
-    return width > most ? buildAxis(from, to, now, busy, 0, viewMs, perMs * most / width) : strip;
-  };
-  if (!futureWidth) return fit(end(viewMs), screen, STRIP_MAX);
-  const pastScreen = Math.max(60, screen - futureWidth);
-  const past = fit(now, pastScreen, STRIP_MAX - futureWidth);
-  const edge = past.at(-1)?.x1 ?? pastScreen;
-  return [...past, { from: now, to: end(viewMs), x0: edge, x1: edge + futureWidth, gap: false }];
+  const room = pastWidth(screen, futureWidth);
+  const to = futureWidth ? now : end(viewMs);
+  let pieces = buildAxis(from, to, now, busy, 0, viewMs, room / viewMs);
+  const width = pieces.at(-1)?.x1 ?? 0;
+  if (width < room) {
+    const blank = room - width;
+    pieces = fit ? buildAxis(from, to, now, busy, room, viewMs)
+      : pieces.map(piece => ({ ...piece, x0: piece.x0 + blank, x1: piece.x1 + blank }));
+  }
+  if (!futureWidth) return pieces;
+  const edge = Math.max(width, room);
+  return [...pieces, { from: now, to: end(viewMs), x0: edge, x1: edge + futureWidth, gap: false }];
+}
+
+/** Pick an overlapping window before the native scroll position runs out of room. */
+function stripOrigin(length: number, screen: number, left: number, origin: number): number {
+  const last = Math.max(0, length - STRIP_MAX);
+  if (!last) return 0;
+  const travel = Math.max(0, STRIP_MAX - screen);
+  const guard = travel / 4;
+  if (origin <= last && (origin === 0 || left >= origin + guard)
+      && (origin === last || left <= origin + travel - guard)) return origin;
+  return Math.max(0, Math.min(last, Math.round(left - travel / 2)));
+}
+
+/** The portion drawn by the clock and every row, in the scroller's physical coordinates. */
+function drawnStrip(axis: Piece[], origin: number, width: number): Piece[] {
+  const end = origin + width;
+  if (origin === 0 && (axis.at(-1)?.x1 ?? 0) <= width) return axis;
+  const pieces: Piece[] = [];
+  for (const piece of axis) {
+    if (piece.x1 <= origin) continue;
+    if (piece.x0 >= end) break;
+    // Keep a fold's centre even when its outer edge falls outside the window.
+    const left = piece.gap ? piece.x0 : Math.max(origin, piece.x0);
+    const right = piece.gap ? piece.x1 : Math.min(end, piece.x1);
+    const at = (px: number) => piece.from + (px - piece.x0) / (piece.x1 - piece.x0) * (piece.to - piece.from);
+    pieces.push({ ...piece, from: left === piece.x0 ? piece.from : at(left), to: right === piece.x1 ? piece.to : at(right),
+      x0: left - origin, x1: right - origin });
+  }
+  return pieces;
 }
 
 /** The amount of linear time drawn across the past part of one screen. Folded gaps have their own fixed width. */
 export function shownScaleMs(pieces: Piece[], screen: number, futureWidth = 0): number {
   const linear = pieces.find((piece) => !piece.gap && piece.to > piece.from && piece.x1 > piece.x0);
-  return linear ? Math.max(1, screen - futureWidth) * (linear.to - linear.from) / (linear.x1 - linear.x0) : 0;
+  return linear ? pastWidth(screen, futureWidth) * (linear.to - linear.from) / (linear.x1 - linear.x0) : 0;
 }
 
 /**
@@ -204,25 +234,21 @@ export function shownScaleMs(pieces: Piece[], screen: number, futureWidth = 0): 
  * (a strip fitted into the screen is drawn closer than its `viewMs` says) and, zooming in, goes on until the
  * strip is longer than the screen: what is folded away changes with the zoom, so one step may not be enough,
  * and a notch that changes nothing would read as a dead control.
- * Null at the ends: a fitted strip cannot go wider, one at STRIP_MAX or at MIN_VIEW a screen cannot go closer.
+ * An explicitly linked scale can be finer than the minimum for a new zoom. From there only zooming out takes effect.
  */
-export function zoomStrip(axis: StripAxis, screen: number, scrollLeft: number, offset: number, factor: number, open = screen): { viewMs: number; hold: Hold } | null {
-  const pieces = stripAxis(axis, screen, open);
-  const linear = pieces.find((piece) => !piece.gap && piece.to > piece.from && piece.x1 > piece.x0);
-  if (!linear) return null;
-  if (factor >= 1 ? wholeIn(pieces, screen) : pieces.at(-1)!.x1 >= STRIP_MAX - 0.5) return null;
+export function zoomStrip(axis: StripAxis, screen: number, scrollLeft: number, offset: number, factor: number, open = screen, fit = false): { viewMs: number; hold: Hold } | null {
+  const pieces = stripAxis(axis, screen, open, fit);
   const shown = shownScaleMs(pieces, open, axis.futureWidth);
-  const floor = Math.min(MIN_VIEW, shown);
-  let next = Math.max(floor, shown * factor);
-  const width = pieces.at(-1)!.x1;
-  // Whether this zoom has not changed the strip's length the way it goes (a factor of 1 goes neither way).
-  const unchanged = (drawn: Piece[]) => factor < 1 ? drawn.at(-1)!.x1 <= width + 0.5 : factor > 1 && drawn.at(-1)!.x1 >= width - 0.5;
-  let candidate = stripAxis({ ...axis, viewMs: next }, screen, open);
-  for (let step = 0; step < 12 && unchanged(candidate) && (factor > 1 || next > floor); step++) {
-    next = Math.max(floor, next * factor);
-    candidate = stripAxis({ ...axis, viewMs: next }, screen, open);
+  if (!shown || factor === 1) return null;
+  const whole = wholeIn(pieces, screen);
+  if (factor < 1 ? shown <= MIN_VIEW : whole && shown >= MIN_VIEW) return null;
+  let next = Math.max(MIN_VIEW, shown * factor);
+  // From All time, one step should visibly release the fitted axis into a scrollable strip.
+  if (whole && factor < 1) {
+    for (let step = 0; step < 12 && next > MIN_VIEW
+      && wholeIn(stripAxis({ ...axis, viewMs: next }, screen, open), screen); step++)
+      next = Math.max(MIN_VIEW, next * factor);
   }
-  if (unchanged(candidate)) return null;
   return Math.abs(next - shown) < 1 ? null : { viewMs: next, hold: { at: atOf(pieces, scrollLeft + offset), offset } };
 }
 
@@ -412,27 +438,36 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   const viewMs = useMemo(() => {
     if (!all) return asked;
     for (let next = asked, step = 0; step <= 40; step++, next *= 1.25)
-      if (wholeIn(stripAxis({ from, end, now, busy, viewMs: next, futureWidth }, screen, layout), screen)) return next;
+      if (wholeIn(stripAxis({ from, end, now, busy, viewMs: next, futureWidth }, screen, layout, true), screen)) return next;
     return asked;
   }, [all, asked, from(asked), end(asked), now, busy, futureWidth, screen, layout]);
   const start = from(viewMs), to = end(viewMs);
-  const pieces = useMemo(() => stripAxis({ from, end, now, busy, viewMs, futureWidth }, screen, layout), [start, to, now, busy, viewMs, futureWidth, screen, layout]);
-  const width = shown ? pieces.at(-1)?.x1 ?? screen : 0;
-  const latest = useRef(pieces);
-  latest.current = pieces;
+  const axisPieces = useMemo(() => stripAxis({ from, end, now, busy, viewMs, futureWidth }, screen, layout, all),
+    [start, to, now, busy, viewMs, futureWidth, screen, layout, all]);
+  const length = axisPieces.at(-1)?.x1 ?? screen;
+  const width = Math.min(length, STRIP_MAX);
+  const [origin, setOrigin] = useState(0);
+  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
+  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
+  const latest = useRef({ axisPieces, origin, width, length });
+  latest.current = { axisPieces, origin, width, length };
   const hold = useRef<Hold | null>(null);
   /** The list's widths the strip last moved for once the reader's edge was let go: it moves once for each. */
   const settledFor = useRef<ListWidth | null>(null);
   const atEnd = useRef(true);
   /** On the way to now (toNow's smooth scroll): the strip counts as at its end until it gets there or the reader takes over. */
   const seeking = useRef(false);
-  const laidOut = useRef<Piece[] | null>(null);
+  const laidOut = useRef<{
+    axis: Piece[]; drawing: Piece[]; origin: number; left: number;
+  } | null>(null);
   const zoomedAt = useRef(Number.NEGATIVE_INFINITY);
   const [seen, setSeen] = useState<{ from: number; to: number } | null>(null);
   const look = () => {
     const element = scroller.current;
     if (!element) return;
-    const next = { from: atOf(latest.current, element.scrollLeft), to: atOf(latest.current, element.scrollLeft + screen) };
+    const { axisPieces, origin } = latest.current;
+    const left = origin + element.scrollLeft;
+    const next = { from: atOf(axisPieces, left), to: atOf(axisPieces, left + screen) };
     setSeen((was) => was && Math.abs(was.from - next.from) < 1000 && Math.abs(was.to - next.to) < 1000 ? was : next);
   };
   useLayoutEffect(() => {
@@ -443,23 +478,29 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
       setSeen(null);
       return;
     }
-    // A new axis with now on screen (new work came in) keeps now where it was on screen, so it is not pushed off it.
     const before = laidOut.current;
-    laidOut.current = pieces;
-    if (!hold.current && !atEnd.current && before && before !== pieces) {
-      const offset = xOf(before, now) - element.scrollLeft;
-      if (offset >= 0 && offset <= screen) hold.current = { at: now, offset };
+    const previousLeft = before ? before.origin + before.left : origin + element.scrollLeft;
+    let anchor = hold.current;
+    if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
+      const offset = xOf(before.axis, now) - previousLeft;
+      anchor = offset >= 0 && offset <= screen ? { at: now, offset }
+        : { at: atOf(before.axis, previousLeft), offset: 0 };
     }
-    // Laid out for the widths read as the reader's edge was let go, it moves there from the layout it was held at.
-    if (list.letGo && settledFor.current !== list && before && before !== pieces) settleStrip(element, before, pieces, now);
-    const left = settleScroll(pieces, hold.current, atEnd.current, element.scrollWidth, element.scrollLeft);
-    // Writing the same position cancels an in-flight smooth scroll in the browser.
+    const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
+    const nextOrigin = stripOrigin(length, screen, logicalLeft, origin);
+    if (nextOrigin !== origin) {
+      setOrigin(nextOrigin);
+      return;
+    }
+    if (list.letGo && settledFor.current !== list && before && before.axis !== axisPieces)
+      settleStrip(element, before.drawing, pieces, now);
+    const left = atEnd.current && !anchor ? element.scrollWidth : logicalLeft - origin;
+    // Update the drawing window and its scroll position together before paint.
     if (left !== element.scrollLeft) element.scrollLeft = left;
+    laidOut.current = { axis: axisPieces, drawing: pieces, origin, left: element.scrollLeft };
     hold.current = null;
-    // A new axis moves marks and edge notes even without a scroll event. Refresh its visible
-    // interval before paint; while the reader's edge is held, once it is let go.
     if (!readerEdgeHeld.get()) look();
-  }, [pieces, screen, shown]);
+  }, [axisPieces, pieces, origin, screen, shown]);
   // After the layout above: widths it has seen, laid out for or not, are not moved for again (a later zoom is a zoom).
   useLayoutEffect(() => { settledFor.current = list; }, [list]);
   useEdgeRest(scroller, lead, pieces, shown && seen ? xOf(pieces, seen.from) : null, source);
@@ -468,12 +509,24 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     if (!element || !shown) return;
     let frame = 0;
     const scrolled = () => {
-      const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
+      const drawn = laidOut.current;
+      // A resize can clamp scrollLeft before the next axis is laid out. Keep the position on the old geometry.
+      if (!drawn) return;
+      const maxLeft = element.scrollWidth - element.clientWidth;
+      if (drawn.left > maxLeft + 1 && element.scrollLeft >= maxLeft - 1) return;
+      drawn.left = element.scrollLeft;
+      const { origin, width, length } = latest.current;
+      const end = origin + width >= length - 2 && drawn.left >= maxLeft - 2;
       if (end) seeking.current = false;
       atEnd.current = end || seeking.current;
-      // The visible interval also decides whether an edge note exists. Keep it current while
-      // panning, with at most one React update per frame for any number of native scroll events.
-      if (!frame && !readerEdgeHeld.get()) frame = requestAnimationFrame(() => { frame = 0; look(); });
+      if (!frame && !readerEdgeHeld.get()) frame = requestAnimationFrame(() => {
+        frame = 0;
+        const { origin, length } = latest.current;
+        const left = Math.max(0, Math.min(length - screen, origin + element.scrollLeft));
+        const nextOrigin = stripOrigin(length, screen, left, origin);
+        if (nextOrigin !== origin) setOrigin(nextOrigin);
+        else look();
+      });
     };
     const stopHeld = readerEdgeHeld.subscribe(() => { if (!readerEdgeHeld.get()) look(); });
     const takeOver = () => { seeking.current = false; };
@@ -488,7 +541,7 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     const element = scroller.current;
     if (!element) return;
     const offset = Math.min(screen, Math.max(0, clientX - element.getBoundingClientRect().left - lead));
-    const zoom = zoomStrip({ from, end, now, busy, viewMs, futureWidth }, screen, element.scrollLeft, offset, factor, layout);
+    const zoom = zoomStrip({ from, end, now, busy, viewMs, futureWidth }, screen, origin + element.scrollLeft, offset, factor, layout, all);
     if (!zoom) return;
     hold.current = zoom.hold;
     atEnd.current = false;
@@ -497,36 +550,52 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   };
   const underHand = useStripInput(scroller, zoomBy, shown);
   /** To `zoom` (a time per screen, or all of time) with `at` at the screen's left edge. */
-  const go = (zoom: number | "all", at: number) => {
+  const go = <Zoom extends number | "all",>(zoom: Zoom, at: number, applyZoom: (zoom: Zoom) => void) => {
     const element = scroller.current;
     atEnd.current = false;
-    if (zoom !== (all ? "all" : viewMs)) { hold.current = { at, offset: 0 }; setViewMs(zoom); }
-    else if (element) element.scrollLeft = xOf(latest.current, at);
+    if (zoom !== (all ? "all" : viewMs)) {
+      hold.current = { at, offset: 0 };
+      applyZoom(zoom);
+    } else if (element) {
+      const left = clampLeft(xOf(axisPieces, at));
+      const nextOrigin = stripOrigin(length, screen, left, origin);
+      if (nextOrigin !== origin) {
+        hold.current = { at, offset: 0 };
+        setOrigin(nextOrigin);
+      } else element.scrollLeft = left - origin;
+    }
   };
   const onto = (first: number, last: number) => showZoom(first, last, screen, layout, futureWidth);
   return {
-    pieces, width, screen, layout, seen, zoomBy, to,
+    pieces, width: shown ? width : 0, screen, layout, seen, zoomBy, to: pieces.at(-1)?.to ?? to,
     /** Choose a named period without moving away from the reader's current time. */
     toScale: (next: number) => {
       const element = scroller.current;
       if (!element || !all && next === viewMs) return;
-      if (!atEnd.current) hold.current = { at: atOf(latest.current, element.scrollLeft + screen / 2), offset: screen / 2 };
+      if (!atEnd.current) hold.current = { at: atOf(axisPieces, origin + element.scrollLeft + screen / 2), offset: screen / 2 };
       setViewMs(next);
     },
     /** Brings a stretch of time onto the screen, with a little air on both sides. */
-    show: (first: number, last: number) => { const zoom = onto(first, last); go(zoom.viewMs, zoom.at); },
+    show: (first: number, last: number, preview: (viewMs: number) => void) => {
+      const zoom = onto(first, last);
+      go(zoom.viewMs, zoom.at, preview);
+    },
     /** All of time, from `first` (the oldest history) to `last`: kept all in sight until another zoom is chosen. */
-    showAll: (first: number, last: number) => go("all", onto(first, last).at),
+    showAll: (first: number, last: number) => go("all", onto(first, last).at, setViewMs),
     /** Whether now is on screen while the strip is left alone: not pinched, pressed or just zoomed, not read back in time. */
     onNow: () => {
       const element = scroller.current;
       return !!element && !underHand() && performance.now() - zoomedAt.current > ZOOM_SETTLE_MS
-        && xOf(latest.current, now) <= element.scrollLeft + screen + 1;
+        && xOf(axisPieces, now) <= origin + element.scrollLeft + screen + 1;
     },
     /** Back to the right end, where now is; from there the strip follows now again. */
-    toNow: () => { atEnd.current = true; seeking.current = true; scroller.current?.scrollTo({ left: scroller.current.scrollWidth, behavior: scrollMotion() }); },
-    /** The next layout starts at the right end (a different set of rows is a different strip). */
-    restart: () => { atEnd.current = true; seeking.current = false; hold.current = null; },
+    toNow: () => {
+      atEnd.current = true;
+      seeking.current = true;
+      const end = Math.max(0, length - width);
+      if (origin !== end) setOrigin(end);
+      else scroller.current?.scrollTo({ left: scroller.current.scrollWidth, behavior: scrollMotion() });
+    },
   };
 }
 
@@ -1055,7 +1124,8 @@ export function TimeClock({ place, pieces, width, now, onShowAll, seen, inset = 
   const locale = i18n.language;
   const probe = useProbe((state) => state.probe?.place === place ? state.probe.at : null);
   const probeRuns = useProbe((state) => state.probe?.place === place ? state.probe.runs ?? 0 : 0);
-  const nowX = xOf(pieces, now);
+  const nowInWindow = now <= (pieces.at(-1)?.to ?? now);
+  const nowX = nowInWindow ? xOf(pieces, now) : Number.POSITIVE_INFINITY;
   const nowLabel = t("timeView.now", { clock: formatClock(new Date(now).toISOString()) });
   // The clock is drawn at the browser's 16px and grows with the reader's text size, its words and the room for them alike.
   const k = textScale(), height = clockHeight(k);
@@ -1088,12 +1158,12 @@ export function TimeClock({ place, pieces, width, now, onShowAll, seen, inset = 
   return <svg data-time-clock data-time-strip width={width} height={height} className="block flex-none cursor-grab select-none active:cursor-grabbing" role="img" aria-label={t("timeView.time")}
     onDoubleClick={onShowAll}>
     <title>{t("timeView.help")}</title>
-    <rect x={nowX} y={0} width={Math.max(0, width - nowX)} height={height} className="fill-future" />
+    {nowInWindow && <rect x={nowX} y={0} width={Math.max(0, width - nowX)} height={height} className="fill-future" />}
     {cuts}
     {shown}
-    {!nowCut && <text x={nowRight ? nowX - 6 : nowX + 6} y={20 * k} textAnchor={nowRight ? "end" : "start"}
+    {nowInWindow && !nowCut && <text x={nowRight ? nowX - 6 : nowX + 6} y={20 * k} textAnchor={nowRight ? "end" : "start"}
       className="fill-ink text-xs font-semibold tabular-nums">{nowLabel}</text>}
-    <line x1={Math.min(nowX, width - 0.5)} x2={Math.min(nowX, width - 0.5)} y1={8 * k} y2={height} className="stroke-ink" />
+    {nowInWindow && <line x1={Math.min(nowX, width - 0.5)} x2={Math.min(nowX, width - 0.5)} y1={8 * k} y2={height} className="stroke-ink" />}
     {probeLeft !== null && <g data-probe-clock>
       <rect x={probeLeft} y={6 * k} width={probeW} height={18 * k} rx={3 * k} className="fill-ink" />
       <text x={probeLeft + probeW / 2} y={19 * k} textAnchor="middle" className="fill-bg text-xs font-semibold tabular-nums">{probeText}</text>
@@ -1140,7 +1210,8 @@ export function StripGround({ pieces, width, height, now }: { pieces: Piece[]; w
 function groundOf(pieces: Piece[], width: number, now: number, seen: { from: number; to: number } | null) {
   const from = seen ? xOf(pieces, seen.from) : 0, folds: number[] = [];
   for (const piece of pieces) if (piece.gap && piece.x0 > 0 && (piece.x0 + piece.x1) / 2 >= from) folds.push((piece.x0 + piece.x1) / 2);
-  return { nowX: Math.min(xOf(pieces, now), width - 0.5), folds };
+  const nowX = now > (pieces.at(-1)?.to ?? now) ? width : Math.min(xOf(pieces, now), width - 0.5);
+  return { nowX, folds };
 }
 
 type StripKey = "closer" | "farther" | "all" | "now" | "scroll";
@@ -1249,7 +1320,7 @@ export function xOf(pieces: Piece[], at: number): number {
 
 /** The time under a point of the axis: where a press on the line lands. */
 export function atOf(pieces: Piece[], px: number): number {
-  const piece = pieces.find((each) => px >= each.x0 && px <= each.x1) ?? (px < 0 ? pieces[0] : pieces.at(-1));
+  const piece = pieces.find((each) => px >= each.x0 && px <= each.x1) ?? (px < (pieces[0]?.x0 ?? 0) ? pieces[0] : pieces.at(-1));
   if (!piece) return 0;
   return piece.from + Math.min(1, Math.max(0, (px - piece.x0) / Math.max(1, piece.x1 - piece.x0))) * (piece.to - piece.from);
 }
