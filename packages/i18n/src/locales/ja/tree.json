@@ -83,6 +83,7 @@
   },
   "status": {
     "cause": {
+      "agentUnavailable": "起動失敗",
       "modelCapacity": "モデル混雑",
       "modelLimit": "モデル上限",
       "sessionLimit": "5時間の上限",

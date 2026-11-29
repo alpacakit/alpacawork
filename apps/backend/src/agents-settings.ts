@@ -136,7 +136,9 @@ export function launchSnapshot(config: AgentsSettings, agentName: string, mode: 
   const prepared = snapshotAdmission(config, agentName, mode, path, selected, previous);
   if (prepared.ok === false) return prepared;
   const result = admission(() => prepareAgentLaunch(prepared.compiled, prepared.input));
-  pinCommand(result.launch, prepared.compiled.setting);
+  // The task's Run owns executable availability and can hand off before transferring the request.
+  const unavailable = bindCommand(result.launch, prepared.compiled.setting);
+  if (unavailable) result.launch.unavailableCommand = { path: unavailable.path, detail: unavailable.detail };
   return { ok: true as const, launch: result.launch };
 }
 /** An automatic launch may start fresh when the resume command cannot carry the planned choices. */
@@ -153,21 +155,25 @@ export function coordinatorLaunchSnapshot(config: AgentsSettings, agentName: str
   const prepared = snapshotAdmission(config, agentName, mode, path, selected, previous);
   if (prepared.ok === false) return prepared;
   const result = admission(() => prepareCoordinatorLaunch(prepared.compiled, prepared.input));
-  pinCommand(result.launch, prepared.compiled.setting);
+  const unavailable = bindCommand(result.launch, prepared.compiled.setting);
+  if (unavailable) throw new Problem(PROBLEM_CODE.invalidInput, unavailable.message, undefined,
+    { reason: { kind: 'agent_command_unavailable', path: unavailable.path, detail: unavailable.detail } });
   return { ok: true as const, ...result };
 }
 
-function pinCommand(launch: RunRecord['launch'], setting: AgentSetting): string[] {
+/** Pin a usable command when known. Keep a configured path even when unavailable so it cannot fall through to PATH. */
+function bindCommand(launch: RunRecord['launch'], setting: AgentSetting): ExecutableUnavailable | undefined {
   const adapter = builtinAdapterIdSchema.parse(launch.adapter);
-  let command: string | undefined;
+  let command: string | undefined, unavailable: ExecutableUnavailable | undefined;
   try { command = launchCommand(adapter, setting, launch.path); }
   catch (error) {
     if (!(error instanceof ExecutableUnavailable)) throw error;
-    throw new Problem(PROBLEM_CODE.invalidInput, error.message, undefined,
-    { reason: { kind: 'agent_command_unavailable', path: setting.command ?? AGENT_ADAPTERS[adapter].command ?? '', detail: error.detail } }); }
+    unavailable = error;
+    command = setting.command;
+  }
   const prefix = commandPrefix(adapter, command);
   launch.argv = [...prefix, ...launch.argv.slice(AGENT_ADAPTERS[adapter].prefix.length)];
-  return prefix;
+  return unavailable;
 }
 
 /** Placement selects a profile; executable resolution belongs to Run admission. */

@@ -2,10 +2,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants } from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
-import { platform, releaseForEntry } from '@alpacawork/core';
+import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
 import { join } from 'node:path';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
-import { agentLaunchSchema, resolveAgentLaunchArgv, type AgentLaunch } from '@alpacawork/contract/agent-launch';
+import { agentLaunchSchema, externalBridgeCommand, resolveAgentLaunchArgv, type AgentLaunch } from '@alpacawork/contract/agent-launch';
 import { requireRuntimeAdapter } from '../agents/registry.js';
 import { agentEnvironment } from './env.js';
 import { openRunFile } from './files.js';
@@ -43,6 +43,14 @@ export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session
 type LaunchedAgent<Id extends string = string> =
   { child: ChildProcess; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
 
+export class AgentCommandUnavailable extends Error {}
+
+/** Spawn also reports these errors for an unusable working directory, which every candidate shares. */
+function agentCommandUnavailable(error: unknown, cwd: string): boolean {
+  if (!['ENOENT', 'EACCES', 'ENOTDIR', 'ENOEXEC'].some(code => hasCode(error, code))) return false;
+  return workingDirectoryIssue(cwd) === null;
+}
+
 export async function launchAgent<Id extends string>(input: {
   invocation: AgentInvocation; folder: string; root: string; cwd: string;
   env?: Record<string, string>; release?: string | null;
@@ -50,8 +58,6 @@ export async function launchAgent<Id extends string>(input: {
   const { invocation, folder, root, cwd } = input;
   const argv = launchArgv(invocation, folder);
   const adapter = requireRuntimeAdapter(invocation.launch.adapter);
-  const stdout = openRunFile(folder, RUN_FILES.stdout, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-  let stderr = -1;
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;
   const entries: Record<string, string> = release ? {
@@ -59,6 +65,19 @@ export async function launchAgent<Id extends string>(input: {
   } : {};
   const command = entries[argv[0]!] ?? argv[0]!;
   const effectivePath = release ? join(release, 'bin') + ':' + invocation.launch.path : invocation.launch.path;
+  // Check a bridge's provider command before sending anything to the bridge itself.
+  const external = externalBridgeCommand(invocation.launch);
+  const unavailable = invocation.launch.unavailableCommand;
+  try {
+    if (unavailable) throw new ExecutableUnavailable(unavailable.path, unavailable.detail);
+    if (external) resolveExecutable(external.command, external.explicit, effectivePath, cwd);
+  } catch (error) {
+    if (error instanceof ExecutableUnavailable && workingDirectoryIssue(cwd) === null)
+      throw new AgentCommandUnavailable(error.message, { cause: error });
+    throw error;
+  }
+  const stdout = openRunFile(folder, RUN_FILES.stdout, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
+  let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
     const child = platform.run.spawnDetached(command, argv.slice(1), {
@@ -68,7 +87,12 @@ export async function launchAgent<Id extends string>(input: {
         ...(release ? { ALPACAWORK_RUN_CLI: entries.alpacawork! } : {}) },
     });
     const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
-    await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
+    try {
+      await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
+    } catch (error) {
+      if (agentCommandUnavailable(error, cwd)) throw new AgentCommandUnavailable(`Could not start ${command}`, { cause: error });
+      throw error;
+    }
     if (child.pid === undefined) throw new Error('Agent did not receive a pid');
     const channel = new AgentInputChannel<Id>(child.stdin!, adapter.input, adapter.skipOutputLine);
 

@@ -1,7 +1,7 @@
-import { realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, workingDirectoryIssue, type ProblemReason } from '@alpacawork/core';
 
 /** A path a person wrote: `~` and `~/…` are under home; anything else is as written. */
 export const underHome = (written: string) => written === '~' || written.startsWith('~/') ? join(homedir(), written.slice(1)) : written;
@@ -24,7 +24,9 @@ export function launchDirectory(root: string, written: string, field = 'cwd'): s
   if (!isAbsolute(cwd)) return invalid('absolute_path', 'cwd must be an absolute path', { kind: 'cwd_must_absolute_path' });
   let resolved: string;
   try {
-    if (!statSync(cwd).isDirectory()) return invalid('not_directory', `cwd must be a directory, not a file: ${cwd}`, { kind: 'cwd_must_directory_not_file', cwd: String(cwd) });
+    const issue = workingDirectoryIssue(cwd);
+    if (issue === 'not_directory') return invalid('not_directory', `cwd must be a directory, not a file: ${cwd}`, { kind: 'cwd_must_directory_not_file', cwd });
+    if (issue) return invalid('missing_directory', `cwd must be an existing directory: ${cwd}`, { kind: 'cwd_must_existing_directory', cwd });
     resolved = realpathSync(cwd);
   } catch (error) {
     if (error instanceof Problem) throw error;
@@ -33,4 +35,13 @@ export function launchDirectory(root: string, written: string, field = 'cwd'): s
   if (insideWorkspace(root, cwd) || insideWorkspace(realpathSync(root), resolved))
     return invalid('inside_workspace', 'cwd cannot be inside the task workspace root', { kind: 'cwd_cannot_inside_task_workspace_root' });
   return resolved;
+}
+
+/** A provider session can resume only in the same directory it originally used. */
+export function canResumeInDirectory(root: string, cwd: string): boolean {
+  try { return launchDirectory(root, cwd) === cwd || cwd === root; }
+  catch (error) {
+    if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.invalidInput) throw error;
+    return false;
+  }
 }

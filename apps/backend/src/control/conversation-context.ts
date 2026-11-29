@@ -134,7 +134,7 @@ export function handoffForRequest(tx: ControlTx, task: ControlTask, placementId:
  * Which conversation a Request goes in, and the handoff a new one comes from. An unsent new conversation is sent again
  * as new; an explicit mode (the CLI and automatic routes) keeps its meaning; a handoff the seat prepared starts a new
  * one. Otherwise there must be a conversation to continue: a direct instruction keeps it when it can resume, and a
- * finished head without a session or a resume command requires a new one.
+ * finished head without a session or a resume command, or an unavailable working directory, requires a new one.
  */
 /** A queued/running Run may still acquire its session; an ended one without it cannot resume. */
 export function continuationSessionUnavailable(head: Pick<RunRecord, 'state' | 'session'>): boolean {
@@ -142,12 +142,12 @@ export function continuationSessionUnavailable(head: Pick<RunRecord, 'state' | '
 }
 export function conversationForRequest(facts: { rotation: Rotation | null; handoff: Handoff | null; resolvesUnknown: boolean;
   agent: string; explicit: 'new' | 'continue' | undefined; head: RunRecord | null; direct: boolean;
-  resume: 'available' | 'profile_unavailable' | 'choices_unavailable' }):
+  resume: 'available' | 'profile_unavailable' | 'choices_unavailable' | 'cwd_unavailable' }):
   { mode: 'new' | 'continue'; rotationFrom: string | undefined; unsentNew: boolean; newConversation: NewConversation | undefined } {
   const { rotation, handoff, head } = facts;
   const unsentNew = rotation?.receipt === 'not_sent', rotates = !!handoff?.rotate && !rotation?.unknown;
   // A Run already in progress can still deliver a session, but it cannot make an incompatible launch choice resumable.
-  const unresumable = !!head && (facts.resume === 'choices_unavailable' ||
+  const unresumable = !!head && (facts.resume === 'choices_unavailable' || facts.resume === 'cwd_unavailable' ||
     facts.direct && (!hasContinuableSession(head) || !isUnfinished(head) && facts.resume === 'profile_unavailable'));
   const anotherAi = !!head && !isConversationAgent(head, facts.agent);
   const explicit = anotherAi ? 'new' : facts.explicit;

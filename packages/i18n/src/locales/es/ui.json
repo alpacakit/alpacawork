@@ -366,12 +366,14 @@
   },
   "run": {
     "cause": {
+      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA. Continúa con otra IA, vuelve a intentarlo o detén el trabajo",
       "modelCapacity": "El modelo estaba al límite de su capacidad, así que la ejecución falló. Sigue con la misma IA más tarde, sigue con otra IA, o detén la tarea",
       "modelLimit": "El agente alcanzó el límite de uso de su modelo, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "sessionLimit": "El agente alcanzó su límite de uso de 5 horas, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "weeklyLimit": "El agente alcanzó su límite de uso semanal, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea"
     },
     "causeReason": {
+      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA",
       "modelCapacity": "El modelo está al límite de su capacidad",
       "modelLimit": "Se alcanzó el límite de uso del modelo",
       "sessionLimit": "Se alcanzó el límite de uso de 5 horas",
@@ -379,6 +381,7 @@
     },
     "causeWithReset": "{{reason}} ({{reset}}). Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
     "limitName": {
+      "agentUnavailable": "un fallo de inicio",
       "modelCapacity": "la capacidad del modelo",
       "modelLimit": "el límite de uso del modelo",
       "sessionLimit": "el límite de uso de 5 horas",

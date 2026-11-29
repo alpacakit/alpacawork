@@ -5,6 +5,7 @@
  * resolveAgentLaunchArgv substitutes option references from both namespaces in ONE pass, never again.
  */
 import { z } from 'zod';
+import { executableIssueSchema } from '@alpacawork/core/reasons';
 import { AGENT_ADAPTERS, LAUNCH_MODES, type BuiltinAdapterId } from './agent-adapters.js';
 import { launchArgumentValuesSchema, selectionSchema, type CompiledAgentSetting, type Selection } from './agent-settings.js';
 import { appliedLaunchValues, optionReferences, prepareLaunchOptions, resolveLaunchArgv } from './launch-options.js';
@@ -20,6 +21,8 @@ export const agentLaunchSchema = z.object({
   argv: launchArgvSchema,
   path: z.string().min(1), values: selectionSchema,
   env: agentEnvironmentNamesSchema,
+  // Admission could not bind the configured executable. The Run stops before it can search from another cwd.
+  unavailableCommand: z.object({ path: z.string().min(1), detail: executableIssueSchema }).strict().optional(),
 }).strict();
 export type AgentLaunch = z.infer<typeof agentLaunchSchema>;
 const optionsOffset = (argv: readonly string[]) =>
@@ -30,6 +33,12 @@ export function resolveAgentLaunchArgv(launch: Pick<AgentLaunch, 'argv' | 'value
   system: Readonly<Partial<Record<SystemVariableName, string>>>): string[] {
   const prefix = optionsOffset(launch.argv);
   return [...launch.argv.slice(0, prefix), ...resolveLaunchArgv(launch.argv.slice(prefix), launch.values, system)];
+}
+/** The external CLI reached through the bridge, with its pinned path when admission had one. */
+export function externalBridgeCommand(launch: AgentLaunch): { command: string; explicit?: string } | undefined {
+  if (launch.argv[0] !== 'alpacawork-agent' || !Object.hasOwn(AGENT_ADAPTERS, launch.adapter)) return;
+  const { command } = AGENT_ADAPTERS[launch.adapter as BuiltinAdapterId];
+  if (command) return { command, explicit: optionsOffset(launch.argv) === 4 ? launch.argv[3] : undefined };
 }
 export function appliedAgentLaunchValues(launch: Pick<AgentLaunch, 'argv' | 'values'>): Selection {
   return appliedLaunchValues(launch.argv.slice(optionsOffset(launch.argv)), launch.values);

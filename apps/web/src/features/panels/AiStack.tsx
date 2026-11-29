@@ -19,8 +19,8 @@ export const stackHeadingId = (kind: StackKind) => `settings-ai-stack-${kind}`;
 export const stackTitleKey = (kind: StackKind) => kind === 'tasks' ? 'agentSettings.aiStack.title' as const : 'agentSettings.coordinatorStack.title' as const;
 
 /**
- * One AI stack: the rows its AIs run on, in order. The first is where they start (the default); when one stops on a
- * usage limit or capacity, the next takes over. Each row is an agent and a value of each of its choices; the same
+ * One AI stack: the rows its AIs run on, in order. The first is where they start (the default); when one is unavailable,
+ * the next takes over. Each row is an agent and a value of each of its choices; the same
  * agent may stand on several rows with other models. A row the agents' settings no longer run says so here, as the
  * settings change, and keeps the save back. Both stacks are this one list; only their words differ.
  */

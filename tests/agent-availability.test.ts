@@ -42,7 +42,10 @@ test('admission fixes native and bridge paths including restart; a missing expli
   assert.equal(launchSnapshot(settings, 'claude', 'start', f.bin).launch?.argv[0], native);
   const saved = structuredClone(first.launch);
   settings.agents.codex!.command = join(f.root, 'missing');
-  assert.throws(() => launchSnapshot(settings, 'codex', 'start', f.bin), /not found.*missing/i);
+  const unavailable = launchSnapshot(settings, 'codex', 'start', f.bin); assert.ok(unavailable.ok);
+  assert.deepEqual(unavailable.launch.argv.slice(0, 4), ['alpacawork-agent', 'codex', '--command', settings.agents.codex!.command]);
+  assert.deepEqual(unavailable.launch.unavailableCommand, { path: settings.agents.codex!.command, detail: 'not_found' });
+  assert.throws(() => coordinatorLaunchSnapshot(settings, 'codex', 'start', f.bin), /not found.*missing/i);
   assert.deepEqual(first.launch, saved);
   const observed = await inspectAgent('codex', settings.agents.codex, f.environment);
   assert.equal(observed.status, 'not_found'); assert.equal(observed.candidates[0]?.path, external);

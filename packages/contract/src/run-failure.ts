@@ -1,7 +1,7 @@
-/** Browser-safe diagnostic derived from a failed Run's own machine error events. */
+/** Browser-safe diagnostic from a failed Run's launch or the agent's machine error events. */
 import { z } from 'zod';
 
-export const runErrorCauseSchema = z.enum(['model_capacity', 'weekly_limit', 'session_limit', 'model_limit']);
+export const runErrorCauseSchema = z.enum(['model_capacity', 'weekly_limit', 'session_limit', 'model_limit', 'agent_unavailable']);
 export const runAvailabilitySchema = z.object({
   cause: runErrorCauseSchema,
   resetsAt: z.iso.datetime({ offset: true }).optional(),
