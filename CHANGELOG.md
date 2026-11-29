@@ -26,6 +26,33 @@ GitHub Release text, and folds the full list of pull requests below it by itself
 - Do not edit a section after its version is released.
 -->
 
+## 0.1.11
+
+Tasks can start again when their previous working directory is gone or their chosen AI executable is unavailable. The task reader also stays steadier when you switch tasks, and current work is easier to find in History.
+
+**Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.11`. The Run execution format changed from 0.1.10. The database schema is unchanged. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.11` in step 4.
+
+### Check before updating
+- **Update when no agents are working.** Wait for them to finish, or use Settings → Update → Copy the pause instruction and send it to the coordinator. Once they stop, update and ask the coordinator to resume any work you paused. ([#219](https://github.com/alpacakit/alpacawork/pull/219), [#222](https://github.com/alpacakit/alpacawork/pull/222))
+- After this update, reload any tabs still showing the previous version once. On later deployments, tabs pick up the new web build automatically when it's safe to reload, including when the version number stays the same. ([#221](https://github.com/alpacakit/alpacawork/pull/221))
+- The home timeline now starts at 10 minutes and remembers the period you select. If you want a wider view, choose a longer period in the timeline. ([#220](https://github.com/alpacakit/alpacawork/pull/220))
+
+### Highlights
+- **Recover a task launch.** If the previous working directory is unavailable, alpacawork can start a fresh conversation in the configured project directory. If an AI's executable is unavailable before a request is delivered, alpacawork records the launch failure in History and tries the next AI in the configured order. ([#222](https://github.com/alpacakit/alpacawork/pull/222))
+- **Switch tasks without a flash.** The task reader briefly keeps the previous task visible while the next one loads, and the Files tab is in place from the start. ([#214](https://github.com/alpacakit/alpacawork/pull/214))
+- **Find current work in History.** The live work card puts status and elapsed time first and stays in place when you expand or collapse it, including on a phone. ([#216](https://github.com/alpacakit/alpacawork/pull/216))
+
+### Screens
+- The home timeline keeps its scale on long histories and holds your place when you open or close task details. You can zoom in to 10 minutes, and existing links still open at their saved scale. ([#220](https://github.com/alpacakit/alpacawork/pull/220))
+- The expanded Fresh start entry in History explains that the new agent starts from the task records in the Context tab. ([#217](https://github.com/alpacakit/alpacawork/pull/217))
+- The README introduces the app with a desktop and phone tour in all five languages. ([#211](https://github.com/alpacakit/alpacawork/pull/211))
+
+### Fixes
+- When completing reviews reveals another row from below “Show N more”, that row moves with the rest of the list. ([#213](https://github.com/alpacakit/alpacawork/pull/213))
+- History shows the correct context usage before and after Codex compacts, and now records Grok's automatic compactions. When the agent reports a context window for a usage reading, alpacawork uses it unless you set a custom limit. ([#215](https://github.com/alpacakit/alpacawork/pull/215), [#219](https://github.com/alpacakit/alpacawork/pull/219))
+
+If alpacawork helps you, a ⭐ on GitHub is welcome.
+
 ## 0.1.10
 
 This version is about a steadier coordinator conversation and an easier list: the conversation stays still while you read, resize or scroll it, with a way back down to the latest, and a list row opens its task from any part of it.
