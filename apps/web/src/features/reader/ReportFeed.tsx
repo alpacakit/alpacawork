@@ -1007,7 +1007,7 @@ function WorkingPerson({ run, task, onFollow, open, lead, others }: { run: Contr
   // The Run it took the request over from, when the one before stopped on a limit.
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
   const beforeCause = before?.availability?.cause ?? before?.errorCause?.cause;
-  return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-2 border-t border-lit-line pt-2 narrow:mt-1"}`}>
+  return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-4 narrow:mt-3"}`}>
     <div className="flex min-w-0 items-baseline gap-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
         <RailTime mark={lead ? WORKING_MARK : undefined} live>
