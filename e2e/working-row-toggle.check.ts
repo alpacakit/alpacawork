@@ -38,7 +38,7 @@ const frames = (row: Locator) => row.evaluate(item => new Promise<{ heights: num
   // Each part's middle: the turning ⌄'s box grows on the way, its middle stays.
   const head = () => ['[data-rail-time]', '[data-working-model]', '[data-working-chevron] svg'].map(selector => {
     const part = item.querySelector(`[data-working-person] ${selector}`)?.getBoundingClientRect();
-    return part ? Math.round((part.top + part.bottom) / 2 - item.getBoundingClientRect().top) : null;
+    return part ? Math.round((part.top + part.bottom) / 2) : null;
   }).join(',');
   const said = () => [...item.querySelectorAll('[data-working-note]')].some(note => {
     const box = note.getBoundingClientRect(), clip = note.closest('[data-disclosure-body]')?.getBoundingClientRect();
@@ -82,7 +82,22 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
     await expect(row.locator('[data-working-note]').first()).toContainText('調査をまとめました');
     await expect(row.locator('[data-work-line]')).toContainText('pnpm vitest run');
     await settleMotion(page, row, true);
+    if (width === 390) {
+      const steps = row.locator('[data-working-steps]');
+      expect((await steps.boundingBox())!.height, 'the phone keeps a full touch target for steps').toBeGreaterThanOrEqual(44);
+    }
+    const chevron = row.locator('[data-working-chevron] svg');
+    const headerFits = await chevron.evaluate(icon => {
+      const edge = icon.closest('[data-working-row]')!.getBoundingClientRect().right;
+      return icon.getBoundingClientRect().right <= Math.min(edge, document.documentElement.clientWidth);
+    });
+    expect(headerFits, `${width}px disclosure stays inside the working row`).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { disclosureMoves: number }).disclosureMoves), 'nothing slides before a press').toBe(0);
+    if (width === 390) {
+      const column = page.locator('[data-reader-content]');
+      await column.evaluate(area => { area.scrollTop = 24; });
+      await expect.poll(() => column.evaluate(area => area.scrollTop)).toBe(24);
+    }
     for (const opening of [true, false]) {
       const seen = await frames(row);
       await expect(row).toHaveAttribute('aria-expanded', String(opening));
