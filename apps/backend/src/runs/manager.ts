@@ -5,12 +5,12 @@ import { fstatSync,lstatSync } from 'node:fs';
 import { bootIdentity, digestBytes, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
-import { launchAgent, launchArgv, runScope } from './launch-agent.js';
+import { AgentCommandUnavailable, launchAgent, launchArgv, runScope } from './launch-agent.js';
 import { EventJournal, executionFolder, identityOf, readLaunch, readCommands, names } from './execution-files.js';
 import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js';
 import { OutputActivityReader } from './activity.js';
 import { recordReportedContext } from '../agents/context-reported.js';
-import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type Outcome } from './result-observation.js';
+import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type EndObservation, type Outcome } from './result-observation.js';
 import { CommandWatch } from './command-watch.js';
 import { observeConditions, recordConditions } from './conditions.js';
 import { terminateAgent } from './termination.js';
@@ -63,10 +63,12 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     }
     for (const command of commands) if (command.type === 'cancel-input' && command.inputId) cancelled.add(command.inputId);
   };
-  // No agent ran, so nothing but the outcome can be observed.
-  const completeUnlaunched = (outcome: Outcome, message?: string) => publishCompletion(journal, { outcome,
-    finalResult: message === undefined ? { state: 'missing', text: null } : { state: 'present', text: message },
-    session: snapshot.invocation.session?.id ?? null, measuredUsage: null, exit: null, compaction: null });
+  // A failed spawn leaves the request unsent. Only a candidate-specific failure can move it to another AI.
+  const completeUnlaunched = (outcome: Outcome, message?: string, availability?: EndObservation['availability']) =>
+    publishCompletion(journal, { outcome,
+      ...(availability && { availability, handoffSafe: true }),
+      finalResult: message === undefined ? { state: 'missing', text: null } : { state: 'present', text: message },
+      session: snapshot.invocation.session?.id ?? null, measuredUsage: null, exit: null, compaction: null });
   const first = readCommands(spool, identity); observeStop(first.commands);
   if (cause) {
     notSent(snapshot.initialInputId);
@@ -101,9 +103,9 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
         ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
   } catch (error) {
     console.error('Invocation launch failed', error);
-    if (observedInputs.has(snapshot.initialInputId)) journal.append('input_uncertain', { inputId: snapshot.initialInputId, receipt: null });
-    else notSent(snapshot.initialInputId);
-    completeUnlaunched({ state: 'failed', reason: 'launch' });
+    notSent(snapshot.initialInputId);
+    completeUnlaunched({ state: 'failed', reason: 'launch' }, undefined,
+      error instanceof AgentCommandUnavailable ? { cause: 'agent_unavailable' } : undefined);
     return;
   }
   const { child, channel, exited, spawnedAt } = launched;

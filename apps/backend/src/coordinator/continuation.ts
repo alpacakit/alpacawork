@@ -95,11 +95,12 @@ function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecor
 
 const records = (rows: { record?: unknown }[]) => rows.map(row => coordinatorRunRecordSchema.parse(JSON.parse(String(row.record))));
 
-/** Only successes at or after the earliest outstanding failure can lift a limit. */
+/** Only successes at or after the earliest outstanding provider failure can lift a limit. Launch failures have no cooldown. */
 function coordinatorLimitHistory(db: DatabaseSync, conversation: string, now: number): CoordinatorRunRecord[] {
   const failures = records(db.prepare(`SELECT r.record FROM runs r INDEXED BY coordinator_rate_limit_runs
     WHERE r.conversation_id=? AND r.conversation_id IS NOT NULL AND r.state='failed'
       AND json_extract(r.record,'$.availability') IS NOT NULL AND json_extract(r.record,'$.started_at') IS NOT NULL
+      AND json_extract(r.record,'$.reason')<>'launch'
       AND coalesce(unixepoch(json_extract(r.record,'$.availability.resetsAt'),'subsec'),
         unixepoch(json_extract(r.record,'$.ended_at'),'subsec')+3600)>?`).all(conversation, now / 1000));
   if (!failures.length) return [];

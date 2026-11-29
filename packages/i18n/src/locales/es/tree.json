@@ -89,6 +89,7 @@
   },
   "status": {
     "cause": {
+      "agentUnavailable": "Fallo de inicio",
       "modelCapacity": "Modelo saturado",
       "modelLimit": "Límite de modelo",
       "sessionLimit": "Límite de 5 h",

@@ -27,7 +27,7 @@ import { databaseEstimateExamples } from './estimate-examples.js';
 import { assertRotationResolved, continuationSessionUnavailable, conversationForRequest, handoffForRequest, rotationForRequest, suppliedSnapshotForRequest } from './conversation-context.js';
 import { requestCompaction } from '../runs/compactions.js';
 import { verifyRequestAttachments } from './task-files.js';
-import { launchDirectory } from './launch-directory.js';
+import { canResumeInDirectory, launchDirectory } from './launch-directory.js';
 import { launchCwd } from './project-settings.js';
 import { freezeAiStack } from '../ai-stack.js';
 import { givesLaunchValues, placementReason, priorResult, resultDecision, type DecisionOptions, type PlacementOptions } from './action-reasons.js';
@@ -219,9 +219,11 @@ export class RequestService {
           const profile = plan.agent;
           const setting = settings.config.agents[profile];
           const handoff = placement.responsible ? handoffForRequest({ store: store!, runs: tx }, task, placement.id, runs) : null;
+          const previousCwd = head && input.mode !== 'new' ? head.cwd : undefined;
+          const cwdUnavailable = previousCwd !== undefined && !canResumeInDirectory(this.root, previousCwd);
           const facts: Parameters<typeof conversationForRequest>[0] = { rotation, handoff, resolvesUnknown,
             agent: plan.continuationAgent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
-            resume: setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
+            resume: cwdUnavailable ? 'cwd_unavailable' : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
           const preferred = conversationForRequest(facts);
           const snapshotLaunch = (mode: 'new' | 'continue') => plan.snapshot(mode, process.env.PATH ?? '',
             () => initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode));
@@ -257,6 +259,9 @@ export class RequestService {
             refuse(head.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
           if (mode === 'new' && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot start a new conversation while a Run is unfinished', { kind: 'cannot_start_new_conversation_while_run_unfinished' });
+          if (mode === 'continue' && cwdUnavailable)
+            refuse(PROBLEM_CODE.notResumable, `The previous Run directory is unavailable: ${previousCwd}`,
+              { kind: 'continued_conversation_must_use_previous_run_directory' });
           if (mode === 'continue' && head && continuationSessionUnavailable(head))
             refuse(PROBLEM_CODE.notResumable, 'Conversation session is unavailable', { kind: 'conversation_session_unavailable' });
           // A seat going on by itself is called by the Task's last owner Run at any placement (not a joined one, nor

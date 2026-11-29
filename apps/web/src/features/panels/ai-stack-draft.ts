@@ -5,7 +5,7 @@ import { agentOffer, type AgentDraft, type AgentsDraft } from './agent-settings-
 /**
  * One row of the AI stack as the settings edit it: an agent and the value of each of its choices (null is "none", a
  * written `-`). `id` keeps a row's identity while rows move. The first row is where owners and members start; each
- * next row takes over when the one above stops on a usage limit or capacity.
+ * next row takes over when the one above is unavailable.
  */
 export type StackRowDraft = { id: string; agent: string; values: Record<string, string | null> };
 /**

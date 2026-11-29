@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { serverSettingsSchema, type AiStackPrefix } from '@alpacawork/contract';
@@ -9,6 +10,7 @@ import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { sourceMessage } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -16,6 +18,129 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { assignResponsible, currentTaskHash, currentTaskLog, seedFixtureTask } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { receipts, setup, until } from './runs-runtime.fixture.ts';
+
+for (const failure of ['removed', 'not searchable'] as const) {
+  test(`a task starts fresh when its old directory is ${failure}`, async t => {
+    if (failure === 'not searchable' && process.getuid?.() === 0) return t.skip('root can search a directory without its execute bit');
+    const h = await setup(t);
+    h.pauseProjection();
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-code-')));
+    t.after(() => rmSync(base, { recursive: true, force: true }));
+    const previousCwd = join(base, 'old-worktree'), projectCwd = join(base, 'project');
+    mkdirSync(previousCwd);
+    mkdirSync(projectCwd);
+    const task = seedFixtureTask(h.root, h.taskId, 'Continue working');
+    const placement = await assignResponsible(h.root, task, 'claude');
+    const project = new TaskRepository(h.root, h.store.connection).projectFor(task.id);
+    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+      projects: { [project]: { cwd: projectCwd } },
+      aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+    }, { aliasDuplicateObjects: false }));
+    const service = new TaskRequestService(h.root);
+    const person = { kind: 'human' } as const;
+    const ask = async (cwd?: string) => {
+      const admitted = await service.request({ task: task.id, opId: randomUUID(),
+        body: JSON.stringify({ output: 'Continued' }), cwd,
+        expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+      if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+      return h.store.get(admitted.outcome.request.runId)!;
+    };
+    const first = await ask(previousCwd);
+    h.finish(first);
+    const resumed = await ask();
+    assert.equal(resumed.resumes, first.id);
+    assert.equal(resumed.cwd, previousCwd);
+    h.finish(resumed);
+    if (failure === 'removed') rmSync(previousCwd, { recursive: true });
+    else chmodSync(previousCwd, 0o600);
+
+    const next = await ask();
+    assert.equal(next.resumes, null);
+    assert.deepEqual(next.newConversation, { because: 'unresumable' });
+    assert.equal(next.agent, 'claude');
+    assert.equal(next.cwd, projectCwd);
+    const app = await startServer(h.root, 0);
+    try {
+      const ended = await h.waitState(next, 'succeeded');
+      const input = receipts(h.root).find(item => item.pid === ended.pids.agent);
+      assert.equal(input?.cwd, projectCwd);
+      assert.match(input!.prompt, /Continued/);
+    } finally { await app.close(); }
+  });
+}
+
+for (const failure of ['native command removed after admission', 'native command missing before admission',
+  'bridge command missing before admission', 'bridge command removed after admission', 'working directory removed', 'explicit stop'] as const) {
+  test(`a task applies its fallback policy when the launch fails (${failure})`, async t => {
+    const h = await setup(t);
+    h.pauseProjection();
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-code-')));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const bridgeMissing = failure === 'bridge command missing before admission';
+    const bridge = bridgeMissing || failure === 'bridge command removed after admission';
+    const nativeMissing = failure === 'native command missing before admission';
+    const primary = bridge ? 'codex' : 'claude', fallback = bridge ? 'claude' : 'codex';
+    const missingCommand = join(h.root, 'missing-provider');
+    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+      agents: { ...h.config.agents, ...(bridgeMissing && { codex: { ...h.config.agents.codex, command: missingCommand } }) },
+      aiStack: [{ agent: primary, values: {} }, { agent: fallback, values: {} }],
+    }, { aliasDuplicateObjects: false }));
+    const task = seedFixtureTask(h.root, h.taskId, 'Run an assigned AI');
+    const placement = await assignResponsible(h.root, task, primary);
+    const service = new TaskRequestService(h.root);
+    const person = { kind: 'human' } as const;
+    const ask = async (body: string, aiStack?: AiStackPrefix) => {
+      const admitted = await service.request({ task: task.id, opId: randomUUID(), cwd, aiStack, body,
+        expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+      if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+      return h.store.get(admitted.outcome.request.runId)!;
+    };
+    if (nativeMissing) {
+      unlinkSync(join(h.root, 'agent-bin', 'claude'));
+      // A relative PATH entry must not discover a different executable from the task's cwd.
+      const originalPath = process.env.PATH;
+      process.env.PATH += delimiter + '.';
+      t.after(() => { process.env.PATH = originalPath; });
+      writeFileSync(join(cwd, 'claude'), '#!/bin/sh\nexit 7\n', { mode: 0o700 });
+    }
+    const first = await ask(JSON.stringify({ output: 'Replacement received the request' }), failure === 'explicit stop' ? ['stop'] : undefined);
+    const pending = failure === 'native command removed after admission'
+      ? await ask('Use the explicitly named agent.', [{ agent: 'claude', values: {} }, 'stop']) : undefined;
+    if (failure === 'working directory removed') rmSync(cwd, { recursive: true });
+    else if (bridgeMissing) assert.equal(first.launch.argv[3], missingCommand);
+    else if (!nativeMissing) unlinkSync(first.launch.argv[bridge ? 3 : 0]!);
+
+    const app = await startServer(h.root, 0);
+    try {
+      const stopped = await h.waitState(first, 'failed');
+      assert.equal(stopped.reason, 'launch');
+      assert.equal(stopped.pids.agent, null);
+      assert.equal(stopped.availability?.cause, failure === 'working directory removed' ? undefined : 'agent_unavailable');
+      if (failure === 'working directory removed' || failure === 'explicit stop') {
+        assert.equal(stopped.supersededBy, undefined);
+        return;
+      }
+      assert.ok(stopped.supersededBy);
+      const next = await h.waitState(h.store.get(stopped.supersededBy)!, 'succeeded');
+      assert.equal(next.agent, fallback);
+      assert.equal(next.requestId, first.requestId);
+      assert.equal(next.cwd, cwd);
+      if (pending) {
+        const explicit = await h.waitState(pending, 'failed');
+        assert.equal(explicit.agent, primary);
+        assert.equal(explicit.supersededBy, undefined);
+      }
+      assert.deepEqual(receipts(h.root).filter(input => input.branch === 'agent').map(input => input.pid), [next.pids.agent]);
+      const response = await fetch(new URL(`/api/task/history?mode=latest&task=${task.id}`, app.url));
+      const history = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(history.error));
+      const row = history.events.find((event: { id: string }) => event.id === first.id);
+      assert.equal(row.carriedOn, true);
+      assert.equal(row.cause, 'agent_unavailable');
+      assert.equal(row.recipient.profileKey, fallback);
+    } finally { await app.close(); }
+  });
+}
 
 test('an exhausted owner gives the same request to another agent and the parent gets one return', async t => {
   const h = await setup(t);

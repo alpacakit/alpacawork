@@ -2,8 +2,8 @@
 import { z } from 'zod';
 import { selectionRequiredReasonSchema } from './selection.js';
 
-const EXECUTABLE_ISSUES = ['not_absolute', 'not_found', 'not_file', 'not_executable'] as const;
-export type ExecutableIssue = typeof EXECUTABLE_ISSUES[number];
+export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_file', 'not_executable']);
+export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 export const businessReasonOptions = [
   // Installation and descriptor publication refusals share the existing typed reason contract.
@@ -166,7 +166,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('code_file_shared'), path: z.string() }).strict(),
   z.object({ kind: z.literal('invalid_selection'), name: z.string(), value: z.string().nullable() }).strict(),
   selectionRequiredReasonSchema,
-  z.object({ kind: z.literal('agent_command_unavailable'), path: z.string(), detail: z.enum(EXECUTABLE_ISSUES) }).strict(),
+  z.object({ kind: z.literal('agent_command_unavailable'), path: z.string(), detail: executableIssueSchema }).strict(),
   z.object({ kind: z.literal('agent_unavailable') }).strict(),
   z.object({ kind: z.literal('new_conversation_required'), previous: z.string(), current: z.string() }).strict(),
   z.object({ kind: z.literal('conversation_has_changed') }).strict(),

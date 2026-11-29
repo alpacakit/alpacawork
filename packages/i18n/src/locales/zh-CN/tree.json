@@ -83,6 +83,7 @@
   },
   "status": {
     "cause": {
+      "agentUnavailable": "启动失败",
       "modelCapacity": "模型繁忙",
       "modelLimit": "模型上限",
       "sessionLimit": "5 小时上限",

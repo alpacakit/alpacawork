@@ -1,7 +1,7 @@
 /** Machine facts that explain a failure more precisely than its HTTP/retry category. */
 import { z } from 'zod';
 import { businessReasonOptions } from './business-reasons.js';
-export { businessReasonSchema } from './business-reasons.js';
+export { businessReasonSchema, executableIssueSchema } from './business-reasons.js';
 
 const diagnosticIssue = z.object({ code: z.string(), path: z.string().optional(), line: z.number().optional(),
   column: z.number().optional(), diagnostic: z.string() }).strict();

@@ -86,6 +86,7 @@
   },
   "status": {
     "cause": {
+      "agentUnavailable": "Launch failed",
       "modelCapacity": "Model busy",
       "modelLimit": "Model limit",
       "sessionLimit": "5-hour limit",
