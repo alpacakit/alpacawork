@@ -3,11 +3,12 @@ import { expect, open, test } from "./fixtures.ts";
 
 const previousBuild = "previous-browser-build";
 
-for (const { title, staleNavigations, buildReadable, loadedBuild, expectedLoads } of [
-  { title: "a new build reloads the open task once", staleNavigations: 1, buildReadable: true, loadedBuild: true, expectedLoads: 2 },
-  { title: "a stale page retries once when the new build can be read", staleNavigations: 2, buildReadable: true, loadedBuild: true, expectedLoads: 3 },
-  { title: "an unreadable build offers a manual reload", staleNavigations: Infinity, buildReadable: false, loadedBuild: false, expectedLoads: 2 },
-  { title: "a stale page that survives a retry offers a manual reload", staleNavigations: Infinity, buildReadable: true, loadedBuild: false, expectedLoads: 3 },
+for (const { title, staleNavigations, failedProbes, loadedBuild, expectedLoads, expectedProbes } of [
+  { title: "a new build reloads the open task once", staleNavigations: 1, failedProbes: 0, loadedBuild: true, expectedLoads: 2, expectedProbes: 0 },
+  { title: "a stale page retries once when the new build can be read", staleNavigations: 2, failedProbes: 0, loadedBuild: true, expectedLoads: 3, expectedProbes: 1 },
+  { title: "a temporary HTML error recovers without another feed connection", staleNavigations: 2, failedProbes: 1, loadedBuild: true, expectedLoads: 3, expectedProbes: 2 },
+  { title: "an unreadable build offers a manual reload", staleNavigations: Infinity, failedProbes: Infinity, loadedBuild: false, expectedLoads: 2, expectedProbes: 2 },
+  { title: "a stale page that survives a retry offers a manual reload", staleNavigations: Infinity, failedProbes: 0, loadedBuild: false, expectedLoads: 3, expectedProbes: 1 },
 ]) {
   test(title, async ({ page, runtime }) => {
     // The package version stays the same. Change only what build the open feed and the next document report.
@@ -16,7 +17,7 @@ for (const { title, staleNavigations, buildReadable, loadedBuild, expectedLoads 
     await page.route(url => url.pathname === "/", async route => {
       if (!route.request().isNavigationRequest()) {
         probes++;
-        if (!buildReadable) return route.fulfill({ status: 503, body: "Test unavailable" });
+        if (probes <= failedProbes) return route.fulfill({ status: 503, body: "Test unavailable" });
         return route.continue();
       }
       loads++;
@@ -56,6 +57,6 @@ for (const { title, staleNavigations, buildReadable, loadedBuild, expectedLoads 
     if (!loadedBuild) await expect(page.getByRole("button", { name: "Reload", exact: true })).toBeVisible();
     else await expect(page.locator("[data-reader-task-id]")).toHaveText("T111");
     expect(loads).toBe(expectedLoads);
-    expect(probes).toBe(staleNavigations === 1 ? 0 : 1);
+    expect(probes).toBe(expectedProbes);
   });
 }

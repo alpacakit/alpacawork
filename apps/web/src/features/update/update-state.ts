@@ -309,7 +309,7 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
       return;
     }
     const controller = new AbortController();
-    void canReadBuild(nextBuild, controller.signal).then((ready) => {
+    void waitForBuild(nextBuild, controller.signal).then((ready) => {
       if (controller.signal.aborted || blocked()) return;
       if (ready && reloadForVersion(target, undefined, true)) setReloading(true);
       else offerManualReload();
@@ -327,6 +327,14 @@ const reloadKey = (target: string) => `alpacawork:reload-attempt:${target}`;
 function canRetryReload(target: string): boolean {
   try { return sessionStorage.getItem(reloadKey(target)) === "1"; }
   catch { return false; }
+}
+
+/** A transient HTML failure gets one more check without waiting for another live connection. */
+async function waitForBuild(build: string, signal: AbortSignal): Promise<boolean> {
+  if (await canReadBuild(build, signal)) return true;
+  if (signal.aborted) return false;
+  await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+  return !signal.aborted && canReadBuild(build, signal);
 }
 
 /** A non-navigation request for the HTML bypasses the Service Worker's offline shell. */
