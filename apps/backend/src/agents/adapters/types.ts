@@ -40,8 +40,8 @@ export type AgentAdapter = {
   /** Optional fast skips for ordinary readers and for the live reader that also needs model events. */
   skipOutputLine?(line: Buffer): boolean;
   skipActivityLine?(line: Buffer): boolean;
-  /** What one output row says of how full the main conversation is; null when it says nothing of it. */
-  context(value: unknown): ContextUpdate | null;
+  /** Reads a Run's main conversation fill from its output rows. */
+  contextReader(): (value: unknown) => ContextUpdate | null;
   skillCatalogContext(input: Pick<CatalogInput, 'argv' | 'env' | 'session'>): SkillCatalogContext;
   limits: LimitsProbe | null;
 };

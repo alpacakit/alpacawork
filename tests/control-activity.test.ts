@@ -60,11 +60,12 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
     const step = { id: 'read', at, tool: 'Bash', kind: 'command', text: 'sed -n 1p catalog.txt', more: 0,
       about: 'Read the catalog', state: 'running', result: null };
     const context = { observedAt: at, usedTokens: 1234, compacted: false };
-    recordReportedContext(h.root, 'codex', 'gpt-6-sol', { windowTokens: 200_000 });
+    recordReportedContext(h.root, 'codex', 'gpt-6-sol', { windowTokens: 500_000 });
     const summary = { at, kind: 'tool_start', toolName: 'Bash',
       doing: { at, toolName: 'Bash', command: null }, note: { at, text: 'Checking the catalog' }, context };
     const resolved = { ...summary, context: { ...context, windowTokens: 200_000, windowFrom: 'reported' } };
-    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step] }));
+    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step],
+      context: { ...context, reportedWindowTokens: 200_000 } }));
     const changed = await Promise.race([
       (async () => {
         for (;;) {

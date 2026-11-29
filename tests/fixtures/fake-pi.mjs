@@ -71,7 +71,8 @@ function command(row) {
   if (mode === 'backpressure' && !turn) { process.stdin.pause(); setTimeout(() => process.stdin.resume(), 100); }
  } else if (row.type === 'get_session_stats') {
   const n = (requested ? 2 : 1) * turn;
-  response({ sessionId: id, sessionFile: file, tokens: { input: 10 * n + 3, cacheRead: 4 * n, cacheWrite: n, output: 2 * n + 5 } });
+  response({ sessionId: id, sessionFile: file, tokens: { input: 10 * n + 3, cacheRead: 4 * n, cacheWrite: n, output: 2 * n + 5 },
+   ...(turn === 0 ? { contextUsage: { tokens: null, contextWindow: 200_000 } } : {}) });
  } else if (row.type === 'prompt') {
   const wasStarted = started;
   if (!started) { started = true; turn++; send({ type: 'agent_start' }); }

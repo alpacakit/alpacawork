@@ -19,14 +19,12 @@ import { grokContext } from '../apps/agent-cli/test-dist/grok.js';
 function reader(t: TestContext, adapter: keyof typeof adapters) {
   const folder = mkdtempSync(join(tmpdir(), 'agent-context-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  // What the agent says of its model's window goes to the model's record; the Run keeps its fill.
-  const said: { windowTokens?: number } = {};
-  const activity = new OutputActivityReader(adapters[adapter], undefined, update => Object.assign(said, update));
+  const activity = new OutputActivityReader(adapters[adapter]);
   const emit = (...rows: unknown[]) => {
     for (const row of rows) appendFileSync(join(folder, 'stdout.log'), JSON.stringify(row) + '\n');
     activity.poll(folder);
     const context = readRunActivity(folder)?.context ?? null;
-    return context && { ...context, windowTokens: said.windowTokens ?? null };
+    return context && { ...context, windowTokens: context.reportedWindowTokens ?? null };
   };
   const shown = () => {
     const now = readRunActivity(folder);
@@ -38,17 +36,18 @@ function reader(t: TestContext, adapter: keyof typeof adapters) {
 test('Claude: the main conversation\'s last call against the window its turn names; sub-agents and compactions apart', t => {
   const emit = reader(t, 'claude');
   const call = (input: number, parent: string | null = null) => ({ type: 'assistant', parent_tool_use_id: parent,
-    message: { content: [], usage: { input_tokens: input, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 10 } } });
+    message: { model: parent ? 'large-model' : 'main-model', content: [],
+      usage: { input_tokens: input, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 10 } } });
   const first = emit(call(2))!;
   assert.deepEqual([first.usedTokens, first.windowTokens, first.compacted], [1112, null, false]);
   // A sub-agent's call is its own conversation's.
   assert.equal(emit(call(900_000, 'tool-1'))!.usedTokens, 1112);
-  const turn = emit({ type: 'result', modelUsage: { 'main-model': { contextWindow: 1_000_000 }, 'small-model': { contextWindow: 200_000 } } })!;
-  assert.deepEqual([turn.usedTokens, turn.windowTokens], [1112, 1_000_000]);
-  assert.ok(Math.abs(contextPercent(turn as never)! - 0.1112) < 1e-9);
+  const turn = emit({ type: 'result', modelUsage: { 'main-model': { contextWindow: 200_000 }, 'large-model': { contextWindow: 1_000_000 } } })!;
+  assert.deepEqual([turn.usedTokens, turn.windowTokens], [1112, 200_000]);
+  assert.ok(Math.abs(contextPercent(turn)! - 0.556) < 1e-9);
   // A compaction says its own figure; the window stays.
   const compacted = emit({ type: 'system', subtype: 'compact_boundary', parent_tool_use_id: null, compact_metadata: { post_tokens: 30_000 } })!;
-  assert.deepEqual([compacted.usedTokens, compacted.windowTokens, compacted.compacted], [30_000, 1_000_000, true]);
+  assert.deepEqual([compacted.usedTokens, compacted.windowTokens, compacted.compacted], [30_000, 200_000, true]);
 });
 
 test('a bridge\'s context updates merge: a field one leaves out keeps its last value, and an unknown fill is unknown', t => {
@@ -72,18 +71,23 @@ test('a bridge\'s context updates merge: a field one leaves out keeps its last v
 });
 
 test('each bridge reads its agent\'s own report of the fill', () => {
-  assert.deepEqual(copilotContext('session.usage_info', { currentTokens: 9644, tokenLimit: 922_000 }), { usedTokens: 9644, compacted: false, windowTokens: 922_000 });
-  assert.deepEqual(copilotContext('session.compaction_complete', { success: true, postCompactionTokens: 4000 }), { usedTokens: 4000, compacted: true });
+  assert.deepEqual(copilotContext('session.usage_info', { currentTokens: 9644, tokenLimit: 922_000 }),
+    { usedTokens: 9644, compacted: false, windowTokens: 922_000, windowPending: false });
+  assert.deepEqual(copilotContext('session.compaction_complete', { success: true, postCompactionTokens: 4000 }),
+    { usedTokens: 4000, compacted: true, windowPending: true, compactionDetails: {} });
   // A failed compaction compacted nothing, so History does not count it.
   assert.equal(copilotContext('session.compaction_complete', { success: false, error: 'no model endpoints available' }), null);
   assert.equal(copilotContext('assistant.message', {}), null);
   assert.deepEqual(piContext({ type: 'message_end', message: { role: 'assistant', usage: { totalTokens: 3434 } } }), { usedTokens: 3434, compacted: false });
-  assert.deepEqual(piContext({ type: 'compaction_end', result: { summary: 'Kept' }, aborted: false }), { usedTokens: null, compacted: true });
+  assert.deepEqual(piContext({ type: 'compaction_end', result: { summary: 'Kept' }, aborted: false }),
+    { usedTokens: null, compacted: true, windowPending: true });
   assert.equal(piContext({ type: 'compaction_end', aborted: true }), null);
   assert.equal(piContext({ type: 'compaction_end', errorMessage: 'Nothing to compact', aborted: false }), null);
-  assert.deepEqual(piStatsContext({ contextUsage: { tokens: 3434, contextWindow: 272_000, percent: 1.26 } }), { windowTokens: 272_000, usedTokens: 3434 });
+  assert.deepEqual(piStatsContext({ contextUsage: { tokens: 3434, contextWindow: 272_000, percent: 1.26 } }),
+    { windowTokens: 272_000, usedTokens: 3434, windowPending: false });
   // Just after a compaction pi knows its window but not the fill.
-  assert.deepEqual(piStatsContext({ contextUsage: { tokens: null, contextWindow: 272_000, percent: null } }), { windowTokens: 272_000 });
+  assert.deepEqual(piStatsContext({ contextUsage: { tokens: null, contextWindow: 272_000, percent: null } }),
+    { windowTokens: 272_000, windowPending: false });
   assert.deepEqual(grokContext({ input_tokens: 10, cache_read_input_tokens: 200, cache_creation_input_tokens: 0, output_tokens: 5 }), { usedTokens: 215, compacted: false });
 });
 
@@ -141,12 +145,47 @@ test('a compaction whose agent does not say the fill after it is kept with the n
 
 test('each agent that says how full its conversation was before a compaction is taken at its word', () => {
   // Claude and Copilot say both figures; pi says the one before, and the next fill read gives the one after.
-  assert.deepEqual(adapters.claude.context({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 610_000, post_tokens: 140_000 } }),
+  assert.deepEqual(adapters.claude.contextReader()({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 610_000, post_tokens: 140_000 } }),
     { usedTokens: 140_000, compacted: true, compactedFrom: 610_000, compactionDetails: { automatic: true } });
   assert.deepEqual(copilotContext('session.compaction_complete', { success: true, preCompactionTokens: 500_000, postCompactionTokens: 90_000 }),
-    { usedTokens: 90_000, compacted: true, compactedFrom: 500_000 });
+    { usedTokens: 90_000, compacted: true, compactedFrom: 500_000, windowPending: true, compactionDetails: {} });
   assert.deepEqual(piContext({ type: 'compaction_end', result: { summary: 'Kept', tokensBefore: 120_000 }, aborted: false }),
-    { usedTokens: null, compacted: true, compactedFrom: 120_000 });
+    { usedTokens: null, compacted: true, compactedFrom: 120_000, windowPending: true });
+});
+
+test('a compaction keeps its turn’s late window and ignores an aborted Pi response', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'agent-compaction-window-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const told: unknown[] = [];
+  const activity = new OutputActivityReader(adapters.pi, undefined, undefined, fill => told.push(fill));
+  const emit = (...rows: unknown[]) => {
+    for (const row of rows) appendFileSync(join(folder, 'stdout.log'), JSON.stringify(row) + '\n');
+    activity.poll(folder);
+  };
+  const context = (update: unknown) => ({ type: 'context.updated', context: update });
+  const piCompaction = piContext({ type: 'compaction_end', result: { tokensBefore: 120_000 }, aborted: false });
+  emit(context(piCompaction));
+  const aborted = piContext({ type: 'message_end', message: { role: 'assistant', stopReason: 'aborted', usage: { totalTokens: 0 } } });
+  assert.equal(aborted, null);
+  emit(context(aborted), { type: 'turn.failed' });
+  assert.deepEqual(told, [{ beforeTokens: 120_000, afterTokens: null }]);
+
+  emit(context(piCompaction), context(piContext({ type: 'message_end', message: { role: 'assistant', usage: { totalTokens: 9_000 } } })));
+  assert.equal(told.length, 1, 'the fill is known, but the current window has yet to arrive');
+  emit(context(piStatsContext({ contextUsage: { tokens: 9_000, contextWindow: 272_000 } })), { type: 'turn.completed' });
+  assert.deepEqual(told.at(-1), { beforeTokens: 120_000, afterTokens: 9_000, reportedWindowTokens: 272_000 });
+
+  emit(context(copilotContext('session.compaction_complete', { success: true, preCompactionTokens: 180_000, postCompactionTokens: 13_000 })));
+  assert.equal(told.length, 2);
+  emit(context(copilotContext('session.usage_info', { currentTokens: 14_000, tokenLimit: 224_000 })));
+  assert.deepEqual(told.at(-1), { beforeTokens: 180_000, afterTokens: 13_000, reportedWindowTokens: 224_000 });
+
+  emit(context(copilotContext('session.compaction_complete', { success: true, preCompactionTokens: 180_000, postCompactionTokens: 13_000,
+    tokenLimit: 200_000, trigger: 'model_switch' })));
+  assert.deepEqual(told.at(-1), { beforeTokens: 180_000, afterTokens: 13_000, reportedWindowTokens: 200_000, automatic: true });
+  assert.equal(readRunActivity(folder)?.context?.reportedWindowTokens, 224_000, 'the compaction target is not the live model’s limit');
+  emit(context(copilotContext('session.usage_info', { currentTokens: 14_000, tokenLimit: 400_000 })));
+  assert.equal(told.length, 4, 'later usage does not add another compaction or change its target');
 });
 
 test('the fill an agent says it had before a compaction stands over the last fill read', t => {

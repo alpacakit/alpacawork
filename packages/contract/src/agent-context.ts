@@ -14,13 +14,14 @@ export const compactionMetrics = {
 };
 export const compactionObservationSchema = z.strictObject({
   beforeTokens: tokens.nullable(), afterTokens: tokens.nullable(),
+  reportedWindowTokens: limit.nullable().optional(),
   /** When reported, an automatic provider event cannot complete a requested compaction. */
   automatic: z.boolean().optional(), ...compactionMetrics,
 });
 export type CompactionObservation = z.infer<typeof compactionObservationSchema>;
 /**
- * How full a Run's conversation is, as its agent last said. Its window belongs to the model, not to the Run: an adapter
- * reports it in its updates, and the model's own record keeps it (resolveContextLimits).
+ * How full a Run's conversation is, as its agent last said. Keep its own reported window with the reading, since
+ * another invocation of the same model can report a different window.
  */
 export const agentContextSchema = z.object({
   /** The main conversation's last model call: input, cache reads and writes, and output. Null while unknown (just after a compaction). */
@@ -28,6 +29,8 @@ export const agentContextSchema = z.object({
   /** The latest figure is a compaction's own, not a model call's. */
   compacted: z.boolean(),
   observedAt: z.iso.datetime({ offset: true }),
+  /** Null when the model changed within the Run and its new window has yet to be read. */
+  reportedWindowTokens: limit.nullable().optional(),
 }).strict();
 export type AgentContext = z.infer<typeof agentContextSchema>;
 /**
@@ -35,14 +38,21 @@ export type AgentContext = z.infer<typeof agentContextSchema>;
  * conversation was before it when the agent says so (`compactedFrom`; else the last fill read stands for it). A field
  * an observation leaves out keeps its last value.
  */
-export const contextUpdateSchema = agentContextSchema.omit({ observedAt: true }).extend({ windowTokens: limit, compactedFrom: tokens,
+const fillSchema = agentContextSchema.omit({ reportedWindowTokens: true });
+export const contextUpdateSchema = fillSchema.omit({ observedAt: true }).extend({ windowTokens: limit.nullable(), compactedFrom: tokens,
+  /** The current turn reports its window later, or has just finished reporting it. */
+  windowPending: z.boolean(),
+  /** No later reading can describe this turn's compactions. */
+  turnEnded: z.literal(true),
   compactionDetails: compactionObservationSchema.omit({ beforeTokens: true, afterTokens: true }) }).partial().strict();
 export type ContextUpdate = z.infer<typeof contextUpdateSchema>;
 
-/** The latest fill after one more observation (the window is the model's: see resolveContextLimits). */
+/** Merge what the agent says, clearing the reported window when the agent changes models without naming a new one. */
 export function mergeContext(previous: AgentContext | null, update: ContextUpdate, observedAt: string): AgentContext {
-  const { usedTokens = previous?.usedTokens ?? null, compacted = previous?.compacted ?? false } = update;
-  return { usedTokens, compacted, observedAt };
+  const prior = update.windowTokens === null ? null : previous;
+  const { usedTokens = prior?.usedTokens ?? null, compacted = prior?.compacted ?? false,
+    windowTokens = prior?.reportedWindowTokens } = update;
+  return { usedTokens, compacted, observedAt, ...(windowTokens === undefined ? {} : { reportedWindowTokens: windowTokens }) };
 }
 
 /** One model's context window, as a person writes it, as an agent reported it, or as shipped. */
@@ -66,7 +76,7 @@ export function resolveContextLimits(layers: Partial<Record<ContextSource, Model
 }
 
 /** A working Run's fill as the screen reads it: the Run's own figure with its model's resolved limits. */
-export const contextViewSchema = agentContextSchema.extend({
+export const contextViewSchema = fillSchema.extend({
   windowTokens: limit.nullable(), windowFrom: z.enum(CONTEXT_SOURCES).nullable(),
 }).strict();
 export type ContextView = z.infer<typeof contextViewSchema>;

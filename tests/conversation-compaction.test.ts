@@ -177,7 +177,7 @@ test('a return wakes the owner on the configured model when the resume command c
 test('task get shows the last conversation fill and its percentage when the window is known', async t => {
   const h = await handlingFixture(t);
   writeFileSync(join(h.root, 'config.yaml'), stringify({
-    agents: { fake: { ...launchSetting, params: { ...launchSetting.params, model: ['fixture-model'] } } },
+    agents: { fake: { ...launchSetting, params: { ...launchSetting.params, model: ['fixture-model', 'next-model'] } } },
   }));
   const first = await h.human(); await h.start(first.runId);
   const folder = runFolder(h.root, first.runId);
@@ -195,6 +195,9 @@ test('task get shows the last conversation fill and its percentage when the wind
   assert.equal(Object.hasOwn(unknown, 'usedPercent'), false);
   recordReportedContext(h.root, 'claude', 'fixture-model', { windowTokens: 500_000 });
   assert.equal((await context()).usedPercent, 84);
+  const resumed = accepted(await request(h, { aiStack: [{ agent: 'fake', values: { model: 'next-model' } }] }));
+  assert.equal(h.store.get(resumed.runId)?.resumes, first.runId);
+  assert.equal(await context(), null, 'the previous model’s reading does not stand in for the new model');
 });
 
 test('an agent that cannot compact as asked is refused with its reason', () => {

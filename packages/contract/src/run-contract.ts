@@ -118,8 +118,9 @@ export function conversationChanges(runs: readonly ChangingRun[]): ConversationC
   ];
   return changes.sort((a, b) => a.at.localeCompare(b.at));
 }
+type CompactionCutInput = { change: 'new' } | ({ change: 'compacted' } & Pick<RunCompaction, 'beforeTokens' | 'afterTokens'>);
 /** The tokens a compaction took out of its conversation, when its agent said both figures. */
-export const compactionCut = (change: ConversationChange): number | null =>
+export const compactionCut = (change: CompactionCutInput): number | null =>
   change.change === 'compacted' && change.beforeTokens !== null && change.afterTokens !== null
     ? Math.max(0, change.beforeTokens - change.afterTokens) : null;
 export const isRunMoving = (state: RunState): boolean => state === RUN_STATE.queued || state === RUN_STATE.running;

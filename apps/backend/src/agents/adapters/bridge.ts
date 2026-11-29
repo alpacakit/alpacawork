@@ -36,9 +36,10 @@ export const bridgeLimits: LimitsProbe = {
     try { return JSON.parse(stdout.trim().split('\n').at(-1) ?? ''); } catch { return null; }
   },
 };
-/** A bridge says the context already translated (`context.updated`). */
+/** A bridge says the context already translated and marks the end of its turn. */
 export function bridgeContext(value: unknown): ContextUpdate | null {
   const row = object(value);
+  if (row.type === 'turn.completed' || row.type === 'turn.failed') return { turnEnded: true };
   if (row.type !== 'context.updated') return null;
   const parsed = contextUpdateSchema.safeParse(row.context);
   return parsed.success ? parsed.data : null;
@@ -55,7 +56,7 @@ function bridgeModelOutput(value: unknown): ModelOutputEvent | null {
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
   return {
     input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => bridgeModelOutput,
-    context: bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
+    contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
     skillCatalogContext: input => catalogContext(id, input),
     earlySession(invocation, folder) {
       try {

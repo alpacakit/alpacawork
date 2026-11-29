@@ -215,6 +215,11 @@ for (const mode of ['normal', 'compact-fail']) test(`Pi ${mode === 'normal' ? 'c
   [['compact', 'keep the plan'], ['prompt', 'after compaction']]);
  const types = b.events().map(row => row.type).filter(type => type.startsWith('compaction.') || type.startsWith('turn.'));
  assert.deepEqual(types, [mode === 'normal' ? 'compaction.completed' : 'compaction.failed', 'turn.started', 'turn.completed']);
+ if (mode === 'normal') {
+  const beforePrompt = b.events().slice(0, b.events().findIndex(row => row.type === 'turn.started'));
+  const reading = beforePrompt.find(row => row.type === 'context.updated' && row.context.windowTokens === 200_000);
+  assert.deepEqual(reading?.context, { windowTokens: 200_000, windowPending: false });
+ }
  if (mode !== 'normal') assert.match(b.events().find(row => row.type === 'compaction.failed').message, /Nothing to compact/);
  assertInputOutcomes(b.events(), { one: 'taken' });
  assert.match(readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8'), /^synthetic reply 1/);
