@@ -960,10 +960,16 @@ function WorkingRuns({ task, runs, onFollow }: { task: TaskDetail; runs: Control
   const { open, setOpen } = useContext(WorkingView)!;
   const [lead, ...rest] = runs as [ControlRunDTO, ...ControlRunDTO[]];
   const others = rest.length;
-  // A press that ends a selection of the words keeps the row as it is, so they can be copied.
-  const toggle = (event: React.MouseEvent) => { if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) setOpen(!open); };
-  return <div role="button" tabIndex={0} aria-expanded={open} onClick={toggle} data-working-here
-    onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setOpen(!open); } }}
+  const toggle = (row: HTMLElement) => {
+    keepPressedRow(row);
+    setOpen(!open);
+  };
+  return <div role="button" tabIndex={0} aria-expanded={open} data-working-here
+    onClick={event => {
+      // Let nested controls and text selection handle their own press.
+      if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
+    }}
+    onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(event.currentTarget); } }}
     className="group/row flex cursor-pointer flex-col py-1 outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:pb-0">
     <WorkingPerson run={lead} task={task} onFollow={onFollow} open={open} lead
       others={others > 0 && !open ? <span data-working-others>{t("reportFeed.working.others", { count: others })}</span> : null} />
