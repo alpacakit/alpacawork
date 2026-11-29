@@ -322,7 +322,7 @@
       "fillUnknown": "La IA no dio el contexto de antes ni de después.",
       "keeps": "Compactar reemplaza lo hablado por un resumen y sigue en la misma conversación. Algunos detalles pueden quedar fuera del resumen.",
       "source": "Laban et al. (2025)",
-      "startsFrom": "No se arrastra lo hablado: la conversación empieza desde los registros de la tarea (lo que muestra su pestaña Contexto).",
+      "startsFrom": "Un nuevo agente retomó el trabajo a partir de los registros de la tarea en la pestaña Contexto.",
       "why": "Cuando un intercambio repartido en muchos turnos pierde el rumbo, empezar de nuevo con lo establecido suele dar mejores resultados, según un estudio."
     },
     "copy": "Copiar",

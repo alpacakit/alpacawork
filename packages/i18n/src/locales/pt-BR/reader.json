@@ -322,7 +322,7 @@
       "fillUnknown": "A IA não informou o contexto antes nem depois.",
       "keeps": "Compactar substitui a troca até aqui por um resumo e segue na mesma conversa. Alguns detalhes podem ficar de fora do resumo.",
       "source": "Laban et al. (2025)",
-      "startsFrom": "A conversa anterior não é levada adiante: a conversa começa dos registros da tarefa (o que a aba Contexto mostra).",
+      "startsFrom": "Um novo agente retomou o trabalho a partir dos registros da tarefa na aba Contexto.",
       "why": "Quando uma troca espalhada por muitos turnos perde o rumo, recomeçar com o que foi estabelecido costuma dar melhores resultados, segundo um estudo."
     },
     "copy": "Copiar",

@@ -1324,7 +1324,8 @@ test("a compaction's row shows its fill before and after with what it cut, and a
     return shown.map(detail => detail.textContent ?? "");
   });
   expect(details.some(text => text.includes("the AI compacted it by itself"))).toBe(true);
-  expect(details.some(text => text.includes("starts from the task's records"))).toBe(true);
+  const restartExplanation = i18n.getFixedT("en", "reader")("reportFeed.conversation.startsFrom");
+  expect(details.some(text => text.includes(restartExplanation))).toBe(true);
   expect(document.querySelector<HTMLAnchorElement>('[data-conversation-detail] a')!.href).toBe("https://arxiv.org/abs/2505.06120");
 });
 

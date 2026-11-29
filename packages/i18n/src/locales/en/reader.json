@@ -306,7 +306,7 @@
       "fillUnknown": "The AI did not say the context before or after.",
       "keeps": "Compacting replaces the exchange so far with a summary and goes on in the same conversation. Fine details may be left out of the summary.",
       "source": "Laban et al. (2025)",
-      "startsFrom": "The old exchange is not carried over: the conversation starts from the task's records (what its Context tab shows).",
+      "startsFrom": "A fresh agent restarted work using the task records in the Context tab.",
       "why": "When an exchange spread over many turns loses its way, starting over with what was established tends to do better, a study reports."
     },
     "copy": "Copy",
