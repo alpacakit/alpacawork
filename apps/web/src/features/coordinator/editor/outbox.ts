@@ -6,7 +6,7 @@ import { notify } from '@/lib/notify';
 import { graceReady, holdSendGrace, endSendGrace, writeGraceMs, type CancelResult } from '@/data/send-grace';
 import { operationUse, writeOperation, type OperationFacts } from '@/data/write-operation';
 import { countUse } from '@/features/telemetry/count';
-import { expectedTaskWrites, readerResult, readerSubmissionKey, readerSubmissionSchema, readerTurn, sameReaderTurn, type ReaderSubmission } from '@/features/reader/submission';
+import { expectedTaskWrites, readerRefusalText, readerResult, readerSubmissionKey, readerSubmissionSchema, readerTurn, sameReaderTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { create } from 'zustand';
 import { z } from 'zod';
 import { coordinatorAnswersInputSchema, coordinatorIntentSchema, coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
@@ -763,14 +763,18 @@ export function reconcileOutbox(conversation: CoordinatorConversation, root: str
     if (awaitsWithdrawal(item) && turn?.status === 'queued' && !cancelled) continue;
     if (turn && recordAdmission(entries, item.key)) changed = true;
     acceptDeliveryNotice(root, item.requestId);
-    const returned = item.reader?.filter(reader => cancelled || turn?.result && readerResult(reader, turn.result).status === 'refused').map(readerSubmissionKey) ?? [];
+    const result = turn?.result;
+    const outcomes = result && item.reader?.map(reader => ({ reader, outcome: readerResult(reader, result) }));
+    const returned = cancelled ? item.reader?.map(readerSubmissionKey) ?? []
+      : outcomes?.filter(each => each.outcome.status === 'refused').map(each => readerSubmissionKey(each.reader)) ?? [];
     if (item.reader && returned.length === item.reader.length) {
-      // Its notice says why; the input's line says only that it was not carried out, never a code.
-      entries[item.key] = amended(entries[item.key]!, { stage: 'refused', refusal: '', readerReturned: JSON.stringify(returned) }); changed = true;
+      const only = outcomes?.length === 1 ? outcomes[0]?.outcome : undefined;
+      const refusal = !cancelled && only?.status === 'refused' ? readerRefusalText(only.error) : '';
+      entries[item.key] = amended(entries[item.key]!, { stage: 'refused', refusal, readerReturned: JSON.stringify(returned) }); changed = true;
       continue;
     }
     if (returned.length) { entries[item.key] = amended(entries[item.key]!, { readerReturned: JSON.stringify(returned) }); changed = true; }
-    const keepPayload = turn?.status === 'queued' && turn.waiting || item.reader && (!turn?.result || returned.length > 0 || item.reader.some(reader => readerResult(reader, turn.result!).status === 'unconfirmed'));
+    const keepPayload = turn?.status === 'queued' && turn.waiting || item.reader && (!result || returned.length > 0 || outcomes?.some(each => each.outcome.status === 'unconfirmed'));
     if (drawn && !keepPayload) {
       if (item.reader) entries[item.key] = { status: 'editing', values: { doc: JSON.stringify(emptyDocument()), requestId: item.requestId, reader: JSON.stringify(item.reader), stage: 'settled' } };
       else delete entries[item.key];

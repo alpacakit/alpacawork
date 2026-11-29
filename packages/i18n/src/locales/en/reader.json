@@ -277,7 +277,6 @@
     "confirmedSend": "Sent to <subject>“<title>{{title}}</title>”</subject>",
     "confirmedStop": "Marked <subject>“<title>{{title}}</title>”</subject> as stopped",
     "latest": "Open",
-    "notCarriedOut": "There is no record of the requested action being carried out. Check the task's state and the coordinator's reply.",
     "pending_one": "Checking {{count}} result",
     "pending_other": "Checking {{count}} results",
     "refusedDone": "Could not mark <subject>“<title>{{title}}</title>”</subject> as done",
@@ -289,7 +288,9 @@
     "unknownHold": "Couldn't confirm whether putting <subject>“<title>{{title}}</title>”</subject> on hold was saved",
     "unknownRestore": "Couldn't confirm whether restoring <subject>“<title>{{title}}</title>”</subject> was saved",
     "unknownSend": "Couldn't confirm whether your instruction for <subject>“<title>{{title}}</title>”</subject> went through",
-    "unknownStop": "Couldn't confirm whether stopping <subject>“<title>{{title}}</title>”</subject> was saved"
+    "unknownStop": "Couldn't confirm whether stopping <subject>“<title>{{title}}</title>”</subject> was saved",
+    "unverifiedDetail": "Check the task’s status and the coordinator’s reply.",
+    "unverifiedSend": "Couldn't confirm the action for <subject>“<title>{{title}}</title>”</subject>"
   },
   "reportFeed": {
     "childWorking": {

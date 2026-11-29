@@ -263,7 +263,6 @@
     "confirmedSend": "已发送给<subject>“<title>{{title}}</title>”</subject>",
     "confirmedStop": "已将<subject>“<title>{{title}}</title>”</subject>标记为已停止",
     "latest": "打开",
-    "notCarriedOut": "没有记录显示所请求的操作已执行。请查看任务的状态和协调员的回复。",
     "pending_one": "正在确认 {{count}} 项结果",
     "pending_other": "正在确认 {{count}} 项结果",
     "refusedDone": "无法将<subject>“<title>{{title}}</title>”</subject>标记为已完成",
@@ -275,7 +274,9 @@
     "unknownHold": "无法确认搁置<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
     "unknownRestore": "无法确认恢复<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
     "unknownSend": "无法确认给<subject>“<title>{{title}}</title>”</subject>的指示是否已送达",
-    "unknownStop": "无法确认停止<subject>“<title>{{title}}</title>”</subject>的操作是否已保存"
+    "unknownStop": "无法确认停止<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
+    "unverifiedDetail": "请查看任务状态和协调员的回复。",
+    "unverifiedSend": "无法确认针对<subject>“<title>{{title}}</title>”</subject>的操作是否已执行"
   },
   "reportFeed": {
     "childWorking": {

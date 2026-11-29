@@ -12,7 +12,7 @@ import type { CoordinatorConversation } from '@/data/coordinator';
 import { crewOf, type PeopleIndex } from '@/domain/people';
 import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTurnHeld, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
-import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
+import { readerOutcome, readerRefusalText, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type Fixed } from './editor/outbox';
 import { departureRelease, readerActionsHeld } from '@/features/reader/departure';
 import { useViewStore } from '@/state/view-store';
@@ -78,7 +78,7 @@ function tell(receipt: Receipt, outcome: ReturnType<typeof readerResult>) {
   if (receipt.binding.kind === 'answer' && latest && latest.id !== id) return;
   if (outcome.status === 'confirmed') clearRecovery(task.id, keyOf(receipt));
   else {
-    if (readerOutcome(outcome.status) === 'returned') returnReaderSubmission(receipt.root, id, '', receipt.binding);
+    if (readerOutcome(outcome.status) === 'returned') returnReaderSubmission(receipt.root, id, readerRefusalText(outcome.error), receipt.binding);
     readerFailure(task, recoveryOf(receipt), outcome.error, () => useViewStore.getState().openTask(task.id, { reader: true }), keyOf(receipt), reopen(receipt));
   }
 }

@@ -291,7 +291,6 @@
     "confirmedSend": "Enviado para <subject>“<title>{{title}}</title>”</subject>",
     "confirmedStop": "<subject>“<title>{{title}}</title>”</subject> marcada como parada",
     "latest": "Abrir",
-    "notCarriedOut": "Não há registro de que a ação solicitada tenha sido executada. Verifique o status da tarefa e a resposta do coordenador.",
     "pending_one": "Verificando {{count}} resultado",
     "pending_many": "Verificando {{count}} resultados",
     "pending_other": "Verificando {{count}} resultados",
@@ -304,7 +303,9 @@
     "unknownHold": "Não foi possível confirmar se o adiamento de <subject>“<title>{{title}}</title>”</subject> foi salvo",
     "unknownRestore": "Não foi possível confirmar se a restauração de <subject>“<title>{{title}}</title>”</subject> foi salva",
     "unknownSend": "Não foi possível confirmar se sua instrução para <subject>“<title>{{title}}</title>”</subject> foi entregue",
-    "unknownStop": "Não foi possível confirmar se a parada de <subject>“<title>{{title}}</title>”</subject> foi salva"
+    "unknownStop": "Não foi possível confirmar se a parada de <subject>“<title>{{title}}</title>”</subject> foi salva",
+    "unverifiedDetail": "Verifique o status da tarefa e a resposta do coordenador.",
+    "unverifiedSend": "Não foi possível confirmar a ação para <subject>“<title>{{title}}</title>”</subject>"
   },
   "reportFeed": {
     "childWorking": {

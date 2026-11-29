@@ -6,7 +6,7 @@ import type { LocalTurn } from './shown';
 export function localDeliveryKey(turn: Pick<LocalTurn, 'stage' | 'last' | 'refusal'>) {
   if (turn.stage === 'queued') return 'coordinatorCard.queuedLocally' as const;
   if (turn.stage === 'cancelled') return 'coordinatorCard.withdrawn' as const;
-  if (turn.stage === 'refused') return turn.refusal ? 'coordinatorCard.refused' as const : 'coordinatorCard.notCarriedOut' as const;
+  if (turn.stage === 'refused') return turn.refusal ? 'coordinatorCard.refused' as const : 'coordinatorCard.executionUnconfirmed' as const;
   if (turn.stage === 'sending') return turn.last === 'withdraw' ? 'coordinatorCard.withdrawing' as const : 'coordinatorCard.posting' as const;
   return turn.last === 'withdraw' ? 'coordinatorCard.withdrawUnknown' as const : 'coordinatorCard.unconfirmed' as const;
 }

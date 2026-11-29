@@ -30,6 +30,10 @@ export const sameReaderTurn = (submitted: ReaderSubmission, current: ReaderTurn)
 export const expectedTaskWrites = ({ kind, expectedWrites }: Pick<ReaderSubmission, 'kind' | 'expectedWrites'>): Wanted | null =>
     kind === 'intent' ? expectedWrites : null;
 
+export const OPERATION_UNVERIFIED = 'operation_unverified';
+
+export const readerRefusalText = (error: ApiError) => error.code === OPERATION_UNVERIFIED ? '' : error.displayMessage;
+
 type SubmissionStatus = 'pending' | 'confirmed' | 'unconfirmed' | 'refused' | 'cancelled' | 'closed' | 'conflict';
 /** The only projection of a submission's result into the deck. Unknown delivery never undoes a person's submission. */
 export const readerOutcome = (status: SubmissionStatus): 'kept' | 'returned' => status === 'pending' || status === 'confirmed' || status === 'unconfirmed' ? 'kept' : 'returned';
@@ -46,6 +50,6 @@ export function readerResult(submission: Pick<ReaderSubmission, 'kind' | 'taskId
     if (done || !result.refused.some(each => each.task === taskId) && result.writes.some(each => each.task === taskId)) return { status: 'confirmed' };
     const refusal = [...result.refused].reverse().find(each => each.task === taskId);
     const error = refusal ? new ApiError(Object.hasOwn(PROBLEM_RULE, refusal.code) ? refusal.message : () => refusal.message, refusal.code, refusal.retry, refusal.detail, refusal.issues, problemReasonSchema.safeParse(refusal.reason).data)
-        : new ApiError(() => i18n.t('reader:recovery.notCarriedOut'), 'operation_not_carried_out', 'reread');
+        : new ApiError(() => i18n.t('reader:recovery.unverifiedDetail'), OPERATION_UNVERIFIED, 'reread');
     return { status: error.retry === 'check' ? 'unconfirmed' : 'refused', error };
 }
