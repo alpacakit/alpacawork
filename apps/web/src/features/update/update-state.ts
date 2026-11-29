@@ -6,7 +6,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdateStatus } from "@alpacawork/contract";
-import { WEB_BUILD_META } from "@alpacawork/contract/control";
+import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -291,26 +291,66 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
   }, [loaded]);
   useEffect(() => {
     // A storage fault can leave a draft only in memory even if writing a small reload marker would still work.
-    if (!target || reloading || held || useReloadHolds.getState().holds.size > 0 || useDraftStore.getState().unavailable) return;
-    if (reloadForVersion(target)) setReloading(true);
-    else if (nextBuild && !incompatible) notify.info(i18n.t("panels:workspaceStop.updated"), {
-      detail: i18n.t("panels:workspaceStop.reloadHint"),
-      action: { label: i18n.t("panels:update.reload"), run: () => location.reload() },
+    const blocked = () => held || useReloadHolds.getState().holds.size > 0 || useDraftStore.getState().unavailable;
+    if (!target || reloading || blocked()) return;
+    if (reloadForVersion(target)) {
+      setReloading(true);
+      return;
+    }
+    if (!nextBuild) return;
+    const offerManualReload = () => {
+      if (!incompatible) notify.info(i18n.t("panels:workspaceStop.updated"), {
+        detail: i18n.t("panels:workspaceStop.reloadHint"),
+        action: { label: i18n.t("panels:update.reload"), run: () => location.reload() },
+      });
+    };
+    if (!canRetryReload(target)) {
+      offerManualReload();
+      return;
+    }
+    const controller = new AbortController();
+    void canReadBuild(nextBuild, controller.signal).then((ready) => {
+      if (controller.signal.aborted || blocked()) return;
+      if (ready && reloadForVersion(target, undefined, true)) setReloading(true);
+      else offerManualReload();
     });
+    return () => controller.abort();
   }, [target, reloading, held, editing, draftUnavailable, nextBuild, incompatible]);
   return reloading;
 }
 
 /**
- * Persist the attempt before navigating, so even a cached copy of the old page cannot try the same target again.
- * If the tab cannot record the attempt, the user can still reload it manually.
+ * Persist each attempt before navigating. A stale page can only retry once after verifying network access.
+ * If the tab cannot record an attempt, it leaves the reload to the user.
  */
 const reloadKey = (target: string) => `alpacawork:reload-attempt:${target}`;
-export function reloadForVersion(target: string, reload: () => void = () => location.reload()): boolean {
+function canRetryReload(target: string): boolean {
+  try { return sessionStorage.getItem(reloadKey(target)) === "1"; }
+  catch { return false; }
+}
+
+/** A non-navigation request for the HTML bypasses the Service Worker's offline shell. */
+async function canReadBuild(build: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(location.href, {
+      cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+    if (!response.ok || response.headers.get(WEB_BUILD_HEADER) !== build) {
+      await response.body?.cancel();
+      return false;
+    }
+    await response.arrayBuffer();
+    return !signal.aborted;
+  } catch {
+    return false;
+  }
+}
+
+export function reloadForVersion(target: string, reload: () => void = () => location.reload(), retry = false): boolean {
   try {
     const key = reloadKey(target);
-    if (sessionStorage.getItem(key) !== null) return false;
-    sessionStorage.setItem(key, "1");
+    if (sessionStorage.getItem(key) !== (retry ? "1" : null)) return false;
+    sessionStorage.setItem(key, retry ? "2" : "1");
   } catch { return false; }
   reload();
   return true;

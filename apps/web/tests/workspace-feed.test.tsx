@@ -1,4 +1,4 @@
-import { INDEX_HEARTBEAT_MS } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER } from "@alpacawork/contract/control";
 import { test, expect, vi, afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 // The feed may already be cached by another file in a shared worker.
 vi.hoisted(() => vi.resetModules());
@@ -351,6 +351,18 @@ test("format errors and retry messages follow a later language change", async ()
   expect(useConnection.getState().message()).toBe(i18n.t("workspace.reconnecting", { count: 1 }));
   await act(async () => { await i18n.changeLanguage("en"); });
   expect(useConnection.getState().message()).toBe(i18n.t("workspace.reconnecting", { count: 1 }));
+});
+
+test("an unreadable first event keeps the advertised build available for a reload", async () => {
+  const { current, view } = mount();
+  await act(async () => {
+    await current()!.options.onopen(new Response("", {
+      headers: { "content-type": "text/event-stream", [WEB_BUILD_HEADER]: "new-build" },
+    }));
+    current()!.send(JSON.stringify({ root: 1 }));
+  });
+  expect(useConnection.getState().state).toBe("stopped");
+  expect(view.result.current.serverBuild).toBe("new-build");
 });
 
 test("a refused subscription is not retried, because retrying cannot fix it", async () => {

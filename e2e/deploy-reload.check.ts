@@ -3,14 +3,24 @@ import { expect, open, test } from "./fixtures.ts";
 
 const previousBuild = "previous-browser-build";
 
-for (const keepsOldPage of [false, true]) {
-  test(keepsOldPage ? "a stale page after automatic reload offers a manual reload" : "a new build reloads the open task once", async ({ page, runtime }) => {
+for (const { title, staleNavigations, buildReadable, loadedBuild, expectedLoads } of [
+  { title: "a new build reloads the open task once", staleNavigations: 1, buildReadable: true, loadedBuild: true, expectedLoads: 2 },
+  { title: "a stale page retries once when the new build can be read", staleNavigations: 2, buildReadable: true, loadedBuild: true, expectedLoads: 3 },
+  { title: "an unreadable build offers a manual reload", staleNavigations: Infinity, buildReadable: false, loadedBuild: false, expectedLoads: 2 },
+  { title: "a stale page that survives a retry offers a manual reload", staleNavigations: Infinity, buildReadable: true, loadedBuild: false, expectedLoads: 3 },
+]) {
+  test(title, async ({ page, runtime }) => {
     // The package version stays the same. Change only what build the open feed and the next document report.
     let loads = 0;
+    let probes = 0;
     await page.route(url => url.pathname === "/", async route => {
-      if (!route.request().isNavigationRequest()) return route.continue();
+      if (!route.request().isNavigationRequest()) {
+        probes++;
+        if (!buildReadable) return route.fulfill({ status: 503, body: "Test unavailable" });
+        return route.continue();
+      }
       loads++;
-      if (loads > 1 && !keepsOldPage) return route.continue();
+      if (loads > staleNavigations) return route.continue();
       const response = await route.fetch();
       const build = response.headers()[WEB_BUILD_HEADER.toLowerCase()]!;
       const body = (await response.text()).replace(`name="${WEB_BUILD_META}" content="${build}"`,
@@ -42,9 +52,10 @@ for (const keepsOldPage of [false, true]) {
     });
     await navigation;
     await expect(page).toHaveURL(url);
-    await expect(marker).toHaveAttribute("content", keepsOldPage ? previousBuild : newBuild);
-    if (keepsOldPage) await expect(page.getByRole("button", { name: "Reload", exact: true })).toBeVisible();
+    await expect(marker).toHaveAttribute("content", loadedBuild ? newBuild : previousBuild);
+    if (!loadedBuild) await expect(page.getByRole("button", { name: "Reload", exact: true })).toBeVisible();
     else await expect(page.locator("[data-reader-task-id]")).toHaveText("T111");
-    expect(loads).toBe(2);
+    expect(loads).toBe(expectedLoads);
+    expect(probes).toBe(staleNavigations === 1 ? 0 : 1);
   });
 }

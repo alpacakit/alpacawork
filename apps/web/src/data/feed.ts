@@ -37,6 +37,9 @@ export const SILENT_STREAM_MS = INDEX_HEARTBEAT_MS * 2;
 export const UNANSWERED_TRY_MS = INDEX_HEARTBEAT_MS;
 /** A patch that does not follow the held index: subscribe again, without resuming, for the whole index. */
 class Gap extends Error {}
+class UnreadableEvent extends ApiError {
+  constructor(message: () => string) { super(message, "invalid_response"); }
+}
 /** How long a refresh waits for the whole index before it says it did not come (the progress line says why). */
 const REFRESH_LIMIT_MS = 10_000;
 export function useWorkspace() {
@@ -76,7 +79,8 @@ export function useWorkspace() {
     const retry = (error: unknown) => {
       heardAt = null;
       if (error instanceof Gap) throw error;
-      if (!controller.signal.aborted) setServerBuild(null);
+      // An unreadable event says nothing about the build named by the accepted connection headers.
+      if (!controller.signal.aborted && !(error instanceof UnreadableEvent)) setServerBuild(null);
       if (
         controller.signal.aborted ||
         (error instanceof ApiError &&
@@ -91,7 +95,7 @@ export function useWorkspace() {
       });
       return delay;
     };
-    const invalid = () => new ApiError(() => i18n.t("workspace.invalidResponse"), "invalid_response");
+    const invalid = () => new UnreadableEvent(() => i18n.t("workspace.invalidResponse"));
     /**
      * What follows from a receipt draws at once wherever it is read (useSyncExternalStore), and a key cannot interrupt
      * that (https://react.dev/reference/react/useSyncExternalStore): each part goes in a task of its own, after any key
@@ -189,7 +193,7 @@ export function useWorkspace() {
           } catch (error) {
             throw error instanceof ApiError || error instanceof Gap
               ? error
-              : new ApiError(() => i18n.t("workspace.unreadableUpdate"), "invalid_response");
+              : new UnreadableEvent(() => i18n.t("workspace.unreadableUpdate"));
           }
           if (!controller.signal.aborted) {
             setConnection({
