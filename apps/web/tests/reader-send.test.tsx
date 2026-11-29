@@ -660,12 +660,12 @@ test('a Retry carried out by a new responsible is settled, even when a request o
   expect(error).not.toHaveBeenCalled();
 });
 
-test('a completed switch with no write says execution is unverified and retains a way to check the task', async () => {
+test('saving supplemental instructions to the task without delivering them keeps a switch unverified', async () => {
   await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
   const failed = { ...task, state: 'error' as const, ball: userBall('failed', 'L5', at) };
   captureReaderIntent(intentAbout(failed, 'switch', people), null, [failed], 'empty-result', scope, () => {})();
-  reconcileReaderSends(conversation('empty-result', 'succeeded', result()));
+  reconcileReaderSends(conversation('empty-result', 'succeeded', result([wrote('body_updated')])));
   const [message, options] = error.mock.calls.at(-1)!;
   const { container } = render(message);
   expect(container.textContent).toContain(i18n.t('reader:recovery.unverifiedSend', { title: `${task.id} ${task.title}` }).replace(/<\/?\w+>/g, ''));

@@ -44,11 +44,16 @@ export const readerOutcome = (status: SubmissionStatus): 'kept' | 'returned' => 
 export function readerResult(submission: Pick<ReaderSubmission, 'kind' | 'taskId' | 'expectedWrites'>, result: CoordinatorResult): { status: 'confirmed' } | { status: 'refused' | 'unconfirmed'; error: ApiError } {
     const expectedWrites = expectedTaskWrites(submission), { taskId } = submission;
     if (expectedWrites === null) return { status: 'confirmed' };
-    const done = result.writes.some(write => write.task === taskId && expectedWrites.some(want => want.kind === write.kind
+    const writes = result.writes.filter(write => write.task === taskId);
+    const done = writes.some(write => expectedWrites.some(want => want.kind === write.kind
             && (want.toState === undefined || want.toState === write.toState)
             && (want.question === undefined || want.question === write.question) && (want.runId === undefined || want.runId === write.runId)));
-    if (done || !result.refused.some(each => each.task === taskId) && result.writes.some(each => each.task === taskId)) return { status: 'confirmed' };
+    if (done) return { status: 'confirmed' };
     const refusal = [...result.refused].reverse().find(each => each.task === taskId);
+    // The coordinator may resolve a turn in another way. Editing its description alone does not resolve the turn.
+    if (!refusal && writes.some(write => write.toState !== null || write.kind === 'answered' ||
+            write.kind === 'review_approved' || write.kind === 'responsible_changed' || write.kind === 'review_sent_back'))
+        return { status: 'confirmed' };
     const error = refusal ? new ApiError(Object.hasOwn(PROBLEM_RULE, refusal.code) ? refusal.message : () => refusal.message, refusal.code, refusal.retry, refusal.detail, refusal.issues, problemReasonSchema.safeParse(refusal.reason).data)
         : new ApiError(() => i18n.t('reader:recovery.unverifiedDetail'), OPERATION_UNVERIFIED, 'reread');
     return { status: error.retry === 'check' ? 'unconfirmed' : 'refused', error };
