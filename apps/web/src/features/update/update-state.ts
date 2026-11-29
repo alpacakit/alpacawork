@@ -273,8 +273,10 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
 }) {
   const [pageBuild] = useState(() => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content);
   const [reloading, setReloading] = useState(false);
+  const [manualTarget, setManualTarget] = useState<string | null>(null);
   const editing = useReloadHolds((state) => state.holds.size > 0);
   const draftUnavailable = useDraftStore((state) => state.unavailable);
+  const draftAtRisk = useDraftStore(hasVolatileDrafts);
   const loaded = pageBuild ? `build:${pageBuild}` : `version:${APP_VERSION}`;
   const nextBuild = pageBuild && serverBuild !== pageBuild ? serverBuild : null;
   const target = nextBuild ? `build:${nextBuild}` : pageBuild ? null
@@ -290,33 +292,50 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
     notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
   }, [loaded]);
   useEffect(() => {
-    // A storage fault can leave a draft only in memory even if writing a small reload marker would still work.
-    const blocked = () => held || useReloadHolds.getState().holds.size > 0 || useDraftStore.getState().unavailable;
-    if (!target || reloading || blocked()) return;
-    if (reloadForVersion(target)) {
+    if (!target || reloading || held || hasWorkAtRisk() || manualTarget === target) return;
+    if (!draftUnavailable && reloadForVersion(target)) {
       setReloading(true);
       return;
     }
     if (!nextBuild) return;
-    const offerManualReload = () => {
-      if (!incompatible) notify.info(i18n.t("panels:workspaceStop.updated"), {
-        detail: i18n.t("panels:workspaceStop.reloadHint"),
-        action: { label: i18n.t("panels:update.reload"), run: () => location.reload() },
-      });
-    };
-    if (!canRetryReload(target)) {
-      offerManualReload();
+    if (draftUnavailable || !canRetryReload(target)) {
+      setManualTarget(target);
       return;
     }
     const controller = new AbortController();
     void waitForBuild(nextBuild, controller.signal).then((ready) => {
-      if (controller.signal.aborted || blocked()) return;
-      if (ready && reloadForVersion(target, undefined, true)) setReloading(true);
-      else offerManualReload();
+      if (controller.signal.aborted || hasWorkAtRisk()) return;
+      if (ready && !useDraftStore.getState().unavailable && reloadForVersion(target, undefined, true)) setReloading(true);
+      else setManualTarget(target);
     });
     return () => controller.abort();
-  }, [target, reloading, held, editing, draftUnavailable, nextBuild, incompatible]);
+  }, [target, reloading, held, editing, draftAtRisk, draftUnavailable, nextBuild, manualTarget]);
+  useEffect(() => {
+    if (pageBuild && pageBuild === serverBuild && manualTarget) setManualTarget(null);
+    if (!target || manualTarget !== target || incompatible || held || reloading) return;
+    const id = "browser-reload-required";
+    notify.info(i18n.t("panels:workspaceStop.updated"), {
+      id, kept: true,
+      detail: i18n.t("panels:workspaceStop.reloadHint"),
+      action: { label: i18n.t("panels:update.reload"), run: () => reloadByRequest() },
+    });
+    return () => notify.dismiss(id);
+  }, [target, manualTarget, incompatible, held, reloading, pageBuild, serverBuild]);
   return reloading;
+}
+
+function hasVolatileDrafts({ unavailable, entries }: ReturnType<typeof useDraftStore.getState>): boolean {
+  return unavailable && Object.keys(entries).length > 0;
+}
+
+function hasWorkAtRisk(): boolean {
+  return useReloadHolds.getState().holds.size > 0 || hasVolatileDrafts(useDraftStore.getState());
+}
+
+/** Every reload button lets the person protect work that became unsaved after the button appeared. */
+export function reloadByRequest(reload: () => void = () => location.reload()): void {
+  if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
+  reload();
 }
 
 /**

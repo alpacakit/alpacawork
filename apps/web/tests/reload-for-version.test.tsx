@@ -2,8 +2,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
-import { reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
+import { reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { useReloadHolds } from "@/features/update/reload-holds";
+import { useToasts } from "@/lib/notify";
 
 afterEach(() => {
   cleanup();
@@ -11,10 +12,12 @@ afterEach(() => {
   useDraftStore.setState({ unavailable: false });
   document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
   sessionStorage.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-test("an old page can only try a given build once, even after time passes or another build appears", () => {
+test("an old page can only start one initial reload per build, even after another build appears", () => {
   vi.spyOn(Date, "now").mockReturnValue(0);
   const reload = vi.fn();
   expect(reloadForVersion("build:next", reload)).toBe(true);
@@ -32,12 +35,14 @@ test("a tab without writable session storage leaves the reload to the user", () 
   expect(reload).not.toHaveBeenCalled();
 });
 
-const openOldBuild = () => {
+const openOldBuild = (serverBuild: string | null = "new") => {
   const page = document.createElement("meta");
   page.name = WEB_BUILD_META;
   page.content = "old";
   document.head.append(page);
-  return renderHook(() => useReloadWhenUpdated({ serverBuild: "new", status: { kind: "none" }, incompatible: false, held: false }));
+  return renderHook(({ build }: { build: string | null }) =>
+    useReloadWhenUpdated({ serverBuild: build, status: { kind: "none" }, incompatible: false, held: false }),
+  { initialProps: { build: serverBuild } });
 };
 
 test("a new build waits for the unsaved form to finish before attempting a reload", () => {
@@ -56,4 +61,39 @@ test("a draft storage fault prevents reload even when the reload marker could st
   const storage = vi.spyOn(Storage.prototype, "setItem");
   openOldBuild();
   expect(storage).not.toHaveBeenCalled();
+});
+
+test("manual recovery persists after a failed check without probing the same build on reconnect", async () => {
+  vi.useFakeTimers();
+  sessionStorage.setItem("alpacawork:reload-attempt:build:new", "1");
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = openOldBuild();
+  const reloadNotice = () => useToasts.getState().toasts.find(({ id }) => id === "browser-reload-required");
+  await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(reloadNotice()).toMatchObject({ stays: true, action: expect.anything() });
+
+  rerender({ build: null });
+  rerender({ build: "new" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(reloadNotice()).toBeDefined();
+  rerender({ build: "old" });
+  expect(reloadNotice()).toBeUndefined();
+});
+
+test("a manual reload checks current work at the moment it is requested", () => {
+  const reload = vi.fn();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  useReloadHolds.getState().hold("attachment", true);
+  reloadByRequest(reload);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+  reloadByRequest(reload);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(reload).toHaveBeenCalledOnce();
+  useReloadHolds.getState().hold("attachment", false);
+  reloadByRequest(reload);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(reload).toHaveBeenCalledTimes(2);
 });

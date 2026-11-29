@@ -727,11 +727,12 @@
   "workspaceStop": {
     "failed": "画面を表示できませんでした。",
     "failedHint": "少し待ってから、再試行してください。",
-    "reloadHint": "再読み込みすると、元の画面に戻ります。",
+    "reloadHint": "今開いているページを開き直します。",
+    "reloadDiscard": "再読み込みすると、保存していない作業が失われることがあります。再読み込みしますか？",
     "reloading": "開き直しています…",
     "unreachable": "alpacawork の応答を待っています。",
     "unreachableWait": "応答があると、自動で元の画面に戻ります。",
-    "updated": "alpacawork の版が変わりました。"
+    "updated": "画面の更新があります。"
   },
   "yaml": {
     "copy": "コピー",
