@@ -82,8 +82,8 @@ function periodText(ms: number, locale: string): string {
 }
 
 /** The selected zoom remains visible even when the folded axis fits on screen. */
-function Period({ chosen, scale, fullScale, onScale, onShowAll }: {
-  chosen: number | "all"; scale: number; fullScale: number; onScale: (ms: number) => void; onShowAll: () => void;
+function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
+  chosen: number | "all"; previewScale: number | null; fullScale: number; onScale: (ms: number) => void; onShowAll: () => void;
 }) {
   const { t, i18n } = useTranslation("tree");
   const periods: number[] = PERIODS.filter((ms) => ms === chosen || ms < fullScale * 0.98);
@@ -97,7 +97,7 @@ function Period({ chosen, scale, fullScale, onScale, onShowAll }: {
       onChange={(event) => event.target.value === "all" ? onShowAll() : onScale(Number(event.target.value))}
       className="h-full min-h-6 w-full appearance-none border-0 bg-bg py-0 ps-1.5 pe-5 text-xs text-ink [text-align-last:right] narrow:[text-align-last:auto] hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-ink narrow:min-h-11">
       {periods.map((ms) => <option key={ms} value={ms} disabled={ms === custom}>
-        {periodText(ms === custom && scale > 0 ? scale : ms, i18n.language)}</option>)}
+        {periodText(ms === custom && previewScale ? previewScale : ms, i18n.language)}</option>)}
       <option value="all">{t("timeView.scaleAll")}</option>
     </NativeSelect>
     <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1 size-3 text-muted" />
@@ -167,7 +167,13 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const info = useWorkspaceInfo();
   const now = useNow();
   const narrow = useNarrow();
-  const chosen = useTimeView((state) => state.viewMs);
+  const preferred = useTimeView((state) => state.viewMs);
+  const project = useViewStore((state) => state.project);
+  const [preview, setPreview] = useState<{ root: string; project: string | null; preferred: typeof preferred; viewMs: number } | null>(null);
+  // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
+  const inPreview = preview !== null && preview.root === info.root && preview.project === project && preview.preferred === preferred;
+  if (preview && !inPreview) setPreview(null);
+  const chosen = inPreview ? preview.viewMs : preferred;
   const selected = useViewStore((state) => state.selected);
   const readerOpen = useViewStore((state) => state.reader.open);
   const stripsAsked = useTimeView((state) => state.strips);
@@ -184,7 +190,6 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const fold = { stored, opened, more };
   const doneOpen = isOpen("done", fold);
   // Done: the finished rows of the project in view (its nested projects' included), as the index pages and counts them.
-  const project = useViewStore((state) => state.project);
   const closedCounts = useClosedCounts();
   // A scope holding no Task at all (one asked by an agent included) says how work starts in the list's place
   // (useListPlace).
@@ -369,7 +374,9 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   // Keep 2px of rounding room so the last pixel stays inside the future band.
   const room = (ms: number) => Math.min(ms * (futureWidth - 2) / Math.max(60, laid - futureWidth),
     fittedPerMs > 0 ? (futureWidth - 2) / fittedPerMs : Number.POSITIVE_INFINITY);
-  const strip = useStrip(box, list, lead, { from: startAt, end: (ms) => now + room(ms), now, busy: axisBusy, viewMs, all: chosen === "all", futureWidth, setViewMs: useTimeView.getState().setViewMs }, strips && axisReady, drawing);
+  const strip = useStrip(box, list, lead, { from: startAt, end: (ms) => now + room(ms), now, busy: axisBusy, viewMs, all: chosen === "all", futureWidth,
+    setViewMs: (zoom) => { setPreview(null); useTimeView.getState().setViewMs(zoom); },
+  }, strips && axisReady, drawing);
   onNow.current = strip.onNow;
   const { pieces, seen, to } = strip;
   const fullScale = useMemo(() => {
@@ -396,7 +403,8 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
     [drawing, index, people, timePeople, narrow, readerOpen, selected, strip.screen, lead, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
-  const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end, useTimeView.getState().previewViewMs), []);
+  const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
+    (viewMs) => setPreview({ root: info.root, project, preferred, viewMs })), [info.root, project, preferred]);
   const rowTime = useMemo<RowTime>(() => ({ histories, scale, pieces, now, seen, show: showTime }),
     [histories, scale, pieces, now, seen, showTime]);
   // A pull briefly opens a new stream itself. As with the progress line, only the shown offline state
@@ -424,7 +432,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
             className={cn("sticky left-0 z-10 flex flex-none items-center gap-2 bg-bg px-1 text-xs text-muted", narrow ? "h-0" : "h-7.5 border-r border-rule")}>
             {strips && !nowSeen && <button type="button" data-to-now onClick={strip.toNow}
               className="ml-auto flex flex-none items-center gap-0.5 rounded-sm px-1 font-medium text-ink hover:bg-hover narrow:absolute narrow:top-full narrow:right-0 narrow:ml-0 narrow:min-h-11 narrow:min-w-11 narrow:justify-center narrow:bg-bg">{t("timeView.toNow")}<Icon name="right" className="size-3" /></button>}
-            {fullScale !== null && <Period chosen={chosen} scale={shownScaleMs(pieces, strip.layout, futureWidth)} fullScale={fullScale}
+            {fullScale !== null && <Period chosen={chosen} previewScale={inPreview ? shownScaleMs(pieces, strip.layout, futureWidth) : null} fullScale={fullScale}
               onScale={strip.toScale} onShowAll={showAll} />}
           </div>}
           {strips && <div className="flex-none narrow:flex narrow:h-11 narrow:items-center"><TimeClock place="list" pieces={pieces} width={strip.width} now={now} onShowAll={showAll} seen={seen} inset={narrow && !nowSeen ? 72 * k : 0} insetStart={narrow ? MOBILE_PERIOD_W * k : 0} /></div>}

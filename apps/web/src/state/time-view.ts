@@ -2,14 +2,13 @@ import { create } from "zustand";
 import { navigate } from "@/lib/history";
 import { readSetting, writeSetting } from "./screen-settings";
 
-/** The list's time strips and their current zoom. Only choosing a zoom updates the device preference. */
+/** The list's saved zoom, or a zoom supplied by the URL for this visit. */
 type ViewMs = number | "all";
 
 type TimeViewState = {
   strips: boolean;
   viewMs: ViewMs;
   setViewMs: (viewMs: ViewMs) => void;
-  previewViewMs: (viewMs: number) => void;
   picked: { taskId: string; key: string } | null;
   hovered: { taskId: string; key: string } | null;
   setStrips: (strips: boolean) => void;
@@ -25,8 +24,11 @@ export const useTimeView = create<TimeViewState>((set) => ({
   hovered: null,
   viewMs: zoomOf(readSetting("zoom")),
   // A setting is in the URL too: written in turn with every other change of it (lib/history.ts).
-  setViewMs: (viewMs) => navigate(() => { writeSetting("zoom", viewMs === "all" ? viewMs : String(Math.round(viewMs))); set({ viewMs }); }),
-  previewViewMs: (viewMs) => set({ viewMs }),
+  setViewMs: (zoom) => navigate(() => {
+    const viewMs = typeof zoom === "number" ? Math.round(zoom) : zoom;
+    writeSetting("zoom", String(viewMs));
+    set({ viewMs });
+  }),
   setStrips: (strips) => navigate(() => { writeSetting("strip", strips ? "on" : "off"); set({ strips }); }),
   pick: (taskId, key) => set({ picked: key ? { taskId, key } : null }),
   hover: (taskId, key) => set({ hovered: key ? { taskId, key } : null }),

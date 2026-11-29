@@ -14,7 +14,7 @@ import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { TestWorkspace, dto, historyFixture, homeFixture, logEntry, narrowScreen, run, screenData, tree, userBall } from "./fixtures";
+import { TestWorkspace, dto, historyFixture, homeFixture, logEntry, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { setupTimeView, canonical, minute, iso, now, created, report, asked, fixture, openGroup, served } from "./time-view-fixture";
 
 setupTimeView();
@@ -376,27 +376,52 @@ test("an edge note rides with the strip while it scrolls or is held, and stands 
   }
 });
 
-test("a quiet list starts at thirty minutes and reopens at the period the reader chose", () => {
+test("a quiet list starts at thirty minutes and keeps the chosen period when revisited", async () => {
   wideSheet();
   const task = dto({ id: "T1", state: "waiting", log: [created(now - 12 * 60 * minute)] });
+  const earlier = dto({ id: "T2", state: "todo", log: [created(now - 36 * 60 * minute)] });
+  const other = taskFixture({ id: "T3", projectId: "P300", parentId: "P300", state: "todo", log: [created(now - 48 * 60 * minute)] });
   const placement = { ...canonical.placements[0]!, id: "P1", taskId: "T1" };
-  const data = served(tree({ tasks: [task], placements: [placement], runs: [run("R1", {
+  const data = served(tree({ tasks: [task, earlier, other, project({ id: "P300" })], placements: [placement], runs: [run("R1", {
     taskId: "T1", placementId: "P1", state: "succeeded", startedAt: iso(now - 12 * 60 * minute),
     endedAt: iso(now - 2 * 60 * minute),
-  })], home: homeFixture([{ taskId: "T1", section: "review" }]) }));
-  const openList = () => {
-    history.replaceState({}, "", "/");
-    applyTimeViewUrl();
-    return render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  })], home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T2", section: "todo" }, { taskId: "T3", section: "todo" }]) }));
+  const scene = (shown = true) => <TestWorkspace data={data}>{shown && <TimeTree />}</TestWorkspace>;
+  const list = render(scene());
+  const period = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Time span" });
+  const saved = String(6 * 60 * minute);
+  const jump = async () => {
+    const { sheet, end } = laidOutSheet();
+    sheet.scrollLeft = end();
+    fireEvent.scroll(sheet);
+    const edge = await waitFor(() => {
+      const note = sheet.querySelector('[data-row="T2"] [data-edge="todo"]');
+      expect(note).not.toBeNull();
+      return note!;
+    });
+    fireEvent.click(edge);
+    expect(period().value).not.toBe(saved);
   };
-  const period = () => screen.getByRole("combobox", { name: "Time span" });
-  const first = openList();
-  expect((period() as HTMLSelectElement).value).toBe(String(30 * minute));
-  fireEvent.change(period(), { target: { value: String(6 * 60 * minute) } });
-  first.unmount();
 
-  openList();
-  expect((period() as HTMLSelectElement).value).toBe(String(6 * 60 * minute));
+  expect(period().value).toBe(String(30 * minute));
+  fireEvent.change(period(), { target: { value: saved } });
+  expect(period().value).toBe(saved);
+  await jump();
+  list.rerender(scene(false));
+  list.rerender(scene());
+  expect(period().value).toBe(saved);
+
+  await jump();
+  act(() => useViewStore.setState({ project: "P300" }));
+  expect(period().value).toBe(saved);
+  act(() => useViewStore.setState({ project: null }));
+  expect(period().value).toBe(saved);
+  list.unmount();
+
+  history.replaceState({}, "", "/");
+  applyTimeViewUrl();
+  render(scene());
+  expect(period().value).toBe(saved);
 });
 
 test("zero fits a recent branch with room before its first line", () => {
