@@ -12,14 +12,15 @@ import { readRunActivity } from '../runs/activity.js';
 import { readReportedContexts } from './context-reported.js';
 
 /** A Run's model's limits: what a person wrote, else what its agent reported, else what ships. */
-export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' | 'launch'>): ContextLimits {
+export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' | 'launch'>, reportedWindowTokens?: number | null): ContextLimits {
   const key = modelKey(run.launch.values.model);
   const adapter = builtinAdapterIdSchema.safeParse(run.launch.adapter);
   const settings = readAgentsSettings(root);
   return resolveContextLimits({
     setting: settings.ok ? settings.config.agents[run.agent]?.context?.[key] : undefined,
-    reported: readReportedContexts(root)[run.launch.adapter]?.[key],
-    default: adapter.success ? AGENT_ADAPTERS[adapter.data].contextDefaults[key] : undefined,
+    reported: reportedWindowTokens === undefined ? readReportedContexts(root)[run.launch.adapter]?.[key]
+      : reportedWindowTokens === null ? undefined : { window: reportedWindowTokens },
+    default: reportedWindowTokens !== null && adapter.success ? AGENT_ADAPTERS[adapter.data].contextDefaults[key] : undefined,
   });
 }
 
@@ -27,5 +28,7 @@ export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' 
 export function readRunActivityView(root: string, run: Pick<ReadRunRecord, 'id' | 'agent' | 'launch'>): RunActivityView | null {
   const activity = readRunActivity(runFolder(root, run.id));
   if (!activity) return null;
-  return { ...activity, context: activity.context && { ...activity.context, ...contextLimitsFor(root, run) } };
+  if (!activity.context) return { ...activity, context: null };
+  const { reportedWindowTokens, ...fill } = activity.context;
+  return { ...activity, context: { ...fill, ...contextLimitsFor(root, run, reportedWindowTokens) } };
 }

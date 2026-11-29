@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { contextPercent } from "@alpacawork/contract/agent-context";
+import { compactionCut } from "@alpacawork/contract/run";
 import { Icon } from "@/components/ui/icon";
 import { percentText, UsageRing } from "@/components/ui/usage-ring";
 import { limitTone } from "@/domain/limits";
-import { compactionCut } from "@/domain/context";
 import type { ReportEvent } from "@/domain/report-events";
 import { tokenText } from "@/domain/tokens";
 
@@ -19,7 +19,7 @@ export const LOST_IN_CONVERSATION = "https://arxiv.org/abs/2505.06120";
 
 /** How full the conversation was, as the context meter draws it: its ring and percent, or the tokens when no window is known. */
 function Fill({ tokens, window, language }: { tokens: number; window: number | null; language: string }) {
-  const percent = window ? contextPercent({ usedTokens: tokens, windowTokens: window })! : null;
+  const percent = contextPercent({ usedTokens: tokens, windowTokens: window });
   return <span className="inline-flex items-center gap-1 tabular-nums">
     <UsageRing percent={percent ?? 0} tone={limitTone(percent ?? 0)} open={percent === null} className="size-3.5" />
     {percent !== null ? percentText(percent) : tokenText(tokens)}</span>;
@@ -44,7 +44,7 @@ export function conversationLine(conversation: Conversation, t: TFunction<"reade
   if (conversation.change === "new") return whyAnew(conversation, t);
   const { beforeTokens: before, afterTokens: after, windowTokens: window } = conversation;
   if (before === null && after === null) return null;
-  const cut = compactionCut({ at: "", ...conversation });
+  const cut = compactionCut(conversation);
   // One figure alone is named for which it is; both read as the change.
   const label = before === null ? "reportFeed.row.compactedTo" : after === null ? "reportFeed.row.compactedFrom" : "reportFeed.row.compactedFill";
   return <span data-compaction-fill className="inline-flex flex-wrap items-center gap-x-1.5">
@@ -78,8 +78,10 @@ export function ConversationDetail({ conversation, t, language }: { conversation
 /** What the agent never gave of a compaction's figures, in words. */
 function fillSentence(conversation: Compacted, t: TFunction<"reader">, language: string): string {
   const { beforeTokens: before, afterTokens: after, windowTokens: window } = conversation;
-  const figure = (tokens: number) => window ? percentText(contextPercent({ usedTokens: tokens, windowTokens: window })!) : tokenText(tokens);
-  if (before !== null) return t("reportFeed.conversation.fillBefore", { before: figure(before) });
+  if (before !== null) {
+    const percent = contextPercent({ usedTokens: before, windowTokens: window });
+    return t("reportFeed.conversation.fillBefore", { before: percent === null ? tokenText(before) : percentText(percent) });
+  }
   if (before === null && after !== null) return t("reportFeed.conversation.fillAfter");
   return t("reportFeed.conversation.fillUnknown");
 }

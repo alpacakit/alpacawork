@@ -1,5 +1,5 @@
 /** The manager owns this rebuildable projection; stdout.log remains its source. */
-import { RUN_FILES, RUN_NOTE_LIMIT, RUN_STEP_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT,
+import { RUN_COMPACTION_LIMIT, RUN_FILES, RUN_NOTE_LIMIT, RUN_STEP_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT,
   clipRunText, runActivitySchema, type RunActivity, type RunStep } from '@alpacawork/contract/run';
 import { mergeContext, type AgentContext, type ContextUpdate, type CompactionObservation } from '@alpacawork/contract/agent-context';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
@@ -130,6 +130,7 @@ export class OutputActivityReader {
     private readonly compacted: (fill: CompactionObservation, at: string) => void = () => {}, private readonly cwd?: string) {
     this.lines = new JsonlReader(() => this.resetWork(), STEP_LINE_LIMIT, adapter.skipActivityLine);
     this.modelOutput = adapter.modelOutputReader();
+    this.readContext = adapter.contextReader();
   }
 
   private readonly work = new WorkActivity();
@@ -137,8 +138,12 @@ export class OutputActivityReader {
   // The same lines the index of steps reads (STEP_LINE_LIMIT), so the steps counted here are the steps it lists.
   private readonly lines: JsonlReader;
   private readonly modelOutput: ReturnType<AgentAdapter['modelOutputReader']>;
+  private readonly readContext: ReturnType<AgentAdapter['contextReader']>;
   private latest: Pick<RunActivity, 'at' | 'kind' | 'toolName' | 'note'> | null = null;
   private context: AgentContext | null = null;
+  private onLaunchModel = true;
+  private windowPending = false;
+  private readonly pendingCompactions: { fill: CompactionObservation; at: string; waitForFill: boolean; waitForWindow: boolean }[] = [];
   private dirty = false;
   private writtenRecent: string | undefined;
   private writtenActivity: string | undefined;
@@ -159,7 +164,7 @@ export class OutputActivityReader {
     try {
       this.lines.read(folder, (value, line) => this.accept(value, line, false));
       this.lines.finish((value, line) => this.accept(value, line, false));
-      this.tellCompaction();
+      this.publishCompactions(true);
     } finally {
       const now = this.now(), read = new Date(now).toISOString();
       this.journal.settle(state, () => ({ at: read, source: 'observed' }));
@@ -169,12 +174,50 @@ export class OutputActivityReader {
     }
   }
 
-  /** A compaction whose fill after it is not known yet: told with the next fill read, or without one when the Run ends. */
-  private pendingCompaction: { fill: CompactionObservation; at: string } | null = null;
-  private tellCompaction(afterTokens: number | null = null): void {
-    if (!this.pendingCompaction) return;
-    this.compacted({ ...this.pendingCompaction.fill, afterTokens }, this.pendingCompaction.at);
-    this.pendingCompaction = null;
+  private publishCompactions(all = false): void {
+    while (this.pendingCompactions.length) {
+      const next = this.pendingCompactions[0]!;
+      if (!all && this.pendingCompactions.length <= RUN_COMPACTION_LIMIT && (next.waitForFill || next.waitForWindow)) break;
+      this.compacted(next.fill, next.at);
+      this.pendingCompactions.shift();
+    }
+  }
+
+  private observeContext(update: ContextUpdate, received: string): void {
+    // Nothing from the next model can complete a compaction on this one.
+    if (update.windowTokens === null) {
+      this.publishCompactions(true);
+      this.onLaunchModel = false;
+    }
+    this.windowPending = update.turnEnded ? false : update.windowPending ?? this.windowPending;
+    const next = mergeContext(this.context, update, received);
+    const last = this.pendingCompactions.at(-1);
+    if (last?.waitForFill && (update.compacted || update.usedTokens != null)) {
+      last.waitForFill = false;
+      if (!update.compacted && update.usedTokens != null) {
+        last.fill.afterTokens = update.usedTokens;
+        if (next.reportedWindowTokens !== undefined) last.fill.reportedWindowTokens ??= next.reportedWindowTokens;
+      }
+    }
+    if (update.turnEnded || update.windowPending === false) {
+      for (const pending of this.pendingCompactions) {
+        if (pending.waitForWindow && update.windowTokens != null) pending.fill.reportedWindowTokens = update.windowTokens;
+        pending.waitForWindow = false;
+      }
+    }
+    if (update.compacted) {
+      const fill = { beforeTokens: update.compactedFrom ?? this.context?.usedTokens ?? null, afterTokens: update.usedTokens ?? null,
+        ...(next.reportedWindowTokens === undefined ? {} : { reportedWindowTokens: next.reportedWindowTokens }), ...update.compactionDetails };
+      this.pendingCompactions.push({ fill, at: received, waitForFill: fill.afterTokens === null,
+        waitForWindow: this.windowPending && update.compactionDetails?.reportedWindowTokens == null });
+    }
+    this.publishCompactions(update.turnEnded);
+    if (update.usedTokens === undefined && update.compacted === undefined && update.windowTokens === undefined) return;
+    this.context = next;
+    if (this.onLaunchModel && update.windowTokens != null) this.reported(update);
+    // A context-only update leaves the latest work and words in place.
+    this.latest ??= { at: received, kind: 'output', toolName: null, note: null };
+    this.dirty = true;
   }
 
   private resetWork(state?: Settled): void {
@@ -191,22 +234,8 @@ export class OutputActivityReader {
         this.dirty = true;
       }
     }
-    const update = this.adapter.context(value);
-    if (update) {
-      // A compaction is told with the fill after it. An agent that does not say it (Codex) is told at its next model
-      // call, whose fill is the compacted conversation's; one the Run ends before is told without it (finish).
-      if (update.compacted) {
-        this.tellCompaction();
-        const fill = { beforeTokens: update.compactedFrom ?? this.context?.usedTokens ?? null, afterTokens: update.usedTokens ?? null, ...update.compactionDetails };
-        if (fill.afterTokens === null) this.pendingCompaction = { fill, at: received };
-        else this.compacted(fill, received);
-      } else if (this.pendingCompaction && update.usedTokens != null) this.tellCompaction(update.usedTokens);
-      this.context = mergeContext(this.context, update, received);
-      if (update.windowTokens !== undefined) this.reported(update);
-      // A context-only update leaves the latest work and words in place.
-      this.latest ??= { at: received, kind: 'output', toolName: null, note: null };
-      this.dirty = true;
-    }
+    const update = this.readContext(value);
+    if (update) this.observeContext(update, received);
     for (const event of this.adapter.activity(value, received)) {
       this.journal?.observe(event, line, liveStepTime(event, received), live);
       if (live && (event.kind === 'tool_start' || event.kind === 'tool_end'))

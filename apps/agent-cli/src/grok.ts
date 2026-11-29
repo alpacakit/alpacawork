@@ -101,7 +101,10 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       }
     } else if (event.type === 'usage') {
       const context = grokContext(event.usage);
-      if (context) this.io.emit({ type: 'context.updated', context });
+      if (context && active.purpose.kind === 'instruction') this.io.emit({ type: 'context.updated', context });
+    } else if (event.type === 'auto_compact_completed' && active.purpose.kind === 'instruction') {
+      // The native stream confirms success without reporting counts. The Run uses the readings around it.
+      this.io.emit({ type: 'context.updated', context: { usedTokens: null, compacted: true, compactionDetails: { automatic: true } } });
     } else if (event.type === 'tool_call') {
       if (typeof event.toolCallId !== 'string') throw new Error('Invalid Grok tool call');
       this.begin(active);

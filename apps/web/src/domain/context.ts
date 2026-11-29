@@ -15,11 +15,6 @@ export type ContextFigure = {
 
 /** How a Task's agents' conversations went (the Task view's `conversations`): counts and the latest changes, oldest first. */
 export type TaskConversations = TaskProjectedViewDTO["conversations"];
-/** The tokens a listed compaction took out (contract: compactionCut). */
-export const compactionCut = (change: TaskConversations["changes"][number]): number | null =>
-  change.change === "compacted" && change.beforeTokens !== null && change.afterTokens !== null
-    ? Math.max(0, change.beforeTokens - change.afterTokens) : null;
-
 /** The ring's reading; the same 80% rule as the plan limits. */
 export function contextFigure(context: ContextView): ContextFigure {
   const percent = contextPercent(context);

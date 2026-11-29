@@ -57,6 +57,7 @@ if (branch) {
     emit({ type: 'thread.started', thread_id: session });
     emit({ type: 'input.taken', id: instruction.id });
     if (plan.activity) emit({ type: 'item.started', item: { id: 'fake-tool', type: 'command_execution', command: plan.activityCommand ?? 'private' } });
+    for (const context of plan.contexts ?? []) emit({ type: 'context.updated', context });
   }
   if (format === 'claude') {
     emit({ type: 'system', subtype: 'init', session_id: session });

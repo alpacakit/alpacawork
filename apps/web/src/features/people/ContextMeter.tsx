@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ContextView } from "@alpacawork/contract/agent-context";
+import { contextPercent, type ContextView } from "@alpacawork/contract/agent-context";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
-import { compactionCut, contextFigure, type TaskConversations } from "@/domain/context";
+import { compactionCut } from "@alpacawork/contract/run";
+import { contextFigure, type TaskConversations } from "@/domain/context";
 import { limitTone } from "@/domain/limits";
-import { contextPercent } from "@alpacawork/contract/agent-context";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { LOST_IN_CONVERSATION } from "@/features/reader/ConversationDetail";
@@ -100,7 +100,7 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
     : { hour: "2-digit", minute: "2-digit" });
   const when = (at: string) => clock.format(new Date(at));
   const fill = (tokens: number, window: number | null) => {
-    const percent = window ? contextPercent({ usedTokens: tokens, windowTokens: window })! : null;
+    const percent = contextPercent({ usedTokens: tokens, windowTokens: window });
     return <span className="inline-flex items-center gap-0.5">
       <UsageRing percent={percent ?? 0} tone={limitTone(percent ?? 0)} open={percent === null} className="size-3" />{percent !== null ? percentText(percent) : compact(tokens)}</span>;
   };

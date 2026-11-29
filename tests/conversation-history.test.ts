@@ -55,3 +55,16 @@ test('a new conversation is a later Run that resumes nothing, never the next AI 
   ]);
   assert.deepEqual(starts.map(each => each.id), ['R3', 'R5']);
 });
+
+test('History keeps a compaction against the window in use at the time', async t => {
+  const h = await setup(t);
+  const run = h.create('codex', { contexts: [
+    { usedTokens: 247_840, windowTokens: 258_400, compacted: false },
+    { usedTokens: 38_052, windowTokens: 258_400, compacted: true },
+    { usedTokens: 32_760, windowTokens: 475_000, compacted: false },
+  ] });
+  await h.tick();
+  await h.waitState(run, 'succeeded');
+  assert.deepEqual(h.store.get(run.id)?.compactions?.map(({ beforeTokens, afterTokens, windowTokens }) =>
+    ({ beforeTokens, afterTokens, windowTokens })), [{ beforeTokens: 247_840, afterTokens: 38_052, windowTokens: 258_400 }]);
+});

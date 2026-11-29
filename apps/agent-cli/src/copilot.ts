@@ -239,12 +239,21 @@ export function copilotContext(type: string, value: unknown): ContextUpdate | nu
   const data = usageRecord(value);
   if (type === 'session.usage_info') {
     const used = callTokens(data.currentTokens), limit = callTokens(data.tokenLimit);
-    return used === null ? null : { usedTokens: used, compacted: false, ...limit ? { windowTokens: limit } : {} };
+    if (used === null && !limit) return null;
+    return { ...(used === null ? {} : { usedTokens: used, compacted: false }),
+      ...(limit ? { windowTokens: limit, windowPending: false } : {}) };
   }
   // Its end also comes when a compaction failed: only a successful one compacted the conversation.
   if (type === 'session.compaction_complete' && data.success === true) {
-    const from = callTokens(data.preCompactionTokens);
-    return { usedTokens: callTokens(data.postCompactionTokens), compacted: true, ...from === null ? {} : { compactedFrom: from } };
+    const from = callTokens(data.preCompactionTokens), window = callTokens(data.tokenLimit);
+    const trigger = data.trigger;
+    const automatic = trigger === 'manual' ? false
+      : trigger === 'threshold' || trigger === 'context_limit_retry' || trigger === 'memory_pressure' || trigger === 'model_switch' ? true : undefined;
+    return { usedTokens: callTokens(data.postCompactionTokens), compacted: true, ...(window ? {} : { windowPending: true }),
+      ...(from === null ? {} : { compactedFrom: from }), compactionDetails: {
+        // The target window can differ from the running model's window when switching models.
+        ...(window ? { reportedWindowTokens: window } : {}), ...(automatic === undefined ? {} : { automatic }),
+      } };
   }
   return null;
 }

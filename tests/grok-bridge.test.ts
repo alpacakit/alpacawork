@@ -86,6 +86,16 @@ test('Grok resumes a supplied conversation without starting a replacement', asyn
   assert.equal(h.events().find(row => row.type === 'thread.started').thread_id, session);
 });
 
+test('Grok records a successful automatic compaction with the readings around it', async t => {
+  const h = setup(t);
+  h.send('one', 'auto-compact'); h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  const compactions: unknown[] = [];
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.grok, undefined, undefined, fill => compactions.push(fill)).poll(h.area);
+  assert.deepEqual(compactions, [{ beforeTokens: 30_000, afterTokens: 7_000, automatic: true }]);
+});
+
 for (const prompt of ['auth', 'malformed', 'disconnect', 'no-end', 'truncated', 'wrong-session', 'false-success', 'refused', 'after-end']) {
   test(`Grok fails on ${prompt} without saving an answer`, async t => {
     const h = setup(t); h.send('one', prompt); h.child.stdin.end();

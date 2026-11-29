@@ -111,37 +111,45 @@ export const claudeLimits: LimitsProbe = {
       account: typeof email === 'string' && email ? email : null };
   },
 };
-/**
- * The main conversation's fill: each of its model calls (input, cache reads and writes, output); the window when a turn
- * ends; and a compaction's own figure. Sub-agents' rows (`parent_tool_use_id`) are their own conversations. A turn's
- * `modelUsage` names a window per model; the largest is the main model's (sub-agents run the same or smaller ones).
- */
-export function claudeContext(value: unknown): ContextUpdate | null {
-  const row = object(value);
-  if (row.parent_tool_use_id != null) return null;
-  if (row.type === 'assistant') {
-    const usage = object(object(row.message).usage);
-    const used = callTokens(usage.input_tokens, usage.cache_creation_input_tokens, usage.cache_read_input_tokens, usage.output_tokens);
-    return used === null ? null : { usedTokens: used, compacted: false };
-  }
-  if (row.type === 'result') {
-    const windows = Object.values(object(row.modelUsage)).map(model => object(model).contextWindow)
-      .filter((size): size is number => typeof size === 'number' && Number.isSafeInteger(size) && size > 0);
-    return windows.length ? { windowTokens: Math.max(...windows) } : null;
-  }
-  if (row.type === 'system' && row.subtype === 'compact_boundary') {
-    const meta = object(row.compact_metadata);
-    const from = callTokens(meta.pre_tokens), durationMs = callTokens(meta.duration_ms);
-    const cumulativeDroppedTokens = callTokens(meta.cumulative_dropped_tokens), messagesSummarized = callTokens(meta.messages_summarized);
-    return { usedTokens: callTokens(meta.post_tokens), compacted: true, ...from === null ? {} : { compactedFrom: from },
-      compactionDetails: {
-        ...(meta.trigger === 'auto' || meta.trigger === 'manual' ? { automatic: meta.trigger === 'auto' } : {}),
-        ...(durationMs === null ? {} : { durationMs }),
-        ...(cumulativeDroppedTokens === null ? {} : { cumulativeDroppedTokens }),
-        ...(messagesSummarized === null ? {} : { messagesSummarized }),
-      } };
-  }
-  return null;
+/** Read the main conversation's usage and match it to the same model in the turn's per-model usage report. */
+function claudeContextReader(): (value: unknown) => ContextUpdate | null {
+  let model: string | null = null;
+  const observeModel = (candidate: unknown): ContextUpdate => {
+    if (typeof candidate !== 'string' || candidate === '<synthetic>' || candidate === model) return {};
+    const changed = model !== null;
+    model = candidate;
+    return changed ? { windowTokens: null, windowPending: true } : {};
+  };
+  return value => {
+    const row = object(value);
+    if (row.parent_tool_use_id != null) return null;
+    if (row.type === 'system' && row.subtype === 'init') return { windowPending: true, ...observeModel(row.model) };
+    if (row.type === 'command_lifecycle' && row.state === 'started') return { windowPending: true };
+    if (row.type === 'assistant') {
+      const message = object(row.message), usage = object(message.usage);
+      if (message.model === '<synthetic>') return null;
+      const used = callTokens(usage.input_tokens, usage.cache_creation_input_tokens, usage.cache_read_input_tokens, usage.output_tokens);
+      if (used === null) return null;
+      return { usedTokens: used, compacted: false, ...observeModel(message.model) };
+    }
+    if (row.type === 'result') {
+      const window = model === null ? null : callTokens(object(object(row.modelUsage)[model]).contextWindow);
+      return { turnEnded: true, ...(window ? { windowTokens: window } : {}) };
+    }
+    if (row.type === 'system' && row.subtype === 'compact_boundary') {
+      const meta = object(row.compact_metadata);
+      const from = callTokens(meta.pre_tokens), durationMs = callTokens(meta.duration_ms);
+      const cumulativeDroppedTokens = callTokens(meta.cumulative_dropped_tokens), messagesSummarized = callTokens(meta.messages_summarized);
+      return { usedTokens: callTokens(meta.post_tokens), compacted: true, ...from === null ? {} : { compactedFrom: from },
+        compactionDetails: {
+          ...(meta.trigger === 'auto' || meta.trigger === 'manual' ? { automatic: meta.trigger === 'auto' } : {}),
+          ...(durationMs === null ? {} : { durationMs }),
+          ...(cumulativeDroppedTokens === null ? {} : { cumulativeDroppedTokens }),
+          ...(messagesSummarized === null ? {} : { messagesSummarized }),
+        } };
+    }
+    return null;
+  };
 }
 const streamPrefix = '{"type":"stream_event","event":';
 const streamLine = Buffer.from(streamPrefix);
@@ -190,7 +198,7 @@ function claudeModelOutputReader() {
 
 export const claudeAdapter: AgentAdapter = {
   input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
-  skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, context: claudeContext, limits: claudeLimits,
+  skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
   skillCatalogContext: input => catalogContext('claude', input),
   read(invocation, folder, exit) {

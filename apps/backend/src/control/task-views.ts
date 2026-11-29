@@ -68,12 +68,12 @@ export type ControlSource = {
  * When the `messages` were submitted, and the fixed text of the answer that closed `question` (if one did); a read
  * asking neither opens nothing.
  */
-/** How full a conversation last was: its head's figure, else the latest one an earlier Run of it said (a head queued,
- * just started, or ended without saying). */
+/** How full the conversation last was on this model. Wait for a fresh reading on a model switch. */
 function lastContext(source: Pick<ControlSource, 'root' | 'runRecords'>, head: ControlSource['runRecords'][number]) {
   const seen = new Set<string>();
   for (let run: typeof head | undefined = head; run && !seen.has(run.id);
     run = run.resumes ? source.runRecords.find(each => each.id === run!.resumes) : undefined) {
+    if (run.launch.values.model !== head.launch.values.model) break;
     seen.add(run.id);
     const context = readRunActivityView(source.root, run)?.context;
     if (context) return context;

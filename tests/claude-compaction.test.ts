@@ -1,7 +1,7 @@
 /** Claude compacts with its own `/compact` command before the instruction; the rows are as Claude 2.1.330 prints them. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OutputActivityReader } from '@alpacawork/backend/test-dist/runs/activity.js';
@@ -55,4 +55,20 @@ test('a compaction Claude declines fails with its own words, and the instruction
     lifecycle(compaction, 'completed'), lifecycle(instruction, 'started'), said('Done'), result('Done')]);
   assert.deepEqual(observed.compaction, { state: 'failed', message: 'Error: No messages to compact' });
   assert.deepEqual(observed.outcome, { state: 'succeeded', session, result: 'Done' });
+});
+
+test('Claude names the window for a resumed manual compaction after the boundary and before any reply', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'claude-compaction-window-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const compactions: unknown[] = [];
+  const activity = new OutputActivityReader(claude, undefined, undefined, fill => compactions.push(fill));
+  const emit = (...rows: unknown[]) => {
+    for (const row of rows) appendFileSync(join(folder, 'stdout.log'), JSON.stringify(row) + '\n');
+    activity.poll(folder);
+  };
+  emit(lifecycle(compaction, 'started'), { type: 'system', subtype: 'init', session_id: session, model: 'main-model' },
+    { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 88_000, post_tokens: 7_000 } });
+  assert.deepEqual(compactions, []);
+  emit({ ...result(''), modelUsage: { 'main-model': { contextWindow: 200_000 }, 'other-model': { contextWindow: 1_000_000 } } });
+  assert.deepEqual(compactions, [{ automatic: false, beforeTokens: 88_000, afterTokens: 7_000, reportedWindowTokens: 200_000 }]);
 });

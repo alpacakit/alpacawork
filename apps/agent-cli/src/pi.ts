@@ -62,10 +62,14 @@ function verifyHeader(file: string, id: string, allowMissing: boolean): void {
       realpathSync(header.cwd) !== realpathSync(process.cwd())) throw new Error('Pi session ID or cwd does not match');
   } finally { closeSync(fd); }
 }
-/** Each model call's own total; a compaction leaves the fill unknown until the next call (pi says null too). */
+/** A failed or aborted response can carry the provider adapter's initial, empty usage. */
+const measuredResponse = (message: Record<string, unknown>) => message.stopReason !== 'error' && message.stopReason !== 'aborted';
+
+/** Each measured model call's own total; a compaction leaves the fill unknown until the next call. */
 export function piContext(value: unknown): ContextUpdate | null {
   const row = object(value), message = object(row.message);
   if (row.type === 'message_end' && message.role === 'assistant') {
+    if (!measuredResponse(message)) return null;
     const usage = object(message.usage);
     const used = callTokens(usage.totalTokens) ?? callTokens(usage.input, usage.output, usage.cacheRead, usage.cacheWrite);
     return used === null ? null : { usedTokens: used, compacted: false };
@@ -73,13 +77,13 @@ export function piContext(value: unknown): ContextUpdate | null {
   // Its end also comes when a compaction failed or was cut short: then it has no result, and nothing was compacted.
   if (row.type !== 'compaction_end' || !row.result || row.aborted) return null;
   const from = callTokens(object(row.result).tokensBefore);
-  return { usedTokens: null, compacted: true, ...from === null ? {} : { compactedFrom: from } };
+  return { usedTokens: null, compacted: true, windowPending: true, ...(from === null ? {} : { compactedFrom: from }) };
 }
 /** pi's own reckoning of the fill and its window, read when a turn ends. */
-export function piStatsContext(value: unknown): ContextUpdate | null {
+export function piStatsContext(value: unknown): ContextUpdate {
   const context = object(object(value).contextUsage), window = callTokens(context.contextWindow);
-  if (!window) return null;
-  return { windowTokens: window, ...context.tokens === null ? {} : { usedTokens: callTokens(context.tokens) } };
+  const used = callTokens(context.tokens);
+  return { windowPending: false, ...(window ? { windowTokens: window } : {}), ...(used === null ? {} : { usedTokens: used }) };
 }
 export function piUsage(value: unknown) {
   const tokens = object(object(value).tokens);
@@ -253,9 +257,7 @@ export class PiRuntime implements Runtime {
     if (row.type === 'message_start' && message.role === 'assistant') this.execution().assistant = null;
     if (row.type === 'message_end' && message.role === 'assistant') {
       const execution = this.execution();
-      // A failed or aborted response can carry the provider adapter's initial, empty usage.
-      const completed = message.stopReason !== 'error' && message.stopReason !== 'aborted';
-      const tokens = completed ? callTokens(object(message.usage).output) : null;
+      const tokens = measuredResponse(message) ? callTokens(object(message.usage).output) : null;
       const response = typeof message.responseId === 'string' ? message.responseId : null;
       // Without a provider ID, message_start establishes the next call by clearing the prior reply.
       if (tokens !== null && (response ? !this.measuredResponses.has(response) : execution.assistant === null)) {
@@ -282,8 +284,18 @@ export class PiRuntime implements Runtime {
   async compact(instructions: string | null): Promise<CompactionResult> {
     try {
       await this.request('compact', instructions === null ? {} : { customInstructions: instructions }, undefined, COMPACTION_MS);
-      return { compacted: true };
     } catch (error) { return { compacted: false, message: error instanceof Error ? error.message : String(error) }; }
+    // The effective window is already known here, even if the next instruction never reaches the model.
+    try { await this.readSessionStats(); }
+    catch (error) { process.stderr.write(`alpacawork-agent: Pi context after compaction: ${error instanceof Error ? error.message : String(error)}\n`); }
+    return { compacted: true };
+  }
+
+  private async readSessionStats(): Promise<ReturnType<typeof piUsage>> {
+    const stats = await this.request('get_session_stats');
+    if (stats.sessionId !== this.id || stats.sessionFile !== this.file) throw new Error('Pi stats belong to another session');
+    this.io.emit({ type: 'context.updated', context: piStatsContext(stats) });
+    return piUsage(stats);
   }
   async deliver(input: Instruction): Promise<Admission> {
     if (this.finishing) await this.finishing;
@@ -347,11 +359,7 @@ export class PiRuntime implements Runtime {
     let usage = null;
     if (!failure) {
       this.checkState(await this.request('get_state'), false);
-      const stats = await this.request('get_session_stats');
-      if (stats.sessionId !== this.id || stats.sessionFile !== this.file) throw new Error('Pi stats belong to another session');
-      usage = piUsage(stats);
-      const context = piStatsContext(stats);
-      if (context) this.io.emit({ type: 'context.updated', context });
+      usage = await this.readSessionStats();
     }
     this.turnCount++; this.lastFailed = failure !== null;
     if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticFailure(failure)!.message } });

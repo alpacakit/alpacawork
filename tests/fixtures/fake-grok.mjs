@@ -28,6 +28,16 @@ if (prompt === 'interrupt') {
 emit({ type: 'tool_call', toolCallId: 'x1', toolName: 'read_file', status: 'in_progress', rawInput: { path: 'catalog.txt' } });
 emit({ type: 'tool_call_update', toolCallId: 'x1', status: 'completed', rawOutput: 'Catalog found\nThree results' });
 emit({ type: 'text', data: `answer ${prompt}` });
+if (prompt === 'auto-compact') {
+  const usage = input_tokens => emit({ type: 'usage', usage: { input_tokens, cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0, output_tokens: 0 } });
+  usage(30_000);
+  emit({ type: 'auto_compact_started', percentage: 90 });
+  emit({ type: 'auto_compact_failed', error: 'Synthetic failure' });
+  emit({ type: 'auto_compact_started', percentage: 95 });
+  emit({ type: 'auto_compact_completed' });
+  usage(7_000);
+}
 if (prompt === 'disconnect') process.exit(1);
 if (prompt === 'no-end') process.exit(0);
 if (prompt === 'truncated') { process.stdout.write('{'); process.exit(0); }
