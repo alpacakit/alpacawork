@@ -384,7 +384,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
     const duration = Math.max(0, now - earliest);
     const air = Math.max(MINUTE, duration * 0.06);
     const fullViewMs = Math.max(20 * MINUTE, duration + 2 * air);
-    const full = stripAxis({ from: startAt, end: () => now, now, busy: axisBusy, viewMs: fullViewMs, futureWidth }, strip.screen);
+    const full = stripAxis({ from: startAt, end: () => now, now, busy: axisBusy, viewMs: fullViewMs, futureWidth }, strip.screen, strip.screen, true);
     return shownScaleMs(full, strip.layout, futureWidth);
   }, [strips, earliest, now, axisBusy, futureWidth, strip.screen, strip.layout]);
   useEffect(() => {

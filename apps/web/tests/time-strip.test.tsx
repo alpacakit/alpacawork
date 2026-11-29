@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { TaskHistory } from "../src/domain/time-history";
-import { atOf, settleScroll, stripAxis, useStrip, xOf, zoomStrip, type StripAxis } from "../src/features/tree/time-line";
+import { atOf, settleScroll, shownScaleMs, stripAxis, useStrip, xOf, zoomStrip, type StripAxis } from "../src/features/tree/time-line";
 
 const hour = 3_600_000;
 const now = Date.parse("2026-10-04T12:00:00.000Z");
@@ -45,7 +45,7 @@ test("a reader past half the screen hides the oldest part of the strip at its zo
   // From all of it fitted in sight, a notch zooms in to the very strip it would with nothing hidden.
   const plain = zoomStrip({ ...all, viewMs: 30 * 24 * hour * 500 / 900 }, 500, 0, 250, 0.9)!;
   const hidden = zoomStrip(all, 500, 0, 250, 0.9, 900)!;
-  expect(stripAxis({ ...axis, viewMs: hidden.viewMs }, 500, 900)).toEqual(stripAxis({ ...axis, viewMs: plain.viewMs }, 500));
+  expect(hidden.viewMs * 500 / 900).toBeCloseTo(plain.viewMs, 3);
 });
 
 test("a stretch in which nothing happened is one short piece, so two days of nothing cost 32px", () => {
@@ -56,9 +56,43 @@ test("a stretch in which nothing happened is one short piece, so two days of not
   expect(gaps[0]!.to - gaps[0]!.from).toBeGreaterThan(48 * hour);
 });
 
-test("the strip is never longer than 60,000px however far it is zoomed in", () => {
+test("the drawing window moves across long history at the chosen thirty-minute scale", () => {
   const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)] };
-  expect(width(stripAxis({ ...busy, viewMs: 20 * 60_000 }, 900))).toBeCloseTo(60_000, 3);
+  const nominal = hour / 2, screen = 900, windowWidth = 60_000;
+  const pieces = stripAxis({ ...busy, viewMs: nominal }, screen);
+  expect(shownScaleMs(pieces, screen)).toBeCloseTo(nominal, 3);
+  expect(width(pieces)).toBeGreaterThan(windowWidth);
+
+  const frames: FrameRequestCallback[] = [];
+  const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  const element = document.createElement("div");
+  let left = 0;
+  Object.defineProperties(element, {
+    clientWidth: { value: screen },
+    scrollWidth: { value: windowWidth },
+    scrollLeft: { get: () => left, set: (next: number) => { left = Math.max(0, Math.min(windowWidth - screen, next)); } },
+  });
+  const strip = renderHook(() => useStrip({ current: element }, { width: screen, zoomWidth: screen, letGo: false }, 0,
+    { ...busy, viewMs: nominal, setViewMs: () => {} }, true));
+  try {
+    expect(strip.result.current.width).toBe(windowWidth);
+    expect(strip.result.current.seen!.to).toBe(busy.end());
+    const pan = (x: number) => {
+      act(() => { element.scrollLeft = x; element.dispatchEvent(new Event("scroll")); });
+      act(() => { frames.shift()!(performance.now()); });
+    };
+    const before = atOf(strip.result.current.pieces, 10_000);
+    pan(10_000);
+    expect(element.scrollLeft).toBeGreaterThan(10_000);
+    expect(strip.result.current.seen!.from).toBeCloseTo(before, 3);
+    expect(shownScaleMs(strip.result.current.pieces, screen)).toBeCloseTo(nominal, 3);
+    for (let step = 0; step < 4 && strip.result.current.pieces[0]!.from > busy.from(); step++) pan(0);
+    pan(0);
+    expect(strip.result.current.seen!.from).toBe(busy.from());
+
+    act(() => strip.result.current.toNow());
+    expect(strip.result.current.seen!.to).toBe(busy.end());
+  } finally { strip.unmount(); request.mockRestore(); }
 });
 
 test("zooming keeps the time under the pointer where it is", () => {
@@ -205,8 +239,10 @@ test("all of time puts the whole strip in sight: a short history zooms out past 
   clientWidth = 400;
   expect(whole(strip(short, 28 * minute, true).result.current.pieces)).toBe(true);
   clientWidth = 900;
-  // Three days with a long quiet stretch folded away: show's zoom already has all of it in sight, and is kept.
+  // All time makes the folded history fill the screen. A numeric zoom keeps its scale and leaves room on the left.
   const long = { ...axis, from: (viewMs: number) => Math.min(now - 72 * hour, now - viewMs) - 5 * minute };
-  expect(strip(long, 81 * hour, true).result.current.pieces).toEqual(strip(long, 81 * hour, false).result.current.pieces);
-  expect(whole(strip(long, 81 * hour, true).result.current.pieces)).toBe(true);
+  const fitted = strip(long, 81 * hour, true).result.current.pieces;
+  expect(whole(fitted)).toBe(true);
+  expect(fitted[0]?.x0).toBe(0);
+  expect(strip(long, 81 * hour, false).result.current.pieces[0]?.x0).toBeGreaterThan(0);
 });
