@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { controlTreeSchema, type ControlTaskDTO } from "@alpacawork/contract/control";
 import { useProbe } from "../src/features/tree/time-line";
-import { useTimeView } from "../src/state/time-view";
+import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { dto, homeFixture, logEntry, recordHistory, run, screenData, serveTimeline, taskFixture, tree, userBall } from "./fixtures";
@@ -103,7 +103,8 @@ export function setupTimeView() {
     localStorage.clear();
     window.history.replaceState({}, "", "/");
     useViewStore.setState({ ...useViewStore.getInitialState() });
-    useTimeView.setState({ strips: false, viewMs: null, picked: null });
+    applyTimeViewUrl();
+    useTimeView.setState({ picked: null });
   });
   afterEach(() => { cleanup(); useProbe.getState().set(null); queryClient.clear(); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/"); });
 }

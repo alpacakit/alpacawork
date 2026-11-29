@@ -44,9 +44,9 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { BarRoom } from "@/features/chrome/Bar";
 import { cn } from "@/lib/utils";
-import { listColumns, SPEED_LANE } from "@/state/screen-settings";
+import { DEFAULT_TIMELINE_VIEW_MS, listColumns, SPEED_LANE } from "@/state/screen-settings";
 import { useListWidth } from "@/lib/use-list-width";
-import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, wholeIn, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
+import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { ShelvedRow } from "./ShelvedRow";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
@@ -81,32 +81,23 @@ function periodText(ms: number, locale: string): string {
   return format(Math.round(ms / DAY * 10) / 10, "day");
 }
 
-/** One displayed scale, derived from the same axis that wheel and key zoom write. */
-function Period({ pieces, screen, layout, futureWidth, fullScale, onScale, onShowAll }: {
-  pieces: Piece[]; screen: number; layout: number; futureWidth: number; fullScale: number;
-  onScale: (ms: number) => void; onShowAll: () => void;
+/** The selected zoom remains visible even when the folded axis fits on screen. */
+function Period({ chosen, scale, fullScale, onScale, onShowAll }: {
+  chosen: number | "all"; scale: number; fullScale: number; onScale: (ms: number) => void; onShowAll: () => void;
 }) {
   const { t, i18n } = useTranslation("tree");
-  // A period is the zoom's, for `layout`; all of time is what fits in what is in sight (`screen`).
-  const scale = shownScaleMs(pieces, layout, futureWidth);
-  const fitted = wholeIn(pieces, screen);
-  const choices: { value: string; ms: number; text: string }[] = [];
-  let named: number | undefined;
-  for (const ms of PERIODS) {
-    if (!(ms < fullScale * 0.98)) continue;
-    if (named === undefined && Math.abs(scale / ms - 1) <= 0.01) named = ms;
-    choices.push({ value: String(ms), ms, text: periodText(ms, i18n.language) });
-  }
-  const value = fitted ? "all" : named ? String(named) : "custom";
-  if (value === "custom") choices.push({ value, ms: scale, text: periodText(scale, i18n.language) });
-  choices.sort((a, b) => a.ms - b.ms);
+  const periods: number[] = PERIODS.filter((ms) => ms === chosen || ms < fullScale * 0.98);
+  const custom = typeof chosen === "number" && !periods.includes(chosen) ? chosen : null;
+  if (custom !== null) periods.push(custom);
+  periods.sort((a, b) => a - b);
   return <span data-time-period className="relative ml-auto flex h-full flex-none items-center bg-bg narrow:absolute narrow:top-full narrow:left-0 narrow:z-20 narrow:ml-0 narrow:h-11 narrow:border-r narrow:border-rule"
     // As wide as its longest period at the reader's text size.
     style={{ width: MOBILE_PERIOD_W * textScale() }}>
-    <NativeSelect data-span value={value} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
+    <NativeSelect data-span value={String(chosen)} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
       onChange={(event) => event.target.value === "all" ? onShowAll() : onScale(Number(event.target.value))}
       className="h-full min-h-6 w-full appearance-none border-0 bg-bg py-0 ps-1.5 pe-5 text-xs text-ink [text-align-last:right] narrow:[text-align-last:auto] hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-ink narrow:min-h-11">
-      {choices.map((choice) => <option key={choice.value} value={choice.value} disabled={choice.value === "custom"}>{choice.text}</option>)}
+      {periods.map((ms) => <option key={ms} value={ms} disabled={ms === custom}>
+        {periodText(ms === custom && scale > 0 ? scale : ms, i18n.language)}</option>)}
       <option value="all">{t("timeView.scaleAll")}</option>
     </NativeSelect>
     <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1 size-3 text-muted" />
@@ -318,7 +309,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   // The chronology is read for the strips; a phone's list without them (Time not asked for) reads none.
   const needsTimeline = strips && visibleIds.length > 0;
   const [windowRange, setWindowRange] = useState<{ from: number; to: number } | null>(null);
-  const range = windowRange ?? { from: now - 24 * 3_600_000, to: now };
+  const range = windowRange ?? { from: now - DEFAULT_TIMELINE_VIEW_MS, to: now };
   const offline = useConnection((state) => state.offline);
   const offlineShown = useOfflineShown();
   const timeline = useLaneReads(info.root, visibleIds, { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() },
@@ -345,12 +336,12 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const axis = useTimelineAxis(info.root, laneIds, strips);
   const axisReady = axis.busy !== undefined;
   // Hold newly published activity while reading back in time or manipulating the strip. Window reads never feed this.
-  const axisSnapshot = useRef<{ busy: Busy; earliest: number | null } | null>(null);
+  const axisSnapshot = useRef<{ busy: Busy | undefined; earliest: number | null } | null>(null);
   const onNow = useRef<() => boolean>(() => true);
-  if (!axisSnapshot.current || chosen === null || onNow.current())
-    axisSnapshot.current = { busy: axis.busy ?? [], earliest: axis.earliest };
-  const axisBusy = axisSnapshot.current.busy;
-  const earliest = axisSnapshot.current.earliest ?? now - 86_400_000;
+  if (!strips || !axisSnapshot.current?.busy || onNow.current())
+    axisSnapshot.current = { busy: axis.busy, earliest: axis.earliest };
+  const axisBusy = axisSnapshot.current.busy ?? [];
+  const earliest = axisSnapshot.current.earliest ?? now - DAY;
   /** The strip reaches back to 5 minutes before the oldest history, or before a screen at the zoom if that is further. */
   const startAt = (ms: number) => Math.min(earliest, now - ms) - 5 * MINUTE;
   const list = useListWidth(box, 1200), { width: sheet, zoomWidth } = list;
@@ -369,7 +360,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   const futureWidth = futureBandWidth(futureLabels);
   // All of time is drawn from the zoom that shows the history; the strip zooms out from it until all of it is in sight.
   const viewMs = chosen === "all" ? showZoom(earliest, now, Math.max(LEAST_STRIP, sheet - lead), Math.max(LEAST_STRIP, laid), futureWidth).viewMs
-    : chosen ?? 24 * 3_600_000;
+    : chosen;
   const from = startAt(viewMs);
   // A fitted axis can enlarge linear time after long quiet gaps fold. Use its scale near now as well as the zoom scale.
   const fitted = buildAxis(from, now, now, axisBusy, Math.max(LEAST_STRIP, sheet - lead), viewMs);
@@ -395,17 +386,6 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
   }, [seen, needsTimeline]);
   const scale = useMemo<Scale>(() => ({ x: (at) => xOf(pieces, at), from: pieces[0]?.from ?? from, to, width: strip.width }), [pieces, from, to, strip.width]);
   const showAll = () => rowNodes.length && strip.showAll(earliest, now);
-  // If nothing has happened in the current window, initially fit the acquired chronology.
-  const settled = useRef(false);
-  useEffect(() => { strip.restart(); settled.current = false; }, []);
-  useEffect(() => {
-    // Fitted to the list's own axis, never to one standing in for it.
-    if (!seen || !axisReady || axis.standIn || settled.current) return;
-    settled.current = true;
-    const happens = earliest >= seen.from && earliest <= seen.to
-      || axisBusy.some(([from, to]) => (to ?? now) >= seen.from && from <= seen.to);
-    if (rowNodes.length && !happens) showAll();
-  }, [seen, axis.standIn]);
   const nowSeen = !seen || seen.to >= now;
   // Once its rows, and the time on their strips where strips are shown, are drawn.
   useListEntrance(box, entering, rowNodes.length > 0 && (!strips || axisReady && visibleIds.length > 0), lead);
@@ -416,7 +396,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
     [drawing, index, people, timePeople, narrow, readerOpen, selected, strip.screen, lead, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
-  const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end), []);
+  const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end, useTimeView.getState().previewViewMs), []);
   const rowTime = useMemo<RowTime>(() => ({ histories, scale, pieces, now, seen, show: showTime }),
     [histories, scale, pieces, now, seen, showTime]);
   // A pull briefly opens a new stream itself. As with the progress line, only the shown offline state
@@ -444,7 +424,7 @@ export function TimeTree({ entering = false }: { entering?: boolean }) {
             className={cn("sticky left-0 z-10 flex flex-none items-center gap-2 bg-bg px-1 text-xs text-muted", narrow ? "h-0" : "h-7.5 border-r border-rule")}>
             {strips && !nowSeen && <button type="button" data-to-now onClick={strip.toNow}
               className="ml-auto flex flex-none items-center gap-0.5 rounded-sm px-1 font-medium text-ink hover:bg-hover narrow:absolute narrow:top-full narrow:right-0 narrow:ml-0 narrow:min-h-11 narrow:min-w-11 narrow:justify-center narrow:bg-bg">{t("timeView.toNow")}<Icon name="right" className="size-3" /></button>}
-            {fullScale !== null && <Period pieces={pieces} screen={strip.screen} layout={strip.layout} futureWidth={futureWidth} fullScale={fullScale}
+            {fullScale !== null && <Period chosen={chosen} scale={shownScaleMs(pieces, strip.layout, futureWidth)} fullScale={fullScale}
               onScale={strip.toScale} onShowAll={showAll} />}
           </div>}
           {strips && <div className="flex-none narrow:flex narrow:h-11 narrow:items-center"><TimeClock place="list" pieces={pieces} width={strip.width} now={now} onShowAll={showAll} seen={seen} inset={narrow && !nowSeen ? 72 * k : 0} insetStart={narrow ? MOBILE_PERIOD_W * k : 0} /></div>}

@@ -18,7 +18,7 @@ import { useCloseOnBack } from "../src/lib/close-on-back";
 import { navigate, readerNow } from "../src/lib/history";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { awaitedTask, useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
+import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { Workbench } from "../src/features/shell/Workbench";
@@ -64,7 +64,8 @@ beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear(); localStorage.clear(); history.replaceState(null, "", "/");
   useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState({ dialog: null });
-  useTimeView.setState({ strips: false, viewMs: null, picked: null, hovered: null });
+  applyTimeViewUrl();
+  useTimeView.setState({ picked: null, hovered: null });
   sessionHistory(); navigation = fakeNavigation({ held: true });
 });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

@@ -9,7 +9,7 @@ test("a valid URL setting wins over this device's value; missing keys use the de
   localStorage.setItem("alpacawork.screen.strip", "on");
   expect(readSetting("zoom", new URL("http://localhost/?zoom=21600000"))).toBe("21600000");
   expect(readSetting("strip", new URL("http://localhost/?zoom=21600000"))).toBe("on");
-  expect(readSetting("zoom", new URL("http://localhost/?zoom=broken"))).toBe("");
+  expect(readSetting("zoom", new URL("http://localhost/?zoom=broken"))).toBe("1800000");
 });
 
 test("writes use the same URL key and device key, including explicit defaults", () => {
@@ -28,7 +28,7 @@ test("corrupt or unavailable device storage falls back to valid defaults", () =>
   expect(readerWidth.get()).toBeNull();
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-  expect(readSetting("zoom")).toBe("");
+  expect(readSetting("zoom")).toBe("1800000");
   expect(() => writeSetting("strip", "on")).not.toThrow();
   expect(readSetting("strip")).toBe("on");
 });

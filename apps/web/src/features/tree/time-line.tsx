@@ -497,10 +497,10 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   };
   const underHand = useStripInput(scroller, zoomBy, shown);
   /** To `zoom` (a time per screen, or all of time) with `at` at the screen's left edge. */
-  const go = (zoom: number | "all", at: number) => {
+  const go = <Zoom extends number | "all",>(zoom: Zoom, at: number, applyZoom: (zoom: Zoom) => void) => {
     const element = scroller.current;
     atEnd.current = false;
-    if (zoom !== (all ? "all" : viewMs)) { hold.current = { at, offset: 0 }; setViewMs(zoom); }
+    if (zoom !== (all ? "all" : viewMs)) { hold.current = { at, offset: 0 }; applyZoom(zoom); }
     else if (element) element.scrollLeft = xOf(latest.current, at);
   };
   const onto = (first: number, last: number) => showZoom(first, last, screen, layout, futureWidth);
@@ -514,9 +514,12 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
       setViewMs(next);
     },
     /** Brings a stretch of time onto the screen, with a little air on both sides. */
-    show: (first: number, last: number) => { const zoom = onto(first, last); go(zoom.viewMs, zoom.at); },
+    show: (first: number, last: number, preview: (viewMs: number) => void) => {
+      const zoom = onto(first, last);
+      go(zoom.viewMs, zoom.at, preview);
+    },
     /** All of time, from `first` (the oldest history) to `last`: kept all in sight until another zoom is chosen. */
-    showAll: (first: number, last: number) => go("all", onto(first, last).at),
+    showAll: (first: number, last: number) => go("all", onto(first, last).at, setViewMs),
     /** Whether now is on screen while the strip is left alone: not pinched, pressed or just zoomed, not read back in time. */
     onNow: () => {
       const element = scroller.current;
@@ -525,8 +528,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     },
     /** Back to the right end, where now is; from there the strip follows now again. */
     toNow: () => { atEnd.current = true; seeking.current = true; scroller.current?.scrollTo({ left: scroller.current.scrollWidth, behavior: scrollMotion() }); },
-    /** The next layout starts at the right end (a different set of rows is a different strip). */
-    restart: () => { atEnd.current = true; seeking.current = false; hold.current = null; },
   };
 }
 
