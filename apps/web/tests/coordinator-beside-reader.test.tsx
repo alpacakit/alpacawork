@@ -40,7 +40,7 @@ function holding(frame: Frame, readerLeft: number) {
 
 test('narrowed beside the reader, sized up and down or moved up and down, it is kept where and as wide as it was', () => {
   const { hand, start } = holding(byLeft, 400);
-  const taller = sized(hand, start, null, 0, start.placed.height + 24).frame, higher = moved(hand, start, 0, -16);
+  const taller = sized(hand.frame(), start, null, 0, start.placed.height + 24).frame, higher = moved(hand, start, 0, -16);
   for (const next of [taller, higher]) {
     expect(next).toMatchObject({ side: 'left', x: SIDE, width: 440 });
     expect(drawn(next, null)).toMatchObject({ left: SIDE, width: 440 });
@@ -50,7 +50,7 @@ test('narrowed beside the reader, sized up and down or moved up and down, it is 
 test('at its least beside the reader, a side pulled leaves the other side where it is', () => {
   const at = { ...byLeft, x: 300 }, { hand, start, keep } = holding(at, 400);
   const before = drawn(at, 400);
-  const pulled = sized(hand, start, 'right', 1).frame;
+  const pulled = sized(hand.frame(), start, 'right', 1).frame;
   keep(pulled);
   expect(drawn(pulled, 400).left).toBe(before.left);
 });
