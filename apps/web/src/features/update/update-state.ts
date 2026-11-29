@@ -6,6 +6,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdateStatus } from "@alpacawork/contract";
+import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -15,8 +16,10 @@ import { queryClient } from "@/data/query-client";
 import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
 import { notify, recordFailure, useToasts } from "@/lib/notify";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
+import { useReloadHolds } from "./reload-holds";
 
 const api = createApi();
 
@@ -262,52 +265,130 @@ export function continueUpdate(status: Extract<UpdateStatus, { kind: "attention"
 export const updateHasNews = (status: UpdateStatus) => status.kind !== "none" && status.kind !== "withdrawn";
 
 /**
- * What keeps this page from loading the new version by itself once an update is done: unsaved work that only lives in
- * the page (the settings' draft). Drafts of the inputs are kept in the browser and come back after loading again.
+ * The page and the live feed name the browser build they serve. That also catches a CLI deployment whose package
+ * version is unchanged. A development page has no packaged build identity, so it uses the update status instead.
  */
-export const useReloadHolds = create<{ holds: ReadonlySet<string>; hold: (key: string, on: boolean) => void }>((set) => ({
-  holds: new Set(),
-  hold: (key, on) => set(({ holds }) => {
-    if (holds.has(key) === on) return {};
-    const next = new Set(holds);
-    if (on) next.add(key); else next.delete(key);
-    return { holds: next };
-  }),
-}));
+export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }: {
+  serverBuild: string | null; status: UpdateStatus; incompatible: boolean; held: boolean;
+}) {
+  const [pageBuild] = useState(() => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content);
+  const [reloading, setReloading] = useState(false);
+  const [manualTarget, setManualTarget] = useState<string | null>(null);
+  const editing = useReloadHolds((state) => state.holds.size > 0);
+  const draftUnavailable = useDraftStore((state) => state.unavailable);
+  const draftAtRisk = useDraftStore(hasVolatileDrafts);
+  const loaded = pageBuild ? `build:${pageBuild}` : `version:${APP_VERSION}`;
+  const nextBuild = pageBuild && serverBuild !== pageBuild ? serverBuild : null;
+  const target = nextBuild ? `build:${nextBuild}` : pageBuild ? null
+    : status.kind === "done" ? `version:${status.version}` : incompatible ? "unknown" : null;
 
-/**
- * Loads the new version by itself once the server runs it, unless unsaved work holds the page; then the update's card
- * offers the reload. Mounted once with the workspace.
- */
-export function useReloadWhenUpdated() {
-  const status = useUpdateStatus();
-  const held = useReloadHolds((state) => state.holds.size > 0);
   useEffect(() => {
-    if (status.kind !== "done" || held) return;
-    // Said once by the page that loads: a reload takes away the card that said it.
-    try { sessionStorage.setItem(UPDATED_KEY, status.version); } catch { /* the page still loads; it only says less */ }
-    reloadForVersion(status.version);
-  }, [status.kind, status.kind === "done" ? status.version : null, held]);
+    // A matching document proves the reload worked and re-arms this target for a future switch back to it.
+    const key = reloadKey(loaded);
+    try {
+      if (sessionStorage.getItem(key) === null) return;
+      sessionStorage.removeItem(key);
+    } catch { return; }
+    notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
+  }, [loaded]);
   useEffect(() => {
-    let to: string | null = null;
-    try { to = sessionStorage.getItem(UPDATED_KEY); sessionStorage.removeItem(UPDATED_KEY); } catch { return; }
-    if (to === APP_VERSION) notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
-  }, []);
+    if (!target || reloading || held || hasWorkAtRisk() || manualTarget === target) return;
+    if (!draftUnavailable && reloadForVersion(target)) {
+      setReloading(true);
+      return;
+    }
+    if (!nextBuild) return;
+    if (draftUnavailable) {
+      setManualTarget(target);
+      return;
+    }
+    const controller = new AbortController();
+    void waitForBuild(target, nextBuild, controller.signal).then((ready) => {
+      if (controller.signal.aborted || hasWorkAtRisk()) return;
+      if (ready && !useDraftStore.getState().unavailable && reloadForVersion(target, undefined, true)) setReloading(true);
+      else setManualTarget(target);
+    });
+    return () => controller.abort();
+  }, [target, reloading, held, editing, draftAtRisk, draftUnavailable, nextBuild, manualTarget]);
+  useEffect(() => {
+    if (pageBuild && pageBuild === serverBuild && manualTarget) setManualTarget(null);
+    if (!target || manualTarget !== target || incompatible || held || reloading) return;
+    const id = "browser-reload-required";
+    notify.info(i18n.t("panels:workspaceStop.updated"), {
+      id, kept: true,
+      detail: i18n.t("panels:workspaceStop.reloadHint"),
+      action: { label: i18n.t("panels:update.reload"), run: () => reloadByRequest() },
+    });
+    return () => notify.dismiss(id);
+  }, [target, manualTarget, incompatible, held, reloading, pageBuild, serverBuild]);
+  return reloading;
 }
-const UPDATED_KEY = "alpacawork:updated-to";
+
+function hasVolatileDrafts({ unavailable, entries }: ReturnType<typeof useDraftStore.getState>): boolean {
+  return unavailable && Object.keys(entries).length > 0;
+}
+
+function hasWorkAtRisk(): boolean {
+  return useReloadHolds.getState().holds.size > 0 || hasVolatileDrafts(useDraftStore.getState());
+}
+
+/** Every reload button lets the person protect work that became unsaved after the button appeared. */
+export function reloadByRequest(reload: () => void = () => location.reload()): void {
+  if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
+  reload();
+}
 
 /**
- * The page is opened again by itself for a new version at most once a minute for the same version: a page that still
- * does not match says so. `version` is the one it opens for (unknown when serve only answered that it is another).
+ * Reserve each step before taking it, so a stale page, an interrupted request, or a reconnect
+ * cannot start the same step again. A tab that cannot write the record leaves recovery to the user.
  */
-const VERSION_RELOAD_KEY = "alpacawork:reloaded-for-version";
-const VERSION_RELOAD_MS = 60_000;
-export function reloadForVersion(version = "?", reload: () => void = () => location.reload()): boolean {
+const reloadKey = (target: string) => `alpacawork:reload-attempt:${target}`;
+type ReloadStep = "initial-reload" | "first-check" | "second-check" | "retry-reload";
+function reserveReloadStep(target: string, previous: readonly (ReloadStep | null)[], next: ReloadStep): boolean {
   try {
-    const [last = "", at = "0"] = (sessionStorage.getItem(VERSION_RELOAD_KEY) ?? "").split("@");
-    if (last === version && Date.now() - Number(at) < VERSION_RELOAD_MS) return false;
-    sessionStorage.setItem(VERSION_RELOAD_KEY, `${version}@${Date.now()}`);
-  } catch { return false; } // No storage to stop a loop with: the person reloads.
+    const key = reloadKey(target);
+    const current = sessionStorage.getItem(key);
+    if (!previous.some((step) => step === current)) return false;
+    sessionStorage.setItem(key, next);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Resume any available HTML check even if the previous checking effect was interrupted. */
+async function waitForBuild(target: string, build: string, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return false;
+  if (reserveReloadStep(target, ["initial-reload"], "first-check")) {
+    if (await canReadBuild(build, signal)) return true;
+    if (signal.aborted) return false;
+    await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+  }
+  return !signal.aborted && reserveReloadStep(target, ["first-check"], "second-check") && canReadBuild(build, signal);
+}
+
+/** A non-navigation request for the HTML bypasses the Service Worker's offline shell. */
+async function canReadBuild(build: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(location.href, {
+      cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+    if (!response.ok || response.headers.get(WEB_BUILD_HEADER) !== build) {
+      await response.body?.cancel();
+      return false;
+    }
+    await response.arrayBuffer();
+    return !signal.aborted;
+  } catch {
+    return false;
+  }
+}
+
+export function reloadForVersion(target: string, reload: () => void = () => location.reload(), retry = false): boolean {
+  const reserved = retry
+    ? reserveReloadStep(target, ["first-check", "second-check"], "retry-reload")
+    : reserveReloadStep(target, [null], "initial-reload");
+  if (!reserved) return false;
   reload();
   return true;
 }

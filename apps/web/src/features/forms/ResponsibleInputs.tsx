@@ -107,8 +107,11 @@ function ResponsibleFields({ task }: { task: Task }) {
     intent.reset();
     form.clearFailure();
   };
+  const choose = (name: "agent" | "profile", value: string) => {
+    form.setValue(name, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+  };
   const linkedAgent = { ...agent,
-    chooseProfile: (value: string) => { agent.chooseProfile(value); form.setValue("profile", value, { shouldValidate: form.formState.isSubmitted }); },
+    chooseProfile: (value: string) => { agent.chooseProfile(value); choose("profile", value); },
     issues: { profile: form.formState.errors.profile?.message },
   };
   return (
@@ -123,14 +126,14 @@ function ResponsibleFields({ task }: { task: Task }) {
             <label key={member.id} className="flex min-w-0 items-center gap-2" title={memberLabels.get(member.id)!.full}>
               <input type="radio" name="responsible" value={member.id} checked={choice === member.id}
                 aria-label={t("responsibleForm.promote", { name: memberLabels.get(member.id)!.full })}
-                onChange={(event) => form.setValue("agent", event.target.value, { shouldValidate: form.formState.isSubmitted })} />
+                onChange={(event) => choose("agent", event.target.value)} />
               <span className="min-w-0"><Trans defaults={t("responsibleForm.promote", { name: "<agent/>" })}
                 components={{ agent: <AgentLabel label={memberLabels.get(member.id)!} /> }} /></span>
             </label>
           ))}
           <label className="flex items-center gap-2">
             <input type="radio" name="responsible" value="new" checked={choice === "new"}
-              onChange={(event) => form.setValue("agent", event.target.value, { shouldValidate: form.formState.isSubmitted })} />
+              onChange={(event) => choose("agent", event.target.value)} />
             {t("responsibleForm.newPerson")}
           </label>
           {choice === "new" && (

@@ -16,7 +16,7 @@ import { conversationHeldByRelease, useConversation } from "@/features/coordinat
 import { Message } from "@/components/ui/message";
 import { readFailureReason } from "@/components/ui/loadable";
 import { HeldPage, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
-import { reloadForVersion, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
+import { reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
 import { fromOtherVersion, heldByRelease, unreachable } from "./client";
 
 const HELD_RETRY_MS = 10_000;
@@ -81,8 +81,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     .filter((error) => error !== undefined);
   const stop: Stop = failures.some(fromOtherVersion) ? "version" : failures.length && failures.every(unreachable) ? "unreachable" : "failed";
   const waiting = held || failed && stop === "unreachable";
-  const [reloading, setReloading] = useState(false);
-  useEffect(() => { if (failed && !held && stop === "version" && !reloading) setReloading(reloadForVersion()); }, [failed, held, stop, reloading]);
+  const reloading = useReloadWhenUpdated({ serverBuild: feed.serverBuild, status: update, incompatible: failed && stop === "version", held });
   /** What keeps this page up, or was refused for the update, read again: the person's settings and the reads. */
   const retryReads = () => {
     if (root && (personStatus === "error" || refused.person)) void loadPerson(root);
@@ -120,7 +119,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     <div className="flex w-full max-w-md flex-col items-center gap-4">{held ? <HeldPage /> : stop !== "version" && <div className="w-full"><UpdateCard quiet /></div>}<UpdateConfirmDialog />
     {!held && (stop === "version" ? <Message size="page" tone="info" live title={t("workspaceStop.updated")}
         description={reloading ? t("workspaceStop.reloading") : `${t("workspaceStop.reloadHint")} ${t("update.resumeHint")}`}
-        action={reloading ? undefined : { label: t("update.reload"), run: () => location.reload() }} />
+        action={reloading ? undefined : { label: t("update.reload"), run: () => reloadByRequest() }} />
       : stop === "unreachable" ? <Message size="page" tone="waiting" live title={t("workspaceStop.unreachable")} description={t("workspaceStop.unreachableWait")} />
       : <Message size="page" tone="error" title={t("workspaceStop.failed")} description={readFailureReason(failures[0]) || t("workspaceStop.failedHint")}
         action={{ label: t("translation:retry"), run: retryReads }} />)}</div>
@@ -130,13 +129,10 @@ export function Workspace({ children }: { children: ReactNode }) {
 
 type Stop = "version" | "unreachable" | "failed";
 
-/** A finished update brings this page to the new version by itself, unless something typed and not saved holds it. */
-function ReloadWhenUpdated() { useReloadWhenUpdated(); return null; }
-
 /** The store is made with the first projection and follows it; while there is none the frame waits without it. */
 function WorkspaceProvider({ data, children }: { data: WorkspaceData | null; children: ReactNode }) {
   const [store, setStore] = useState<WorkspaceStore | null>(null);
   if (!data !== !store) setStore(data ? createWorkspaceStore(data) : null);
   useLayoutEffect(() => { if (store && data) publishWorkspace(store, data); }, [store, data]);
-  return <WorkspaceContext value={store}><ReloadWhenUpdated />{children}</WorkspaceContext>;
+  return <WorkspaceContext value={store}>{children}</WorkspaceContext>;
 }

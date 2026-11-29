@@ -739,11 +739,12 @@
   "workspaceStop": {
     "failed": "Couldn't show the screen.",
     "failedHint": "Wait a moment, then try again.",
-    "reloadHint": "Reload to get back to the screen.",
+    "reloadHint": "Reloading opens this same page again.",
+    "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",
     "reloading": "Opening the page again…",
     "unreachable": "Waiting for alpacawork to respond.",
     "unreachableWait": "The screen comes back by itself once it does.",
-    "updated": "alpacawork's version has changed."
+    "updated": "A screen update is available."
   },
   "yaml": {
     "copy": "Copy",

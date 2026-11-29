@@ -727,11 +727,12 @@
   "workspaceStop": {
     "failed": "无法显示界面。",
     "failedHint": "请稍等片刻后重试。",
-    "reloadHint": "重新加载即可回到界面。",
+    "reloadHint": "重新加载会重新打开当前页面。",
+    "reloadDiscard": "重新加载可能会丢失未保存的内容。仍要重新加载吗？",
     "reloading": "正在重新打开页面…",
     "unreachable": "正在等待 alpacawork 响应。",
     "unreachableWait": "响应后界面会自动恢复。",
-    "updated": "alpacawork 的版本已变化。"
+    "updated": "界面有更新。"
   },
   "yaml": {
     "copy": "复制",

@@ -7,13 +7,14 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { AttachButton, DraftAttachments, useAttachments } from "../src/features/reader/Attachments";
 import type { AttachmentDestination } from "../src/data/attachments";
 import { useDraftStore } from "../src/features/forms/draft-store";
+import { useReloadHolds } from "../src/features/update/reload-holds";
 import { useConnection } from "../src/data/connection";
 import { Toaster } from "../src/components/ui/toaster";
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../src/data/query-client';
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); useReloadHolds.setState({ holds: new Set() }); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const key = "attachment-recovery-draft";
 const opId = "upload-1";
@@ -61,6 +62,7 @@ test("saves the upload identity before sending bytes and keeps it after a lost r
   fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!,
     { target: { files: [new File(["note"], "note.txt")] } });
   expect(sent).toBeTruthy();
+  expect(useReloadHolds.getState().holds.has(`attachment:${lostKey}`)).toBe(true);
   const saved = useDraftStore.getState().entries[lostKey]!.values;
   const [upload] = JSON.parse(saved.uploadOps!);
   expect(upload.opId).toBeTruthy();
@@ -68,6 +70,7 @@ test("saves the upload identity before sending bytes and keeps it after a lost r
   expect(useDraftStore.getState().entries[lostKey]!.values.uploadOps).toBe(saved.uploadOps);
   expect(document.querySelector('[data-attachment="note.txt"]')).toBeTruthy();
   cleanup();
+  expect(useReloadHolds.getState().holds.has(`attachment:${lostKey}`)).toBe(true);
   const reopenedKey = `${key}-reopened`;
   seed(saved, reopenedKey);
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(operationReply("committed"));
@@ -78,6 +81,7 @@ test("saves the upload identity before sending bytes and keeps it after a lost r
   expect(useDraftStore.getState().entries[reopenedKey]!.values.uploadOps).toBeUndefined();
   expect(document.querySelector('[data-attachment-state="saved"]')).toBeTruthy();
   await waitFor(() => expect(document.querySelector('[data-waiting="false"]')).toBeTruthy());
+  expect(useReloadHolds.getState().holds.has(`attachment:${reopenedKey}`)).toBe(false);
 });
 
 test.each(["pending", "needs_review"] as const)("a reloaded %s upload stays unconfirmed", async state => {

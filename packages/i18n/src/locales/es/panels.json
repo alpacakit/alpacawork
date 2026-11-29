@@ -751,11 +751,12 @@
   "workspaceStop": {
     "failed": "No se pudo mostrar la pantalla.",
     "failedHint": "Espera un momento y vuelve a intentarlo.",
-    "reloadHint": "Recarga para volver a la pantalla.",
+    "reloadHint": "Al recargar se vuelve a abrir esta misma página.",
+    "reloadDiscard": "Si recargas, podrías perder los cambios sin guardar. ¿Quieres recargar de todos modos?",
     "reloading": "Abriendo la página de nuevo…",
     "unreachable": "Esperando a que alpacawork responda.",
     "unreachableWait": "La pantalla vuelve por sí sola cuando responda.",
-    "updated": "La versión de alpacawork cambió."
+    "updated": "Hay una actualización de la interfaz."
   },
   "yaml": {
     "copy": "Copiar",

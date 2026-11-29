@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { shallow } from "zustand/shallow";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { modelLabel } from "@/domain/agent-label";
 import { agentOffers } from "./agent-offers";
 import { launchSelection, modelCandidates, problemsToSay, selectionReady } from "./launch-selection";
 import { useChoiceText } from "./choice-text";
+import { useHoldReload } from "@/features/update/reload-holds";
 
 type Values = Record<string, string | null>;
 /** A select's value for "none" (a written `-`), and for a value to choose again: never a candidate, which is nonblank and trimmed. */
@@ -20,8 +22,10 @@ const UNSPECIFIED = "", UNSETTLED = " ";
  */
 export function useAgentChoice(initial?: { profile: string; selected: Values }) {
   const offers = agentOffers(useWorkspaceInfo((info) => info.profiles));
-  const [profile, setProfile] = useState(initial?.profile ?? offers[0]?.key ?? "");
-  const [changes, setChanges] = useState<Values>(initial?.selected ?? {});
+  const [opening] = useState(() => ({ profile: initial?.profile ?? offers[0]?.key ?? "", changes: initial?.selected ?? {} }));
+  const [profile, setProfile] = useState(opening.profile);
+  const [changes, setChanges] = useState<Values>(opening.changes);
+  useHoldReload(profile !== opening.profile || !shallow(changes, opening.changes));
   const offer = offers.find(item => item.key === profile);
   const view = offer ? launchSelection(offer.offer, changes) : { choices: [], shown: {}, problems: [] };
   const chooseProfile = (key: string, overrides: Values = {}) => { setProfile(key); setChanges(overrides); };

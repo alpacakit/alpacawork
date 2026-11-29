@@ -16,6 +16,7 @@ import { isAudio, isImage, isMedia, isVideo } from "@/domain/task-files";
 import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { VideoPoster } from "./TaskMedia";
 import { updateDraft, useDraftStore, type DraftEntry } from "@/features/forms/draft-store";
+import { useReloadHolds } from "@/features/update/reload-holds";
 import { cn } from "@/lib/utils";
 import { useSurfaceDocument } from "@/lib/surface";
 import { notify, recordFailure } from "@/lib/notify";
@@ -55,8 +56,12 @@ const attachmentProblem = (error: string | Error) => typeof error === "string" ?
 type Removal = { requestId: string; opId: string };
 /** A file named without its bytes (shared, but the device could not keep it): it stands among the cards as one that did not come. */
 export type MissingFile = { name: string; size: number; missing: true };
-const setPending = (key: string, change: (list: Pending[]) => Pending[]) =>
-  usePending.setState(state => ({ [key]: change(state[key] ?? EMPTY) }));
+const setPending = (key: string, change: (list: Pending[]) => Pending[]) => {
+  const next = change(usePending.getState()[key] ?? EMPTY);
+  // Uploads retain their file bytes even when the composer closes.
+  useReloadHolds.getState().hold(`attachment:${key}`, next.some(item => item.file !== null));
+  usePending.setState({ [key]: next });
+};
 
 /**
  * The files attached to one draft (`key`) at its `destination`. Saved files live in the draft's

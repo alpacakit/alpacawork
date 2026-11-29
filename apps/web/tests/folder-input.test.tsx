@@ -6,6 +6,7 @@ import { FolderInput, newNameProblem, typedFolder } from "@/features/forms/Folde
 import { api } from "@/data/resources";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
+import { useReloadHolds } from "@/features/update/reload-holds";
 import { TestWorkspace } from "./fixtures";
 
 beforeAll(() => startI18n());
@@ -56,8 +57,12 @@ describe("making a folder in the list", () => {
   it("Enter creates once despite two presses, never submits the form, and goes into the new folder", async () => {
     let finish!: (value: { path: string }) => void;
     const result = new Promise<{ path: string }>((resolve) => { finish = resolve; });
+    let showFolder!: () => void;
+    const nextListing = new Promise<Response>(resolve => {
+      showFolder = () => resolve(Response.json({ ...listing, path: "/code/shop", parent: "/code", folders: [] }));
+    });
     const request = vi.fn((url: string) => url === "/api/workspace/folders/new" ? result.then(value => Response.json(value))
-      : Promise.resolve(Response.json(url.includes("shop") ? { ...listing, path: "/code/shop", parent: "/code", folders: [] } : listing)));
+      : url.includes("shop") ? nextListing : Promise.resolve(Response.json(listing)));
     vi.stubGlobal("fetch", request);
     const submit = vi.fn();
     render(<TestWorkspace><Field submit={submit} /></TestWorkspace>);
@@ -73,11 +78,16 @@ describe("making a folder in the list", () => {
       ["/api/workspace/folders/new", expect.objectContaining({ method: "POST", body: JSON.stringify({ path: "/code", name: "shop" }) })],
     ]);
     await act(async () => finish({ path: "/code/shop" }));
+    await waitFor(() => expect(request.mock.calls.some(([url]) => url.includes("shop"))).toBe(true));
+    expect(screen.getByRole("combobox").getAttribute("value")).toBe("/code");
+    expect(useReloadHolds.getState().holds.size).toBe(1);
+    await act(async () => showFolder());
     // The list walks into it and the field follows; using it closes the list.
     await waitFor(() => expect(screen.getByRole("combobox").getAttribute("value")).toBe("/code/shop"));
     fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
     expect(screen.getByText("This is a newly created folder.")).toBeTruthy();
     expect(document.querySelector("[data-folder-list]")).toBeNull();
+    expect(useReloadHolds.getState().holds.size).toBe(0);
     expect(submit).not.toHaveBeenCalled();
   });
 

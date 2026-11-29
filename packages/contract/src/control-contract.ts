@@ -10,6 +10,9 @@ import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema } from './work-contract.js';
 /** The idle screen stream cadence; clients allow two missed beats before reconnecting. */
 export const INDEX_HEARTBEAT_MS = 15_000;
+/** The packaged browser build, published in the page and on its live feed. */
+export const WEB_BUILD_HEADER = 'X-Alpacawork-Build';
+export const WEB_BUILD_META = 'alpacawork-build';
 
 /** The control wire contract. Storage records and browser projections have different lifecycles. */
 import { z } from 'zod';

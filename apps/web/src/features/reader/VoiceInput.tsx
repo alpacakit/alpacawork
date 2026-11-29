@@ -13,6 +13,7 @@ import type { VoiceFailure, VoiceFailureKind } from './voice-stream';
 import { notify, recordFailure } from '@/lib/notify';
 import { ApiError } from '@/data/client';
 import { i18n } from '@alpacawork/i18n';
+import { useHoldReload } from '@/features/update/reload-holds';
 export const VOICE_TRANSACTION = 'coordinator-voice-text';
 
 /** One recording freezes a selection. Incremental finals replace that selection once, then append at its cursor. */
@@ -40,6 +41,7 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
     };
   });
   const active = state === 'connecting' || state === 'recording' || state === 'finalizing';
+  useHoldReload(active);
   const enabled = !!document.querySelector('meta[name="alpacawork-voice"]');
   const release = (next: 'idle' | 'failed' = 'idle') => { session.current = null; current.current.lock(false); setPartial(''); setState(next); };
   const cancel = () => { session.current?.cancel(); release(); };

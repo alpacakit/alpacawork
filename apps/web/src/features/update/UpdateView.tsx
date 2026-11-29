@@ -20,8 +20,9 @@ import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
 import { textClip } from "@/lib/clipboard";
-import { approveStart, continueUpdate, postponeUpdate, pressUpdate, retryUpdate, updateHasNews, useReloadHolds, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
+import { approveStart, continueUpdate, postponeUpdate, pressUpdate, reloadByRequest, retryUpdate, updateHasNews, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
   type Confirmation, type UpdateStatus } from "./update-state";
+import { useReloadHolds } from "./reload-holds";
 
 const CUT = "ring-2 ring-[color:var(--bg)]";
 /**
@@ -234,7 +235,7 @@ function useCard(status: UpdateStatus): Card {
       action: { label: t("update.continue"), run: () => void continueUpdate(status) } };
     // The page loads the new version by itself; the card stays only while unsaved settings hold it, or a reload failed.
     case "done": return { tone: "ok", title: t("update.card.done"), from: null, to: status.version, body: held ? t("update.card.doneHeld") : t("update.card.doneBody"),
-      action: { label: t("update.reload"), run: () => location.reload() } };
+      action: { label: t("update.reload"), run: () => reloadByRequest() } };
   }
 }
 
