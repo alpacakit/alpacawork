@@ -324,9 +324,9 @@ try {
       }
       result.nextBuildInput = { directory: nextDirectory, syntheticHtmlOnly: !process.env.SW_DEADLINE_NEXT_BUILD };
       // Serve the second build through the actual product asset handler, without replacing public/.
-      const assets = createWebAssets(runtime.root, nextDirectory);
+      const { serve: serveAsset } = createWebAssets(runtime.root, nextDirectory);
       candidateServer = createServer((req, res) => {
-        if (!assets(new URL(req.url!, 'http://localhost').pathname, req.headers, res)) res.writeHead(404).end();
+        if (!serveAsset(new URL(req.url!, 'http://localhost').pathname, req.headers, res)) res.writeHead(404).end();
       });
       await new Promise<void>(done => candidateServer!.listen(0, '127.0.0.1', done));
       candidateOrigin = `http://127.0.0.1:${(candidateServer.address() as any).port}`;

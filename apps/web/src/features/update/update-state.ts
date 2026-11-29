@@ -6,6 +6,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdateStatus } from "@alpacawork/contract";
+import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -15,8 +16,10 @@ import { queryClient } from "@/data/query-client";
 import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
 import { notify, recordFailure, useToasts } from "@/lib/notify";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
+import { useReloadHolds } from "./reload-holds";
 
 const api = createApi();
 
@@ -262,52 +265,53 @@ export function continueUpdate(status: Extract<UpdateStatus, { kind: "attention"
 export const updateHasNews = (status: UpdateStatus) => status.kind !== "none" && status.kind !== "withdrawn";
 
 /**
- * What keeps this page from loading the new version by itself once an update is done: unsaved work that only lives in
- * the page (the settings' draft). Drafts of the inputs are kept in the browser and come back after loading again.
+ * The page and the live feed name the browser build they serve. That also catches a CLI deployment whose package
+ * version is unchanged. A development page has no packaged build identity, so it uses the update status instead.
  */
-export const useReloadHolds = create<{ holds: ReadonlySet<string>; hold: (key: string, on: boolean) => void }>((set) => ({
-  holds: new Set(),
-  hold: (key, on) => set(({ holds }) => {
-    if (holds.has(key) === on) return {};
-    const next = new Set(holds);
-    if (on) next.add(key); else next.delete(key);
-    return { holds: next };
-  }),
-}));
+export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }: {
+  serverBuild: string | null; status: UpdateStatus; incompatible: boolean; held: boolean;
+}) {
+  const [pageBuild] = useState(() => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content);
+  const [reloading, setReloading] = useState(false);
+  const editing = useReloadHolds((state) => state.holds.size > 0);
+  const draftUnavailable = useDraftStore((state) => state.unavailable);
+  const loaded = pageBuild ? `build:${pageBuild}` : `version:${APP_VERSION}`;
+  const nextBuild = pageBuild && serverBuild !== pageBuild ? serverBuild : null;
+  const target = nextBuild ? `build:${nextBuild}` : pageBuild ? null
+    : status.kind === "done" ? `version:${status.version}` : incompatible ? "unknown" : null;
 
-/**
- * Loads the new version by itself once the server runs it, unless unsaved work holds the page; then the update's card
- * offers the reload. Mounted once with the workspace.
- */
-export function useReloadWhenUpdated() {
-  const status = useUpdateStatus();
-  const held = useReloadHolds((state) => state.holds.size > 0);
   useEffect(() => {
-    if (status.kind !== "done" || held) return;
-    // Said once by the page that loads: a reload takes away the card that said it.
-    try { sessionStorage.setItem(UPDATED_KEY, status.version); } catch { /* the page still loads; it only says less */ }
-    reloadForVersion(status.version);
-  }, [status.kind, status.kind === "done" ? status.version : null, held]);
+    // A matching document proves the reload worked and re-arms this target for a future switch back to it.
+    const key = reloadKey(loaded);
+    try {
+      if (sessionStorage.getItem(key) === null) return;
+      sessionStorage.removeItem(key);
+    } catch { return; }
+    notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
+  }, [loaded]);
   useEffect(() => {
-    let to: string | null = null;
-    try { to = sessionStorage.getItem(UPDATED_KEY); sessionStorage.removeItem(UPDATED_KEY); } catch { return; }
-    if (to === APP_VERSION) notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
-  }, []);
+    // A storage fault can leave a draft only in memory even if writing a small reload marker would still work.
+    if (!target || reloading || held || useReloadHolds.getState().holds.size > 0 || useDraftStore.getState().unavailable) return;
+    if (reloadForVersion(target)) setReloading(true);
+    else if (nextBuild && !incompatible) notify.info(i18n.t("panels:workspaceStop.updated"), {
+      detail: i18n.t("panels:workspaceStop.reloadHint"),
+      action: { label: i18n.t("panels:update.reload"), run: () => location.reload() },
+    });
+  }, [target, reloading, held, editing, draftUnavailable, nextBuild, incompatible]);
+  return reloading;
 }
-const UPDATED_KEY = "alpacawork:updated-to";
 
 /**
- * The page is opened again by itself for a new version at most once a minute for the same version: a page that still
- * does not match says so. `version` is the one it opens for (unknown when serve only answered that it is another).
+ * Persist the attempt before navigating, so even a cached copy of the old page cannot try the same target again.
+ * If the tab cannot record the attempt, the user can still reload it manually.
  */
-const VERSION_RELOAD_KEY = "alpacawork:reloaded-for-version";
-const VERSION_RELOAD_MS = 60_000;
-export function reloadForVersion(version = "?", reload: () => void = () => location.reload()): boolean {
+const reloadKey = (target: string) => `alpacawork:reload-attempt:${target}`;
+export function reloadForVersion(target: string, reload: () => void = () => location.reload()): boolean {
   try {
-    const [last = "", at = "0"] = (sessionStorage.getItem(VERSION_RELOAD_KEY) ?? "").split("@");
-    if (last === version && Date.now() - Number(at) < VERSION_RELOAD_MS) return false;
-    sessionStorage.setItem(VERSION_RELOAD_KEY, `${version}@${Date.now()}`);
-  } catch { return false; } // No storage to stop a loop with: the person reloads.
+    const key = reloadKey(target);
+    if (sessionStorage.getItem(key) !== null) return false;
+    sessionStorage.setItem(key, "1");
+  } catch { return false; }
   reload();
   return true;
 }

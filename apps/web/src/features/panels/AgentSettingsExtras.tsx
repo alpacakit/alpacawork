@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/field';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { useHoldReload } from '@/features/update/reload-holds';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { draftAdapter, editDraftEnv, followsDefaultEnv, newAgentDraft, resetDraftEnv, validateAgentsDraft, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
@@ -50,6 +51,8 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
 }) {
   const { t } = useTranslation('panels');
   const [open, setOpen] = useState(false);
+  // The name and adapter are local until Add moves them into the enclosing form.
+  useHoldReload(open);
   const [adapter, setAdapter] = useState<BuiltinAdapterId>(BUILTIN_ADAPTER_IDS[0]!);
   const [name, setName] = useState('');
   const [issues, setIssues] = useState<AgentDraftIssue[]>([]);

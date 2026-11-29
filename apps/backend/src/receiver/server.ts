@@ -47,7 +47,7 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { ControlStore, keepControlChanges, keepControlTables, holdControlWriter, restoreControlWal } from '@alpacawork/db';
-import { INDEX_HEARTBEAT_MS, type ControlTreeDTO } from '@alpacawork/contract/control';
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
@@ -223,7 +223,7 @@ function connectionFile(root: string, url: string, publicUrl: string | null, gen
 }
 /** An SSE response, gzip-compressed when the client accepts it; every write is flushed as one event. */
 type Subscriber = { open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
-function subscribe(res: ServerResponse, gzip: boolean): Subscriber {
+function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined): Subscriber {
   let zip: Gzip | undefined;
   return {
     open() {
@@ -233,6 +233,7 @@ function subscribe(res: ServerResponse, gzip: boolean): Subscriber {
         // A finished subscription closes its connection instead of returning it to an idle pool.
         Connection: 'close',
         'X-Accel-Buffering': 'no',
+        ...(webBuild ? { [WEB_BUILD_HEADER]: webBuild } : {}),
         ...(gzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
       });
       if (gzip) {
@@ -286,7 +287,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const coordinator = new CoordinatorConversation(root, () => republish('coordinator'));
   // Reading predates recovery: an unfinished Run that ends during startup is new, unread information.
   await coordinator.seedSeen();
-  const serveAsset = createWebAssets(root);
+  const web = createWebAssets(root);
   // Startup recovery reads bodies only for leftover terminal exchange files.
   // A committed reply is safe to clean; a mismatch must remain available for review.
   const runReviews = new RunReviewState();
@@ -969,17 +970,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
           } catch { /* An unreadable settings file is reported by the settings read. */ }
         }
         // Both addresses are the one packaged page; any other address has no page of its own.
-        if (serveAsset('/', req.headers, res)) return;
+        if (web.serve('/', req.headers, res)) return;
         throw new Problem(PROBLEM_CODE.unavailable, 'Build the browser application with pnpm build', undefined,
           { reason: { kind: 'build_browser_application_with_pnpm_build' } });
       }
-      if (req.method === 'GET' && serveAsset(url.pathname, req.headers, res)) return;
+      if (req.method === 'GET' && web.serve(url.pathname, req.headers, res)) return;
       if (url.pathname === '/api/events' && req.method === 'GET') {
         const cursor = req.headers['last-event-id'];
         if (cursor !== undefined && (typeof cursor !== 'string' || !/^[-\w]+:[0-9]+$/.test(cursor)))
           throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid Last-Event-ID', undefined, { reason: { kind: 'invalid_last_event_id' } });
         authorizeRead(identify(root, claimOf(toHeaders(req.headers))), SCREEN);
-        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')));
+        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
         res.once('close', () => streams.delete(subscriber));

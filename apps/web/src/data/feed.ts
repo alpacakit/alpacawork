@@ -2,7 +2,7 @@ import { readIndex, serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
@@ -42,6 +42,7 @@ const REFRESH_LIMIT_MS = 10_000;
 export function useWorkspace() {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState(0);
+  const [serverBuild, setServerBuild] = useState<string | null>(null);
   // The disabled query has no fetch to notify this hook. Receipt time makes a new
   // index visible after setQueryData, while Workspace's child store selects its slices.
   const lastReceivedAt = useConnection((state) => state.lastReceivedAt);
@@ -75,6 +76,7 @@ export function useWorkspace() {
     const retry = (error: unknown) => {
       heardAt = null;
       if (error instanceof Gap) throw error;
+      if (!controller.signal.aborted) setServerBuild(null);
       if (
         controller.signal.aborted ||
         (error instanceof ApiError &&
@@ -132,6 +134,7 @@ export function useWorkspace() {
     // them, or with the whole index when it no longer has them.
     let resume = !whole.current && !!liveRead(queryClient);
     whole.current = false;
+    setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
       const held = resume ? readIndex(queryClient) : undefined;
@@ -170,6 +173,7 @@ export function useWorkspace() {
               ?.startsWith("text/event-stream")
           )
             throw new ApiError(() => i18n.t("workspace.invalidStream"), "invalid_response");
+          setServerBuild(response.headers.get(WEB_BUILD_HEADER));
           // A resumed stream sends only what changed, which may be nothing: it is live once open.
           if (resuming && !!liveRead(queryClient) && !controller.signal.aborted) {
             failures = 0;
@@ -325,6 +329,7 @@ export function useWorkspace() {
   return {
     ...query,
     lastReceivedAt,
+    serverBuild,
     reconnect: () => setAttempt((value) => value + 1),
   };
 }

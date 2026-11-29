@@ -12,6 +12,7 @@ import { focusSoon } from "@/lib/focus-soon";
 import { notify } from "@/lib/notify";
 import { useSaveField, type FieldView } from "@/data/fields";
 import { shownField, shownSizeNote } from "@/domain/field-display";
+import { useHoldReload } from "@/features/update/reload-holds";
 
 /** A new field's definition before it is named: one text of about 100 characters (as `field set` makes one). */
 const NEW_FIELD: FieldDef = { id: "", title: "", type: "text", many: false, maxChars: 100, maxItems: null, hint: "", members: [], required: false, direction: false };
@@ -29,12 +30,14 @@ const kindOf = (def: FieldDef): Kind => def.type === "text" ? (def.many ? "list"
 export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | null; onSaved: (def: FieldDef) => void; onCancel?: () => void }) {
   const { t } = useTranslation("panels");
   const save = useSaveField();
-  const [draft, setDraft] = useState<FieldDef>(() => {
+  const [opened] = useState<FieldDef>(() => {
     if (!view) return NEW_FIELD;
     const shown = shownField(view);
     return { id: shown.id, title: shown.title, type: shown.type, many: shown.many, maxChars: shown.maxChars,
       maxItems: shown.maxItems, hint: shown.hint, members: shown.members, required: shown.required, direction: shown.direction };
   });
+  const [draft, setDraft] = useState(opened);
+  useHoldReload(draft !== opened);
   const [problem, setProblem] = useState<string | null>(null);
   /** What is wrong with the ID being created: its letters, or another field already has it (said by the server). */
   const [idProblem, setIdProblem] = useState<string | null>(null);

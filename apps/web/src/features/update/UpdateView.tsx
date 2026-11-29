@@ -20,8 +20,9 @@ import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
 import { textClip } from "@/lib/clipboard";
-import { approveStart, continueUpdate, postponeUpdate, pressUpdate, retryUpdate, updateHasNews, useReloadHolds, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
+import { approveStart, continueUpdate, postponeUpdate, pressUpdate, retryUpdate, updateHasNews, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
   type Confirmation, type UpdateStatus } from "./update-state";
+import { useReloadHolds } from "./reload-holds";
 
 const CUT = "ring-2 ring-[color:var(--bg)]";
 /**

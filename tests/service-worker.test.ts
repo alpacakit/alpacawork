@@ -172,6 +172,12 @@ test('hashed build files are kept for good; the screen and other files are reval
     assert.ok(version);
     assert.match(tag ?? '', /^"[-\w]+"$/);
     const html = await page.text();
+    assert.ok(html.includes(`<meta name="alpacawork-build" content="${version}">`));
+    const events = await fetch(base + '/api/events', { signal: AbortSignal.timeout(5000) });
+    try {
+      assert.equal(events.status, 200);
+      assert.equal(events.headers.get('x-alpacawork-build'), version);
+    } finally { await events.body?.cancel(); }
     const unchanged = await fetch(base, { headers: { 'If-None-Match': `W/${tag}` } });
     assert.equal(unchanged.status, 304);
     assert.equal(unchanged.headers.get('x-alpacawork-build'), version);
@@ -204,7 +210,7 @@ test('offline build identity changes with the shell, worker policy and startup g
     const identity = () => {
       let body = '', headers: Record<string, string> = {};
       const response = { writeHead(_status: number, values: Record<string, string>) { headers = values; }, end(bytes: Buffer) { body = bytes.toString(); } } as unknown as ServerResponse;
-      assert(createWebAssets(folder, folder)('/sw.js', {}, response));
+      assert(createWebAssets(folder, folder).serve('/sw.js', {}, response));
       const build = JSON.parse(/const BUILD = (.*);/.exec(body)![1]!);
       assert.equal(headers['X-Alpacawork-Build'], build.version);
       return build.version;
@@ -365,7 +371,7 @@ test('a build missing asset-manifest.json still serves sw.js and precaches every
     writeFileSync(join(folder, 'assets', 'optional.js'), 'export {};');
     const sent: { status: number; body: Buffer } = { status: 0, body: Buffer.alloc(0) };
     const response = { writeHead(status: number) { sent.status = status; }, end(bytes: Buffer) { sent.body = bytes; } } as unknown as ServerResponse;
-    const serve = createWebAssets(folder, folder);
+    const { serve } = createWebAssets(folder, folder);
     assert.equal(serve('/sw.js', {}, response), true);
     assert.equal(sent.status, 200);
     const build = JSON.parse(/const BUILD = (.*);/.exec(sent.body.toString())![1]!) as { files: string[]; precache: string[] };

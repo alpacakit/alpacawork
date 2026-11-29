@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, extname } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
+import { WEB_BUILD_HEADER, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { screenName } from "../control/project-settings.js";
 import { offeredVoice } from '../voice.js';
 import { savedTheme } from './person-state.js';
@@ -118,7 +119,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  return (pathname: string, headers: IncomingHttpHeaders, response: ServerResponse): boolean => {
+  function serve(pathname: string, headers: IncomingHttpHeaders, response: ServerResponse): boolean {
     let asset = assets.get(pathname);
     const voice = pathname === '/' ? offeredVoice(root) : null;
     if (index && manifest && colors && (pathname === "/" || pathname === "/manifest.webmanifest")) {
@@ -127,7 +128,9 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       // window's bar take their colour from the document's first parse, and a browser can miss a later change of the bar.
       const saved = savedTheme(root);
       if (pathname === "/") {
-        const bytes = Buffer.from(index.replace('</head>', voice ? '<meta name="alpacawork-voice" content="enabled"></head>' : '</head>')
+        const buildMeta = version ? `<meta name="${WEB_BUILD_META}" content="${version}">` : '';
+        const voiceMeta = voice ? '<meta name="alpacawork-voice" content="enabled">' : '';
+        const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
           .replace("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
           .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark).replaceAll("__PWA_NAME__", htmlEscape(name)));
         asset = { bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
@@ -157,7 +160,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       "Content-Type": asset.type,
       "Cache-Control": pathname.startsWith("/assets/") ? IMMUTABLE : "no-cache",
       ETag: representation.tag,
-      ...(version ? { 'X-Alpacawork-Build': version } : {}),
+      ...(version ? { [WEB_BUILD_HEADER]: version } : {}),
       ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
       ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
       "X-Content-Type-Options": "nosniff",
@@ -167,5 +170,6 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
     });
     response.end(fresh ? undefined : representation.bytes);
     return true;
-  };
+  }
+  return { build: version, serve };
 }

@@ -14,6 +14,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { problemText } from "./problem-text";
 import { ReadFailure } from "@/components/ui/loadable";
+import { useHoldReload } from "@/features/update/reload-holds";
 
 /** The most folders offered under the field while a path is typed (they scroll past the first few). */
 const OFFERED = 50;
@@ -69,6 +70,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   const [made, setMade] = useState<string | null>(null);
   // This PC's chooser being shown: aborting it closes the chooser (also when the field goes away).
   const [asking, setAsking] = useState<AbortController | null>(null);
+  useHoldReload(walking !== false || making || asking !== null);
   useEffect(() => () => asking?.abort(), [asking]);
 
   // Where looking starts (the server's rule), shown as the example.
