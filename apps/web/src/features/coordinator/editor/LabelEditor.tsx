@@ -44,6 +44,7 @@ import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText,
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
 import { SNIPPET_MARK, type Snippet } from '@alpacawork/contract';
 import { categoriesOf, ENDS_STATEMENT, findSnippets, snippetLine, SNIPPET_TRIGGERS } from '@/domain/snippets';
+import { useConversation } from '../coordinator';
 import { useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
 import { choose, sideways } from './insert-choice';
@@ -218,7 +219,7 @@ const fold = (s: string) => s.normalize('NFKC').toLowerCase();
  * shortcut still sends.
  */
 const enterBreaksLine = (at: globalThis.Document) => at.defaultView ? hasCoarsePointer(at.defaultView) : false;
-function suggestions(kind: MenuKind, char: string, items: (query: string, category: string | null) => Item[], show: (menu: Menu | null) => void, current: () => Menu | null) {
+function suggestions(kind: MenuKind, char: string, items: (query: string, category: string | null) => Item[], show: (menu: Menu | null) => void, current: () => Menu | null, loaded = () => true) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null,
@@ -227,7 +228,7 @@ function suggestions(kind: MenuKind, char: string, items: (query: string, catego
       render: () => {
         const open = (p: { query: string; command: (item: Item) => void }, before: Menu | null) => {
           const category = before?.category ?? null, list = items(p.query, category);
-          if (kind === 'snippet' && p.query && !list.length && category === null) return show(null);
+          if (kind === 'snippet' && p.query && !list.length && category === null && loaded()) return show(null);
           show({ key, kind, query: p.query, category, items: list, index: firstChoice(kind, list, p.query, before?.items[before.index]?.id), pick: item => p.command(item) });
         };
         return { onStart: p => open(p, null), onUpdate: p => open(p, current()),
@@ -264,7 +265,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const projects = useProjects();
   // The task the detail panel shows.
   const viewing = useViewStore(shownInReader);
-  const snippets = useSnippets(), saved = snippets.data?.snippets;
+  // Read once the person turns to the coordinator, as its skills are, not with the page.
+  const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
   const latest = useRef({ saved, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
   latest.current = { saved, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
   const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
@@ -341,7 +343,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, taskItems, show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, skillItems, show, () => menuRef.current)),
-      ...SNIPPET_TRIGGERS.map(char => suggestions('snippet', char, snippetItems, show, () => menuRef.current)),
+      ...SNIPPET_TRIGGERS.map(char => suggestions('snippet', char, snippetItems, show, () => menuRef.current, () => !!latest.current.saved)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -481,6 +483,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       </div>}
       {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
+        : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
         : menu.kind === 'snippet' && !saved?.length ? <Message tone={snippets.isError ? 'caution' : 'empty'} size="line" live className="px-3 py-2" title={t(snippets.isError ? 'input.snippetsUnread' : 'input.snippetsNone')} />
         : <Message tone="empty" size="line" live icon="search" className="px-3 py-2" title={t('input.noMatches')} />)}
       {/* The projects lead the list as one row of their labels, scrolled sideways, its far end faded when more follow. */}

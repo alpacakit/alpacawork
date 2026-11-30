@@ -12,11 +12,11 @@ const read = (signal?: AbortSignal) => api.request(commandRoute('snippet/list'),
 const key = (root: string, revision: string | null) => ['snippets', root, revision] as const;
 
 /** The person's snippets: read again whenever the index names another revision (a save here, on another device, or an AI's). */
-export function useSnippets() {
+export function useSnippets(enabled = true) {
   const root = useWorkspaceInfo(info => info.root), client = useQueryClient();
   const revision = useSyncExternalStore(useCallback(changed => subscribeReads(client, changed), [client]),
     () => readIndex(client)?.person.snippets ?? null);
-  return useQuery({ queryKey: key(root, revision), enabled: !!root, staleTime: Infinity, placeholderData: keepPreviousData,
+  return useQuery({ queryKey: key(root, revision), enabled: !!root && enabled, staleTime: Infinity, placeholderData: keepPreviousData,
     queryFn: ({ signal }) => read(signal) });
 }
 

@@ -21,10 +21,11 @@ import { useDialogStore } from '../src/state/dialog-store';
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?", tasks: ["T13"],
   attachments: [], status: "running", waiting: false, answer: null, seen: false, answeredAt: null, error: null, result: null };
-/** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to. */
+/** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to, the snippets as none. */
 function stubFetch(fetcher: (...args: any[]) => any) {
   vi.stubGlobal("fetch", (url: string, ...args: any[]) => {
     if (url.startsWith("/api/coordinator/skills")) return Promise.resolve(reply({ status: "unavailable", profile: "claude", skills: [], reason: "test profile" }));
+    if (url.startsWith("/api/commands/snippet/list")) return Promise.resolve(reply({ snippets: [], revision: "unsaved" }));
     return fetcher(url, ...args);
   });
 }

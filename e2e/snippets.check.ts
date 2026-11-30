@@ -17,7 +17,7 @@ test('a snippet saved in Settings is called in the input by its key', async ({ p
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-settings-snippets]')).toHaveCount(0);
 
-  await writeCoordinator(page);
+  await field.click();
   // Alone, the mark is punctuation: Enter does not put a snippet in.
   await field.press('End');
   await page.keyboard.type(';');
