@@ -45,6 +45,20 @@ function FeedLine({ row }: { row: number }) {
   return <li className="flex min-h-11 items-center gap-2 border-b border-rule pl-4"><Bar className="h-2.5 w-7.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></li>;
 }
 
+/** A turn's work as it stands (TurnWork): its heading over its columns, then a row for each of its agents. */
+function TurnWorkFace({ rows = 2 }: { rows?: number }) {
+  return <div className="flex flex-col">
+    <div className="flex h-11 items-end gap-3 px-4 pb-3 narrow:h-16.5 narrow:px-3"><div className="flex flex-1 items-center gap-3 narrow:flex-col narrow:items-start narrow:gap-2"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
+    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex flex-col gap-2.5 border-t border-rule px-4 py-3.5 narrow:px-3">
+      <div className="flex items-center gap-2"><Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>
+      <Bar className={cn("ml-4.5 h-3", length(row + 1))} /><Bar className={cn("ml-4.5 h-3", length(row + 3))} /></div>)}
+    <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
+  </div>;
+}
+
+/** A turn's work that is one line until it is opened. */
+const TurnWorkLine = () => <div className="flex h-10 items-center px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
+
 /**
  * The analysis as it stands: its four numbers across the top (two by two on a phone), then under a rule how it is
  * counted and the step of time, then each row's name and number on the left and its chart on the right (under them on a phone), the charts as tall
@@ -141,10 +155,15 @@ const SHAPES = {
     </li>
     {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
   </ol>,
-  // Only the unread History range, below the latest report or at the end of the pages already read.
+  // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    {[0, 1, 2].map(row => <FeedLine key={row} row={row} />)}
+    <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
   </ol>,
+  // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
+  turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
+  turnWorkLine: () => <TurnWorkLine />,
+  // The Task's figures at the head of its History.
+  figures: () => <div className="flex h-11 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
@@ -193,6 +212,6 @@ export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: Sk
   const [at] = useState(() => waitFrom === undefined ? undefined
     : { "--placeholder-at": `${Math.round(waitFrom + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
   </div>;
 }

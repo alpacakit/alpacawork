@@ -10,9 +10,10 @@ import { cn } from "@/lib/utils";
  * the way. It moves as a transition, so the reader keeps its place by its events (reading-position). With `least`,
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
  * With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was read) moves its
- * height the same way, from the one to the other, rather than at once.
+ * height the same way, from the one to the other, rather than at once. With `release`, what it held goes once it has
+ * folded (a long list, drawn only while it is looked at), never while it folds.
  */
-export function DisclosureBody({ open, least, swap, className, children }: { open: boolean; least?: number; swap?: string; className?: string;
+export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number; swap?: string; release?: boolean; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
@@ -63,15 +64,16 @@ export function DisclosureBody({ open, least, swap, className, children }: { ope
     }
     // From where it is drawn, a move turned back on the way included.
     const from = box.getBoundingClientRect().height, to = open ? box.scrollHeight : least ?? 0;
-    if (reducedMotion() || Math.abs(to - from) < 1) { box.style.height = open ? "" : folded; return; }
+    if (reducedMotion() || Math.abs(to - from) < 1) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); return; }
     box.style.height = `${from}px`;
     void box.offsetHeight;
     box.style.height = `${to}px`;
-  }, [open, least]);
+  }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
   const arrived = (event: React.TransitionEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
-    if (event.target !== box || event.propertyName !== "height" || !shown.current) return;
+    if (event.target !== box || event.propertyName !== "height") return;
+    if (!shown.current) { if (release && event.type === "transitionend") setSeen(false); return; }
     // A move stopped because it was turned back is taken over by the move that turned it.
     if (event.type === "transitioncancel" && box.getAnimations().some(move => move.playState === "running")) return;
     box.style.height = "";

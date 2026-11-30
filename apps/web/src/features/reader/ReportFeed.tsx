@@ -491,6 +491,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const timer = setTimeout(() => setFlash(now => now === flash ? null : now), duration("tint"));
     return () => clearTimeout(timer);
   }, [flash]);
+  // Older records are read a screen ahead, so a scroll at reading pace meets no wait.
+  const column = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => { column.current = bottom.current?.closest<HTMLElement>("[data-reader-content]") ?? null; }, []);
   usePageSentinel(bottom, {
     hasNextPage: !!history.hasNextPage,
     isFetchingNextPage: history.isFetchingNextPage,
@@ -498,7 +501,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     // The rows of the page just read are not down yet: the end still in view is not a request for another.
     isFetching: catchingUp || history.isFetching,
     fetchNextPage: () => history.fetchNextPage(),
-  });
+  }, column, 800);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row or the questions
   // bar appearing above the reports, growing or going, a report's words growing with new facts (useListMotion).
   // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in
@@ -553,7 +556,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px]">
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
       <QuestionsBar task={task} />
       <WorkingRow task={task} onFollow={onFollow} />
       <AssignedRow task={task} />
@@ -928,7 +931,7 @@ function WorkingRow({ task, onFollow }: { task: TaskDetail; onFollow: (id: strin
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter) first:before:absolute first:before:-left-px first:before:top-0 first:before:h-5.5 first:before:w-px first:before:bg-lit"><div className="rounded-md bg-hover px-4 py-3 [--gutter:--spacing(8)] narrow:px-3 narrow:[--gutter:--spacing(7)]">
+  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div className="rounded-md bg-hover px-4 py-3 [--gutter:--spacing(8)] narrow:px-3 narrow:[--gutter:--spacing(7)]">
     {runs[0] && <WorkingRuns key={runs[0].id} task={task} runs={runs} onFollow={onFollow} />}
     {first && <ul data-working-below={work.length} className={`m-0 -mb-1.5 list-none p-0 ${runs.length ? "mt-2.5 narrow:mt-3" : "-mt-1.5"}`}>
       <li><ChildWorkLine item={first} mark={!runs.length} onFollow={onFollow} /></li>

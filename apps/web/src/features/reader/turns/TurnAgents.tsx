@@ -23,7 +23,7 @@ export const TurnAgents = memo(function TurnAgents({ work, open, every, showEver
   return <ul className="m-0 flex list-none flex-col p-0">
     {shown.map(({ seat, outcome }) => <li key={seat.key} className="border-t border-rule">
       <AgentRow seat={seat} outcome={outcome} asked={askedOf(work, seat.key)} open={open === seat.key} pick={pick} />
-      <DisclosureBody open={open === seat.key} className={`mr-0 overflow-clip pr-0 ${OPEN_EDGE}`}>{open === seat.key && under(seat.key)}</DisclosureBody></li>)}
+      <DisclosureBody release open={open === seat.key} className={`mr-0 overflow-clip pr-0 ${OPEN_EDGE}`}>{under(seat.key)}</DisclosureBody></li>)}
     {shown.length < all.length && <li className="border-t border-rule"><button type="button" onClick={showEvery} className="min-h-9 w-full px-4 pl-9 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">{t("turns.moreSeats", { count: all.length - shown.length })}</button></li>}
   </ul>;
 });
@@ -32,7 +32,7 @@ const AgentRow = memo(function AgentRow({ seat, outcome, asked, open, pick }: { 
   const { t, role, length } = useTurnWords();
   const nested = seat.role === "childMember", more = seat.role === "child" ? 0 : asked - 1;
   return <button type="button" data-turn-seat={seat.key} aria-expanded={open} onClick={event => pick(seat.key, event.currentTarget)}
-    className={`flex w-full scroll-mt-20 items-start gap-2 px-4 py-2.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${open ? OPEN_EDGE : ""}`}>
+    className={`flex w-full scroll-mt-20 items-start gap-2 px-4 py-2.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:px-3 narrow:py-3.25 ${open ? OPEN_EDGE : ""}`}>
     <span className={`flex min-w-0 flex-1 flex-col gap-1 ${nested ? "pl-5" : ""}`}>
       <span className="flex items-start gap-x-3"><span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="whitespace-nowrap font-semibold text-ink">{nested ? t("reportFeed.row.party.member") : role(seat)}</span>
@@ -44,7 +44,7 @@ const AgentRow = memo(function AgentRow({ seat, outcome, asked, open, pick }: { 
         {seat.anew > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="chat" className="size-3.5 text-conversation" />{t("turns.anewTimes", { count: seat.anew })}</span>}
         {seat.compacted > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="reload" className="size-3.5 text-conversation" />{t("turns.compactedTimes", { count: seat.compacted })}</span>}</span>}
     </span>
-    <span className="flex h-4.5 w-3.5 flex-none items-center justify-end"><Icon name="right" className={`press-end size-3 [--edge-icon:--spacing(3)] [--edge-press:--spacing(3)] transition-transform ${open ? "rotate-90 text-ink" : "text-muted"}`} /></span></button>;
+    <span className="flex h-4.5 w-3.5 flex-none items-center justify-end"><Icon name="right" className={`press-end size-3 [--edge-icon:--spacing(3)] [--edge-press:--spacing(3)] transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} /></span></button>;
 });
 
 /** What became of a seat's reports: those sent back with why and how they ended, and the rest by how they were taken. */
