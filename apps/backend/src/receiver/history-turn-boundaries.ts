@@ -7,7 +7,6 @@ export type Boundary = {
   beforeFirstAsk: boolean;
   asks: HistoryEvent[];
   result: HistoryEvent | null;
-  lastWork: string | null;
 };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
@@ -32,12 +31,9 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
   const referenced = (event: HistoryEvent) => (event.message ? messages.get(event.message) : undefined) ??
     (event.kind === 'request' && event.answers ? answers.get(event.answers) : undefined);
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
-    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, lastWork: null };
+    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null };
     boundaries.push(boundary);
     return boundary;
-  };
-  const workAt = (turn: Boundary, at: string) => {
-    if (turn.lastWork === null || Date.parse(turn.lastWork) < Date.parse(at)) turn.lastWork = at;
   };
   // In one timestamp bucket, put the original words and answer before the requests they can be linked to.
   const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 : event.kind === 'answer' ? 1 : event.kind === 'request' ? 2 : 3;
@@ -81,14 +77,12 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
         if (turn.result && turn.result.kind !== 'dialogue') {
           const earlier = turn.result;
           parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
-          if (!earlier.open) workAt(turn, earlier.at);
         }
         turn.result = event;
         part = 'result';
       } else if (!event.fromChild && external(event) && (event.kind === 'confirm' || event.kind === 'report')) part = 'after';
       else part = 'work';
     }
-    if (part === 'work') workAt(turn, event.at);
     if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
   }

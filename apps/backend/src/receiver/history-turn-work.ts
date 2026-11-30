@@ -159,7 +159,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
     addReason(turnReason(verdict));
     if (verdict) mark([verdict, after(index, decision, key, dependencies)]);
   };
-  mark([boundary.from, boundary.result?.at, boundary.result?.runId, boundary.lastWork, boundary.asks.map(event => [
+  mark([boundary.from, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
     event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
@@ -227,7 +227,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const seats = new Map<string, Seat>(), jobs: TurnJob[] = [], jobRuns = new Map<string, readonly TurnRun[]>();
   const notes: TurnNote[] = [], working: TurnWork['working'] = [];
   const { boundary } = turn;
-  let last = latest(boundary.result?.at ?? boundary.from, boundary.lastWork ?? boundary.from);
+  let last = boundary.result?.at ?? boundary.from;
   const mark = (at: string) => { last = latest(last, at); };
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
   const seat = (role: TurnSeatRole, task: string | null, run?: TurnRun, profile?: string): Seat => {

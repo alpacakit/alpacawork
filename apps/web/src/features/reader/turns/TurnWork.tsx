@@ -67,7 +67,7 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, s
   const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, close, task, onFollow]);
   if (head.seats === 0 && !records.length) return null;
   const frame = "my-2 mr-1 ml-(--gutter) overflow-clip rounded-md bg-well text-xs narrow:mr-0";
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${4.5 + Math.min(head.seats, 5) * 5}rem` }}>
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${7.5 + Math.min(head.seats, 6) * 6}rem` }}>
     {read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /> : read.data === null ? t("turns.nothing") : t("turns.reading")}</div>;
   const { verdict, next } = work, all = open === EVERYONE;
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
