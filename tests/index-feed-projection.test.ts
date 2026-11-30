@@ -72,10 +72,11 @@ test('History: one row per record, the event it is and who wrote it, none made u
     dialogues: [{ taskId: child.id, messageId: 'TURN1', at: at(8), words: 'Is it done?', answer: 'Yes' }] }));
   const events = taskHistorySchema.parse(feed.history(child.id)).events.filter(event => !event.fromChild);
   assert.deepEqual(events.map(event => [event.kind, event.id, event.by, event.open ?? null]), [
-    ['dialogue', 'TURN1', null, null], ['error', 'R10', null, null], ['report', 'Ldone', null, null],
+    ['dialogue', 'TURN1', null, null], ['conversation', 'R11:new', null, null], ['error', 'R10', null, null], ['report', 'Ldone', null, null],
     ['question', 'Lopen', null, true], ['answer', 'Lanswer', 'main', null], ['question', 'Lasked', null, false],
     ['request', 'Q1', 'human', null], ['comment', 'Lcomment', 'human', null]]);
   const byId = Object.fromEntries(events.map(event => [event.id, event]));
+  assert.equal(byId['R11:new']?.turn?.part, 'work');
   assert.deepEqual([byId.Q1?.title, byId.Q1?.summary], ['Do Q1', 'Do Q1\nIn detail']);
   assert.deepEqual([byId.TURN1?.title, byId.TURN1?.summary], ['Is it done?', 'Yes']);
   assert.deepEqual([byId.R10?.title, byId.Ldone?.state], ['failed', 'done']);
@@ -198,13 +199,15 @@ test('a failure is one row: a Run in trouble its own, an entry into error that n
     // Unknown reason is a DTO case, not a valid newly persisted failed Run.
     runs: [controlRunSchema.parse({ ...runOf('R1', child.id, 'failed', at(0), at(1)), reason: null }), runOf('R2', child.id, 'succeeded', at(1), at(2)),
       runOf('R3', child.id, 'cancelled', at(2), at(3))] }));
-  const rows = (events: { kind: string; id: string; title: string }[]) => events.map(event => [event.kind, event.id, event.title]);
+  const rows = (events: { kind: string; id: string; title: string }[]) =>
+    events.filter(event => event.kind === 'error').map(event => [event.kind, event.id, event.title]);
   assert.deepEqual(rows(taskHistorySchema.parse(feed.history(child.id)).events),
     [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
   // Its parent sees each failure in its history, and its own strip shows each, from the same events.
   assert.deepEqual(rows(taskHistorySchema.parse(feed.history(h.parent.id)).events
     .filter(event => event.fromChild)), [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
-  assert.deepEqual(stripOf(feed, child.id, at(0), at(9)).events.flatMap(event => event.kind === 'note' ? [[event.event.kind, event.event.id]] : []),
+  assert.deepEqual(stripOf(feed, child.id, at(0), at(9)).events.flatMap(event =>
+    event.kind === 'note' && event.event.kind === 'error' ? [[event.event.kind, event.event.id]] : []),
     [['error', 'R1'], ['error', 'LENDR2'], ['error', 'LENDR3']]);
 });
 

@@ -71,7 +71,7 @@ export const historyEventSchema = z.object({
    * placement's record, a failed Run and a dialogue.
    */
   by: z.enum(['human', 'main']).nullable(),
-  /** "" when the record has none. */
+  /** Empty when absent. A work Request's full summary is read through task/turn-request. */
   title: z.string(), summary: z.string(),
   /** Execution-order IDs, projected by the server for both current and historical records. */
   dependencies: dependencyChangeSchema.optional(),

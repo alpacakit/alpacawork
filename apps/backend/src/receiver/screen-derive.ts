@@ -450,6 +450,18 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
       const parent = reader.parent(y);
       return parent === null ? [] : [parent];
     }), ['history']);
+    // History turn details also use the grandchildren's Runs and the logs that judge their results.
+    if (c.log || c.runs || c.requests || c.placements || c.returns || c.parent || c.title || c.lifecycle)
+      gather.addAll(gather.each(reader => reader.ancestors(y)), ['history']);
+    // A recorded judgment can live in the sending Task's log while the work it changes is shown in the receiving Task.
+    if (c.log) for (const entry of changedItems(was?.task.meta.log, is?.task.meta.log)) {
+      const target = entry.reason?.taken?.of;
+      if (!target) continue;
+      for (const reader of gather.readers) {
+        const owner = reader.requestOwner(target) ?? reader.runOwner(target);
+        if (owner) gather.addAll([owner, ...reader.ancestors(owner)], ['history']);
+      }
+    }
     // H8: the crew a History names reads Y's placements and Runs.
     if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
     // H2: History authors and recipients read the placements Y wrote with.
@@ -469,8 +481,8 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
   for (const request of coordinatorRequests) coordinatorRelations(request, gather);
   for (const run of coordinatorRuns) {
     for (const reader of [before, after]) {
-      const record = reader.run(run);
-      if (record) coordinatorRelations(record.requestId, gather);
+      const request = reader.coordinatorRequestOfRun?.(run);
+      if (request) coordinatorRelations(request, gather);
       for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
     }
   }
@@ -534,6 +546,19 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
     case 'files':
       gather.add(key.id, ['files', 'view']);
       return;
+    case 'tally': {
+      const run = key.id as RunId;
+      for (const reader of gather.readers) {
+        const owner = reader.runOwner(run);
+        if (owner !== null) gather.addAll([owner, ...reader.ancestors(owner)], ['history']);
+        else {
+          const request = reader.coordinatorRequestOfRun?.(run);
+          if (request) coordinatorRelations(request, gather);
+          for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
+        }
+      }
+      return;
+    }
     case 'activity': {
       const run = key.id as RunId;
       // Only the list carries what activity shows (withoutActivity): an opened view or the timeline does not read it again.

@@ -76,7 +76,10 @@ export const turnFollowSchema = turnOutcomeSchema.extend({
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
-  id: z.string().min(1), seat: seatKey, asker: seatKey.nullable(),
+  id: z.string().min(1),
+  /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
+  at: instant.optional(),
+  seat: seatKey, asker: seatKey.nullable(),
   request: z.object({
     id: z.string().min(1), at: instant,
     /** The sentence that asks, taken from the request word for word; and whether the request says more. */
@@ -114,6 +117,10 @@ export const taskTurnsInput = z.object({ task: taskIdSchema,
   turns: z.string().transform(value => value.split(',').filter(Boolean)).pipe(z.array(turnKeySchema).min(1).max(TURNS_READ_MAX)) }).strict();
 /** A turn asked for that is no longer there is absent. */
 export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWorkSchema) }).strict();
+
+/** Read the original instruction only when a job's request is opened. */
+export const turnRequestInput = z.object({ task: taskIdSchema, request: z.string().min(1) }).strict();
+export const turnRequestSchema = z.object({ text: z.string() }).strict();
 
 /** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();

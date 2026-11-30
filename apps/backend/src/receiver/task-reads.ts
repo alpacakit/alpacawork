@@ -2,19 +2,25 @@ import { questionApplicable, questionSnapshot } from '../control/question-rules.
 
 import { type ReadRunRecord, resultHead, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
+import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { errorRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
-import type { PublishedFrame, RecordsReader } from './projection-contract.js';
+import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, withoutActivity } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { resultHeadOf } from './workspace-records.js';
-import { recordedRequests, recordedRun } from './projected-records.js';
+import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
+import { historyTurnBoundaries } from './history-turn-boundaries.js';
+import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
+import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
+import type { RunTallyCache } from './history-turn-tallies.js';
+import { TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
 
 /** Keep each head/latest moving representative and every running execution, without queued or ended history. */
 export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): Set<string | null> {
@@ -232,7 +238,7 @@ export function recordEvents(context: ReturnType<typeof prepareHistory>, task: C
   }
   // What happened to its agents' conversations: a Run starting one anew, and each compaction a Run's agent said. Their
   // IDs are their own (a Run's ID is its failure's row), and stay when older compactions leave the Run's record.
-  for (const { run: id, at, ...change } of namedReports(task.log, conversationChanges([...runs.values()]))) {
+  for (const { run: id, at, ...change } of nameConversationReports(conversationChanges([...runs.values()]), id => task.log.find(entry => entry.id === id)?.title)) {
     const run = runs.get(id)!;
     events.push({ ...event(change.change === 'new' ? `${id}:new` : `${id}@${at}`, 'conversation', at, '', ''), conversation: change, ...ranHere(run) });
   }
@@ -260,25 +266,39 @@ function questionViews(task: ControlTaskDTO, selected: ReturnType<typeof questio
  * begun before the page's oldest event to the first one begun after its newest, so every end of a row on the page can
  * say its agent without the reader holding finished Tasks.
  */
-function historyCrews(tree: { placements: readonly HistoryPlacement[]; runs: readonly ControlRunDTO[] }, named: ReadonlySet<string>,
-  oldest: string | undefined, newest: string | undefined): Map<string, HistoryCrewDTO> {
-  const crews = new Map<string, HistoryCrewDTO>();
-  if (!oldest || !newest) return crews;
-  const placed = new Map(tree.placements.filter(placement => named.has(placement.taskId)).map(placement => [placement.id, placement]));
-  const begun = (run: ControlRunDTO) => run.startedAt ?? run.createdAt;
-  const runsOf = new Map<string, ControlRunDTO[]>();
-  for (const run of tree.runs) if (placed.has(run.placementId)) runsOf.set(run.placementId, [...runsOf.get(run.placementId) ?? [], run]);
-  for (const placement of placed.values()) {
-    const crew = crews.get(placement.taskId) ?? { placements: [], runs: [] };
-    crew.placements.push({ id: placement.id, profileKey: placement.profileKey, responsible: placement.responsible, startedAt: placement.startedAt, endedAt: placement.endedAt });
-    const runs = (runsOf.get(placement.id) ?? []).sort((a, b) => begun(a).localeCompare(begun(b)));
-    const before = runs.filter(run => begun(run) < oldest).length, after = runs.findIndex(run => begun(run) > newest);
-    const first = Math.max(0, before - 1);
-    for (const run of runs.slice(first, after < 0 ? runs.length : after + 1))
-      crew.runs.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.modelId, effort: run.effort, at: begun(run) });
-    crews.set(placement.taskId, crew);
+const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
+function historyCrew(bundle: TaskBundle, oldest: string, newest: string): HistoryCrewDTO {
+  let index = crewRuns.get(bundle.runs);
+  if (!index) {
+    const byPlacement = new Map<string, HistoryCrewDTO['runs']>();
+    for (const run of bundle.runs) {
+      let list = byPlacement.get(run.placementId);
+      if (!list) { list = []; byPlacement.set(run.placementId, list); }
+      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
+        effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at });
+    }
+    for (const list of byPlacement.values()) list.sort((a, b) => a.at.localeCompare(b.at));
+    index = byPlacement;
+    crewRuns.set(bundle.runs, index);
   }
-  return crews;
+  const crew: HistoryCrewDTO = { placements: [], runs: [] };
+  for (const placement of bundle.placements) {
+    crew.placements.push({ id: placement.id, profileKey: placement.profileKey, responsible: placement.active && placement.responsible,
+      startedAt: placement.startedAt, endedAt: placement.endedAt });
+    const runs = index.get(placement.id);
+    if (!runs?.length) continue;
+    const bound = (at: string, include: boolean) => {
+      let low = 0, high = runs.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1, time = runs[mid]!.at;
+        if (time < at || include && time === at) low = mid + 1;
+        else high = mid;
+      }
+      return low;
+    };
+    crew.runs.push(...runs.slice(Math.max(0, bound(oldest, false) - 1), bound(newest, true) + 1));
+  }
+  return crew;
 }
 
 export function current<T>(state: { tree?: T }): T {
@@ -321,18 +341,10 @@ function requireBundle(records: RecordsReader, id: string) {
   return bundle;
 }
 
-/** A handoff's report named by its title, as a person reads it (absent when that entry is gone). */
-function namedReports(log: readonly { id: string; title?: string | null }[], changes: ConversationChange[]): ConversationChange[] {
-  return changes.map(change => {
-    if (change.change !== 'new' || change.report === undefined) return change;
-    const { report, ...rest } = change, title = log.find(entry => entry.id === report)?.title;
-    return title ? { ...rest, report: title } : rest;
-  });
-}
 /** How a Task's conversations went: all its changes counted, and the latest CONVERSATION_LIST_LIMIT listed by time. */
 function conversationsOf(log: readonly { id: string; title?: string | null }[], runs: readonly ReadRunRecord[]): TaskProjectedViewDTO['conversations'] {
-  const changes = namedReports(log, conversationChanges(runs.map(run => ({ id: run.id, placementId: run.placementId, resumes: run.resumes,
-    state: run.state, startedAt: run.started_at, supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions }))));
+  const changes = nameConversationReports(conversationChanges(runs.map(run => ({ id: run.id, placementId: run.placementId, resumes: run.resumes,
+    state: run.state, startedAt: run.started_at, supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions }))), id => log.find(entry => entry.id === id)?.title);
   const cuts = changes.map(compactionCut).filter((cut): cut is number => cut !== null);
   return { anew: changes.filter(change => change.change === 'new').length, compacted: changes.filter(change => change.change === 'compacted').length,
     cutTokens: cuts.length ? cuts.reduce((total, cut) => total + cut, 0) : null,
@@ -545,17 +557,26 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
 }
 
 type EventPart = { events: HistoryEvent[]; reads: ObservedRead[]; checkedPv: PublishedFrame['pv'] };
-type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[] };
+type TurnOrder = {
+  events: readonly HistoryEvent[];
+  pv: number;
+  boundaries: ReturnType<typeof historyTurnBoundaries>;
+  records: ReturnType<typeof historyTurnRecords>;
+  summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
+};
+type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
   private generation: string | undefined;
   private readonly orders = new Map<string, HistoryOrder>();
+  private readonly workAnswers = new Map<string, Promise<TurnWork>>();
 
   events(frame: PublishedFrame, id: string): readonly HistoryEvent[] {
-    if (this.generation !== frame.generation) { this.orders.clear(); this.generation = frame.generation; }
+    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
     requireBundle(frame.records, id);
-    const order = this.orders.get(id) ?? { parts: new Map<string, EventPart>(), events: [] };
+    const order: HistoryOrder = this.orders.get(id) ?? { parts: new Map(), events: [] };
+    if (order.checkedPv === frame.pv) return order.events;
     const keys = new Map([[id, false], ...frame.records.children(id).map(child => [child, true] as const)]);
     const removed = new Set<HistoryEvent>(), changed: EventPart[] = [];
     for (const [key, part] of order.parts) if (!keys.has(key)) {
@@ -565,10 +586,22 @@ export class ProjectedHistory {
     for (const [key, child] of keys) {
       let part = order.parts.get(key);
       if (!part || part.checkedPv !== frame.pv && !readsUnchanged(frame.records, part.reads)) {
-        for (const event of part?.events ?? []) removed.add(event);
         const { reader, reads } = observeRecords(frame.records);
-        part = { events: recordedEvents(reader, key, child, id, child), reads, checkedPv: frame.pv };
-        order.parts.set(key, part); changed.push(part);
+        const events = recordedEvents(reader, key, child, id, child);
+        let added = events;
+        if (part?.events.length) {
+          const previous = new Map(part.events.map(event => [historyCursor(event), event]));
+          added = [];
+          for (const [i, event] of events.entries()) {
+            const cursor = historyCursor(event), same = previous.get(cursor);
+            if (same && isDeepStrictEqual(same, event)) { previous.delete(cursor); events[i] = same; }
+            else added.push(event);
+          }
+          for (const event of previous.values()) removed.add(event);
+        }
+        part = { events, reads, checkedPv: frame.pv };
+        order.parts.set(key, part);
+        if (added.length) changed.push({ ...part, events: added });
       }
       part.checkedPv = frame.pv;
     }
@@ -585,6 +618,7 @@ export class ProjectedHistory {
       }
       order.events = merged;
     }
+    order.checkedPv = frame.pv;
     // Retain recently opened Tasks; browsing history must not retain the whole workspace.
     this.orders.delete(id);
     this.orders.set(id, order);
@@ -592,8 +626,69 @@ export class ProjectedHistory {
     return order.events;
   }
 
+  private turnOrder(frame: PublishedFrame, id: string): TurnOrder {
+    const events = this.events(frame, id), order = this.orders.get(id)!;
+    const pv = frame.requiredPv.history[id] ?? 0, prior = order.turns;
+    if (prior?.events === events && prior.pv === pv) return prior;
+    const boundaries = prior?.events === events ? prior.boundaries : historyTurnBoundaries(events, run => frame.records.run(run)?.requestId);
+    const changed = prior && advanceTurnRuns(prior.records, frame.records, id, boundaries.boundaries);
+    if (prior && changed) {
+      for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
+        [...input.dependencies].some(job => changed.jobs.has(job)) ||
+        [...input.readiness].some(([run, ready]) => ready !== (frame.records.tallyReady?.(run) ?? false))) prior.summaries.delete(key);
+      const value = { ...prior, events, pv, boundaries };
+      order.turns = value;
+      return value;
+    }
+    const records = historyTurnRecords(frame.records, id, boundaries.boundaries, boundaries.parts);
+    const value = { events, pv, boundaries, records, summaries: new Map() };
+    order.turns = value;
+    return value;
+  }
+
+  private turn(order: TurnOrder, id: string, key: string) {
+    const held = order.summaries.get(key);
+    if (held) return held;
+    const input = turnSummary(order.records, id, key);
+    if (input) order.summaries.set(key, input);
+    return input;
+  }
+
+  async work(frame: PublishedFrame, id: string, keys: readonly string[], cache: RunTallyCache): Promise<TaskTurns> {
+    const order = this.turnOrder(frame, id);
+    const turns: TaskTurns['turns'] = Object.create(null), records = order.records.records;
+    const answers = [...new Set(keys)].flatMap(turn => {
+      const summary = this.turn(order, id, turn);
+      if (!summary) return [];
+      const key = JSON.stringify([id, turn, summary.head.version]);
+      let answer = this.workAnswers.get(key);
+      if (!answer) {
+        const input = turnInputs(order.records, id, turn, summary.head.version)!;
+        answer = readTurnWork(input, cache, records);
+        const held = answer;
+        void answer.catch(() => { if (this.workAnswers.get(key) === held) this.workAnswers.delete(key); });
+      }
+      this.workAnswers.delete(key);
+      this.workAnswers.set(key, answer);
+      if (this.workAnswers.size > TURNS_READ_MAX * 2) this.workAnswers.delete(this.workAnswers.keys().next().value!);
+      return [answer.then(work => { turns[turn] = work; })];
+    });
+    await Promise.all(answers);
+    return { turns };
+  }
+
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
     const window = historyWindow(this.events(frame, id), request);
+    const turns: TaskHistoryWindowDTO['turns'] = Object.create(null);
+    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
+    const order = this.turnOrder(frame, id);
+    const events = window.events.map(event => {
+      const part = order.boundaries.parts.get(event)!;
+      if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
+      // A work request is opened through turn-request; ship the instructions shown in the message feed as before.
+      const deferred = part.part === 'work' && event.kind === 'request' && (event.fromChild || event.recipient?.role === 'member');
+      return { ...event, ...(deferred ? { summary: '' } : {}), turn: part };
+    });
     const named = new Set(window.events.flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
@@ -601,11 +696,9 @@ export class ProjectedHistory {
       const bundle = frame.records.bundle(key);
       return bundle ? [bundle] : [];
     });
-    const crews = historyCrews({ placements: bundles.flatMap(bundle => bundle.placements.map(placement =>
-      ({ ...placement, responsible: placement.active && placement.responsible }))),
-      runs: bundles.flatMap(bundle => bundle.runs.map(recordedRun)) }, named, window.events.at(-1)?.at, window.events[0]?.at);
-    return { generation: frame.generation, sourcePv: frame.pv, ...window,
+    const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
+    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns,
       tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
-        ...(crews.has(bundle.task.id) ? { crew: crews.get(bundle.task.id)! } : {}) }])) };
+        ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
   }
 }

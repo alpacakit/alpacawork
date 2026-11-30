@@ -2,7 +2,7 @@ import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import type { TestObservation } from '../runs/step-evidence.js';
-import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
+import { recordedVerdicts } from '../control/recorded-verdicts.js';
 /**
  * One task's timeline (analysis trace) and the situation at one instant (analysis at), built from the records as they
  * are: the task log (states, questions, instructions, reports), the Runs (queue, run, compactions), each Run's step
@@ -292,42 +292,21 @@ export function thinkingIntervals(run: TraceRun, now: number): Interval[] {
 
 type RunTaken = NonNullable<Extract<AnalysisSpan, { kind: 'run' }>['taken']>;
 function takenByRun(records: TraceRecords) {
-  const decisions = new Map<string, RunTaken>();
-  const approvals = new Map<string, RunTaken>();
-  const latestDecision = new Map<string | null, number>();
+  const verdicts = recordedVerdicts(records.tasks, id => records.requests.get(id));
   const tasks = new Map(records.tasks.map(task => [task.id, task]));
-  for (const task of records.tasks) {
-    const reviews = reviewAdoptions(task.log);
-    for (const entry of task.log) {
-      const taken = entry.reason?.taken;
-      const request = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;
-      if (taken) {
-        if (taken.of !== null) decisions.set(records.requests.get(taken.of)?.resultRun ?? taken.of,
-          { code: taken.code, cause: taken.cause, aspects: taken.aspects, source: 'recorded', log: entry.id });
-        const judged = taken.of !== null ? records.requests.get(taken.of) : undefined;
-        const seat = (request || judged)?.authorTask ?? null;
-        const at = Date.parse(entry.at);
-        latestDecision.set(seat, Math.max(latestDecision.get(seat) ?? 0, at));
-      }
-      const approvedRun = reviews.get(entry.id)?.run;
-      if (approvedRun) {
-        const { of: _of, ...taken } = adoptedReview(null);
-        approvals.set(approvedRun, { ...taken, source: 'recorded', log: entry.id });
-        latestDecision.set(null, Math.max(latestDecision.get(null) ?? 0, Date.parse(entry.at)));
-      }
-    }
-  }
   return (run: TraceRun): RunTaken | undefined => {
     if (run.supersededBy) return undefined;
     const request = records.requests.get(run.request);
-    const recorded = approvals.get(run.id) ?? decisions.get(run.id) ??
-      (request?.resultRun ? undefined : decisions.get(run.request));
-    if (recorded) return recorded;
+    const recorded = verdicts.of(run);
+    if (recorded) {
+      const { code, cause, aspects } = recorded.taken;
+      return { code, cause, aspects, source: 'recorded', log: recorded.entry.id };
+    }
     if (!request || request.resultRun && request.resultRun !== run.id || request.answers || request.purpose === 'return' || !['succeeded', 'needs_review'].includes(run.state))
       return undefined;
     const seat = request.authorTask ?? null, requester = seat === null ? undefined : tasks.get(seat);
     const ended = run.ended ?? Infinity;
-    const movedOn = (latestDecision.get(seat) ?? 0) > ended ||
+    const movedOn = (verdicts.latest.get(seat) ?? 0) > ended ||
       requester?.log.some(entry => entry.toState === 'done' && Date.parse(entry.at) >= ended);
     return { code: 'undetermined', cause: null, aspects: [], source: movedOn ? 'inferred' : 'pending', log: null };
   };
