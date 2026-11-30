@@ -30,7 +30,7 @@ const END_ICON = { adopted: "check", sentBack: "reply", dropped: "close", failed
 type End = "working" | "reported" | keyof typeof END_TONE;
 
 export function useTurnWords() {
-  const { reader: t, people, locale } = useFeedWords();
+  const { reader: t, ui, people, locale } = useFeedWords();
   const clock = useFeedClock(true);
   /** Japanese and Chinese set a space between Latin letters and their own particles. */
   const spaced = (word: string) => (locale.startsWith("ja") || locale.startsWith("zh")) && /[\x21-\x7e]$/.test(word) ? `${word} ` : word;
@@ -47,7 +47,7 @@ export function useTurnWords() {
     const why = list(causes, "cause"), where = list(aspects, "aspect");
     return `${why}${where ? t("turns.within", { what: where }) : ""}${notes.length ? t("turns.noted", { note: notes.join(t("turns.and")) }) : ""}`;
   };
-  return { t, clock, role, length, reason, spaced };
+  return { t, ui, clock, role, length, reason, spaced };
 }
 
 /** Bold where the sentence says what was decided. */

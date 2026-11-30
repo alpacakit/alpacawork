@@ -45,7 +45,7 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
   const { t, length } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [near, setNear] = useState(false), [every, setEvery] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), worked = head.seats > 0;
   useEffect(() => {
     const el = box.current;
     if (!el || near) return;
@@ -53,9 +53,13 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
     const seen = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); }, { root: el.closest("[data-reader-content]"), rootMargin: "600px 0px" });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [near]);
-  const read = useQuery({ ...turnResources.work(root, task.id, turnKey, head.version), enabled: near || open !== null });
+  }, [near, worked]);
+  const wanted = worked && (near || open !== null);
+  const read = useQuery({ ...turnResources.work(root, task.id, turnKey), enabled: wanted });
   const work = read.data;
+  // Its version says what was read may have changed: read again once for each, the last standing until then.
+  const { refetch } = read, behind = wanted && work !== undefined && work?.version !== head.version;
+  useEffect(() => { if (behind) void refetch(); }, [behind, head.version, refetch]);
   const pick = useCallback((seat: string, row: HTMLElement) => { if (open !== seat) reveal(row); setOpen(turnKey, open === seat ? null : seat); }, [open, setOpen, turnKey]);
   const showEvery = useCallback(() => setEvery(true), []);
   const close = useCallback(() => {
@@ -65,7 +69,7 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
   }, [setOpen, turnKey]);
   const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, named, close, task, onFollow]);
-  if (head.seats === 0) return null;
+  if (!worked) return null;
   const frame = "my-2 mr-1 ml-(--gutter) overflow-clip rounded-md bg-well text-xs narrow:mr-0";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${7.5 + Math.min(head.seats, 6) * 6}rem` }}>
     {read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /> : read.data === null ? t("turns.nothing") : t("turns.reading")}</div>;

@@ -25,14 +25,14 @@ test("the Coordinator's reply ends a turn only where nothing else was asked or c
 test("a History read again keeps the turns it did not change", () => {
   const read = (words: string) => [row("b", 5, "review", { key: "new", part: "result" }, { text: words }), row("a", 1, "review", { key: "old", part: "result" })];
   const before = feedTurns(read("one"), new Map([["new", head("1")], ["old", head("1")]]));
-  const after = feedTurns(read("two"), new Map([["new", head("2")], ["old", head("1")]]), before);
+  const after = feedTurns(read("two"), new Map([["new", head("2")], ["old", head("1")]]), [], before);
   expect(after[1]).toBe(before[1]);
   expect(after[0]).not.toBe(before[0]);
 });
 
 const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, by: "asker" });
 const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: "", more: false, again: null },
-  report: { run: "R1", at: at(minute + 1), words: "", more: false, failed: false }, verdict: null, next: null, runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
+  report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdict: null, next: null, runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
 const seat = (key: string, role: TurnSeat["role"], task = "T1"): TurnSeat => ({ key, role, task, title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], seats = [seat("o", "owner"), seat("m", "member")]): TurnWork => ({ version: "1", ms: 0, toResult: true, tokens: null, seats, jobs, notes: [], working: [], verdict: null, next: null });
 
@@ -43,7 +43,7 @@ test("reports sent back are followed to their end, and the end is not counted tw
 });
 
 test("a failed Run says only that it failed; nothing recorded, nothing said", () => {
-  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failed: true }, verdict: verdict("adopted") });
+  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { cause: null, reason: "limit" } }, verdict: verdict("adopted") });
   expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
 });
@@ -51,7 +51,9 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
 test("a child's members stand under it, and what the jobs say is not said again as records", () => {
   const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("cm", "childMember", "T2")];
   expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "cm", "d"]);
-  const items = workItems(work([job("1", 3)]), [row("note", 5, "comment"), row("R9", 4, "error", undefined, { author: { kind: "member", profileKey: "a" } })]);
-  expect(items.map(item => item.key)).toEqual(["1", "note"]);
-  expect(feedTurns([row("q1", 3, "request", { key: "t", part: "told" })], new Map([["t", head("1")]]))[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
+  const failure = (run: string) => row(`run:${run}:finished`, 4, "error", undefined, { author: { kind: "member", profileKey: "a" } });
+  const items = workItems(work([job("1", 3, { report: { run: "R9", at: at(4), words: "", more: false, failure: { cause: "weekly_limit", reason: "limit" } } })]), [row("note", 5, "comment"), failure("R9"), failure("R8")]);
+  // The failure the job says is said once; a Run another took over from says its own.
+  expect(items.map(item => item.key).sort()).toEqual(["1", "note", "run:R8:finished"]);
+  expect(feedTurns([], new Map([["t", head("1")]]), [{ key: "q1", at: at(3), turn: "t" }])[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
 });

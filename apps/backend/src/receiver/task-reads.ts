@@ -16,6 +16,7 @@ import { replyOf, withoutActivity } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
+import { turnCauses, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
 import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
@@ -132,7 +133,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
  * entry's, with the reason. A child's are only those its parent sees. History and the time view's notes are these.
  */
 export function recordEvents(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
-  viewId = fromChild ? task.parentId ?? task.id : task.id): HistoryEvent[] {
+  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false): HistoryEvent[] {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
   const choices = (run: ControlRunDTO | undefined) => run ? { modelId: run.modelId, effort: run.effort } : {};
   const roleOf = (run: ControlRunDTO) => tree.historyFacts.runRoles[run.id] ?? tree.historyFacts.placementRoles[run.placementId] ?? 'owner';
@@ -221,7 +222,9 @@ export function recordEvents(context: ReturnType<typeof prepareHistory>, task: C
     events.push({ ...event(dialogue.messageId, 'dialogue', dialogue.at, dialogue.words, dialogue.answer ?? ''), author: { kind: 'human' }, ...coordinatorOf(dialogue.messageId),
       wordsKey: createHash('sha256').update(dialogue.words).digest('hex'), ...dialogue.answerFiles ? { answerFiles: dialogue.answerFiles } : {} });
   // What was asked of a child is told by its parent's turn (its work), not by the child's record.
-  return fromChild ? events.filter(item => PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
+  // A project has no turns whose work says what was asked of the Tasks under it, so its History shows those requests;
+  // a Task's instructions to its own members are its work, read in its own History.
+  return fromChild ? events.filter(item => withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
     !(item.kind === 'question' && item.askedTo === 'user')) : events;
 }
 
@@ -462,10 +465,10 @@ function recordedHistory(records: RecordsReader, id: string): ReturnType<typeof 
 }
 
 /** The one event-source builder, also used by timeline's folded lanes. */
-export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id): HistoryEvent[] {
+export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): HistoryEvent[] {
   const context = recordedHistory(records, id);
-  return recordEvents(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId)
-.sort(compareHistoryEvents);
+  return recordEvents(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests)
+    .sort(compareHistoryEvents);
 }
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
@@ -533,11 +536,14 @@ type EventPart = { events: HistoryEvent[]; reads: ObservedRead[]; checkedPv: Pub
 type TurnOrder = {
   events: readonly HistoryEvent[];
   pv: number;
+  causes: TurnCauses;
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: ReturnType<typeof historyTurnRecords>;
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
+
+const isProject = (frame: PublishedFrame, id: string) => frame.records.bundle(id)?.task.meta.kind === 'project';
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
@@ -560,7 +566,7 @@ export class ProjectedHistory {
       let part = order.parts.get(key);
       if (!part || part.checkedPv !== frame.pv && !readsUnchanged(frame.records, part.reads)) {
         const { reader, reads } = observeRecords(frame.records);
-        const events = recordedEvents(reader, key, child, id);
+        const events = recordedEvents(reader, key, child, id, child && isProject(frame, id));
         let added = events;
         if (part?.events.length) {
           const previous = new Map(part.events.map(event => [historyCursor(event), event]));
@@ -603,8 +609,10 @@ export class ProjectedHistory {
     const events = this.events(frame, id), order = this.orders.get(id)!;
     const pv = frame.requiredPv.history[id] ?? 0, prior = order.turns;
     if (prior?.events === events && prior.pv === pv) return prior;
-    const boundaries = prior?.events === events ? prior.boundaries : historyTurnBoundaries(events, run => frame.records.run(run)?.requestId);
-    const changed = prior && advanceTurnRuns(prior.records, frame.records, id, boundaries.boundaries);
+    const ran = prior && turnRunChanges(prior.records.bundles, frame.records, id);
+    const causes = ran ? prior.causes : turnCauses(frame.records, id);
+    const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
+    const changed = ran && advanceTurnRuns(prior.records, frame.records, id, boundaries.boundaries, ran);
     if (prior && changed) {
       for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
@@ -613,8 +621,9 @@ export class ProjectedHistory {
       order.turns = value;
       return value;
     }
-    const records = historyTurnRecords(frame.records, id, boundaries.boundaries, boundaries.parts);
-    const value = { events, pv, boundaries, records, summaries: new Map() };
+    const current = ran ? turnCauses(frame.records, id) : causes;
+    const records = historyTurnRecords(frame.records, id, boundaries, current);
+    const value = { events, pv, causes: current, boundaries, records, summaries: new Map() };
     order.turns = value;
     return value;
   }
@@ -622,12 +631,13 @@ export class ProjectedHistory {
   private turn(order: TurnOrder, id: string, key: string) {
     const held = order.summaries.get(key);
     if (held) return held;
-    const input = turnSummary(order.records, id, key);
+    const input = turnSummary(order.records, id, key, this.generation!);
     if (input) order.summaries.set(key, input);
     return input;
   }
 
   async work(frame: PublishedFrame, id: string, keys: readonly string[], cache: RunTallyCache): Promise<TaskTurns> {
+    if (isProject(frame, id)) return { turns: {} };
     const order = this.turnOrder(frame, id);
     const turns: TaskTurns['turns'] = Object.create(null), records = order.records.records;
     const answers = [...new Set(keys)].flatMap(turn => {
@@ -651,18 +661,20 @@ export class ProjectedHistory {
   }
 
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
-    const all = this.events(frame, id), order = all.length ? this.turnOrder(frame, id) : undefined;
-    const window = historyWindow(all, request, event => order!.boundaries.parts.get(event)?.part === 'told');
+    // A project is asked nothing itself, so what came to it is no turn's: its History is its records, one by one.
+    const all = this.events(frame, id), order = all.length && !isProject(frame, id) ? this.turnOrder(frame, id) : undefined;
+    const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
-    if (!order || !window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
-    const events = window.events.map(event => {
+    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
+    const events = window.events.map((event): HistoryEvent => {
+      if (!order) return event;
       const part = order.boundaries.parts.get(event)!;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',
-        ...(event.open === undefined ? {} : { open: event.open }), turn: part } : { ...event, turn: part };
+        ...(event.open === undefined ? {} : { open: event.open }), ...(event.runId === undefined ? {} : { runId: event.runId }), turn: part } : { ...event, turn: part };
     });
-    const named = new Set(events.filter(event => event.turn.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
+    const named = new Set(events.filter(event => event.turn?.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
     const bundles = [...named].flatMap(key => {

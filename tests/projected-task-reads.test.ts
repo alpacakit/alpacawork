@@ -161,7 +161,7 @@ test('a member\'s Request is its place alone in a History window; its turn\'s jo
     const key = reads.read(point, 'T1').events.find(event => event.id === id)!.turn!.key;
     return (await reads.work(point, 'T1', [key], cache)).turns[key]!.jobs.find(each => each.id === id);
   };
-  assert.deepEqual((await job(frame(records), 'q2'))?.report, { run: 'R2', at: at(4), failed: false, words: 'The result', more: true });
+  assert.deepEqual((await job(frame(records), 'q2'))?.report, { run: 'R2', at: at(4), failure: null, words: 'The result', more: true });
   const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, { ...ended, resultHead: 'Updated result' }] }], pv(2));
   const point = frame(next);
   assert.equal((await job({ ...point, requiredPv: { ...point.requiredPv, history: { T1: pv(2) } } }, 'q2'))?.report?.words, 'Updated result');

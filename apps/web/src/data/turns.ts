@@ -30,13 +30,13 @@ function flush(task: string) {
 
 export const turnResources = {
   /**
-   * The work of one turn. Its version (History's) is part of the key, so a turn that ended is read once and a turn still
-   * going is read again only when its records changed; what was read last stands until the new read arrives. null: it is gone.
+   * The work of one turn, which says its own version: a turn that ended is read once, and one still going is read again
+   * only when History says another version. What did not change in it stays the object it was. null: it is gone.
    */
-  work: (root: string, task: string, turn: string, version: string) => queryOptions({
-    queryKey: ['task-turn', root, task, turn, version] as const,
+  work: (root: string, task: string, turn: string) => queryOptions({
+    queryKey: ['task-turn', root, task, turn] as const,
     queryFn: ({ signal }) => readTurn(task, turn, signal),
-    staleTime: Infinity, placeholderData: keepPreviousData, retry: (count, error) => count < 2 && error instanceof ApiError && error.retry === 'later',
+    staleTime: Infinity, retry: (count, error) => count < 2 && error instanceof ApiError && error.retry === 'later',
   }),
   /** A request's whole words, read when it is opened: an accepted request never changes. */
   request: (root: string, task: string, request: string) => queryOptions({

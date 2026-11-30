@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS } from '@alpacawork/raw/reasons';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
+import { runErrorCauseSchema } from './run-failure.js';
 
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
@@ -89,7 +90,9 @@ export const turnJobSchema = z.object({
     again: z.object({ at: instant.nullable() }).strict().nullable(),
   }).strict().nullable(),
   /** null while it is being worked on. `words`: the report's first sentence or heading that is not how it was looked into. */
-  report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(), failed: z.boolean() }).strict().nullable(),
+  report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
+    /** Why its Run failed: the cause read in its words, and the reason its end recorded. */
+    failure: z.object({ cause: runErrorCauseSchema.nullable(), reason: z.string() }).strict().nullable() }).strict().nullable(),
   verdict: turnVerdictSchema.nullable(), next: turnFollowSchema.nullable(),
   /** Its Runs, oldest first: the way to their steps and words. */
   runs: z.array(runIdSchema),

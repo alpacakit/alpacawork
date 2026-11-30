@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
-import { carrierOf, compareRunIds, conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
+import { compareRunIds, conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequest } from '@alpacawork/runs';
 import { recordedVerdicts } from '../control/recorded-verdicts.js';
-import type { Boundary } from './history-turn-boundaries.js';
+import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.js';
+import { listedTurnBundle, sameInstant, type TurnCauses, type TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader, TaskBundle } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
 import type { HistoryEvent } from './task-reads.js';
@@ -66,34 +67,11 @@ type TurnRecords = {
   notes: { task: string; log: TaskLog }[];
 };
 
-export function listedTurnBundle(records: RecordsReader, id: string) {
-  const bundle = records.bundle(id);
-  return bundle && records.shelf().of(records.projectOf(id)).listed ? bundle : undefined;
-}
-
-export function turnFamily(records: RecordsReader, id: string): TaskBundle[] {
-  const root = listedTurnBundle(records, id);
-  if (!root) return [];
-  const family = [root], pending = [...records.children(id)], seen = new Set([id]);
-  while (pending.length) {
-    const task = pending.pop()!;
-    if (seen.has(task)) continue;
-    seen.add(task);
-    const bundle = records.bundle(task);
-    if (!bundle || bundle.task.meta.kind === 'project' && !records.shelf().of(task).listed) continue;
-    family.push(bundle);
-    pending.push(...records.children(task));
-  }
-  return family;
-}
-
-const sameInstant = (a: string, b: string) => Date.parse(a) - Date.parse(b);
-const byCreated = (a: ReadRunRecord, b: ReadRunRecord) => sameInstant(a.created_at, b.created_at) || compareRunIds(a, b);
 const byTime = (a: ReadRunRecord, b: ReadRunRecord) => sameInstant(a.started_at ?? a.created_at, b.started_at ?? b.created_at) || compareRunIds(a, b);
 
-/** Index causality once for a published History version. Per-turn work only touches the jobs indexed for that turn. */
-export function historyTurnRecords(records: RecordsReader, id: string, boundaries: readonly Boundary[], parts: ReadonlyMap<HistoryEvent, { key: string }>) {
-  const family = turnFamily(records, id);
+/** Index the work of each turn once for a published History version. Per-turn work only touches the jobs indexed for that turn. */
+export function historyTurnRecords(records: RecordsReader, id: string, { boundaries, parts, ofRequest, ofRun, atTime }: HistoryTurnBoundaries, causes: TurnCauses) {
+  const { family, requests, runs, creator } = causes;
   const bundles = new Map(family.map(bundle => [bundle.task.id, bundle]));
   const parent = records.parent(id), upstream = parent ? listedTurnBundle(records, parent) : undefined;
   const subjects = upstream ? [...family, upstream] : family;
@@ -101,20 +79,8 @@ export function historyTurnRecords(records: RecordsReader, id: string, boundarie
   const turns = new Map<string, TurnRecords>();
   for (const [index, boundary] of boundaries.entries())
     turns.set(boundary.key, { boundary, to: boundaries[index + 1]?.from ?? null, jobs: [], coordinator: [], notes: [] });
-  const atTime = (at: string): string | undefined => {
-    const time = Date.parse(at);
-    let low = 0, high = boundaries.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (Date.parse(boundaries[mid]!.from) <= time) low = mid + 1;
-      else high = mid;
-    }
-    return boundaries[Math.max(0, low - 1)]?.key;
-  };
   const eventTurn = new Map<string, string>();
-  for (const [event, part] of parts) if (event.kind === 'request' || event.runId === undefined) eventTurn.set(event.id, part.key);
-  const requests = new Map(family.flatMap(bundle => bundle.requests.map(request => [request.id, request] as const)));
-  const runs = new Map(family.flatMap(bundle => bundle.runs.map(run => [run.id, run] as const)));
+  for (const [event, part] of parts) if (event.runId === undefined) eventTurn.set(event.id, part.key);
   const logByRun = new Map<RunId, TaskLog>();
   const placedById = new Map(family.flatMap(bundle => bundle.placements.map(placement => [placement.id, placement] as const)));
   const reportOf = (run: ReadRunRecord) => logByRun.get(run.id) ?? sources.get(run.task)?.reports.get(run.id);
@@ -142,71 +108,25 @@ export function historyTurnRecords(records: RecordsReader, id: string, boundarie
     return request ? { authorTask: decidedTask(request), resultRun: returned.get(requestId) } : undefined;
   });
 
-  // A Run woken by returns goes on with what it had asked them for: the instruction of the Run that sent the newest of
-  // the requests they close. With no such record, as any Run that continues, the preceding instruction of its placement.
-  const wokenBy = new Map<string, StoredRequest>();
-  for (const bundle of family) for (const row of bundle.returns) {
-    const closed = row.requestId ? requests.get(row.requestId) : undefined;
-    if (closed) for (const { wakeRequestId } of row.deliveries) {
-      const held = wokenBy.get(wakeRequestId);
-      if (!held || sameInstant(closed.submittedAt, held.submittedAt) > 0) wokenBy.set(wakeRequestId, closed);
-    }
-  }
-  const byPlacement = new Map<string, ReadRunRecord[]>();
-  for (const run of runs.values()) {
-    const list = byPlacement.get(run.placementId) ?? [];
-    list.push(run);
-    byPlacement.set(run.placementId, list);
-  }
-  const instruction = new Map<RunId, string>();
-  const creator = new Map<string, ReadRunRecord>();
-  for (const list of byPlacement.values()) for (const run of list.sort(byCreated)) if (!creator.has(run.requestId)) creator.set(run.requestId, run);
-  for (const list of byPlacement.values()) {
-    let prior: string | undefined;
-    for (const run of list) {
-      if (requests.get(run.requestId)?.purpose !== 'return_continuation') prior = run.requestId;
-      const sent = wokenBy.get(run.requestId), caller = sent && creator.get(sent.id)?.caller?.run;
-      const asked = (requests.get(run.requestId)?.purpose === 'return_continuation' && caller ? instruction.get(caller) : undefined) ?? prior;
-      if (asked) instruction.set(run.id, asked);
-    }
-  }
   const jobOfRun = new Map<RunId, TurnJobRecords>();
   const jobs = new Map<string, TurnJobRecords>();
-  const assigning = new Set<string>();
   const assign = (key: string, run?: ReadRunRecord): TurnJobRecords | undefined => {
     const existing = jobs.get(key);
-    if (existing || assigning.has(key)) return existing;
+    if (existing) return existing;
     const request = requests.get(key) ?? null;
-    const task = request?.taskId ?? run?.task;
-    if (!task) return undefined;
-    assigning.add(key);
     const from = creator.get(key) ?? run;
-    const caller = from?.caller?.run ? runs.get(from.caller.run) : undefined;
-    const via = caller ? assign(instruction.get(caller.id) ?? caller.id, caller) : undefined;
-    const turn = task === id ? eventTurn.get(key) ?? via?.turn : via?.turn ?? eventTurn.get(key);
-    const selected = turn ?? atTime(request?.submittedAt ?? from!.created_at);
-    assigning.delete(key);
-    if (!selected) return undefined;
-    const job = { id: key, task, request, runs: [], turn: selected };
+    const task = request?.taskId ?? from?.task;
+    if (!task) return undefined;
+    const turn = ofRequest(key, from?.id);
+    if (!turn) return undefined;
+    const job = { id: key, task, request, runs: [], turn };
     jobs.set(key, job);
-    turns.get(selected)!.jobs.push(job);
+    turns.get(turn)!.jobs.push(job);
     return job;
   };
-  const joinedInstruction = new Map<RunId, StoredRequest>();
-  for (const request of requests.values()) {
-    if (request.purpose === 'return_continuation' || !request.runId) continue;
-    const run = runs.get(request.runId);
-    if (run?.state !== 'joined') continue;
-    const actual = carrierOf(run, key => runs.get(key));
-    if (!actual) continue;
-    // The newest Request a Run took in carries what it answered: its own, or one that joined it later.
-    const earlier = joinedInstruction.get(actual.id) ?? requests.get(actual.requestId);
-    if (!earlier || sameInstant(request.submittedAt, earlier.submittedAt) >= 0) joinedInstruction.set(actual.id, request);
-  }
   for (const run of runs.values()) {
     if (run.state === 'joined') continue;
-    const key = joinedInstruction.get(run.id)?.id ?? instruction.get(run.id) ?? run.id;
-    const job = assign(key, run);
+    const job = assign(causes.requestOf(run.id) ?? run.id, run);
     if (!job) continue;
     job.runs.push(run);
     jobOfRun.set(run.id, job);
@@ -228,11 +148,10 @@ export function historyTurnRecords(records: RecordsReader, id: string, boundarie
     }
   }
   for (const [task, source] of sources) if (bundles.has(task)) for (const log of source.notes) {
-    const via = log.runId ? jobOfRun.get(log.runId) : undefined;
-    const key = via?.turn ?? eventTurn.get(log.id) ?? atTime(log.at);
+    const key = (log.runId ? ofRun(log.runId, log.at) : undefined) ?? eventTurn.get(log.id) ?? atTime(log.at);
     if (key) turns.get(key)!.notes.push({ task, log });
   }
-  return { turns, jobs, jobOfRun, bundles, sources, reportOf, returned, verdicts, records, placements: placedById, parent: upstream };
+  return { turns, jobs, jobOfRun, carrier: causes.carrier, bundles, sources, reportOf, returned, verdicts, records, placements: placedById, parent: upstream };
 }
 
 const indexedLogs = new WeakMap<TaskBundle['task']['meta']['log'], ReadonlyMap<string, TaskLog>>();
@@ -249,22 +168,12 @@ const joinedInstructionFor = (request: StoredRequest, runs: ReadonlyMap<RunId, R
 
 export type HistoryTurnRecords = ReturnType<typeof historyTurnRecords>;
 
-function sameTurnRequests(before: readonly StoredRequest[], after: readonly StoredRequest[]) {
-  return before === after || before.length === after.length && after.every((request, i) => {
-    const old = before[i]!;
-    return old === request || request.id === old.id && request.taskId === old.taskId && request.runId === old.runId &&
-      request.placementId === old.placementId && request.submittedAt === old.submittedAt && request.purpose === old.purpose &&
-      (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') && request.body === old.body &&
-      isDeepStrictEqual(request.author, old.author) && isDeepStrictEqual(request.reason, old.reason);
-  });
-}
-
 /**
  * A Run already admitted to a request can start or finish without moving a turn boundary or changing causality.
  * Replace only those Runs' jobs and the source's conversation facts. Changes to admissions or links use the indexer.
  */
 export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReader, id: string,
-  boundaries: readonly Boundary[]): { jobs: Set<string>; turns: Set<string> } | null {
+  boundaries: readonly Boundary[], changed: TurnRunChanges): { jobs: Set<string>; turns: Set<string> } | null {
   if (boundaries.length !== index.turns.size) return null;
   const boundaryChanges: Boundary[] = [];
   for (const boundary of boundaries) {
@@ -278,26 +187,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
   }
   const parent = records.parent(id);
   if ((parent ? listedTurnBundle(records, parent) : undefined) !== index.parent) return null;
-  const family = turnFamily(records, id);
-  if (family.length !== index.bundles.size) return null;
-  const changed = new Map<string, { bundle: TaskBundle; runs: ReadRunRecord[] }>();
-  for (const bundle of family) {
-    const task = bundle.task.id, previous = index.bundles.get(task);
-    if (bundle === previous) continue;
-    if (!previous || previous.task !== bundle.task || !sameTurnRequests(previous.requests, bundle.requests) ||
-      previous.placements !== bundle.placements || previous.returns !== bundle.returns ||
-      previous.runs.length !== bundle.runs.length) return null;
-    const runs: ReadRunRecord[] = [];
-    for (const [i, run] of bundle.runs.entries()) {
-      const old = previous.runs[i]!;
-      if (run === old) continue;
-      if (run.id !== old.id || run.requestId !== old.requestId || run.placementId !== old.placementId ||
-        run.created_at !== old.created_at || run.into !== old.into || !isDeepStrictEqual(run.caller, old.caller) ||
-        run.state === 'joined' || old.state === 'joined' || !index.jobOfRun.has(run.id)) return null;
-      runs.push(run);
-    }
-    changed.set(task, { bundle, runs });
-  }
+  for (const { runs } of changed.values()) if (runs.some(run => !index.jobOfRun.has(run.id))) return null;
   const coordinatorRuns = new Set([...index.turns.values()].flatMap(turn => turn.coordinator));
   for (const { boundary, coordinator } of index.turns.values()) {
     const linked = boundary.asks.flatMap(event => {

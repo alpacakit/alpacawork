@@ -3,7 +3,8 @@
  * names a section, a greeting and how the work was looked into are passed over; nothing is written anew.
  */
 const listItem = /^(?:[-*+・]\s*|\d+[.．)]\s*|[①-⑳]\s*)/u;
-const lineText = (line: string) => line.trim().replace(/^(?:#{1,6}|>)\s*/, '').replace(/\*\*|\x60/g, '').replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/^(?:題|title)\s*[:：]\s*/iu, '').trim();
+const LINE_MAX = 2000;
+const lineText = (line: string) => line.slice(0, LINE_MAX).trim().replace(/^(?:#{1,6}|>)\s*/, '').replace(/\*\*|\x60/g, '').replace(/\[([^[\]\n]*)\]\([^()\n]*\)/g, '$1').replace(/^(?:題|title)\s*[:：]\s*/iu, '').trim();
 const label = /^(?:題|タイトル|概要|結論|要約|説明|依頼|目的|title|summary|result|request|goal|objective)[:：]?$/iu;
 const greeting = /^(?:ありがとう|取り込みました|Written by\b|Sent by\b|Thanks\b|Thank you\b)/iu;
 /** A side remark in brackets is not what a sentence asks. */

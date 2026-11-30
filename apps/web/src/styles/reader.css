@@ -32,6 +32,11 @@
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {
   @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over)); }
 }
+/* A row of a turn's work clears the names over its lines as well (.lane-head). */
+[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
+.reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
+  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
+}
 [data-reader-content] { isolation: isolate; }
 .day-head {
   position: sticky;

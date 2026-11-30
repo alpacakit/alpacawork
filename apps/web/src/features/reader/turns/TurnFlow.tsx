@@ -7,6 +7,7 @@ import { isAsker, listedSeats, notUsed, verdictOf, workItems, type WorkItem } fr
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
+import { lightRow } from "../scroll-report";
 import { JobRow, NoteRow, RecordRow, type JobPlace } from "./TurnJob";
 import { SeatMark, seatModel, seatTint, shortModel, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 
@@ -77,7 +78,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, clo
       if (!row || !area) return;
       const at = row.getBoundingClientRect();
       if (at.top < area.top + 80 || at.top > area.bottom - 160) row.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
-      row.animate([{ background: "color-mix(in oklab, var(--ink) 14%, transparent)" }, { background: "transparent" }], { duration: 1800 });
+      lightRow(row);
     }));
   };
   // Rows of one seat in a row stand under its name once.
@@ -104,12 +105,12 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, clo
         {!rails && <Heads columns={columns} />}
         <span className="min-w-0 flex-1" />
         {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={close} className="inline-flex size-7 flex-none items-center justify-center self-center rounded text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>
-          : <><select aria-label={t("turns.filter.label")} value={filter ?? ""} onChange={event => choose(event.target.value || null)} className={`h-7 w-40 min-w-0 flex-none self-center rounded border border-line bg-transparent px-1 text-ink narrow:order-4 narrow:h-11 ${rails ? "narrow:w-44" : "narrow:w-28"}`}>
+          : <><select aria-label={t("turns.filter.label")} value={filter ?? ""} onChange={event => choose(event.target.value || null)} className={`h-7 w-40 min-w-0 flex-none self-center rounded border border-line bg-transparent px-1 text-ink narrow:order-4 narrow:h-11 narrow:flex-initial ${rails ? "narrow:w-44" : "narrow:w-28"}`}>
             <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
             {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</select>
             {filter && <button type="button" aria-label={t("turns.filter.clear")} onClick={() => choose(null)} className="inline-flex size-7 flex-none items-center justify-center self-center rounded text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>}</>}
       </div>
-      {groups.map((group, at) => <section key={group.rows[0]!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
+      {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
         <div className="flex min-w-0 flex-1 flex-col">
           {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{group.seat.role === "childMember" ? t("reportFeed.row.party.member") : role(group.seat)}</span>
@@ -167,7 +168,7 @@ function Base({ columns, column, working, children }: Pick<Lines, "columns" | "c
 function Track({ item, working, columns, column, oldFirst }: Lines & { item: WorkItem | null; working: TurnWork["working"] }) {
   if (!item) return <Base columns={columns} column={column} working={working} />;
   if (item.kind !== "job") return <Base columns={columns} column={column} working={working}><Arrow from={column(item.seat)} to={item.kind === "record" ? column(item.to) : -1} style={{ top: TOP }} /></Base>;
-  const { job } = item, verdict = verdictOf(job), failed = !!job.report?.failed, at = column(job.seat), asker = column(job.asker);
+  const { job } = item, verdict = verdictOf(job), failed = !!job.report?.failure, at = column(job.seat), asker = column(job.asker);
   const tone = failed ? "var(--error)" : verdict ? verdictTone(verdict) : "var(--muted)", strong = failed || notUsed(verdict);
   const reported: CSSProperties = oldFirst && job.request ? { bottom: LOW } : { top: TOP }, asked: CSSProperties = !job.report ? { top: TOP } : oldFirst ? { top: TOP } : { bottom: LOW };
   const judge = verdict ? verdict.by === "asker" ? asker : -1 : -1;
@@ -201,7 +202,7 @@ function JudgeMark({ verdict, at, working, columns, column, oldFirst }: Lines & 
 }
 /** Too many lines for a phone: a piece of work keeps its own bar and marks, and the words say who. */
 function Rail({ item, oldFirst }: { item: WorkItem; oldFirst: boolean }) {
-  const job = item.kind === "job" ? item.job : null, verdict = job ? verdictOf(job) : null, failed = !!job?.report?.failed;
+  const job = item.kind === "job" ? item.job : null, verdict = job ? verdictOf(job) : null, failed = !!job?.report?.failure;
   const tone = failed ? "var(--error)" : verdict ? verdictTone(verdict) : "var(--muted)", plain = !failed && !verdict;
   const bar = !!job?.request && !!job.report, report: CSSProperties = oldFirst && bar ? { bottom: LOW } : { top: TOP }, ask: CSSProperties = oldFirst ? { top: TOP } : { bottom: LOW };
   return <span aria-hidden className="relative w-4 flex-none self-stretch">

@@ -1,4 +1,5 @@
 import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
+import { runPhaseKey } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
 
 /**
@@ -8,11 +9,14 @@ import { sameRow, type HistoryRow } from "./history-rows";
  */
 export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: HistoryRow[]; work: HistoryRow[]; asks: HistoryRow[]; /** The addresses its work tells as jobs. */ told: string[] };
 
+/** A record a turn's work says as a job: a place in the turn a link can name, never a row of its own. */
+export type Told = { key: string; at: string; turn: string; /** Its job, by the request it is or the Run that wrote it. */ request?: string; run?: string };
+
 const isReply = (row: HistoryRow) => row.report.kind === "dialogue" && !!row.report.replyTo;
 const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
 const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
 /** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
-export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, drawn: readonly FeedTurn[] = []): FeedTurn[] {
+export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, told: readonly Told[] = [], drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
   const ended = new Set<string>(), sent = new Set<string>();
   for (const row of rows) {
@@ -22,13 +26,6 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     else if (turn.part === "covered" || turn.part === "ask" && row.report.kind !== "dialogue") sent.add(turn.key);
   }
   for (const row of rows) {
-    // What the work says as a job is a place in the turn, never a row of its own.
-    if (row.report.turn?.part === "told") {
-      const { key } = row.report.turn;
-      if (!turns.has(key)) turns.set(key, { key, at: Date.parse(heads.get(key)?.from ?? row.report.at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
-      turns.get(key)!.told.push(row.key);
-      continue;
-    }
     const said = row.report.turn, key = said?.key ?? row.key;
     let turn = turns.get(key);
     if (!turn) turns.set(key, turn = { key, at: Date.parse(said && heads.get(key)?.from || row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
@@ -36,6 +33,11 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     const part = !said ? "notice" : isReply(row) ? ended.has(key) || sent.has(key) ? "work" : "result" : said.part;
     // What waits on somebody, or what a person can act on, is never folded into the work; nor is anything where nobody worked.
     (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !!turn.head?.seats && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
+  }
+  for (const { key: record, at, turn: key } of told) {
+    let turn = turns.get(key);
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(heads.get(key)?.from ?? at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
+    turn.told.push(record);
   }
   const before = new Map(drawn.map(turn => [turn.key, turn]));
   return [...turns.values()].sort((a, b) => b.at - a.at).map(turn => {
@@ -51,7 +53,7 @@ export const sentBack = (verdict: TurnVerdict | null | undefined) => verdict?.co
 export const setAside = (verdict: TurnVerdict | null | undefined) => verdict?.code === "dropped";
 export const notUsed = (verdict: TurnVerdict | null | undefined) => sentBack(verdict) || setAside(verdict);
 /** A verdict counts on a result that came back; a Run that failed says only that. */
-export const verdictOf = (job: TurnJob) => job.report && !job.report.failed ? job.verdict : null;
+export const verdictOf = (job: TurnJob) => job.report && !job.report.failure ? job.verdict : null;
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
 type Ends = { end: NonNullable<TurnJob["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
@@ -73,7 +75,7 @@ const reasons = (jobs: readonly TurnJob[]) => {
 };
 export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
   const jobs = work.jobs.filter(job => job.seat === seat), byId = new Map(work.jobs.map(job => [job.id, job]));
-  const reported = jobs.filter(job => job.report && !job.report.failed), failed = jobs.filter(job => job.report?.failed);
+  const reported = jobs.filter(job => job.report && !job.report.failure), failed = jobs.filter(job => job.report?.failure);
   const backs = reported.filter(job => sentBack(job.verdict)), dropped = reported.filter(job => setAside(job.verdict));
   // A job sent back that itself answered an earlier send-back is that one's history, not another piece of work.
   const followed = new Set(backs.flatMap(job => job.next?.job ?? [])), roots = backs.filter(job => !followed.has(job.id));
@@ -125,10 +127,12 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
     const role = party === "you" ? "user" : party === "self" ? "owner" : party;
     return work.seats.find(seat => seat.role === role && (role !== "child" || seat.task === task))?.key ?? null;
   };
+  const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
   return [
     ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.request?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
-    ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member").map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
+    // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
+    ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }

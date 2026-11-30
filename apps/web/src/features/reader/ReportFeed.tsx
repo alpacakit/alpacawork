@@ -15,7 +15,7 @@ import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { compareHistoryEvents, inGallery, reportEmbed } from "@alpacawork/contract";
+import { compareHistoryEvents, inGallery, reportEmbed, toldByWork } from "@alpacawork/contract";
 import type { ControlRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -61,7 +61,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, type FeedTurn } from "@/domain/history-turns";
+import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, TurnWork, type WorkOpen } from "./turns/TurnWork";
 import { RunStats } from "./turns/RunStats";
@@ -76,7 +76,7 @@ import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
-import { scrollReport } from "./scroll-report";
+import { lightRow, scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
 import { DisclosureBody } from "@/components/ui/disclosure";
 
@@ -222,7 +222,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const ordered = [...events.values()].sort(compareHistoryEvents);
     const ranks = new Map<string, number>();
     for (let at = 0; at < ordered.length; at++) ranks.set(eventKey(ordered[at]!), at);
-    return reviewReports(questionReports(ordered.map(event => {
+    return reviewReports(questionReports(ordered.filter(event => !toldByWork(event)).map(event => {
       const said = reportEvent(event, id => id === task.id ? turnRecord(task) : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
@@ -274,8 +274,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     pages?.forEach(page => { for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head); });
     return heads;
   }, [pages]);
+  const told = useMemo((): Told[] => [...events.values()].flatMap(event => toldByWork(event) ? [{ key: eventKey(event), at: event.at, turn: event.turn!.key, ...(event.kind === "request" ? { request: event.id } : { run: event.runId }) }] : []), [events]);
   const drawnTurns = useRef<FeedTurn[]>([]);
-  const everyTurn = useMemo(() => feedTurns(rows, heads, drawnTurns.current), [rows, heads]);
+  const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
   drawnTurns.current = everyTurn;
   const filter = useTurnFilter(everyTurn);
   const turns = filter.turns;
@@ -406,8 +407,12 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   }), [setChosen]);
   // A record of the work between, named by the URL or a jump, stands open in its turn's work.
   const address = picked ?? event;
+  // Once for each address: closed again, it stays closed whatever comes after.
+  const addressed = useRef<string | null>(null);
   useEffect(() => {
+    if (addressed.current === address) return;
     const turn = address ? everyTurn.find(each => each.told.includes(address) || each.work.some(row => row.key === targets.get(address))) : undefined;
+    if (turn || !address) addressed.current = address;
     if (turn) setChosen(now => [...now].some(([key, on]) => on && key === `${WORK}${turn.key}${WORK_PART}${EVERYONE}`) ? now : new Map(now).set(`${WORK}${turn.key}${WORK_PART}${EVERYONE}`, true));
   }, [address, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
@@ -436,7 +441,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
       { at: found.at, taskId: found.taskId, id: found.id, kind: found.kind }) >= 0));
     // A deferred update still on its way can move the rows after the jump has landed; `historySearch` runs this again when it is down.
     if (picked && catchingUp) return;
-    if (found && acquired) {
+    const place = told.find(each => each.key === target);
+    if (place || found && acquired) {
       if (!picked) return;
       useViewStore.getState().setEvent(picked);
       const card = targets.get(picked);
@@ -453,7 +459,22 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
           const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`);
           const row = area.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(card ?? picked)}"]`);
           const work = everyTurn.find(each => each.told.includes(picked) || each.work.some(inside => inside.key === (card ?? picked)));
-          const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row ?? (work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`));
+          const box = work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`);
+          if (box) {
+            // Its row is there once the turn's work is read and open; until then, and where it is none of its rows, the work itself.
+            const inside = () => box.querySelector<HTMLElement>(place ? place.request ? `[data-turn-job="${CSS.escape(place.request)}"]` : `[data-turn-run="${CSS.escape(place.run ?? "")}"]` : `[data-turn-record="${CSS.escape(card ?? picked)}"]`);
+            const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useTimeView.getState().pick(task.id, null); };
+            const began = performance.now();
+            const look = () => {
+              const at = inside();
+              if (at) scrollTimer = window.setTimeout(() => arrive(inside()), reducedMotion() ? 0 : duration("base"));
+              else if (performance.now() - began > 4000) arrive(null);
+              else scrollTimer = window.setTimeout(look, 60);
+            };
+            look();
+            return;
+          }
+          const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row;
           if (destination) scrollReport(destination, questionJump ? "start" : "center", landed);
           else landed();
           useTimeView.getState().pick(task.id, null);
@@ -464,7 +485,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     // A failed read waits for the column's retry button; the jump stays, so a retry that succeeds still lands it.
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end" && picked) useTimeView.getState().pick(task.id, null);
-  }, [picked, event, reports, rows, targets, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage, setChosen]);
+  }, [picked, event, reports, told, rows, targets, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage, setChosen]);
   useEffect(() => {
     if (!flash?.landed) return;
     const timer = setTimeout(() => setFlash(now => now === flash ? null : now), duration("tint"));

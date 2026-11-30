@@ -1,4 +1,6 @@
 import type { EventTurn } from '@alpacawork/contract';
+import type { RunId } from '@alpacawork/contract';
+import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
 
 export type Boundary = {
@@ -20,8 +22,11 @@ const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind
 /** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs. */
 const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.recipient?.role === 'member' || !!event.runId && event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
 
+/** The Run a record is of: its writer, or the one whose end it is. */
+const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
+
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
-export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf: (run: string) => string | undefined = () => undefined) {
+export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf'>) {
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
@@ -29,6 +34,32 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
   const requests = new Map<string, Boundary>();
   const referenced = (event: HistoryEvent) => (event.message ? messages.get(event.message) : undefined) ??
     (event.kind === 'request' && event.answers ? answers.get(event.answers) : undefined);
+  const atTime = (at: string): Boundary | undefined => {
+    const time = Date.parse(at);
+    let low = 0, high = boundaries.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (Date.parse(boundaries[mid]!.from) <= time) low = mid + 1;
+      else high = mid;
+    }
+    return boundaries[Math.max(0, low - 1)];
+  };
+  /** Up the requests, each to the Run that sent it, until one of them is asked here; else when the first of them was made. */
+  const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Boundary | undefined => {
+    const seen = new Set<string>();
+    let key = request ?? (run && causes?.requestOf(run, at)), sender = run, time = at;
+    for (;;) {
+      const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;
+      if (own) return own;
+      const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
+      time = held?.submittedAt ?? first?.created_at ?? time;
+      const from: RunId | undefined = first?.caller?.run;
+      if (!from || seen.has(from) || !causes?.runs.has(from)) return time === undefined ? undefined : atTime(time);
+      seen.add(from);
+      sender = from;
+      key = causes.requestOf(from, time);
+    }
+  };
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
     const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null };
     boundaries.push(boundary);
@@ -65,8 +96,10 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
       if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
       if (linked && turn.result?.kind === 'dialogue' && event.kind === 'request') turn.result = null;
     } else {
-      const origin = event.runId ? requestOf(event.runId) : undefined;
-      if (origin) turn = requests.get(origin) ?? turn;
+      const run = runOf(event);
+      // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.
+      if (event.kind === 'request') turn = turnOf(event.id, undefined, event.at) ?? turn;
+      else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at) ?? turn;
       turn ??= open(event, true);
       // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
       if (event.kind === 'error' && event.author?.kind === 'member') part = 'work';
@@ -86,5 +119,10 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
     if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
   }
-  return { boundaries, parts };
+  return { boundaries, parts,
+    /** The turn of the work a request started, and of what a Run wrote (by a time) or did (in the end). */
+    ofRequest: (request: string, run?: RunId) => turnOf(request, run)?.key,
+    ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.key,
+    atTime: (at: string) => atTime(at)?.key };
 }
+export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;

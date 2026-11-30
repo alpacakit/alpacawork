@@ -3,6 +3,7 @@ import { RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type 
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
 import { runUsageSource, sumUsage, type UsageTotal } from '@alpacawork/contract';
+import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { resultHeadOf } from './workspace-records.js';
 import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
@@ -59,9 +60,17 @@ function outcome(index: HistoryTurnRecords, job: TurnJobRecords): TurnOutcome {
   return { end: 'reported', at: run.ended_at };
 }
 
+/** The work that answers a request: its own, or the later request's whose Run took it in. */
+function jobFor(index: HistoryTurnRecords, request: string) {
+  const job = index.jobs.get(request);
+  if (job?.runs.length) return job;
+  const run = index.carrier(request);
+  return (run ? index.jobOfRun.get(run) : undefined) ?? job;
+}
+
 function after(index: HistoryTurnRecords, decision: ReturnType<typeof recorded>, turn: string, dependencies?: Set<string>): TurnFollow | null {
   if (!decision || !sentBack(verdictOf(decision))) return null;
-  const first = index.jobs.get(decision.entry.id);
+  const first = jobFor(index, decision.entry.id);
   if (!first) return null;
   dependencies?.add(first.id);
   const initial = outcome(index, first);
@@ -70,13 +79,20 @@ function after(index: HistoryTurnRecords, decision: ReturnType<typeof recorded>,
   while (job && last.end === 'sentBack' && !seen.has(job.id)) {
     seen.add(job.id);
     const nextDecision = recorded(index, reportRun(index, job));
-    job = nextDecision && index.jobs.get(nextDecision.entry.id);
+    job = nextDecision && jobFor(index, nextDecision.entry.id);
     if (job && !seen.has(job.id)) {
       dependencies?.add(job.id);
       last = outcome(index, job);
     }
   }
   return { ...initial, job: first.turn === turn ? first.id : null, later: first.turn !== turn, last };
+}
+
+/** Why a Run failed, as History says it of a failed Run. */
+function failureOf(index: HistoryTurnRecords, run: TurnRun): NonNullable<TurnJob['report']>['failure'] {
+  if (!failed(run)) return null;
+  const read = run.task === null ? undefined : index.bundles.get(run.task)?.runFiles?.get(run.id)?.errorCause;
+  return { cause: runErrorCause(run.availability, read)?.cause ?? null, reason: run.reason ?? run.state };
 }
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;
@@ -129,7 +145,7 @@ function previousAim(index: HistoryTurnRecords, placements: ReadonlySet<string>,
 }
 
 /** Heads reserve the work rows and version their sources, without extracting text or reading tallies. */
-export function turnSummary(index: HistoryTurnRecords, id: string, key: string): Summary | undefined {
+export function turnSummary(index: HistoryTurnRecords, id: string, key: string, generation: string): Summary | undefined {
   const turn = index.turns.get(key);
   if (!turn) return undefined;
   const { boundary } = turn, dependencies = new Set<string>(), versionInputs: unknown[] = [];
@@ -159,7 +175,8 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
     addReason(turnReason(verdict));
     if (verdict) mark([verdict, after(index, decision, key, dependencies)]);
   };
-  mark([boundary.from, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
+  // A server started again may have read more of what a Run used than one that held the same records.
+  mark([generation, boundary.from, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
     event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
@@ -185,7 +202,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
       addSeat(workerRole(id, run.task, run.role === 'worker'), run.task, run);
     }
     const reported = report ? index.reportOf(report) : undefined;
-    if (reported) mark([reported.at, reported.title, !!reported.description]);
+    mark([report?.id ?? null, reported ? [reported.at, reported.title, !!reported.description] : null, report && failureOf(index, report)]);
     if (role === 'owner') continue;
     const caller = jobCaller(index, job);
     if (caller.job) dependencies.add(caller.job.id);
@@ -339,7 +356,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     jobs.push({ id: job.id, seat: lane.row.key, asker: asker?.row.key ?? null,
       request: request && raw ? { id: request.id, at: request.submittedAt, ...raw,
         again: how && (how.code === 'fix' || how.code === 'redo') ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null } : null,
-      report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failed: failed(report),
+      report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failure: failureOf(index, report),
         ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || role === 'child' && !!log?.description) } : null,
       verdict, next: after(index, decision, key), runs: job.runs.map(run => run.id), ...emptyUses(), conversation, placed: placedValue,
     });
