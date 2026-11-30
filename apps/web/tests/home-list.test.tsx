@@ -17,7 +17,7 @@ beforeEach(() => useViewStore.setState(useViewStore.getInitialState()));
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
 const rowsIn = (container: HTMLElement, section: string) =>
-  [...container.querySelectorAll<HTMLElement>(`[data-section="${section}"] + ol > [data-row]`)].map((row) => row.dataset.row);
+  [...container.querySelectorAll<HTMLElement>(`[data-row-section="${section}"]`)].map((row) => row.dataset.row);
 /** Whether a row says `word` for its state: in its words (a phone's, for a reader) or as its icon's name (a computer's). */
 const saysState = (row: Element, word: string) => !!row.textContent?.includes(word) || [...row.querySelectorAll("[aria-label]")].some(each => each.getAttribute("aria-label") === word);
 const heading = (container: HTMLElement, section: string) => container.querySelector(`[data-section="${section}"]`)?.textContent?.trim();

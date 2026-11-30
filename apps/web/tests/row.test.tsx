@@ -187,7 +187,7 @@ test("a parent's row says the server's summary of its children; the wait below i
   const { container } = list();
   expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
   expect(container.querySelectorAll('[data-row="T11"]')).toHaveLength(1);
-  expect(container.querySelector('[data-section="review"] + ol [data-row="T11"]')).toBeTruthy();
+  expect(container.querySelector('[data-row="T11"][data-row-section="review"]')).toBeTruthy();
   expect(head(container, "T1").querySelector("[data-row-progress]")?.textContent).toBe("0/1");
 });
 
@@ -304,7 +304,7 @@ test("every heading opens and closes its section from where it starts; this devi
     home: homeFixture([...running.map((task) => ({ taskId: task.id, section: "doing" as const })),
       { taskId: "T6", section: "review" }, { taskId: "T7", section: "held" }]) }));
   const head = (section: string) => document.querySelector<HTMLButtonElement>(`[data-section="${section}"] button`)!;
-  const rows = (section: string) => document.querySelectorAll(`[data-section="${section}"] + ol > [data-row]`).length;
+  const rows = (section: string) => document.querySelectorAll(`[data-row-section="${section}"]`).length;
   const more = () => document.querySelector<HTMLButtonElement>('[data-group-more="doing"] button');
   const draw = () => { cleanup(); render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>); };
   draw();

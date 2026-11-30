@@ -43,6 +43,19 @@ export function calendarDayOffset(at: number, other: number): number {
   return (Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) - Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())) / 86_400_000;
 }
 
+/** Rows in their own order, divided where the reader's calendar day turns; a row without a time stands alone. */
+export function calendarDays<R>(rows: readonly R[], at: (row: R) => number): { key: string; at: number; rows: R[] }[] {
+  const days: { key: string; at: number; rows: R[] }[] = [];
+  for (const row of rows) {
+    const time = at(row), date = new Date(time);
+    const key = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+    const day = days.at(-1);
+    if (day && Number.isFinite(time) && day.key === key) day.rows.push(row);
+    else days.push({ key, at: time, rows: [row] });
+  }
+  return days;
+}
+
 /** A date says its year only when it differs from the reference year's. */
 export function formatCalendarDate(at: number, reference: number, locale: string): string {
   const date = new Date(at), today = new Date(reference);

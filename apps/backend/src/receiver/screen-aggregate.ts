@@ -13,7 +13,7 @@
  * delta, and never subtract from a possibly wrong cached total; corrupt parent edges or contributions are the records'
  * and the derivation's to repair first.
  */
-import { HOME_SECTIONS, placeHome, type HomeSection, type UsageTotal } from '@alpacawork/contract';
+import { HOME_SECTIONS, homeRowAt, placeHome, type HomeSection, type UsageTotal } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { closedPageScope, type ControlIndexDTO } from '@alpacawork/contract/control';
 import { byTaskNumber } from '@alpacawork/contract/moved';
@@ -250,7 +250,7 @@ function membership(frame: Frame, id: string): Membership | undefined {
   const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
   const pages = closedPagesOf(own, home?.section, scopes);
   const ordered = home && home.section !== 'done' && (facts?.listed ?? true);
-  return { home, position, order: ordered ? { id, at: node.moved, section: HOME_SECTIONS.indexOf(home.section) } : undefined,
+  return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved), section: HOME_SECTIONS.indexOf(home.section) } : undefined,
     pages, pageOrder: moveKey(id, node.moved), scopes, task: own.kind === 'task', running: facts?.menuRunning ?? own.openRuns.length > 0,
     closed, listsWork };
 }

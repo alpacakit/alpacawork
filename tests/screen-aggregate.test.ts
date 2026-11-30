@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOME_SECTIONS, placeHome, type UsageTotal } from '@alpacawork/contract';
+import { HOME_SECTIONS, homeRowAt, placeHome, type UsageTotal } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { closedPageScope } from '@alpacawork/contract/control';
 import { byTaskNumber } from '@alpacawork/contract/moved';
@@ -41,7 +41,8 @@ function full(input: ReadonlyMap<string, Contribution>, facts: ReadonlyMap<strin
     Object.fromEntries(all.filter(t => t.ball).map(t => [t.id, t.ball!])), new Set(all.filter(t => t.homeWorking).map(t => t.id)));
   const home = placed.flatMap(each => each.row ? [each.row] : []);
   const byMoved = (a: string, b: string) => moved.get(b)! - moved.get(a)! || byTaskNumber({ id: a }, { id: b });
-  const order = home.filter(h => h.section !== 'done' && facts.get(h.taskId)?.listed !== false).sort((a, b) => HOME_SECTIONS.indexOf(a.section) - HOME_SECTIONS.indexOf(b.section) || byMoved(a.taskId, b.taskId)).map(h => h.taskId);
+  const rowAt = (h: typeof home[number]) => homeRowAt(h.section, input.get(h.taskId)!.ball, moved.get(h.taskId)!);
+  const order = home.filter(h => h.section !== 'done' && facts.get(h.taskId)?.listed !== false).sort((a, b) => HOME_SECTIONS.indexOf(a.section) - HOME_SECTIONS.indexOf(b.section) || rowAt(b) - rowAt(a) || byTaskNumber({ id: a.taskId }, { id: b.taskId })).map(h => h.taskId);
   const scopes = (t: Contribution) => facts.get(t.id)?.scopes ?? (() => {
     let node = input.get(t.projectId); const out: string[] = [];
     while (node) { if (node.kind === 'project') { if (node.lifecycle !== 'active') break; out.unshift(node.id); } node = node.parentId === null ? undefined : input.get(node.parentId); }
@@ -147,7 +148,7 @@ test('random batches match a full calculation after each update, including repar
           lifecycle: rand(5) ? 'active' : 'archived', state, baseState: state === 'held' ? 'doing' : state, hold: state === 'held',
           running, working: running || rand(3) === 0, homeWorking: rand(3) === 0, movedAt: rand(100),
           // A user's turn above working Tasks moves their rows, so balls change with the rest.
-          ball: rand(4) === 0 ? { holder: 'user', reason: 'question', at: '2026-11-17T00:00:00Z', key: `L${step}`, questionId: `L${step}`,
+          ball: rand(4) === 0 ? { holder: 'user', reason: 'question', at: `2026-11-17T00:00:${10 + rand(50)}Z`, key: `L${step}`, questionId: `L${step}`,
             aboutRunId: null, count: null, code: null, failure: null } : null,
           openRuns: running ? [[`R${index * 2}`, rand(100)], [`R${index * 2 + 1}`, rand(100)]] : [],
           usage: { runs: 1 + rand(3), runMs: rand(100), tokensUnknown: known ? 0 : 1,
