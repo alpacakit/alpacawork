@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnNote, TurnSeat } from "@alpacawork/contract";
@@ -10,6 +10,7 @@ import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 import { causeReason } from "@/domain/run-labels";
+import { duration, reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
 import { verdictOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -95,14 +96,20 @@ function Whole({ job, home, part, parts, reading, turn, close, below, say }: { j
   const reply = useQuery({ ...resources.runResult(root, job.report?.run ?? ""), enabled: part === "report" && !!job.report });
   const words = useQuery({ ...turnResources.request(root, reading.taskId, job.request?.id ?? ""), enabled: part === "request" && !!job.request });
   const file = reply.data?.files.find(each => each.kind === "result");
-  const read = part === "report" ? reply : words, state = `${part} ${read.isPending ? "wait" : "read"}`, text = part === "report" ? file?.state === "present" ? file.text : null : words.data?.text ?? null;
-  useLayoutEffect(() => say(state), [say, state]);
-  return <div data-turn-whole className={`relative z-1 flex flex-col overflow-clip rounded-md bg-lit text-sm ${below ? "mb-3" : "my-1"}`}>
+  // A child's words are drawn with its Task: the two are one wait.
+  const source = useQuery({ ...resources.taskView(root, home), enabled: home !== reading.taskId });
+  const read = part === "report" ? reply : words, waiting = read.isPending || home !== reading.taskId && source.isPending;
+  const text = waiting ? null : part === "report" ? file?.state === "present" ? file.text : null : words.data?.text ?? null;
+  // The other part's words stand, faded, until these are read: the box keeps its height.
+  const last = useRef<string | null>(null);
+  useLayoutEffect(() => { if (text !== null) last.current = text; say(`${part} ${waiting ? "wait" : "read"}`); }, [say, part, waiting, text]);
+  const shown = waiting ? last.current : text;
+  return <div className={below ? "pb-3" : "py-1"}><div data-turn-whole className="relative z-1 flex flex-col overflow-clip rounded-md bg-lit text-sm">
     <div className="flex items-center gap-1 border-b border-rule px-2 py-1 text-xs">{parts.map(each => <button key={each} type="button" aria-pressed={part === each} onClick={() => turn(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${part === each ? "font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(`turns.whole.${each}`)}</button>)}
       <button type="button" aria-label={t("turns.close")} onClick={close} className="ml-auto inline-flex size-7 items-center justify-center rounded-sm text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button></div>
-    <div className="max-h-[70vh] overflow-y-auto px-4 py-2 narrow:max-h-none">{text !== null && text !== undefined ? <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />
-      : read.isError || read.isSuccess ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} /> : <RegionSkeleton shape="text" />}</div>
-    {(text?.length ?? 0) > 600 && <button type="button" onClick={event => { const row = event.currentTarget.closest("li"); close(); requestAnimationFrame(() => row?.scrollIntoView({ block: "center" })); }} className="min-h-9 border-t border-rule px-4 text-left text-xs text-soft hover:bg-hover hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}</div>;
+    <div className="max-h-[70vh] overflow-y-auto px-4 py-2 narrow:max-h-none">{shown !== null ? <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><ReportBody text={shown} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div>
+      : !waiting ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} /> : <RegionSkeleton shape="text" />}</div>
+    {(shown?.length ?? 0) > 600 && <button type="button" onClick={event => { const row = event.currentTarget.closest("li"); close(); setTimeout(() => row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }), duration("base") + 40); }} className="min-h-9 border-t border-rule px-4 text-left text-xs text-soft hover:bg-hover hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}</div></div>;
 }
 
 /** A recorded reason that is of no one piece of work, or what happened to the owner's conversation. */
@@ -126,5 +133,5 @@ export const RecordRow = memo(function RecordRow({ row, to, named, track, readin
     <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
   return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
     {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 text-muted transition-transform ${open ? "rotate-180" : ""}`} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
-    {more && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="mb-3 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-4 py-2 text-sm narrow:max-h-none"><ReportBody text={body} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div></DisclosureBody>}</li>;
+    {more && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="pb-3"><div className="max-h-[70vh] overflow-y-auto rounded-md bg-lit px-4 py-2 text-sm narrow:max-h-none"><ReportBody text={body} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div></div></DisclosureBody>}</li>;
 });
