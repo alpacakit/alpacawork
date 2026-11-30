@@ -229,11 +229,11 @@
     },
     "list": {
       "wait": "Waits for {{ids}}",
-      "waitMore_one": "Waits for {{id}} and {{count}} more",
-      "waitMore_other": "Waits for {{id}} and {{count}} more",
       "waited": "Next: {{id}}",
       "waitedMore_one": "Next: {{id}} +{{count}}",
-      "waitedMore_other": "Next: {{id}} +{{count}}"
+      "waitedMore_other": "Next: {{id}} +{{count}}",
+      "waitMore_one": "Waits for {{id}} and {{count}} more",
+      "waitMore_other": "Waits for {{id}} and {{count}} more"
     },
     "onlyThis": "Waits only for this task",
     "runEnding": "waiting for its run to end",
@@ -322,9 +322,9 @@
     "jumpToLatest": "Jump to latest",
     "listQuestions_one": "List of {{count}} question for you",
     "listQuestions_other": "List of {{count}} questions for you",
-    "questionsUnavailable": "Could not read the questions.",
     "questions_one": "Question for you · {{count}}",
     "questions_other": "Questions for you · {{count}}",
+    "questionsUnavailable": "Could not read the questions.",
     "received": "Received by this task",
     "result": {
       "from": "Result from {{who}}",

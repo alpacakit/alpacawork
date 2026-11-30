@@ -217,9 +217,9 @@
     },
     "list": {
       "wait": "{{ids}} 待ち",
-      "waitMore_other": "{{id}} ほか{{count}}件待ち",
       "waited": "後続 {{id}}",
-      "waitedMore_other": "後続 {{id}} ほか{{count}}件"
+      "waitedMore_other": "後続 {{id}} ほか{{count}}件",
+      "waitMore_other": "{{id}} ほか{{count}}件待ち"
     },
     "onlyThis": "このタスクだけを待っています",
     "runEnding": "実行の終わり待ち",
@@ -306,8 +306,8 @@
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
-    "questionsUnavailable": "質問を読み取れませんでした。",
     "questions_other": "あなたへの質問 {{count}}件",
+    "questionsUnavailable": "質問を読み取れませんでした。",
     "received": "このタスクが受け取り済み",
     "result": {
       "from": "{{who}} の結果",

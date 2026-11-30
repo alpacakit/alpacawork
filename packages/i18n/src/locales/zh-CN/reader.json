@@ -217,9 +217,9 @@
     },
     "list": {
       "wait": "等待 {{ids}}",
-      "waitMore_other": "等待 {{id}} 及另外 {{count}} 个",
       "waited": "后续：{{id}}",
-      "waitedMore_other": "后续：{{id}} +{{count}}"
+      "waitedMore_other": "后续：{{id}} +{{count}}",
+      "waitMore_other": "等待 {{id}} 及另外 {{count}} 个"
     },
     "onlyThis": "只等待此任务",
     "runEnding": "等待其运行结束",
@@ -306,8 +306,8 @@
     "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
-    "questionsUnavailable": "无法读取提问。",
     "questions_other": "给你的提问 · {{count}}",
+    "questionsUnavailable": "无法读取提问。",
     "received": "此任务已收到",
     "result": {
       "from": "{{who}} 的结果",
