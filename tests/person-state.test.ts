@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPersonSettings, createNoticeState } from '@alpacawork/backend/test-dist/receiver/person-state.js';
+import { createPersonSettings, createNoticeState, createSnippets } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { morningUntil, personalSettings, type SettingDefinition } from '@alpacawork/contract';
 
@@ -40,6 +40,23 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.equal(statSync(path).mode & 0o777, 0o600);
   writeFileSync(path, '{bad');
   assert.throws(() => settings.get(), { status: 503 });
+}));
+
+test('snippets keep one per key, change only what is named and refuse a save from an older list', synthetic(async (root) => {
+  const snippets = createSnippets(root), empty = snippets.get();
+  assert.deepEqual(empty.snippets, []);
+  const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision);
+  await assert.rejects(snippets.set({ key: 'pr', text: 'x' }, empty.revision), { status: 409 });
+  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x', create: true }, added.revision), { status: 400 });
+  await assert.rejects(snippets.set({ key: 'pr' }, added.revision), { status: 400 });
+  const second = await snippets.set({ key: 'pr', text: 'open a PR' }, added.revision);
+  await assert.rejects(snippets.set({ key: 'pr', newKey: 'REVIEW' }, second.revision), { status: 400 });
+  const renamed = await snippets.set({ key: 'review', newKey: 'check', category: null }, second.revision);
+  assert.deepEqual(renamed.snippets, [{ key: 'check', text: 'check it\ntwice', category: null }, { key: 'pr', text: 'open a PR', category: null }]);
+  const left = await snippets.delete('CHECK', renamed.revision);
+  assert.deepEqual(left.snippets.map(each => each.key), ['pr']);
+  await assert.rejects(snippets.delete('check', left.revision), { status: 400 });
+  assert.deepEqual(createSnippets(root).get(), left);
 }));
 
 test('a read that names no language saves nothing, so the screen still chooses its language from the browser', synthetic(async (root) => {

@@ -17,7 +17,7 @@ export async function publicationDriver(root: string, store: ControlStore, obser
   const ticks: { tasks: number }[] = [], publications: { frame: PublishedFrame; full: boolean }[] = [];
   let pause: Promise<void> | undefined;
   const personal = (): PersonalProjection => ({
-    person: { settings: null, notices: state.fresh ? 'b'.repeat(64) : null, coordinator: null },
+    person: { settings: null, notices: state.fresh ? 'b'.repeat(64) : null, snippets: null, coordinator: null },
     presence: { state: 'away', until: null }, host: null, coordinatorWork: null });
   // A Task whose derivation fails until the retry check lets it succeed.
   let failing: string | undefined;

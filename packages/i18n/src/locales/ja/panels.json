@@ -535,6 +535,7 @@
       "notifications": "通知",
       "projects": "プロジェクト",
       "skills": "おすすめスキル",
+      "snippets": "スニペット",
       "update": "アップデート"
     },
     "title": "設定",
@@ -555,6 +556,27 @@
         "unknown": "不明"
       },
       "withApp": "alpacawork と一緒に更新"
+    },
+    "snippets": {
+      "add": "追加",
+      "back": "スニペット一覧",
+      "category": "カテゴリ",
+      "categoryPlaceholder": "新しいカテゴリ",
+      "delete": "削除",
+      "deleted": "{{key}} を削除しました",
+      "discarded": "書きかけの変更を破棄しました",
+      "key": "キー",
+      "keyHint": "入力欄で {{mark}} に続けて打つ言葉",
+      "keyInvalid": "キーは空白なしで、{{mark}} 以外の文字から始めてください",
+      "lead": "入力欄で {{mark}} とキーを打つと、登録した文を入れられます。",
+      "needed": "キーと文を入れてください",
+      "noMatches": "当てはまるスニペットがありません",
+      "none": "スニペットはまだありません",
+      "save": "保存",
+      "search": "キー・文・カテゴリを検索",
+      "text": "入力欄に入る文",
+      "uncategorized": "カテゴリなし",
+      "undo": "元に戻す"
     }
   },
   "telemetry": {

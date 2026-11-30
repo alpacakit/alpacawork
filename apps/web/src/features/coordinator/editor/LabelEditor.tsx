@@ -42,6 +42,10 @@ import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
 import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from '../LabelFace';
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
+import { SNIPPET_MARK, type Snippet } from '@alpacawork/contract';
+import { categoriesOf, ENDS_STATEMENT, findSnippets, snippetLine, SNIPPET_TRIGGERS } from '@/domain/snippets';
+import { useSnippets } from '@/data/snippets';
+import { openSettings } from '@/state/dialog-store';
 import { choose, sideways } from './insert-choice';
 import { useProjects } from '@/data/queries';
 import { ProjectTile } from '@/components/ui/project-tile';
@@ -200,7 +204,13 @@ function typedTasks(lookup: (id: string) => { id: string; title: string } | unde
 
 /** A # item is a task, or a project (`project`), drawn in the row of project labels on top of the list. */
 type Item = { id: string; label: ReactNode; apply: (editor: Editor, range: { from: number; to: number }) => void; project?: { name: string } };
-type Menu = { key: PluginKey; kind: 'task' | 'skill'; query: string; items: Item[]; index: number; pick: (item: Item) => void };
+type MenuKind = 'task' | 'skill' | 'snippet';
+/** `index` is -1 while nothing is chosen, so Enter is the input's. `category` is what the ; list is narrowed to. */
+type Menu = { key: PluginKey; kind: MenuKind; query: string; category: string | null; items: Item[]; index: number; pick: (item: Item) => void };
+const NOT_AFTER: Record<MenuKind, RegExp> = { task: INSIDE_WORD, skill: INSIDE_WORD, snippet: ENDS_STATEMENT };
+/** A `;` alone is punctuation until its key is typed or a row is moved to: it chooses nothing, and what matches no snippet opens no list. */
+const firstChoice = (kind: MenuKind, items: readonly Item[], query: string, kept?: string) =>
+  kind === 'snippet' && !query ? -1 : choose(items, query, kept);
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 /**
  * Whether Enter breaks the line here, and the input's hint says so. Pointer precision is a conservative proxy, not
@@ -208,31 +218,41 @@ const fold = (s: string) => s.normalize('NFKC').toLowerCase();
  * shortcut still sends.
  */
 const enterBreaksLine = (at: globalThis.Document) => at.defaultView ? hasCoarsePointer(at.defaultView) : false;
-function suggestions(kind: Menu['kind'], char: string, items: (query: string) => Item[], show: (menu: Menu | null) => void, current: () => Menu | null) {
+function suggestions(kind: MenuKind, char: string, items: (query: string, category: string | null) => Item[], show: (menu: Menu | null) => void, current: () => Menu | null) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null,
-      allow: ({ state, range }) => !INSIDE_WORD.test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
-      items: ({ query }) => items(query), command: ({ editor, range, props }) => props.apply(editor, range),
-      render: () => ({ onStart: p => { const list = items(p.query); show({ key, kind, query: p.query, items: list, index: choose(list, p.query), pick: item => p.command(item) }); },
-        onUpdate: p => { const list = items(p.query), before = current(); show({ key, kind, query: p.query, items: list, index: choose(list, p.query, before?.items[before.index]?.id), pick: item => p.command(item) }); },
+      allow: ({ state, range }) => !NOT_AFTER[kind].test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
+      items: ({ query }) => items(query, null), command: ({ editor, range, props }) => props.apply(editor, range),
+      render: () => {
+        const open = (p: { query: string; command: (item: Item) => void }, before: Menu | null) => {
+          const category = before?.category ?? null, list = items(p.query, category);
+          if (kind === 'snippet' && p.query && !list.length && category === null) return show(null);
+          show({ key, kind, query: p.query, category, items: list, index: firstChoice(kind, list, p.query, before?.items[before.index]?.id), pick: item => p.command(item) });
+        };
+        return { onStart: p => open(p, null), onUpdate: p => open(p, current()),
         onExit: () => show(null), onKeyDown: ({ event, view }) => {
           const menu = current(); if (!menu || composing(event, view)) return false;
           if (event.key === 'Escape') { exitSuggestion(view, key); show(null); return true; }
           if (!menu.items.length) return false;
-          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { show({ ...menu, index: (menu.index + (event.key === 'ArrowDown' ? 1 : -1) + menu.items.length) % menu.items.length }); return true; }
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { show({ ...menu, index: event.key === 'ArrowDown' ? (menu.index + 1) % menu.items.length : (Math.max(menu.index, 0) - 1 + menu.items.length) % menu.items.length }); return true; }
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             const index = sideways(menu.items, menu.index, event.key === 'ArrowRight' ? 1 : -1);
             if (index === null) return false;
             show({ ...menu, index }); return true;
           }
-          if (event.key === 'Tab') { menu.pick(menu.items[menu.index]!); return true; }
+          if (event.key === 'Tab' && menu.index >= 0) { menu.pick(menu.items[menu.index]!); return true; }
           return false;
-        } }),
+        } };
+      },
     })];
   } });
 }
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
+
+/** A snippet goes in as its own words, its lines kept, to be read and changed before it is sent. */
+const insertSnippet = ({ text }: Snippet) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range,
+  text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []])).run();
 
 export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
   draft: ReturnType<typeof useInputDraft>; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
@@ -244,8 +264,9 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const projects = useProjects();
   // The task the detail panel shows.
   const viewing = useViewStore(shownInReader);
-  const latest = useRef({ projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
-  latest.current = { projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
+  const snippets = useSnippets(), saved = snippets.data?.snippets;
+  const latest = useRef({ saved, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
+  latest.current = { saved, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
   const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
   const show = (m: Menu | null) => { menuRef.current = m; setMenu(m); };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
@@ -267,6 +288,16 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     const foldedQuery = fold(query);
     return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><SkillMark />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
   };
+  const snippetItems = (query: string, category: string | null): Item[] => findSnippets(latest.current.saved ?? [], query, category).map(snippet => ({ id: snippet.key, apply: insertSnippet(snippet),
+    label: <><span dir="auto" className="max-w-[60%] flex-none truncate font-medium"><span className="text-soft">{SNIPPET_MARK}</span>{snippet.key}</span><span dir="auto" className="min-w-0 flex-1 truncate text-muted">{snippetLine(snippet.text)}</span></> }));
+  const narrowTo = (menu: Menu, category: string | null) => {
+    const items = snippetItems(menu.query, category);
+    show({ ...menu, category, items, index: firstChoice('snippet', items, menu.query) });
+  };
+  useEffect(() => {
+    const current = menuRef.current;
+    if (current?.kind === 'snippet') narrowTo(current, current.category);
+  }, [saved]);
   useEffect(() => {
     const current = menuRef.current;
     if (current?.kind === 'skill') show({ ...current, items: skillItems(current.query), index: 0 });
@@ -310,6 +341,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, taskItems, show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, skillItems, show, () => menuRef.current)),
+      ...SNIPPET_TRIGGERS.map(char => suggestions('snippet', char, snippetItems, show, () => menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -351,7 +383,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches.
-        if (!shortcut && menuRef.current) {
+        if (!shortcut && menuRef.current && (menuRef.current.kind !== 'snippet' || menuRef.current.index >= 0)) {
           const menu = menuRef.current;
           event.preventDefault();
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
@@ -389,6 +421,15 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
+  // The list's way to the snippets themselves: the ; that opened it, and what was typed of a key, go with it.
+  const manageSnippets = (menu: Menu) => {
+    closeMenu();
+    const to = editor?.state.selection.from;
+    if (editor && to !== undefined) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
+    openSettings('snippets');
+  };
+  const categories = categoriesOf(saved ?? []);
+  const menuName = { task: t('input.tasks'), skill: t('input.skills'), snippet: t('input.snippets') };
   const closeMenu = () => { if (editor && menuRef.current) exitSuggestion(editor.view, menuRef.current.key); show(null); return true; };
   useEscapeLayer(!!menu, ESCAPE_LAYER.input, closeMenu);
   useCloseOnPhoneBack(!!menu, closeMenu);
@@ -430,10 +471,17 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className="pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]" />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" aria-label={t(menu.kind === 'task' ? 'input.tasks' : 'input.skills')} style={position} onMouseDown={e => e.preventDefault()} className="fixed z-(--layer-popover) overflow-y-auto rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float">
-      <div className="px-3 py-1 text-xs text-muted">{t(menu.kind === 'task' ? 'input.tasks' : 'input.skills')}</div>
+    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className="fixed z-(--layer-popover) overflow-y-auto rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float">
+      <div className="px-3 py-1 text-xs text-muted">{menuName[menu.kind]}</div>
+      {menu.kind === 'snippet' && categories.length > 1 && <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
+        className="flex gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+        {[null, ...categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
+          className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
+        <span aria-hidden="true" className="w-6 flex-none" />
+      </div>}
       {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
+        : menu.kind === 'snippet' && !saved?.length ? <Message tone={snippets.isError ? 'caution' : 'empty'} size="line" live className="px-3 py-2" title={t(snippets.isError ? 'input.snippetsUnread' : 'input.snippetsNone')} />
         : <Message tone="empty" size="line" live icon="search" className="px-3 py-2" title={t('input.noMatches')} />)}
       {/* The projects lead the list as one row of their labels, scrolled sideways, its far end faded when more follow. */}
       {menu.items.some(item => item.project) && <div role="group" aria-label={t('input.projects')} data-project-row
@@ -443,11 +491,12 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         <span aria-hidden="true" className="w-6 flex-none" />
       </div>}
       {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="sticky -bottom-1 mt-1 -mb-1 flex w-full items-center border-t border-line bg-raised px-3 py-2 text-left text-muted hover:text-ink pointer-coarse:min-h-11">{t(saved?.length ? 'input.snippetsManage' : 'input.snippetsAdd')}</button>}
     </div>, at.body)}
   </div>;
 }
-export function typeTrigger(editor: Editor | null, char: '#' | '/') {
+export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {
   if (!editor || !editor.isEditable) return;
   const before = editor.state.doc.textBetween(Math.max(0, editor.state.selection.from - 1), editor.state.selection.from, '\n', '\ufffc');
-  editor.chain().focus().insertContent(`${INSIDE_WORD.test(before) ? ' ' : ''}${char}`).run();
+  editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? ENDS_STATEMENT : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
 }

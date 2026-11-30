@@ -740,6 +740,33 @@
   },
   {
     "reason": {
+      "kind": "snippets_changed"
+    },
+    "en": "Snippets changed elsewhere"
+  },
+  {
+    "reason": {
+      "kind": "snippet_key_taken",
+      "key": "review"
+    },
+    "en": "The key review is already used"
+  },
+  {
+    "reason": {
+      "kind": "snippet_not_found",
+      "key": "review"
+    },
+    "en": "There is no snippet with the key review"
+  },
+  {
+    "reason": {
+      "kind": "snippet_text_required",
+      "key": "review"
+    },
+    "en": "The new snippet review needs its text"
+  },
+  {
+    "reason": {
       "kind": "notice_state_changed_another_view"
     },
     "en": "The notification state changed in another view"

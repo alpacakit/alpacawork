@@ -17,7 +17,7 @@ import { maintenance } from '../maintenance.js';
 import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedPages } from './index-pages.js';
 const pageReads = new ProjectedPages();
-import { createFirstRunState, createNoticeState, createPersonSettings } from './person-state.js';
+import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets } from './person-state.js';
 import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
@@ -42,11 +42,12 @@ export interface Context extends TaskContext {
   readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
   personSettings?: ReturnType<typeof createPersonSettings>;
   noticeState?: ReturnType<typeof createNoticeState>;
+  snippets?: ReturnType<typeof createSnippets>;
   firstRun?: ReturnType<typeof createFirstRunState>;
   skills?: FirstRunSkills;
   /** The index Owner already serialized this representation; the HTTP adapter sends its bytes directly. */
   readLive?: () => Promise<Response>;
-  personChanged?: (kind: 'settings' | 'notices', revision: string | null) => void;
+  personChanged?: (kind: 'settings' | 'notices' | 'snippets', revision: string | null) => void;
 }
 /** `host[:port]` as browsers send it: lower-case, no scheme, no path. */
 export { PUBLIC_HOST_PATTERN };
@@ -402,6 +403,28 @@ const implementations = {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
       context.personChanged?.('settings', result.revision);
+      return result;
+    },
+  },
+  'snippet/list': {
+    run: (root, _input, context) => {
+      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      return context.snippets!.get();
+    },
+  },
+  'snippet/set': {
+    act: () => ({ action: { name: 'snippet.set' }, task: null }),
+    run: async (_root, { expectedRevision, ...change }, context) => {
+      const result = await context.snippets!.set(change, expectedRevision);
+      context.personChanged?.('snippets', result.revision);
+      return result;
+    },
+  },
+  'snippet/delete': {
+    act: () => ({ action: { name: 'snippet.set' }, task: null }),
+    run: async (_root, input, context) => {
+      const result = await context.snippets!.delete(input.key, input.expectedRevision);
+      context.personChanged?.('snippets', result.revision);
       return result;
     },
   },

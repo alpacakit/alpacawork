@@ -549,6 +549,7 @@
       "notifications": "Notificaciones",
       "projects": "Proyectos",
       "skills": "Habilidades recomendadas",
+      "snippets": "Fragmentos",
       "update": "Actualización"
     },
     "title": "Configuración",
@@ -569,6 +570,27 @@
         "unknown": "desconocida"
       },
       "withApp": "Se actualiza con alpacawork"
+    },
+    "snippets": {
+      "add": "Añadir",
+      "back": "Fragmentos",
+      "category": "Categoría",
+      "categoryPlaceholder": "Nueva categoría",
+      "delete": "Eliminar",
+      "deleted": "Se eliminó {{key}}",
+      "discarded": "Se descartaron los cambios sin guardar",
+      "key": "Clave",
+      "keyHint": "Lo que escribes después de {{mark}} en el campo de entrada",
+      "keyInvalid": "Una clave no lleva espacios ni empieza por {{mark}}",
+      "lead": "Escribe {{mark}} y una clave en el campo de entrada para insertar el texto guardado aquí.",
+      "needed": "Escribe una clave y el texto",
+      "noMatches": "No hay fragmentos que coincidan",
+      "none": "Aún no hay fragmentos",
+      "save": "Guardar",
+      "search": "Buscar claves, textos y categorías",
+      "text": "Texto que se inserta",
+      "uncategorized": "Sin categoría",
+      "undo": "Deshacer"
     }
   },
   "telemetry": {

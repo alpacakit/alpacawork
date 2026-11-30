@@ -535,6 +535,7 @@
       "notifications": "通知",
       "projects": "项目",
       "skills": "推荐技能",
+      "snippets": "快捷短语",
       "update": "更新"
     },
     "title": "设置",
@@ -555,6 +556,27 @@
         "unknown": "未知"
       },
       "withApp": "随 alpacawork 一起更新"
+    },
+    "snippets": {
+      "add": "添加",
+      "back": "快捷短语",
+      "category": "分类",
+      "categoryPlaceholder": "新分类",
+      "delete": "删除",
+      "deleted": "已删除 {{key}}",
+      "discarded": "已放弃未保存的更改",
+      "key": "键",
+      "keyHint": "在输入框中 {{mark}} 之后输入的词",
+      "keyInvalid": "键不能包含空格，也不能以 {{mark}} 开头",
+      "lead": "在输入框中输入 {{mark}} 和键，即可填入此处保存的文本。",
+      "needed": "请输入键和文本",
+      "noMatches": "没有匹配的快捷短语",
+      "none": "还没有快捷短语",
+      "save": "保存",
+      "search": "搜索键、文本和分类",
+      "text": "填入输入框的文本",
+      "uncategorized": "无分类",
+      "undo": "撤销"
     }
   },
   "telemetry": {

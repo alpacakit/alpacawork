@@ -146,6 +146,8 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'config.set', action: { name: 'config.set' }, task: null, allow: proxies },
   ...(['settings.read', 'settings.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,
     note: 'the person\'s own settings: a Run hears the user only through quoted words' })),
+  ...(['snippet.read', 'snippet.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,
+    note: 'the person\'s own snippets' })),
   { act: 'field.list', action: { name: 'field.list' }, task: null, allow: everyone },
   { act: 'field.set', action: { name: 'field.set' }, task: null, allow: proxies, note: 'definitions are shared by every project' },
   { act: 'field.delete', action: { name: 'field.delete' }, task: null, allow: proxies },

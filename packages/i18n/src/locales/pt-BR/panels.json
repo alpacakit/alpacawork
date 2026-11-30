@@ -549,6 +549,7 @@
       "notifications": "Notificações",
       "projects": "Projetos",
       "skills": "Habilidades recomendadas",
+      "snippets": "Trechos",
       "update": "Atualização"
     },
     "title": "Configurações",
@@ -569,6 +570,27 @@
         "unknown": "desconhecida"
       },
       "withApp": "Atualizada com o alpacawork"
+    },
+    "snippets": {
+      "add": "Adicionar",
+      "back": "Trechos",
+      "category": "Categoria",
+      "categoryPlaceholder": "Nova categoria",
+      "delete": "Excluir",
+      "deleted": "{{key}} foi excluído",
+      "discarded": "As alterações não salvas foram descartadas",
+      "key": "Chave",
+      "keyHint": "O que você digita depois de {{mark}} no campo de entrada",
+      "keyInvalid": "Uma chave não tem espaços nem começa com {{mark}}",
+      "lead": "Digite {{mark}} e uma chave no campo de entrada para inserir o texto salvo aqui.",
+      "needed": "Digite uma chave e o texto",
+      "noMatches": "Nenhum trecho corresponde",
+      "none": "Ainda não há trechos",
+      "save": "Salvar",
+      "search": "Buscar chaves, textos e categorias",
+      "text": "Texto inserido no campo",
+      "uncategorized": "Sem categoria",
+      "undo": "Desfazer"
     }
   },
   "telemetry": {
