@@ -285,7 +285,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
   // changes its ring, not its place; do not remeasure every row or restart its visibility observer for that.
   const rowLayout = useMemo(() => JSON.stringify(sections.map(({ section, nodes, folds, hidden, open }) => [section, nodes.map(({ task }) => task.id),
-    folds.map(({ name, count, parts }) => [name, count, parts.map(({ day, nodes }) => [day.key, nodes.map(({ task }) => task.id)])]), hidden !== null, open])), [sections]);
+    folds.map(({ name, parts }) => [name, parts.map(({ day, nodes }) => [day.key, nodes.map(({ task }) => task.id)])]), hidden !== null, open])), [sections]);
   useLayoutEffect(() => {
     const root = box.current;
     if (!root || typeof IntersectionObserver === "undefined") return;

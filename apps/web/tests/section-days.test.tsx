@@ -61,4 +61,7 @@ test("yesterday starts open and what came before starts folded, each kept on thi
   useViewStore.getState().openTask("T2", { reader: true, pane: "task" });
   draw();
   expect(rows()).toEqual(["T1", "T2"]);
+  useViewStore.getState().openTask("T4", { reader: true, pane: "task" });
+  draw();
+  expect(rows()).toEqual(["T1", "T3", "T4"]);
 });
