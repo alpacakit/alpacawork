@@ -19,8 +19,8 @@ const isAsk = (event: HistoryEvent) => !event.fromChild && (event.kind === 'dial
 const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind === 'owner' &&
   (event.kind === 'report' || event.kind === 'review' || event.kind === 'question' && event.askedTo === 'user');
 
-/** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs. */
-const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.recipient?.role === 'member' || !!event.runId && event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
+/** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs, nor is what a person asked a member. */
+const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.recipient?.role === 'member' && event.author?.kind !== 'human' || !!event.runId && event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
 
 /** The Run a record is of: its writer, or the one whose end it is. */
 const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
@@ -77,16 +77,19 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
       end = start;
     }
   }
+  /** Something was answered since the last ask, whichever turn it stands in: the next ask opens its own. */
+  let replied = false;
   for (const event of chronological()) {
     let turn = boundaries.at(-1);
     let part: EventTurn['part'];
     if (isAsk(event)) {
       const linked = referenced(event);
       if (linked) turn = linked;
-      else if (!turn || turn.beforeFirstAsk || turn.result || event.kind === 'answer' ||
+      else if (!turn || turn.beforeFirstAsk || turn.result || replied || event.kind === 'answer' ||
         turn.asks.every(ask => ask.kind === 'dialogue') &&
         (event.kind === 'dialogue' || turn.asks.some(ask => ask.summary.trim()))) turn = open(event, false);
       part = linked && event.kind === 'request' ? 'covered' : 'ask';
+      replied = false;
       turn.asks.push(event);
       if (event.kind === 'request') requests.set(event.id, turn);
       if (event.message) messages.set(event.message, turn);
@@ -112,8 +115,9 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
           parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
         }
         turn.result = event;
+        replied = true;
         part = 'result';
-      } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || event.kind === 'comment' && event.author?.kind === 'human')) part = 'after';
+      } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || (event.kind === 'comment' || event.kind === 'request') && event.author?.kind === 'human')) part = 'after';
       else part = 'work';
     }
     if (part === 'work' && toldAsJob(event)) part = 'told';

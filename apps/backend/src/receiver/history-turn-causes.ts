@@ -36,16 +36,6 @@ export function turnCauses(records: RecordsReader, id: string) {
   const family = turnFamily(records, id);
   const requests = new Map(family.flatMap(bundle => bundle.requests.map(request => [request.id, request] as const)));
   const runs = new Map(family.flatMap(bundle => bundle.runs.map(run => [run.id, run] as const)));
-  // A Run woken by returns goes on with what it had asked them for: the instruction of the Run that sent the newest of
-  // the requests they close. With no such record, as any Run that continues, the preceding instruction of its placement.
-  const wokenBy = new Map<string, StoredRequest>();
-  for (const bundle of family) for (const row of bundle.returns) {
-    const closed = row.requestId ? requests.get(row.requestId) : undefined;
-    if (closed) for (const { wakeRequestId } of row.deliveries) {
-      const held = wokenBy.get(wakeRequestId);
-      if (!held || sameInstant(closed.submittedAt, held.submittedAt) > 0) wokenBy.set(wakeRequestId, closed);
-    }
-  }
   const byPlacement = new Map<string, ReadRunRecord[]>();
   for (const run of runs.values()) {
     const list = byPlacement.get(run.placementId) ?? [];
@@ -54,15 +44,14 @@ export function turnCauses(records: RecordsReader, id: string) {
   }
   const creator = new Map<string, ReadRunRecord>();
   for (const list of byPlacement.values()) for (const run of list.sort(byCreated)) if (!creator.has(run.requestId)) creator.set(run.requestId, run);
+  // A Run that only goes on (woken by a return, say) goes on with what its placement was last asked: what it says then is of
+  // everything asked so far, so it stands with the newest of it.
   const instruction = new Map<RunId, string>();
   for (const list of byPlacement.values()) {
     let prior: string | undefined;
     for (const run of list) {
-      const continues = requests.get(run.requestId)?.purpose === 'return_continuation';
-      if (!continues) prior = run.requestId;
-      const sent = wokenBy.get(run.requestId), caller = sent && creator.get(sent.id)?.caller?.run;
-      const asked = (continues && caller ? instruction.get(caller) : undefined) ?? prior;
-      if (asked) instruction.set(run.id, asked);
+      if (requests.get(run.requestId)?.purpose !== 'return_continuation') prior = run.requestId;
+      if (prior) instruction.set(run.id, prior);
     }
   }
   /** The requests a Run took in after its own, newest first. */

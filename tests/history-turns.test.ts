@@ -99,7 +99,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
   assert.deepEqual((await read('released')).find(job => job.id === 'w1')?.next?.last, { end: 'dropped', at: at(11) });
 });
 
-test('a Run woken by a return goes on with the turn that sent the work, whatever was asked since', async () => {
+test('a Run woken by a return goes on with what was asked last, and the work it had sent stays where it was sent', async () => {
   const home = bundle('T2', 'P1', [entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
     entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked' })]);
   const current = { ...home, placements: [place('T2', 'owner'), place('T2', 'worker')],
@@ -111,8 +111,9 @@ test('a Run woken by a return goes on with the turn that sent the work, whatever
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
   const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
   const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
-  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1), at(13)]);
-  assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9)]);
+  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1)]);
+  assert.deepEqual(turns.start?.jobs.map(job => job.id), ['w1']);
+  assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9), at(13)]);
 });
 
 test('a grandchild launch and a new tally invalidate only the work that can change', async t => {
@@ -253,7 +254,7 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.deepEqual(answered.turns.start!.jobs.map(job => job.id), ['w']);
   assert.deepEqual(answered.turns.answer!.jobs.map(job => job.id), ['wB']);
 
-  // Woken by a return after a newer ask, a Run and the child's records are of the turn that sent the work.
+  // Woken by a return after a newer ask, a Run reports on the newer; the child's records are of the turn that sent the work.
   const woken = await read({ ...bundle('T2', 'P1', [says('first', 7, 'R1', 'done'), says('woken', 14, 'R4', 'done')]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('next', 'T2', 'owner', 9, human, 'R3'),
       request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
@@ -263,9 +264,15 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   { ...bundle('T3', 'T2', [entry('child', 12, { actor: { kind: 'placement', placementId: 'child' }, runId: 'R5', fromState: 'doing', toState: 'done' })]),
     placements: [place('T3', 'child')], requests: [request('c1', 'T3', 'child', 4, owner, 'R5'), request('c2', 'T3', 'child', 5, owner, 'R6')],
     runs: [run('R5', 'T3', 'child', 'c1', 4, 12, { caller: { run: 'R1' } }), run('R6', 'T3', 'child', 'c2', 12, 14, { state: 'failed', reason: 'limit', caller: { run: 'R1' } })] });
-  assert.deepEqual([woken.part.child, woken.part.R6, woken.part.woken], ['start told', 'start notice', 'start result']);
+  assert.deepEqual([woken.part.child, woken.part.R6, woken.part.woken], ['start told', 'start notice', 'next result']);
   assert.deepEqual(woken.turns.start!.jobs.map(job => job.id), ['c1', 'c2']);
   assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'limit');
+
+  // A Run still at an older ask answers that one, and what is asked next is a turn of its own.
+  const late = await read({ ...bundle('T2', 'P1', [says('early', 3, 'R1', 'done'), says('late', 8, 'R1', 'done')]), placements: [place('T2', 'owner')],
+    requests: [request('a', 'T2', 'owner', 1, human, 'R1'), request('b', 'T2', 'owner', 5, human, 'R2'), request('c', 'T2', 'owner', 12, human, 'R3')],
+    runs: [run('R1', 'T2', 'owner', 'a', 1, 9), run('R2', 'T2', 'owner', 'b', 9, 11), run('R3', 'T2', 'owner', 'c', 12, 14)] });
+  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
 
   // A correction another request joined is answered by the Run that took both in.
   const reason = { taken: { of: 'R2', code: 'fix', cause: 'shortfall', aspects: [] } } as const;
