@@ -7,7 +7,7 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
  * open section shows before "N more". `earlier`: an open section shows today's rows and folds those of the days before, by
  * when its rows have stood there since, which its order must be by too (contract's homeRowAt).
  */
-export const SECTION_START: Readonly<Record<HomeSection, { open: boolean; rows?: number; earlier?: true }>> = {
+export const SECTION_START: Readonly<Record<HomeSection, { open: boolean } & ({ rows?: number; earlier?: never } | { rows?: never; earlier?: true })>> = {
   doing: { open: true, rows: 4 }, error: { open: true }, review: { open: true, earlier: true },
   awaited: { open: false }, todo: { open: true }, held: { open: false }, done: { open: false },
 };

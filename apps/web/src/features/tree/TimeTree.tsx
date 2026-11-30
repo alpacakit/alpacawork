@@ -573,9 +573,8 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
 
 /** A line of a section that is not a row: "N more", the fold of the rows from before today, a day's name. `band`: on a ground of its own across the list. */
 function SectionLine({ shared, data, band = false, children }: { shared: Shared; data: Record<`data-${string}`, string>; band?: boolean; children: ReactNode }) {
-  return <div {...data} className={cn("border-b border-rule", band && "bg-well")}>
-    {/* Opaque, as what scrolls under it, in the band's colour. */}
-    <div style={frozen(shared)} className={cn("sticky left-0 flex pl-list-text", band ? "bg-[color-mix(in_oklab,var(--hover)_70%,var(--bg))]" : "bg-bg", columnEdge(shared))}>{children}</div>
+  return <div {...data} className={cn("border-b border-rule", band && "bg-hover")}>
+    <div style={frozen(shared)} className={cn("sticky left-0 flex pl-list-text", band ? "bg-hover" : "bg-bg", columnEdge(shared))}>{children}</div>
   </div>;
 }
 const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11";
