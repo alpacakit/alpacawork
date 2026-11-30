@@ -28,7 +28,7 @@ const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.rec
 const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
 
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
-export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'joinedOf' | 'requestOf' | 'goesOn'>) {
+export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf' | 'givenTo'>) {
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
@@ -53,21 +53,18 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
     while (at >= 0 && given[at]!.at > time) at--;
     return given[at]?.turn;
   };
-  /** The turn of the Task's own owner going on: what the Task was last given when it started, or what it took in since. */
-  const goingOn = (run: RunId, at?: string): Boundary | undefined => {
-    if (!causes?.goesOn(run)) return undefined;
-    const began = Date.parse(causes.runs.get(run)!.created_at), joined = causes.joinedOf(run, at);
-    const last = lastAt(began), since = joined ? requests.get(joined) : undefined;
-    return since && (!last || since.order > last.order) ? since : last;
-  };
+  /** The turn the Task's own owner is in: the newest of what its Run was given, an answer that came back as a return included. */
+  const ownerAt = (run: RunId, at?: string): Boundary | undefined => causes?.givenTo(run, at)
+    ?.map(each => each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request))
+    .reduce((newest, turn) => turn && (!newest || turn.order > newest.order) ? turn : newest, undefined);
   /** Up the requests, each to the Run that sent it, until one of them is asked here; else when the first of them was made. */
   const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Boundary | undefined => {
     const seen = new Set<string>();
     let key = request, sender = run, time = at;
     for (;;) {
       if (!key && sender) {
-        const going = goingOn(sender, time);
-        if (going) return going;
+        const own = ownerAt(sender, time);
+        if (own) return own;
         key = causes?.requestOf(sender, time);
       }
       const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;

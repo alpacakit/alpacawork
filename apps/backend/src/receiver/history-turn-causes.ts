@@ -53,30 +53,31 @@ export function turnCauses(records: RecordsReader, id: string) {
       if (prior) instruction.set(run.id, prior);
     }
   }
-  /** The requests a Run took in after its own, newest first. */
-  const joined = new Map<RunId, StoredRequest[]>();
+  /** What a Run took in after its own request, newest first: other requests, and the returns that woke it while it ran. */
+  const took = new Map<RunId, StoredRequest[]>();
   for (const request of requests.values()) {
-    if (request.purpose === 'return_continuation' || !request.runId) continue;
-    const run = runs.get(request.runId);
+    const run = request.runId ? runs.get(request.runId) : undefined;
     if (run?.state !== 'joined') continue;
     const actual = carrierOf(run, key => runs.get(key));
     const own = actual && requests.get(actual.requestId);
     if (!actual || own && sameInstant(request.submittedAt, own.submittedAt) < 0) continue;
-    const list = joined.get(actual.id) ?? [];
+    const list = took.get(actual.id) ?? [];
     list.push(request);
-    joined.set(actual.id, list);
+    took.set(actual.id, list);
   }
-  for (const list of joined.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
-  /** The newest request a Run took in after its own, by a time or in the end. */
-  const joinedOf = (run: RunId, at?: string): string | undefined =>
-    joined.get(run)?.find(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)?.id;
-  /** What a Run was working on. */
-  const requestOf = (run: RunId, at?: string): string | undefined => joinedOf(run, at) ?? instruction.get(run);
-  return { id, family, requests, runs, creator, joinedOf, requestOf,
-    /** The Task's own owner going on with no request of its own (an answer or another return woke it): what it is at is whatever was asked last. */
-    goesOn(run: RunId): boolean {
+  for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
+  const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
+  /** What a Run was working on: the newest request it had taken in, by a time or in the end. */
+  const requestOf = (run: RunId, at?: string): string | undefined =>
+    took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
+  return { family, requests, runs, creator, requestOf,
+    /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
+    givenTo(run: RunId, at?: string): { request: string | null; at: string }[] | undefined {
       const held = runs.get(run);
-      return !!held && held.task === id && held.role !== 'worker' && requests.get(held.requestId)?.purpose === 'return_continuation';
+      if (!held || held.task !== id || held.role === 'worker') return undefined;
+      return [...took.get(run) ?? []].filter(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)
+        .map(request => ({ request: continues(request) ? null : request.id, at: request.submittedAt }))
+        .concat({ request: continues(requests.get(held.requestId)) ? null : held.requestId, at: held.created_at });
     },
     /** The Run that takes a request's work to its end. */
     carrier(request: string): RunId | undefined {

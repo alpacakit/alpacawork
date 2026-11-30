@@ -322,3 +322,20 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
   assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
 });
+
+test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
+  const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
+  const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), report('done', 20, 'R1')]),
+    placements: [place('T2', 'owner'), { ...place('T2', 'worker1'), profileKey: 'claude' }, { ...place('T2', 'worker2'), profileKey: 'codex' }],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1', { reason: { placed: { code: 'exception', note: 'limited' } } }), request('wake', 'T2', 'owner', 9, owner, 'R2', { purpose: 'return_continuation' }),
+      request('w1', 'T2', 'worker1', 12, owner, 'R3'), request('w2', 'T2', 'worker2', 14, owner, null)],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'owner', 'wake', 9, 9, { state: 'joined', into: 'R1', caller: { run: 'R1' } }),
+      run('R3', 'T2', 'worker1', 'w1', 12, 15, { agent: 'claude', caller: { run: 'R1' } })] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+  const { turns } = await history.work(point, 'T2', ['start', 'answer'], new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(page.events.filter(event => ['first?', 'done', 'w1'].includes(event.id)).map(event => `${event.id} ${event.turn!.key}`).sort(), ['done answer', 'first? start', 'w1 answer']);
+  assert.deepEqual(turns.start!.notes.map(note => note.kind === 'placed' && note.note), ['limited']);
+  assert.deepEqual(page.turns!.start!.reasons, ['placed:exception']);
+  assert.deepEqual(turns.answer!.seats.filter(seat => seat.role === 'member').map(seat => seat.agent), ['claude', 'codex']);
+});
