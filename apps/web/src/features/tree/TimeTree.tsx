@@ -583,7 +583,8 @@ function SectionLine({ shared, data, children }: { shared: Shared; data: Record<
 const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11";
 
 /** The line of a day fold or of a day in it: room above it parts the days; its words stay under the section's name and the rows' titles. */
-const DAY_LINE = "flex h-10 items-baseline-last gap-1.5 pb-1.5 text-xs text-muted";
+const DAY_LINE = "flex h-10 items-end pb-1.5 text-xs text-muted";
+const DAY_WORDS = "flex items-baseline gap-1.5";
 
 /** A day fold's line, pressed to open or close it: its name, the date where it is one day, and how many. */
 function DayFoldLine({ fold, shared, onToggle }: { fold: Folded; shared: Shared; onToggle: () => void }) {
@@ -592,10 +593,12 @@ function DayFoldLine({ fold, shared, onToggle }: { fold: Folded; shared: Shared;
   const { name, fold: { key }, count, open, days: [first] } = fold;
   return <SectionLine shared={shared} data={{ "data-fold-line": key, "data-motion-key": `fold:${key}` }}>
     <button type="button" data-list-fold={key} aria-expanded={open} onClick={onToggle} className={cn(DAY_LINE, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2 narrow:min-h-11")}>
-      <span className="font-medium text-ink">{name === "yesterday" ? t("day.yesterday") : t("day.earlier")}</span>
-      {name === "yesterday" && first?.at != null && <span className="tabular-nums">{dayHeading(first.at, now, t, i18n.language).date}</span>}
-      <span className="tabular-nums">{count}</span>
-      <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")} /></TextMark>
+      <span className={DAY_WORDS}>
+        <span className="font-medium text-ink">{name === "yesterday" ? t("day.yesterday") : t("day.earlier")}</span>
+        {name === "yesterday" && first?.at != null && <span className="tabular-nums">{dayHeading(first.at, now, t, i18n.language).date}</span>}
+        <span className="tabular-nums">{count}</span>
+        <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")} /></TextMark>
+      </span>
     </button>
   </SectionLine>;
 }
@@ -606,8 +609,10 @@ function DayLine({ section, day, shared }: { section: HomeSection; day: Day<List
   const now = useNow();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
     <h3 className={cn(DAY_LINE, "m-0 h-9 font-normal")}>
-      <span className="font-medium">{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
-      {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
+      <span className={DAY_WORDS}>
+        <span className="font-medium">{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
+        {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
+      </span>
     </h3>
   </SectionLine>;
 }
