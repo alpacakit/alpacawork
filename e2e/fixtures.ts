@@ -72,7 +72,7 @@ export const test = base.extend<{ isolated: boolean; fixedTime: boolean; runtime
     await page.addInitScript(ms => { (window as Window & { __ALPACAWORK_WRITE_GRACE_MS__?: number }).__ALPACAWORK_WRITE_GRACE_MS__ = ms; }, writeGraceMs);
     if (autoSwipe) await turnAutoSwipeOn(page);
     await applyPageClock(page, fixedTime);
-    // Under the real clock the sample's rows are from before today: they start open, as the checks read them.
+    // Under the real clock the sample's rows are from before yesterday: they start open, as the checks read them.
     if (!fixedTime) await page.addInitScript(() => { if (!localStorage.getItem('alpacawork.homeSections')) localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}'); });
     await use(page);
   },

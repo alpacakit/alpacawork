@@ -70,7 +70,6 @@
     "agoOrMore_many": "Hace {{count}} días o más",
     "agoOrMore_other": "Hace {{count}} días o más",
     "date": "{{weekday}} {{date}}",
-    "earlier": "Ayer y antes",
     "tomorrow": "Mañana",
     "yesterday": "Ayer"
   },
