@@ -22,6 +22,7 @@ test("today's and yesterday's rows stand apart from the days before, which are t
   // A time a little ahead of this device's clock is today's.
   expect(told(days.recent)).toEqual([["2026-11-30", 0, 2], ["2026-11-29", 1, 2]]);
   expect(told(days.earlier)).toEqual([["2026-11-28", 2, 1], ["2026-11-27", 3, 1], ["old", 7, 2]]);
+  expect(sectionDays("review", [on(1)], (each) => each, now)).toMatchObject({ recent: [], earlier: [{ key: "old" }] });
   expect(sectionDays("todo", [on(1)], (each) => each, now)).toBeNull();
 });
 

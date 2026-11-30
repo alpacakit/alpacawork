@@ -588,7 +588,7 @@ const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hove
 function EarlierLine({ section, earlier, shared, onToggle }: { section: HomeSection; earlier: NonNullable<Section["earlier"]>; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("people");
   return <SectionLine shared={shared} band data={{ "data-earlier-line": section, "data-motion-key": `earlier:${section}` }}>
-    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(LINE_PRESS, "min-h-9 font-medium text-ink")}>
+    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(LINE_PRESS, "-ml-list-text min-h-9 flex-1 pl-list-text font-medium text-ink", HEAD_PRESS)}>
       {t("day.agoOrMore", { count: EARLIER_DAYS })}<span className="font-normal tabular-nums text-muted">{earlier.count}</span>
       <Icon name="right" className={cn("size-3 text-muted transition-transform motion-reduce:transition-none", earlier.open && "rotate-90")} />
     </button>
