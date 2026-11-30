@@ -45,7 +45,18 @@ These rules are added on top of the alpacawork skill. The project policy may lis
   3. A failed case ends the kind for this step: record whether it points to the effort (skipped steps, unchecked claims, shallow reasoning) or the model (missing knowledge, invented facts, a misread request).
 - **The kind passes** when at least two cases pass and none fails; undecided cases count as neither. Say how many cases it rests on and what it does not show.
 - **Tokens**: measured for each replay. Against the original Run, say what that Run includes and the replay does not; a case replayed on the current setting gives the fair figure. Report the trials' use and the whole task's use apart. Say what the lighter side checked less, when it did. A lighter side that saves little is not worth a rule.
-- **Show the results for comparison** as [references/comparison.md](references/comparison.md) says. Keep the cases, commits, results and grounds in the task folder. None of it goes into the policy.
+- **The criteria**, the same for every case and the rows of the report's table:
+
+  | Criterion | Passes when |
+  |---|---|
+  | Meets the instruction | Everything asked is there, nothing read differently in a way that matters |
+  | No large fix | No change of approach, rework of a large part or missed requirement |
+  | Same in use | The user would notice no difference, or a difference the replay shows to be variation |
+  | Checked enough | What the result claims was verified; say what the lighter side checked less |
+  | Saves | Clearly fewer tokens over the same work; not judged when only different work can be compared |
+
+  The first three decide the case. The last two are weighed when proposing the rule.
+- **Keep the results for comparison** as [references/comparison.md](references/comparison.md) says. Keep the cases, commits, results and grounds in the task folder. None of it goes into the policy.
 
 ## 5. Propose the model rules
 
@@ -53,3 +64,15 @@ These rules are added on top of the alpacawork skill. The project policy may lis
 - **Describe the work by its nature**: its scope, the weight of its judgment, how much it reads. Not a task's title. Widen an existing rule before adding a new one, and place a rule above any broader one it overlaps.
 - **Mark who and when** at the end of each rule whose assignment or limit is written or changed (not for wording alone): `[user 261130]` for one the user set, `[trial 261130]` for one the user agreed to after a trial, dated YYMMDD, in the policy's language. No names, reasons or task IDs: the policy's history holds the rest. An unmarked rule keeps no mark until its next change; do not guess its date.
 - **Stay within the limit** the policy states (15 bullets and 1500 characters if it states none), marks included. Merge rules of similar nature first, then drop notes on why a rule was chosen.
+
+## 6. Report
+
+Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. The user reads it in one go, so it holds only these, in this order:
+
+1. **The conclusion in one line**: whether the kind can go lighter, and on how many cases.
+2. **The criteria table**: the criteria of section 4 as rows, one column per case, each cell pass, fail or not judged with a few words. Under it one line with the verdict of the kind. Numbers go in cells, not in sentences.
+3. **The policy before and after**: for each line that changes, the current text and the proposed text, in full, one above the other with the changed words in bold. Nothing changes: say so in one line and why. Under it, the number of rules and characters before and after.
+4. **What it does not show**, at most three lines: the ones that could change the user's answer.
+5. **Links**: the comparison files, and for the rest (how the trials ran, voided trials, tokens of the whole task) one file.
+
+Leave out the steps taken, the mechanism of the trials and corrections that change nothing the user decides. The question asks one thing at a time: first whether to change the policy as shown, in the words of the table.

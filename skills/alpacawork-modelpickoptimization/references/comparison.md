@@ -2,7 +2,7 @@
 
 Opening it is optional for the user. Write it in the user's language, in the task folder. Start with Markdown; make it one HTML page only when the user finds Markdown hard to compare in.
 
-**Overview** (`comparison.md`): one row per case: what was asked (in the user's words), the current setting, the lighter one, the verdict, whether the results differ, the tokens of each with what those include, and a link to the case's sheet. Under it, what the results rest on and what they do not show.
+**Overview** (`comparison.md`): the criteria table of the report (criteria as rows, cases as columns), with a link to each case's sheet in its column's head. Under it, what the cases asked, in the user's words, and the settings compared.
 
 **One sheet per case** (`case-<n>.md`), in this order:
 
