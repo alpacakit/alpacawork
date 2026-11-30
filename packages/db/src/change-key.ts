@@ -6,7 +6,7 @@ export const DATABASE_CHANGE_KINDS = ['task', 'log', 'task_value', 'dependency',
   'start_grant', 'stop_epoch', 'run', 'attempt', 'input', 'return', 'delivery', 'resolution', 'dialogue',
   'conversation', 'refusal', 'field_def', 'project_field'] as const;
 /** Changes outside the control database, observed by serve itself. */
-export const OUTSIDE_CHANGE_KINDS = ['files', 'activity', 'config', 'person'] as const;
+export const OUTSIDE_CHANGE_KINDS = ['files', 'activity', 'config', 'person', 'tally'] as const;
 export type ChangeKind = typeof DATABASE_CHANGE_KINDS[number] | typeof OUTSIDE_CHANGE_KINDS[number];
 /** `id` is the touched record's own key as text (a Task's public ID, a Run's ID, a Request's ID, ...). */
 export type ChangeKey = Readonly<{ kind: ChangeKind; id: string }>;

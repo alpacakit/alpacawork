@@ -283,17 +283,6 @@
       "grandchild": "下级子任务",
       "others_other": "下方还有 {{count}} 个"
     },
-    "conversation": {
-      "byAgent": "对话变长，AI 自行进行了压缩。",
-      "byRequest": "按照请求，在下一条指示之前进行了压缩。",
-      "fillAfter": "AI 未告知压缩前的用量。",
-      "fillBefore": "压缩前用量为 {{before}}。AI 未告知压缩后的值。",
-      "fillUnknown": "AI 未告知压缩前后的用量。",
-      "keeps": "压缩会用摘要替换之前的往来内容，并在同一对话中继续。细节可能不会保留在摘要中。",
-      "source": "Laban 等（2025）",
-      "startsFrom": "已启动由新智能体重新开展工作的流程。交接以“上下文”标签页中的任务记录为依据。",
-      "why": "有研究报告，多轮往来中迷失方向时，整理要点后重新开始对话效果更好。"
-    },
     "copy": "复制",
     "empty": {
       "unassigned": {
@@ -309,11 +298,6 @@
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问。",
     "received": "此任务已收到",
-    "result": {
-      "from": "{{who}} 的结果",
-      "label": "结果",
-      "unavailable": "无法读取结果"
-    },
     "reviewsUnavailable": "无法读取待验收的内容",
     "row": {
       "answerTo": "提问：{{question}}",
@@ -325,10 +309,6 @@
       },
       "cause": "收到“{{title}}” · {{at}}",
       "changedTo": "已设为 {{state}}",
-      "compactedCut": "−{{tokens}} 个令牌",
-      "compactedFill": "对话用量",
-      "compactedFrom": "压缩前的对话用量",
-      "compactedTo": "压缩后的对话用量",
       "end": {
         "again": {
           "question": "再次提出了同一个提问",
@@ -359,9 +339,7 @@
         "answer": "回答",
         "changed": "更改",
         "comment": "记录",
-        "compacted": "对话压缩",
         "confirm": "验收",
-        "conversationNew": "对话重新开始",
         "dialogue": "消息",
         "done": "已完成",
         "error": "已停止",
@@ -374,13 +352,6 @@
         "run_end": "已停止",
         "urgent": "紧急",
         "withdrawn": "已撤回"
-      },
-      "newBecause": {
-        "another_ai": "因为工作转到了其他 AI，对话重新开始",
-        "asked": "请求指定了重新开始对话",
-        "handoff": "负责人在工作告一段落时让对话重新开始",
-        "handoffAt": "负责人在“{{report}}”之后让对话重新开始",
-        "unresumable": "因为无法继续之前的对话，对话重新开始"
       },
       "older": "显示更早的 {{n}} 条",
       "openTask": "打开“{{task}}”",
@@ -434,6 +405,196 @@
     "send": "发送",
     "write": "写下回答即可发送",
     "writeAfterOther": "在“其他”后面写下指示"
+  },
+  "turns": {
+    "after": {
+      "asked": "已请求修改",
+      "label": "之后",
+      "laterReport": "下一轮 {{at}} 修改后的报告",
+      "report": "{{at}} 修改后的报告",
+      "reported": "已收到修改后的报告",
+      "result": "{{at}} 修改后的结果"
+    },
+    "and": "、",
+    "anew": "以新对话开始",
+    "anewTimes_other": "以新对话开始 {{count}} 次",
+    "asked": {
+      "by": "{{who}}请求",
+      "none": "请求"
+    },
+    "askedAgain": {
+      "by": "{{who}}<b>请求修改</b>",
+      "none": "<b>请求修改</b>",
+      "of": "（{{at}} 的报告）"
+    },
+    "askedFrom": "请求方",
+    "askedTo": "向{{who}}请求",
+    "because": {
+      "another_ai": "（换由另一个 AI）",
+      "asked": "（按请求）",
+      "askedBy": "（由{{who}}指定）",
+      "handoff": "（工作的节点）",
+      "unresumable": "（上一个对话无法继续）"
+    },
+    "close": "关闭",
+    "closeSeat": "关闭此负责者的工作",
+    "columns": {
+      "time": "工作时间",
+      "tokens": "令牌"
+    },
+    "compacted": "对话压缩",
+    "compactedBy": {
+      "agent": "（由 AI 自动）",
+      "asked": "（按请求）"
+    },
+    "compactedTimes_other": "对话压缩 {{count}} 次",
+    "end": {
+      "adopted": "采用",
+      "dropped": "不采用",
+      "failed": "失败",
+      "leftSentBack": "退回后未再修改",
+      "sentBack": "再次退回",
+      "working": "正在修改"
+    },
+    "everyone": "一起查看所有人的工作",
+    "failed": "运行失败",
+    "field": {
+      "conditions": "完成条件",
+      "forbidden": "禁止事项",
+      "goal": "目标",
+      "policy": "方针"
+    },
+    "fill": "{{fill}} 令牌",
+    "filter": {
+      "all": "所有行",
+      "clear": "恢复所有行",
+      "jobs": "仅请求和结果",
+      "label": "显示的行",
+      "only": "仅显示 {{who}}"
+    },
+    "judge": {
+      "at": "{{at}} 将{{what}}<b>{{took}}</b>",
+      "by": "{{who}}将{{what}}<b>{{took}}</b>",
+      "byAt": "{{who}}于 {{at}} 将{{what}}<b>{{took}}</b>",
+      "contents": "这份报告的内容",
+      "none": "将{{what}}<b>{{took}}</b>",
+      "report": "这份报告",
+      "turn": "这一轮的结果"
+    },
+    "list": {
+      "adopted": {
+        "all": {
+          "by_other": "{{who}}<b>采用</b> {{count}} 份报告",
+          "none_other": "<b>采用</b> {{count}} 份报告"
+        },
+        "also": {
+          "by_other": "{{who}}另外<b>采用</b> {{count}} 份报告",
+          "none_other": "另外<b>采用</b> {{count}} 份报告"
+        },
+        "some": {
+          "by_other": "{{who}}<b>采用</b> {{of}} 份报告中的 {{count}} 份",
+          "none_other": "<b>采用</b> {{of}} 份报告中的 {{count}} 份"
+        }
+      },
+      "afterFailure": "之后于 {{at}} 报告",
+      "back": {
+        "by_other": "{{who}}将报告<b>退回 {{count}} 次</b>",
+        "none_other": "报告<b>退回 {{count}} 次</b>"
+      },
+      "count_other": "{{count}} 项",
+      "dropped": {
+        "by_other": "{{who}}<b>不采用</b> {{count}} 份报告",
+        "none_other": "<b>不采用</b> {{count}} 份报告"
+      },
+      "failed_other": "<b>运行失败 {{count}} 次</b>",
+      "jobs_other": "（{{count}} 项工作）"
+    },
+    "memberOf": "{{task}} 的成员",
+    "moreRequests_other": "（另有 {{count}} 项请求）",
+    "moreSeats_other": "显示另外 {{count}} 行",
+    "narrow": {
+      "all": "所有轮次",
+      "back": "有退回的轮次",
+      "clear": "取消筛选",
+      "label": "筛选轮次",
+      "placed": "选择模型的理由",
+      "taken": "退回的理由",
+      "trigger": "目标或方针变更的理由"
+    },
+    "noMore": "之后没有再请该成员修改",
+    "noted": "：{{note}}",
+    "nothing": "没有中间的记录",
+    "order": {
+      "new": "最新在前",
+      "old": "最早在前",
+      "toNew": "当前最早在前。改为最新在前",
+      "toOld": "当前最新在前。改为最早在前"
+    },
+    "people_other": "（{{count}} 人）",
+    "placed": {
+      "default": "按设置",
+      "exception": "常规选择的例外",
+      "lighter": "尝试更轻的模型",
+      "policy": "按指定或方针"
+    },
+    "placedFor": "选用 {{model}} 的理由",
+    "placedWhy": "选用此模型的理由",
+    "reading": "正在读取中间的工作…",
+    "reason": "理由",
+    "reported": {
+      "by": "{{who}}报告结果",
+      "none": "报告结果"
+    },
+    "saidTo": "向{{who}}：{{what}}",
+    "skills": "技能",
+    "stats": {
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "ended": "仅统计已结束的运行。",
+      "input": "输入",
+      "models": "模型与用途",
+      "more_other": "另有 {{count}} 项",
+      "output": "输出",
+      "outputOf": "输出 {{tokens}}",
+      "roleRuns_other": "{{role}}・运行 {{count}} 次",
+      "runs": "运行",
+      "runsTimes_other": "{{count}} 次",
+      "self": "仅此任务",
+      "subtree": "包括下级任务",
+      "time": "工作时间",
+      "times_other": "{{count}} 次",
+      "title": "统计",
+      "tokens": "{{tokens}} 令牌",
+      "tokensUnknown_other": "{{count}} 次运行没有令牌记录。",
+      "unread": "无法读取统计",
+      "usesUnknown_other": "{{count}} 次运行没有技能和 MCP 的记录。"
+    },
+    "took": {
+      "addition": "采用并请求追加",
+      "adopted": "采用",
+      "dropped": "不采用",
+      "fix": "退回",
+      "new_request": "采用并请求其他工作",
+      "redo": "退回（要求重做）"
+    },
+    "total": "共 {{tokens}} 令牌",
+    "trigger": {
+      "found": "调查后得知",
+      "instruction": "收到指示",
+      "misjudged": "失败或估计有误",
+      "refine": "仅调整措辞"
+    },
+    "triggerOf": "{{fields}}变更的理由",
+    "unread": "无法读取全文",
+    "untilLast": "从请求到最后的工作 {{time}}",
+    "untilResult": "从请求到结果 {{time}}",
+    "whole": {
+      "report": "报告全文",
+      "request": "请求全文"
+    },
+    "within": "（{{what}}）",
+    "work": "中间的工作",
+    "workUnread": "无法读取中间的工作"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

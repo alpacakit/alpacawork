@@ -1,5 +1,5 @@
 import type { InfiniteData, Query as QueryRecord } from '@tanstack/react-query';
-import { historyCursor } from '@alpacawork/contract';
+import { historyCount, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_SIZE, type HistoryWindowRequest, type TaskHistoryDTO, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -32,6 +32,7 @@ export const historyWindow = (data: HistoryData | undefined): HistoryWindow | un
 const oldestKey = (events: TaskHistoryDTO['events']) => events.length ? historyCursor(events.at(-1)!) : null;
 const asData = (window: HistoryWindow): HistoryData => ({ pages: [window], pageParams: [null] });
 const named = (tasks: HistoryWindow['tasks']) => tasks && Object.keys(tasks).length ? { tasks } : {};
+const turned = (turns: HistoryWindow['turns']) => turns && Object.keys(turns).length ? { turns } : {};
 
 /**
  * The request that reads the window's newest part again: the newest events when nothing is held (or the reader moves
@@ -51,19 +52,20 @@ export function olderHistoryRequest(held: HistoryWindow | undefined): HistoryWin
 }
 /** A fresh read replaces the whole window: new events and changes to those held (a question closed, a result added) come in one. */
 export function replaceHistory(response: TaskHistoryWindowDTO): HistoryData {
-  return asData({ events: response.events, nextBefore: response.hasOlder ? response.oldestKey : null, ...named(response.tasks) });
+  return asData({ events: response.events, nextBefore: response.hasOlder ? response.oldestKey : null, ...named(response.tasks), ...turned(response.turns) });
 }
 /** A wider read adds what lies below the held window's oldest event, never anything it already holds. */
 export function widenHistory(held: HistoryWindow, response: TaskHistoryWindowDTO): HistoryData {
   const edge = oldestKey(held.events);
   const events = [...held.events, ...response.events.filter(event => edge === null || historyCursor(event) < edge)];
-  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named({ ...held.tasks, ...response.tasks }) });
+  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named({ ...held.tasks, ...response.tasks }), ...turned({ ...response.turns, ...held.turns }) });
 }
 /** A closed History keeps only its newest HISTORY_WINDOW_SIZE events: a large window is not kept, read or saved. */
 export function trimHistory(data: HistoryData): HistoryData {
   const window = historyWindow(data);
-  if (!window || window.events.length <= HISTORY_WINDOW_SIZE) return data;
-  const events = window.events.slice(0, HISTORY_WINDOW_SIZE);
+  const kept = window ? historyCount(window.events, HISTORY_WINDOW_SIZE) : 0;
+  if (!window || window.events.length <= kept) return data;
+  const events = window.events.slice(0, kept);
   return asData({ ...window, events, nextBefore: oldestKey(events) });
 }
 /**

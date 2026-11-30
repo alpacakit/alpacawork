@@ -8,8 +8,10 @@ import { contextFigure, type TaskConversations } from "@/domain/context";
 import { limitTone } from "@/domain/limits";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
-import { LOST_IN_CONVERSATION } from "@/features/reader/ConversationDetail";
 import { cn } from "@/lib/utils";
+
+/** The study that found a fresh, consolidated conversation does better than one that went astray (its §7.4). */
+const LOST_IN_CONVERSATION = "https://arxiv.org/abs/2505.06120";
 
 /* Hallmark · component: context meter · genre: modern-minimal · theme: the app's own tokens (the usage ring) */
 

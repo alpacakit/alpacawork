@@ -63,8 +63,8 @@ for (const [width, height] of [[1440, 900]] as const) {
         pastLastWords: box(line).bottom - box(last).bottom };
     });
     expect(Math.round(drawn.top)).toBe(0);
-    // It stops at the row's rule (1px), well past the head and the body's last words.
-    expect(Math.round(drawn.bottom)).toBe(1);
+    // It stops at the row's end (a turn's rows have no rule between them), well past the head and the body's last words.
+    expect(Math.round(drawn.bottom)).toBe(0);
     expect(drawn.belowHead).toBeGreaterThan(40);
     expect(drawn.pastLastWords).toBeGreaterThanOrEqual(0);
   });

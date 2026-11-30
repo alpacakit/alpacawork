@@ -298,17 +298,6 @@
       "others_one": "{{count}} more below",
       "others_other": "{{count}} more below"
     },
-    "conversation": {
-      "byAgent": "The conversation grew long, so the AI compacted it by itself.",
-      "byRequest": "Compacted before the next instruction, as requested.",
-      "fillAfter": "The AI did not say the context before.",
-      "fillBefore": "The context was {{before}} before. The AI did not say the figure after.",
-      "fillUnknown": "The AI did not say the context before or after.",
-      "keeps": "Compacting replaces the exchange so far with a summary and goes on in the same conversation. Fine details may be left out of the summary.",
-      "source": "Laban et al. (2025)",
-      "startsFrom": "The restart with a fresh agent has begun. The task records in the Context tab are the starting point.",
-      "why": "When an exchange spread over many turns loses its way, starting over with what was established tends to do better, a study reports."
-    },
     "copy": "Copy",
     "empty": {
       "unassigned": {
@@ -326,11 +315,6 @@
     "questions_other": "Questions for you · {{count}}",
     "questionsUnavailable": "Could not read the questions.",
     "received": "Received by this task",
-    "result": {
-      "from": "Result from {{who}}",
-      "label": "Result",
-      "unavailable": "The result could not be read"
-    },
     "reviewsUnavailable": "Could not read the items awaiting review",
     "row": {
       "answerTo": "Question: {{question}}",
@@ -342,10 +326,6 @@
       },
       "cause": "Received “{{title}}” · {{at}}",
       "changedTo": "Set to {{state}}",
-      "compactedCut": "−{{tokens}} tokens",
-      "compactedFill": "Conversation context",
-      "compactedFrom": "Context before compaction",
-      "compactedTo": "Context after compaction",
       "end": {
         "again": {
           "question": "Asked the same question again",
@@ -376,9 +356,7 @@
         "answer": "Answer",
         "changed": "Change",
         "comment": "Note",
-        "compacted": "Compacted",
         "confirm": "Review",
-        "conversationNew": "Fresh start",
         "dialogue": "Message",
         "done": "Done",
         "error": "Stopped",
@@ -391,13 +369,6 @@
         "run_end": "Stopped",
         "urgent": "Urgent",
         "withdrawn": "Withdrawn"
-      },
-      "newBecause": {
-        "another_ai": "A fresh start, as the work moved to another AI",
-        "asked": "The request asked for a fresh start",
-        "handoff": "The owner gave the conversation a fresh start at a break in the work",
-        "handoffAt": "The owner gave the conversation a fresh start after “{{report}}”",
-        "unresumable": "A fresh start, as the last conversation could not be resumed"
       },
       "older": "Show {{n}} earlier",
       "openTask": "Open “{{task}}”",
@@ -452,6 +423,220 @@
     "send": "Send",
     "write": "Write an answer to send",
     "writeAfterOther": "Write an instruction after Other"
+  },
+  "turns": {
+    "after": {
+      "asked": "asked to fix it",
+      "label": "Then",
+      "laterReport": "report fixed in the next turn at {{at}}",
+      "report": "report fixed at {{at}}",
+      "reported": "fixed report received",
+      "result": "result fixed at {{at}}"
+    },
+    "and": ", ",
+    "anew": "Started a new conversation",
+    "anewTimes_one": "{{count}} new conversation",
+    "anewTimes_other": "{{count}} new conversations",
+    "asked": {
+      "by": "{{who}} asked",
+      "none": "Asked"
+    },
+    "askedAgain": {
+      "by": "{{who}} <b>asked to fix it</b>",
+      "none": "<b>Asked to fix it</b>",
+      "of": " (the report at {{at}})"
+    },
+    "askedFrom": "From",
+    "askedTo": "Asked {{who}}",
+    "because": {
+      "another_ai": " (another AI took over)",
+      "asked": " (on request)",
+      "askedBy": " ({{who}} asked for it)",
+      "handoff": " (at a breakpoint)",
+      "unresumable": " (the last one could not go on)"
+    },
+    "close": "Close",
+    "closeSeat": "Close this agent's work",
+    "columns": {
+      "time": "Worked",
+      "tokens": "Tokens"
+    },
+    "compacted": "Conversation compacted",
+    "compactedBy": {
+      "agent": " (by the agent)",
+      "asked": " (on request)"
+    },
+    "compactedTimes_one": "Compacted {{count}} time",
+    "compactedTimes_other": "Compacted {{count}} times",
+    "end": {
+      "adopted": "Adopted",
+      "dropped": "Set aside",
+      "failed": "Failed",
+      "leftSentBack": "Left sent back",
+      "sentBack": "Sent back again",
+      "working": "Being fixed"
+    },
+    "everyone": "See everyone's work together",
+    "failed": "Run failed",
+    "field": {
+      "conditions": "the done conditions",
+      "forbidden": "what is forbidden",
+      "goal": "the goal",
+      "policy": "the policy"
+    },
+    "fill": "{{fill}} tokens",
+    "filter": {
+      "all": "All rows",
+      "clear": "Show all rows",
+      "jobs": "Requests and results only",
+      "label": "Rows shown",
+      "only": "Show only {{who}}"
+    },
+    "judge": {
+      "at": "<b>{{took}}</b> {{what}} at {{at}}",
+      "by": "{{who}} <b>{{took}}</b> {{what}}",
+      "byAt": "{{who}} <b>{{took}}</b> {{what}} at {{at}}",
+      "contents": "what this report says",
+      "none": "<b>{{took}}</b> {{what}}",
+      "report": "this report",
+      "turn": "this turn's result"
+    },
+    "list": {
+      "adopted": {
+        "all": {
+          "by_one": "{{who}} <b>adopted</b> {{count}} report",
+          "by_other": "{{who}} <b>adopted</b> {{count}} reports",
+          "none_one": "{{count}} report <b>adopted</b>",
+          "none_other": "{{count}} reports <b>adopted</b>"
+        },
+        "also": {
+          "by_one": "{{who}} also <b>adopted</b> {{count}} report",
+          "by_other": "{{who}} also <b>adopted</b> {{count}} reports",
+          "none_one": "{{count}} other report <b>adopted</b>",
+          "none_other": "{{count}} other reports <b>adopted</b>"
+        },
+        "some": {
+          "by_one": "{{who}} <b>adopted</b> {{count}} of {{of}} reports",
+          "by_other": "{{who}} <b>adopted</b> {{count}} of {{of}} reports",
+          "none_one": "{{count}} of {{of}} reports <b>adopted</b>",
+          "none_other": "{{count}} of {{of}} reports <b>adopted</b>"
+        }
+      },
+      "afterFailure": "then reported at {{at}}",
+      "back": {
+        "by_one": "{{who}} <b>sent back {{count}} report</b>",
+        "by_other": "{{who}} <b>sent back reports {{count}} times</b>",
+        "none_one": "<b>{{count}} report sent back</b>",
+        "none_other": "<b>Reports sent back {{count}} times</b>"
+      },
+      "count_one": "{{count}}",
+      "count_other": "{{count}}",
+      "dropped": {
+        "by_one": "{{who}} <b>set aside</b> {{count}} report",
+        "by_other": "{{who}} <b>set aside</b> {{count}} reports",
+        "none_one": "{{count}} report <b>set aside</b>",
+        "none_other": "{{count}} reports <b>set aside</b>"
+      },
+      "failed_one": "<b>{{count}} Run failed</b>",
+      "failed_other": "<b>{{count}} Runs failed</b>",
+      "jobs_one": " ({{count}} piece of work)",
+      "jobs_other": " ({{count}} pieces of work)"
+    },
+    "memberOf": "Member of {{task}}",
+    "moreRequests_one": " (and {{count}} more request)",
+    "moreRequests_other": " (and {{count}} more requests)",
+    "moreSeats_one": "Show {{count}} more agent",
+    "moreSeats_other": "Show {{count}} more agents",
+    "narrow": {
+      "all": "All turns",
+      "back": "Turns with a result sent back",
+      "clear": "Show all turns",
+      "label": "Turns shown",
+      "placed": "Why a model was chosen",
+      "taken": "Why a result was sent back",
+      "trigger": "Why the goal or policy changed"
+    },
+    "noMore": "Afterwards, no request to this agent to fix it",
+    "noted": ": {{note}}",
+    "nothing": "No work recorded",
+    "order": {
+      "new": "Newest first",
+      "old": "Oldest first",
+      "toNew": "Oldest first. Show newest first",
+      "toOld": "Newest first. Show oldest first"
+    },
+    "people_one": " ({{count}} agent)",
+    "people_other": " ({{count}} agents)",
+    "placed": {
+      "default": "As configured",
+      "exception": "An exception to the usual choice",
+      "lighter": "Trying a lighter model",
+      "policy": "As asked or by policy"
+    },
+    "placedFor": "Why {{model}}:",
+    "placedWhy": "Why this model:",
+    "reading": "Reading the work…",
+    "reason": "Reason:",
+    "reported": {
+      "by": "{{who}} reported the result",
+      "none": "Reported the result"
+    },
+    "saidTo": "{{what}} to {{who}}",
+    "skills": "Skills",
+    "stats": {
+      "cacheRead": "Cache read",
+      "cacheWrite": "Cache write",
+      "ended": "Counts Runs that have ended.",
+      "input": "Input",
+      "models": "Models and what they were for",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "output": "Output",
+      "outputOf": "output {{tokens}}",
+      "roleRuns_one": "{{role}} · {{count}} Run",
+      "roleRuns_other": "{{role}} · {{count}} Runs",
+      "runs": "Runs",
+      "runsTimes_one": "{{count}}",
+      "runsTimes_other": "{{count}}",
+      "self": "This task only",
+      "subtree": "With the tasks under it",
+      "time": "Worked",
+      "times_one": "{{count}} use",
+      "times_other": "{{count}} uses",
+      "title": "Figures",
+      "tokens": "{{tokens}} tokens",
+      "tokensUnknown_one": "{{count}} Run has no token record.",
+      "tokensUnknown_other": "{{count}} Runs have no token record.",
+      "unread": "Could not read the figures",
+      "usesUnknown_one": "{{count}} Run has no record of skills and MCP.",
+      "usesUnknown_other": "{{count}} Runs have no record of skills and MCP."
+    },
+    "took": {
+      "addition": "adopted (and asked for more)",
+      "adopted": "adopted",
+      "dropped": "set aside",
+      "fix": "sent back",
+      "new_request": "adopted (and asked for other work)",
+      "redo": "sent back (to be redone)"
+    },
+    "total": "{{tokens}} tokens in all",
+    "trigger": {
+      "found": "Learned from the work",
+      "instruction": "Asked to",
+      "misjudged": "A failure or a wrong estimate",
+      "refine": "Wording only"
+    },
+    "triggerOf": "Why {{fields}} changed:",
+    "unread": "Could not read the full text",
+    "untilLast": "Request to last work: {{time}}",
+    "untilResult": "Request to result: {{time}}",
+    "whole": {
+      "report": "Full report",
+      "request": "Full request"
+    },
+    "within": " ({{what}})",
+    "work": "Work in between",
+    "workUnread": "Could not read the work"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

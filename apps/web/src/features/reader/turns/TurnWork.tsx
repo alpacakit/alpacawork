@@ -1,0 +1,90 @@
+import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { TurnHead } from "@alpacawork/contract";
+import { DisclosureBody } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { useWorkspaceInfo } from "@/data/queries";
+import { turnResources } from "@/data/turns";
+import { tokenText } from "@/domain/tokens";
+import { notUsed } from "@/domain/history-turns";
+import type { HistoryRow } from "@/domain/history-rows";
+import { reducedMotion } from "@/lib/motion";
+import type { MarkdownTask } from "../MarkdownBody";
+import { keepPressedRow } from "../reading-position";
+import { FIGURES, TurnAgents } from "./TurnAgents";
+import { TurnFlow } from "./TurnFlow";
+import { useTurnWords } from "./turn-words";
+import { Verdict } from "./TurnVerdict";
+
+/** What of a turn's work stands open: nothing, everyone's, or one seat's. */
+export type WorkOpen = string | null;
+export const EVERYONE = "@all";
+
+/** What was pressed in the work stays where it was pressed; a part that takes its own button away is held by its row. */
+const held = (event: MouseEvent<HTMLElement>) => {
+  const at = event.target as HTMLElement;
+  if (at.closest("[data-lane-head]")) return;
+  const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
+  if (row) keepPressedRow(row);
+};
+/** What was opened under a press comes into view: the pressed thing goes up only when there is little room left below it. */
+const reveal = (row: HTMLElement) => setTimeout(() => {
+  const area = row.closest<HTMLElement>("[data-reader-content]");
+  if (!area) return;
+  const box = area.getBoundingClientRect(), below = row.getBoundingClientRect().top - (box.top + box.height * 0.5);
+  if (below > 0) area.scrollBy({ top: below + box.height * 0.2, behavior: reducedMotion() ? "auto" : "smooth" });
+}, 300);
+
+type Props = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+/**
+ * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
+ * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
+ */
+export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, named, setOpen, task, onFollow }: Props) {
+  const { t, length } = useTurnWords();
+  const root = useWorkspaceInfo(info => info.root);
+  const [near, setNear] = useState(false), [every, setEvery] = useState(false);
+  const box = useRef<HTMLDivElement>(null), worked = head.seats > 0;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const seen = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); }, { root: el.closest("[data-reader-content]"), rootMargin: "600px 0px" });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [near, worked]);
+  const wanted = worked && (near || open !== null);
+  const read = useQuery({ ...turnResources.work(root, task.id, turnKey), enabled: wanted });
+  const work = read.data;
+  // Its version says what was read may have changed: read again once for each, the last standing until then.
+  const { refetch } = read, behind = wanted && work !== undefined && work?.version !== head.version;
+  useEffect(() => { if (behind) void refetch(); }, [behind, head.version, refetch]);
+  const pick = useCallback((seat: string, row: HTMLElement) => { if (open !== seat) reveal(row); setOpen(turnKey, open === seat ? null : seat); }, [open, setOpen, turnKey]);
+  const showEvery = useCallback(() => setEvery(true), []);
+  const close = useCallback(() => {
+    const row = box.current?.querySelector<HTMLElement>("[data-turn-seat][aria-expanded=true]");
+    setOpen(turnKey, null);
+    if (!row) return;
+    keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
+  }, [setOpen, turnKey]);
+  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, named, close, task, onFollow]);
+  if (!worked) return null;
+  const frame = "my-2 mr-1 ml-(--gutter) overflow-clip rounded-md bg-well text-xs narrow:mr-0";
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${7.5 + Math.min(head.seats, 6) * 6}rem` }}>
+    {read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /> : read.data === null ? t("turns.nothing") : t("turns.reading")}</div>;
+  const { verdict, next } = work, all = open === EVERYONE;
+  const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
+  return <div ref={box} data-turn-work={turnKey} data-turn-back={notUsed(verdict) || undefined} onClickCapture={held} className={frame}>
+    {verdict && <div data-turn-verdict className="px-4 pt-3 narrow:px-3"><Verdict verdict={verdict} by={judge} of="turn" next={next} mark /></div>}
+    <div className="flex items-end gap-3 px-4 pt-3 pb-2.5 narrow:px-3">
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3"><span className="font-semibold text-ink">{t("turns.work")}</span>
+        <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>
+        {work.tokens !== null && <span className="whitespace-nowrap text-soft">{t("turns.total", { tokens: tokenText(work.tokens) })}</span>}</span>
+      <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
+    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={under} />
+    <button type="button" data-turn-everyone aria-expanded={all} onClick={event => { if (!all) reveal(event.currentTarget); setOpen(turnKey, all ? null : EVERYONE); }}
+      className="flex min-h-10 w-full items-center justify-between gap-2 border-t border-rule px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">
+      <span className={all ? "text-ink" : ""}>{t("turns.everyone")}</span><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${all ? "rotate-180" : ""}`} /></button>
+    <DisclosureBody open={all} className="mr-0 overflow-clip pr-0">{all && <TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} onFollow={onFollow} />}</DisclosureBody></div>;
+});

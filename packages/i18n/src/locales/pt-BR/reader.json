@@ -314,17 +314,6 @@
       "others_many": "Mais {{count}} abaixo",
       "others_other": "Mais {{count}} abaixo"
     },
-    "conversation": {
-      "byAgent": "A conversa ficou longa e a IA a compactou por conta própria.",
-      "byRequest": "Compactada antes da próxima instrução, conforme pedido.",
-      "fillAfter": "A IA não informou o contexto antes.",
-      "fillBefore": "O contexto era {{before}} antes. A IA não informou o valor depois.",
-      "fillUnknown": "A IA não informou o contexto antes nem depois.",
-      "keeps": "Compactar substitui a troca até aqui por um resumo e segue na mesma conversa. Alguns detalhes podem ficar de fora do resumo.",
-      "source": "Laban et al. (2025)",
-      "startsFrom": "Começou o processo para retomar o trabalho com um novo agente. O ponto de partida são os registros da tarefa na aba Contexto.",
-      "why": "Quando uma troca espalhada por muitos turnos perde o rumo, recomeçar com o que foi estabelecido costuma dar melhores resultados, segundo um estudo."
-    },
     "copy": "Copiar",
     "empty": {
       "unassigned": {
@@ -344,11 +333,6 @@
     "questions_other": "Perguntas para você · {{count}}",
     "questionsUnavailable": "Não foi possível ler as perguntas.",
     "received": "Recebido por esta tarefa",
-    "result": {
-      "from": "Resultado de {{who}}",
-      "label": "Resultado",
-      "unavailable": "Não foi possível ler o resultado"
-    },
     "reviewsUnavailable": "Não foi possível ler os itens que aguardam revisão",
     "row": {
       "answerTo": "Pergunta: {{question}}",
@@ -360,10 +344,6 @@
       },
       "cause": "Recebeu “{{title}}” · {{at}}",
       "changedTo": "Mudou para {{state}}",
-      "compactedCut": "−{{tokens}} tokens",
-      "compactedFill": "Contexto da conversa",
-      "compactedFrom": "Contexto antes da compactação",
-      "compactedTo": "Contexto depois da compactação",
       "end": {
         "again": {
           "question": "Fez a mesma pergunta de novo",
@@ -394,9 +374,7 @@
         "answer": "Resposta",
         "changed": "Mudança",
         "comment": "Nota",
-        "compacted": "Compactação",
         "confirm": "Revisão",
-        "conversationNew": "Recomeço",
         "dialogue": "Mensagem",
         "done": "Concluída",
         "error": "Parada",
@@ -409,13 +387,6 @@
         "run_end": "Parada",
         "urgent": "Urgente",
         "withdrawn": "Retirada"
-      },
-      "newBecause": {
-        "another_ai": "Recomeço, porque o trabalho passou para outra IA",
-        "asked": "A solicitação pediu um recomeço",
-        "handoff": "O responsável recomeçou a conversa numa pausa do trabalho",
-        "handoffAt": "O responsável recomeçou a conversa depois de “{{report}}”",
-        "unresumable": "Recomeço, porque não foi possível retomar a conversa anterior"
       },
       "older": "Mostrar {{n}} anteriores",
       "openTask": "Abrir “{{task}}”",
@@ -471,6 +442,244 @@
     "send": "Enviar",
     "write": "Escreva uma resposta para enviar",
     "writeAfterOther": "Escreva uma instrução depois de Outra"
+  },
+  "turns": {
+    "after": {
+      "asked": "correção solicitada",
+      "label": "Depois",
+      "laterReport": "relatório corrigido no turno seguinte às {{at}}",
+      "report": "relatório corrigido às {{at}}",
+      "reported": "relatório corrigido recebido",
+      "result": "resultado corrigido às {{at}}"
+    },
+    "and": ", ",
+    "anew": "Começou uma conversa nova",
+    "anewTimes_many": "{{count}} conversas novas",
+    "anewTimes_one": "{{count}} conversa nova",
+    "anewTimes_other": "{{count}} conversas novas",
+    "asked": {
+      "by": "{{who}} pediu",
+      "none": "Solicitação"
+    },
+    "askedAgain": {
+      "by": "{{who}} <b>pediu a correção</b>",
+      "none": "<b>Correção solicitada</b>",
+      "of": " (o relatório das {{at}})"
+    },
+    "askedFrom": "Origem",
+    "askedTo": "Solicitação a {{who}}",
+    "because": {
+      "another_ai": " (outra IA assumiu)",
+      "asked": " (a pedido)",
+      "askedBy": " (pedido de {{who}})",
+      "handoff": " (em um ponto de corte)",
+      "unresumable": " (a anterior não podia continuar)"
+    },
+    "close": "Fechar",
+    "closeSeat": "Fechar o trabalho deste agente",
+    "columns": {
+      "time": "Trabalho",
+      "tokens": "Tokens"
+    },
+    "compacted": "Conversa compactada",
+    "compactedBy": {
+      "agent": " (pelo agente)",
+      "asked": " (a pedido)"
+    },
+    "compactedTimes_many": "Compactada {{count}} vezes",
+    "compactedTimes_one": "Compactada {{count}} vez",
+    "compactedTimes_other": "Compactada {{count}} vezes",
+    "end": {
+      "adopted": "Adotado",
+      "dropped": "Descartado",
+      "failed": "Falhou",
+      "leftSentBack": "Ficou devolvido",
+      "sentBack": "Devolvido de novo",
+      "working": "Em correção"
+    },
+    "everyone": "Ver o trabalho de todos junto",
+    "failed": "A execução falhou",
+    "field": {
+      "conditions": "as condições de conclusão",
+      "forbidden": "o que é proibido",
+      "goal": "o objetivo",
+      "policy": "a política"
+    },
+    "fill": "{{fill}} tokens",
+    "filter": {
+      "all": "Todas as linhas",
+      "clear": "Mostrar todas as linhas",
+      "jobs": "Só solicitações e resultados",
+      "label": "Linhas exibidas",
+      "only": "Mostrar só {{who}}"
+    },
+    "judge": {
+      "at": "<b>{{took}}</b> {{what}} às {{at}}",
+      "by": "{{who}} <b>{{took}}</b> {{what}}",
+      "byAt": "{{who}} <b>{{took}}</b> {{what}} às {{at}}",
+      "contents": "o que este relatório diz",
+      "none": "<b>{{took}}</b> {{what}}",
+      "report": "este relatório",
+      "turn": "o resultado deste turno"
+    },
+    "list": {
+      "adopted": {
+        "all": {
+          "by_many": "{{who}} <b>adotou</b> {{count}} relatórios",
+          "by_one": "{{who}} <b>adotou</b> {{count}} relatório",
+          "by_other": "{{who}} <b>adotou</b> {{count}} relatórios",
+          "none_many": "{{count}} relatórios <b>adotados</b>",
+          "none_one": "{{count}} relatório <b>adotado</b>",
+          "none_other": "{{count}} relatórios <b>adotados</b>"
+        },
+        "also": {
+          "by_many": "{{who}} também <b>adotou</b> {{count}} relatórios",
+          "by_one": "{{who}} também <b>adotou</b> {{count}} relatório",
+          "by_other": "{{who}} também <b>adotou</b> {{count}} relatórios",
+          "none_many": "Mais {{count}} relatórios <b>adotados</b>",
+          "none_one": "Mais {{count}} relatório <b>adotado</b>",
+          "none_other": "Mais {{count}} relatórios <b>adotados</b>"
+        },
+        "some": {
+          "by_many": "{{who}} <b>adotou</b> {{count}} de {{of}} relatórios",
+          "by_one": "{{who}} <b>adotou</b> {{count}} de {{of}} relatórios",
+          "by_other": "{{who}} <b>adotou</b> {{count}} de {{of}} relatórios",
+          "none_many": "{{count}} de {{of}} relatórios <b>adotados</b>",
+          "none_one": "{{count}} de {{of}} relatórios <b>adotado</b>",
+          "none_other": "{{count}} de {{of}} relatórios <b>adotados</b>"
+        }
+      },
+      "afterFailure": "depois informou às {{at}}",
+      "back": {
+        "by_many": "{{who}} <b>devolveu relatórios {{count}} vezes</b>",
+        "by_one": "{{who}} <b>devolveu {{count}} relatório</b>",
+        "by_other": "{{who}} <b>devolveu relatórios {{count}} vezes</b>",
+        "none_many": "<b>Relatórios devolvidos {{count}} vezes</b>",
+        "none_one": "<b>{{count}} relatório devolvido</b>",
+        "none_other": "<b>Relatórios devolvidos {{count}} vezes</b>"
+      },
+      "count_many": "{{count}}",
+      "count_one": "{{count}}",
+      "count_other": "{{count}}",
+      "dropped": {
+        "by_many": "{{who}} <b>descartou</b> {{count}} relatórios",
+        "by_one": "{{who}} <b>descartou</b> {{count}} relatório",
+        "by_other": "{{who}} <b>descartou</b> {{count}} relatórios",
+        "none_many": "{{count}} relatórios <b>descartados</b>",
+        "none_one": "{{count}} relatório <b>descartado</b>",
+        "none_other": "{{count}} relatórios <b>descartados</b>"
+      },
+      "failed_many": "<b>{{count}} execuções falharam</b>",
+      "failed_one": "<b>{{count}} execução falhou</b>",
+      "failed_other": "<b>{{count}} execuções falharam</b>",
+      "jobs_many": " ({{count}} trabalhos)",
+      "jobs_one": " ({{count}} trabalho)",
+      "jobs_other": " ({{count}} trabalhos)"
+    },
+    "memberOf": "Membro de {{task}}",
+    "moreRequests_many": " (e mais {{count}} solicitações)",
+    "moreRequests_one": " (e mais {{count}} solicitação)",
+    "moreRequests_other": " (e mais {{count}} solicitações)",
+    "moreSeats_many": "Mostrar mais {{count}} agentes",
+    "moreSeats_one": "Mostrar mais {{count}} agente",
+    "moreSeats_other": "Mostrar mais {{count}} agentes",
+    "narrow": {
+      "all": "Todos os turnos",
+      "back": "Turnos com um resultado devolvido",
+      "clear": "Mostrar todos os turnos",
+      "label": "Turnos exibidos",
+      "placed": "Por que o modelo foi escolhido",
+      "taken": "Por que foi devolvido",
+      "trigger": "Por que o objetivo ou a política mudou"
+    },
+    "noMore": "Depois, nenhum pedido de correção a este agente",
+    "noted": ": {{note}}",
+    "nothing": "Nenhum trabalho registrado",
+    "order": {
+      "new": "Mais recentes",
+      "old": "Mais antigos",
+      "toNew": "Primeiro os mais antigos. Mostrar primeiro os mais recentes",
+      "toOld": "Primeiro os mais recentes. Mostrar primeiro os mais antigos"
+    },
+    "people_many": " ({{count}} agentes)",
+    "people_one": " ({{count}} agente)",
+    "people_other": " ({{count}} agentes)",
+    "placed": {
+      "default": "Conforme a configuração",
+      "exception": "Exceção à escolha habitual",
+      "lighter": "Teste de um modelo mais leve",
+      "policy": "Por pedido ou política"
+    },
+    "placedFor": "Por que {{model}}:",
+    "placedWhy": "Por que este modelo:",
+    "reading": "Lendo o trabalho…",
+    "reason": "Motivo:",
+    "reported": {
+      "by": "{{who}} informou o resultado",
+      "none": "Informou o resultado"
+    },
+    "saidTo": "{{what}} a {{who}}",
+    "skills": "Skills",
+    "stats": {
+      "cacheRead": "Leitura de cache",
+      "cacheWrite": "Gravação de cache",
+      "ended": "Conta as execuções encerradas.",
+      "input": "Entrada",
+      "models": "Modelos e para quê",
+      "more_many": "e mais {{count}}",
+      "more_one": "e mais {{count}}",
+      "more_other": "e mais {{count}}",
+      "output": "Saída",
+      "outputOf": "saída {{tokens}}",
+      "roleRuns_many": "{{role}} · {{count}} execuções",
+      "roleRuns_one": "{{role}} · {{count}} execução",
+      "roleRuns_other": "{{role}} · {{count}} execuções",
+      "runs": "Execuções",
+      "runsTimes_many": "{{count}}",
+      "runsTimes_one": "{{count}}",
+      "runsTimes_other": "{{count}}",
+      "self": "Só esta tarefa",
+      "subtree": "Com as tarefas abaixo",
+      "time": "Trabalho",
+      "times_many": "{{count}} usos",
+      "times_one": "{{count}} uso",
+      "times_other": "{{count}} usos",
+      "title": "Números",
+      "tokens": "{{tokens}} tokens",
+      "tokensUnknown_many": "{{count}} execuções sem registro de tokens.",
+      "tokensUnknown_one": "{{count}} execução sem registro de tokens.",
+      "tokensUnknown_other": "{{count}} execuções sem registro de tokens.",
+      "unread": "Não foi possível ler os números",
+      "usesUnknown_many": "{{count}} execuções sem registro de skills e MCP.",
+      "usesUnknown_one": "{{count}} execução sem registro de skills e MCP.",
+      "usesUnknown_other": "{{count}} execuções sem registro de skills e MCP."
+    },
+    "took": {
+      "addition": "adotou (e pediu mais)",
+      "adopted": "adotou",
+      "dropped": "descartou",
+      "fix": "devolveu",
+      "new_request": "adotou (e pediu outro trabalho)",
+      "redo": "devolveu (para refazer)"
+    },
+    "total": "{{tokens}} tokens no total",
+    "trigger": {
+      "found": "Pelo que se descobriu",
+      "instruction": "Por uma orientação",
+      "misjudged": "Por uma falha ou um erro de estimativa",
+      "refine": "Só a redação"
+    },
+    "triggerOf": "Por que mudou {{fields}}:",
+    "unread": "Não foi possível ler o texto completo",
+    "untilLast": "Da solicitação ao último trabalho: {{time}}",
+    "untilResult": "Da solicitação ao resultado: {{time}}",
+    "whole": {
+      "report": "Relatório completo",
+      "request": "Solicitação completa"
+    },
+    "within": " ({{what}})",
+    "work": "Trabalho no meio",
+    "workUnread": "Não foi possível ler o trabalho"
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

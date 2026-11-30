@@ -480,7 +480,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }).finally(() => { observingPush = undefined; });
   }
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
-  projection = new ProjectionOwner({ root, generation, log: changes.log, observations: { files: task => fileLists.get(task) ?? [] },
+  const newTallies = new Set<string>();
+  projection = new ProjectionOwner({ root, generation, log: changes.log,
+    observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
@@ -1008,7 +1010,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         req.once('close', () => clearTimeout(deadline));
         res.once('close', () => clearTimeout(deadline));
       }
-      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/history', '/api/task/search',
+      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/turn-request', '/api/task/search',
         '/api/task/finished', '/api/task/shelved', '/api/task/timeline', '/api/task/timeline-axis', '/api/workspace/live'].includes(url.pathname);
       if (reading) {
         queuedReads++;
@@ -1101,7 +1103,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopUpdates=monitorUpdates(root,error=>console.error('Update discovery needs attention',error));
     stopTelemetry=monitorTelemetry(telemetry);
     host.start();
-    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, batch => analysis.updateTallies(batch));
+    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, (batch, written) => {
+      analysis.updateTallies(batch);
+      for (const id of written) newTallies.add(id);
+      if (written.length) changes.log.append(written.map(id => ({ kind: 'tally', id })));
+    });
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
     let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();
     let auditing: Promise<void> | undefined;

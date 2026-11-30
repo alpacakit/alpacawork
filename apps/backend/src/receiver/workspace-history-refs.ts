@@ -47,7 +47,9 @@ export function historyReferrersOf(records: RecordsReader, named: TaskId, candid
       if (named !== id && (parentAuthor === id || parentAuthor !== named)) continue;
       const runId = records.runByRequest(request.id), role = runId ? records.run(runId)?.role : undefined;
       const placement = bundle.placements.find(value => value.id === request.placementId);
-      add(id, role ? role !== 'worker' : placement?.responsible !== false);
+      // Only a project's History shows what was asked of the Tasks under it.
+      const above = records.parent(id);
+      add(id, !!above && records.bundle(above)?.task.meta.kind === 'project' && (role ? role !== 'worker' : placement?.responsible !== false));
     }
     if (named === id) {
       if (bundle.dialogues.length) found.add(id);

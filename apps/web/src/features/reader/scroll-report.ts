@@ -50,6 +50,9 @@ function landing(area: HTMLElement, target: HTMLElement, block: "start" | "cente
   return Math.min(Math.max(area.scrollTop + shift, 0), area.scrollHeight - area.clientHeight);
 }
 
+/** A row reached inside a list is lit a moment, so the eye finds it. */
+export const lightRow = (row: HTMLElement) => { row.animate([{ background: "color-mix(in oklab, var(--ink) 14%, transparent)" }, { background: "transparent" }], { duration: 1800 }); };
+
 const pending = new WeakMap<HTMLElement, () => void>();
 /**
  * Brings a report in its reading column to `block`: it glides there (at once under reduced motion) and stands still on
