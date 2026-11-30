@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium, type CDPSession, type Page } from '@playwright/test';
-import { openDays } from '../list-days.ts';
+import { openEarlier } from '../list-earlier.ts';
 import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
 
 const { values: args } = parseArgs({ options: {
@@ -221,7 +221,7 @@ try {
         await quiet(page, 2000);
         for (const head of await page.locator('[data-time-tree] button[aria-expanded="false"]').all()) await head.click().catch(() => undefined);
         for (const more of await page.locator('[data-group-more] button[aria-expanded="false"]').all()) await more.click().catch(() => undefined);
-        await openDays(page);
+        await openEarlier(page);
         await quiet(page, 1500);
         return new Set(await page.locator('[data-time-tree] [data-read]').evaluateAll(rows => rows.map(row => row.getAttribute('data-read')!)));
       };

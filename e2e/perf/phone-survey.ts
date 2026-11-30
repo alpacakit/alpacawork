@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadavg, cpus, freemem, totalmem } from 'node:os';
 import { chromium, type Browser, type Locator } from '@playwright/test';
-import { openDays } from '../list-days.ts';
+import { openEarlier } from '../list-earlier.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 
 import { patchTask, seedQuestion } from '../fixture/task-state.ts';
@@ -206,7 +206,7 @@ try {
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
     for (const more of await page.locator('[data-group-more] button').all()) await more.click();
-    await openDays(page);
+    await openEarlier(page);
     const done = page.locator('[data-section=done] button');
     if (await done.count()) await done.click();
     await page.waitForTimeout(1500);
@@ -313,11 +313,11 @@ try {
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
     }
   } else if (args['list-scene']) {
-    const more=page.locator('[data-list-day]').first();const area=page.locator('[data-time-tree]');
+    const more=page.locator('[data-list-earlier]').first();const area=page.locator('[data-time-tree]');
     for(let i=0;i<Number(args.rounds);i++) {
       if(i){await page.goto(url+'/?agent=1');await more.waitFor();await page.waitForTimeout(1000);}
       await more.scrollIntoViewIfNeeded();if(await more.getAttribute('aria-expanded')==='true')await tap(more);await page.waitForTimeout(500);const before=await page.locator('li[data-row]').count();
-      await measure(`list-more-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-day]')?.getAttribute('aria-expanded')==='true' && document.querySelectorAll('li[data-row]').length>${before}`);
+      await measure(`list-more-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-earlier]')?.getAttribute('aria-expanded')==='true' && document.querySelectorAll('li[data-row]').length>${before}`);
       await page.screenshot({path:join(out,`more-${i}.png`)});
       await area.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(500);const from=await area.evaluate(el=>el.scrollTop);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-time-tree]';});
@@ -331,7 +331,7 @@ try {
       },`document.querySelector('[data-time-tree]').scrollTop>${from}+100`);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
       await more.scrollIntoViewIfNeeded();await page.waitForTimeout(500);
-      await measure(`list-less-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-day]')?.getAttribute('aria-expanded')==='false' && document.querySelectorAll('li[data-row]').length<=${before}`);
+      await measure(`list-less-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-earlier]')?.getAttribute('aria-expanded')==='false' && document.querySelectorAll('li[data-row]').length<=${before}`);
     }
   } else if (args.questions) {
     // The fake coordinator performs real local command writes, never a provider call.

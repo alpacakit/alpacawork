@@ -66,9 +66,7 @@
     "agoOrMore_one": "{{count}}+ day ago",
     "agoOrMore_other": "{{count}}+ days ago",
     "date": "{{weekday}} {{date}}",
-    "tasks_one": "{{count}} task",
-    "tasks_other": "{{count}} tasks",
-    "today": "Today",
+    "earlier": "Yesterday and earlier",
     "tomorrow": "Tomorrow",
     "yesterday": "Yesterday"
   },

@@ -4,38 +4,29 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
 /**
  * How each home section starts on a device where the reader has not opened or closed it yet. `rows`: how many rows an
- * open section shows before "N more". `days`: an open section is divided into the days its rows have stood there since,
- * which its order must be by too (contract's homeRowAt).
+ * open section shows before "N more". `earlier`: an open section shows today's rows and folds those of the days before, by
+ * when its rows have stood there since, which its order must be by too (contract's homeRowAt).
  */
-export const SECTION_START: Readonly<Record<HomeSection, { open: boolean; rows?: number; days?: true }>> = {
-  doing: { open: true, rows: 4 }, error: { open: true }, review: { open: true, days: true },
+export const SECTION_START: Readonly<Record<HomeSection, { open: boolean; rows?: number; earlier?: true }>> = {
+  doing: { open: true, rows: 4 }, error: { open: true }, review: { open: true, earlier: true },
   awaited: { open: false }, todo: { open: true }, held: { open: false }, done: { open: false },
 };
 
-/** What the reader opens and closes on the list: a section, or one of a section's days. `start`: how it starts. */
+/** What the reader opens and closes on the list: a section, or a section's rows of the days before today. `start`: how it starts. */
 export type Fold = { readonly key: string; readonly start: boolean };
 export const foldOf = (section: HomeSection): Fold => ({ key: section, start: SECTION_START[section].open });
+export const earlierFoldOf = (section: HomeSection): Fold => ({ key: `${section}/earlier`, start: false });
+const FOLD_KEYS: ReadonlySet<string> = new Set(HOME_SECTIONS.flatMap((section) =>
+  SECTION_START[section].earlier ? [section, earlierFoldOf(section).key] : [section]));
 
 /** A day this old or older is not told apart from the days before it. */
 export const OLD_DAYS = 7;
-const DAY_KEY = /^(\w+)\/(\d+)-(\d+)-(\d+)$/;
-/** Whether a stored key still names something the list draws: a section, or one of its days not yet among the old ones. */
-function drawable(key: string, now: number): boolean {
-  const section = HOME_SECTIONS.find((each) => each === key.split("/")[0]);
-  if (!section) return false;
-  if (key === section) return true;
-  if (!SECTION_START[section].days) return false;
-  const day = DAY_KEY.exec(key);
-  return day ? calendarDayOffset(now, new Date(Number(day[2]), Number(day[3]) - 1, Number(day[4])).getTime()) < OLD_DAYS
-    : key === `${section}/old`;
-}
 
 /** Only the folds the reader set otherwise than they start; the rest follow their start. */
 export type FoldsOpen = Readonly<Record<string, boolean>>;
 export const foldsOpen = deviceValue<FoldsOpen>("alpacawork.homeSections", jsonCodec((value) => {
   if (typeof value !== "object" || value === null) return null;
-  const now = Date.now();
-  return Object.fromEntries(Object.entries(value).filter(([key, open]) => typeof open === "boolean" && drawable(key, now)));
+  return Object.fromEntries(Object.entries(value).filter(([key, open]) => typeof open === "boolean" && FOLD_KEYS.has(key)));
 }), {});
 
 /** What the reader sees. `opened`: opened for this visit only, for the task open in the detail. */
@@ -64,24 +55,19 @@ export function sectionFold(section: HomeSection, length: number, state: FoldSta
   return { open, shown, hidden: length - shown };
 }
 
-/** One day of a section's rows, latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */
-export type Day<R> = Fold & { at: number | null; age: number; open: boolean; rows: R[] };
+/** One day before today, its rows latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */
+export type Day<R> = { key: string; at: number | null; age: number; rows: R[] };
 
-/**
- * A section's rows by day, or null when it is not divided. Today and yesterday start open, and the newest day whichever
- * it is, so the section never starts with no row; the days before start closed.
- */
-export function sectionDays<R>(section: HomeSection, rows: readonly R[], at: (row: R) => number, now: number, state: Pick<FoldState, "stored" | "opened">): Day<R>[] | null {
-  if (!SECTION_START[section].days) return null;
-  const days: { at: number | null; key: string; age: number; rows: R[] }[] = [];
+/** A section's rows of today, and those of the days before by day; null when the section is not divided. */
+export function sectionDays<R>(section: HomeSection, rows: readonly R[], at: (row: R) => number, now: number): { today: R[]; earlier: Day<R>[] } | null {
+  if (!SECTION_START[section].earlier) return null;
+  const today: R[] = [], earlier: Day<R>[] = [];
   // A server clock a little ahead does not make a day after today.
   for (const day of calendarDays(rows, (row) => Math.min(at(row), now))) {
-    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS, last = days.at(-1);
-    if (old && last?.at === null) last.rows.push(...day.rows);
-    else days.push({ at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), key: `${section}/${old ? "old" : day.key}`, age: old ? OLD_DAYS : age, rows: day.rows });
+    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS, last = earlier.at(-1);
+    if (age <= 0) today.push(...day.rows);
+    else if (old && last?.at === null) last.rows.push(...day.rows);
+    else earlier.push({ key: old ? "old" : day.key, at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), age, rows: day.rows });
   }
-  return days.map((day, index) => {
-    const fold = { key: day.key, start: index === 0 || day.age <= 1 };
-    return { ...day, ...fold, open: isOpen(fold, state) };
-  });
+  return { today, earlier };
 }
