@@ -78,7 +78,7 @@ import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 
 /** A report: its row opens as the one card open, the newest standing open until one is pressed. A member's words are worked on, not reported. */
 const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) && report.author?.kind !== "member";
@@ -925,10 +925,10 @@ function WorkingRow({ task, onFollow }: { task: TaskDetail; onFollow: (id: strin
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
-  // The card reaches as far past the words and the ⌄s on both sides, so they stand on the edges the records below do.
+  // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter)"><div className="-mx-2 rounded-lg bg-hover p-2 narrow:py-3">
+  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter) first:before:absolute first:before:-left-px first:before:top-0 first:before:h-5.5 first:before:w-px first:before:bg-lit"><div className="rounded-md bg-hover px-4 py-3 [--gutter:--spacing(8)] narrow:px-3 narrow:[--gutter:--spacing(7)]">
     {runs[0] && <WorkingRuns key={runs[0].id} task={task} runs={runs} onFollow={onFollow} />}
     {first && <ul data-working-below={work.length} className={`m-0 -mb-1.5 list-none p-0 ${runs.length ? "mt-2.5 narrow:mt-3" : "-mt-1.5"}`}>
       <li><ChildWorkLine item={first} mark={!runs.length} onFollow={onFollow} /></li>
@@ -1139,11 +1139,6 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
     moving.current = move;
   }, [handed, words]);
   return leaving;
-}
-
-/** The disclosure's icon is centred with the other parts of its row's head. */
-function DisclosureChevron({ open }: { open: boolean }) {
-  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted group-hover/row:text-ink group-data-lit/row:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }
 
 /**

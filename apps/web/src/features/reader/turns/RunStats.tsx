@@ -1,8 +1,7 @@
 import { memo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TaskRunStats } from "@alpacawork/contract";
-import { DisclosureBody } from "@/components/ui/disclosure";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
@@ -14,6 +13,8 @@ import { shortModel, UseMark, useTurnWords } from "./turn-words";
 const sum = (tokens: TaskRunStats["tokens"]) => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 
+/** The line stands in the middle between the tabs' rule and its own: it takes the room the column keeps over its first row. */
+const HEAD = "-mt-2 mb-3 min-h-11 border-b border-rule";
 /**
  * The Task's figures at the head of its History: one line, read after the messages in the room kept for it, and opened,
  * by model, by skill and by MCP. The Tasks under it are read only when asked for.
@@ -24,19 +25,19 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
   const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
   const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version), enabled: ready && open && below });
-  if (own.isError && !own.data) return <div className="min-h-11 border-b border-rule"><ReadFailure error={own.error} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
+  if (own.isError && !own.data) return <div className={HEAD}><ReadFailure error={own.error} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
   const line = own.data;
-  if (!line || !line.runs) return line ? null : <div className="min-h-11 border-b border-rule" aria-busy={ready || undefined} />;
+  if (!line || !line.runs) return line ? null : <div className={HEAD} aria-busy={ready || undefined} />;
   const owner = line.models.find(model => model.role === "owner"), shown = below ? all.data : line;
-  return <div data-run-stats>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-      <span className="flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="whitespace-nowrap tabular-nums text-ink">{length(line.ms)}</span><span className="whitespace-nowrap tabular-nums text-ink">{t("turns.stats.tokens", { tokens: tokenText(sum(line.tokens)) })}</span>
-      <span className="min-w-0 truncate">{owner && `${t("reportFeed.row.party.self")} ${shortModel(owner.modelId ?? owner.agent)}`}</span>
-      <span className="ml-auto flex flex-none items-center gap-2"><span className="flex items-center gap-1"><UseMark kind="skill" /><span className="narrow:hidden">{t("turns.skills")}</span><span className="tabular-nums text-ink">{calls(line.skills)}</span></span>
-        <span className="flex items-center gap-1"><UseMark kind="mcp" /><span className="narrow:hidden">MCP</span><span className="tabular-nums text-ink">{calls(line.mcp)}</span></span>
-        <Icon name="down" className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} /></span></button>
+  return <div data-run-stats className="-mt-2 mb-3">
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+      <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink">{length(line.ms)}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink">{t("turns.stats.tokens", { tokens: tokenText(sum(line.tokens)) })}</span>
+      <span className="cap-truncate min-w-0">{owner && `${t("reportFeed.row.party.self")} ${shortModel(owner.modelId ?? owner.agent)}`}</span>
+      <span className="ml-auto flex flex-none items-center gap-2"><span className="flex items-center gap-1"><UseMark kind="skill" /><span className="cap-box narrow:hidden">{t("turns.skills")}</span><span className="cap-box tabular-nums text-ink">{calls(line.skills)}</span></span>
+        <span className="flex items-center gap-1"><UseMark kind="mcp" /><span className="cap-box narrow:hidden">MCP</span><span className="cap-box tabular-nums text-ink">{calls(line.mcp)}</span></span>
+        <DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open}><div className="border-b border-rule py-3 text-xs">
-      <div className="flex gap-1">{[false, true].map(each => <button key={String(each)} type="button" aria-pressed={below === each} onClick={() => setBelow(each)} className={`min-h-7 rounded px-2 narrow:min-h-11 ${below === each ? "bg-hover font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(each ? "turns.stats.subtree" : "turns.stats.self")}</button>)}</div>
+      <div className="flex gap-1">{[false, true].map(each => <button key={String(each)} type="button" aria-pressed={below === each} onClick={() => setBelow(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${below === each ? "bg-hover font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(each ? "turns.stats.subtree" : "turns.stats.self")}</button>)}</div>
       {shown ? <Figures stats={shown} /> : all.isError ? <ReadFailure error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} /> : <p className="m-0 py-2 text-soft">{t("turns.reading")}</p>}
     </div></DisclosureBody></div>;
 });
@@ -59,8 +60,8 @@ function ModelLine({ model }: { model: TaskRunStats["models"][number] }) {
   const role = t(`reportFeed.row.party.${model.role === "owner" ? "self" : model.role === "child" ? "child" : "member"}`);
   const inside = <><span className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span><span className="text-soft">{t("turns.stats.roleRuns", { role, count: model.runs })}</span>
     <span className="ml-auto flex gap-x-2 whitespace-nowrap tabular-nums text-soft"><span>{length(model.ms)}</span><span>{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</span><span className="text-ink">{tokenText(model.tokens)}</span></span></span>
-    {first && <span className="flex items-end gap-2"><span className={`min-w-0 flex-1 text-row-words ${open ? "" : "line-clamp-2"}`}>{first}{more && !open && <span className="whitespace-nowrap text-soft"> {t("turns.stats.more", { count: model.words.length - 1 })}</span>}</span>{more && <Icon name="down" className={`size-3.5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />}</span>}</>;
-  return <li className="border-t border-rule">{more ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="flex w-full flex-col gap-0.5 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{inside}</button> : <div className="flex flex-col gap-0.5 py-2">{inside}</div>}
+    {first && <span className="flex items-end gap-2"><span className={`min-w-0 flex-1 text-row-words ${open ? "" : "line-clamp-2"}`}>{first}{more && !open && <span className="whitespace-nowrap text-soft"> {t("turns.stats.more", { count: model.words.length - 1 })}</span>}</span>{more && <span className="flex h-lh items-center"><DisclosureChevron open={open} /></span>}</span>}</>;
+  return <li className="border-t border-rule">{more ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex w-full flex-col gap-0.5 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{inside}</button> : <div className="flex flex-col gap-0.5 py-2">{inside}</div>}
     {more && <DisclosureBody open={open}><ul className="m-0 list-none p-0 pb-2">{model.words.slice(1).map((words, at) => <li key={at} className="py-0.5 text-row-words">{words}</li>)}</ul></DisclosureBody>}</li>;
 }
 

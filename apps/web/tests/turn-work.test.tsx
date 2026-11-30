@@ -52,3 +52,14 @@ test("a turn somebody starts to work in after it was drawn is read, and read aga
   await waitFor(() => expect(read.work).toHaveBeenCalledTimes(2));
   expect(container.querySelector("[data-turn-everyone]")).not.toBeNull();
 });
+
+test("while its owner has only begun, a turn's work says who and for how long nowhere: the working card does", async () => {
+  const begun = { ...work([], "1"), seats: [seat("o", "owner")] }, live = { ...head("1", 1), live: true };
+  read.work.mockImplementation(async () => begun);
+  const { container, rerender } = render(page(client(), <TurnWork turnKey="t" head={live} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-work]")).toBeNull());
+  read.work.mockImplementation(async () => ({ ...begun, jobs: [job("1", 1)] }));
+  rerender(page(client(), <TurnWork turnKey="t" head={live} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-seat]")).toBeNull();
+});

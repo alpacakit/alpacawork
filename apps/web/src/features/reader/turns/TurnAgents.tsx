@@ -44,7 +44,7 @@ const AgentRow = memo(function AgentRow({ seat, outcome, asked, open, pick }: { 
         {seat.anew > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="chat" className="size-3.5 text-conversation" />{t("turns.anewTimes", { count: seat.anew })}</span>}
         {seat.compacted > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="reload" className="size-3.5 text-conversation" />{t("turns.compactedTimes", { count: seat.compacted })}</span>}</span>}
     </span>
-    <span className="flex h-4.5 w-3.5 flex-none items-center"><Icon name="right" className={`size-3.5 transition-transform ${open ? "rotate-90 text-ink" : "text-muted"}`} /></span></button>;
+    <span className="flex h-4.5 w-3.5 flex-none items-center justify-end"><Icon name="right" className={`press-end size-3 [--edge-icon:--spacing(3)] [--edge-press:--spacing(3)] transition-transform ${open ? "rotate-90 text-ink" : "text-muted"}`} /></span></button>;
 });
 
 /** What became of a seat's reports: those sent back with why and how they ended, and the rest by how they were taken. */

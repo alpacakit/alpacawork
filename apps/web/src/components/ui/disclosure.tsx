@@ -1,3 +1,4 @@
+import { Icon } from "./icon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -80,4 +81,9 @@ export function DisclosureBody({ open, least, swap, className, children }: { ope
     className={cn("-mr-3 overflow-hidden pr-3 transition-[height] duration-(--motion-base)", className)}>
     {open || seen || peeks ? children : null}
   </div>;
+}
+
+/** The disclosure's icon is centred with the other parts of its row's head. */
+export function DisclosureChevron({ open }: { open: boolean }) {
+  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted group-hover/row:text-ink group-data-lit/row:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }
