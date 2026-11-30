@@ -5,26 +5,23 @@ description: An alpacawork add-on that finds, in the records of past Runs, kinds
 
 # alpacawork-modelpickoptimization (optimize the choice of model and effort)
 
-These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper without growing. A run of it is one task: state which kinds of work use the wrong setting and why, replay as many past cases as that needs, compare with what was accepted, and propose rule changes. Ordinary work is never the trial: it uses the rules as they are. The alpacawork skill's guardrails and approval rules hold throughout.
+These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper without growing. A run of it is one task in five steps: survey, hypothesis and plan, verification, report, policy update. State which kinds of work use the wrong setting and why, replay as many past turns as that needs, compare with what was accepted, and propose rule changes. Ordinary work is never the trial: it uses the rules as they are. The alpacawork skill's guardrails and approval rules hold throughout.
 
-## 1. Before the first trial: the token cap
+## 1. Survey: where the effect is
 
-- A run needs a cap on the tokens its trials and their reviews may use. Read it from the project policy. If the policy has none, do section 2, then ask the user for the cap, giving an estimate per case from the original Runs and what each choice buys. The answer goes into the policy as one line through the coordinator, so later runs do not ask again.
-- Count input, output, cache writes and cache reads together, as `analysis usage` does. Stop before a case that would pass the cap, and report what was left undone, with the trials' use and the whole task's use apart.
-- How often to run is asked only when the run is scheduled. Until then the user starts each one.
-
-## 2. Hypothesis, before any trial
-
-Records are read first, trials are paid for after. If the records alone settle a question, do not replay.
+Read the records first; trials are paid for after. If the records alone settle a question, do not replay.
 
 - **Check the last run's rules first.** For each `[trial …]` rule in the policy, read the work done under it since. When two of its first ten cases needed major rework, or tokens did not fall, propose to take it back.
 - **Current setting: the project policy.** The model and effort the rules give today for that kind of work, not what the old Run happened to use. Where no rule fits the kind, it is what most Runs of the kind used, and a pass proposes a new rule. The rules are also where an already adopted trial shows: do not try a kind whose rule already names a lighter builder and its reviewer.
-- **Choose by where the tokens are and what could be saved.** Use `analysis usage`, `analysis list` (`--set passed` against `--set reworked`) and `task get --include reasons,usage --runs <count>`. Read tokens as a spread, not every task.
+- **Choose by where the tokens are and what could be saved.** Start from `analysis turns` totals (`--by model`, `effort`, `role`, `taken`), then the rows behind the largest. Read tokens as a spread, not every turn. Turns whose result has no recorded verdict count as neither good nor bad; say how many there are.
   - **Few corrections are a hint of excess, not the proof.** Most tasks have none, easy or not, and such work is often small already. Add: how much it uses in total, whether it ended in one Run, and whether a review's findings were later acted on.
   - **Many corrections are a hint the other way.** Read why (an added wish, a misread, findings handed over piece by piece, waiting). Only where misreads by the model are the cause, a heavier setting that gets it right the first time may be the cheaper one. Where they are not, the fix is how the work is run, which no model rule settles: report it.
   - **Describe the kind so that a request alone shows it.** A rule is applied before the work starts. Corrections and tokens, known only afterwards, cannot define the kind.
 - **Leave out**: work with outside effects (merge, release, deploy, sending, deletion), work that depends on the flow of a conversation, work judged by the user's taste in how it looks, and work whose request cannot be read without records written later.
-- **The unit is one instruction**: from what the user (or the coordinator in their words) sent, up to the AI's first result or question. Pick instructions that started a new conversation, ask for one result and whose references (attachments, other records) can be restored as they were then. Leave out the others; do not trim an instruction to make it fit. For a review, the case must have a verdict and findings that were then acted on.
+- **The unit is one turn**: one message from the user, up to the answer to it. Take it from `analysis turns --turn <ID>`; its words and Runs say what was asked and done. Prefer turns that ran as one Run. In a turn with members, the unit may be one request to a member and its reply. Leave out a turn that shares its Run with another message, one whose owner is unknown, and one whose references cannot be restored as they were then. Do not trim the words to make a turn fit. For a review, the case must have a verdict and findings that were then acted on.
+
+## 2. Hypothesis and verification plan
+
 - **Write the hypothesis in six lines** in the task folder (`hypothesis.md`):
   1. Kind: how a request shows it, cases and tokens per month.
   2. Why its current setting looks wrong, from the records, and what that does not show.
@@ -44,14 +41,19 @@ Records are read first, trials are paid for after. If the records alone settle a
   Take the hardest first (most tokens, or a correction), and at least two different sub-kinds. Say how they were chosen.
 - **Drop what does not pay.** If even the best estimate does not recover the trial's cost in one month of that work, do not try it: a setting is worth about as long as the models offered stay the same.
 - **Show the hypotheses to the user, in order of worth, and ask which to try**, together with the cap when it is not set. Trials start after the answer.
+- A run needs a cap on the tokens its trials and their reviews may use. Read it from the project policy. If the policy has none, do this section, then ask the user for the cap, giving an estimate per case from the original Runs and what each choice buys. The answer goes into the policy as one line through the coordinator, so later runs do not ask again.
+- Count input, output, cache writes and cache reads together, as `analysis usage` does. Stop before a case that would pass the cap, and report what was left undone, with the trials' use and the whole task's use apart.
+- How often to run is asked only when the run is scheduled. Until then the user starts each one.
 
-## 3. Replay
+## 3. Verification
+
+### Replay
 
 - **A policy floor is for daily work, not for the trial.** A general limit such as "this model at high or above" does not stop an isolated trial. Prohibitions on outside effects, approvals and secrets do apply to it.
 - **Verbatim, isolated, unaware.** The instruction goes in without a changed character; the trial cannot open the finished version; it is not told it is a trial or which model runs. How: [references/replay.md](references/replay.md).
 - **Check for leaks before reading the result.** In its output (or `run steps`), look for paths outside the clone, the hosting site, local servers and other records. A trial that read the finished version is void, whatever its result. Say what could not be checked.
 
-## 4. Compare
+### Compare
 
 - **The current setting judges**, in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
   - Neither author, model nor effort is told, and paths, links and commit names that give the source away are rewritten. A build goes in as two clones of the starting commit, each with one diff applied. The file that says which is A stays outside what the judge can open.
@@ -74,14 +76,7 @@ Records are read first, trials are paid for after. If the records alone settle a
   Outside them, report as reference, not as a pass or a fail: small faults of the lighter result, choices the instruction left open, what was verified and what was not, and token usage over the same work. A fault the user would meet is never hidden behind a pass: name it.
 - **Keep the results for comparison** as [references/comparison.md](references/comparison.md) says. Keep the cases, commits, results and grounds in the task folder. None of it goes into the policy.
 
-## 5. Propose the model rules
-
-- **The project policy is the only place that says which model does what.** This skill's reports and the trial records are grounds; nobody picks a model from them. Propose, do not write: after the kind passes, put the rule to add or change, with its wording, to the user as a question. The coordinator writes the policy when the user agrees. A failed kind leaves the rules as they are.
-- **Describe the work by its nature**: its scope, the weight of its judgment, how much it reads. Not a task's title. Widen an existing rule before adding a new one, and place a rule above any broader one it overlaps.
-- **Mark who and when** at the end of each rule whose assignment or limit is written or changed (not for wording alone): `[user 261130]` for one the user set, `[trial 261130]` for one the user agreed to after a trial, dated YYMMDD, in the policy's language. No names, reasons or task IDs: the policy's history holds the rest. An unmarked rule keeps no mark until its next change; do not guess its date.
-- **Stay within the limit** the policy states (15 bullets and 1500 characters if it states none), marks included. Merge rules of similar nature first, then drop notes on why a rule was chosen.
-
-## 6. Report
+## 4. Report
 
 Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line. Write all of them to `report.md` in the task folder; where the task report is shorter than that, keep parts 1 to 5 in it and link the file for the rest:
 
@@ -95,3 +90,10 @@ Draft the report and the question with the skill the policy names for that purpo
 8. **Details**: links.
 
 Cases and criteria are rows, so that no table widens as cases are added. No two parts may read as contradicting: where a verdict and a difference seem to, say why the difference does not decide. Then read the report once as someone who sees only it, and cut what does not help them decide. Leave out the steps taken, the mechanism of the trials and corrections that change nothing the user decides. The question asks one thing at a time.
+
+## 5. Project policy update
+
+- **The project policy is the only place that says which model does what.** This skill's reports and the trial records are grounds; nobody picks a model from them. Propose, do not write: after the kind passes, put the rule to add or change, with its wording, to the user as a question. The coordinator writes the policy when the user agrees. A failed kind leaves the rules as they are.
+- **Describe the work by its nature**: its scope, the weight of its judgment, how much it reads. Not a task's title. Widen an existing rule before adding a new one, and place a rule above any broader one it overlaps.
+- **Mark who and when** at the end of each rule whose assignment or limit is written or changed (not for wording alone): `[user 261130]` for one the user set, `[trial 261130]` for one the user agreed to after a trial, dated YYMMDD, in the policy's language. No names, reasons or task IDs: the policy's history holds the rest. An unmarked rule keeps no mark until its next change; do not guess its date.
+- **Stay within the limit** the policy states (15 bullets and 1500 characters if it states none), marks included. Merge rules of similar nature first, then drop notes on why a rule was chosen.
