@@ -591,7 +591,7 @@ const DAY_LINE = "flex h-10 items-baseline-last gap-1.5 pb-1.5 text-xs text-mute
 function EarlierLine({ section, earlier, shared, onToggle }: { section: HomeSection; earlier: NonNullable<Section["earlier"]>; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("people");
   return <SectionLine shared={shared} data={{ "data-earlier-line": section, "data-motion-key": `earlier:${section}` }}>
-    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(DAY_LINE, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "narrow:min-h-11")}>
+    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(DAY_LINE, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2 narrow:min-h-11")}>
       <span className="font-medium text-ink">{t("day.earlier")}</span><span className="tabular-nums">{earlier.count}</span>
       <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", earlier.open && "rotate-90")} /></TextMark>
     </button>
@@ -603,7 +603,7 @@ function DayLine({ section, day, nested = false, shared }: { section: HomeSectio
   const { t, i18n } = useTranslation("people");
   const now = useNow();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
-    <h3 className={cn(DAY_LINE, "m-0 font-normal", nested && "h-8")}>
+    <h3 className={cn(DAY_LINE, "m-0 font-normal", nested && "h-9")}>
       <span className={cn("font-medium", !nested && "text-ink")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
       {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
     </h3>
