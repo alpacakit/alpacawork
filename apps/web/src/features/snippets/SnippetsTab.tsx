@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
-import { SNIPPET_LIMITS, SNIPPET_MARK, snippetKeySchema, withoutMark, type Snippet } from '@alpacawork/contract';
+import { SNIPPET_LIMITS, SNIPPET_MARK, snippetKeySchema, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldHint } from '@/components/ui/field';
@@ -90,7 +90,8 @@ function SnippetList({ list }: { list: Snippet[] }) {
 }
 /** One category's rows under its name; without any category there is nothing to head. */
 function Section({ title, children }: { title: string | null; children: ReactNode }) {
-  return <div className="mt-6">{title === null ? children : <SettingSection id={`snippets-${title}`} title={title}>{children}</SettingSection>}</div>;
+  const id = useId();
+  return <div className="mt-6">{title === null ? children : <SettingSection id={id} title={title}>{children}</SettingSection>}</div>;
 }
 
 function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
@@ -108,7 +109,9 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
     const kind = error instanceof ApiError ? error.reason?.kind : undefined;
     // Changed elsewhere meanwhile: what is written stays, and saving again goes over it as it is now.
     if (kind === 'snippets_changed') {
-      write({ ...draft, before: (error as ApiError).detail as Snippet | null });
+      // Refused by this screen's own comparison, the refusal carries the snippet as it is (null: deleted); by the server, only that the list moved.
+      const { detail } = error as ApiError, now = snippetSchema.nullable().safeParse(detail);
+      if (now.success) write({ ...draft, before: now.data });
       return setProblem({ at: 'form', text: t('settings.snippets.changedElsewhere') });
     }
     setProblem({ at: kind === 'snippet_key_taken' ? 'key' : 'form', text: errorText(error) });

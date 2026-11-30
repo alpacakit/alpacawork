@@ -215,10 +215,13 @@ type Menu = { key: PluginKey; kind: MenuKind; query: string; called: boolean; ca
  */
 const MARKS: Record<MenuKind, { notAfter: RegExp; punctuation: boolean }> = { task: { notAfter: INSIDE_WORD, punctuation: false },
   skill: { notAfter: INSIDE_WORD, punctuation: false }, snippet: { notAfter: ENDS_STATEMENT, punctuation: true } };
+/** What stands right before `at`: a line break is one, a label is opaque. */
+const justBefore = (doc: EditorView['state']['doc'], at: number) =>
+  doc.textBetween(Math.max(0, at - 1), at, '\n', node => node.type.name === 'hardBreak' ? '\n' : '\ufffc');
 const firstChoice = ({ kind, items, query, called, kept }: Pick<Menu, 'kind' | 'items' | 'query' | 'called'> & { kept?: string }) => {
   // The best match leads the ; list as its key is typed, so what led it before is not kept.
   if (!MARKS[kind].punctuation) return choose(items, query, kept);
-  return items.length && (query ? typedKey(items[0]!.id, query) : called) ? 0 : -1;
+  return items.length && (called || query && typedKey(items[0]!.id, query)) ? 0 : -1;
 };
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 /**
@@ -237,7 +240,7 @@ function suggestions(kind: MenuKind, char: string, items: (query: string, catego
         const open = (p: { editor: Editor; range: { from: number }; query: string; command: (item: Item) => void }, before: Menu | null) => {
           const category = before?.category ?? null, list = items(p.query, category);
           if (MARKS[kind].punctuation && p.query && !list.length && category === null && loaded()) return show(null);
-          const called = !/\S/.test(p.editor.state.doc.textBetween(Math.max(0, p.range.from - 1), p.range.from, '\n', '\ufffc'));
+          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from));
           const menu = { kind, query: p.query, called, items: list };
           show({ ...menu, key, category, index: firstChoice({ ...menu, kept: before?.items[before.index]?.id }), pick: item => p.command(item) });
         };
@@ -513,6 +516,6 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
 }
 export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {
   if (!editor || !editor.isEditable) return;
-  const before = editor.state.doc.textBetween(Math.max(0, editor.state.selection.from - 1), editor.state.selection.from, '\n', '\ufffc');
+  const before = justBefore(editor.state.doc, editor.state.selection.from);
   editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? /\S/ : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
 }
