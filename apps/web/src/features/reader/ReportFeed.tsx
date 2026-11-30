@@ -952,7 +952,7 @@ function WorkingRow({ task, onFollow }: { task: TaskDetail; onFollow: (id: strin
       </ul></DisclosureBody></li>}
     </ul>}
     {more.length > 0 && <button type="button" data-working-more aria-expanded={unfolded} onClick={() => unfold(!unfolded)}
-      className="mt-1.5 flex min-h-5 items-center gap-1 text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:-mb-3 narrow:min-h-11">
+      className="mt-1.5 flex min-h-5 items-center gap-1 text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:-mt-3 narrow:-mb-3 narrow:min-h-11">
       <span className="flex min-h-lh items-center gap-1"><span className="cap-box">{unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</span>
       <Icon name="down" className={`size-3 transition-transform duration-(--motion-base) ${unfolded ? "rotate-180" : ""}`} /></span></button>}
   </div></li>;
@@ -1018,7 +1018,7 @@ function WorkingPerson({ run, task, onFollow, open, lead, others }: { run: Contr
   const beforeCause = before?.availability?.cause ?? before?.errorCause?.cause;
   return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-4"}`}>
     <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
         {/* The time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */}
         <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime mark={lead ? WORKING_MARK : undefined} live>
           <span className="text-sm font-semibold text-ink">{ui("state.doing")} · {duration(run.startedAt)}</span>
@@ -1031,7 +1031,7 @@ function WorkingPerson({ run, task, onFollow, open, lead, others }: { run: Contr
       </div>
       {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
       {/* As wide as a child line's → keeps past its end (press-end: 16px less a sixth), so every meter ends on one edge. */}
-      <CapCentred data-working-chevron className="w-[calc(var(--spacing)*4*20/24)] justify-end text-xs">{lead && <DisclosureChevron open={open} />}</CapCentred>
+      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs">{lead && <DisclosureChevron open={open} />}</CapCentred>
     </div>
     {before && <span data-working-took-over className="mt-1 text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
       reason: beforeCause ? limitName(beforeCause, ui) : t("reportFeed.row.carriedOn.limit") })}</span>}
@@ -1105,7 +1105,7 @@ function ChildWorkLine({ item, mark, onFollow }: { item: ChildWork; mark: boolea
       {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
       </span>
       {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press={false} /></CapCentred>}</span>
-    <span data-child-work-title className={`col-span-2 col-start-1 mt-1 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
+    <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <Icon name="right" className="press-end col-start-3 row-start-1 row-span-2 size-4 self-center text-muted group-hover/row:text-ink [--edge-press:--spacing(4)]" />
   </button>;
 }
