@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
-import { earlierFoldOf, foldOf, foldsOpen, sectionDays, storedWith } from "../src/features/tree/section-fold";
+import { dayFoldOf, foldOf, foldsOpen, sectionDays, storedWith } from "../src/features/tree/section-fold";
 import { TimeTree } from "../src/features/tree/TimeTree";
 import { useViewStore } from "../src/state/view-store";
 import { advanceNow } from "../src/state/clock";
@@ -16,26 +16,26 @@ afterEach(() => { cleanup(); queryClient.clear(); vi.useRealTimers(); });
 const on = (day: number, hour = 12) => new Date(2026, 10, day, hour).getTime();
 const now = on(30, 13);
 
-test("today's and yesterday's rows stand apart from the days before, which are told apart up to a week", () => {
+test("rows stand in today, yesterday and before, the days before told apart up to a week", () => {
   const days = sectionDays("review", [now + 60_000, on(30, 0), on(29, 23), on(29, 0), on(28, 23), on(27), on(23), on(1)], (each) => each, now)!;
-  const told = (each: typeof days.recent) => each.map(({ key, age, rows }) => [key, age, rows.length]);
   // A time a little ahead of this device's clock is today's.
-  expect(told(days.recent)).toEqual([["2026-11-30", 0, 2], ["2026-11-29", 1, 2]]);
-  expect(told(days.earlier)).toEqual([["2026-11-28", 2, 1], ["2026-11-27", 3, 1], ["old", 7, 2]]);
-  expect(sectionDays("review", [on(1)], (each) => each, now)).toMatchObject({ recent: [], earlier: [{ key: "old" }] });
+  expect(days.today).toHaveLength(2);
+  expect(days.folds.map(({ name, count, days }) => [name, count, days.map(({ key, age }) => [key, age])])).toEqual([
+    ["yesterday", 2, [["2026-11-29", 1]]], ["earlier", 4, [["2026-11-28", 2], ["2026-11-27", 3], ["old", 7]]]]);
+  expect(sectionDays("review", [on(1)], (each) => each, now)).toMatchObject({ today: [], folds: [{ name: "earlier" }] });
   expect(sectionDays("todo", [on(1)], (each) => each, now)).toBeNull();
 });
 
-test("the earlier rows and a section are opened by one rule, and only a choice other than the start is kept", () => {
-  const earlier = earlierFoldOf("review");
-  const stored = storedWith(storedWith({}, earlier, true), foldOf("review"), false);
-  expect(stored).toEqual({ "review/earlier": true, review: false });
-  expect(storedWith(stored, earlier, false)).toEqual({ review: false });
+test("a day fold and a section are opened by one rule, and only a choice other than the start is kept", () => {
+  const earlier = dayFoldOf("review", "earlier"), yesterday = dayFoldOf("review", "yesterday");
+  const stored = storedWith(storedWith(storedWith({}, earlier, true), yesterday, false), foldOf("review"), false);
+  expect(stored).toEqual({ "review/earlier": true, "review/yesterday": false, review: false });
+  expect(storedWith(storedWith(stored, earlier, false), yesterday, true)).toEqual({ review: false });
   foldsOpen.set({ ...stored });
   expect(foldsOpen.get()).toEqual(stored);
 });
 
-test("what came before yesterday is one fold, kept open on this device; a task opened in the detail opens it", () => {
+test("yesterday starts open and what came before starts folded, each kept on this device; a task opened in the detail opens its fold", () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
   advanceNow();
   useViewStore.setState(useViewStore.getInitialState());
@@ -45,19 +45,20 @@ test("what came before yesterday is one fold, kept open on this device; a task o
     home: homeFixture(Object.keys(at).map((taskId) => ({ taskId, section: "review" as const }))) }));
   const draw = () => { cleanup(); render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>); };
   const rows = () => [...document.querySelectorAll<HTMLElement>('[data-row-section="review"]')].map((row) => row.dataset.row);
-  const lines = () => [...document.querySelectorAll<HTMLElement>("[data-earlier-line], [data-day-line]")].map((line) => line.textContent);
-  const fold = () => document.querySelector<HTMLButtonElement>('[data-list-earlier="review"]')!;
+  const lines = () => [...document.querySelectorAll<HTMLElement>("[data-fold-line], [data-day-line]")].map((line) => line.textContent);
+  const fold = (name: string) => document.querySelector<HTMLButtonElement>(`[data-list-fold="review/${name}"]`)!;
   draw();
   expect(rows()).toEqual(["T1", "T2"]);
-  expect(lines()).toEqual(["YesterdaySun 11/29", "Earlier2"]);
-  fireEvent.click(fold());
-  expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
-  expect(lines()).toEqual(["YesterdaySun 11/29", "Earlier2", "4 days agoThu 11/26", "7+ days ago"]);
+  expect(lines()).toEqual(["YesterdaySun 11/291", "Earlier2"]);
+  fireEvent.click(fold("earlier"));
+  fireEvent.click(fold("yesterday"));
+  expect(rows()).toEqual(["T1", "T3", "T4"]);
+  expect(lines()).toEqual(["YesterdaySun 11/291", "Earlier2", "4 days agoThu 11/26", "7+ days ago"]);
   draw();
-  expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
-  fireEvent.click(fold());
+  expect(rows()).toEqual(["T1", "T3", "T4"]);
+  fireEvent.click(fold("earlier"));
+  expect(rows()).toEqual(["T1"]);
+  useViewStore.getState().openTask("T2", { reader: true, pane: "task" });
+  draw();
   expect(rows()).toEqual(["T1", "T2"]);
-  useViewStore.getState().openTask("T4", { reader: true, pane: "task" });
-  draw();
-  expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
 });

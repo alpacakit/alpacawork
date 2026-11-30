@@ -10,7 +10,7 @@ import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
 import { commandFetch as fetch } from '../../tests/helpers/command-fetch.ts';
 import { installProbe, measurer } from './list-motion-probe.ts';
 import { setStrips } from './bar-entries.ts';
-import { foldEarlier, openEarlier } from '../list-earlier.ts';
+import { closeFolds, openFolds } from '../list-folds.ts';
 const { values: args, positionals } = parseArgs({ allowPositionals:true, options: {
  throttle:{type:'string',default:'1'}, rounds:{type:'string',default:'3'}, widths:{type:'string',default:'1440,390'},
  trace:{type:'boolean',default:false}, film:{type:'boolean',default:false}, reduced:{type:'boolean',default:false}, slow:{type:'string',default:''}, video:{type:'boolean',default:false},
@@ -31,10 +31,10 @@ try { for(const width of args.widths.split(',').map(Number)) {
  await page.locator('[data-time-clock]').waitFor();
  await page.waitForTimeout(1800);
  // Expose enough inert rows to scroll, and enough notes for the real update path.
- await openEarlier(page);
+ await openFolds(page);
  await page.waitForTimeout(800);
  // Keep the new row's section visible without putting it below 64 review rows.
- await foldEarlier(page);
+ await closeFolds(page);
  await page.waitForTimeout(400);
  const list=page.locator('[data-time-tree]');
  for(let round=0;round<Number(args.rounds);round++){
@@ -57,7 +57,7 @@ try { for(const width of args.widths.split(',').map(Number)) {
   await list.focus();await page.keyboard.press('n');await page.waitForTimeout(600);
   await run('edge-'+round,1000,async()=>{const moved=await list.evaluate(el=>{const before=el.scrollLeft;el.scrollLeft=Math.max(0,before-250);return before-el.scrollLeft});assert.ok(moved>50,'axis pans');});
   if(width<700){
-   await openEarlier(page);await page.waitForTimeout(400);
+   await openFolds(page);await page.waitForTimeout(400);
    await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
    await run('bar-hide-'+round,600,async()=>{await list.evaluate(el=>{el.scrollTop=200});await page.waitForTimeout(60);await list.evaluate(el=>{el.scrollTop=400});});
    assert.equal(await page.locator('[data-bar]').getAttribute('data-bar'),'hidden');
