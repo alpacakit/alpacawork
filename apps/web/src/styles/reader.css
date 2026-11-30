@@ -71,6 +71,13 @@
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
 .reader-reading .day-head { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading:has([data-reader-header="hidden"]) [data-lane-head] { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem - 1px); } }
+/* The lines of a turn's work: how wide each stands, by the width the work has (its own box, not the window) and on a phone. */
+.turn-lines { --col: var(--col-column); }
+@container (width > 640px) { .turn-lines { --col: var(--col-wide); } }
+@variant narrow { .turn-lines { --col: var(--col-narrow); } }
+/* A rule parts one piece of work from the next, over its words alone: the lines beside them run on. */
+.turn-row + .turn-row > * > [data-turn-said] { border-top: 1px solid var(--rule); }
 .reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading

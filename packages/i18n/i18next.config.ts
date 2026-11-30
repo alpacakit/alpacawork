@@ -41,6 +41,7 @@ export default defineConfig({
       "panels:settings.show.*", "panels:settings.showShort.*",
       "panels:settings.server.limit.*", "panels:settings.server.agentIssue.*",
       "reader:history.waiting.*", "reader:history.reasons.*", "reader:files.facet.*",
+      "reader:turns.*", // A turn's work says its figures, judgments and endings by the recorded codes (features/reader/turns).
       "reader:reportFeed.row.*", // A History row says its party, kind and ending by the record's own values.
       "translation:problem.*", "translation:validation.*",
       "analysis:*", // The analysis writes its numbers and names through helpers and by the server's keys (features/analysis).

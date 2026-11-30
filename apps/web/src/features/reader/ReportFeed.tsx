@@ -63,6 +63,11 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
+import { feedTurns, type FeedTurn } from "@/domain/history-turns";
+import type { TurnHead } from "@alpacawork/contract";
+import { EVERYONE, TurnWork, type WorkOpen } from "./turns/TurnWork";
+import { RunStats } from "./turns/RunStats";
+import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -72,6 +77,7 @@ import { TaskAbout } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
+import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -98,12 +104,14 @@ const sameGallery = (drawn: GalleryImage[], next: GalleryImage[]) => drawn.lengt
 const FEED_THUMB = "relative z-1 col-start-3 row-start-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
 const FEED_THUMB_FOOT = "-mb-2";
 
-/** How many rows a feed drawn afresh draws first: more than a tall screen holds closed. */
-const FIRST_SCREEN_ROWS = 24;
-/** The days with their newest rows, as many as FIRST_SCREEN_ROWS in all. */
+/** The keys a turn's open work is kept under among the rows' own. */
+const WORK = "turn:", WORK_PART = "\n";
+/** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
+const FIRST_SCREEN_TURNS = 8;
+/** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
 function firstScreen<Day extends { rows: unknown[] }>(days: Day[]): Day[] {
   const drawn: Day[] = [];
-  let left = FIRST_SCREEN_ROWS;
+  let left = FIRST_SCREEN_TURNS;
   for (const day of days) {
     if (left <= 0) break;
     drawn.push(day.rows.length <= left ? day : { ...day, rows: day.rows.slice(0, left) });
@@ -140,17 +148,6 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
-/**
- * The feed's words, read once by the feed for every row under it: a row's own `useTranslation` made a copy of the i18n
- * instance each time a row was first drawn, hundreds for a page of History.
- */
-type FeedWordsValue = { reader: TFunction<"reader">; ui: TFunction<"ui">; people: TFunction<"people">; locale: string };
-const FeedWords = createContext<FeedWordsValue | null>(null);
-function useFeedWords(): FeedWordsValue {
-  const words = useContext(FeedWords);
-  if (!words) throw new Error("A feed row is drawn outside its feed");
-  return words;
-}
 const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps) {
   const { t } = useTranslation("reader");
   const { t: ui } = useTranslation("ui"), { t: peopleWords, i18n } = useTranslation("people");
@@ -276,8 +273,19 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     }
     return visibleAgentNames(names, known);
   }, [people, rows, pages, t]);
-  const days = useMemo(() => feedDays(rows), [rows]);
-  const partial = !whole && held && rows.length > FIRST_SCREEN_ROWS;
+  // The turns of what is held: where each starts and which record is which part of it, the server says.
+  const heads = useMemo(() => {
+    const heads = new Map<string, TurnHead>();
+    pages?.forEach(page => { for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head); });
+    return heads;
+  }, [pages]);
+  const drawnTurns = useRef<FeedTurn[]>([]);
+  const everyTurn = useMemo(() => feedTurns(rows, heads, drawnTurns.current), [rows, heads]);
+  drawnTurns.current = everyTurn;
+  const filter = useTurnFilter(everyTurn);
+  const turns = filter.turns;
+  const days = useMemo(() => feedDays(turns), [turns]);
+  const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
   const shown = rows.map(row => row.report);
@@ -390,6 +398,23 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     if (!row) return;
     setChosen(now => now.get(row.key) ? now : new Map(now).set(row.key, true));
   }, [rows, targets, event, setChosen]);
+  /** Which of a turn's work stands open is kept with the rows, so a step shown again lays it out as it was read. */
+  const workOpen = useMemo(() => {
+    const open = new Map<string, WorkOpen>();
+    for (const [key, on] of chosen) if (on && key.startsWith(WORK)) { const [turn, what] = key.slice(WORK.length).split(WORK_PART); open.set(turn!, what!); }
+    return open;
+  }, [chosen]);
+  const openWork = useCallback((turn: string, what: WorkOpen) => setChosen(now => {
+    const next = new Map([...now].filter(([key]) => !key.startsWith(`${WORK}${turn}${WORK_PART}`)));
+    if (what !== null) next.set(`${WORK}${turn}${WORK_PART}${what}`, true);
+    return next;
+  }), [setChosen]);
+  // A record of the work between, named by the URL or a jump, stands open in its turn's work.
+  const named_ = picked ?? event;
+  useEffect(() => {
+    const turn = named_ ? everyTurn.find(each => each.work.some(row => row.key === targets.get(named_))) : undefined;
+    if (turn) setChosen(now => [...now].some(([key, on]) => on && key === `${WORK}${turn.key}${WORK_PART}${EVERYONE}`) ? now : new Map(now).set(`${WORK}${turn.key}${WORK_PART}${EVERYONE}`, true));
+  }, [named_, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
     // Each row is its own address, a dialogue's reply too (history-rows' recordKey reads its record from it).
@@ -432,7 +457,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
           const area = feedList.current?.closest("[data-reader-content]") ?? document;
           const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`);
           const row = area.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(card ?? picked)}"]`);
-          const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row;
+          const work = everyTurn.find(each => each.work.some(inside => inside.key === (card ?? picked)));
+          const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row ?? (work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`));
           if (destination) scrollReport(destination, questionJump ? "start" : "center", landed);
           else landed();
           useTimeView.getState().pick(task.id, null);
@@ -500,23 +526,29 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
+  // The figures are read again only when a Run that counts in them may have ended: a turn's version says so.
+  const statsVersion = everyTurn.filter((turn, at) => turn.head && (at === 0 || turn.head.live)).map(turn => turn.head!.version).join(" ");
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
+  const item = (row: HistoryRow) => <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
+    pressed={chosen.get(row.key) === true}
+    open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
   const feed = <div data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
       <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}><ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px]">
+      <li className="pl-(--gutter)"><RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} /></li>
       <QuestionsBar task={task} />
       <WorkingRow task={task} onFollow={onFollow} />
       <AssignedRow task={task} />
+      <TurnFilter filter={filter} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
-        <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(row => {
-          return <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
-            pressed={chosen.get(row.key) === true}
-            open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
-        })}</DayBase.Provider></ol></li>)}
+        <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
+          <ol className="m-0 flex list-none flex-col p-0">{turn.above.map(item)}
+            {turn.head && <li data-motion-key={`work:${turn.key}`}><TurnWork turnKey={turn.key} head={turn.head} records={turn.work} open={workOpen.get(turn.key) ?? null} setOpen={openWork} task={rowTask} onFollow={onFollow} /></li>}
+            {turn.asks.map(item)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -1272,22 +1304,8 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
   </div></li>;
 }
 
-/** Today's start, read once by the timeline (useToday), so its times are drawn again only when the day turns. */
-const Today = createContext(0);
-/** The day the times in a part of the timeline stand under: their day's; above every divider, today. */
-const DayBase = createContext<number | null>(null);
-
-/** A time in the timeline, said as every timeline says one: the clock alone on the day it stands under, else with its day. */
-function useFeedClock(alone = false) {
-  const { people: t, locale } = useFeedWords();
-  const today = useContext(Today);
-  const base = useContext(DayBase);
-  // Alone in a row it is a label ("Yesterday 16:51"); inside a sentence its day word stays lowercase.
-  return (at: string) => (alone ? dayClockLabel : dayClock)(Date.parse(at), today, t, locale, base ?? today);
-}
-
-/** The rows by the reader's calendar day, newest first: a row (a group of reports, by its newest) stands under the day it was written. */
-const feedDays = (rows: HistoryRow[]) => calendarDays(rows, (row) => Date.parse(row.report.at));
+/** The turns by the reader's calendar day, newest first: a turn stands under the day of its newest record. */
+const feedDays = (turns: FeedTurn[]) => calendarDays(turns, turn => turn.at);
 
 /**
  * A day's divider: it heads the day's rows and stays at the top while they pass under it, until the next day's pushes it

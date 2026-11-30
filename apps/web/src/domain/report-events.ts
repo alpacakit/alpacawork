@@ -26,6 +26,8 @@ export type ReportEvent = {
   /** On a failed Run's row, the cause the backend read in its error words. */
   cause?: HistoryEvent["cause"];
   carriedOn?: true;
+  /** Its turn and what part of it this is, as the server says. */
+  turn?: HistoryEvent["turn"];
   /** On a conversation row, what happened to the agent's conversation: started anew, or compacted with its fill. */
   conversation?: HistoryEvent["conversation"];
   /** A failed Run the column offers to close. */
@@ -127,6 +129,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
     ...(event.carriedOn ? { carriedOn: true } : {}),
     ...(event.conversation ? { conversation: event.conversation } : {}),
     ...(event.result ? { result: event.result } : {}),
+    ...(event.turn ? { turn: event.turn } : {}),
     mark: mark && (yours || closed) ? { ...mark, tone: yours ? "turn" : "quiet" } : mark,
     ...(event.fromChild ? { sourceTaskId: event.taskId } : {}),
     ...(pinned ? { pinned } : {}),

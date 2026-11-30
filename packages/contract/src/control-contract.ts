@@ -625,6 +625,8 @@ export const taskHistorySchema = z.object({
    * oldest event to the first one begun after its newest), so each end of a row can say its agent.
    */
   tasks: z.record(z.string(), z.object({ title: z.string(), parentId: z.string().nullable(), crew: historyCrewSchema.optional() }).strict()).optional(),
+  /** Each turn the events are of. */
+  turns: z.record(turnKeySchema, turnHeadSchema).optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around

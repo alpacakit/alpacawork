@@ -217,9 +217,9 @@
     },
     "list": {
       "wait": "{{ids}} 待ち",
+      "waitMore_other": "{{id}} ほか{{count}}件待ち",
       "waited": "後続 {{id}}",
-      "waitedMore_other": "後続 {{id}} ほか{{count}}件",
-      "waitMore_other": "{{id}} ほか{{count}}件待ち"
+      "waitedMore_other": "後続 {{id}} ほか{{count}}件"
     },
     "onlyThis": "このタスクだけを待っています",
     "runEnding": "実行の終わり待ち",
@@ -306,8 +306,8 @@
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
-    "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み取れませんでした。",
+    "questions_other": "あなたへの質問 {{count}}件",
     "received": "このタスクが受け取り済み",
     "result": {
       "from": "{{who}} の結果",
@@ -434,6 +434,196 @@
     "send": "送る",
     "write": "書いて答えると送れます",
     "writeAfterOther": "それ以外のあとに指示を書く"
+  },
+  "turns": {
+    "after": {
+      "asked": "直しの依頼",
+      "label": "その後",
+      "laterReport": "次のターンの {{at}} に直した報告",
+      "report": "{{at}} に直した報告",
+      "reported": "直した報告あり",
+      "result": "{{at}} に直した結果"
+    },
+    "and": "、",
+    "anew": "新しい会話で開始",
+    "anewTimes_other": "新しい会話で開始 {{count}}回",
+    "asked": {
+      "by": "{{who}}が依頼",
+      "none": "依頼"
+    },
+    "askedAgain": {
+      "by": "{{who}}が<b>直しを依頼</b>",
+      "none": "<b>直しを依頼</b>",
+      "of": "（{{at}} の報告）"
+    },
+    "askedFrom": "依頼元",
+    "askedTo": "{{who}}へ依頼",
+    "because": {
+      "another_ai": "（別の AI へ交代）",
+      "asked": "（依頼で指定）",
+      "askedBy": "（{{who}}が指定）",
+      "handoff": "（作業の区切り）",
+      "unresumable": "（前の会話を続けられなかった）"
+    },
+    "close": "閉じる",
+    "closeSeat": "この担当の仕事を閉じる",
+    "columns": {
+      "time": "作業時間",
+      "tokens": "トークン"
+    },
+    "compacted": "会話の圧縮",
+    "compactedBy": {
+      "agent": "（AI が自動で）",
+      "asked": "（依頼で指定）"
+    },
+    "compactedTimes_other": "会話の圧縮 {{count}}回",
+    "end": {
+      "adopted": "採用",
+      "dropped": "不採用",
+      "failed": "失敗",
+      "leftSentBack": "差し戻しのまま終わり",
+      "sentBack": "また差し戻し",
+      "working": "直している途中"
+    },
+    "everyone": "全員の仕事をまとめて見る",
+    "failed": "実行が失敗",
+    "field": {
+      "conditions": "完了の条件",
+      "forbidden": "禁止",
+      "goal": "目的",
+      "policy": "方針"
+    },
+    "fill": "{{fill}} トークン",
+    "filter": {
+      "all": "すべての行",
+      "clear": "すべての行に戻す",
+      "jobs": "依頼と結果だけ",
+      "label": "表示する行",
+      "only": "{{who}} だけを表示"
+    },
+    "judge": {
+      "at": "{{at}} に {{what}}を<b>{{took}}</b>",
+      "by": "{{who}}が{{what}}を<b>{{took}}</b>",
+      "byAt": "{{who}}が {{at}} に {{what}}を<b>{{took}}</b>",
+      "contents": "この報告の内容",
+      "none": "{{what}}を<b>{{took}}</b>",
+      "report": "この報告",
+      "turn": "このターンの結果"
+    },
+    "list": {
+      "adopted": {
+        "all": {
+          "by_other": "{{who}}が報告 {{count}}件を<b>採用</b>",
+          "none_other": "報告 {{count}}件を<b>採用</b>"
+        },
+        "also": {
+          "by_other": "ほかに{{who}}が報告 {{count}}件を<b>採用</b>",
+          "none_other": "ほかに報告 {{count}}件を<b>採用</b>"
+        },
+        "some": {
+          "by_other": "{{who}}が報告 {{of}}件のうち {{count}}件を<b>採用</b>",
+          "none_other": "報告 {{of}}件のうち {{count}}件を<b>採用</b>"
+        }
+      },
+      "afterFailure": "その後 {{at}} に報告あり",
+      "back": {
+        "by_other": "{{who}}が報告を<b>差し戻し {{count}}回</b>",
+        "none_other": "報告を<b>差し戻し {{count}}回</b>"
+      },
+      "count_other": "{{count}}件",
+      "dropped": {
+        "by_other": "{{who}}が報告 {{count}}件を<b>不採用</b>",
+        "none_other": "報告 {{count}}件を<b>不採用</b>"
+      },
+      "failed_other": "<b>実行が失敗 {{count}}回</b>",
+      "jobs_other": "（仕事 {{count}}件）"
+    },
+    "memberOf": "{{task}} の作業者",
+    "moreRequests_other": "（ほかに依頼 {{count}}件）",
+    "moreSeats_other": "ほかの担当 {{count}}行を表示",
+    "narrow": {
+      "all": "すべてのターン",
+      "back": "差し戻しのあったターン",
+      "clear": "絞り込みをやめる",
+      "label": "ターンを絞る",
+      "placed": "モデルを選んだ理由",
+      "taken": "差し戻しの理由",
+      "trigger": "目的や方針を変えた理由"
+    },
+    "noMore": "その後、この担当への直しの依頼はなし",
+    "noted": "：{{note}}",
+    "nothing": "途中の記録はありません",
+    "order": {
+      "new": "新しい順",
+      "old": "古い順",
+      "toNew": "古い順に並んでいます。新しい順にする",
+      "toOld": "新しい順に並んでいます。古い順にする"
+    },
+    "people_other": "（{{count}}人）",
+    "placed": {
+      "default": "設定どおり",
+      "exception": "いつもの選び方の例外",
+      "lighter": "軽いモデルを試すため",
+      "policy": "指定か方針どおり"
+    },
+    "placedFor": "{{model}} にした理由",
+    "placedWhy": "このモデルにした理由",
+    "reading": "途中の作業を読み込み中…",
+    "reason": "理由",
+    "reported": {
+      "by": "{{who}}が結果を報告",
+      "none": "結果を報告"
+    },
+    "saidTo": "{{who}}へ{{what}}",
+    "skills": "スキル",
+    "stats": {
+      "cacheRead": "キャッシュ 読み",
+      "cacheWrite": "キャッシュ 書き",
+      "ended": "終わった実行の分です。",
+      "input": "入力",
+      "models": "モデルと使いみち",
+      "more_other": "ほか{{count}}件",
+      "output": "出力",
+      "outputOf": "出力 {{tokens}}",
+      "roleRuns_other": "{{role}}・実行{{count}}回",
+      "runs": "実行",
+      "runsTimes_other": "{{count}}回",
+      "self": "このタスクだけ",
+      "subtree": "配下のタスクも含めて",
+      "time": "作業時間",
+      "times_other": "{{count}}回",
+      "title": "統計",
+      "tokens": "{{tokens}} トークン",
+      "tokensUnknown_other": "トークンの記録が無い実行 {{count}}回。",
+      "unread": "統計を読み込めませんでした",
+      "usesUnknown_other": "スキルと MCP の記録が無い実行 {{count}}回。"
+    },
+    "took": {
+      "addition": "採用し、追加を依頼",
+      "adopted": "採用",
+      "dropped": "不採用",
+      "fix": "差し戻し",
+      "new_request": "採用し、別の作業を依頼",
+      "redo": "差し戻し（やり直しを依頼）"
+    },
+    "total": "合計 {{tokens}} トークン",
+    "trigger": {
+      "found": "調べて分かって",
+      "instruction": "指示を受けて",
+      "misjudged": "失敗か見込み違いで",
+      "refine": "言い方を整えた"
+    },
+    "triggerOf": "{{fields}}を変えた理由",
+    "unread": "全文を読み込めませんでした",
+    "untilLast": "依頼から最後の作業まで {{time}}",
+    "untilResult": "依頼から結果まで {{time}}",
+    "whole": {
+      "report": "報告の全文",
+      "request": "依頼の全文"
+    },
+    "within": "（{{what}}）",
+    "work": "途中の作業",
+    "workUnread": "途中の作業を読み込めませんでした"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

@@ -1,0 +1,75 @@
+import type { ReactNode } from "react";
+import { Trans } from "react-i18next";
+import type { TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { agentModelName } from "@/domain/agent-label";
+import { isAsker, sentBack, setAside } from "@/domain/history-turns";
+import { useFeedClock, useFeedWords } from "../feed-context";
+
+const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask", childMember: "member" };
+const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--ink)", member: "var(--muted)", child: "var(--muted)", childMember: "var(--soft)" };
+/** The same marks History's tags use for who is who. */
+export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
+export const seatTint = (seat: TurnSeat) => isAsker(seat) ? SEAT_TINT[seat.role] : undefined;
+
+/** A model's one word for a narrow place: its family, without its maker and version. */
+export function shortModel(model: string): string {
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return name.split("-").filter(part => /^[a-z]{2,}$/i.test(part)).at(-1) ?? name;
+}
+export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
+
+/** What a verdict is to the eye: sent back, set aside, or used. */
+export const verdictTone = (verdict: TurnVerdict) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
+export const verdictIcon = (verdict: TurnVerdict): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+/** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
+export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
+
+const END_TONE = { adopted: "var(--done)", sentBack: "var(--sent-back)", dropped: "var(--stopped)", failed: "var(--error)" } as const;
+const END_ICON = { adopted: "check", sentBack: "reply", dropped: "close", failed: "error" } as const satisfies Record<string, IconName>;
+type End = "working" | "reported" | keyof typeof END_TONE;
+
+export function useTurnWords() {
+  const { reader: t, people, locale } = useFeedWords();
+  const clock = useFeedClock(true);
+  /** Japanese and Chinese set a space between Latin letters and their own particles. */
+  const spaced = (word: string) => (locale.startsWith("ja") || locale.startsWith("zh")) && /[\x21-\x7e]$/.test(word) ? `${word} ` : word;
+  const role = (seat: TurnSeat) => seat.role === "child" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}` : seat.role === "childMember" ? t("turns.memberOf", { task: seat.task })
+    : t(`reportFeed.row.party.${seat.role === "user" ? "you" : seat.role === "owner" ? "self" : seat.role}`);
+  const length = (ms: number) => {
+    const minutes = Math.round(ms / 60_000);
+    return minutes < 1 ? people("duration.underMinute") : minutes < 60 ? people("duration.minutes", { count: minutes })
+      : people("duration.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+  };
+  /** Why a result was not used, in the words it was recorded with. */
+  const reason = (causes: readonly (readonly [NonNullable<TurnVerdict["cause"]>, number])[], aspects: readonly (readonly [TurnVerdict["aspects"][number], number])[], notes: readonly string[]) => {
+    const list = (parts: readonly (readonly [string, number])[], of: "cause" | "aspect") => parts.map(([code, n]) => { const word = t(`analysis:${of}.${code as "other"}`); return n > 1 ? `${word} ×${n}` : word; }).join(t("turns.and"));
+    const why = list(causes, "cause"), where = list(aspects, "aspect");
+    return `${why}${where ? t("turns.within", { what: where }) : ""}${notes.length ? t("turns.noted", { note: notes.join(t("turns.and")) }) : ""}`;
+  };
+  return { t, clock, role, length, reason, spaced };
+}
+
+/** Bold where the sentence says what was decided. */
+export function Said({ k, values, tone, children }: { k: string; values: Record<string, unknown>; tone?: string; children?: ReactNode }) {
+  const { reader: t } = useFeedWords();
+  return <>{children}<Trans t={t} i18nKey={k as "turns.work"} values={values} components={{ b: <span className="font-semibold" style={{ color: tone }} /> }} /></>;
+}
+
+/** How a result sent back ended: in its mark and its word, so never by colour alone. Nothing recorded, nothing said. */
+export function EndWord({ end, chained }: { end: End; chained?: boolean }) {
+  const { reader: t } = useFeedWords();
+  if (end === "reported") return null;
+  const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
+  if (end === "working") return <span className="text-soft">{word}</span>;
+  return <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold" style={{ color: end === "sentBack" ? SENT_BACK_INK : END_TONE[end] }}><Icon name={END_ICON[end]} className="size-3.5" />{word}</span>;
+}
+
+/** Skills and MCP, named: the mark, what they are, and their names. */
+export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly { name: string; calls: number }[] }) {
+  const { reader: t } = useFeedWords();
+  return <>{skills.length > 0 && <Use kind="skill" word={t("turns.skills")} names={skills.join(t("turns.and"))} />}
+    {mcp.length > 0 && <Use kind="mcp" word="MCP" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
+}
+export const UseMark = ({ kind }: { kind: "skill" | "mcp" }) => <span className="inline-flex h-4.5 flex-none items-center text-option-param"><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
+const Use = ({ kind, word, names }: { kind: "skill" | "mcp"; word: string; names: string }) => <span className="inline-flex min-w-0 items-start gap-1 text-soft"><UseMark kind={kind} /><span className="min-w-0">{word} <span className="text-row-words">{names}</span></span></span>;
