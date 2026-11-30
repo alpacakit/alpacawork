@@ -1236,7 +1236,7 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
   </div></li>;
 }
 
-/** The turns by the reader's calendar day, newest first: a turn stands under the day of its newest record. */
+/** The turns by the reader's calendar day, newest first: a turn stands under the day it started, however long it goes on. */
 const feedDays = (turns: FeedTurn[]) => calendarDays(turns, turn => turn.at);
 
 /**

@@ -11,7 +11,7 @@ export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: 
 const isReply = (row: HistoryRow) => row.report.kind === "dialogue" && !!row.report.replyTo;
 const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
 const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
-/** The rows (newest first) by turn, each turn where its newest record stands. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
+/** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
 export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
   const ended = new Set<string>(), sent = new Set<string>();
@@ -25,20 +25,20 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     // What the work says as a job is a place in the turn, never a row of its own.
     if (row.report.turn?.part === "told") {
       const { key } = row.report.turn;
-      if (!turns.has(key)) turns.set(key, { key, at: Date.parse(row.report.at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
+      if (!turns.has(key)) turns.set(key, { key, at: Date.parse(heads.get(key)?.from ?? row.report.at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
       turns.get(key)!.told.push(row.key);
       continue;
     }
     const said = row.report.turn, key = said?.key ?? row.key;
     let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(said && heads.get(key)?.from || row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
     // A reply of the Coordinator's is the turn's end only where nothing was asked of the Task and nothing came of it.
     const part = !said ? "notice" : isReply(row) ? ended.has(key) || sent.has(key) ? "work" : "result" : said.part;
     // What waits on somebody, or what a person can act on, is never folded into the work; nor is anything where nobody worked.
     (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !!turn.head?.seats && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
   }
   const before = new Map(drawn.map(turn => [turn.key, turn]));
-  return [...turns.values()].map(turn => {
+  return [...turns.values()].sort((a, b) => b.at - a.at).map(turn => {
     const was = before.get(turn.key);
     if (!was) return turn;
     const parts = { head: sameHead(was.head, turn.head) ? was.head : turn.head, above: sameRows(was.above, turn.above) ? was.above : turn.above,

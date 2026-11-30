@@ -48,7 +48,7 @@ test('History groups linked instructions, keeps actionable records in view and o
     event('answer', 7, 'answer', { author: human, answers: 'question' }),
     event('follow', 8, 'request', { author: { kind: 'main' }, answers: 'question' }),
     event('parent', 9, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } }),
-    event('child-job', 10, 'report', { author: { kind: 'owner', profileKey: 'fake' }, fromChild: true }),
+    event('child-job', 10, 'report', { author: { kind: 'owner', profileKey: 'fake' }, fromChild: true, runId: 'R9' }),
     event('note', 11, 'comment'),
   ].sort(compareHistoryEvents);
   const turns = historyTurnBoundaries(rows);

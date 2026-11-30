@@ -1,6 +1,6 @@
 import { test, expect, open, settleMotion } from './fixtures.ts';
 import { SAMPLE_NOW } from './fixture/sample.ts';
-import { patchTask } from './fixture/task-state.ts';
+import { patchTask, seedQuestion } from './fixture/task-state.ts';
 
 test.use({ isolated: true });
 
@@ -11,13 +11,14 @@ test.use({ isolated: true });
  */
 for (const [width, height] of [[1440, 900]] as const) {
   test(`an open row's child tag is the link to the child on any of its words, without its title, at ${width}px`, async ({ page, runtime }) => {
-    patchTask(runtime.root, 'T118', { state: 'done', logs: [{ id: 'L-party-child', kind: 'reported', at: SAMPLE_NOW,
-      actor: { kind: 'human' }, title: 'Finished independent child work', description: 'State report', fromState: 'doing', toState: 'done' }] });
+    // A child's question to this Task: what it asks stands in the parent's History, whatever it is doing.
+    patchTask(runtime.root, 'T118', { values: { decide: [{ decide_kind: 'choose', decide_question: 'Which contrast should the child use?' }] } });
+    const question = seedQuestion(runtime.root, 'T118', { to: 'parent', title: 'Which contrast should the child use?', description: 'State report', at: SAMPLE_NOW });
     await page.setViewportSize({ width, height });
     await open(page, runtime, '?agent=1&task=T11');
     // The child's own History holds the same record, and a reader stepped away from can stay drawn: read T11's.
     const reader = page.locator('aside[data-reader-mode]').filter({ has: page.locator('[data-input-view="T11"]') });
-    const row = reader.locator('[data-report-key="log:T118:L-party-child"]');
+    const row = reader.locator(`[data-report-key="log:T118:${question}"]`);
     const head = row.locator('article > div > button[aria-expanded]');
     if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
