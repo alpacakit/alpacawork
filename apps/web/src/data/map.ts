@@ -58,8 +58,11 @@ export function mapWorkspace(index: ProjectedIndexDTO, baselines: ReadBaselines,
     if (task.lifecycle === "active") tasks.push(toTask(task));
     else shelved.push({ task: toTask(task), lifecycle: task.lifecycle });
   }
+  // A row the server's facts do not hold as it is now (a stale one; one under its own write until the index has it) is
+  // not known to be unread.
+  const known = new Set(current.map((task) => task.id)), unknown = [...index.staleIds, ...index.tasks.flatMap(({ id }) => known.has(id) ? [] : [id])];
   return { tasks, shelved, events,
-    readIds: server ? new Set([...readTaskIds(current, checkpoint, reads), ...index.staleIds]) : held?.readIds ?? new Set<string>() };
+    readIds: server ? new Set([...readTaskIds(current, checkpoint, reads), ...unknown]) : held?.readIds ?? new Set<string>() };
 }
 
 /**
