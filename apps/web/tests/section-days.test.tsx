@@ -82,4 +82,6 @@ test("a day with nothing waiting, and nothing waiting at all, is said in one lin
   cleanup();
   render(<TestWorkspace data={screenData(tree({ tasks: [taskFixture({ id: "T2", state: "todo" })], home: homeFixture([{ taskId: "T2", section: "todo" }]) }))}><TimeTree /></TestWorkspace>);
   expect(lines()).toEqual(["No tasks awaiting review"]);
+  fireEvent.click(document.querySelector('[data-section="review"] button')!);
+  expect(lines()).toEqual([]);
 });

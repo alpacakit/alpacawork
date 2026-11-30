@@ -473,7 +473,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
             {sections.map((section, at) => <Fragment key={section.section}>
               <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
               <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
-              {section.open && section.count === 0 && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
+              {section.open && section.count === 0 && !section.folds.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
               {section.folds.map((each) => <Fragment key={each.name}>
                 <DayFoldLine fold={each} shared={shared} onToggle={() => toggle(each.fold, each.open)} />
                 {each.parts.map(({ day, nodes }) => <Fragment key={day.key}>
@@ -544,7 +544,7 @@ const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:t
 const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
 
 /**
- * A section's heading: its name and how many. A section with none is not drawn. Pressing the heading opens or closes the section, every section alike.
+ * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
 function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
