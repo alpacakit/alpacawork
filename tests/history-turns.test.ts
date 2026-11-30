@@ -205,9 +205,12 @@ test('the coordinator’s execution is read directly from the linked message and
 });
 
 test('History extracts a concrete Japanese or English instruction and uses the first bullet when needed', () => {
-  assert.equal(requestWords('## 依頼\n確認は不要です。履歴のサイズを計測してください。').words, '履歴のサイズを計測してください。');
+  assert.equal(requestWords('## 依頼\n確認は不要です。履歴のサイズを計測してください。').words, '履歴のサイズを計測してください');
   assert.equal(requestWords('Thank you!\nMeasure the response time. Keep the data.').words, 'Measure the response time.');
   assert.equal(requestWords('Please do the following:\n- Verify the run tally.\n- Review the notes.').words, 'Verify the run tally.');
   assert.equal(requestWords('- 履歴を計測する\n- 結果を返す').words, '履歴を計測する');
+  assert.equal(requestWords('前回の点検（13件）を受けて直しました。同じ見本で、直しで崩れた所が無いかだけを確かめてください。実装はしないでください。').words, '同じ見本で、直しで崩れた所が無いかだけを確かめてください');
+  assert.equal(requestWords('次の2つを直してください。\n1. 行が崩れる\n2. 色').words, '次の2つを直してください：行が崩れる');
+  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）：一から作ろうとしている');
   assert.equal(reportWords('## Summary\nI verified the fixture.\nThe history opens in one read.').words, 'The history opens in one read.');
 });

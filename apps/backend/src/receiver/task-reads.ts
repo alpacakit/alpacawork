@@ -679,7 +679,7 @@ export class ProjectedHistory {
 
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
     const window = historyWindow(this.events(frame, id), request);
-    const turns: TaskHistoryWindowDTO['turns'] = Object.create(null);
+    const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
     if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
     const order = this.turnOrder(frame, id);
     const events = window.events.map(event => {

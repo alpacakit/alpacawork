@@ -17,7 +17,9 @@ const LISTED = 5;
 export const TurnAgents = memo(function TurnAgents({ work, open, every, showEvery, pick, under }: { work: TurnWork; open: string | null; every: boolean; showEvery: () => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode }) {
   const { t } = useTurnWords();
   const all = listedSeats(work).map(seat => ({ seat, outcome: isAsker(seat) || seat.role === "owner" ? null : seatOutcome(work, seat.key) }));
-  const shown = every || all.length <= LISTED ? all : all.filter(({ seat, outcome }, at) => at < LISTED - 1 || !!outcome?.back || seat.key === open);
+  const told = new Set(every || all.length <= LISTED ? all : all.filter(({ seat, outcome }, at) => at < LISTED - 1 || !!outcome?.back || seat.key === open));
+  // A child's member never stands without the child it is under.
+  const shown = all.filter(each => told.has(each) || each.seat.role === "child" && [...told].some(other => other.seat.role === "childMember" && other.seat.task === each.seat.task));
   return <ul className="m-0 flex list-none flex-col p-0">
     {shown.map(({ seat, outcome }) => <li key={seat.key} className="border-t border-rule">
       <AgentRow seat={seat} outcome={outcome} asked={askedOf(work, seat.key)} open={open === seat.key} pick={pick} />

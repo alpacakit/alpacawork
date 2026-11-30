@@ -207,7 +207,8 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
       mark([caller.run.agent, runModel(caller.run), runEffort(caller.run)]);
     } else {
       const parent = placementTask(index, request);
-      if (parent && index.bundles.has(parent)) addSeat(workerRole(id, parent, false), parent);
+      const role = parent && workerRole(id, parent, false);
+      if (parent && role && index.bundles.has(parent)) { if (![...seats.values()].some(seat => seat.role === role && seat.task === parent)) addSeat(role, parent); }
       else if (parent) mark(index.records.bundle(parent)?.task.meta.title ?? null);
     }
   }
@@ -254,6 +255,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     return value;
   };
   const roleOf = (task: string, member: boolean) => workerRole(id, task, member);
+  /** Whose Run it was is not recorded (one still waits to start): the line of that Task's owner which the turn already has. */
+  const ownerSeat = (task: string) => [...seats.values()].find(({ row }) => row.role === roleOf(task, false) && row.task === task) ?? seat(roleOf(task, false), task);
   const forRun = (run: TurnRun) => run.task === null ? seat('coordinator', null, run) : seat(roleOf(run.task, run.role === 'worker'), run.task, run);
   const coordinator = () => turn.coordinator[0] ? forRun(turn.coordinator[0]) : seat('coordinator', null);
   const bareAsker = (kind: string | undefined, parent?: string) => kind === 'human' ? seat('user', null)
@@ -338,7 +341,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const { run: caller } = jobCaller(index, job);
     const parent = placementTask(index, request);
     const asker = author?.kind === 'placement' ? caller ? forRun(caller)
-      : parent && index.bundles.has(parent) ? seat(roleOf(parent, false), parent) : seat('parent', parent ?? null) : bareAsker(author?.kind);
+      : parent && index.bundles.has(parent) ? ownerSeat(parent) : seat('parent', parent ?? null) : bareAsker(author?.kind);
     const log = report ? index.reportOf(report) : undefined;
     const head = report && (role === 'child' ? log?.title ?? null : resultHeadOf(report));
     const hasReply = report && (role === 'child' && log || report.ended_at && (role !== 'child' || failed(report)));

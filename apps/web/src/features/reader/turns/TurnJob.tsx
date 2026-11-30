@@ -45,6 +45,8 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, he
       {opened !== "report" && report.words && <span className="line-clamp-4 text-sm text-ink">{taskStatement(report.words, reading.taskId)}</span>}</>)}
     {opened === "report" && last !== "report" && panel(false)}
     {(job.skills.length > 0 || job.mcp.length > 0) && <span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span>}</span>;
+  // Work with neither: its Runs used something, and said nothing of it here.
+  const used = !report && !request && <span className="flex gap-1.5"><Clock at={clock(job.at ?? "")} /><span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span></span>;
   const asked = request && <span className="flex min-w-0 flex-col">
     {press("request", <><Lead at={clock(request.at)}><span className="min-w-0 flex-1 tabular-nums text-soft">
       <span className="whitespace-nowrap"><Said k={`turns.${request.again ? "askedAgain" : "asked"}.${place.asker ? "by" : "none"}`} values={{ who: spaced(place.asker ?? "") }} tone={request.again ? SENT_BACK_INK : undefined} /></span>
@@ -53,7 +55,7 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, he
     {opened === "request" && last !== "request" && panel(false)}</span>;
   const placed = job.placed && (job.placed.code === "lighter" || job.placed.code === "exception") && <span className="rounded bg-hover px-2 py-0.5"><span className="text-soft">{t("turns.placedWhy")} </span><span className="text-ink">{t(`turns.placed.${job.placed.code}`)}</span>{job.placed.note && <span className="text-row-words">{t("turns.noted", { note: job.placed.note })}</span>}</span>;
   const changes = job.conversation.map((each, at) => <span key={at} className="flex gap-1.5"><Clock at={clock(each.at)} /><Conversation change={each.change} by={place.asker} /></span>);
-  const rows: [string, ReactNode][] = [["report", reported], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
+  const rows: [string, ReactNode][] = [["report", reported], ["used", used || null], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
   const judge = verdict && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`min-w-0 flex-1 ${verdict.code === "fix" || verdict.code === "redo" || verdict.code === "dropped" ? "-ml-2" : ""} ${oldFirst ? "" : "pt-1.5"}`}>
     <Verdict verdict={verdict} by={place.judge} of="report" next={job.next} jump={place.jump} mark={!judged} /></div></div>;
   return <li data-turn-job={job.id} className="turn-row flex flex-col">

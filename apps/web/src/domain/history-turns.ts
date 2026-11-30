@@ -93,7 +93,9 @@ export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filte
 
 /** The seats in the order their rows stand: a child's members under it. */
 export function listedSeats(work: TurnWork): TurnSeat[] {
-  const seats = work.seats.filter(seat => !isAsker(seat) || seat.role === "coordinator" && (seat.skills.length > 0 || seat.mcp.length > 0));
+  const rank = ["user", "coordinator", "parent", "owner", "member", "child", "childMember"];
+  const seats = work.seats.filter(seat => !isAsker(seat) || seat.role === "coordinator" && (seat.skills.length > 0 || seat.mcp.length > 0))
+    .sort((a, b) => rank.indexOf(a.role) - rank.indexOf(b.role) || b.ms - a.ms);
   const out: TurnSeat[] = [];
   for (const seat of seats) {
     if (out.includes(seat) || seat.role === "childMember") continue;
@@ -110,8 +112,12 @@ export type WorkItem = { key: string; at: string; seat: string | null }
 /** The records the work's own rows already say: requests to those who work, what children report, conversations. */
 const saidByJobs = (row: HistoryRow, requests: ReadonlySet<string>) => {
   const { report } = row;
-  return !!report.conversation || report.kind === "request" && requests.has(report.id) || !!report.sourceTaskId && (report.kind === "report" || report.kind === "review");
+  return !!report.conversation || report.kind === "request" && requests.has(report.id) || !!report.sourceTaskId && (report.kind === "report" || report.kind === "review")
+    || report.kind === "error" && report.author?.kind === "member";
 };
+/** A reason is a row of its own when it is off the usual way or says something. */
+const speaks = (note: TurnNote) => note.kind === "conversation" || (note.kind === "placed" ? note.code === "lighter" || note.code === "exception"
+  : note.code === "found" || note.code === "misjudged" || !!note.note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
   const requests = new Set(work.jobs.flatMap(job => job.request?.id ?? []));
@@ -120,8 +126,8 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
     return work.seats.find(seat => seat.role === role && (role !== "child" || seat.task === task))?.key ?? null;
   };
   return [
-    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.request?.at ?? "", seat: job.seat, kind: "job", job })),
-    ...work.notes.map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
+    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.request?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
+    ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     ...records.filter(row => !saidByJobs(row, requests)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);

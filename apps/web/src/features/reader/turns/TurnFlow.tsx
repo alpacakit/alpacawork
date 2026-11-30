@@ -97,7 +97,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, only, close, tas
   const size = columnSizes(columns.length);
   return <div ref={root} data-turn-flow className="@container px-4 pb-3 narrow:px-3" style={{ "--col-narrow": `${size.narrow}px`, "--col-column": `${size.column}px`, "--col-wide": `${size.wide}px` } as CSSProperties}>
     <div className={`turn-lines ${rails ? "[--reach:1.5rem]" : "[--reach:calc(var(--lanes)+0.5rem)]"}`} style={{ "--lanes": `calc(var(--col) * ${columns.length})` } as CSSProperties}>
-      <div data-lane-head className="sticky -top-[9px] z-10 -mx-4 flex items-end gap-2 border-y border-line bg-[color-mix(in_oklab,var(--hover)_70%,var(--lit))] px-4 pt-2 narrow:-top-px narrow:-mx-3 narrow:px-3 narrow:py-1">
+      <div data-lane-head className="lane-head -mx-4 flex items-end gap-2 border-y border-line bg-[color-mix(in_oklab,var(--hover)_70%,var(--lit))] px-4 pt-2 narrow:-mx-3 narrow:px-3 narrow:py-1">
         <button type="button" onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
           className={`flex min-h-7 w-20 flex-none items-center gap-1 self-center rounded text-left whitespace-nowrap text-soft hover:text-ink narrow:min-h-11 ${rails ? "" : "narrow:order-3 narrow:w-auto narrow:min-w-11 narrow:justify-center"}`}>
           <span>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 rotate-90" /></button>

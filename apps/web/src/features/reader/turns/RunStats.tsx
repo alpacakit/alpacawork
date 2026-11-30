@@ -47,7 +47,7 @@ const Figures = memo(function Figures({ stats }: { stats: TaskRunStats }) {
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
   return <div className="mt-3 flex flex-col gap-4">
     <div className="grid grid-cols-3 gap-4">{figure(t("turns.stats.time"), length(stats.ms))}{figure(t("turns.columns.tokens"), tokenText(sum(stats.tokens)))}{figure(t("turns.stats.runs"), t("turns.stats.runsTimes", { count: stats.runs }))}</div>
-    <div><p className="m-0 mb-1 text-soft">{t("turns.stats.models")}</p><ul className="m-0 list-none p-0">{stats.models.map(model => <ModelLine key={`${model.role}${model.agent}${model.modelId}${model.effort}`} model={model} />)}</ul></div>
+    <div><p className="m-0 mb-1 text-soft">{t("turns.stats.models")}</p><ul className="m-0 list-none p-0">{[...stats.models].sort((a, b) => b.tokens - a.tokens).map(model => <ModelLine key={`${model.role}${model.agent}${model.modelId}${model.effort}`} model={model} />)}</ul></div>
     <dl className="m-0 grid grid-cols-2 gap-x-6 narrow:grid-cols-1">{(["input", "output", "cacheRead", "cacheWrite"] as const).map(kind => <div key={kind} className="flex justify-between border-t border-rule py-1"><dt className="text-soft">{t(`turns.stats.${kind}`)}</dt><dd className="m-0 tabular-nums text-ink">{tokenText(stats.tokens[kind])}</dd></div>)}</dl>
     <div className="grid grid-cols-2 gap-6 narrow:grid-cols-1"><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>
     <p className="m-0 text-micro text-soft">{[t("turns.stats.ended"), ...notes].join(" ")}</p></div>;

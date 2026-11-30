@@ -148,7 +148,3 @@ export type TurnNote = z.infer<typeof turnNoteSchema>;
 export type TurnWork = z.infer<typeof turnWorkSchema>;
 export type TaskTurns = z.infer<typeof taskTurnsSchema>;
 export type TaskRunStats = z.infer<typeof taskRunStatsSchema>;
-
-export const turnRequestInput = z.object({ task: taskIdSchema, request: z.string().min(1).max(160) }).strict();
-/** A request's whole words, read when it is opened. */
-export const turnRequestSchema = z.object({ text: z.string() }).strict();
