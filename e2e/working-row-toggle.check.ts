@@ -20,13 +20,14 @@ const words = '調査をまとめました。History の各項目の開閉を確
 const test = runningRunsTest.extend({
   runtime: async ({ scene }, use) => {
     const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
-    const owner = store.read().find(run => run.task === scene.busy && run.role === 'owner')!;
-    const folder = store.folder(owner.id);
     // A step under way under the words: it switches with them.
     const command = { id: 'step', type: 'command_execution', command: 'pnpm vitest run tests/billing/amount.test.ts --reporter=dot' };
-    writeFileSync(join(folder, 'stdout.log'), [{ type: 'item.started', item: command },
-      { type: 'item.completed', item: { type: 'agent_message', text: words } }].map(row => JSON.stringify(row) + '\n').join(''));
-    new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex).poll(folder);
+    for (const task of [scene.busy, scene.single]) {
+      const folder = store.folder(store.read().find(run => run.task === task && run.role === 'owner')!.id);
+      writeFileSync(join(folder, 'stdout.log'), [{ type: 'item.started', item: command },
+        { type: 'item.completed', item: { type: 'agent_message', text: words } }].map(row => JSON.stringify(row) + '\n').join(''));
+      new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex).poll(folder);
+    }
     store.close();
     const app = await startServer(scene.root, 0);
     try { await use({ root: scene.root, origin: new URL(app.url).origin }); } finally { await app.close(); }
@@ -88,7 +89,7 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
     }
     const chevron = row.locator('[data-working-chevron] svg');
     const headerFits = await chevron.evaluate(icon => {
-      const edge = icon.closest('[data-working-row]')!.getBoundingClientRect().right;
+      const edge = icon.closest('[data-working-row]')!.firstElementChild!.getBoundingClientRect().right;
       return icon.getBoundingClientRect().right <= Math.min(edge, document.documentElement.clientWidth);
     });
     expect(headerFits, `${width}px disclosure stays inside the working row`).toBe(true);
@@ -109,5 +110,15 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
       expect(new Set(seen.copies), 'the words are drawn once on every frame').toEqual(new Set([1]));
       expect(Math.max(...seen.bands), 'no empty band under the words').toBeLessThanOrEqual(1);
     }
+    // With one person at work, the card has the same room over its first line's capitals as under its last line's baseline.
+    await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+    const card = page.locator('[data-working-row] > div');
+    await expect(card.locator('[data-working-steps]')).toBeVisible();
+    const room = await card.evaluate(box => {
+      const { top, bottom } = box.getBoundingClientRect();
+      return { over: box.querySelector('[data-rail-time]')!.getBoundingClientRect().top - top,
+        under: bottom - box.querySelector('[data-work-line] .cap-box')!.getBoundingClientRect().bottom };
+    });
+    expect(Math.abs(room.over - room.under), `${width}px card's room over ${room.over} and under ${room.under}`).toBeLessThanOrEqual(1);
   }
 });

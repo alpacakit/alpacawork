@@ -940,18 +940,21 @@ function WorkingRow({ task, onFollow }: { task: TaskDetail; onFollow: (id: strin
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
-  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter)"><div className="-ml-2 rounded-lg bg-hover py-1 pl-2 pr-2.5">
+  // The card reaches as far past the words and the ⌄s on both sides, so they stand on the edges the records below do.
+  // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
+  // over the first line and under the last is the same, and so is the room between any two.
+  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter)"><div className="-mx-2 rounded-lg bg-hover p-2 narrow:py-3">
     {runs[0] && <WorkingRuns key={runs[0].id} task={task} runs={runs} onFollow={onFollow} />}
-    {first && <ul data-working-below={work.length} className="m-0 list-none p-0">
+    {first && <ul data-working-below={work.length} className={`m-0 -mb-1.5 list-none p-0 ${runs.length ? "mt-2.5 narrow:mt-3" : "-mt-1.5"}`}>
       <li><ChildWorkLine item={first} mark={!runs.length} onFollow={onFollow} /></li>
       {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
         {more.map(item => <li key={item.id}><ChildWorkLine item={item} mark={false} onFollow={onFollow} /></li>)}
       </ul></DisclosureBody></li>}
     </ul>}
     {more.length > 0 && <button type="button" data-working-more aria-expanded={unfolded} onClick={() => unfold(!unfolded)}
-      className="ml-[calc(4.6ch+--spacing(2))] flex items-center gap-1 py-1.5 text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:ml-0 narrow:min-h-11">
+      className="mt-1.5 flex min-h-5 items-center gap-1 text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:-mt-3 narrow:-mb-3 narrow:min-h-11">
       <span className="flex min-h-lh items-center gap-1"><span className="cap-box">{unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</span>
-      <Icon name="down" className={`size-3.5 transition-transform duration-(--motion-base) ${unfolded ? "rotate-180" : ""}`} /></span></button>}
+      <Icon name="down" className={`size-3 transition-transform duration-(--motion-base) ${unfolded ? "rotate-180" : ""}`} /></span></button>}
   </div></li>;
 }
 
@@ -970,10 +973,10 @@ function WorkingRuns({ task, runs, onFollow }: { task: TaskDetail; runs: Control
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
     }}
     onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(event.currentTarget); } }}
-    className="group/row flex cursor-pointer flex-col py-1 outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:pb-0">
+    className="group/row flex cursor-pointer flex-col outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11">
     <WorkingPerson run={lead} task={task} onFollow={onFollow} open={open} lead
       others={others > 0 && !open ? <span data-working-others>{t("reportFeed.working.others", { count: others })}</span> : null} />
-    {others > 0 && <DisclosureBody open={open}><div className="flex flex-col">
+    {others > 0 && <DisclosureBody open={open} className="transition-[height,margin] narrow:data-[open=true]:-mb-3"><div className="flex flex-col narrow:pb-3">
       {rest.map(run => <WorkingPerson key={run.id} run={run} task={task} onFollow={onFollow} open={open} lead={false} />)}
     </div></DisclosureBody>}
   </div>;
@@ -1013,30 +1016,32 @@ function WorkingPerson({ run, task, onFollow, open, lead, others }: { run: Contr
   // The Run it took the request over from, when the one before stopped on a limit.
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
   const beforeCause = before?.availability?.cause ?? before?.errorCause?.cause;
-  return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-4 narrow:mt-3"}`}>
-    <div className="flex min-w-0 items-baseline gap-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <RailTime mark={lead ? WORKING_MARK : undefined} live>
+  return <div data-working-person={run.placementId} className={`flex min-w-0 flex-col ${lead ? "" : "mt-4"}`}>
+    <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
+        {/* The time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */}
+        <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime mark={lead ? WORKING_MARK : undefined} live>
           <span className="text-sm font-semibold text-ink">{ui("state.doing")} · {duration(run.startedAt)}</span>
-        </RailTime>
+        </RailTime></span>
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 text-xs text-soft">
           <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
           <AgentLabel data-working-model label={model} mark={false} />
         </span>
         {others && <span className="whitespace-nowrap text-xs text-soft">{others}</span>}
       </div>
-      {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
-      <CapCentred data-working-chevron className="w-3 justify-center text-xs">{lead && <DisclosureChevron open={open} />}</CapCentred>
+      {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
+      {/* As wide as a child line's → keeps past its end (press-end: 16px less a sixth), so every meter ends on one edge. */}
+      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs">{lead && <DisclosureChevron open={open} />}</CapCentred>
     </div>
-    {before && <span data-working-took-over className="mt-1 text-xs text-soft">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
+    {before && <span data-working-took-over className="mt-1 text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
       reason: beforeCause ? limitName(beforeCause, ui) : t("reportFeed.row.carriedOn.limit") })}</span>}
     {words && (lead ? <LeadNote open={open} words={words} task={task} onFollow={onFollow} />
-      : <div data-working-note dir="auto" className={`mt-1 ${NOTE}`}><MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>)}
+      : <div data-working-note dir="auto" className={`mt-1 narrow:mt-1.5 ${NOTE}`}><MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>)}
     {worked ? <button type="button" data-working-steps aria-expanded={listed} onClick={event => { keepPressedRow(event.currentTarget); setListed(!listed); }}
-      className="group/steps mt-1 flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:mt-0 narrow:min-h-11 narrow:pb-2">
+      className="group/steps mt-1 flex min-h-5 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-xs outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:relative narrow:z-1 narrow:-mt-1.5 narrow:-mb-3 narrow:min-h-11">
       <WorkLine step={latest} idle={idle} label={listed && count !== undefined ? say("now.step.count", { count }) : undefined} className="min-w-0 flex-1 group-hover/steps:text-ink" />
-      <Icon name="down" className={`size-3.5 flex-none self-center text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink ${listed ? "rotate-180" : ""}`} /></button>
-      : <WorkLine step={latest} idle={idle} className="mt-1 min-h-6 text-xs" />}
+      <DisclosureChevron open={listed} /></button>
+      : <WorkLine step={latest} idle={idle} className="mt-1 min-h-5 text-xs narrow:mt-1.5" />}
     {worked && <StepList steps={full} open={reading} className="mt-1" />}
   </div>;
 }
@@ -1069,7 +1074,7 @@ function LeadNote({ open, words, task, onFollow }: { open: boolean; words: strin
     observer?.observe(content);
     return () => observer?.disconnect();
   }, [clip, words]);
-  return <DisclosureBody open={open} least={least} className="mt-1">
+  return <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
     <div ref={clip} data-working-note dir="auto" className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
       <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
   </DisclosureBody>;
@@ -1100,7 +1105,7 @@ function ChildWorkLine({ item, mark, onFollow }: { item: ChildWork; mark: boolea
       {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
       </span>
       {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press={false} /></CapCentred>}</span>
-    <span data-child-work-title className={`col-start-2 mt-0.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere] narrow:col-span-2 narrow:col-start-1`}>{item.title}</span>
+    <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <Icon name="right" className="press-end col-start-3 row-start-1 row-span-2 size-4 self-center text-muted group-hover/row:text-ink [--edge-press:--spacing(4)]" />
   </button>;
 }
