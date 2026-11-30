@@ -34,6 +34,7 @@ export const e2eAreas = {
     "coordinator-reply-navigation",
     "coordinator-send",
     "coordinator-skill-standing",
+    "snippets",
     "coordinator-task-links",
     "coordinator-terminal",
     "coordinator-work",

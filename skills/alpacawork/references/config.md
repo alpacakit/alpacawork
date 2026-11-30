@@ -14,6 +14,7 @@ The coordinator reads this when asked to read or change settings, when adding or
 | A project's summary (what the project is for, in one sentence) | The project | `task update --task <P number> --values-file` with `project_summary`, or the project's settings on the screen (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)) |
 | The project policy, the fields tasks write | The project | For the project policy, ["Authority" in Coordinator](coordinator.md#authority); for the fields the project uses, `field use`; for field definitions, `field set` |
 | The screen's language, theme and notifications; the reply language | Personal settings | `settings set`, or "Settings → General" (language, theme) and "Settings → Notifications" on the screen |
+| The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |
 | API keys, `PATH`, proxy | The environment the server was started with | "Environment variables" below |
 

@@ -549,6 +549,7 @@
       "notifications": "Notificaciones",
       "projects": "Proyectos",
       "skills": "Habilidades recomendadas",
+      "snippets": "Fragmentos",
       "update": "Actualización"
     },
     "title": "Configuración",
@@ -569,6 +570,28 @@
         "unknown": "desconocida"
       },
       "withApp": "Se actualiza con alpacawork"
+    },
+    "snippets": {
+      "add": "Añadir un fragmento",
+      "category": "Categoría",
+      "categoryPlaceholder": "O escribe una categoría nueva",
+      "changedElsewhere": "Se cambió en otro lugar. Guarda de nuevo para reemplazarlo con este contenido",
+      "delete": "Eliminar este fragmento",
+      "deleted": "Se eliminó {{name}}",
+      "discarded": "Se descartaron los cambios sin guardar",
+      "edit": "Editar el fragmento",
+      "example": "Ejemplo",
+      "exampleNote": "Aún no está guardado. Ábrelo, cámbialo a tu gusto y guárdalo.",
+      "key": "Clave",
+      "keyHint": "Lo que escribes después de {{mark}} en el cuadro de texto. Sin clave, se llama por el comienzo del texto",
+      "keyInvalid": "Una clave no lleva espacios ni ;",
+      "lead": "Escribe {{mark}} en el cuadro de texto y después una clave o el comienzo de un texto para insertar el texto guardado aquí.",
+      "noMatches": "No hay fragmentos que coincidan",
+      "search": "Buscar claves, textos y categorías",
+      "text": "Texto que se inserta",
+      "textNeeded": "Escribe el texto",
+      "uncategorized": "Sin categoría",
+      "undo": "Deshacer"
     }
   },
   "telemetry": {

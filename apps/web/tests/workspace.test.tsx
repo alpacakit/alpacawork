@@ -123,7 +123,7 @@ const send = async (value: ControlTreeDTO, id = "a:1", person?: { settings: stri
   const [generation, rev] = id.split(":");
   served = value;
   await act(async () => stream.onmessage({ id, event: "index",
-    data: JSON.stringify({ ...indexOf(value, Number(rev)), generation, ...(person ? { person } : {}) }) }));
+    data: JSON.stringify({ ...indexOf(value, Number(rev)), generation, ...(person ? { person: { snippets: null, ...person } } : {}) }) }));
 };
 /** What the server serves: Task one at work, which the home list lists under Working, never folded (`listed`). */
 const listing = (overrides: Parameters<typeof tree>[0] = {}) => tree({ home: homeFixture([{ taskId: "T1", section: "doing" }]), ...overrides });

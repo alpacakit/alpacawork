@@ -7,7 +7,8 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, readFileSync, wr
 import { join } from 'node:path';
 import { FILE_MODE, PROBLEM_CODE, Problem, hasCode } from '@alpacawork/core';
 import { defaultSettings, noticeStateSchema, readStoredSettings, personalSettings, validSetting, validSettingWrite,
-  type PauseChoice, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
+  deleteSnippet, setSnippet, snippetListSchema, type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
+  type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { FileWriter } from '../raw/storage.js';
@@ -189,6 +190,27 @@ export function savedReplyLanguage(root: string): string | null {
     if (error instanceof Problem && error.code === PROBLEM_CODE.unavailable) return null;
     throw error;
   }
+}
+const SNIPPETS_FILE = 'snippets.json';
+/** The person's snippets: the one read and the one save the screen and the command line (snippet list, set, delete) use. */
+export function createSnippets(root: string) {
+  const parse = (value: unknown) => snippetListSchema.parse(value);
+  const result = (stored: Stored<Snippet[]> | null): SnippetsResponse =>
+    ({ snippets: stored?.value ?? [], revision: stored?.revision ?? UNSAVED_SETTINGS });
+  const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
+    result(await transaction(root, SNIPPETS_FILE, parse, (current, put) => {
+      if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
+        throw new Problem(PROBLEM_CODE.conflict, 'Snippets changed elsewhere', undefined, { reason: { kind: 'snippets_changed' } });
+      const list = next(current?.value ?? []);
+      if (!Array.isArray(list)) throw new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${list.kind}`, undefined, { reason: list });
+      return put(list);
+    }));
+  return {
+    revision: () => personRevision(root, SNIPPETS_FILE, parse),
+    get: () => result(readPerson(root, SNIPPETS_FILE, parse)),
+    set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input, randomUUID())),
+    delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),
+  };
 }
 /** The file a new workspace's initialization writes. */
 export const FIRST_RUN_FILE = 'first-run.json';

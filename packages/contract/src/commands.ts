@@ -16,6 +16,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
+import { SNIPPET_LIMITS, SNIPPET_MARK, snippetDeleteInput, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
 import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
@@ -78,6 +79,7 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
+  snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
@@ -112,6 +114,10 @@ const agentsHelp = 'agents: profiles in order; a coordinator message that names 
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
   'The others are the screen\'s theme and notification choices, as settings get lists them.';
+
+/** The snippets, as the screen's Settings and the input's ; list show them. */
+const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
+  'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {
@@ -633,6 +639,19 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
+  'snippet/list': command('read', 'Read the snippets and their revision', emptyInput, [],
+    { output: snippetsResponseSchema, help: help(snippetHelp) }),
+  'snippet/set': command('write', 'Add a snippet or change one', snippetSetInput, [
+    text('id', 'ID of the snippet to change (snippet list); left out, a new snippet is added'),
+    text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
+    file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
+    text('category', 'Category, or null for none', { nullable: true }),
+    text('expectedRevision', 'Current revision (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help(snippetHelp,
+    'With --id, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+  'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
+    text('id', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,

@@ -18,6 +18,7 @@ export * from './questions.js';
 export * from './home.js';
 export * from './history-events.js';
 export * from './personal-settings.js';
+export * from './snippets.js';
 export * from './update-status.js';
 export * from './presence.js';
 export * from './server-settings.js';

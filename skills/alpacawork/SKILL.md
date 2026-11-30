@@ -69,6 +69,7 @@ Besides the file for your role, read the following according to the situation.
 | List unfinished Runs | `run list` |
 | Read a Run's result or stop a Run | `run get`, `run stop` |
 | Read or change personal settings (such as the language for the user) | `settings get`, `settings set` |
+| Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
 

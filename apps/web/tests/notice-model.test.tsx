@@ -304,7 +304,7 @@ test('a new server notice revision fetches once; repeated metadata does not poll
   store.getState().receive('/one', [task], revision);
   expect(fetcher).toHaveBeenCalledTimes(1);
   revision = 'r2';
-  receiveFullIndex(queryClient, { ...queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(indexKey)!, person: { settings: null, notices: revision, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } });
+  receiveFullIndex(queryClient, { ...queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(indexKey)!, person: { settings: null, notices: revision, snippets: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } });
   store.getState().receive('/one', [task], revision);
   await vi.waitFor(() => expect(store.getState().revision).toBe('r2'));
   expect(fetcher).toHaveBeenCalledTimes(2);

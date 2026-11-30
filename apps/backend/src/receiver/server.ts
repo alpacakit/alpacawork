@@ -97,7 +97,7 @@ import { installCoordinatorRoutes } from './coordinator-routes.js';
 import { installRunStepsRoutes } from './run-steps-routes.js';
 import { CoordinatorConversation } from '../coordinator/conversation.js';
 import { ReturnRouter } from '../control/return-router.js';
-import { createFirstRunState, createNoticeState, createPersonSettings, UNSAVED_SETTINGS } from './person-state.js';
+import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets, UNSAVED_SETTINGS } from './person-state.js';
 import { FirstRunSkills } from '../installation/first-run-skills.js';
 import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
@@ -369,15 +369,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readControl(db => authorize(db, caller, action, { task, quote: null }));
   const personSettings = createPersonSettings(root);
   const noticeState = createNoticeState(root);
+  const snippets = createSnippets(root);
   let latestSettings = defaultSettings();
   let settingsReadable = false;
   let pushNoticesError = false;
   let publishedPresence: PresenceStatus = { state: 'away', until: null };
   context.presenceSettings = () => latestSettings;
   let pushSettingsError = false;
-  const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), coordinator: null };
+  const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
   context.personSettings = personSettings;
   context.noticeState = noticeState;
+  context.snippets = snippets;
   const firstRun = createFirstRunState(root);
   context.firstRun = firstRun;
   const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
@@ -446,7 +448,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let coordinatorWork: ReturnType<typeof coordinator.work> = null;
   async function personalProjection() {
     readPersonalSettings();
-    personRevisions.settings = settingsReadable ? personSettings.revision() ?? UNSAVED_SETTINGS : null; personRevisions.notices = noticeState.revision();
+    personRevisions.settings = settingsReadable ? personSettings.revision() ?? UNSAVED_SETTINGS : null; personRevisions.notices = noticeState.revision(); personRevisions.snippets = snippets.revision();
     if (coordinatorDirty) try {
       const snapshot = coordinator.snapshot(generation);
       personRevisions.coordinator = { id: snapshot.conversation.id, revision: snapshot.revision };
