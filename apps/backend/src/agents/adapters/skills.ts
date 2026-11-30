@@ -10,7 +10,7 @@ export function catalogContext(id: BuiltinAdapterId, input: Pick<CatalogInput, '
   if (Object.entries(input.env).some(([name, value]) => value && /^(?:CLAUDE_CODE_.*(?:SKILL|PLUGIN|SIMPLE|SAFE_MODE)|CODEX_.*(?:SKILL|PLUGIN))$/.test(name)))
     throw new CatalogUnavailable('launch');
   const values = new Set(codex ? ['--command', '-m', '--model', '-s', '--sandbox', '-o', '--output-last-message'] : ['-m', '--model', '--effort', '--session-id', '--resume', '--input-format', '--output-format', '--permission-mode', '--permission-prompts']);
-  const flags = new Set(codex ? ['--skip-git-repo-check', '--json', 'resume'] : ['-p', '--print', '--verbose', '--no-session-persistence', '--dangerously-skip-permissions']);
+  const flags = new Set(codex ? ['--skip-git-repo-check', '--json', 'resume'] : ['-p', '--print', '--verbose', '--no-session-persistence', '--dangerously-skip-permissions', '--include-partial-messages']);
   // Claude's tool lists restrict what a turn may do, not what it finds; each takes every value up to the next option.
   const lists = new Set(codex ? [] : ['--tools', '--allowedTools', '--disallowedTools']);
   for (let at = codex ? 2 : 1; at < input.argv.length; at++) {
