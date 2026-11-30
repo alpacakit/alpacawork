@@ -54,7 +54,7 @@ beforeEach(async () => {
   useSitting.setState({ departures: {}, outcomeKey: "", sent: null, emptied: null });
   if (typeof sessionStorage !== "undefined") sessionStorage.clear();
   // The home list's open sections are kept on the device; each test starts as a new device does.
-  (await import("../src/features/tree/section-fold")).sectionsOpen.remove();
+  (await import("../src/features/tree/section-fold")).foldsOpen.remove();
   useDraftStore.setState({ entries: {}, unavailable: false });
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
   const { reloadedWrites, reloadedWaiting } = await import('../src/data/write-intent');

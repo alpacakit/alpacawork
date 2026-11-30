@@ -6,7 +6,7 @@ type MovedRun = { taskId: string; state: string; startedAt: string | null; ended
  * When each Task last changed: its latest durable record or Run start/end, including descendants so a parent
  * moves with its children. Running work has no priority over newer changes. Output/activity, elapsed clocks,
  * presence and personal read marks are not task changes and never enter this calculation.
- * Every list and search uses this timestamp, latest first.
+ * Every list and search uses this timestamp, latest first, but for the home rows that wait on you (homeRowAt).
  */
 export function movedAt(tasks: Iterable<MovedTask>, runs: Iterable<MovedRun>): Map<string, number> {
   const all = [...tasks];

@@ -6,6 +6,7 @@ import { start } from '../server.ts';
 import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
 import { SAMPLE_NOW } from '../fixture/sample.ts';
 import { setStrips } from './bar-entries.ts';
+import { openDays } from '../list-days.ts';
 
 const output = resolve(process.argv[2]!); mkdirSync(output, { recursive: true });
 const width = Number(process.argv[3] ?? 1440), delay = Number(process.argv[4] ?? 0);
@@ -37,9 +38,8 @@ try {
     await page.locator('[data-reader-frame-buttons] button').last().click();
     await setStrips(page, true);
   }
-  await page.locator('[data-group-more=review] button').waitFor();
-  if (await page.locator('[data-group-more=review] button').getAttribute('aria-expanded') !== 'true')
-    await page.locator('[data-group-more=review] button').click();
+  await page.locator('[data-day-line=review]').first().waitFor();
+  await openDays(page);
   await page.waitForTimeout(900);
   await page.locator('[data-time-tree]').evaluate(el => { el.scrollTop = 0; });
   await page.locator('[data-row="T2063"] [data-mark]').first().waitFor({ state: 'attached' });

@@ -119,6 +119,14 @@ export function placeHome(tasks: readonly HomeTask[], balls: Readonly<Record<str
 }
 
 /**
+ * When a home row came to stand where it is listed: an Awaiting review row by when your turn on it began, so what happens
+ * below it does not make it new again; any other by when it last moved. The list's order, latest first, and the days a
+ * section is divided into (the screen's SECTION_START) both read this one time.
+ */
+export const homeRowAt = (section: HomeSection, ball: Ball | null | undefined, movedAt: number): number =>
+  section === 'review' ? Date.parse(userTurn(ball ?? null)?.at ?? '') || movedAt : movedAt;
+
+/**
  * The home list after a patch's changes: rows it removes or moves leave, and each changed row goes right after the row
  * it names (`after`: null for the first), whether that row is kept or is itself among the changed ones, in any order
  * the patch lists them. The kept rows keep their order. Null when a named row is not in the result: the list held is not

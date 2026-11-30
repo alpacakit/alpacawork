@@ -63,7 +63,17 @@
     "window": "Límite"
   },
   "day": {
+    "ago_one": "Hace {{count}} día",
+    "ago_many": "Hace {{count}} días",
+    "ago_other": "Hace {{count}} días",
+    "agoOrMore_one": "Hace {{count}} día o más",
+    "agoOrMore_many": "Hace {{count}} días o más",
+    "agoOrMore_other": "Hace {{count}} días o más",
     "date": "{{weekday}} {{date}}",
+    "tasks_one": "{{count}} tarea",
+    "tasks_many": "{{count}} tareas",
+    "tasks_other": "{{count}} tareas",
+    "today": "Hoy",
     "tomorrow": "Mañana",
     "yesterday": "Ayer"
   },

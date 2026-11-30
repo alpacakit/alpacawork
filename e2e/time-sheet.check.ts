@@ -1,6 +1,7 @@
 
 import type { Page } from "@playwright/test";
 import { readOnlyTest, test, expect, open, settleMotion } from "./fixtures.ts";
+import { openDays } from './list-days.ts';
 import { projectRows } from './fixture/list-rows.ts';
 import { patchTask } from './fixture/task-state.ts';
 import type { Runtime } from "./server.ts";
@@ -61,8 +62,7 @@ for (const acquired of [true]) scrollTest(`timeline read failure is explicit and
   });
   await timelineInSmallAnswers(page);
   await openAxis(page, runtime, '?agent=1&task=T2063&zoom=21600000');
-  if (await page.locator('[data-group-more=review] button').getAttribute('aria-expanded') !== 'true')
-    await page.locator('[data-group-more=review] button').click();
+  await openDays(page);
   await settleMotion(page);
   await page.locator('[data-time-tree]').evaluate(el => { el.scrollTop = 0; });
   if (acquired) {
@@ -96,6 +96,8 @@ for (const acquired of [true]) scrollTest(`timeline read failure is explicit and
     request.onerror = () => resolve(false);
   }))).toBe(true);
   await page.goto('about:blank');
+  // Tall enough for Not started, below the 64 rows of one day, to be drawn.
+  await page.setViewportSize({ width: 1440, height: 2800 });
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/events*', async route => { await gate; await route.continue(); });
   try {

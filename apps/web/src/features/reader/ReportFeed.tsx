@@ -41,7 +41,7 @@ import { answerLine, historyRows, recordKey, rowTargets, sameRow, type HistoryRo
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
-import { sameCalendarDay } from "@/domain/time";
+import { calendarDays, sameCalendarDay } from "@/domain/time";
 import { dayClock, dayClockLabel, dayHeading } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
@@ -1287,18 +1287,7 @@ function useFeedClock(alone = false) {
 }
 
 /** The rows by the reader's calendar day, newest first: a row (a group of reports, by its newest) stands under the day it was written. */
-function feedDays(rows: HistoryRow[]) {
-  const days: { key: string; at: number; rows: HistoryRow[] }[] = [];
-  for (const row of rows) {
-    const at = Date.parse(row.report.at);
-    const date = new Date(at);
-    const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-    const day = days.at(-1);
-    if (day && Number.isFinite(at) && day.key === key) day.rows.push(row);
-    else days.push({ key, at, rows: [row] });
-  }
-  return days;
-}
+const feedDays = (rows: HistoryRow[]) => calendarDays(rows, (row) => Date.parse(row.report.at));
 
 /**
  * A day's divider: it heads the day's rows and stays at the top while they pass under it, until the next day's pushes it

@@ -59,7 +59,11 @@
     "window": "上限"
   },
   "day": {
+    "ago_other": "{{count}}日前",
+    "agoOrMore_other": "{{count}}日以上前",
     "date": "{{date}}（{{weekday}}）",
+    "tasks_other": "{{count}}件",
+    "today": "今日",
     "tomorrow": "明日",
     "yesterday": "昨日"
   },
