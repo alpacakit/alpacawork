@@ -37,7 +37,7 @@ These rules are added on top of the alpacawork skill. The project policy may lis
 
 - **The current setting judges**, in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
   - Neither author, model nor effort is told, and paths, links and commit names that give the source away are rewritten. A build goes in as two clones of the starting commit, each with one diff applied. The file that says which is A stays outside what the judge can open.
-  - It lists every difference the user would notice, situation by situation, and for each result the faults that would need a large fix (change of approach, rework of a large part, missed requirement) and the small ones. It says whether the results differ in a way the user would notice in use.
+  - It lists every difference the user would notice, situation by situation, and for each result the faults that would need a large fix (change of approach, rework of a large part, missed requirement) and the small ones. It says whether the results differ in the operations the instruction covers, and lists the differences outside them apart.
   - For a review it checks every required finding, and the list of findings acted on (which comes from one of the two), against the code, and whether either wrongly passed the work.
 - **Read the verdict in order, and stop paying as soon as the grounds are enough.**
   1. The results do not differ and neither needs a large fix: the case passes.
