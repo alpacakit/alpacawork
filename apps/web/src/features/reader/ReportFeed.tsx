@@ -49,7 +49,6 @@ import { StepList, WorkLine, stepCount, useRunSteps } from "@/features/people/Ru
 import { tookSteps } from "@alpacawork/contract/run";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { ContextMeter } from "@/features/people/ContextMeter";
-import { ConversationDetail, conversationLine } from "./ConversationDetail";
 import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
@@ -88,7 +87,7 @@ const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) &
  * it holds the Coordinator's words (the record with its reply, or the reply's row), not where its body is your words.
  */
 /** A row says more open than who it was between: its words, a note, a question, causes, its repeats. Only such a row stands open unpressed. */
-const saysMore = (row: HistoryRow) => Boolean(row.report.conversation || row.report.description || row.report.note || row.report.question || row.report.causes?.length || row.sameTitle || row.older.length);
+const saysMore = (row: HistoryRow) => Boolean(row.report.description || row.report.note || row.report.question || row.report.causes?.length || row.sameTitle || row.older.length);
 const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!report.description
   && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue" && (report.replyTo !== undefined || report.description !== report.text));
 
@@ -406,11 +405,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     return next;
   }), [setChosen]);
   // A record of the work between, named by the URL or a jump, stands open in its turn's work.
-  const named_ = picked ?? event;
+  const address = picked ?? event;
   useEffect(() => {
-    const turn = named_ ? everyTurn.find(each => each.told.includes(named_) || each.work.some(row => row.key === targets.get(named_))) : undefined;
+    const turn = address ? everyTurn.find(each => each.told.includes(address) || each.work.some(row => row.key === targets.get(address))) : undefined;
     if (turn) setChosen(now => [...now].some(([key, on]) => on && key === `${WORK}${turn.key}${WORK_PART}${EVERYONE}`) ? now : new Map(now).set(`${WORK}${turn.key}${WORK_PART}${EVERYONE}`, true));
-  }, [named_, everyTurn, targets, setChosen]);
+  }, [address, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
     // Each row is its own address, a dialogue's reply too (history-rows' recordKey reads its record from it).
@@ -542,7 +541,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
           <ol className="m-0 flex list-none flex-col p-0">{turn.above.map(item)}
-            {turn.head && <li data-motion-key={`work:${turn.key}`}><TurnWork turnKey={turn.key} head={turn.head} records={turn.work} open={workOpen.get(turn.key) ?? null} setOpen={openWork} task={rowTask} onFollow={onFollow} /></li>}
+            {turn.head && <li data-motion-key={`work:${turn.key}`}><TurnWork turnKey={turn.key} head={turn.head} records={turn.work} open={workOpen.get(turn.key) ?? null} named={address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null} setOpen={openWork} task={rowTask} onFollow={onFollow} /></li>}
             {turn.asks.map(item)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
@@ -595,12 +594,10 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
   const request = isInstruction(report);
   const galleryKey = report.replyTo ?? report.key;
   const plain = (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim();
-  const kindWord = t(`reportFeed.row.kind.${report.conversation ? CONVERSATION_KIND[report.conversation.change]
-    : report.replyTo ? "reply" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  const kindWord = t(`reportFeed.row.kind.${report.replyTo ? "reply" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const names = useContext(AgentNames);
   const words = same ? t("reportFeed.row.sameTitle")
     : report.carriedOn ? carriedOnWords(report, names, t, ui)
-    : report.conversation ? conversationLine(report.conversation, t, locale)
     : report.changed ? t("reportFeed.row.changedTo", { state: stateWords(report.changed) })
     : report.cause ? causeReason(report.cause, ui)
     : report.kind === "error" || report.kind === "run_end" ? t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") })
@@ -612,8 +609,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
   const wordsLine = useRef<HTMLSpanElement>(null);
   const leaving = useHandOver(bodySaysIt, wordsLine);
   // The head's words are its open heading only where they stay in it; handed over, they are always the closed line.
-  // A conversation row's line is its figures or its reason, never a title: it keeps its weight open as closed.
-  const heading = open && !handsOver && !report.conversation;
+  const heading = open && !handsOver;
   const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you";
   // Closed, weight says what is yours to do; open, the words are the head of what is read under them.
   const strong = yours || report.kind === "urgent";
@@ -625,7 +621,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
   const media = request ? sentPicture?.path && held(sentPicture.path)?.name : firstReportMedia(report.description ?? "") ?? undefined;
   const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
   const lines = <>
-    <RailTime mark={report.finish ? FINISH_MARK : report.conversation ? CONVERSATION_MARK[report.conversation.change] : { kind: row.way, tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
+    <RailTime mark={report.finish ? FINISH_MARK : { kind: row.way, tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
     <RowName row={row} kindWord={kindWord} open={open} />
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 text-base ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
@@ -649,8 +645,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
-      {report.conversation ? <ConversationDetail conversation={report.conversation} t={t} language={locale} />
-        : report.note?.description
+      {report.note?.description
         ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
           <BodyCopy text={() => reportCopy(report.note!.title, report.note!.description)} beside={received} />
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} /></RowFold></>
@@ -743,7 +738,7 @@ function RowName({ row, kindWord, open }: { row: HistoryRow; kindWord: string; o
   // smaller than the line, so there they never made it taller.
   return <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
     <span data-row-said className="sr-only">{said}</span>
-    <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : row.report.conversation ? "text-conversation" : ""}`}>{kindWord}</span>
+    <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}
     {/* On a phone the tags are a step smaller than the words beside them, so two long agents stay whole on one line. */}
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
@@ -850,11 +845,6 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
   return carriedOn && recipient && "ends" in row.name
     ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient) }] } : row.name;
 }
-/** A conversation row's rail mark: a new conversation's, or a compaction's, in its own colour (reportTone). */
-const CONVERSATION_MARK = { new: { kind: "anew", tone: "conversation" }, compacted: { kind: "compacted", tone: "conversation" } } as const satisfies
-  Record<NonNullable<ReportEvent["conversation"]>["change"], NonNullable<ReportEvent["mark"]>>;
-/** A conversation row is named by what happened to the conversation; its rail mark is the same picture. */
-const CONVERSATION_KIND = { new: "conversationNew", compacted: "compacted" } as const;
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
 function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {

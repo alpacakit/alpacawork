@@ -41,7 +41,7 @@ const runOf = (id: string, taskId: string, state: RunRecord['state'], at: string
   controlRunFixture(id, { task: taskId, placementId: 'P1', agent: 'codex', requestId: `Q${id}`,
     cwd: '/fixture/run', state, reason: state === 'failed' ? 'exit' : state === 'cancelled' ? 'stopped' : null,
     created_at: at, started_at: state === 'queued' ? null : at, ended_at: endedAt, ...fields });
-test('History: one row per record, the event it is and who wrote it, none made up; a parent sees the kinds PARENT_VISIBLE_EVENTS names and what was asked of its child', async t => {
+test('History: one row per record, the event it is and who wrote it, none made up; a parent sees the kinds PARENT_VISIBLE_EVENTS names', async t => {
   const h = await setup(t);
   const tree = await readControlTree(h.root);
   const child = tree.tasks.find(task => task.id === h.child.id)!;
@@ -72,7 +72,7 @@ test('History: one row per record, the event it is and who wrote it, none made u
     dialogues: [{ taskId: child.id, messageId: 'TURN1', at: at(8), words: 'Is it done?', answer: 'Yes' }] }));
   const events = feed.events(child.id).filter(event => !event.fromChild);
   assert.deepEqual(events.map(event => [event.kind, event.id, event.by, event.open ?? null]), [
-    ['dialogue', 'TURN1', null, null], ['conversation', 'R11:new', null, null], ['error', 'R10', null, null], ['report', 'Ldone', null, null],
+    ['dialogue', 'TURN1', null, null], ['error', 'R10', null, null], ['report', 'Ldone', null, null],
     ['question', 'Lopen', null, true], ['answer', 'Lanswer', 'main', null], ['question', 'Lasked', null, false],
     ['request', 'Q1', 'human', null], ['comment', 'Lcomment', 'human', null]]);
   const byId = Object.fromEntries(events.map(event => [event.id, event]));
@@ -85,8 +85,8 @@ test('History: one row per record, the event it is and who wrote it, none made u
   assert.deepEqual(crew?.runs.filter(run => run.placementId === 'P1').map(run => [run.id, run.agent, run.at]), [['R10', 'codex', at(7)], ['R11', 'codex', at(7)]]);
   // The parent's history with its children: their records a parent sees, and none of a grandchild's.
   const seen = feed.events(h.parent.id).filter(event => event.fromChild);
-  assert.deepEqual(seen.map(event => event.id), ['R10', 'Ldone', 'Lanswer', 'Q1']);
-  assert.ok(seen.every(event => event.taskId === child.id && (PARENT_VISIBLE_EVENTS.has(event.kind) || event.kind === 'request')));
+  assert.deepEqual(seen.map(event => event.id), ['R10', 'Ldone', 'Lanswer']);
+  assert.ok(seen.every(event => event.taskId === child.id && PARENT_VISIBLE_EVENTS.has(event.kind)));
 });
 
 test('instructions have one Request row, including review send-backs, across pages and updates', async t => {
@@ -132,24 +132,8 @@ test('instructions have one Request row, including review send-backs, across pag
   assert.equal(reloaded.length, 84);
   assert.equal(new Set(reloaded.map(event => event.id)).size, 84);
   assert.equal(reloaded.filter(event => event.kind === 'request').length, requests.length);
-  // What was asked of a child is told by its turn's work: a page carries it as its place alone and is not filled by it,
-  // so many requests do not lengthen the walk. A comment stays in the child, and an instruction to the child's member too.
-  const walk = (items: readonly RequestDTO[]) => {
-    feed.update(h.screen({ ...tree, requests: [...items], tasks: tree.tasks.map(task => task.id === child.id ? { ...task, log: [child.log[0]!, ...records, ...other] } : task) }));
-    const pages: ReturnType<typeof feed.history>['events'][] = [];
-    let before: string | undefined;
-    do {
-      const page = taskHistorySchema.parse(feed.history(h.parent.id, before ? { mode: 'older', before, limit: 80 } : { mode: 'latest' }));
-      pages.push(page.events.filter(event => event.fromChild));
-      before = page.hasOlder ? page.oldestKey! : undefined;
-    } while (before);
-    return pages;
-  };
-  const pages = walk(requests);
-  assert.equal(pages.length, 1);
-  assert.ok(pages[0]!.filter(event => event.kind === 'request').every(event => event.turn?.part === 'told' && event.summary === ''));
-  assert.deepEqual(pages.flat().filter(event => event.kind !== 'request').map(event => [event.id, event.kind]), [['answer', 'answer']]);
-  assert.equal(new Set(pages.flat().map(event => event.id)).size, 83);
+  // What was asked of a child is told by the parent's turns, and a comment stays in the child: the parent's page has the answer alone.
+  assert.deepEqual(feed.events(h.parent.id).filter(event => event.fromChild).map(event => [event.id, event.kind]), [['answer', 'answer']]);
   publish(requests);
   const notes = stripOf(feed, child.id, at, '2026-10-20T11:40:00Z').events
     .flatMap(item => item.kind === 'note' ? [item.event] : []);

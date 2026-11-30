@@ -19,7 +19,7 @@ test("a turn's records are its end, its work and what was asked; what waits on s
 test("the Coordinator's reply ends a turn only where nothing else was asked or came back", () => {
   const words = row("w", 1, "dialogue", { key: "w", part: "ask" }), reply = row("w:reply", 1, "dialogue", { key: "w", part: "ask" }, { replyTo: "w" });
   expect(feedTurns([reply, words], new Map())[0]!.above.map(each => each.key)).toEqual(["w:reply"]);
-  expect(feedTurns([row("r", 2, "request", { key: "w", part: "covered" }), reply, words], new Map())[0]!.work.map(each => each.key)).toEqual(["r", "w:reply"]);
+  expect(feedTurns([row("r", 2, "request", { key: "w", part: "covered" }), reply, words], new Map([["w", head("1")]]))[0]!.work.map(each => each.key)).toEqual(["r", "w:reply"]);
 });
 
 test("a History read again keeps the turns it did not change", () => {

@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnNote, TurnSeat } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
@@ -104,9 +104,10 @@ export const NoteRow = memo(function NoteRow({ note, track }: { note: TurnNote; 
 });
 
 /** A record of the Task between: a comment, a question to another Task, the Coordinator's words. Its whole words open under it. */
-export const RecordRow = memo(function RecordRow({ row, to, track, reading }: { row: HistoryRow; to: string | null; track: ReactNode; reading: Reading }) {
+export const RecordRow = memo(function RecordRow({ row, to, named, track, reading }: { row: HistoryRow; to: string | null; named: boolean; track: ReactNode; reading: Reading }) {
   const { t, clock, spaced } = useTurnWords();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(named);
+  useEffect(() => { if (named) setOpen(true); }, [named]);
   const { report } = row, request = report.kind === "request", kind = t(`reportFeed.row.kind.${report.replyTo ? "reply" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const text = taskStatement((report.note?.title ?? (report.kind === "answer" ? report.answerText ?? report.quote ?? report.text : report.text)).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text;

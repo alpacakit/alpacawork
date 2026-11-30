@@ -314,17 +314,6 @@
       "others_many": "Mais {{count}} abaixo",
       "others_other": "Mais {{count}} abaixo"
     },
-    "conversation": {
-      "byAgent": "A conversa ficou longa e a IA a compactou por conta própria.",
-      "byRequest": "Compactada antes da próxima instrução, conforme pedido.",
-      "fillAfter": "A IA não informou o contexto antes.",
-      "fillBefore": "O contexto era {{before}} antes. A IA não informou o valor depois.",
-      "fillUnknown": "A IA não informou o contexto antes nem depois.",
-      "keeps": "Compactar substitui a troca até aqui por um resumo e segue na mesma conversa. Alguns detalhes podem ficar de fora do resumo.",
-      "source": "Laban et al. (2025)",
-      "startsFrom": "Começou o processo para retomar o trabalho com um novo agente. O ponto de partida são os registros da tarefa na aba Contexto.",
-      "why": "Quando uma troca espalhada por muitos turnos perde o rumo, recomeçar com o que foi estabelecido costuma dar melhores resultados, segundo um estudo."
-    },
     "copy": "Copiar",
     "empty": {
       "unassigned": {
@@ -355,10 +344,6 @@
       },
       "cause": "Recebeu “{{title}}” · {{at}}",
       "changedTo": "Mudou para {{state}}",
-      "compactedCut": "−{{tokens}} tokens",
-      "compactedFill": "Contexto da conversa",
-      "compactedFrom": "Contexto antes da compactação",
-      "compactedTo": "Contexto depois da compactação",
       "end": {
         "again": {
           "question": "Fez a mesma pergunta de novo",
@@ -389,9 +374,7 @@
         "answer": "Resposta",
         "changed": "Mudança",
         "comment": "Nota",
-        "compacted": "Compactação",
         "confirm": "Revisão",
-        "conversationNew": "Recomeço",
         "dialogue": "Mensagem",
         "done": "Concluída",
         "error": "Parada",
@@ -404,13 +387,6 @@
         "run_end": "Parada",
         "urgent": "Urgente",
         "withdrawn": "Retirada"
-      },
-      "newBecause": {
-        "another_ai": "Recomeço, porque o trabalho passou para outra IA",
-        "asked": "A solicitação pediu um recomeço",
-        "handoff": "O responsável recomeçou a conversa numa pausa do trabalho",
-        "handoffAt": "O responsável recomeçou a conversa depois de “{{report}}”",
-        "unresumable": "Recomeço, porque não foi possível retomar a conversa anterior"
       },
       "older": "Mostrar {{n}} anteriores",
       "openTask": "Abrir “{{task}}”",

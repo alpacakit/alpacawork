@@ -283,17 +283,6 @@
       "grandchild": "孫",
       "others_other": "ほか{{count}}件"
     },
-    "conversation": {
-      "byAgent": "会話が長くなったため、AI が自分で圧縮しました。",
-      "byRequest": "次の指示の前に、依頼に沿って圧縮しました。",
-      "fillAfter": "圧縮前の使用量は AI から届いていません。",
-      "fillBefore": "圧縮前の使用量は {{before}} でした。圧縮後の値は AI から届いていません。",
-      "fillUnknown": "圧縮前後の使用量は AI から届いていません。",
-      "keeps": "圧縮では、これまでのやり取りを要約に置き換えて同じ会話を続けます。細かい経緯は要約から抜けることがあります。",
-      "source": "Laban ほか（2025）",
-      "startsFrom": "新しいエージェントで作業の仕切り直しを開始しました。引き継ぎには「コンテキスト」タブのタスクの記録を使います。",
-      "why": "やり取りを重ねるうちに方向を見失ったときは、それまでの要点をまとめて会話を始め直すほうが良い結果になると研究で報告されています。"
-    },
     "copy": "コピー",
     "empty": {
       "unassigned": {
@@ -320,10 +309,6 @@
       },
       "cause": "{{at}} に受け取った「{{title}}」",
       "changedTo": "{{state}}にしました",
-      "compactedCut": "−{{tokens}} トークン",
-      "compactedFill": "会話の使用量",
-      "compactedFrom": "圧縮前の会話の使用量",
-      "compactedTo": "圧縮後の会話の使用量",
       "end": {
         "again": {
           "question": "同じ質問を出し直しました",
@@ -354,9 +339,7 @@
         "answer": "回答",
         "changed": "変更",
         "comment": "記録",
-        "compacted": "会話の圧縮",
         "confirm": "確認",
-        "conversationNew": "会話の仕切り直し",
         "dialogue": "発言",
         "done": "完了",
         "error": "停止",
@@ -369,13 +352,6 @@
         "run_end": "停止",
         "urgent": "緊急",
         "withdrawn": "取り下げ"
-      },
-      "newBecause": {
-        "another_ai": "作業が別の AI に移ったため、会話を仕切り直しました",
-        "asked": "依頼で会話の仕切り直しが指定されました",
-        "handoff": "作業の区切りで、責任者が会話を仕切り直しました",
-        "handoffAt": "「{{report}}」の区切りで、責任者が会話を仕切り直しました",
-        "unresumable": "前の会話を続けられなかったため、会話を仕切り直しました"
       },
       "older": "前の{{n}}回を読む",
       "openTask": "「{{task}}」を開く",

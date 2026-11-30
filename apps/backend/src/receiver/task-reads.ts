@@ -132,7 +132,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
  * entry's, with the reason. A child's are only those its parent sees. History and the time view's notes are these.
  */
 export function recordEvents(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
-  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false): HistoryEvent[] {
+  viewId = fromChild ? task.parentId ?? task.id : task.id): HistoryEvent[] {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
   const choices = (run: ControlRunDTO | undefined) => run ? { modelId: run.modelId, effort: run.effort } : {};
   const roleOf = (run: ControlRunDTO) => tree.historyFacts.runRoles[run.id] ?? tree.historyFacts.placementRoles[run.placementId] ?? 'owner';
@@ -217,18 +217,11 @@ export function recordEvents(context: ReturnType<typeof prepareHistory>, task: C
       ...(successor ? { carriedOn: true, recipient: { role: roleOf(successor), profileKey: successor.agent, ...choices(successor) } } : {}),
       ...ranHere(run) });
   }
-  // What happened to its agents' conversations: a Run starting one anew, and each compaction a Run's agent said. Their
-  // IDs are their own (a Run's ID is its failure's row), and stay when older compactions leave the Run's record.
-  for (const { run: id, at, ...change } of nameConversationReports(conversationChanges([...runs.values()]), id => task.log.find(entry => entry.id === id)?.title)) {
-    const run = runs.get(id)!;
-    events.push({ ...event(change.change === 'new' ? `${id}:new` : `${id}@${at}`, 'conversation', at, '', ''), conversation: change, ...ranHere(run) });
-  }
   for (const dialogue of context.dialoguesByTask.get(task.id) ?? [])
     events.push({ ...event(dialogue.messageId, 'dialogue', dialogue.at, dialogue.words, dialogue.answer ?? ''), author: { kind: 'human' }, ...coordinatorOf(dialogue.messageId),
       wordsKey: createHash('sha256').update(dialogue.words).digest('hex'), ...dialogue.answerFiles ? { answerFiles: dialogue.answerFiles } : {} });
-  // A parent's History also shows what was asked of its child, so an exchange between them reads from both ends.
-  // A child's instructions to its own members are that child's work, read in its own History as its other records are.
-  return fromChild ? events.filter(item => withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
+  // What was asked of a child is told by its parent's turn (its work), not by the child's record.
+  return fromChild ? events.filter(item => PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
     !(item.kind === 'question' && item.askedTo === 'user')) : events;
 }
 
@@ -469,9 +462,9 @@ function recordedHistory(records: RecordsReader, id: string): ReturnType<typeof 
 }
 
 /** The one event-source builder, also used by timeline's folded lanes. */
-export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): HistoryEvent[] {
+export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id): HistoryEvent[] {
   const context = recordedHistory(records, id);
-  return recordEvents(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests)
+  return recordEvents(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId)
 .sort(compareHistoryEvents);
 }
 
@@ -567,7 +560,7 @@ export class ProjectedHistory {
       let part = order.parts.get(key);
       if (!part || part.checkedPv !== frame.pv && !readsUnchanged(frame.records, part.reads)) {
         const { reader, reads } = observeRecords(frame.records);
-        const events = recordedEvents(reader, key, child, id, child);
+        const events = recordedEvents(reader, key, child, id);
         let added = events;
         if (part?.events.length) {
           const previous = new Map(part.events.map(event => [historyCursor(event), event]));
@@ -662,8 +655,7 @@ export class ProjectedHistory {
     const window = historyWindow(all, request, event => order!.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
     if (!order || !window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
-    // A conversation's change is told with its agent's work and named by no link: a window leaves it out.
-    const events = window.events.filter(event => event.kind !== 'conversation' || order.boundaries.parts.get(event)!.part !== 'told').map(event => {
+    const events = window.events.map(event => {
       const part = order.boundaries.parts.get(event)!;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
       // What a job says is read with its turn: here it is only a place a link can name.

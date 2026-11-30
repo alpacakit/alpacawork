@@ -36,12 +36,12 @@ const reveal = (row: HTMLElement) => setTimeout(() => {
   if (below > 0) area.scrollBy({ top: below + box.height * 0.2, behavior: reducedMotion() ? "auto" : "smooth" });
 }, 300);
 
-type Props = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+type Props = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 /**
  * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
  * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
  */
-export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, setOpen, task, onFollow }: Props) {
+export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, named, setOpen, task, onFollow }: Props) {
   const { t, length } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [near, setNear] = useState(false), [every, setEvery] = useState(false);
@@ -64,8 +64,8 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, s
     if (!row) return;
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
   }, [setOpen, turnKey]);
-  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, close, task, onFollow]);
-  if (head.seats === 0 && !records.length) return null;
+  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, named, close, task, onFollow]);
+  if (head.seats === 0) return null;
   const frame = "my-2 mr-1 ml-(--gutter) overflow-clip rounded-md bg-well text-xs narrow:mr-0";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${7.5 + Math.min(head.seats, 6) * 6}rem` }}>
     {read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /> : read.data === null ? t("turns.nothing") : t("turns.reading")}</div>;
@@ -82,5 +82,5 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, s
     <button type="button" data-turn-everyone aria-expanded={all} onClick={event => { if (!all) reveal(event.currentTarget); setOpen(turnKey, all ? null : EVERYONE); }}
       className="flex min-h-10 w-full items-center justify-between gap-2 border-t border-rule px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">
       <span className={all ? "text-ink" : ""}>{t("turns.everyone")}</span><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${all ? "rotate-180" : ""}`} /></button>
-    <DisclosureBody open={all} className="mr-0 overflow-clip pr-0">{all && <TurnFlow work={work} records={records} only={null} task={task} taskId={task.id} onFollow={onFollow} />}</DisclosureBody></div>;
+    <DisclosureBody open={all} className="mr-0 overflow-clip pr-0">{all && <TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} onFollow={onFollow} />}</DisclosureBody></div>;
 });

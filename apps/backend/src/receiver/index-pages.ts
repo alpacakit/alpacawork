@@ -26,9 +26,6 @@ type PageReadState = {
   rows: ReadonlyMap<string, { value: TaskRowDTO }>;
   historyEvents: (id: string) => ReturnType<typeof recordEvents>;
 };
-/** A Task's History events the list's time line reads: what happened to an agent's conversation is History's alone. */
-const eventsFor = (state: PageReadState, task: ControlTreeDTO['tasks'][number]) =>
-  state.historyEvents(task.id).filter(event => event.kind !== 'conversation');
 
 /** An opaque page cursor's encoding. What it must hold, and the reason each reader refuses it, stay with that reader. */
 const writeCursor = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -55,7 +52,7 @@ export function timelineAxis(state: PageReadState, lanes: readonly string[]): Ta
     const logs = new Map(task.log.map(log => [log.id, log]));
     const standing = standingRecord({ state: task.state, stateLog: task.log, ball: state.rows.get(task.id)?.value.ball ?? null });
     for (const log of task.log) earliest = Math.min(earliest, Date.parse(log.causeAt ?? log.at));
-    for (const event of eventsFor(state, task)) {
+    for (const event of state.historyEvents(task.id)) {
       const at = Date.parse(timeMarkAt(event, logs));
       earliest = Math.min(earliest, at);
       if (standing(event.id)) spans.push([at, at]);
@@ -88,7 +85,7 @@ export function timelineLanes(state: PageReadState, lanes: readonly string[], fr
     const events: TimelineEvent[] = [];
     // The notes are the Task's History events; a note made from a log entry comes with that entry.
     const logs = new Map(task.log.map(log => [log.id, log]));
-    const notes = eventsFor(state, task).map(event => ({ ...event, at: timeMarkAt(event, logs) })).filter(event => {
+    const notes = state.historyEvents(task.id).map(event => ({ ...event, at: timeMarkAt(event, logs) })).filter(event => {
       const at = Date.parse(event.at);
       return at >= from && at <= to;
     });

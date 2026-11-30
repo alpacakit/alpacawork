@@ -34,8 +34,8 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     if (!turn) turns.set(key, turn = { key, at: Date.parse(row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
     // A reply of the Coordinator's is the turn's end only where nothing was asked of the Task and nothing came of it.
     const part = !said ? "notice" : isReply(row) ? ended.has(key) || sent.has(key) ? "work" : "result" : said.part;
-    // What waits on somebody, or what a person can act on, is never folded into the work.
-    (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
+    // What waits on somebody, or what a person can act on, is never folded into the work; nor is anything where nobody worked.
+    (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !!turn.head?.seats && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
   }
   const before = new Map(drawn.map(turn => [turn.key, turn]));
   return [...turns.values()].map(turn => {

@@ -18,8 +18,7 @@ const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind
   (event.kind === 'report' || event.kind === 'review' || event.kind === 'question' && event.askedTo === 'user');
 
 /** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs. */
-const toldAsJob = (event: HistoryEvent) => event.kind === 'conversation' || event.kind === 'request' && (event.fromChild || event.recipient?.role === 'member') ||
-  event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
+const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.recipient?.role === 'member' || event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
 
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
 export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf: (run: string) => string | undefined = () => undefined) {

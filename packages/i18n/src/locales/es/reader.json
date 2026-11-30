@@ -314,17 +314,6 @@
       "others_many": "{{count}} más abajo",
       "others_other": "{{count}} más abajo"
     },
-    "conversation": {
-      "byAgent": "La conversación se alargó y la IA la compactó por sí misma.",
-      "byRequest": "Se compactó antes de la siguiente instrucción, según lo solicitado.",
-      "fillAfter": "La IA no dio el contexto de antes.",
-      "fillBefore": "El contexto era {{before}} antes. La IA no dio la cifra de después.",
-      "fillUnknown": "La IA no dio el contexto de antes ni de después.",
-      "keeps": "Compactar reemplaza lo hablado por un resumen y sigue en la misma conversación. Algunos detalles pueden quedar fuera del resumen.",
-      "source": "Laban et al. (2025)",
-      "startsFrom": "Se inició el proceso para retomar el trabajo con un nuevo agente. El punto de partida son los registros de la tarea en la pestaña Contexto.",
-      "why": "Cuando un intercambio repartido en muchos turnos pierde el rumbo, empezar de nuevo con lo establecido suele dar mejores resultados, según un estudio."
-    },
     "copy": "Copiar",
     "empty": {
       "unassigned": {
@@ -355,10 +344,6 @@
       },
       "cause": "Recibido: “{{title}}” · {{at}}",
       "changedTo": "Cambió a {{state}}",
-      "compactedCut": "−{{tokens}} tokens",
-      "compactedFill": "Contexto de la conversación",
-      "compactedFrom": "Contexto antes de compactar",
-      "compactedTo": "Contexto después de compactar",
       "end": {
         "again": {
           "question": "Se hizo de nuevo la misma pregunta",
@@ -389,9 +374,7 @@
         "answer": "Respuesta",
         "changed": "Cambio",
         "comment": "Nota",
-        "compacted": "Compactación",
         "confirm": "Revisión",
-        "conversationNew": "Nuevo comienzo",
         "dialogue": "Mensaje",
         "done": "Completada",
         "error": "Detención",
@@ -404,13 +387,6 @@
         "run_end": "Detención",
         "urgent": "Urgente",
         "withdrawn": "Retirada"
-      },
-      "newBecause": {
-        "another_ai": "Nuevo comienzo, porque el trabajo pasó a otra IA",
-        "asked": "La solicitud pidió un nuevo comienzo",
-        "handoff": "El responsable dio a la conversación un nuevo comienzo en una pausa del trabajo",
-        "handoffAt": "El responsable dio a la conversación un nuevo comienzo después de «{{report}}»",
-        "unresumable": "Nuevo comienzo, porque no se pudo retomar la conversación anterior"
       },
       "older": "Mostrar anteriores ({{n}})",
       "openTask": "Abrir “{{task}}”",

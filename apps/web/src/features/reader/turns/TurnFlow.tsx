@@ -39,7 +39,7 @@ export type FlowFilter = string | null;
  * everyone's, narrowed by the choice in the head. Too many lines for a phone, each piece keeps its own bar and the words
  * say who.
  */
-export const TurnFlow = memo(function TurnFlow({ work, records, only, close, task, taskId, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; only: string | null; close?: () => void; task: MarkdownTask; taskId: string; onFollow: (id: string) => void }) {
+export const TurnFlow = memo(function TurnFlow({ work, records, named, only, close, task, taskId, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; close?: () => void; task: MarkdownTask; taskId: string; onFollow: (id: string) => void }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
@@ -117,7 +117,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, only, close, tas
           <ol className="m-0 flex min-w-0 flex-1 list-none flex-col p-0 [&>li:last-child]:flex-1">{group.rows.map(item => {
             const track = rails ? <Rail item={item} oldFirst={oldFirst} /> : <Track item={item} working={working(item)} {...lines} />;
             if (item.kind === "note") return <NoteRow key={item.key} note={item.note} track={track} />;
-            if (item.kind === "record") return <RecordRow key={item.key} row={item.row} to={naming(item.to)} track={track} reading={reading} />;
+            if (item.kind === "record") return <RecordRow key={item.key} row={item.row} to={naming(item.to)} named={named === item.row.key} track={track} reading={reading} />;
             const { job } = item, verdict = verdictOf(job), judge = verdict ? judgeSeat(job, verdict, work) : null, seat = bySeat.get(job.seat)!;
             const place: JobPlace = { asker: naming(job.asker), judge: verdict ? verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : naming(judge) : null,
               own: columns.find(each => each.seats.includes(job.seat))?.label ?? "", bare: rails, rails, oldFirst, jump: job.next?.job && items.some(each => each.key === job.next!.job) ? () => jump(job.next!.job!) : undefined };
