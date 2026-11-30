@@ -107,6 +107,10 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
         if (value?.into) run(value.into);
         return current.coordinatorRun(message);
       };
+      if (property === 'coordinatorRequestOfRun') return (id: RunId) => {
+        run(id);
+        return current.coordinatorRequestOfRun(id);
+      };
       if (property === 'runOwner') return (id: RunId) => { run(id); return current.runOwner(id); };
       if (property === 'runReferrers') return (id: RunId) => {
         if (!referrers.has(id)) {

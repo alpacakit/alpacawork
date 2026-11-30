@@ -71,7 +71,7 @@ export class FakeRecords implements RecordsReader {
   historyReferrers() { return []; }
   schemaUsers() { return []; }
   fieldUsers() { return []; }
-  coordinatorRun() { return undefined; }
+  coordinatorRun(_message: string): ReturnType<RecordsReader['coordinatorRun']> { return undefined; }
   catalog() { return this.catalogValue; }
   schemaOf() { return this.schema; }
   seatSettings(): ReturnType<RecordsReader['seatSettings']> { throw new Error('A read does not evaluate seat settings'); }

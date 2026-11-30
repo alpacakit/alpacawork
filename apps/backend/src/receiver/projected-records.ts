@@ -1,4 +1,5 @@
 /** Pure translations of the published records. No database or filesystem reads belong here. */
+import type { ConversationChange } from '@alpacawork/contract/run';
 import type { ControlRequestDTO } from '@alpacawork/contract/control';
 import type { RecordsReader } from './projection-contract.js';
 
@@ -12,5 +13,14 @@ export function recordedRequests(records: RecordsReader, task: string): ControlR
       recipientRole: run?.task === saved.taskId && run.placementId === saved.placementId ? run.role : null,
       aboutRunId: saved.aboutRunId, purpose: saved.purpose, author: saved.author, mode: saved.mode,
       body: saved.body, submittedAt: saved.submittedAt, deliveryState: saved.deliveryState };
+  });
+}
+
+/** A handoff names the report as a person reads it, when its title is still available. */
+export function nameConversationReports(changes: readonly ConversationChange[], titleOf: (id: string) => string | null | undefined): ConversationChange[] {
+  return changes.map(change => {
+    if (change.change !== 'new' || change.report === undefined) return change;
+    const { report, ...rest } = change, title = titleOf(report);
+    return title ? { ...rest, report: title } : rest;
   });
 }

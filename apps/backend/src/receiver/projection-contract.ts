@@ -12,6 +12,7 @@ import type { ControlTask } from '@alpacawork/raw';
 import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
+import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
 import type { RunSnapshot, StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { seatSettings } from '../control/wake.js';
@@ -19,7 +20,7 @@ import type { seatSettings } from '../control/wake.js';
 /** A Task's public ID (T42, P3). */
 export type TaskId = string;
 /** The kinds of key a committed database write names (the rest are serve's own observations). */
-export type DatabaseChangeKind = Exclude<ChangeKey['kind'], 'files' | 'activity' | 'config' | 'person'>;
+export type DatabaseChangeKind = Exclude<ChangeKey['kind'], 'files' | 'activity' | 'config' | 'person' | 'tally'>;
 
 /**
  * What a change can make old, by surface: a Task's row in the list, its opened view, its History window, its files, its
@@ -65,7 +66,9 @@ export interface TaskBundle {
   readonly files: ControlTreeDTO['tasks'][number]['files'];
 }
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
-export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string];
+export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
+  execution?: DeepReadonly<CoordinatorRunRecord>;
+};
 
 /**
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page, search and timeline reads read the
@@ -132,6 +135,9 @@ export interface RecordsReader {
   fieldUsers(field: string): readonly TaskId[];
 
   // Facts that belong to no Task.
+  /** A new tally published in this workspace session; older files are read on demand. */
+  tallyReady?(run: RunId): boolean;
+  coordinatorRequestOfRun?(run: RunId): string | undefined;
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
   /** The schema a project's Tasks use and the project it comes from (null for the default). */

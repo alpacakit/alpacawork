@@ -35,6 +35,6 @@ const startedAtMs = "round(unixepoch(json_extract(record,'$.started_at'), 'subse
 const endedAtMs = "round(unixepoch(json_extract(record,'$.ended_at'), 'subsec') * 1000)";
 
 /** Shared by collection and reads. Bind the exact collection start in milliseconds. */
-export const tallyEligible = `task_id IS NOT NULL AND state IN (${terminal})
+export const tallyEligible = `state IN (${terminal})
   AND json_extract(record,'$.pids.agent') IS NOT NULL
   AND min(${startedAtMs}, ${endedAtMs}) >= ?`;
