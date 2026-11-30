@@ -44,8 +44,7 @@ export function turnCauses(records: RecordsReader, id: string) {
   }
   const creator = new Map<string, ReadRunRecord>();
   for (const list of byPlacement.values()) for (const run of list.sort(byCreated)) if (!creator.has(run.requestId)) creator.set(run.requestId, run);
-  // A Run that only goes on (woken by a return, say) goes on with what its placement was last asked: what it says then is of
-  // everything asked so far, so it stands with the newest of it.
+  // A Run that only goes on (woken by a return, say) goes on with the request its placement was last given.
   const instruction = new Map<RunId, string>();
   for (const list of byPlacement.values()) {
     let prior: string | undefined;
@@ -68,10 +67,17 @@ export function turnCauses(records: RecordsReader, id: string) {
     joined.set(actual.id, list);
   }
   for (const list of joined.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
-  /** What a Run was working on: the newest request it had taken in, by a time or in the end. */
-  const requestOf = (run: RunId, at?: string): string | undefined =>
-    joined.get(run)?.find(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)?.id ?? instruction.get(run);
-  return { family, requests, runs, creator, requestOf,
+  /** The newest request a Run took in after its own, by a time or in the end. */
+  const joinedOf = (run: RunId, at?: string): string | undefined =>
+    joined.get(run)?.find(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)?.id;
+  /** What a Run was working on. */
+  const requestOf = (run: RunId, at?: string): string | undefined => joinedOf(run, at) ?? instruction.get(run);
+  return { id, family, requests, runs, creator, joinedOf, requestOf,
+    /** The Task's own owner going on with no request of its own (an answer or another return woke it): what it is at is whatever was asked last. */
+    goesOn(run: RunId): boolean {
+      const held = runs.get(run);
+      return !!held && held.task === id && held.role !== 'worker' && requests.get(held.requestId)?.purpose === 'return_continuation';
+    },
     /** The Run that takes a request's work to its end. */
     carrier(request: string): RunId | undefined {
       const run = requests.get(request)?.runId, held = run ? runs.get(run) : undefined;

@@ -110,14 +110,14 @@ export function historyTurnRecords(records: RecordsReader, id: string, { boundar
 
   const jobOfRun = new Map<RunId, TurnJobRecords>();
   const jobs = new Map<string, TurnJobRecords>();
-  const assign = (key: string, run?: ReadRunRecord): TurnJobRecords | undefined => {
+  const assign = (key: string, run?: ReadRunRecord, goesOn = false): TurnJobRecords | undefined => {
     const existing = jobs.get(key);
     if (existing) return existing;
-    const request = requests.get(key) ?? null;
+    const request = goesOn ? null : requests.get(key) ?? null;
     const from = creator.get(key) ?? run;
     const task = request?.taskId ?? from?.task;
     if (!task) return undefined;
-    const turn = ofRequest(key, from?.id);
+    const turn = goesOn && run ? ofRun(run.id) : ofRequest(key, from?.id);
     if (!turn) return undefined;
     const job = { id: key, task, request, runs: [], turn };
     jobs.set(key, job);
@@ -126,7 +126,9 @@ export function historyTurnRecords(records: RecordsReader, id: string, { boundar
   };
   for (const run of runs.values()) {
     if (run.state === 'joined') continue;
-    const job = assign(causes.requestOf(run.id) ?? run.id, run);
+    // The owner going on is at what was asked last: its work there is of its own, not the older request's.
+    const asked = causes.requestOf(run.id), own = causes.goesOn(run.id) && ofRun(run.id) !== (asked && ofRequest(asked));
+    const job = assign(own ? run.requestId : asked ?? run.id, run, own);
     if (!job) continue;
     job.runs.push(run);
     jobOfRun.set(run.id, job);

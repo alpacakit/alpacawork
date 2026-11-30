@@ -298,3 +298,27 @@ test('words are taken from a line however long and odd in time that grows with i
   reportWords('[a]('.repeat(50_000));
   assert.ok(performance.now() - began < 1_000);
 });
+
+test('an answer that comes back as a return opens the turn its owner goes on in, and nobody idle has a line', async () => {
+  const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
+  const back = (id: string, requestId: string) => ({ id, requestId, outcome: 'answer' as const, toTaskId: 'T2', boundaryRunId: null, causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(8),
+    deliveries: [{ wakeRequestId: 'wake', reservedAt: at(9), receivedAt: at(9), consumedAt: at(20), releasedAt: null, releaseReason: null }], resolution: null });
+  const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), asks('next?', 18, 'R3'),
+    entry('placed', 12, { kind: 'placement_changed', actor: human, placementEffect: 'member', reason: { placed: { code: 'policy' } } })]),
+  placements: [place('T2', 'owner'), place('T2', 'worker')],
+  requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('joined', 'T2', 'owner', 3, human, 'R2'), request('w1', 'T2', 'worker', 4, owner, 'R4'),
+    request('wake', 'T2', 'owner', 9, owner, 'R3', { purpose: 'return_continuation' }), request('w2', 'T2', 'worker', 10, owner, 'R5')],
+  runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'owner', 'joined', 3, 3, { state: 'joined', into: 'R1' }), run('R3', 'T2', 'owner', 'wake', 9, 20),
+    run('R4', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R5', 'T2', 'worker', 'w2', 10, 15, { caller: { run: 'R3' } })],
+  returns: [back('ret', 'w1')] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+  const part = Object.fromEntries(page.events.map(event => [event.id, `${event.turn!.key} ${event.turn!.part}`]));
+  assert.deepEqual([part['first?'], part.answer, part['next?']], ['start result', 'answer ask', 'answer result']);
+  const { turns } = await history.work(point, 'T2', ['start', 'answer'], new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(turns.start!.jobs.filter(job => job.request).map(job => job.id), ['w1']);
+  assert.deepEqual(turns.answer!.jobs.filter(job => job.request).map(job => job.id), ['w2']);
+  assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9)]);
+  for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
+  assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
+});
