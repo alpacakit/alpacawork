@@ -67,7 +67,7 @@ These rules are added on top of the alpacawork skill. The project policy may lis
 
 ## 6. Report
 
-Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line:
+Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line. Write all of them to `report.md` in the task folder; where the task report is shorter than that, keep parts 1 to 4 and the changed lines of part 5 in it, and link the file:
 
 1. **Conclusion**: whether the kind can go lighter, and on how many cases.
 2. **Overview**, a table of two columns: what was done (one line); the kind of work; the baseline (model and effort); the candidate (model and effort); the evaluator (model and effort, and that it did not know whose result was whose); tokens used by the trials and the evaluation.
