@@ -58,7 +58,8 @@
     "more_other": "Mostrar {{count}} más",
     "running": "En curso",
     "todo": "Sin iniciar",
-    "turn": "Por revisar"
+    "turn": "Por revisar",
+    "turnNone": "No hay tareas por revisar"
   },
   "row": {
     "review": "Revisar"

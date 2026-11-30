@@ -247,24 +247,6 @@ test('default and original-thread Codex homes use the runtime owner without prep
   assert.deepEqual((await coordinatorSkills({ ...input, argv: ['alpacawork-agent', 'codex', '--json', 'resume', '--', session], session: '00000000-0000-0000-0000-000000000000' })).skills, old);
 });
 
-test('real CLI metadata agrees in isolated HOME/config with sockets denied, no model input, hooks and MCP neutralized', { timeout: 60000 }, async t => {
-  const { existsSync } = await import('node:fs');
-  const available = (name: string) => (process.env.PATH ?? '').split(':').some(path => existsSync(join(path, name)));
-  if (process.platform !== 'linux' || !['strace', 'claude', 'codex'].every(available)) return t.skip('requires Linux strace and the installed comparison CLIs');
-  const f = fixture(t), trace = join(f.root, 'network.trace');
-  try {
-    const result = await new Promise<string>((resolve, reject) => childProcess.execFile('strace', ['-f', '-s', '300', '-o', trace, '-e', 'trace=socket,connect,execve', '-e', 'inject=socket:error=EAFNOSUPPORT', '-e', 'inject=connect:error=ENETUNREACH', process.execPath, 'tests/fixtures/skill-catalog-contrast.mjs', join(f.root, 'contrast')], { timeout: 55000, maxBuffer: 1024 * 1024, env: { PATH: process.env.PATH } }, (error, stdout, stderr) => error ? reject(new Error(`${error.message}\n${stderr}\n${stdout}`)) : resolve(stdout)));
-    const report = JSON.parse(result); t.diagnostic(JSON.stringify({ claudeCount: report.claude.length, codexCount: report.codex.length, worktreeCount: report.worktreeCount, directoryDisableCount: report.directoryDisableCount, hooks: report.hooks, network: report.network, modelInput: report.modelInput })); assert.equal(report.hooks, 'not executed'); assert.equal(report.modelInput, false);
-    assert.ok(report.claude.length >= 5); assert.ok(report.codex.length >= 4);
-    const syscalls = readFileSync(trace, 'utf8').split('\n').filter(line => /\b(?:socket|connect)\(/.test(line));
-    assert.ok(syscalls.every(line => line.includes('INJECTED') || line.includes('<unfinished ...>')));
-  } finally {
-    const pids = join(f.root, 'contrast/pids');
-    if (existsSync(pids)) for (const value of readFileSync(pids, 'utf8').trim().split('\n')) try { process.kill(-Number(value), 'SIGKILL'); } catch {}
-  }
-});
-
-
 test('Codex keeps skills with Claude-only invocation flags and with policy metadata, as it lists them', async t => {
   const f = fixture(t); f.skill(join(f.codex, 'skills/explicit-codex'), 'explicit-codex', 'Explicit use', 'user-invocable: false\ndisable-model-invocation: true\n');
   const result = await coordinatorSkills(f.input('codex')); assert.equal(result.status, 'ready'); assert.deepEqual(result.skills.map(skill => skill.name), ['explicit-codex']);

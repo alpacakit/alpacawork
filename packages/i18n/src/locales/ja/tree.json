@@ -56,7 +56,8 @@
     "more_other": "あと {{count}}件",
     "running": "作業中",
     "todo": "未着手",
-    "turn": "確認待ち"
+    "turn": "確認待ち",
+    "turnNone": "確認待ちのタスクはありません"
   },
   "row": {
     "review": "レビュー"

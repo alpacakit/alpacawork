@@ -1,7 +1,7 @@
 
 import type { Page } from "@playwright/test";
 import { readOnlyTest, test, expect, open, settleMotion } from "./fixtures.ts";
-import { openEarlier } from './list-earlier.ts';
+import { openFolds } from './list-folds.ts';
 import { projectRows } from './fixture/list-rows.ts';
 import { patchTask } from './fixture/task-state.ts';
 import type { Runtime } from "./server.ts";
@@ -62,7 +62,7 @@ for (const acquired of [true]) scrollTest(`timeline read failure is explicit and
   });
   await timelineInSmallAnswers(page);
   await openAxis(page, runtime, '?agent=1&task=T2063&zoom=21600000');
-  await openEarlier(page);
+  await openFolds(page);
   await settleMotion(page);
   await page.locator('[data-time-tree]').evaluate(el => { el.scrollTop = 0; });
   if (acquired) {
