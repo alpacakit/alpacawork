@@ -58,12 +58,20 @@ export function turnCauses(records: RecordsReader, id: string) {
   for (const request of requests.values()) {
     const run = request.runId ? runs.get(request.runId) : undefined;
     if (run?.state !== 'joined') continue;
-    const actual = carrierOf(run, key => runs.get(key));
-    const own = actual && requests.get(actual.requestId);
-    if (!actual || own && sameInstant(request.submittedAt, own.submittedAt) < 0) continue;
-    const list = took.get(actual.id) ?? [];
-    list.push(request);
-    took.set(actual.id, list);
+    // It is the work of the Run it joined, and of whichever took that Run's work on.
+    const seen = new Set<RunId>([run.id]);
+    for (let next = run.into; next && !seen.has(next);) {
+      const actual: ReadRunRecord | undefined = runs.get(next);
+      if (!actual) break;
+      seen.add(next);
+      const own = requests.get(actual.requestId);
+      if (actual.state !== 'joined' && !(own && sameInstant(request.submittedAt, own.submittedAt) < 0)) {
+        const list = took.get(actual.id) ?? [];
+        list.push(request);
+        took.set(actual.id, list);
+      }
+      next = actual.supersededBy ?? (actual.state === 'joined' ? actual.into : null);
+    }
   }
   for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
   const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
