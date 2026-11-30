@@ -27,7 +27,9 @@ import { errorEntrySchema, problemErrorSchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
-import { datedConversationChangeSchema, historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
+import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
+import { datedConversationChangeSchema } from './history-conversation.js';
+import { turnHeadSchema, turnKeySchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { questionSchema } from './questions.js';
@@ -903,6 +905,8 @@ export const taskHistoryWindowSchema = z.object({
   oldestKey: historyCursorSchema.nullable(),
   hasOlder: z.boolean(),
   tasks: taskHistorySchema.shape.tasks,
+  /** Each turn the window's events are of. */
+  turns: z.record(turnKeySchema, turnHeadSchema),
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

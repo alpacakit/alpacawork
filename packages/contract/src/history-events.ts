@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { dependencyChangeSchema, TASK_LOG_KINDS, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { TASK_ID_PATTERN } from '@alpacawork/raw/task-id';
 import { runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
-import { NEW_CONVERSATION_REASONS, runCompactionSchema } from './run-contract.js';
+import { conversationChangeSchema } from './history-conversation.js';
+import { eventTurnSchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { runErrorCauseSchema } from './run-failure.js';
@@ -51,16 +52,6 @@ export const RESULT_HEAD_LENGTH = 300;
 export const resultHead = (text: string) => text.length <= RESULT_HEAD_LENGTH ? text
   : text.slice(0, RESULT_HEAD_LENGTH - (/[\uD800-\uDBFF]/.test(text[RESULT_HEAD_LENGTH - 1]!) ? 1 : 0));
 
-/**
- * What happened to an agent's conversation (conversationChanges): started anew — why, when the Run that started it says
- * (its newConversation), with the title of the report that prepared it — or compacted, with its fill before and after.
- */
-const newChange = z.object({ change: z.literal('new'), because: z.enum(NEW_CONVERSATION_REASONS).optional(), report: z.string().optional() }).strict();
-const compactedChange = runCompactionSchema.omit({ at: true }).extend({ change: z.literal('compacted') }).strict();
-export const conversationChangeSchema = z.discriminatedUnion('change', [newChange, compactedChange]);
-/** The same, with when it happened (a Task view's list of them). */
-const at = z.iso.datetime({ offset: true });
-export const datedConversationChangeSchema = z.discriminatedUnion('change', [newChange.extend({ at }), compactedChange.extend({ at })]);
 export const historyEventSchema = z.object({
   ...historyLinksSchema.shape,
   /** The record's ID. */
@@ -108,6 +99,8 @@ export const historyEventSchema = z.object({
    * it was compacted (one of a Run's compactions), with the fill before and after when the agent said it.
    */
   conversation: conversationChangeSchema.optional(),
+  /** Its turn and what part of it this is; absent on an event read outside a History window (the time view's notes). */
+  turn: eventTurnSchema.optional(),
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
