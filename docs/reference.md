@@ -51,6 +51,7 @@ These appear on rows under "Needs attention". What to do is in [Troubleshooting]
 | `/` | Go to the input box |
 | ⌘/Ctrl+Enter | Send on any device (on a PC, Enter alone also sends) |
 | `#` in the input box | Choose a task or project to attach |
+| `;` in the input box | Put in a snippet |
 | ⌘/Ctrl+K | Search |
 | ⌘/Ctrl+, | Open Settings |
 | Esc | Leave the input box, close the open task |

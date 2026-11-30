@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPersonSettings, createNoticeState, createSnippets } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { morningUntil, personalSettings, type SettingDefinition } from '@alpacawork/contract';
+import { morningUntil, personalSettings, snippetSetInput, type SettingDefinition } from '@alpacawork/contract';
 
 function synthetic(run: (root: string) => Promise<void>) {
   return async () => {
@@ -43,9 +43,13 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
 }));
 
 test('snippets keep one per key, change only what is named and refuse a save from an older list', synthetic(async (root) => {
+  // A file's CRLF and last line break are not part of a text, however it is saved.
+  assert.equal(snippetSetInput.parse({ key: 'k', text: 'a\r\nb\n', expectedRevision: 'r' }).text, 'a\nb');
   const snippets = createSnippets(root), empty = snippets.get();
   assert.deepEqual(empty.snippets, []);
   const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision);
+  assert.equal((await snippets.set({ key: 'tmp', text: 'x', category: 'ｑａ' }, added.revision)).snippets[1]!.category, 'QA');
+  added.revision = (await snippets.delete('tmp', snippets.get().revision)).revision;
   await assert.rejects(snippets.set({ key: 'pr', text: 'x' }, empty.revision), { status: 409 });
   await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x', create: true }, added.revision), { status: 400 });
   await assert.rejects(snippets.set({ key: 'pr' }, added.revision), { status: 400 });

@@ -26,13 +26,13 @@ const same = (one: Snippet | null, other: Snippet | null) => one === other ||
 
 /**
  * A save of one snippet as it was read (`before`, null for a new one). Another snippet changed meanwhile is no conflict:
- * the save goes once more on the latest list, unless this one itself changed.
+ * the save goes once more on the latest list. This one changed itself, the refusal's `detail` is it as it is now.
  */
 async function save(client: QueryClient, root: string, before: Snippet | null, path: 'snippet/set' | 'snippet/delete', input: Record<string, unknown> & { key: string }) {
   const send = async () => {
     const now = await read();
     if (before && !same(snippetOf(now.snippets, input.key), before))
-      throw new ApiError('Snippet changed elsewhere', 'conflict', 'fix', undefined, [], { kind: 'snippets_changed' });
+      throw new ApiError('Snippet changed elsewhere', 'conflict', 'fix', snippetOf(now.snippets, input.key), [], { kind: 'snippets_changed' });
     return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
   };
   const answer = await send().catch(error => { if (retryOf(error) === 'reread') return send(); throw error; });

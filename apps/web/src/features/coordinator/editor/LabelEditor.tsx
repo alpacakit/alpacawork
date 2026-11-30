@@ -42,8 +42,8 @@ import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
 import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from '../LabelFace';
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
-import { SNIPPET_MARK, type Snippet } from '@alpacawork/contract';
-import { categoriesOf, ENDS_STATEMENT, findSnippets, snippetLine, SNIPPET_TRIGGERS } from '@/domain/snippets';
+import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
+import { categoriesOf, ENDS_STATEMENT, findSnippets, snippetLine, typedKey } from '@/domain/snippets';
 import { useConversation } from '../coordinator';
 import { useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
@@ -206,12 +206,20 @@ function typedTasks(lookup: (id: string) => { id: string; title: string } | unde
 /** A # item is a task, or a project (`project`), drawn in the row of project labels on top of the list. */
 type Item = { id: string; label: ReactNode; apply: (editor: Editor, range: { from: number; to: number }) => void; project?: { name: string } };
 type MenuKind = 'task' | 'skill' | 'snippet';
-/** `index` is -1 while nothing is chosen, so Enter is the input's. `category` is what the ; list is narrowed to. */
-type Menu = { key: PluginKey; kind: MenuKind; query: string; category: string | null; items: Item[]; index: number; pick: (item: Item) => void };
-const NOT_AFTER: Record<MenuKind, RegExp> = { task: INSIDE_WORD, skill: INSIDE_WORD, snippet: ENDS_STATEMENT };
-/** A `;` alone is punctuation until its key is typed or a row is moved to: it chooses nothing, and what matches no snippet opens no list. */
-const firstChoice = (kind: MenuKind, items: readonly Item[], query: string, kept?: string) =>
-  kind === 'snippet' && !query ? -1 : choose(items, query, kept);
+/** `index` is -1 while nothing is chosen, so Enter is the input's. `category` is what the ; list is narrowed to; `called`: its mark is first or after a space. */
+type Menu = { key: PluginKey; kind: MenuKind; query: string; called: boolean; category: string | null; items: Item[]; index: number; pick: (item: Item) => void };
+/**
+ * A list's mark: what it does not open after, and whether it is also punctuation (`;`). A punctuation mark set off by a
+ * space, or first, calls the list as the others do. Right after a word it is only offered: it chooses nothing until a key
+ * is typed or a row moved to, and what matches nothing opens no list.
+ */
+const MARKS: Record<MenuKind, { notAfter: RegExp; punctuation: boolean }> = { task: { notAfter: INSIDE_WORD, punctuation: false },
+  skill: { notAfter: INSIDE_WORD, punctuation: false }, snippet: { notAfter: ENDS_STATEMENT, punctuation: true } };
+const firstChoice = ({ kind, items, query, called, kept }: Pick<Menu, 'kind' | 'items' | 'query' | 'called'> & { kept?: string }) => {
+  // The best match leads the ; list as its key is typed, so what led it before is not kept.
+  if (!MARKS[kind].punctuation) return choose(items, query, kept);
+  return items.length && (query ? typedKey(items[0]!.id, query) : called) ? 0 : -1;
+};
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 /**
  * Whether Enter breaks the line here, and the input's hint says so. Pointer precision is a conservative proxy, not
@@ -223,13 +231,15 @@ function suggestions(kind: MenuKind, char: string, items: (query: string, catego
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null,
-      allow: ({ state, range }) => !NOT_AFTER[kind].test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
+      allow: ({ state, range }) => !MARKS[kind].notAfter.test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
       items: ({ query }) => items(query, null), command: ({ editor, range, props }) => props.apply(editor, range),
       render: () => {
-        const open = (p: { query: string; command: (item: Item) => void }, before: Menu | null) => {
+        const open = (p: { editor: Editor; range: { from: number }; query: string; command: (item: Item) => void }, before: Menu | null) => {
           const category = before?.category ?? null, list = items(p.query, category);
-          if (kind === 'snippet' && p.query && !list.length && category === null && loaded()) return show(null);
-          show({ key, kind, query: p.query, category, items: list, index: firstChoice(kind, list, p.query, before?.items[before.index]?.id), pick: item => p.command(item) });
+          if (MARKS[kind].punctuation && p.query && !list.length && category === null && loaded()) return show(null);
+          const called = !/\S/.test(p.editor.state.doc.textBetween(Math.max(0, p.range.from - 1), p.range.from, '\n', '\ufffc'));
+          const menu = { kind, query: p.query, called, items: list };
+          show({ ...menu, key, category, index: firstChoice({ ...menu, kept: before?.items[before.index]?.id }), pick: item => p.command(item) });
         };
         return { onStart: p => open(p, null), onUpdate: p => open(p, current()),
         onExit: () => show(null), onKeyDown: ({ event, view }) => {
@@ -242,7 +252,7 @@ function suggestions(kind: MenuKind, char: string, items: (query: string, catego
             if (index === null) return false;
             show({ ...menu, index }); return true;
           }
-          if (event.key === 'Tab' && menu.index >= 0) { menu.pick(menu.items[menu.index]!); return true; }
+          if (event.key === 'Tab') { menu.pick(menu.items[Math.max(menu.index, 0)]!); return true; }
           return false;
         } };
       },
@@ -294,7 +304,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     label: <><span dir="auto" className="max-w-[60%] flex-none truncate font-medium"><span className="text-soft">{SNIPPET_MARK}</span>{snippet.key}</span><span dir="auto" className="min-w-0 flex-1 truncate text-muted">{snippetLine(snippet.text)}</span></> }));
   const narrowTo = (menu: Menu, category: string | null) => {
     const items = snippetItems(menu.query, category);
-    show({ ...menu, category, items, index: firstChoice('snippet', items, menu.query) });
+    show({ ...menu, category, items, index: firstChoice({ ...menu, items }) });
   };
   useEffect(() => {
     const current = menuRef.current;
@@ -343,7 +353,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, taskItems, show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, skillItems, show, () => menuRef.current)),
-      ...SNIPPET_TRIGGERS.map(char => suggestions('snippet', char, snippetItems, show, () => menuRef.current, () => !!latest.current.saved)),
+      ...SNIPPET_MARKS.map(char => suggestions('snippet', char, snippetItems, show, () => menuRef.current, () => !!latest.current.saved)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -385,7 +395,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches.
-        if (!shortcut && menuRef.current && (menuRef.current.kind !== 'snippet' || menuRef.current.index >= 0)) {
+        if (!shortcut && menuRef.current && menuRef.current.index >= 0) {
           const menu = menuRef.current;
           event.preventDefault();
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
@@ -473,10 +483,10 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className="pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]" />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className="fixed z-(--layer-popover) overflow-y-auto rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float">
+    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden pb-0' : 'overflow-y-auto')}>
       <div className="px-3 py-1 text-xs text-muted">{menuName[menu.kind]}</div>
       {menu.kind === 'snippet' && categories.length > 1 && <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
-        className="flex gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+        className="flex flex-none gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
         {[null, ...categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
           className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
         <span aria-hidden="true" className="w-6 flex-none" />
@@ -493,13 +503,16 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
           className={cn('inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', index === menu.index && 'border-muted bg-hover')}>{item.label}</button>)}
         <span aria-hidden="true" className="w-6 flex-none" />
       </div>}
+      {/* The ; list's rows scroll between its categories and its way to manage them, which stay. */}
+      <div className={menu.kind === 'snippet' ? 'min-h-0 overflow-y-auto' : 'contents'}>
       {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
-      {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="sticky -bottom-1 mt-1 -mb-1 flex w-full items-center border-t border-line bg-raised px-3 py-2 text-left text-muted hover:text-ink pointer-coarse:min-h-11">{t(saved?.length ? 'input.snippetsManage' : 'input.snippetsAdd')}</button>}
+      </div>
+      {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="mt-1 flex w-full flex-none items-center border-t border-line px-3 py-2 text-left text-muted hover:text-ink pointer-coarse:min-h-11">{t(saved?.length ? 'input.snippetsManage' : 'input.snippetsAdd')}</button>}
     </div>, at.body)}
   </div>;
 }
 export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {
   if (!editor || !editor.isEditable) return;
   const before = editor.state.doc.textBetween(Math.max(0, editor.state.selection.from - 1), editor.state.selection.from, '\n', '\ufffc');
-  editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? ENDS_STATEMENT : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
+  editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? /\S/ : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
 }
