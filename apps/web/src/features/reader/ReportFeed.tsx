@@ -963,7 +963,7 @@ function WorkingRuns({ task, runs, onFollow }: { task: TaskDetail; runs: Control
     onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(event.currentTarget); } }}
     className="group/row flex cursor-pointer flex-col outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11">
     <WorkingPerson run={lead} task={task} onFollow={onFollow} open={open} lead
-      others={others > 0 && !open ? <span data-working-others>{t("reportFeed.working.others", { count: others })}</span> : null} />
+      others={others > 0 ? <span data-working-others={open ? undefined : ""} aria-hidden={open} className={open ? "invisible" : ""}>{t("reportFeed.working.others", { count: others })}</span> : null} />
     {others > 0 && <DisclosureBody open={open} className="transition-[height,margin] narrow:data-[open=true]:-mb-3"><div className="flex flex-col narrow:pb-3">
       {rest.map(run => <WorkingPerson key={run.id} run={run} task={task} onFollow={onFollow} open={open} lead={false} />)}
     </div></DisclosureBody>}

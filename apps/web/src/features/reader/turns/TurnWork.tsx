@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -75,6 +75,8 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
   const frame = "my-2 ml-(--gutter) overflow-clip rounded-md bg-well text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={frame}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : read.data === null ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
+      // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
+      : !near ? <div style={{ "--rows": Math.min(head.seats, 5) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(85px*var(--rows)+85px)] narrow:h-[calc(85px*var(--rows)+111px)]"} />
       : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={Math.min(head.seats, 5)} />}</div>;
   const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
