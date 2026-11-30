@@ -101,6 +101,8 @@ const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-non
 
 /** The keys a turn's open work is kept under among the rows' own. */
 const WORK = "turn:", WORK_PART = "\n";
+/** How far ahead of its end History is read. */
+const AHEAD = 800;
 /** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
 const FIRST_SCREEN_TURNS = 8;
 /** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
@@ -350,7 +352,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const needed = useRef<HistoryReader>(() => undefined);
   needed.current = incoming => {
     const area = feedList.current?.closest<HTMLElement>('[data-reader-content]');
-    if (area && area.scrollTop > 0) return { kind: 'all' };
+    // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
+    if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
     const kept = new Set([picked, event, gallery[activeImage]?.reportKey].filter((key): key is string => !!key).map(recordKey));
     const viewport = area?.getBoundingClientRect();
     const visible = (node: Element) => {
@@ -501,7 +504,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     // The rows of the page just read are not down yet: the end still in view is not a request for another.
     isFetching: catchingUp || history.isFetching,
     fetchNextPage: () => history.fetchNextPage(),
-  }, column, 800);
+  }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row or the questions
   // bar appearing above the reports, growing or going, a report's words growing with new facts (useListMotion).
   // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in

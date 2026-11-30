@@ -81,7 +81,8 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
   const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
   const quiet = head.live && !verdict && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
-  if (quiet && !workItems(work, records).length) return null;
+  // Nothing to open yet: its place alone, which still says when it is near the screen.
+  if (quiet && !workItems(work, records).length) return <div ref={box} data-turn-work={turnKey} />;
   return <div ref={box} data-turn-work={turnKey} data-turn-back={notUsed(verdict) || undefined} onClickCapture={held} className={frame}>
     {verdict && <div data-turn-verdict className="px-4 pt-3 narrow:px-3"><Verdict verdict={verdict} by={judge} of="turn" next={next} mark /></div>}
     {!quiet && <><div className="flex items-end gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3">

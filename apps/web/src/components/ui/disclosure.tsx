@@ -73,7 +73,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
   const arrived = (event: React.TransitionEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
     if (event.target !== box || event.propertyName !== "height") return;
-    if (!shown.current) { if (release && event.type === "transitionend") setSeen(false); return; }
+    // Folded, or the fold was cut short (an ancestor hidden) with nothing taking it on.
+    if (!shown.current) { if (release && !box.getAnimations().some(move => move.playState === "running")) setSeen(false); return; }
     // A move stopped because it was turned back is taken over by the move that turned it.
     if (event.type === "transitioncancel" && box.getAnimations().some(move => move.playState === "running")) return;
     box.style.height = "";
