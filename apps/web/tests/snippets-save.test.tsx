@@ -6,7 +6,7 @@ import { queryClient } from '@/data/query-client';
 import { useSaveSnippet } from '@/data/snippets';
 import { TestWorkspace, screenData, tree } from './fixtures';
 
-const review = { key: 'review', text: 'check it', category: null }, other = { key: 'pr', text: 'open it', category: null };
+const review = { id: 's1', key: 'review', text: 'check it', category: null }, other = { id: 's2', key: 'pr', text: 'open it', category: null };
 /** Serve holding `lists` one after another: each save refused as older moves to the next. */
 function serve(lists: { snippets: unknown[]; revision: string }[]) {
   let at = 0;
@@ -20,12 +20,12 @@ function serve(lists: { snippets: unknown[]; revision: string }[]) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><TestWorkspace data={screenData(tree())}>{children}</TestWorkspace></QueryClientProvider>;
   return { sent, save: renderHook(() => useSaveSnippet(), { wrapper }).result };
 }
-const change = { key: 'review', text: 'check it twice' };
+const change = { text: 'check it twice' };
 
 test('another snippet saved meanwhile is no conflict: the save goes once more on the latest list', async () => {
   const { sent, save } = serve([{ snippets: [review], revision: 'r1' }, { snippets: [review, other], revision: 'r2' }]);
   await act(() => save.current.mutateAsync({ before: review, change }));
-  expect(sent.map(each => each.expectedRevision)).toEqual(['r1', 'r2']);
+  expect(sent.map(each => [each.id, each.expectedRevision])).toEqual([['s1', 'r1'], ['s1', 'r2']]);
 });
 test('the same snippet changed meanwhile is not written over, and is handed back as it is now', async () => {
   const now = { ...review, text: 'changed by an AI' };

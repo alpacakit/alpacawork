@@ -197,20 +197,19 @@ export function createSnippets(root: string) {
   const parse = (value: unknown) => snippetListSchema.parse(value);
   const result = (stored: Stored<Snippet[]> | null): SnippetsResponse =>
     ({ snippets: stored?.value ?? [], revision: stored?.revision ?? UNSAVED_SETTINGS });
-  const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | { problem: SnippetProblem; key: string }) =>
+  const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
     result(await transaction(root, SNIPPETS_FILE, parse, (current, put) => {
       if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
         throw new Problem(PROBLEM_CODE.conflict, 'Snippets changed elsewhere', undefined, { reason: { kind: 'snippets_changed' } });
       const list = next(current?.value ?? []);
-      if (!Array.isArray(list)) throw new Problem(PROBLEM_CODE.invalidInput, `Snippet ${list.key}: ${list.problem}`, undefined,
-        { reason: { kind: list.problem, key: list.key } });
+      if (!Array.isArray(list)) throw new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${list.kind}`, undefined, { reason: list });
       return put(list);
     }));
   return {
     revision: () => personRevision(root, SNIPPETS_FILE, parse),
     get: () => result(readPerson(root, SNIPPETS_FILE, parse)),
-    set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input)),
-    delete: (key: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, key)),
+    set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input, randomUUID())),
+    delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),
   };
 }
 /** The file a new workspace's initialization writes. */

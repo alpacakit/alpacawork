@@ -40,7 +40,7 @@
 | 更改首选模型 | `让任务平时用 opus 来做` | — |
 | 让新模型可用 | `Codex 出了新模型，把它加到模型设置里以便选择` | — |
 | 更改项目准则 | `在项目准则中加上“设计工作用 opus 来做”` | — |
-| 保存快捷短语（在输入框中输入 `;` 和键即可填入的文本） | `把“让另一位负责人检查”保存为快捷短语 review` | — |
+| 保存快捷短语（在输入框中输入 `;` 和键或文本开头即可填入的文本） | `把“让另一位负责人检查”保存为快捷短语 review` | — |
 | 更新到最新版本 | `更新到最新版本` | `alpacawork deploy npm:alpacawork` |
 | 停止、启动、重启 | `重启 alpacawork` | `alpacawork stop`、`start`、`restart` |
 | 卸载 | `卸载 alpacawork` | `alpacawork uninstall`，然后 `npm uninstall -g alpacawork` |

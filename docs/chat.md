@@ -40,7 +40,7 @@ You can point to a task by its number (such as T12) or by words from its title. 
 | Change the primary model | `use opus for tasks normally` | — |
 | Make a new model available | `a new Codex model is out; add it to the model settings so I can choose it` | — |
 | Change the project policy | `add "use opus for design work" to the project policy` | — |
-| Save a snippet (text called in the input with `;` and its key) | `save "Have someone else review it" as the snippet review` | — |
+| Save a snippet (text called in the input with `;` and its key or first words) | `save "Have someone else review it" as the snippet review` | — |
 | Update to the latest version | `update to the latest version` | `alpacawork deploy npm:alpacawork` |
 | Stop, start or restart | `restart alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Uninstall | `uninstall alpacawork` | `alpacawork uninstall`, then `npm uninstall -g alpacawork` |

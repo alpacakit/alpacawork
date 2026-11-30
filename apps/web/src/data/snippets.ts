@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { foldSnippet, snippetsResponseSchema, type Snippet, type SnippetChange } from '@alpacawork/contract';
+import { snippetsResponseSchema, type Snippet, type SnippetChange } from '@alpacawork/contract';
 import { ApiError, retryOf } from './client';
 import { workspaceWriteBasis } from './connection';
 import { useWorkspaceInfo } from './queries';
@@ -20,20 +20,21 @@ export function useSnippets(enabled = true) {
     queryFn: ({ signal }) => read(signal) });
 }
 
-export const snippetOf = (list: readonly Snippet[], name: string) => list.find(each => foldSnippet(each.key) === foldSnippet(name)) ?? null;
+const snippetOf = (list: readonly Snippet[], id: string) => list.find(each => each.id === id) ?? null;
 const same = (one: Snippet | null, other: Snippet | null) => one === other ||
-  !!one && !!other && one.key === other.key && one.text === other.text && one.category === other.category;
+  !!one && !!other && one.id === other.id && one.key === other.key && one.text === other.text && one.category === other.category;
 
 /**
  * A save of one snippet as it was read (`before`, null for a new one). Another snippet changed meanwhile is no conflict:
  * the save goes once more on the latest list. This one changed itself, the refusal's `detail` is it as it is now.
  */
-async function save(client: QueryClient, root: string, before: Snippet | null, path: 'snippet/set' | 'snippet/delete', input: Record<string, unknown> & { key: string }) {
+async function save(client: QueryClient, root: string, before: Snippet | null, path: 'snippet/set' | 'snippet/delete', input: Omit<SnippetChange, 'id'>) {
   const send = async () => {
     const now = await read();
-    if (before && !same(snippetOf(now.snippets, input.key), before))
-      throw new ApiError('Snippet changed elsewhere', 'conflict', 'fix', snippetOf(now.snippets, input.key), [], { kind: 'snippets_changed' });
-    return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
+    const held = before && snippetOf(now.snippets, before.id);
+    if (!same(held, before))
+      throw new ApiError('Snippet changed elsewhere', 'conflict', 'fix', held, [], { kind: 'snippets_changed' });
+    return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, ...before ? { id: before.id } : {}, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
   };
   const answer = await send().catch(error => { if (retryOf(error) === 'reread') return send(); throw error; });
   client.setQueryData(key(root, answer.revision), answer);
@@ -44,10 +45,10 @@ async function save(client: QueryClient, root: string, before: Snippet | null, p
 }
 export function useSaveSnippet() {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: { errorToast: false }, mutationFn: ({ before, change }: { before: Snippet | null; change: SnippetChange }) =>
-    save(client, root, before, 'snippet/set', before ? change : { ...change, create: true }) });
+  return useMutation({ meta: { errorToast: false }, mutationFn: ({ before, change }: { before: Snippet | null; change: Omit<SnippetChange, 'id'> }) =>
+    save(client, root, before, 'snippet/set', change) });
 }
 export function useDeleteSnippet() {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: { errorToast: false }, mutationFn: (before: Snippet) => save(client, root, before, 'snippet/delete', { key: before.key }) });
+  return useMutation({ meta: { errorToast: false }, mutationFn: (before: Snippet) => save(client, root, before, 'snippet/delete', {}) });
 }

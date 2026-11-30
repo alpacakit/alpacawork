@@ -1,22 +1,35 @@
 import { expect, test } from 'vitest';
-import { findSnippets, typedKey } from '@/domain/snippets';
+import { callsSnippet, findSnippets, searchSnippets } from '@/domain/snippets';
 
 const list = [
-  { key: 'prerelease', text: 'then ship it', category: 'GitHub' },
-  { key: 'Review', text: 'check it', category: 'QA' },
-  { key: 'ux', text: 'look at it', category: null },
+  { id: 'prerelease', key: 'prerelease', text: 'then ship it', category: 'GitHub' },
+  { id: 'review', key: 'Review', text: 'check it', category: 'QA' },
+  { id: 'ux', key: 'ux', text: 'look at it', category: null },
+  { id: 'reply', key: null, text: 'Reply in\nthree lines', category: null },
 ];
-test('a typed key comes before a key that holds it, then a category or text that does', () => {
-  expect(findSnippets(list, 're').map(each => each.key)).toEqual(['Review', 'prerelease']);
-  expect(findSnippets(list, 'ＲＥＶ').map(each => each.key)).toEqual(['Review']);
-  expect(findSnippets(list, 'qa').map(each => each.key)).toEqual(['Review']);
-  expect(findSnippets(list, ';ux').map(each => each.key)).toEqual(['ux']);
+const found = (typed: string, category?: string) => findSnippets(list, typed, category).map(each => each.id);
+test('what calls a snippet, its key or else its text, is matched from its start before words it only holds', () => {
+  expect(found('re')).toEqual(['review', 'reply', 'prerelease']);
+  expect(found('ＲＥＶ')).toEqual(['review']);
+  expect(found('reply in three')).toEqual(['reply']);
+  expect(found('qa')).toEqual(['review']);
+  expect(found('three')).toEqual(['reply']);
+});
+test('past a space only a start still matches', () => {
+  expect(found('three lines')).toEqual([]);
+  expect(found(' ')).toEqual([]);
+  expect(found('review ')).toEqual([]);
 });
 test('narrowed to a category, only its snippets match', () => {
-  expect(findSnippets(list, 're', 'GitHub').map(each => each.key)).toEqual(['prerelease']);
-  expect(findSnippets(list, '', 'QA').map(each => each.key)).toEqual(['Review']);
+  expect(found('re', 'GitHub')).toEqual(['prerelease']);
+  expect(found('', 'QA')).toEqual(['review']);
 });
-test('only the start of a key is that key typed', () => {
-  expect(typedKey('Review', 'ｒｅ')).toBe(true);
-  expect(typedKey('merge', 're')).toBe(false);
+test('only the start of what calls a snippet is that snippet typed', () => {
+  expect(callsSnippet(list[1]!, 'ｒｅ')).toBe(true);
+  expect(callsSnippet(list[1]!, 'check')).toBe(false);
+  expect(callsSnippet(list[3]!, 'reply i')).toBe(true);
+});
+test('a search finds words anywhere', () => {
+  expect(searchSnippets(list, ';ux').map(each => each.id)).toEqual(['ux']);
+  expect(searchSnippets(list, 'three lines').map(each => each.id)).toEqual(['reply']);
 });

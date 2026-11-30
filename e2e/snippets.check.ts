@@ -2,28 +2,41 @@ import { test, expect, open, writeCoordinator } from './fixtures.ts';
 
 test.use({ isolated: true });
 
-test('a snippet saved in Settings is called in the input by its key', async ({ page, runtime }) => {
+test('a snippet saved in Settings is called in the input by its key, and one without a key by its text', async ({ page, runtime }) => {
   await open(page, runtime, '?agent=1');
   await writeCoordinator(page);
   const field = page.locator('[data-one-input]');
   await field.press('End');
-  await page.keyboard.type(';');
+  // With none saved, punctuation stays punctuation; called, the list shows one example, which Settings can save.
+  await page.keyboard.type('終わり；');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await page.keyboard.type(' ;');
+  await expect(page.locator('[data-snippet-example]')).toBeVisible();
   await page.locator('[data-manage-snippets]').click();
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.locator('#snippet-key').fill('review');
+  await page.locator('[data-snippet=example]').click();
   await page.locator('#snippet-text').fill('Check it.\nThen merge.');
   // Enter in a one-line field saves, as in any form.
   await page.locator('#snippet-key').press('Enter');
-  await expect(page.locator('[data-snippet=review]')).toBeVisible();
+  await expect(page.locator('[data-snippet]')).toHaveCount(1);
+  await expect(page.locator('[data-snippet=example]')).toHaveCount(0);
+  await page.locator('[data-add-snippet]').click();
+  await page.locator('#snippet-text').fill('Reply in three lines');
+  await page.locator('[data-snippet-save] [type=submit]').click();
+  await expect(page.locator('[data-snippet]')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-settings-snippets]')).toHaveCount(0);
 
   await field.click();
-  await page.keyboard.type('終わり；');
-  // Right after a word the mark is punctuation: it offers the snippet and chooses nothing.
-  await expect(page.getByRole('option', { name: /review/ })).toHaveAttribute('aria-selected', 'false');
-  await page.keyboard.type('re');
-  await expect(page.getByRole('option', { name: /review/ })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await page.keyboard.type('；');
+  // Right after a word the mark is punctuation: it offers the snippets and chooses nothing.
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.locator('[role=option][aria-selected=true]')).toHaveCount(0);
+  await page.keyboard.type('reply in');
+  await expect(page.locator('[role=option][aria-selected=true]')).toHaveText('Reply in three lines');
   await page.keyboard.press('Enter');
-  await expect(field).toHaveText(/終わりCheck it\.\s*Then merge\./);
+  await page.keyboard.type('。；rev');
+  await expect(page.locator('[role=option][aria-selected=true]')).toContainText('review');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveText(/Reply in three lines。Check it\.\s*Then merge\./);
 });

@@ -423,7 +423,7 @@ const implementations = {
   'snippet/delete': {
     act: () => ({ action: { name: 'snippet.set' }, task: null }),
     run: async (_root, input, context) => {
-      const result = await context.snippets!.delete(input.key, input.expectedRevision);
+      const result = await context.snippets!.delete(input.id, input.expectedRevision);
       context.personChanged?.('snippets', result.revision);
       return result;
     },

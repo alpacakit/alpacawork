@@ -754,16 +754,15 @@
   {
     "reason": {
       "kind": "snippet_not_found",
-      "key": "review"
+      "id": "0b9c"
     },
-    "en": "There is no snippet with the key review"
+    "en": "That snippet no longer exists"
   },
   {
     "reason": {
-      "kind": "snippet_text_required",
-      "key": "review"
+      "kind": "snippet_text_required"
     },
-    "en": "The new snippet review needs its text"
+    "en": "A new snippet needs its text"
   },
   {
     "reason": {

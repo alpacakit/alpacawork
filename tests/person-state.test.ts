@@ -44,22 +44,28 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
 
 test('snippets keep one per key, change only what is named and refuse a save from an older list', synthetic(async (root) => {
   // A file's CRLF and last line break are not part of a text, however it is saved.
-  assert.equal(snippetSetInput.parse({ key: 'k', text: 'a\r\nb\n', expectedRevision: 'r' }).text, 'a\nb');
+  assert.equal(snippetSetInput.parse({ text: 'a\r\nb\n', expectedRevision: 'r' }).text, 'a\nb');
   const snippets = createSnippets(root), empty = snippets.get();
   assert.deepEqual(empty.snippets, []);
   const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision);
-  assert.equal((await snippets.set({ key: 'tmp', text: 'x', category: 'ｑａ' }, added.revision)).snippets[1]!.category, 'QA');
-  added.revision = (await snippets.delete('tmp', snippets.get().revision)).revision;
-  await assert.rejects(snippets.set({ key: 'pr', text: 'x' }, empty.revision), { status: 409 });
-  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x', create: true }, added.revision), { status: 400 });
-  await assert.rejects(snippets.set({ key: 'pr' }, added.revision), { status: 400 });
-  const second = await snippets.set({ key: 'pr', text: 'open a PR' }, added.revision);
-  await assert.rejects(snippets.set({ key: 'pr', newKey: 'REVIEW' }, second.revision), { status: 400 });
-  const renamed = await snippets.set({ key: 'review', newKey: 'check', category: null }, second.revision);
-  assert.deepEqual(renamed.snippets, [{ key: 'check', text: 'check it\ntwice', category: null }, { key: 'pr', text: 'open a PR', category: null }]);
-  const left = await snippets.delete('CHECK', renamed.revision);
-  assert.deepEqual(left.snippets.map(each => each.key), ['pr']);
-  await assert.rejects(snippets.delete('check', left.revision), { status: 400 });
+  const review = added.snippets[0]!.id;
+  // Without a key, any number of them.
+  const second = await snippets.set({ text: 'open a PR', category: 'ｑａ' }, added.revision);
+  const pr = second.snippets[1]!.id;
+  assert.deepEqual(second.snippets[1], { id: pr, key: null, text: 'open a PR', category: 'QA' });
+  const third = await snippets.set({ text: 'merge' }, second.revision);
+  await assert.rejects(snippets.set({ text: 'x' }, empty.revision), { status: 409 });
+  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ id: pr, key: 'REVIEW' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ key: 'pr' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ id: 'gone', text: 'x' }, third.revision), { status: 400 });
+  const renamed = await snippets.set({ id: review, key: 'check', category: null }, third.revision);
+  assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null });
+  const bare = await snippets.set({ id: review, key: null }, renamed.revision);
+  assert.equal(bare.snippets[0]!.key, null);
+  const left = await snippets.delete(review, bare.revision);
+  assert.deepEqual(left.snippets.map(each => each.text), ['open a PR', 'merge']);
+  await assert.rejects(snippets.delete(review, left.revision), { status: 400 });
   assert.deepEqual(createSnippets(root).get(), left);
 }));
 
