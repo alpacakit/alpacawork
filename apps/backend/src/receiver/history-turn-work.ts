@@ -12,7 +12,8 @@ import type { RunId } from '@alpacawork/contract';
 import type { TaskLog } from '@alpacawork/raw';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child', 'childMember'];
-type Seat = { row: TurnSeat; placements: Set<string>; runs: TurnRun[] };
+/** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
+type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat> };
 type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean> };
 
@@ -274,15 +275,16 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     if (!value) {
       value = { row: { key, role, task, title: task ? titleOf(task) : null, agent: run?.agent ?? profile ?? null,
         modelId, effort, agents: 0, ms: 0, tokens: null, aim: role === 'child' && task ? titleOf(task) : null,
-        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set() };
+        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set(), here: new Set() };
       seats.set(key, value);
     }
+    if (run && run.task !== null) value.here.add(run.placementId);
     return value;
   };
   const roleOf = (task: string, member: boolean) => workerRole(id, task, member);
   /** A line the turn already has, of that placement where one is named. */
   const laneAt = (role: TurnSeatRole, task: string, placement?: string): Seat | undefined =>
-    [...seats.values()].find(({ row, placements }) => row.role === role && row.task === task && (!placement || placements.has(placement)));
+    [...seats.values()].find(({ row, placements, here }) => row.role === role && row.task === task && (!placement || placements.has(placement) || here.has(placement)));
   /** Whose Run it was is not recorded (one still waits to start): the line of that Task's owner which the turn already has. */
   const ownerSeat = (task: string) => laneAt(roleOf(task, false), task) ?? seat(roleOf(task, false), task);
   const forRun = (run: TurnRun) => run.task === null ? seat('coordinator', null, run) : seat(roleOf(run.task, run.role === 'worker'), run.task, run);
