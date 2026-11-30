@@ -92,6 +92,8 @@ export const turnJobSchema = z.object({
   /** null while it is being worked on. `words`: the report's first sentence or heading that is not how it was looked into. */
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(), failed: z.boolean() }).strict().nullable(),
   verdict: turnVerdictSchema.nullable(), next: turnFollowSchema.nullable(),
+  /** Its Runs, oldest first: the way to their steps and words. */
+  runs: z.array(runIdSchema),
   ...uses,
   conversation: z.array(z.object({ at: instant, change: conversationChangeSchema }).strict()),
   placed: placed.nullable(),

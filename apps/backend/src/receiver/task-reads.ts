@@ -662,12 +662,13 @@ export class ProjectedHistory {
     const window = historyWindow(all, request, event => order!.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
     if (!order || !window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
-    const events = window.events.map(event => {
+    // A conversation's change is told with its agent's work and named by no link: a window leaves it out.
+    const events = window.events.filter(event => event.kind !== 'conversation' || order.boundaries.parts.get(event)!.part !== 'told').map(event => {
       const part = order.boundaries.parts.get(event)!;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',
-        ...(event.open === undefined ? {} : { open: event.open }), ...(event.conversation ? { conversation: event.conversation } : {}), turn: part } : { ...event, turn: part };
+        ...(event.open === undefined ? {} : { open: event.open }), turn: part } : { ...event, turn: part };
     });
     const named = new Set(events.filter(event => event.turn.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),

@@ -99,6 +99,22 @@ test('a recorded send-back follows its linked instructions through repeated corr
   assert.deepEqual((await read('released')).find(job => job.id === 'w1')?.next?.last, { end: 'dropped', at: at(11) });
 });
 
+test('a Run woken by a return goes on with the turn that sent the work, whatever was asked since', async () => {
+  const home = bundle('T2', 'P1', [entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
+    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked' })]);
+  const current = { ...home, placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
+      request('more', 'T2', 'owner', 9, human, 'R3', { answersQuestion: 'asked' } as Partial<StoredRequest>), request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R3', 'T2', 'owner', 'more', 9, 11), run('R4', 'T2', 'owner', 'wake', 13, 15)],
+    returns: [{ id: 'ret', requestId: 'w1', outcome: 'done', toTaskId: 'T2', boundaryRunId: 'R2', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
+      deliveries: [{ wakeRequestId: 'wake', reservedAt: at(13), receivedAt: at(13), consumedAt: at(15), releasedAt: null, releaseReason: null }], resolution: null }] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
+  const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1), at(13)]);
+  assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9)]);
+});
+
 test('a grandchild launch and a new tally invalidate only the work that can change', async t => {
   const root = mkdtempSync(join(tmpdir(), 'history-turn-version-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

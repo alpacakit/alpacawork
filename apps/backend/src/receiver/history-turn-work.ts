@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
-import { isRunEnded } from '@alpacawork/contract/run';
+import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
 import { runUsageSource, sumUsage, type UsageTotal } from '@alpacawork/contract';
 import { resultHeadOf } from './workspace-records.js';
 import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
@@ -22,7 +22,8 @@ const by = (kind: string): TurnVerdict['by'] =>
 const elapsed = (from: string, to: string) => Math.max(0, Date.parse(to) - Date.parse(from));
 const latest = (a: string, b: string) => Date.parse(a) < Date.parse(b) ? b : a;
 export const sumRuns = (runs: readonly TurnRun[]) => sumUsage(runs.map(runUsageSource), null);
-export const tokenTotal = (total: UsageTotal) => total.tokens ? Object.values(total.tokens).reduce((sum, count) => sum + count, 0) : null;
+const tokenSum = (tokens: TokenCounters) => Object.values(tokens).reduce((sum, count) => sum + count, 0);
+export const tokenTotal = (total: UsageTotal) => total.tokens ? tokenSum(total.tokens) : null;
 export const runModel = (run: TurnRun | undefined) => run?.launch.values.model?.trim() || null;
 export const runEffort = (run: TurnRun | undefined) => run?.launch.values.effort?.trim() || null;
 
@@ -103,31 +104,17 @@ function jobCaller(index: HistoryTurnRecords, job: TurnJobRecords) {
 
 const turnReason = (verdict: TurnVerdict | null): TurnHead['reasons'][number] | null =>
   verdict?.cause && (sentBack(verdict) || verdict.code === 'dropped') ? `taken:${verdict.cause}` : null;
-const digests = new WeakMap<TurnRun, string>();
-function runDigest(run: TurnRun) {
-  let value = digests.get(run);
-  if (!value) {
-    value = createHash('sha256').update(JSON.stringify([
-      run.id, run.task, run.placementId, run.agent, runModel(run), runEffort(run), run.role, run.state, run.reason, run.supersededBy,
-      run.started_at, run.ended_at, run.created_at, run.pids.agent !== null, run.usage?.run ?? null,
-      run.newConversation, run.compactions, resultHeadOf(run.task === null ? undefined : run),
-    ])).digest('base64url');
-    digests.set(run, value);
+/** What of a Run a turn's work reads and a later record of it can change; the rest is fixed with its ID. */
+const marks = new WeakMap<TurnRun, string>();
+function runMark(run: TurnRun) {
+  let mark = marks.get(run);
+  if (mark === undefined) {
+    const tokens = run.usage?.run;
+    mark = [run.id, run.state, run.reason, run.supersededBy, run.started_at, run.ended_at, run.pids.agent !== null,
+      tokens ? tokenSum(tokens) : '', run.compactions?.length ?? 0, resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
+    marks.set(run, mark);
   }
-  return value;
-}
-
-const requestDigests = new WeakMap<NonNullable<TurnJobRecords['request']>, string>();
-function requestDigest(request: TurnJobRecords['request']) {
-  if (!request) return null;
-  let value = requestDigests.get(request);
-  if (!value) {
-    value = createHash('sha256').update(JSON.stringify([
-      request.id, request.submittedAt, request.body, request.placementId, request.author, request.reason,
-    ])).digest('base64url');
-    requestDigests.set(request, value);
-  }
-  return value;
+  return mark;
 }
 
 function previousAim(index: HistoryTurnRecords, placements: ReadonlySet<string>, task: string, before: string) {
@@ -159,7 +146,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
   };
   let live = false;
   const observe = (run: TurnRun) => {
-    mark(runDigest(run));
+    mark(runMark(run));
     if (!isRunEnded(run.state)) live = true;
     else if (run.pids.agent !== null) {
       const ready = index.records.tallyReady?.(run.id) ?? false;
@@ -183,7 +170,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string):
     if (!first && !placement) continue;
     const role = laneOf(id, job, placement, report ?? first);
     addSeat(role, job.task, report ?? first);
-    mark([requestDigest(request), placement?.profileKey ?? null, placement?.endedAt ?? null]);
+    mark([request?.id ?? null, placement?.profileKey ?? null, placement?.endedAt ?? null]);
     if (request?.reason?.placed) addReason(`placed:${request.reason.placed.code}`);
     if (request?.reason?.taken?.of) {
       const prior = subjectJob(index, request.reason.taken.of), run = prior && reportRun(index, prior);
@@ -282,7 +269,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     }
     // The coordinator's usage belongs to its execution, even when it sent several instructions.
     if (run.pids.agent !== null) {
-      jobs.push({ id: run.id, at: started(run), seat: lane.row.key, asker: null, request: null, report: null, verdict: null, next: null,
+      jobs.push({ id: run.id, at: started(run), seat: lane.row.key, asker: null, request: null, report: null, verdict: null, next: null, runs: [run.id],
         ...emptyUses(), conversation: [], placed: null });
       jobRuns.set(run.id, [run]);
     }
@@ -291,7 +278,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const first = runs.find(run => run.pids.agent !== null);
     if (!first) return;
     const id = `${first.id}:usage`;
-    jobs.push({ id, at: started(first), seat, asker: null, request: null, report: null, verdict: null, next: null,
+    jobs.push({ id, at: started(first), seat, asker: null, request: null, report: null, verdict: null, next: null, runs: runs.map(run => run.id),
       ...emptyUses(), conversation: [], placed: null });
     jobRuns.set(id, runs);
   }
@@ -354,7 +341,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         again: how && (how.code === 'fix' || how.code === 'redo') ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null } : null,
       report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failed: failed(report),
         ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || role === 'child' && !!log?.description) } : null,
-      verdict, next: after(index, decision, key), ...emptyUses(), conversation, placed: placedValue,
+      verdict, next: after(index, decision, key), runs: job.runs.map(run => run.id), ...emptyUses(), conversation, placed: placedValue,
     });
     jobRuns.set(job.id, runsOfSeat.get(lane.row.key) ?? []);
     for (const [key, runs] of runsOfSeat) if (key !== lane.row.key) usageJob(key, runs);
