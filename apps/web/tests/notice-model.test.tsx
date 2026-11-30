@@ -520,3 +520,9 @@ test('a read never regresses a newer read from another device', async () => {
   expect(posts).toBe(1);
 });
 
+
+test("a row under its own write, left out of the server's facts until the index has it, is not marked unread", () => {
+  const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
+  const mapped = mapWorkspace(index, baselines(), { ...index, tasks: [] });
+  expect(mapped.readIds.has("T1")).toBe(true);
+});
