@@ -29,7 +29,7 @@ Records are read first, trials are paid for after. If the records alone settle a
   1. Kind: how a request shows it, cases and tokens per month.
   2. Why its current setting looks wrong, from the records, and what that does not show.
   3. Setting to try, and why it should be enough.
-  4. Saving per month, and what the trial costs: replays, judging, and the owner's own work.
+  4. Saving per month, counted on the kind as described and not on the larger work around it, and what the trial costs: replays, judging, and the owner's own work.
   5. What a failure in daily use costs and who would catch it; from that, the cases (below).
   6. What ends it: the result at which it is dropped.
 - **The setting follows from the reason; it is not one step down for every kind.** Lower the effort where the instruction is clear and the cost is the number of steps. Lower the model where the judgment is light, weighing the price per token as well: tokens alone do not compare two models. Start from the cheapest setting the reason supports. When it fails, let how it failed choose the next. At most two settings per kind.
