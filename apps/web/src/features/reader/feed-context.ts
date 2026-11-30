@@ -6,7 +6,7 @@ import { dayClock, dayClockLabel } from "@/domain/day-clock";
  * The feed's words, read once by the feed for every row under it: a row's own `useTranslation` made a copy of the i18n
  * instance each time a row was first drawn, hundreds for a page of History.
  */
-export type FeedWordsValue = { reader: TFunction<"reader">; ui: TFunction<"ui">; people: TFunction<"people">; locale: string };
+type FeedWordsValue = { reader: TFunction<"reader">; ui: TFunction<"ui">; people: TFunction<"people">; locale: string };
 export const FeedWords = createContext<FeedWordsValue | null>(null);
 export function useFeedWords(): FeedWordsValue {
   const words = useContext(FeedWords);

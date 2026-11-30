@@ -6,7 +6,7 @@ import { useFeedWords } from "../feed-context";
 const FAMILIES = ["taken", "placed", "trigger"] as const;
 const SENT_BACK = "@back";
 const NOT_USED = /^taken:/;
-export type TurnFilterView = ReturnType<typeof useTurnFilter>;
+type TurnFilterView = ReturnType<typeof useTurnFilter>;
 
 /** The turns narrowed to those with a recorded reason; the choices are those of the turns held. */
 export function useTurnFilter(every: FeedTurn[]) {

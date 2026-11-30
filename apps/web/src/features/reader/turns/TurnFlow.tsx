@@ -32,7 +32,7 @@ function columnsOf(seats: readonly TurnSeat[], owner: string, from: string): Col
 const columnSizes = (count: number) => ({ narrow: count <= 2 ? 42 : Math.max(22, Math.min(30, 92 / count)), column: count <= 3 ? 46 : count > 5 ? 24 : Math.max(26, Math.min(36, 120 / count)), wide: Math.max(40, Math.min(56, 300 / count)) });
 const mid = (column: number) => `calc(var(--col) * ${column + 0.5})`;
 
-export type FlowFilter = string | null;
+type FlowFilter = string | null;
 /**
  * A turn's work on its agents' lines: each piece of work is one bar from when it was asked to when it came back, an arrow
  * for each, and the mark of whoever took it on their own line. `only`: one seat's work (its row opened); otherwise

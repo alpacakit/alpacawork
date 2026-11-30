@@ -70,7 +70,8 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
       turn ??= open(event, true);
       // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
       if (event.kind === 'error' && event.author?.kind === 'member') part = 'work';
-      else if (notices.has(event.kind)) part = 'notice';
+      // A child's urgent report is for this Task's owner to read: the work between.
+      else if (notices.has(event.kind) && !(event.fromChild && event.kind === 'urgent')) part = 'notice';
       else if (isResult(event) || !event.fromChild &&
         (event.kind === 'review' && event.open || event.kind === 'question' && event.open && event.askedTo === 'user')) {
         if (turn.result && turn.result.kind !== 'dialogue') {

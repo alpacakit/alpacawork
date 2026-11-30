@@ -9,7 +9,7 @@ import type { CoordinatorRunFact, RecordsReader, TaskBundle } from './projection
 import { nameConversationReports } from './projected-records.js';
 import type { HistoryEvent } from './task-reads.js';
 
-export type CoordinatorExecution = NonNullable<CoordinatorRunFact['execution']>;
+type CoordinatorExecution = NonNullable<CoordinatorRunFact['execution']>;
 export type TurnRun = ReadRunRecord | CoordinatorExecution;
 export type TurnJobRecords = {
   id: string;
