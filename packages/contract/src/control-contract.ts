@@ -907,8 +907,8 @@ export const taskHistoryWindowSchema = z.object({
   oldestKey: historyCursorSchema.nullable(),
   hasOlder: z.boolean(),
   tasks: taskHistorySchema.shape.tasks,
-  /** Each turn the window's events are of. */
-  turns: z.record(turnKeySchema, turnHeadSchema),
+  /** Each turn the window's events are of; absent with no events. */
+  turns: taskHistorySchema.shape.turns,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

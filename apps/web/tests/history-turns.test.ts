@@ -1,0 +1,56 @@
+import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
+import { expect, test } from "vitest";
+import { feedTurns, listedSeats, seatOutcome, workItems } from "../src/domain/history-turns";
+import type { HistoryRow } from "../src/domain/history-rows";
+
+const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
+const row = (key: string, minute: number, kind: string, turn?: { key: string; part: string }, more: object = {}) => ({ key, report: { key, id: key, kind, at: at(minute), text: key, taskId: "T1", ...(turn ? { turn } : {}), ...more },
+  flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, way: "by", older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
+const head = (version: string): TurnHead => ({ from: at(0), to: null, seats: 1, version, live: false, reasons: [] });
+
+test("a turn's records are its end, its work and what was asked; what waits on somebody is never folded into the work", () => {
+  const rows = [row("done", 9, "review", { key: "t", part: "result" }), row("open", 8, "question", { key: "t", part: "work" }, { question: "open", pinned: true }),
+    row("note", 7, "comment", { key: "t", part: "work" }), row("ask", 1, "request", { key: "t", part: "ask" }), row("alone", 0, "error")];
+  const [turn, alone] = feedTurns(rows, new Map([["t", head("a")]]));
+  expect([turn!.above, turn!.work, turn!.asks].map(list => list.map(each => each.key))).toEqual([["done", "open"], ["note"], ["ask"]]);
+  expect(alone).toMatchObject({ key: "alone", head: null });
+});
+
+test("the Coordinator's reply ends a turn only where nothing else was asked or came back", () => {
+  const words = row("w", 1, "dialogue", { key: "w", part: "ask" }), reply = row("w:reply", 1, "dialogue", { key: "w", part: "ask" }, { replyTo: "w" });
+  expect(feedTurns([reply, words], new Map())[0]!.above.map(each => each.key)).toEqual(["w:reply"]);
+  expect(feedTurns([row("r", 2, "request", { key: "w", part: "covered" }), reply, words], new Map())[0]!.work.map(each => each.key)).toEqual(["r", "w:reply"]);
+});
+
+test("a History read again keeps the turns it did not change", () => {
+  const read = (words: string) => [row("b", 5, "review", { key: "new", part: "result" }, { text: words }), row("a", 1, "review", { key: "old", part: "result" })];
+  const before = feedTurns(read("one"), new Map([["new", head("1")], ["old", head("1")]]));
+  const after = feedTurns(read("two"), new Map([["new", head("2")], ["old", head("1")]]), before);
+  expect(after[1]).toBe(before[1]);
+  expect(after[0]).not.toBe(before[0]);
+});
+
+const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, by: "asker" });
+const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: "", more: false, again: null },
+  report: { run: "R1", at: at(minute + 1), words: "", more: false, failed: false }, verdict: null, next: null, skills: [], mcp: [], conversation: [], placed: null, ...more });
+const seat = (key: string, role: TurnSeat["role"], task = "T1"): TurnSeat => ({ key, role, task, title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
+const work = (jobs: TurnJob[], seats = [seat("o", "owner"), seat("m", "member")]): TurnWork => ({ version: "1", ms: 0, toResult: true, tokens: null, seats, jobs, notes: [], working: [], verdict: null, next: null });
+
+test("reports sent back are followed to their end, and the end is not counted twice", () => {
+  const back = verdict("fix", "shortfall"), follow = (to: string, end: "sentBack" | "adopted") => ({ job: to, later: false, end, at: at(3), last: { end: "adopted" as const, at: at(5) } });
+  const outcome = seatOutcome(work([job("1", 1, { verdict: back, next: follow("2", "sentBack") }), job("2", 2, { verdict: back, next: follow("3", "adopted") }), job("3", 4, { verdict: verdict("adopted") }), job("4", 6, { verdict: verdict("adopted") }), job("5", 8)]), "m");
+  expect(outcome).toMatchObject({ by: "asker", adopted: 1, reports: 5, back: { times: 2, jobs: 1, causes: [["shortfall", 2]], ends: [{ end: "adopted", count: 1 }] } });
+});
+
+test("a failed Run says only that it failed; nothing recorded, nothing said", () => {
+  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failed: true }, verdict: verdict("adopted") });
+  expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
+  expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
+});
+
+test("a child's members stand under it, and what the jobs say is not said again as records", () => {
+  const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("cm", "childMember", "T2")];
+  expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "cm", "d"]);
+  const items = workItems(work([job("1", 3)]), [row("q1", 3, "request"), row("note", 5, "comment"), row("child", 4, "report", undefined, { sourceTaskId: "T2" })]);
+  expect(items.map(item => item.key)).toEqual(["1", "note"]);
+});
