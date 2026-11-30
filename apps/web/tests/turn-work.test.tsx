@@ -54,12 +54,14 @@ test("a turn somebody starts to work in after it was drawn is read, and read aga
 });
 
 test("while its owner has only begun, a turn's work says who and for how long nowhere: the working card does", async () => {
-  const begun = { ...work([], "1"), seats: [seat("o", "owner")] }, live = { ...head("1", 1), live: true };
+  const queries = client(), begun = { ...work([], "1"), seats: [seat("o", "owner")] };
+  const ui = (version: string) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => begun);
-  const { container, rerender } = render(page(client(), <TurnWork turnKey="t" head={live} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />));
+  const { container, rerender } = render(ui("1"));
   await waitFor(() => expect(container.querySelector("[data-turn-work]")).toBeNull());
-  read.work.mockImplementation(async () => ({ ...begun, jobs: [job("1", 1)] }));
-  rerender(page(client(), <TurnWork turnKey="t" head={live} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />));
+  // What can be opened comes as one line, still without who and for how long.
+  read.work.mockImplementation(async () => ({ ...begun, version: "2", jobs: [job("1", 1)] }));
+  rerender(ui("2"));
   await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
   expect(container.querySelector("[data-turn-seat]")).toBeNull();
 });
