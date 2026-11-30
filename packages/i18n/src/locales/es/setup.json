@@ -96,7 +96,7 @@
       },
       "alpacawork-modelpickoptimization": {
         "title": "Elección de modelo optimizada",
-        "what": "El trabajo que se revisa se prueba un paso más ligero, con un modelo más barato o con menos esfuerzo. Si la revisión no pide cambios grandes, el informe propone mover la regla de modelos de la política del proyecto al lado más ligero."
+        "what": "Busca en las ejecuciones pasadas tipos de trabajo que quizá no necesiten su modelo o su esfuerzo, repite algunos un paso más ligero en una copia aislada y los compara. Si el lado más ligero basta, la IA propone la regla que conviene cambiar en la política del proyecto. Se ejecuta cuando lo pides, dentro del límite de tokens que fijes."
       },
       "askmeclearly": {
         "title": "Preguntas e informes más breves y fáciles de leer",

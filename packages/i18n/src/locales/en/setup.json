@@ -94,7 +94,7 @@
       },
       "alpacawork-modelpickoptimization": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed is tried one step lighter, on a cheaper model or a lower effort. When the review needs no large fix, the report proposes moving the project policy's model rule to the lighter side."
+        "what": "Finds kinds of work in past Runs that may not need their model or effort, replays a few of them one step lighter in an isolated copy, and compares. When the lighter side holds up, the AI proposes the rule to change in the project policy. It runs when you ask for it, within a token cap you set."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",
