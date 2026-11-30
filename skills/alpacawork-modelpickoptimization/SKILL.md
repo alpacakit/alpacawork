@@ -45,15 +45,15 @@ These rules are added on top of the alpacawork skill. The project policy may lis
   3. A failed case ends the kind for this step: record whether it points to the effort (skipped steps, unchecked claims, shallow reasoning) or the model (missing knowledge, invented facts, a misread request).
 - **The kind passes** when at least two cases pass and none fails; undecided cases count as neither. Say how many cases it rests on and what it does not show.
 - **Tokens**: measured for each replay. Against the original Run, say what that Run includes and the replay does not; a case replayed on the current setting gives the fair figure. Report the trials' use and the whole task's use apart. Say what the lighter side checked less, when it did. A lighter side that saves little is not worth a rule.
-- **The criteria**, the same for every case and the rows of the report's table:
+- **The criteria**, the same for every case:
 
   | Criterion | Passes when |
   |---|---|
-  | Meets the instruction | Everything asked is there, nothing read differently in a way that matters |
-  | No large fix | No change of approach, rework of a large part or missed requirement |
-  | Same in use | The user would notice no difference, or a difference the replay shows to be variation |
-  | Checked enough | What the result claims was verified; say what the lighter side checked less |
-  | Saves | Clearly fewer tokens over the same work; not judged when only different work can be compared |
+  | Requirements | Everything the instruction asks is met, with no misreading that matters |
+  | Major rework | None needed: no change of approach, rework of a large part or missed requirement |
+  | Difference in use | None the user would notice, or one the replay shows to be variation |
+  | Verification | What the result claims was verified on the real thing |
+  | Token usage | Clearly lower over the same work; "not evaluated" when only different work can be compared |
 
   The first three decide the case. The last two are weighed when proposing the rule.
 - **Keep the results for comparison** as [references/comparison.md](references/comparison.md) says. Keep the cases, commits, results and grounds in the task folder. None of it goes into the policy.
@@ -67,12 +67,14 @@ These rules are added on top of the alpacawork skill. The project policy may lis
 
 ## 6. Report
 
-Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. The user reads it in one go, so it holds only these, in this order:
+Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line:
 
-1. **The conclusion in one line**: whether the kind can go lighter, and on how many cases.
-2. **The criteria table**: the criteria of section 4 as rows, one column per case, each cell pass, fail or not judged with a few words. Under it one line with the verdict of the kind. Numbers go in cells, not in sentences.
-3. **The policy before and after**: for each line that changes, the current text and the proposed text, in full, one above the other with the changed words in bold. Nothing changes: say so in one line and why. Under it, the number of rules and characters before and after.
-4. **What it does not show**, at most three lines: the ones that could change the user's answer.
-5. **Links**: the comparison files, and for the rest (how the trials ran, voided trials, tokens of the whole task) one file.
+1. **Conclusion**: whether the kind can go lighter, and on how many cases.
+2. **Overview**, a table of two columns: what was done (one line); the kind of work; the baseline (model and effort); the candidate (model and effort); the evaluator (model and effort, and that it did not know whose result was whose); tokens used by the trials and the evaluation.
+3. **Evaluation**, a table: criterion, pass condition, result as passed cases over evaluated ones ("not evaluated" with the reason where so).
+4. **Cases**, a table with one row per case: what was tried (one line), verdict, difference found (one line), linked to its sheet.
+5. **Policy change**, a table of two columns, current and proposed, with one row per changed line and the changed words in bold. Long unchanged text may be cut with "…" when the full text is linked. Under it, rules and characters before and after. When nothing changes, one line with the reason.
+6. **Limitations**, at most three lines: the ones that could change the user's answer.
+7. **Details**: links.
 
-Leave out the steps taken, the mechanism of the trials and corrections that change nothing the user decides. The question asks one thing at a time: first whether to change the policy as shown, in the words of the table.
+Cases are rows and criteria are rows, so that neither table widens as cases are added. Leave out the steps taken, the mechanism of the trials and corrections that change nothing the user decides. The question asks one thing at a time.

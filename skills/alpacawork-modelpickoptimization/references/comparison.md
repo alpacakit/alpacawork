@@ -2,11 +2,11 @@
 
 Opening it is optional for the user. Write it in the user's language, in the task folder. Start with Markdown; make it one HTML page only when the user finds Markdown hard to compare in.
 
-**Overview** (`comparison.md`): the criteria table of the report (criteria as rows, cases as columns), with a link to each case's sheet in its column's head. Under it, what the cases asked, in the user's words, and the settings compared.
+**Overview** (`comparison.md`): the overview, evaluation and case tables of the report (section 6 of the skill).
 
 **One sheet per case** (`case-<n>.md`), in this order:
 
-1. The instruction, verbatim.
+1. A table of what was tried (one line), baseline, candidate and evaluator settings listed without saying which of A and B is which, and the verdict; then the instruction, verbatim.
 2. A and B side by side, in one table: the result as the user would meet it. Do not say which is which.
    - A screen: the same scene, size and data from both, as images made from the clones; say when two images are identical to the byte.
    - A document: the text of both, or its differences when long.
