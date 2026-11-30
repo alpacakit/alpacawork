@@ -60,7 +60,7 @@ import { PullMark, usePullToRefresh } from "./pull-refresh";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useDeviceValue } from "@/lib/device-storage";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "./token-speed";
-import { EARLIER_DAYS, earlierFoldOf, foldOf, foldsOpen, isOpen, OLD_DAYS, SECTION_START, sectionDays, sectionFold, storedWith, type Day, type Fold } from "./section-fold";
+import { earlierFoldOf, foldOf, foldsOpen, isOpen, OLD_DAYS, SECTION_START, sectionDays, sectionFold, storedWith, type Day, type Fold } from "./section-fold";
 import { useOfflineShown } from "@/data/reach";
 import { useListEntrance } from "./list-entrance";
 import { ROW_CONTROLS } from "./row-press";
@@ -474,12 +474,12 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
               <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
               {section.parts.map(({ day, nodes }) => <Fragment key={day?.key ?? ""}>
                 {/* Today's rows stand right under the section's heading. */}
-                {day && day.age > 0 && <DayLine section={section.section} day={day} band shared={shared} />}
+                {day && day.age > 0 && <DayLine section={section.section} day={day} shared={shared} />}
                 <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
               </Fragment>)}
               {section.earlier && <EarlierLine section={section.section} earlier={section.earlier} shared={shared} onToggle={() => toggle(earlierFoldOf(section.section), section.earlier!.open)} />}
               {section.earlier?.parts.map(({ day, nodes }) => <Fragment key={day?.key}>
-                {day && <DayLine section={section.section} day={day} shared={shared} />}
+                {day && <DayLine section={section.section} day={day} nested shared={shared} />}
                 <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
               </Fragment>)}
               {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
@@ -576,32 +576,35 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
   </div>;
 }
 
-/** A line of a section that is not a row: "N more", a day's name, the fold of the rows from before yesterday. `band`: on a ground of its own across the list. */
-function SectionLine({ shared, data, band = false, children }: { shared: Shared; data: Record<`data-${string}`, string>; band?: boolean; children: ReactNode }) {
-  return <div {...data} className={cn("border-b border-rule", band && "bg-hover")}>
-    <div style={frozen(shared)} className={cn("sticky left-0 flex pl-list-text", band ? "bg-hover" : "bg-bg", columnEdge(shared))}>{children}</div>
+/** A line of a section that is not a row: "N more", a day's name, the fold of the rows from before yesterday. */
+function SectionLine({ shared, data, children }: { shared: Shared; data: Record<`data-${string}`, string>; children: ReactNode }) {
+  return <div {...data} className="border-b border-rule">
+    <div style={frozen(shared)} className={cn("sticky left-0 flex bg-bg pl-list-text", columnEdge(shared))}>{children}</div>
   </div>;
 }
 const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11";
 
+/** The line of a day or of the fold: room above it parts the days; its words stay under the section's name and the rows' titles. */
+const DAY_LINE = "flex h-10 items-baseline-last gap-1.5 pb-1.5 text-xs text-muted";
+
 /** The fold of the rows from before yesterday. */
 function EarlierLine({ section, earlier, shared, onToggle }: { section: HomeSection; earlier: NonNullable<Section["earlier"]>; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("people");
-  return <SectionLine shared={shared} band data={{ "data-earlier-line": section, "data-motion-key": `earlier:${section}` }}>
-    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(LINE_PRESS, "-ml-list-text min-h-9 flex-1 pl-list-text font-medium text-ink", HEAD_PRESS)}>
-      {t("day.agoOrMore", { count: EARLIER_DAYS })}<span className="font-normal tabular-nums text-muted">{earlier.count}</span>
-      <Icon name="right" className={cn("size-3 text-muted transition-transform motion-reduce:transition-none", earlier.open && "rotate-90")} />
+  return <SectionLine shared={shared} data={{ "data-earlier-line": section, "data-motion-key": `earlier:${section}` }}>
+    <button type="button" data-list-earlier={section} aria-expanded={earlier.open} onClick={onToggle} className={cn(DAY_LINE, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "narrow:min-h-11")}>
+      <span className="font-medium text-ink">{t("day.earlier")}</span><span className="tabular-nums">{earlier.count}</span>
+      <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", earlier.open && "rotate-90")} /></TextMark>
     </button>
   </SectionLine>;
 }
 
-/** A day's name over its rows: on a band where the day before ends, plain within the open fold. */
-function DayLine({ section, day, band = false, shared }: { section: HomeSection; day: Day<Listed>; band?: boolean; shared: Shared }) {
+/** A day's name over its rows. `nested`: within the open fold, closer and quieter. */
+function DayLine({ section, day, nested = false, shared }: { section: HomeSection; day: Day<Listed>; nested?: boolean; shared: Shared }) {
   const { t, i18n } = useTranslation("people");
   const now = useNow();
-  return <SectionLine shared={shared} band={band} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
-    <h3 className={cn("m-0 flex gap-1.5 text-xs font-normal text-muted", band ? "h-9 items-center narrow:h-11" : "h-8 items-end pb-1")}>
-      <span className={cn("font-medium text-ink", band && "text-sm")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
+  return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
+    <h3 className={cn(DAY_LINE, "m-0 font-normal", nested && "h-8")}>
+      <span className={cn("font-medium", !nested && "text-ink")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
       {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
     </h3>
   </SectionLine>;

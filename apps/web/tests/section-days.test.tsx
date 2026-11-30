@@ -49,10 +49,10 @@ test("what came before yesterday is one fold, kept open on this device; a task o
   const fold = () => document.querySelector<HTMLButtonElement>('[data-list-earlier="review"]')!;
   draw();
   expect(rows()).toEqual(["T1", "T2"]);
-  expect(lines()).toEqual(["YesterdaySun 11/29", "2+ days ago2"]);
+  expect(lines()).toEqual(["YesterdaySun 11/29", "Earlier2"]);
   fireEvent.click(fold());
   expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
-  expect(lines()).toEqual(["YesterdaySun 11/29", "2+ days ago2", "4 days agoThu 11/26", "7+ days ago"]);
+  expect(lines()).toEqual(["YesterdaySun 11/29", "Earlier2", "4 days agoThu 11/26", "7+ days ago"]);
   draw();
   expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
   fireEvent.click(fold());

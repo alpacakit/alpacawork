@@ -20,7 +20,7 @@ const FOLD_KEYS: ReadonlySet<string> = new Set(HOME_SECTIONS.flatMap((section) =
   SECTION_START[section].earlier ? [section, earlierFoldOf(section).key] : [section]));
 
 /** Rows this many days old or older are folded together. */
-export const EARLIER_DAYS = 2;
+const EARLIER_DAYS = 2;
 /** A day this old or older is not told apart from the days before it. */
 export const OLD_DAYS = 7;
 
