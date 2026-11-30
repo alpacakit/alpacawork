@@ -106,7 +106,7 @@ test('a Run woken by a return goes on with what was asked last, and the work it 
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
       request('more', 'T2', 'owner', 9, human, 'R3', { answersQuestion: 'asked' } as Partial<StoredRequest>), request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R3', 'T2', 'owner', 'more', 9, 11), run('R4', 'T2', 'owner', 'wake', 13, 15)],
-    returns: [{ id: 'ret', requestId: 'w1', outcome: 'done', toTaskId: 'T2', boundaryRunId: 'R2', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
+    returns: [{ id: 'ret', requestId: 'w1', outcome: 'succeeded', toTaskId: 'T2', boundaryRunId: 'R2', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
       deliveries: [{ wakeRequestId: 'wake', reservedAt: at(13), receivedAt: at(13), consumedAt: at(15), releasedAt: null, releaseReason: null }], resolution: null }] };
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
   const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
@@ -259,14 +259,14 @@ test('a record stands in the turn of the work its Run was at, as the work itself
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('next', 'T2', 'owner', 9, human, 'R3'),
       request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R3', 'T2', 'owner', 'next', 9, 11), run('R4', 'T2', 'owner', 'wake', 13, 15)],
-    returns: [{ id: 'ret', requestId: 'c1', outcome: 'done', toTaskId: 'T2', boundaryRunId: 'R5', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
+    returns: [{ id: 'ret', requestId: 'c1', outcome: 'succeeded', toTaskId: 'T2', boundaryRunId: 'R5', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
       deliveries: [{ wakeRequestId: 'wake', reservedAt: at(13), receivedAt: at(13), consumedAt: at(15), releasedAt: null, releaseReason: null }], resolution: null }] },
   { ...bundle('T3', 'T2', [entry('child', 12, { actor: { kind: 'placement', placementId: 'child' }, runId: 'R5', fromState: 'doing', toState: 'done' })]),
     placements: [place('T3', 'child')], requests: [request('c1', 'T3', 'child', 4, owner, 'R5'), request('c2', 'T3', 'child', 5, owner, 'R6')],
-    runs: [run('R5', 'T3', 'child', 'c1', 4, 12, { caller: { run: 'R1' } }), run('R6', 'T3', 'child', 'c2', 12, 14, { state: 'failed', reason: 'limit', caller: { run: 'R1' } })] });
+    runs: [run('R5', 'T3', 'child', 'c1', 4, 12, { caller: { run: 'R1' } }), run('R6', 'T3', 'child', 'c2', 12, 14, { state: 'failed', reason: 'exit', caller: { run: 'R1' } })] });
   assert.deepEqual([woken.part.child, woken.part.R6, woken.part.woken], ['start told', 'start notice', 'next result']);
   assert.deepEqual(woken.turns.start!.jobs.map(job => job.id), ['c1', 'c2']);
-  assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'limit');
+  assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'exit');
 
   // A Run still at an older ask answers that one, and what is asked next is a turn of its own.
   const late = await read({ ...bundle('T2', 'P1', [says('early', 3, 'R1', 'done'), says('late', 8, 'R1', 'done')]), placements: [place('T2', 'owner')],
@@ -275,7 +275,7 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
 
   // A correction another request joined is answered by the Run that took both in.
-  const reason = { taken: { of: 'R2', code: 'fix', cause: 'shortfall', aspects: [] } } as const;
+  const reason = { taken: taken('R2', 'fix') };
   const joined = await read({ ...bundle('T2', 'P1', [entry('w2', 8, { kind: 'request_accepted', actor: owner, reason })]),
     placements: [place('T2', 'owner'), place('T2', 'worker')],
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),

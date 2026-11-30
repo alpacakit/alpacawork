@@ -147,7 +147,7 @@ test('a member\'s Request is its place alone in a History window; its turn\'s jo
     active: true, revision: 1, startedAt: at(1), endedAt: null };
   const request = (id: string, n: number, runId: string) => ({ id, taskId: 'T1', placementId: placed.id, placementRevision: 1, taskHash: '1'.repeat(64),
     waitCycleId: null, headRunId: null, aboutRunId: null, mode: 'continue' as const, purpose: 'instruction' as const,
-    body: `Request ${id}`, author: { kind: 'main' as const }, submittedAt: at(n), deliveryState: 'queued' as const, runId });
+    body: `Request ${id}`, author: { kind: 'placement' as const, placementId: 'owner' }, submittedAt: at(n), deliveryState: 'queued' as const, runId });
   const joined = record('R1', { task: 'T1', placementId: placed.id, requestId: 'q1', role: 'worker', state: 'joined', into: 'R2', ended_at: at(3) });
   const ended = { ...record('R2', { task: 'T1', placementId: placed.id, requestId: 'q2', role: 'worker', state: 'succeeded', ended_at: at(4) }), resultHead: 'The result\nMore detail' };
   const data: TaskBundle = { ...own, placements: [placed], runs: [joined, ended], requests: [request('q1', 1, 'R1'), request('q2', 2, 'R2')] };
@@ -162,7 +162,8 @@ test('a member\'s Request is its place alone in a History window; its turn\'s jo
     return (await reads.work(point, 'T1', [key], cache)).turns[key]!.jobs.find(each => each.id === id);
   };
   assert.deepEqual((await job(frame(records), 'q2'))?.report, { run: 'R2', at: at(4), failure: null, words: 'The result', more: true });
-  const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, { ...ended, resultHead: 'Updated result' }] }], pv(2));
+  const updated = { ...ended, resultHead: 'Updated result' };
+  const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, updated] }], pv(2));
   const point = frame(next);
   assert.equal((await job({ ...point, requiredPv: { ...point.requiredPv, history: { T1: pv(2) } } }, 'q2'))?.report?.words, 'Updated result');
 });
