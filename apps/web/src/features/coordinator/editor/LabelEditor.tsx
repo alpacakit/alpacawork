@@ -283,11 +283,11 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
 }
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
 
-/** A script written without spaces: one before the mark only set it off. */
-const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60] $/u;
+/** A script written without spaces: one before the mark, between two such characters, only set it off. */
+const UNSPACED = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60] [\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60]/u;
 /** A snippet goes in as its own words, its lines kept, to be read and changed before it is sent. */
 const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => editor.chain().focus().insertContentAt(
-  { from: UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc')) ? from - 1 : from, to },
+  { from: UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc') + text) ? from - 1 : from, to },
   text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []])).run();
 
 export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
@@ -329,7 +329,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
     const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : saved ?? [], query, !called), named = categoriesOf(all);
     // Punctuation to whoever has saved nothing, and to a sentence that goes on.
-    if (called ? query && saved && !all.length : !saved?.length || !all.length) return null;
+    if (called ? query && !all.length : !saved?.length || !all.length) return null;
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.
     const category = wanted !== null && named.includes(wanted) ? wanted : null;
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet, apply: insertSnippet(snippet),
