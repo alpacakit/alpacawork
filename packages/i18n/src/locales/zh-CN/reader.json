@@ -309,11 +309,6 @@
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问。",
     "received": "此任务已收到",
-    "result": {
-      "from": "{{who}} 的结果",
-      "label": "结果",
-      "unavailable": "无法读取结果"
-    },
     "reviewsUnavailable": "无法读取待验收的内容",
     "row": {
       "answerTo": "提问：{{question}}",

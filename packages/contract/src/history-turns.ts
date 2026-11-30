@@ -17,9 +17,11 @@ export const turnKeySchema = z.string().min(1).max(160);
  * Which part of its turn an event is: what was asked (`ask`), the request the Coordinator wrote from words shown as the
  * ask (`covered`), what it ended with (`result`: the last question, review or report of the Task to whom it answers),
  * what the user did with it afterwards (`after`: an acceptance and the like), what nobody may miss whatever its place
- * (`notice`: a failure, an urgent report, a change of the Task), or a record of the work between (`work`).
+ * (`notice`: a failure, an urgent report, a change of the Task), a record of the work between (`work`), or one the
+ * turn's work says itself as a job (`told`: a request to a member or a child, what a child reported, an agent's
+ * conversation), which a History window carries as its place alone (no words) and does not count among its events.
  */
-export const turnPartSchema = z.enum(['ask', 'covered', 'result', 'after', 'notice', 'work']);
+export const turnPartSchema = z.enum(['ask', 'covered', 'result', 'after', 'notice', 'work', 'told']);
 export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSchema }).strict();
 
 /** Why History may be narrowed to a turn: a result sent back or set aside (by cause), an agent chosen, the direction rewritten. */

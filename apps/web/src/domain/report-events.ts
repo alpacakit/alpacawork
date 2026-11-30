@@ -11,8 +11,6 @@ export type ReportEvent = {
   kind: HistoryEventKind;
   text: string; description: string | null;
   note?: HistoryEvent["note"];
-  /** A member Request's result: the reply of the Run that took it in, read whole when it opens. */
-  result?: HistoryEvent["result"];
   /** Record links projected by the backend, never guessed from wording or nearby times. */
   id: string; taskId: string; author?: HistoryEvent["author"]; recipient?: HistoryEvent["recipient"]; coordinator?: HistoryEvent["coordinator"];
   answers?: string; message?: string; wordsKey?: string; askedTo?: HistoryEvent["askedTo"];
@@ -128,7 +126,6 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
     ...(event.cause ? { cause: event.cause } : {}),
     ...(event.carriedOn ? { carriedOn: true } : {}),
     ...(event.conversation ? { conversation: event.conversation } : {}),
-    ...(event.result ? { result: event.result } : {}),
     ...(event.turn ? { turn: event.turn } : {}),
     mark: mark && (yours || closed) ? { ...mark, tone: yours ? "turn" : "quiet" } : mark,
     ...(event.fromChild ? { sourceTaskId: event.taskId } : {}),

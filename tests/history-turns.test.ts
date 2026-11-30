@@ -57,7 +57,7 @@ test('History groups linked instructions, keeps actionable records in view and o
     before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
     more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, waiting: { key: 'words', part: 'notice' },
     question: { key: 'words', part: 'result' }, answer: { key: 'answer', part: 'ask' }, follow: { key: 'answer', part: 'covered' },
-    parent: { key: 'answer', part: 'ask' }, 'child-job': { key: 'answer', part: 'work' }, note: { key: 'answer', part: 'work' },
+    parent: { key: 'answer', part: 'ask' }, 'child-job': { key: 'answer', part: 'told' }, note: { key: 'answer', part: 'work' },
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
   assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
@@ -162,7 +162,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(subtree.runs, 4);
   assert.equal(subtree.tokensUnknown, 4);
   assert.equal(subtree.usesUnknown, 3);
-  assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 2 }]);
+  assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 1 }]);
   assert.deepEqual(subtree.mcp, [{ name: 'docs', calls: 4 }]);
   const marked = { ...child, task: { ...child.task, meta: { ...child.task.meta, log: [decision('recorded-later', 28, 'R4', 'adopted')] } } };
   const v5 = new Records(true, 5, v3.run('R4') as RunRecord);

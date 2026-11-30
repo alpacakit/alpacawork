@@ -1,5 +1,5 @@
 import type { InfiniteData, Query as QueryRecord } from '@tanstack/react-query';
-import { historyCursor } from '@alpacawork/contract';
+import { historyCount, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_SIZE, type HistoryWindowRequest, type TaskHistoryDTO, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -63,8 +63,9 @@ export function widenHistory(held: HistoryWindow, response: TaskHistoryWindowDTO
 /** A closed History keeps only its newest HISTORY_WINDOW_SIZE events: a large window is not kept, read or saved. */
 export function trimHistory(data: HistoryData): HistoryData {
   const window = historyWindow(data);
-  if (!window || window.events.length <= HISTORY_WINDOW_SIZE) return data;
-  const events = window.events.slice(0, HISTORY_WINDOW_SIZE);
+  const kept = window ? historyCount(window.events, HISTORY_WINDOW_SIZE) : 0;
+  if (!window || window.events.length <= kept) return data;
+  const events = window.events.slice(0, kept);
   return asData({ ...window, events, nextBefore: oldestKey(events) });
 }
 /**

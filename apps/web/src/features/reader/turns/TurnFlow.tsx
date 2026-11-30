@@ -3,7 +3,7 @@ import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contr
 import { Icon } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
-import { heldRequest, isAsker, listedSeats, notUsed, verdictOf, workItems, type WorkItem } from "@/domain/history-turns";
+import { isAsker, listedSeats, notUsed, verdictOf, workItems, type WorkItem } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
@@ -123,15 +123,13 @@ export const TurnFlow = memo(function TurnFlow({ work, records, only, close, tas
               own: columns.find(each => each.seats.includes(job.seat))?.label ?? "", bare: rails, rails, oldFirst, jump: job.next?.job && items.some(each => each.key === job.next!.job) ? () => jump(job.next!.job!) : undefined };
             return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()}`} track={track} reading={reading}
               judged={verdict && (rails ? <RailMark verdict={verdict} oldFirst={oldFirst} /> : column(judge) >= 0 ? <JudgeMark verdict={verdict} at={column(judge)} working={working(item)} {...lines} /> : <Track item={null} working={working(item)} {...lines} />)}
-              held={{ request: heldRequest(job, records), report: heldReport(job, seat, records) }} />;
+/>;
           })}</ol></div></section>)}
       {!groups.length && <p className="m-0 py-2 text-soft">{t("turns.nothing")}</p>}
     </div></div>;
 });
 
 const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kind === "job" && item.job.asker === seat || item.kind === "record" && item.to === seat;
-const heldReport = (job: TurnJob, seat: TurnSeat, records: readonly HistoryRow[]) => seat.role !== "child" || !job.report ? null
-  : records.find(row => row.report.sourceTaskId === seat.task && row.report.at === job.report!.at)?.report.description ?? null;
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
 const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.by === "asker" ? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;

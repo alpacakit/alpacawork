@@ -46,7 +46,7 @@ export const historyLinksSchema = z.object({
   runId: runIdSchema.optional(), consumedBy: z.array(runIdSchema).optional(),
 });
 
-/** How much of a member's reply a History page carries with its Request: enough for its first line. */
+/** How much of a Run's reply serve holds with its record: enough for its first lines (a job's report in a turn's work). */
 export const RESULT_HEAD_LENGTH = 300;
 /** A reply's first characters as a result's `head`: at most RESULT_HEAD_LENGTH UTF-16 units, never cut inside a pair. */
 export const resultHead = (text: string) => text.length <= RESULT_HEAD_LENGTH ? text
@@ -89,12 +89,6 @@ export const historyEventSchema = z.object({
   /** Independent Task annotation, never part of the body delivered to the agent. */
   note: z.object({ title: z.string().min(1), description: z.string().nullable() }).strict().optional(),
   /**
-   * A member Request's result: the final reply of the Run that took it in and ended normally (the newest Request that
-   * Run took in carries it). `head` is the reply's first characters, at most RESULT_HEAD_LENGTH, omitted when it could
-   * not be read; the whole reply is read by its Run ID when the result is opened.
-   */
-  result: z.object({ runId: runIdSchema, at: z.iso.datetime({ offset: true }), head: z.string().max(RESULT_HEAD_LENGTH).optional() }).strict().optional(),
-  /**
    * On a conversation row, what happened to the agent's conversation: a Run started it anew (newConversationStarts), or
    * it was compacted (one of a Run's compactions), with the fill before and after when the agent said it.
    */
@@ -107,7 +101,6 @@ export const historyEventSchema = z.object({
   event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient !== undefined,
   { path: ['carriedOn'], message: 'A carried-on Run names the next agent' }).refine(event =>
-  event.result === undefined || event.kind === 'request' && event.recipient?.role === 'member', { path: ['result'], message: 'Only a member Request row has a result' }).refine(event =>
   (event.conversation !== undefined) === (event.kind === 'conversation'), { path: ['conversation'], message: 'A conversation row says what happened to it' });
 export type HistoryEventKind = z.infer<typeof historyEventSchema>['kind'];
 type HistoryEvent = z.infer<typeof historyEventSchema>;
@@ -127,6 +120,14 @@ export function compareHistoryEvents(a: Parameters<typeof historyCursor>[0], b: 
 export const historyCursorSchema = z.string().regex(new RegExp(`^\\d{4}-\\d\\d-\\d\\dT[^|]+\\|(?:${TASK_ID_PATTERN})\\|[^|]+\\|` +
   `(?:${historyEventSchema.shape.kind.options.join('|')})$`))
   .refine(value => Number.isFinite(Date.parse(value.split('|')[0]!)), 'Invalid History cursor');
+/** A record its turn's work says as a job: in a History window, but not one of the events the window is counted by. */
+export const toldByWork = (event: Pick<HistoryEvent, 'turn'>) => event.turn?.part === 'told';
+/** Where the newest `count` of these events end (newest first), those the work tells between them included. */
+export function historyCount(events: readonly Pick<HistoryEvent, 'turn'>[], count: number, start = 0, told: (at: number) => boolean = at => toldByWork(events[at]!)): number {
+  let at = start, left = count;
+  while (at < events.length && left > 0) if (!told(at++)) left--;
+  return at;
+}
 /**
  * Whether an event is on the page a reader asks for: older than `before` (a historyCursor, the previous page's edge),
  * and at `after` or later (the newest time the reader holds: records of that same time come again, so one recorded at

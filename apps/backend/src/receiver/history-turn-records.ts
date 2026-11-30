@@ -189,7 +189,8 @@ export function historyTurnRecords(records: RecordsReader, id: string, boundarie
     if (run?.state !== 'joined') continue;
     const actual = carrierOf(run, key => runs.get(key));
     if (!actual) continue;
-    const earlier = joinedInstruction.get(actual.id);
+    // The newest Request a Run took in carries what it answered: its own, or one that joined it later.
+    const earlier = joinedInstruction.get(actual.id) ?? requests.get(actual.requestId);
     if (!earlier || sameInstant(request.submittedAt, earlier.submittedAt) >= 0) joinedInstruction.set(actual.id, request);
   }
   for (const run of runs.values()) {

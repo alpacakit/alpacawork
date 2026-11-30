@@ -25,16 +25,16 @@ type Part = "report" | "request";
  * Each row says who did it; whoever the rows are of is left out, and no row is drawn for what was not recorded.
  * `track` and `judged` are the lines beside it; the work's own words take the rest.
  */
-export const JobRow = memo(function JobRow({ job, seat, place, track, judged, held, reading }: { job: TurnJob; seat: TurnSeat; place: JobPlace; /** What its lines are drawn from: while it and the job are the same, so are they. */ lines: string; track: ReactNode; judged: ReactNode; held: { request: string | null; report: string | null }; reading: Reading }) {
+export const JobRow = memo(function JobRow({ job, seat, place, track, judged, reading }: { job: TurnJob; seat: TurnSeat; place: JobPlace; /** What its lines are drawn from: while it and the job are the same, so are they. */ lines: string; track: ReactNode; judged: ReactNode; reading: Reading }) {
   const { t, clock, spaced } = useTurnWords();
   const { report, request } = job, { oldFirst, bare } = place, verdict = verdictOf(job);
   // Which part's words are open whole, and under which part they opened (a press between the two parts turns them in place).
   const [view, setView] = useState<Part | null>(null), [opened, setOpened] = useState<Part | null>(null);
   const open = (part: Part | null) => { setView(part); setOpened(part); };
-  const full = { report: !!report && !report.failed && report.more && (held.report !== null || seat.role === "member" || seat.role === "childMember"), request: !!request?.more };
+  const full = { report: !!report && !report.failed && report.more, request: !!request?.more };
   const parts = (["report", "request"] as const).filter(part => full[part]);
   const last: Part = oldFirst ? report ? "report" : "request" : request ? "request" : "report";
-  const panel = (below: boolean) => view && <Whole job={job} home={seat.task ?? reading.taskId} part={view} parts={parts} held={held} reading={reading} turn={setView} close={() => open(null)} below={below} reach={!bare} />;
+  const panel = (below: boolean) => view && <Whole job={job} home={seat.task ?? reading.taskId} part={view} parts={parts} reading={reading} turn={setView} close={() => open(null)} below={below} reach={!bare} />;
   const press = (part: Part, body: ReactNode) => full[part] ? <button type="button" data-turn-open={part} aria-expanded={opened === part} onClick={() => open(opened === part ? null : part)}
     className={`group relative -mx-1.5 flex min-w-0 flex-col rounded px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover" : ""}`}>
     <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${opened === part ? "rotate-180" : ""}`} /></span></button>
@@ -64,7 +64,7 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, he
       {(oldFirst ? [...rows].reverse() : rows).map(([key, row]) => row && <span key={key} className="contents">{row}</span>)}</div></div>
     {oldFirst && judge}
     {opened && last === opened && panel(true)}</li>;
-}, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place, "jump") && sameFields(a.held, b.held));
+}, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place, "jump"));
 const sameFields = <T extends object>(a: T, b: T, but?: keyof T) => (Object.keys({ ...a, ...b }) as (keyof T)[]).every(key => key === but ? !a[key] === !b[key] : a[key] === b[key]);
 
 const Clock = ({ at }: { at: string }) => <span className="w-9 flex-none tabular-nums text-soft">{at}</span>;
@@ -79,13 +79,13 @@ function Conversation({ change, by }: { change: TurnJob["conversation"][number][
 }
 
 /** A job's words whole, read when opened; the report's and the request's are one press apart in the same place. */
-function Whole({ job, home, part, parts, held, reading, turn, close, below, reach }: { job: TurnJob; home: string; part: Part; parts: readonly Part[]; held: { request: string | null; report: string | null }; reading: Reading; turn: (part: Part) => void; close: () => void; below: boolean; reach: boolean }) {
+function Whole({ job, home, part, parts, reading, turn, close, below, reach }: { job: TurnJob; home: string; part: Part; parts: readonly Part[]; reading: Reading; turn: (part: Part) => void; close: () => void; below: boolean; reach: boolean }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
-  const reply = useQuery({ ...resources.runResult(root, job.report?.run ?? ""), enabled: part === "report" && held.report === null && !!job.report });
-  const words = useQuery({ ...turnResources.request(root, reading.taskId, job.request?.id ?? ""), enabled: part === "request" && held.request === null });
+  const reply = useQuery({ ...resources.runResult(root, job.report?.run ?? ""), enabled: part === "report" && !!job.report });
+  const words = useQuery({ ...turnResources.request(root, reading.taskId, job.request?.id ?? ""), enabled: part === "request" && !!job.request });
   const file = reply.data?.files.find(each => each.kind === "result");
-  const read = part === "report" ? reply : words, text = held[part] ?? (part === "report" ? file?.state === "present" ? file.text : null : words.data?.text ?? null);
+  const read = part === "report" ? reply : words, text = part === "report" ? file?.state === "present" ? file.text : null : words.data?.text ?? null;
   return <div data-turn-whole className={`relative z-1 flex flex-col overflow-clip rounded-md bg-lit text-sm ${below ? "mb-3" : `my-1 ${reach ? "-ml-(--reach)" : ""}`}`}>
     <div className="flex items-center gap-1 border-b border-rule px-2 py-1 text-xs">{parts.map(each => <button key={each} type="button" aria-pressed={part === each} onClick={() => turn(each)} className={`min-h-7 rounded px-2 narrow:min-h-11 ${part === each ? "font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(`turns.whole.${each}`)}</button>)}
       <button type="button" aria-label={t("turns.close")} onClick={close} className="ml-auto inline-flex size-7 items-center justify-center rounded text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button></div>

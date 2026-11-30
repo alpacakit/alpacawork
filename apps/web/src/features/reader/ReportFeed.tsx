@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
-import { resultLine } from "@/domain/report-labels";
 import { causeReason, limitName } from "@/domain/run-labels";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -98,11 +97,8 @@ const sameImage = (a: GalleryImage, b: GalleryImage) => a.id === b.id && a.src =
 const sameGallery = (drawn: GalleryImage[], next: GalleryImage[]) => drawn.length === next.length && drawn.every((image, at) => sameImage(image, next[at]!)) ? drawn : next;
 
 /** A closed row's picture: under its ⌄ from the words' line, never up across it, its foot reaching into the head's own
- * room below (FEED_THUMB_FOOT) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares.
- * Under a Request whose result stands in that room (MemberResult), the picture keeps to its own head instead, and stands
- * over the result's press (z-1), so a press on the picture is the Request's. */
-const FEED_THUMB = "relative z-1 col-start-3 row-start-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
-const FEED_THUMB_FOOT = "-mb-2";
+ * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
+const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
 
 /** The keys a turn's open work is kept under among the rows' own. */
 const WORK = "turn:", WORK_PART = "\n";
@@ -412,7 +408,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   // A record of the work between, named by the URL or a jump, stands open in its turn's work.
   const named_ = picked ?? event;
   useEffect(() => {
-    const turn = named_ ? everyTurn.find(each => each.work.some(row => row.key === targets.get(named_))) : undefined;
+    const turn = named_ ? everyTurn.find(each => each.told.includes(named_) || each.work.some(row => row.key === targets.get(named_))) : undefined;
     if (turn) setChosen(now => [...now].some(([key, on]) => on && key === `${WORK}${turn.key}${WORK_PART}${EVERYONE}`) ? now : new Map(now).set(`${WORK}${turn.key}${WORK_PART}${EVERYONE}`, true));
   }, [named_, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
@@ -457,7 +453,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
           const area = feedList.current?.closest("[data-reader-content]") ?? document;
           const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`);
           const row = area.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(card ?? picked)}"]`);
-          const work = everyTurn.find(each => each.work.some(inside => inside.key === (card ?? picked)));
+          const work = everyTurn.find(each => each.told.includes(picked) || each.work.some(inside => inside.key === (card ?? picked)));
           const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row ?? (work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`));
           if (destination) scrollReport(destination, questionJump ? "start" : "center", landed);
           else landed();
@@ -634,7 +630,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 text-base ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
       heading ? "text-ink" : faint ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
-    {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={`${FEED_THUMB} ${report.result ? "" : FEED_THUMB_FOOT}`} />}
+    {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. */}
@@ -670,60 +666,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
     </div></DisclosureBody>
-    {report.result && <MemberResult result={report.result} by={"ends" in row.name ? row.name.ends[1] : row.name.own} open={open} onToggle={() => onToggle(row, open)} task={task} onFollow={onFollow} />}
   </article>;
-}
-
-/**
- * A member Request's result under its row, opened and closed with it: when the reply came and its first line, closed;
- * opened, under the Request's words, the whole reply, read then and only then, so a page of History stays small. The
- * Request and its answer are one record to open, so the row's one ⌄ opens both, and a press on the result's line is the
- * row's press too; the line, between the two bodies, says where the Request ends and its answer begins. The answer's arrow leads
- * its line, down from the Request's words and on to the reply, so it reads as that Request's answer and not as a row
- * of its own; opened, the arrow's line runs on down the reply, which starts under the line's first word.
- *
- * Its room, by the feed's steps (4 attach · 8 block): the line stands 4px under what its Request shows above it, the
- * closed words or the open body's last row, nearer that than that is to anything else, and 10px above the rule, as
- * every closed row's last line does. So the two read as one row and the rule parts them from the next. It takes that
- * place by standing in the foot the Request keeps under itself (`--foot`: 10px under closed words, 8px under an open
- * body), over it (`relative`). A phone's press starts 4px higher (`--reach`), in the space under the words' letters.
- * Opened, its reply starts 12px under its line and ends 8px above the rule, as a record's body does. Its words end
- * where the Request's do, short of the ⌄ column (its 12px and the gap before it: 8px, a phone's 6px).
- *
- * The line is no control of its own: the row's button, with its ⌄ and `aria-expanded`, is the one a keyboard or a
- * screen reader uses for both, and the line only takes a pointer's press for it.
- */
-function MemberResult({ result, by, open, onToggle, task, onFollow }: { result: NonNullable<ReportEvent["result"]>; by: NameEnd; open: boolean; onToggle: () => void; task: RowTask; onFollow: (id: string) => void }) {
-  const { t } = useTranslation("reader");
-  const label = useFeedClock(true);
-  const root = useWorkspaceInfo(info => info.root);
-  const reply = useQuery({ ...resources.runResult(root, result.runId), enabled: open });
-  const file = reply.data?.files.find(each => each.kind === "result");
-  const head = result.head ? resultLine(result.head) : "";
-  return <div data-member-result={result.runId} className="text-sm">
-    <div data-result-line onClick={onToggle} className={`relative cursor-pointer mt-[calc(0px-var(--foot)-var(--reach))] grid w-full grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 pr-5 pt-[calc(--spacing(1)+var(--reach))] text-left [--foot:--spacing(2.5)] [--reach:0px] narrow:gap-x-1.5 narrow:pr-[18px] narrow:[--reach:--spacing(1)] [[data-report-card-open]_&]:[--foot:--spacing(2)] ${open ? "pb-1" : "pb-2.5"}`}>
-      <Icon name="answer" className="size-3.5 flex-none text-soft group-hover/row:text-ink" />
-      {/* Who replied is the Request's own recipient, named on the row just above: the line keeps its width for the reply. */}
-      <span className="flex items-baseline gap-x-1.5 whitespace-nowrap text-xs text-soft group-hover/row:text-ink">
-        <span className="sr-only">{t("reportFeed.result.from", { who: by.agent ?? t("reportFeed.row.party.member") })}</span>
-        <span aria-hidden>{t("reportFeed.result.label")}</span>
-        <time dateTime={result.at} className="tabular-nums">{label(result.at)}</time>
-      </span>
-      {/* Emptied when opened, it keeps its line's height, so the line stays where it was. */}
-      <span dir="auto" className={`min-h-lh min-w-0 truncate ${ROW_WORDS}`}>{open ? "" : head}</span>
-    </div>
-    {/* The line down the reply runs under the arrow's own stem (drawn 2.6px in), and the reply starts under the line's
-        first word: past the arrow's 14px and the gap after it (8px, a phone's 6px). */}
-    <DisclosureBody open={open}><div className="pb-2"><div className="ml-[2px] min-w-0 border-l border-rule pl-[19px] pt-2 font-normal text-ink narrow:pl-[17px]">
-      {reply.isPending ? <RegionSkeleton shape="text" />
-        : reply.isError ? <ReadFailure error={reply.error} what={t("reportFeed.result.unavailable")} retry={() => reply.refetch()} />
-        : file?.state === "present" && file.text !== null ? <>
-          {/* The feed's gallery holds the records it has read; a reply read on opening opens its pictures in a viewer of its own. */}
-          <ReportBody text={file.text} sourceTaskId={task.id} parentTask={task} galleryReportKey={`result:${result.runId}`} onFollow={onFollow} />
-          <BodyCopy text={() => file.text ?? ""} /></>
-        : <p data-result-unread className="m-0 py-1 text-muted">{t("reportFeed.result.unavailable")}</p>}
-    </div></div></DisclosureBody>
-  </div>;
 }
 
 /** A failed Run that still waits for a decision can be closed from its row. */

@@ -15,8 +15,9 @@ export function addUses(sum: Map<string, number>, counts: Record<string, number>
     sum.set(name, (sum.get(name) ?? 0) + calls);
   }
 }
+/** A skill counts once for each Run that used it, as the analysis counts it, however many times it was read. */
 export function addSkills(sum: Map<string, number>, skills: Tally['skills']) {
-  for (const [name, { call, read }] of Object.entries(skills)) sum.set(name, (sum.get(name) ?? 0) + call + read);
+  for (const name of Object.keys(skills)) sum.set(name, (sum.get(name) ?? 0) + 1);
 }
 export const mcpServer = (name: string) => name.split(':', 1)[0]!;
 export const rankedUses = (counts: Map<string, number>) =>

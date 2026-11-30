@@ -18,6 +18,10 @@ const isAsk = (event: HistoryEvent) => !event.fromChild && (event.kind === 'dial
 const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind === 'owner' &&
   (event.kind === 'report' || event.kind === 'review' || event.kind === 'question' && event.askedTo === 'user');
 
+/** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs. */
+const toldAsJob = (event: HistoryEvent) => event.kind === 'conversation' || event.kind === 'request' && (event.fromChild || event.recipient?.role === 'member') ||
+  event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
+
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
 export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf: (run: string) => string | undefined = () => undefined) {
   const boundaries: Boundary[] = [];
@@ -85,6 +89,7 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], requestOf
       else part = 'work';
     }
     if (part === 'work') workAt(turn, event.at);
+    if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
   }
   return { boundaries, parts };

@@ -154,9 +154,6 @@ test('a record to or from someone else, with another note, or asking or closed o
     ['taken in', { ...child, kind: 'report', author: owner, consumedBy: ['R1'] }, { ...child, kind: 'report', author: owner }],
     // A stop under the same words as a done must not read as a second done.
     ['state set', { ...child, kind: 'report', author: owner, set: 'done' }, { ...child, kind: 'report', author: owner, set: 'stopped' }],
-    // Each member Request keeps the way to its own result.
-    ['result', { ...request, recipient: { role: 'member', profileKey: 'codex' }, result: { runId: 'R1', at: '2026-11-01T00:01:00.000Z' } },
-      { ...request, recipient: { role: 'member', profileKey: 'codex' }, result: { runId: 'R2', at: '2026-11-01T00:02:00.000Z' } }],
   ];
   for (const [name, a, b] of cases) expect([name, twice(a, b).map(each => each.older.length)]).toEqual([name, [0, 0]]);
   // Only its body or its note is what such a row says differs; another addressee or ending is said by the row itself.

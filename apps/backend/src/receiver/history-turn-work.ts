@@ -389,7 +389,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     value.row.agents = value.placements.size;
     value.row.ms = sum.runMs;
     value.row.tokens = tokenTotal(sum);
-    allRuns.push(...value.runs);
+    // The Coordinator's Run may have sent work to several Tasks: it is on its own line, and no turn's total.
+    if (value.row.role !== 'coordinator') allRuns.push(...value.runs);
   }
   const seatRows = [...seats.values()].map(value => value.row).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.key.localeCompare(b.key));
   const payload = { ms: elapsed(boundary.from, last), toResult: boundary.result !== null && elapsed(boundary.result.at, last) === 0,

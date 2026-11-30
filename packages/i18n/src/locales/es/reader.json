@@ -344,11 +344,6 @@
     "questions_other": "Preguntas para ti · {{count}}",
     "questionsUnavailable": "No se pudieron leer las preguntas.",
     "received": "Recibido por esta tarea",
-    "result": {
-      "from": "Resultado de {{who}}",
-      "label": "Resultado",
-      "unavailable": "No se pudo leer el resultado"
-    },
     "reviewsUnavailable": "No se pudieron leer los elementos por revisar",
     "row": {
       "answerTo": "Pregunta: {{question}}",

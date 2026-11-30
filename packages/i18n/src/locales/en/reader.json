@@ -326,11 +326,6 @@
     "questions_other": "Questions for you · {{count}}",
     "questionsUnavailable": "Could not read the questions.",
     "received": "Received by this task",
-    "result": {
-      "from": "Result from {{who}}",
-      "label": "Result",
-      "unavailable": "The result could not be read"
-    },
     "reviewsUnavailable": "Could not read the items awaiting review",
     "row": {
       "answerTo": "Question: {{question}}",

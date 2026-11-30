@@ -51,6 +51,7 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
 test("a child's members stand under it, and what the jobs say is not said again as records", () => {
   const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("cm", "childMember", "T2")];
   expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "cm", "d"]);
-  const items = workItems(work([job("1", 3)]), [row("q1", 3, "request"), row("note", 5, "comment"), row("child", 4, "report", undefined, { sourceTaskId: "T2" })]);
+  const items = workItems(work([job("1", 3)]), [row("note", 5, "comment"), row("R9", 4, "error", undefined, { author: { kind: "member", profileKey: "a" } })]);
   expect(items.map(item => item.key)).toEqual(["1", "note"]);
+  expect(feedTurns([row("q1", 3, "request", { key: "t", part: "told" })], new Map([["t", head("1")]]))[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
 });

@@ -1,6 +1,6 @@
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { type ReadRunRecord, resultHead, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
@@ -14,7 +14,6 @@ import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, withoutActivity } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
-import { resultHeadOf } from './workspace-records.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
@@ -121,24 +120,8 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
     : request.recipientRole === 'worker' ? 'member' : tree.historyFacts.placementRoles[request.placementId];
   const firstRun = (request: ControlTreeDTO['requests'][number]) =>
     firstByRequest.get(request.id) ?? (request.runId ? allRuns.get(request.runId) : undefined);
-  /**
-   * The one rule for a member's result: the Run that took a member Request in ended normally, so its final reply is
-   * the result, and the newest Request that Run took in carries it (a Request joined into a Run that was working
-   * shares that Run's one reply). Learnt when the Run ends, so an open History reads again then.
-   */
-  const results = new Map<string, ControlRunDTO>();
-  const resultOf = new Map<string, string>();
-  for (const request of [...tree.requests].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id))) {
-    if (request.purpose === 'return_continuation' || requestRole(request) !== 'member') continue;
-    const accepted = firstRun(request);
-    const run = accepted ? actualRun(accepted) : undefined;
-    if (run?.state !== 'succeeded' || run.taskId !== request.taskId || !run.endedAt) continue;
-    const earlier = resultOf.get(run.id);
-    if (earlier) results.delete(earlier);
-    results.set(request.id, run); resultOf.set(run.id, request.id);
-  }
   return { tree, placements, allRuns, runsByTask, requestsByTask, dialoguesByTask, userQuestions, actualRun, consumers, receivedBy, causesByRun,
-    requestRole, firstRun, results };
+    requestRole, firstRun };
 }
 
 /**
@@ -212,13 +195,11 @@ export function recordEvents(context: ReturnType<typeof prepareHistory>, task: C
     // The request row shows the original recipient. The handoff row shows the replacement.
     const receiving = accepted?.state === 'joined' && accepted.into ? allRuns.get(accepted.into) ?? accepted : accepted;
     const role = context.requestRole(request);
-    const result = context.results.get(request.id);
     events.push({ ...event(request.id, 'request', request.submittedAt, headline(request.body), request.body, null,
       request.author),
       author: authorOf(request.author, accepted?.caller?.run),
       ...(record?.answers ? { answers: record.answers } : {}),
-      ...(recipient && role ? { recipient: { role, profileKey: profileOf(recipient, receiving), ...choices(receiving) } } : {}), ...(record?.title ? { note: { title: record.title, description: record.description } } : {}),
-      ...(result && recipient && role === 'member' ? { result: { runId: result.id, at: result.endedAt! } } : {}) });
+      ...(recipient && role ? { recipient: { role, profileKey: profileOf(recipient, receiving), ...choices(receiving) } } : {}), ...(record?.title ? { note: { title: record.title, description: record.description } } : {}) });
   }
   /** A Run's row is written by its Task's responsible or member, by what it ran with. */
   const ranHere = (run: ControlRunDTO) => {
@@ -491,10 +472,7 @@ function recordedHistory(records: RecordsReader, id: string): ReturnType<typeof 
 export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): HistoryEvent[] {
   const context = recordedHistory(records, id);
   return recordEvents(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests)
-    .map(event => {
-      const head = event.result ? resultHeadOf(records.run(event.result.runId)) ?? undefined : undefined;
-      return head === undefined || !event.result ? event : { ...event, result: { ...event.result, head: resultHead(head) } };
-    }).sort(compareHistoryEvents);
+.sort(compareHistoryEvents);
 }
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
@@ -525,8 +503,10 @@ function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]):
 }
 
 /** Slice by cursor position, including an absent/deleted boundary; timestamps alone cannot describe a History window. */
-export function historyWindow(events: readonly HistoryEvent[], input: HistoryWindowRequest): Pick<TaskHistoryWindowDTO, 'events' | 'oldestKey' | 'hasOlder'> {
+export function historyWindow(events: readonly HistoryEvent[], input: HistoryWindowRequest, told: (event: HistoryEvent) => boolean = () => false): Pick<TaskHistoryWindowDTO, 'events' | 'oldestKey' | 'hasOlder'> {
   const request = historyWindowRequestSchema.parse(input);
+  // A read ends at the events it was asked for; what the work tells between them comes with them, within the limit.
+  const through = (start: number, count: number) => Math.min(historyCount(events, count, start, at => told(events[at]!)), start + Math.max(count, HISTORY_WINDOW_MAX / 4));
   // The list is newest first, in code-unit cursor order (the same comparison as compareHistoryEvents).
   const boundary = (key: string) => {
     let low = 0, high = events.length;
@@ -540,14 +520,14 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
   };
   let start = 0, end: number;
   switch (request.mode) {
-    case 'latest': end = Math.min(events.length, HISTORY_WINDOW_SIZE); break;
-    case 'older': start = boundary(request.before); end = Math.min(events.length, start + request.limit); break;
-    case 'since': end = Math.min(boundary(request.since), request.keep); break;
+    case 'latest': end = through(0, HISTORY_WINDOW_SIZE); break;
+    case 'older': start = boundary(request.before); end = through(start, request.limit); break;
+    case 'since': end = Math.min(boundary(request.since), through(0, request.keep)); break;
     case 'protect':
       if (request.protect < request.since) throw new Problem(PROBLEM_CODE.invalidInput, 'Protected event is outside the held window');
       // The protected position widens the window as far as it, never narrows it: the window `since` would read (the
       // newest HISTORY_WINDOW_SIZE of what is held) stays, so rows below the protected one are not cut and read back.
-      end = Math.max(boundary(request.protect), Math.min(boundary(request.since), HISTORY_WINDOW_SIZE));
+      end = Math.max(boundary(request.protect), Math.min(boundary(request.since), through(0, HISTORY_WINDOW_SIZE)));
       if (end > HISTORY_WINDOW_MAX) throw new Problem(PROBLEM_CODE.conflict, 'History window is too large',
         { limit: HISTORY_WINDOW_MAX }, { reason: { kind: 'history_window_too_large', limit: HISTORY_WINDOW_MAX } });
       break;
@@ -678,18 +658,18 @@ export class ProjectedHistory {
   }
 
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
-    const window = historyWindow(this.events(frame, id), request);
+    const all = this.events(frame, id), order = all.length ? this.turnOrder(frame, id) : undefined;
+    const window = historyWindow(all, request, event => order!.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
-    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
-    const order = this.turnOrder(frame, id);
+    if (!order || !window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
     const events = window.events.map(event => {
       const part = order.boundaries.parts.get(event)!;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
-      // A work request is opened through turn-request; ship the instructions shown in the message feed as before.
-      const deferred = part.part === 'work' && event.kind === 'request' && (event.fromChild || event.recipient?.role === 'member');
-      return { ...event, ...(deferred ? { summary: '' } : {}), turn: part };
+      // What a job says is read with its turn: here it is only a place a link can name.
+      return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',
+        ...(event.open === undefined ? {} : { open: event.open }), ...(event.conversation ? { conversation: event.conversation } : {}), turn: part } : { ...event, turn: part };
     });
-    const named = new Set(window.events.flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
+    const named = new Set(events.filter(event => event.turn.part !== 'told').flatMap(event => [event.taskId, ...(event.author?.kind === 'parent' ? [event.author.taskId] : []),
       ...(event.dependencies ? [...event.dependencies.after, ...event.dependencies.previous] : []),
       ...(event.askedTo && event.askedTo !== 'user' ? [event.askedTo] : []), ...(event.causes ?? []).map(cause => cause.taskId)]));
     const bundles = [...named].flatMap(key => {

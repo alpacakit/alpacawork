@@ -6,7 +6,7 @@ import { sameRow, type HistoryRow } from "./history-rows";
  * the work between (`work`, drawn inside the turn's work), and what was asked (`asks`). Which part a record is, the
  * server says; a record it gave no turn stands alone.
  */
-export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: HistoryRow[]; work: HistoryRow[]; asks: HistoryRow[] };
+export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: HistoryRow[]; work: HistoryRow[]; asks: HistoryRow[]; /** The addresses its work tells as jobs. */ told: string[] };
 
 const isReply = (row: HistoryRow) => row.report.kind === "dialogue" && !!row.report.replyTo;
 const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
@@ -22,9 +22,16 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     else if (turn.part === "covered" || turn.part === "ask" && row.report.kind !== "dialogue") sent.add(turn.key);
   }
   for (const row of rows) {
+    // What the work says as a job is a place in the turn, never a row of its own.
+    if (row.report.turn?.part === "told") {
+      const { key } = row.report.turn;
+      if (!turns.has(key)) turns.set(key, { key, at: Date.parse(row.report.at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
+      turns.get(key)!.told.push(row.key);
+      continue;
+    }
     const said = row.report.turn, key = said?.key ?? row.key;
     let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [] });
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
     // A reply of the Coordinator's is the turn's end only where nothing was asked of the Task and nothing came of it.
     const part = !said ? "notice" : isReply(row) ? ended.has(key) || sent.has(key) ? "work" : "result" : said.part;
     // What waits on somebody, or what a person can act on, is never folded into the work.
@@ -35,8 +42,8 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     const was = before.get(turn.key);
     if (!was) return turn;
     const parts = { head: sameHead(was.head, turn.head) ? was.head : turn.head, above: sameRows(was.above, turn.above) ? was.above : turn.above,
-      work: sameRows(was.work, turn.work) ? was.work : turn.work, asks: sameRows(was.asks, turn.asks) ? was.asks : turn.asks };
-    return was.at === turn.at && parts.head === was.head && parts.above === was.above && parts.work === was.work && parts.asks === was.asks ? was : { ...turn, ...parts };
+      told: was.told.join() === turn.told.join() ? was.told : turn.told, work: sameRows(was.work, turn.work) ? was.work : turn.work, asks: sameRows(was.asks, turn.asks) ? was.asks : turn.asks };
+    return was.at === turn.at && parts.head === was.head && parts.above === was.above && parts.work === was.work && parts.asks === was.asks && parts.told === was.told ? was : { ...turn, ...parts };
   });
 }
 
@@ -109,18 +116,11 @@ export function listedSeats(work: TurnWork): TurnSeat[] {
 /** One thing in the rows of the work: a piece of work, a recorded reason, or a record of the Task between. */
 export type WorkItem = { key: string; at: string; seat: string | null }
   & ({ kind: "job"; job: TurnJob } | { kind: "note"; note: TurnNote } | { kind: "record"; row: HistoryRow; to: string | null });
-/** The records the work's own rows already say: requests to those who work, what children report, conversations. */
-const saidByJobs = (row: HistoryRow, requests: ReadonlySet<string>) => {
-  const { report } = row;
-  return !!report.conversation || report.kind === "request" && requests.has(report.id) || !!report.sourceTaskId && (report.kind === "report" || report.kind === "review")
-    || report.kind === "error" && report.author?.kind === "member";
-};
 /** A reason is a row of its own when it is off the usual way or says something. */
 const speaks = (note: TurnNote) => note.kind === "conversation" || (note.kind === "placed" ? note.code === "lighter" || note.code === "exception"
   : note.code === "found" || note.code === "misjudged" || !!note.note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
-  const requests = new Set(work.jobs.flatMap(job => job.request?.id ?? []));
   const seatFor = (party: string | undefined, task?: string): string | null => {
     const role = party === "you" ? "user" : party === "self" ? "owner" : party;
     return work.seats.find(seat => seat.role === role && (role !== "child" || seat.task === task))?.key ?? null;
@@ -128,9 +128,7 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
   return [
     ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.request?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
-    ...records.filter(row => !saidByJobs(row, requests)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
+    ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member").map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }
-/** The whole request a job answers, when History holds it. */
-export const heldRequest = (job: TurnJob, records: readonly HistoryRow[]) => records.find(row => row.report.kind === "request" && row.report.id === job.request?.id)?.report.description ?? null;

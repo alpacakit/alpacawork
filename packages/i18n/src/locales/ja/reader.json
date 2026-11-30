@@ -309,11 +309,6 @@
     "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み取れませんでした。",
     "received": "このタスクが受け取り済み",
-    "result": {
-      "from": "{{who}} の結果",
-      "label": "結果",
-      "unavailable": "結果を読み込めませんでした"
-    },
     "reviewsUnavailable": "成果の確認待ちを読み取れませんでした",
     "row": {
       "answerTo": "質問: {{question}}",

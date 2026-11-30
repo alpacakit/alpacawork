@@ -12,7 +12,7 @@ import {
   bodyHash, controlRunSchema, placementSchema, taskHistoryWindowSchema as taskHistorySchema,
   taskTimelineLaneSchema, applyTimelinePatch, timelineNoteOf, type ControlTreeDTO,
 } from '@alpacawork/contract/control';
-import { canonicalValues, PARENT_VISIBLE_EVENTS, RESULT_HEAD_LENGTH, resultHead, type Ball, type TaskValues } from '@alpacawork/contract';
+import { canonicalValues, PARENT_VISIBLE_EVENTS, type Ball, type TaskValues } from '@alpacawork/contract';
 import { readControlTree } from './helpers/control-tree.ts';
 import { snapshotReads } from './helpers/snapshot-projection.ts';
 
@@ -70,13 +70,12 @@ test('History: one row per record, the event it is and who wrote it, none made u
     // The public DTO permits an unknown reason; keep that fact unknown for the state-title fallback.
     runs: [controlRunSchema.parse({ ...runOf('R10', child.id, 'failed', at(7), at(7)), reason: null }), runOf('R11', child.id, 'succeeded', at(7), at(7))],
     dialogues: [{ taskId: child.id, messageId: 'TURN1', at: at(8), words: 'Is it done?', answer: 'Yes' }] }));
-  const events = taskHistorySchema.parse(feed.history(child.id)).events.filter(event => !event.fromChild);
+  const events = feed.events(child.id).filter(event => !event.fromChild);
   assert.deepEqual(events.map(event => [event.kind, event.id, event.by, event.open ?? null]), [
     ['dialogue', 'TURN1', null, null], ['conversation', 'R11:new', null, null], ['error', 'R10', null, null], ['report', 'Ldone', null, null],
     ['question', 'Lopen', null, true], ['answer', 'Lanswer', 'main', null], ['question', 'Lasked', null, false],
     ['request', 'Q1', 'human', null], ['comment', 'Lcomment', 'human', null]]);
   const byId = Object.fromEntries(events.map(event => [event.id, event]));
-  assert.equal(byId['R11:new']?.turn?.part, 'work');
   assert.deepEqual([byId.Q1?.title, byId.Q1?.summary], ['Do Q1', 'Do Q1\nIn detail']);
   assert.deepEqual([byId.TURN1?.title, byId.TURN1?.summary], ['Is it done?', 'Yes']);
   assert.deepEqual([byId.R10?.title, byId.Ldone?.state], ['failed', 'done']);
@@ -85,7 +84,7 @@ test('History: one row per record, the event it is and who wrote it, none made u
   assert.ok(crew?.placements.some(each => each.id === 'P1'));
   assert.deepEqual(crew?.runs.filter(run => run.placementId === 'P1').map(run => [run.id, run.agent, run.at]), [['R10', 'codex', at(7)], ['R11', 'codex', at(7)]]);
   // The parent's history with its children: their records a parent sees, and none of a grandchild's.
-  const seen = taskHistorySchema.parse(feed.history(h.parent.id)).events.filter(event => event.fromChild);
+  const seen = feed.events(h.parent.id).filter(event => event.fromChild);
   assert.deepEqual(seen.map(event => event.id), ['R10', 'Ldone', 'Lanswer', 'Q1']);
   assert.ok(seen.every(event => event.taskId === child.id && (PARENT_VISIBLE_EVENTS.has(event.kind) || event.kind === 'request')));
 });
@@ -133,8 +132,8 @@ test('instructions have one Request row, including review send-backs, across pag
   assert.equal(reloaded.length, 84);
   assert.equal(new Set(reloaded.map(event => event.id)).size, 84);
   assert.equal(reloaded.filter(event => event.kind === 'request').length, requests.length);
-  // A parent's page fills with what was asked of its child, and what is past that edge comes on the next page, so
-  // many requests only lengthen the walk. A comment stays in the child, and an instruction to the child's member too.
+  // What was asked of a child is told by its turn's work: a page carries it as its place alone and is not filled by it,
+  // so many requests do not lengthen the walk. A comment stays in the child, and an instruction to the child's member too.
   const walk = (items: readonly RequestDTO[]) => {
     feed.update(h.screen({ ...tree, requests: [...items], tasks: tree.tasks.map(task => task.id === child.id ? { ...task, log: [child.log[0]!, ...records, ...other] } : task) }));
     const pages: ReturnType<typeof feed.history>['events'][] = [];
@@ -147,40 +146,14 @@ test('instructions have one Request row, including review send-backs, across pag
     return pages;
   };
   const pages = walk(requests);
-  assert.ok(pages.length > 1 && pages[0]!.length >= 79, `the first page fills: ${pages.map(page => page.length).join()}`);
+  assert.equal(pages.length, 1);
+  assert.ok(pages[0]!.filter(event => event.kind === 'request').every(event => event.turn?.part === 'told' && event.summary === ''));
   assert.deepEqual(pages.flat().filter(event => event.kind !== 'request').map(event => [event.id, event.kind]), [['answer', 'answer']]);
   assert.equal(new Set(pages.flat().map(event => event.id)).size, 83);
   publish(requests);
   const notes = stripOf(feed, child.id, at, '2026-10-20T11:40:00Z').events
     .flatMap(item => item.kind === 'note' ? [item.event] : []);
   assert.equal(notes.filter(note => note.id === requests[0]!.id).length, 1, 'time view uses the same single instruction');
-});
-
-test('a member\'s result is the reply of the Run that took its Request in, on the newest Request that Run took in, learnt when it ends', async t => {
-  const h = await setup(t);
-  const tree = await readControlTree(h.root);
-  const child = tree.tasks.find(task => task.id === h.child.id)!;
-  const at = (minute: number) => new Date(Date.UTC(2026, 9, 24, 10, minute)).toISOString();
-  const member = placementSchema.parse({ ...tree.placements[0]!, id: 'Pmember', taskId: child.id, responsible: false, active: true, endedAt: null });
-  const request = (id: string, minute: number, runId: string): RequestDTO => ({ id, taskId: child.id, placementId: member.id, runId,
-    recipientRole: 'worker', purpose: 'instruction', mode: 'continue', author: { kind: 'human' }, body: `Check ${id}`, submittedAt: at(minute), deliveryState: 'queued' });
-  // Qfirst started R1; Qjoined went into R1 while it worked; Qfailed's Run failed, so its row is the failure, not a result.
-  const requests = [request('Qfirst', 1, 'R1'), request('Qjoined', 2, 'R2'), request('Qfailed', 4, 'R3')];
-  const runs = (ended: boolean) => [runOf('R1', child.id, ended ? 'succeeded' : 'running', at(1), ended ? at(3) : null, { placementId: member.id, requestId: 'Qfirst' }),
-    runOf('R2', child.id, 'joined', at(2), at(2), { placementId: member.id, requestId: 'Qjoined', into: 'R1' }),
-    runOf('R3', child.id, 'failed', at(4), at(5), { placementId: member.id, requestId: 'Qfailed' })];
-  const facts = { ...tree.historyFacts, placementRoles: { ...tree.historyFacts.placementRoles, [member.id]: 'member' as const } };
-  const feed = snapshotReads();
-  const publish = (ended: boolean) => feed.update(h.screen({ ...tree, requests, runs: runs(ended), placements: [...tree.placements, member], historyFacts: facts }));
-  publish(false);
-  const results = () => taskHistorySchema.parse(feed.history(child.id)).events.flatMap(event => event.result ? [[event.id, event.result]] : []);
-  assert.deepEqual(results(), [], 'a Run still working has no result');
-  publish(true);
-  assert.deepEqual(results(), [['Qjoined', { runId: 'R1', at: at(3) }]]);
-  assert.ok(!taskHistorySchema.parse(feed.history(h.parent.id)).events.some(event => event.result),
-    'a child\'s member results stay in the child');
-  // A head cut by code points can exceed the contract's UTF-16 length; it is cut to it, never inside a pair.
-  assert.equal(resultHead(`${'a'.repeat(RESULT_HEAD_LENGTH - 1)}😀`), 'a'.repeat(RESULT_HEAD_LENGTH - 1));
 });
 
 test('a failure is one row: a Run in trouble its own, an entry into error that none explains with its reason', async t => {
@@ -201,10 +174,10 @@ test('a failure is one row: a Run in trouble its own, an entry into error that n
       runOf('R3', child.id, 'cancelled', at(2), at(3))] }));
   const rows = (events: { kind: string; id: string; title: string }[]) =>
     events.filter(event => event.kind === 'error').map(event => [event.kind, event.id, event.title]);
-  assert.deepEqual(rows(taskHistorySchema.parse(feed.history(child.id)).events),
+  assert.deepEqual(rows(feed.events(child.id)),
     [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
   // Its parent sees each failure in its history, and its own strip shows each, from the same events.
-  assert.deepEqual(rows(taskHistorySchema.parse(feed.history(h.parent.id)).events
+  assert.deepEqual(rows(feed.events(h.parent.id)
     .filter(event => event.fromChild)), [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
   assert.deepEqual(stripOf(feed, child.id, at(0), at(9)).events.flatMap(event =>
     event.kind === 'note' && event.event.kind === 'error' ? [[event.event.kind, event.event.id]] : []),
@@ -225,7 +198,7 @@ test('the time view\'s notes are the history events: Requests and dialogues too,
     requests: [request], dialogues: [{ taskId: child.id, messageId: 'TURN1', at: at(3), words: 'Is it done?', answer: 'Yes' }] }));
   const page = stripOf(feed, child.id, at(0), at(9));
   const notes = page.events.flatMap(event => event.kind === 'note' ? [event.event] : []);
-  const history = taskHistorySchema.parse(feed.history(child.id)).events;
+  const history = feed.events(child.id);
   assert.deepEqual(notes.map(note => [note.kind, note.id]), [['request', 'Q1'], ['comment', 'Lcomment'], ['dialogue', 'TURN1']]);
   assert.deepEqual(notes, [...history].reverse().map(timelineNoteOf));
   assert.ok(notes.every(note => !('title' in note) && !('summary' in note)));
@@ -285,7 +258,7 @@ test('the time view keeps question identity and time without hover-only closure 
   const questions = lane.events.flatMap(event => event.kind === 'log' && event.entry.kind === 'asked' ? [event.entry] : []);
   assert.deepEqual(questions.map(question => question.id), ['Lq1', 'Lq2', 'Lq3', 'Lq4']);
   for (const question of questions) assert.deepEqual(Object.keys(question).sort(), ['actor', 'at', 'fromState', 'id', 'kind', 'toState']);
-  assert.ok(feed.history(child.id).events.some(event => event.kind === 'question' && event.open === true));
+  assert.ok(feed.events(child.id).some(event => event.kind === 'question' && event.open === true));
 });
 
 test('a dense strip keeps every record as one note and the work line exact', async t => {
@@ -357,7 +330,7 @@ test('the opened view carries only the latest report while History owns the chro
   feed.update(h.screen({ ...tree, tasks: tree.tasks.map(item => item.id === task.id
     ? { ...item, log: [task.log[0]!, report, ...later] } : item) }));
   assert.deepEqual(feed.view(task.id).task.log.map(item => item.id), ['Lreport']);
-  assert.equal(feed.history(task.id).events.length, 1 + later.length);
+  assert.equal(feed.events(task.id).length, 1 + later.length);
 });
 
 test('history sorts and filters mixed-case equal-time IDs in the same order', async t => {
@@ -460,7 +433,7 @@ test('History projects authors, recipients, answer words and causal delivery lin
   feed.update(h.screen({ ...tree, tasks: [...tree.tasks.map(task => task.id === parent.id ? { ...task, log: parentLog }
     : task.id === child.id ? { ...task, log: childLog } : task), grand], runs, requests, placements: [own, member, childOwner], historyFacts: facts,
     dialogues: [{ taskId: parent.id, messageId: 'turn1', at: at(3), words: 'Choose A', answer: 'Recorded' }] }));
-  const events = taskHistorySchema.parse(feed.history(parent.id)).events;
+  const events = feed.events(parent.id);
   const byId = new Map(events.map(event => [event.id, event]));
   assert.deepEqual(byId.get('Lowner')?.author, { kind: 'owner', profileKey: 'fake', modelId: 'sonnet', effort: 'medium' });
   assert.deepEqual(byId.get('Lmember')?.author, { kind: 'member', profileKey: 'codex', modelId: 'opus', effort: 'high' });
@@ -481,7 +454,7 @@ test('History projects authors, recipients, answer words and causal delivery lin
   assert.deepEqual(byId.get('Lask')?.causes, [
     { taskId: grand.id, id: 'Lgrand-created', kind: 'child_added', title: 'Grandchild added', at: at(0) },
     { taskId: grand.id, id: 'Lgrand', kind: 'question', title: 'Grandchild choice', at: at(1) }]);
-  assert.deepEqual(feed.history(child.id).events.find(event => event.id === 'Lparent')?.author,
+  assert.deepEqual(feed.events(child.id).find(event => event.id === 'Lparent')?.author,
     { kind: 'parent', taskId: parent.id, profileKey: 'fake' });
   assert.ok(byId.get('turn1')?.wordsKey);
   const notes = stripOf(feed, child.id, at(0), at(9))
@@ -516,7 +489,7 @@ test('History preserves complete fixed answer text from captured records', async
   assert.equal(tree.historyFacts.answerTexts.Lfixeda, answer);
   const feed = snapshotReads();
   feed.update(h.screen(tree));
-  assert.equal(taskHistorySchema.parse(feed.history(h.parent.id)).events.find(event => event.id === 'Lfixeda')?.answerText, answer);
+  assert.equal(feed.events(h.parent.id).find(event => event.id === 'Lfixeda')?.answerText, answer);
 });
 
 test('History and timeline take human question membership from the same certified projection', async t => {
@@ -538,8 +511,8 @@ test('History and timeline take human question membership from the same certifie
     feed.update(h.screen({ ...working, errors: certified ? [] : [{ code: 'read_failed', message: 'Unread', path: 'tasks/T9999' }] }));
     const membership = feed.view(child.id).userQuestions?.some(asked => asked.id === question.id) ?? false;
     assert.equal(membership, certified);
-    assert.ok(!feed.history(h.parent.id).events.some(event=>event.id===question.id), 'a child human question never enters parent History');
-    const event = feed.history(child.id).events.find(event => event.id === question.id)!;
+    assert.ok(!feed.events(h.parent.id).some(event=>event.id===question.id), 'a child human question never enters parent History');
+    const event = feed.events(child.id).find(event => event.id === question.id)!;
     assert.equal(event.open, true);
     assert.equal(event.askedTo, 'user');
     assert.equal(event.userQuestion, membership, 'an open human recipient does not certify membership when the read was partial');
@@ -574,7 +547,7 @@ test('History names each end by its own Run: the Run that took a record in, the 
       coordinatorRuns: { M1: { agent: 'claude', modelId: 'opus', effort: 'max' } } } };
   const feed = snapshotReads();
   feed.update(h.screen(working));
-  const events = feed.history(h.parent.id).events;
+  const events = feed.events(h.parent.id);
   const of = (id: string) => events.find(event => event.id === id)!;
   assert.deepEqual(of(report.id).recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high' }, 'the Run that took the report in');
   assert.deepEqual(of(coordinator.id).coordinator, { profileKey: 'claude', modelId: 'opus', effort: 'max' }, 'the Coordinator Run of the message');
@@ -625,12 +598,12 @@ test('a record\'s receiving end is the Run that consumed it, not a wake that nev
     [['Qnot-delivered', false], ['Qconsumed', true]]);
   const feed = snapshotReads();
   feed.update(h.screen(tree));
-  const event = feed.history(h.parent.id).events.find(item => item.id === 'Lreceipt')!;
+  const event = feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!;
   assert.deepEqual(event.recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high' }, 'the Run that consumed it, not the undelivered wake');
   // With only the undelivered wake, no Run received it: the end is named by its word alone.
   const unreceived = { ...tree, historyFacts: { ...tree.historyFacts, deliveries: tree.historyFacts.deliveries.filter(delivery => delivery.requestId !== 'Qconsumed') } };
   feed.update(h.screen(unreceived));
-  assert.equal(feed.history(h.parent.id).events.find(item => item.id === 'Lreceipt')!.recipient, undefined);
+  assert.equal(feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!.recipient, undefined);
 });
 
 test('History learns the Run that consumed a record after the record was written', async t => {
@@ -645,7 +618,7 @@ test('History learns the Run that consumed a record after the record was written
     tasks: tree.tasks.map(task => task.id === child.id ? { ...task, log: [...task.log, report] } : task),
     historyFacts: { ...tree.historyFacts, runRoles: { ...tree.historyFacts.runRoles, [took.id]: 'owner' as const },
       deliveries: [...tree.historyFacts.deliveries, { logId: report.id, toTaskId: h.parent.id, requestId: took.requestId!, outcome: 'succeeded' as const, consumed }] } });
-  const recipient = () => feed.history(h.parent.id).events.find(event => event.id === report.id)!.recipient;
+  const recipient = () => feed.events(h.parent.id).find(event => event.id === report.id)!.recipient;
   const feed = snapshotReads();
   feed.update(at(false));
   assert.equal(recipient(), undefined, 'not consumed yet: no receiving Run');
