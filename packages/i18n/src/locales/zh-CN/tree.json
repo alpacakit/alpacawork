@@ -56,7 +56,8 @@
     "more_other": "再显示 {{count}} 个",
     "running": "进行中",
     "todo": "未开始",
-    "turn": "待验收"
+    "turn": "待验收",
+    "turnNone": "没有待验收的任务"
   },
   "row": {
     "review": "验收"

@@ -5,8 +5,8 @@ import { configureCoordinator } from "./coordinator-fixture.ts";
 import type { Runtime } from "./server.ts";
 
 /**
- * A section is drawn while it holds something, its heading included; a list holding nothing has no section and no
- * clock, and its place says how work goes. The conversation, which opens over it, offers examples; an example only goes
+ * A section is drawn while it holds something, its heading included; Awaiting review is drawn over any list that holds
+ * something. A list holding nothing has no section and no clock, and its place says how work goes. The conversation, which opens over it, offers examples; an example only goes
  * into the input, and the person sends it.
  */
 test.use({ isolated: true });
@@ -25,11 +25,11 @@ for (const [width, height] of [[1440, 900]] as const) {
     configureCoordinator(runtime.root);
     await page.setViewportSize({ width, height });
     await open(page, runtime);
-    // No section is drawn empty: each heading counts something (Done, its finished or shelved Tasks).
+    // No section but Awaiting review is drawn empty: each heading counts something (Done, its finished or shelved Tasks).
     await expect(page.locator("[data-section]").first()).toBeVisible();
     const counts = await page.locator("[data-section]").evaluateAll(heads => heads.map(head =>
       [head.getAttribute("data-section"), head.querySelector(".tabular-nums")?.textContent] as const));
-    for (const [section, count] of counts) if (section !== "done") expect(count, String(section)).not.toBe("0");
+    for (const [section, count] of counts) if (section !== "done" && section !== "review") expect(count, String(section)).not.toBe("0");
     await expect(page.locator("[data-welcome]")).toHaveCount(0);
 
     const { task: project } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Empty one" });
@@ -69,10 +69,10 @@ for (const [width, height] of [[1440, 900]] as const) {
     // A Task an agent made is a Task too: no welcome, and as a top Task it is a row like the user's.
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "Agent's own", fromUser: false });
     await expect(welcome).toHaveCount(0);
-    await expect.poll(() => sections(page)).toEqual(["todo"]);
+    await expect.poll(() => sections(page)).toEqual(["review", "todo"]);
     await expect(page.locator("[data-time-corner]")).toHaveCount(1);
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "First one" });
     await expect(page.locator('[data-section="todo"] + ol [data-row]')).toHaveCount(2);
-    expect(await sections(page)).toEqual(["todo"]);
+    expect(await sections(page)).toEqual(["review", "todo"]);
   });
 }

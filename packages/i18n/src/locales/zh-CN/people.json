@@ -62,6 +62,8 @@
     "ago_other": "{{count}} 天前",
     "agoOrMore_other": "{{count}} 天前及更早",
     "date": "{{date}} {{weekday}}",
+    "earlier": "更早",
+    "today": "今天",
     "tomorrow": "明天",
     "yesterday": "昨天"
   },

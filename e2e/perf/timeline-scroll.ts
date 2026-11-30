@@ -6,7 +6,7 @@ import { start } from '../server.ts';
 import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
 import { SAMPLE_NOW } from '../fixture/sample.ts';
 import { setStrips } from './bar-entries.ts';
-import { openEarlier } from '../list-earlier.ts';
+import { openFolds } from '../list-folds.ts';
 
 const output = resolve(process.argv[2]!); mkdirSync(output, { recursive: true });
 const width = Number(process.argv[3] ?? 1440), delay = Number(process.argv[4] ?? 0);
@@ -39,7 +39,7 @@ try {
     await setStrips(page, true);
   }
   await page.locator('[data-section=review]').waitFor();
-  await openEarlier(page);
+  await openFolds(page);
   await page.waitForTimeout(900);
   await page.locator('[data-time-tree]').evaluate(el => { el.scrollTop = 0; });
   await page.locator('[data-row="T2063"] [data-mark]').first().waitFor({ state: 'attached' });
