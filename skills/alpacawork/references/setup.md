@@ -173,7 +173,7 @@ The setup screen offers the skills below. Project policy starts empty. The agent
 | askmeclearly (recommended) | reports and questions | Agents keep questions and reports short and mark where to look in images or video, so the user can decide and check quickly |
 | doyourjob (recommended) | decision triage | Agents look up what they can and decide what they may, so they ask the user only what the user alone can decide |
 | alpacawork-betterquality (beta; bundled; not ticked at first) | planning and review | Agents set the purpose and pass criteria before work starts, compare rough versions for big decisions before polishing, and have another AI, given only the user's words, check the result before the user is asked to review it. Results get better, but the checks add time and token usage. The number of checks depends on how heavy the work is; for light work, the agent checks its own result |
-| alpacawork-modelpickoptimization (beta; bundled; not ticked at first) | model choice | On request, finds kinds of work in past Runs that may need less, replays a few of them on a lighter model or a lower effort in an isolated copy, and compares. When the lighter side holds up, the agent proposes the model rule to change in the project policy. The user sets a token cap the first time |
+| alpacawork-modelpickoptimization (beta; bundled; not ticked at first) | model choice | On request, finds kinds of work in past Runs whose model or effort looks wrong, states a hypothesis for each, and replays past cases in an isolated copy to check it. When it holds up, the agent proposes the model rule to change in the project policy. The user sets a token cap the first time |
 
 ### Private add-ons
 
