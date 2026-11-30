@@ -28,15 +28,15 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
 
   await field.click();
   await page.keyboard.press('End');
-  await page.keyboard.type('；');
+  await page.keyboard.type('次に；');
   // Right after a word the mark is punctuation: it offers the snippets and chooses nothing.
-  await expect(page.getByRole('option')).toHaveCount(2);
-  await expect(page.locator('[role=option][aria-selected=true]')).toHaveCount(0);
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('listbox').locator('[aria-selected=true]')).toHaveCount(0);
   await page.keyboard.type('reply in');
-  await expect(page.locator('[role=option][aria-selected=true]')).toHaveText('Reply in three lines');
+  await expect(page.getByRole('listbox').locator('[aria-selected=true]')).toHaveText('Reply in three lines');
   await page.keyboard.press('Enter');
   await page.keyboard.type('。 ;)；rev');
-  await expect(page.locator('[role=option][aria-selected=true]')).toContainText('review');
+  await expect(page.getByRole('listbox').locator('[aria-selected=true]')).toContainText('review');
   await page.keyboard.press('Enter');
   await expect(field).toHaveText(/Reply in three lines。 ;\)Check it\.\s*Then merge\./);
 });
