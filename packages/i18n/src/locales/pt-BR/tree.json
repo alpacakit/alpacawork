@@ -58,7 +58,8 @@
     "more_other": "Mostrar mais {{count}}",
     "running": "Em andamento",
     "todo": "Não iniciadas",
-    "turn": "Aguardando revisão"
+    "turn": "Aguardando revisão",
+    "turnNone": "Nenhuma tarefa aguardando revisão"
   },
   "row": {
     "review": "Revisar"

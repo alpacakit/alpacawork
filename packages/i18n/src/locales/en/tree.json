@@ -57,7 +57,8 @@
     "more_other": "Show {{count}} more",
     "running": "In progress",
     "todo": "Not started",
-    "turn": "Awaiting review"
+    "turn": "Awaiting review",
+    "turnNone": "No tasks awaiting review"
   },
   "row": {
     "review": "Review"

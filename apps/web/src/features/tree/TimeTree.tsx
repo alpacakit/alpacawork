@@ -127,7 +127,7 @@ type Shared = {
 };
 /** One of a section's day folds as drawn: closed, it has no parts. */
 type Folded = DayFold<Listed> & { open: boolean; parts: { day: Day<Listed>; nodes: Node[] }[] };
-/** `open` and `hidden` as sectionFold says. `count` is the server's. `nodes`: its rows right under its heading (today's, when it has day folds). */
+/** `open` and `hidden` as sectionFold says. `count` is the server's. `nodes`: its rows right under its heading, of a section without day folds. */
 type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; nodes: Node[]; folds: Folded[] };
 type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 const partNodes = (section: Section) => [...section.nodes, ...section.folds.flatMap(({ parts }) => parts.flatMap((part) => part.nodes))];
@@ -206,7 +206,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const closedCounts = useClosedCounts();
   // A scope holding no Task at all (one asked by an agent included) says how work starts in the list's place
   // (useListPlace).
-  const welcome = useListPlace() === "welcome";
+  const place = useListPlace(), welcome = place === "welcome";
   const finishedOptions = resources.finished(info.root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
@@ -253,10 +253,10 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     let selectedAt: { section: HomeSection; at: number; fold: Fold | null } | null = openedDone ? { section: "done", at: 0, fold: null } : null;
     if (!selectedAt && selectedHere) for (const section of HOME_SECTIONS) {
       const at = listed[section].findIndex(({ task }) => task.id === selectedHere);
-      if (at >= 0) { selectedAt = { section, at, fold: daysBySection.get(section)?.folds.find(({ days }) => days.some(({ rows }) => rows.includes(listed[section][at]!)))?.fold ?? null }; break; }
+      if (at >= 0) { selectedAt = { section, at, fold: daysBySection.get(section)?.find(({ days }) => days.some(({ rows }) => rows.includes(listed[section][at]!)))?.fold ?? null }; break; }
     }
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
-    // shelved ones at its end.
+    // shelved ones at its end. One of day folds is drawn over a list holding any, so that nothing waits on you is said.
     const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
     const nodeOf = ({ task, row, dated }: Listed, day: number | null): Node => {
       const up = !!task.parent && !dated;
@@ -267,19 +267,19 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       }
       return { task, path, lifted: up, row, day, dated };
     };
-    const sections: Section[] = HOME_SECTIONS.filter((section) => !welcome && holds[section] > 0).map((section) => {
+    const sections: Section[] = HOME_SECTIONS.filter((section) => !welcome && (holds[section] > 0 || place === "list" && SECTION_START[section].days)).map((section) => {
       const all = listed[section];
       const { open, shown, hidden } = sectionFold(section, all.length, { stored, opened, more });
       const days = open ? daysBySection.get(section) : null;
-      const nodes = (days ? days.today : all.slice(0, shown)).map((row) => nodeOf(row, null));
-      const folds = (days?.folds ?? []).map((each): Folded => {
+      const nodes = days ? [] : all.slice(0, shown).map((row) => nodeOf(row, null));
+      const folds = (days ?? []).map((each): Folded => {
         const open = isOpen(each.fold, { stored, opened });
         return { ...each, open, parts: open ? each.days.map((day) => ({ day, nodes: day.rows.map((row) => nodeOf(row, day.at)) })) : [] };
       });
       return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, folds };
     });
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt };
-  }, [welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedDated, openedDone, today]);
+  }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedDated, openedDone, today]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -473,10 +473,11 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
             {sections.map((section, at) => <Fragment key={section.section}>
               <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
               <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
+              {section.open && section.count === 0 && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
               {section.folds.map((each) => <Fragment key={each.name}>
                 <DayFoldLine fold={each} shared={shared} onToggle={() => toggle(each.fold, each.open)} />
                 {each.parts.map(({ day, nodes }) => <Fragment key={day.key}>
-                  {each.name !== "yesterday" && <DayLine section={section.section} day={day} shared={shared} />}
+                  {each.at === null && <DayLine section={section.section} day={day} shared={shared} />}
                   <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
                 </Fragment>)}
               </Fragment>)}
@@ -586,20 +587,33 @@ const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hove
 const DAY_LINE = "flex h-10 items-end pb-1.5 text-xs text-muted";
 const DAY_WORDS = "flex items-baseline gap-1.5";
 
-/** A day fold's line, pressed to open or close it: its name, the date where it is one day, and how many. */
+/** Nothing in a section of day folds, said where its folds would stand. */
+function NoneLine({ section, shared }: { section: HomeSection; shared: Shared }) {
+  const { t } = useTranslation("tree");
+  return <SectionLine shared={shared} data={{ "data-none-line": section }}><p className={cn(DAY_LINE, "m-0 h-8")}>{t("home.turnNone")}</p></SectionLine>;
+}
+
+/** A day fold's line: its name, the date where it is one day, and how many; pressed, it opens or closes. Holding none, it says so instead. */
 function DayFoldLine({ fold, shared, onToggle }: { fold: Folded; shared: Shared; onToggle: () => void }) {
   const { t, i18n } = useTranslation("people");
+  const { t: tt } = useTranslation("tree");
   const now = useNow();
-  const { name, fold: { key }, count, open, days: [first] } = fold;
+  const { fold: { key }, at, age, count, open } = fold;
+  // The first stands right under the section's heading, which has the room above it.
+  const first = age === 0;
+  const name = <>
+    <span className="font-medium text-ink">{at === null ? t("day.earlier") : dayAge(age, t)}</span>
+    {at !== null && <span className="tabular-nums">{dayHeading(at, now, t, i18n.language).date}</span>}
+  </>;
   return <SectionLine shared={shared} data={{ "data-fold-line": key, "data-motion-key": `fold:${key}` }}>
-    <button type="button" data-list-fold={key} aria-expanded={open} onClick={onToggle} className={cn(DAY_LINE, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2 narrow:min-h-11")}>
-      <span className={DAY_WORDS}>
-        <span className="font-medium text-ink">{name === "yesterday" ? t("day.yesterday") : t("day.earlier")}</span>
-        {name === "yesterday" && first?.at != null && <span className="tabular-nums">{dayHeading(first.at, now, t, i18n.language).date}</span>}
-        <span className="tabular-nums">{count}</span>
-        <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")} /></TextMark>
-      </span>
-    </button>
+    {count === 0 ? <p className={cn(DAY_LINE, "m-0", first && "h-8")}><span className={DAY_WORDS}>{name}<span>{tt("home.turnNone")}</span></span></p>
+      : <button type="button" data-list-fold={key} aria-expanded={open} onClick={onToggle} className={cn(DAY_LINE, first && "h-8", "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2 narrow:min-h-11")}>
+        <span className={DAY_WORDS}>
+          {name}
+          <span className="tabular-nums">{count}</span>
+          <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")} /></TextMark>
+        </span>
+      </button>}
   </SectionLine>;
 }
 

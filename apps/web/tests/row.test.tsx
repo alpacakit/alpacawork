@@ -350,11 +350,11 @@ test("home headings follow the requested order and words in both languages; a se
   await act(async () => { await i18n.changeLanguage("en"); });
 });
 
-test("a section with nothing in it is not drawn, its heading included; the first drawn has no space above it", () => {
+test("a section with nothing in it is not drawn, its heading included, but for Awaiting review; the first drawn has no space above it", () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", state: "todo" })],
     home: homeFixture([{ taskId: "T1", section: "todo" }]) }))}><TimeTree /></TestWorkspace>);
-  expect([...document.querySelectorAll<HTMLElement>("[data-section]")].map(head => head.dataset.section)).toEqual(["todo"]);
-  expect(document.querySelector('[data-section="todo"]')!.className).not.toMatch(/\bmt-3\b/);
+  expect([...document.querySelectorAll<HTMLElement>("[data-section]")].map(head => head.dataset.section)).toEqual(["review", "todo"]);
+  expect(document.querySelector('[data-section="review"]')!.className).not.toMatch(/\bmt-3\b/);
   expect(document.querySelector("[data-welcome]")).toBeNull();
   expect(document.querySelector("[data-time-corner]")).not.toBeNull();
 });

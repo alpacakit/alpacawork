@@ -63,6 +63,7 @@
     "agoOrMore_other": "{{count}}日以上前",
     "date": "{{date}}（{{weekday}}）",
     "earlier": "それ以前",
+    "today": "今日",
     "tomorrow": "明日",
     "yesterday": "昨日"
   },

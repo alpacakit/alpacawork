@@ -67,6 +67,7 @@
     "agoOrMore_other": "{{count}}+ days ago",
     "date": "{{weekday}} {{date}}",
     "earlier": "Earlier",
+    "today": "Today",
     "tomorrow": "Tomorrow",
     "yesterday": "Yesterday"
   },
