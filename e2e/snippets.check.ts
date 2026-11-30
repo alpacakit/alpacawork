@@ -35,8 +35,8 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await page.keyboard.type('reply in');
   await expect(page.locator('[role=option][aria-selected=true]')).toHaveText('Reply in three lines');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('。；rev');
+  await page.keyboard.type('。 ;)；rev');
   await expect(page.locator('[role=option][aria-selected=true]')).toContainText('review');
   await page.keyboard.press('Enter');
-  await expect(field).toHaveText(/Reply in three lines。Check it\.\s*Then merge\./);
+  await expect(field).toHaveText(/Reply in three lines。 ;\)Check it\.\s*Then merge\./);
 });

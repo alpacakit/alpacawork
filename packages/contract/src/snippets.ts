@@ -12,7 +12,7 @@ export const foldSnippet = (text: string) => text.normalize('NFKC').toLowerCase(
 /** A key as it is typed after the mark: one word. The mark itself is not part of it. A snippet without one is called by the start of its text. */
 export const snippetKeySchema = z.string().min(1).max(SNIPPET_LIMITS.key)
   .regex(/^\S+$/u, 'A key has no spaces')
-  .refine(key => withoutMark(key) === key, 'A key does not start with ;');
+  .regex(new RegExp(`^[^${SNIPPET_MARKS.join('')}]*$`), 'A key has no ;');
 /** Written the same whoever saves it: a file's last line break or CRLF is not part of the text. */
 export const snippetTextSchema = z.string().transform(text => text.replace(/\r\n?/g, '\n').trim())
   .pipe(z.string().min(1, 'A snippet needs text').max(SNIPPET_LIMITS.text));
@@ -37,12 +37,12 @@ export const snippetSetInput = z.object({ id: snippetIdSchema.optional(), key: s
   category: snippetCategorySchema.nullable().optional(), expectedRevision });
 export const snippetDeleteInput = z.object({ id: snippetIdSchema, expectedRevision });
 export type SnippetChange = Omit<z.infer<typeof snippetSetInput>, 'expectedRevision'>;
-export type SnippetProblem = { kind: 'snippet_key_taken'; key: string } | { kind: 'snippet_not_found'; id: string } | { kind: 'snippet_text_required' };
+export type SnippetProblem = { kind: 'snippet_key_taken'; key: string } | { kind: 'snippet_not_found' } | { kind: 'snippet_text_required' };
 
 /** The list with one snippet added (under `newId`) or changed, or why it cannot be. */
 export function setSnippet(list: readonly Snippet[], { id, ...change }: SnippetChange, newId: string): Snippet[] | SnippetProblem {
   const held = id === undefined ? undefined : list.find(each => each.id === id);
-  if (id !== undefined && !held) return { kind: 'snippet_not_found', id };
+  if (id !== undefined && !held) return { kind: 'snippet_not_found' };
   const text = change.text ?? held?.text;
   if (text === undefined) return { kind: 'snippet_text_required' };
   const others = list.filter(each => each !== held);
@@ -57,5 +57,5 @@ export function setSnippet(list: readonly Snippet[], { id, ...change }: SnippetC
 }
 export function deleteSnippet(list: readonly Snippet[], id: string): Snippet[] | SnippetProblem {
   const left = list.filter(each => each.id !== id);
-  return left.length === list.length ? { kind: 'snippet_not_found', id } : left;
+  return left.length === list.length ? { kind: 'snippet_not_found' } : left;
 }

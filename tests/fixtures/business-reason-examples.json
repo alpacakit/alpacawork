@@ -753,8 +753,7 @@
   },
   {
     "reason": {
-      "kind": "snippet_not_found",
-      "id": "0b9c"
+      "kind": "snippet_not_found"
     },
     "en": "That snippet no longer exists"
   },

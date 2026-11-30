@@ -54,7 +54,7 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const { t } = useTranslation('panels');
   const query = useDraft(state => state.query), left = useDraft(state => state.left), example = useSnippetExample();
   const root = useRef<HTMLDivElement>(null);
-  // Back from a snippet's page, the list is where it was left: at that snippet, focused.
+  // Back from a snippet's page, the list is where it was left, or at what was saved: at that snippet, focused.
   useEffect(() => {
     const row = left === null ? null : root.current?.querySelector<HTMLElement>(`[data-snippet="${CSS.escape(left)}"]`);
     row?.scrollIntoView({ block: 'center' });
@@ -92,7 +92,7 @@ function Section({ title, note, children }: { title: string | null; note?: strin
 function Rows({ list, open }: { list: Snippet[]; open: (snippet: Snippet) => void }) {
   return <ul className="m-0 list-none border-b border-line p-0">{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'py-0 narrow:py-0')}>
     <button type="button" data-snippet={each.id} onClick={() => open(each)}
-      className="-mx-2 flex min-h-13 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
+      className="-mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
       <SnippetFace snippet={each} />
       <Icon name="right" aria-hidden className="size-4 flex-none text-soft" />
     </button>
@@ -108,17 +108,18 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
   const dirty = now.key !== opened.key || now.text !== opened.text || now.category !== opened.category;
   useHoldReload(dirty);
   const change = (part: Partial<Words>) => { setProblem(null); write({ ...draft, now: { ...now, ...part } }); };
-  const category = now.category.trim() || null, busy = save.isPending || remove.isPending;
+  const categories = categoriesOf(list), category = now.category.trim() || null, busy = save.isPending || remove.isPending;
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => { form.current?.scrollIntoView({ block: 'nearest' }); }, []);
-  const fail = (error: unknown) => {
+  useEffect(() => { form.current?.closest('[data-slot="dialog-body"]')?.scrollTo(0, 0); }, []);
+  useEffect(() => { if (problem && problem.at !== 'form') document.getElementById(`snippet-${problem.at}`)?.focus(); }, [problem]);
+  const fail = (error: unknown, saving = true) => {
     const kind = error instanceof ApiError ? error.reason?.kind : undefined;
     // Changed elsewhere meanwhile: what is written stays, and saving again goes over it as it is now.
     if (kind === 'snippets_changed') {
       // Refused by this screen's own comparison, the refusal carries the snippet as it is (null: deleted); by the server, only that the list moved.
       const held = snippetSchema.nullable().safeParse((error as ApiError).detail);
       if (held.success) write({ ...draft, before: held.data, opened: wordsOf(held.data) });
-      return setProblem({ at: 'form', text: t('settings.snippets.changedElsewhere') });
+      return setProblem({ at: 'form', text: saving ? t('settings.snippets.changedElsewhere') : errorText(error) });
     }
     setProblem({ at: kind === 'snippet_key_taken' ? 'key' : 'form', text: errorText(error) });
   };
@@ -127,7 +128,11 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
     const key = now.key.trim() || null;
     if (!now.text.trim()) return setProblem({ at: 'text', text: t('settings.snippets.textNeeded') });
     if (key !== null && !snippetKeySchema.safeParse(key).success) return setProblem({ at: 'key', text: t('settings.snippets.keyInvalid') });
-    save.mutateAsync({ before, change: { key, text: now.text, category } }).then(() => write(null), fail);
+    save.mutateAsync({ before, change: { key, text: now.text, category } }).then(({ snippets }) => {
+      // Back at the list, at what was saved; a search that would hide it is over.
+      const saved = snippets.find(each => each.id === before?.id) ?? snippets.at(-1)!;
+      useDraft.setState(({ query }) => ({ draft: null, left: saved.id, query: searchSnippets([saved], query).length ? query : '' }));
+    }, error => fail(error));
   };
   const leave = () => {
     write(null);
@@ -139,16 +144,17 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
     offerBack(DELETED, 'success', t('settings.snippets.deleted', { name: name.length > 30 ? `${name.slice(0, 29)}…` : name }), t('settings.snippets.undo'), () => {
       save.mutateAsync({ before: null, change: again }).catch(error => notify.failure(error, { about: 'restore snippet' }));
     });
-  }, fail);
+  }, error => fail(error, false));
   return <form ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 mb-2" onClick={leave} />
+    <h2 className="mt-0 mb-4 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
     <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
       <Field label={t('settings.snippets.text')} htmlFor="snippet-text">
         <Textarea id="snippet-text" className="min-h-32 [field-sizing:content] max-h-[45dvh]" autoFocus={!before && !now.text} aria-invalid={problem?.at === 'text'} maxLength={SNIPPET_LIMITS.text} value={now.text} onChange={event => change({ text: event.target.value })} />
         {fieldProblem('text')}
       </Field>
       <Field label={t('settings.snippets.key')} htmlFor="snippet-key" optional hint={t('settings.snippets.keyHint', { mark: SNIPPET_MARK })}>
-        <div className="relative max-w-72">
+        <div className="relative max-w-72 narrow:max-w-none">
           <span aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-base text-soft narrow:text-md">{SNIPPET_MARK}</span>
           <Input id="snippet-key" className="pl-5" autoCapitalize="none" spellCheck={false} maxLength={SNIPPET_LIMITS.key} aria-invalid={problem?.at === 'key'}
             value={now.key} onChange={event => change({ key: withoutMark(event.target.value) })} />
@@ -156,12 +162,12 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
         {fieldProblem('key')}
       </Field>
       <Field label={t('settings.snippets.category')} htmlFor="snippet-category" optional>
-        <Input id="snippet-category" className="max-w-72" maxLength={SNIPPET_LIMITS.category} placeholder={t('settings.snippets.categoryPlaceholder')}
-          value={now.category} onChange={event => change({ category: event.target.value })} />
-        {categoriesOf(list).length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.snippets.category')}>
-          {categoriesOf(list).map(name => <button key={name} type="button" dir="auto" aria-pressed={category === name} onClick={() => change({ category: category === name ? '' : name })}
+        {categories.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.snippets.category')}>
+          {categories.map(name => <button key={name} type="button" dir="auto" aria-pressed={category === name} onClick={() => change({ category: category === name ? '' : name })}
             className={cn('max-w-full cursor-pointer truncate rounded-sm border border-line px-2 py-1 text-sm text-muted hover:bg-hover pointer-coarse:min-h-10', category === name && 'border-muted bg-hover text-ink')}>{name}</button>)}
         </div>}
+        <Input id="snippet-category" className="max-w-72 narrow:max-w-none" maxLength={SNIPPET_LIMITS.category} placeholder={categories.length ? t('settings.snippets.categoryPlaceholder') : undefined}
+          value={now.category} onChange={event => change({ category: event.target.value })} />
       </Field>
     </fieldset>
     {problem?.at === 'form' && <FieldError className="mt-4">{problem.text}</FieldError>}

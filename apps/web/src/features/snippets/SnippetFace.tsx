@@ -3,11 +3,14 @@ import type { Snippet } from '@alpacawork/contract';
 import { snippetLine } from '@/domain/snippets';
 import { cn } from '@/lib/utils';
 
-/** A snippet on one row, the input's list and Settings' alike: what calls it leads, in ink; a key's text follows it. */
+/**
+ * A snippet on one row, the input's list and Settings' alike: what calls it leads, in ink. Two cells of the row's grid:
+ * the texts of keyed ones line up, and one without a key takes both.
+ */
 export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
   return <>
-    {key !== null && <span dir="auto" className="max-w-[60%] flex-none truncate font-medium">{key}</span>}
-    <span dir="auto" className={cn('min-w-0 flex-1 truncate', key !== null && 'text-muted')}>{snippetLine(text)}</span>
+    {key !== null && <span dir="auto" className="min-w-0 truncate font-medium">{key}</span>}
+    <span dir="auto" className={cn('min-w-0 truncate', key === null ? 'col-span-2' : 'text-muted')}>{snippetLine(text)}</span>
   </>;
 }
 /**

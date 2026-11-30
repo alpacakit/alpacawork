@@ -239,23 +239,25 @@ const fold = (s: string) => s.normalize('NFKC').toLowerCase();
  * shortcut still sends.
  */
 const enterBreaksLine = (at: globalThis.Document) => at.defaultView ? hasCoarsePointer(at.defaultView) : false;
-function suggestions(kind: MenuKind, char: string, find: (query: string, category: string | null) => Found, show: (menu: Menu | null) => void, current: () => Menu | null, held?: () => number | undefined) {
+function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null, ...MARKS[kind].punctuation ? { allowSpaces: true, findSuggestionMatch: toCaret } : {},
-      allow: ({ state, range }) => !MARKS[kind].notAfter.test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
-      items: ({ query }) => find(query, null).items, command: ({ editor, range, props }) => props.apply(editor, range),
+      // A full-width mark is in no code.
+      allow: ({ state, range }) => char === '；' || !MARKS[kind].notAfter.test(state.doc.textBetween(Math.max(0, range.from - 1), range.from, '\n', '\ufffc')),
+      items: () => [], command: ({ editor, range, props }) => props.apply(editor, range),
       render: () => {
+        // Another mark's list, opened further on, is not this one's to close.
+        const hide = () => { if (current()?.key === key) show(null); };
         const open = (p: { editor: Editor; range: { from: number }; query: string; command: (item: Item) => void }, before: Menu | null) => {
-          const found = find(p.query, before?.category ?? null), called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from));
-          // Punctuation to whoever has saved nothing, and to a sentence that goes on.
-          if (held && (p.query && !found.items.length && held() !== undefined || !called && !held())) return show(null);
+          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from)), found = find(p.query, called, before?.category ?? null);
+          if (!found) return hide();
           const menu = { kind, query: p.query, called, ...found };
           show({ ...menu, key, index: firstChoice({ ...menu, kept: before?.items[before.index]?.id }), pick: item => p.command(item) });
         };
-        return { onStart: p => open(p, null), onUpdate: p => open(p, current()),
-        onExit: () => show(null), onKeyDown: ({ event, view }) => {
-          const menu = current(); if (!menu || composing(event, view)) return false;
+        return { onStart: p => open(p, null), onUpdate: p => open(p, current()?.key === key ? current() : null),
+        onExit: hide, onKeyDown: ({ event, view }) => {
+          const menu = current(); if (menu?.key !== key || composing(event, view)) return false;
           if (event.key === 'Escape') { exitSuggestion(view, key); show(null); return true; }
           if (!menu.items.length) return false;
           if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { show({ ...menu, index: event.key === 'ArrowDown' ? (menu.index + 1) % menu.items.length : (Math.max(menu.index, 0) - 1 + menu.items.length) % menu.items.length }); return true; }
@@ -265,14 +267,14 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, categor
             if (menu.categories?.length && menu.called) {
               const all = [null, ...menu.categories], at = all.indexOf(menu.category ?? null) + step;
               if (at < 0) return false;
-              const found = find(menu.query, all[Math.min(at, all.length - 1)]!);
-              show({ ...menu, ...found, index: firstChoice({ ...menu, ...found }) }); return true;
+              const found = find(menu.query, menu.called, all[Math.min(at, all.length - 1)]!);
+              if (found) show({ ...menu, ...found, index: firstChoice({ ...menu, ...found }) }); return true;
             }
             const index = sideways(menu.items, menu.index, step);
             if (index === null) return false;
             show({ ...menu, index }); return true;
           }
-          if (event.key === 'Tab') { menu.pick(menu.items[Math.max(menu.index, 0)]!); return true; }
+          if (event.key === 'Tab' && menu.index >= 0) { menu.pick(menu.items[menu.index]!); return true; }
           return false;
         } };
       },
@@ -281,8 +283,11 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, categor
 }
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
 
+/** A script written without spaces: one before the mark only set it off. */
+const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60] $/u;
 /** A snippet goes in as its own words, its lines kept, to be read and changed before it is sent. */
-const insertSnippet = ({ text }: Snippet) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range,
+const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => editor.chain().focus().insertContentAt(
+  { from: UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc')) ? from - 1 : from, to },
   text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []])).run();
 
 export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
@@ -321,16 +326,18 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     const foldedQuery = fold(query);
     return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><SkillMark />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
   };
-  const foundSnippets = (query: string, wanted: string | null): Found => {
-    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : saved ?? [], query), named = categoriesOf(all);
+  const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
+    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : saved ?? [], query, !called), named = categoriesOf(all);
+    // Punctuation to whoever has saved nothing, and to a sentence that goes on.
+    if (called ? query && saved && !all.length : !saved?.length || !all.length) return null;
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.
     const category = wanted !== null && named.includes(wanted) ? wanted : null;
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet, apply: insertSnippet(snippet),
       label: <><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
-    const found = foundSnippets(menu.query, category);
-    show({ ...menu, ...found, index: firstChoice({ ...menu, ...found }) });
+    const found = foundSnippets(menu.query, menu.called, category);
+    show(found && { ...menu, ...found, index: firstChoice({ ...menu, ...found }) });
   };
   useEffect(() => {
     const current = menuRef.current;
@@ -379,7 +386,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
-      ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current, () => latest.current.saved?.length)),
+      ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -420,8 +427,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         if (event.key !== 'Enter' || composing(event, view) || event.shiftKey) return false;
         const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
-        // Enter belongs to the chooser while it is open, including no matches.
-        if (!shortcut && menuRef.current && menuRef.current.index >= 0) {
+        // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
+        if (!shortcut && menuRef.current && (menuRef.current.called || menuRef.current.index >= 0)) {
           const menu = menuRef.current;
           event.preventDefault();
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
@@ -459,11 +466,11 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
-  // The list's way to the snippets themselves: the ; that opened it, and what was typed of a key, go with it.
+  // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
   const manageSnippets = (menu: Menu) => {
     closeMenu();
     const to = editor?.state.selection.from;
-    if (editor && to !== undefined) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
+    if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
     openSettings('snippets');
   };
   const menuName = { task: t('input.tasks'), skill: t('input.skills'), snippet: t('input.snippets') };
@@ -511,13 +518,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     </div>
     {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       <div className="flex flex-none items-center justify-between gap-3 px-3 py-1 text-xs text-muted">{menuName[menu.kind]}
-        {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="-my-1 flex-none cursor-pointer py-1 underline underline-offset-2 hover:text-ink pointer-coarse:min-h-10">{t(saved?.length ? 'input.snippetsManage' : 'input.snippetsAdd')}</button>}</div>
-      {!!menu.categories?.length && <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
-        className="flex flex-none gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
-        {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-          className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
-        <span aria-hidden="true" className="w-6 flex-none" />
-      </div>}
+        {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="-my-1 flex-none cursor-pointer py-1 underline underline-offset-2 hover:text-ink pointer-coarse:-my-2.5 pointer-coarse:min-h-10">{t('input.snippetsManage')}</button>}</div>
       {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
@@ -530,10 +531,18 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
           className={cn('inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', index === menu.index && 'border-muted bg-hover')}>{item.label}</button>)}
         <span aria-hidden="true" className="w-6 flex-none" />
       </div>}
-      {/* The ; list's rows scroll under its name and categories, which stay. */}
-      <div className={menu.kind === 'snippet' ? 'min-h-0 overflow-y-auto' : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
+      <div className={menu.kind === 'snippet' ? 'grid max-h-84 min-h-0 grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto] overflow-y-auto' : 'contents'}>
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
+      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-2 pb-1">
+        <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
+          className="flex scroll-px-8 gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+          {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
+            className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
+          <span aria-hidden="true" className="w-6 flex-none" />
+        </div>
+      </div>}
     </div>, at.body)}
   </div>;
 }
