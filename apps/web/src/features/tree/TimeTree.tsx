@@ -114,7 +114,7 @@ type HomeRow = WorkspaceInfo["home"][number];
 type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
   /** The day its heading says (its start), so the row's times say the clock alone on it; null under no such heading. */
   day: number | null;
-  /** A row of a list kept as of an earlier time (`datedRows`): drawn, but no fact of the workspace's and never read. */
+  /** A row as its page holds it (a list kept as of an earlier time, or a row the index does not hold yet): drawn, but no fact of the workspace's and never read. */
   dated?: boolean };
 type Shared = {
   drawing: DrawingSource;
@@ -210,7 +210,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const finishedOptions = resources.finished(info.root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
-  const finishedDated = useDatedRows(finished.data, finishedRead.assessment);
+  const finishedRows = usePageTasks(finished.data, finishedRead.assessment), finishedDated = isDatedRead(finishedRead.assessment);
   const finishedPageIds = useMemo(() => {
     const ids = new Set<string>();
     if (finished.data) for (const page of finished.data.pages) for (const row of page.rows) ids.add(row.id);
@@ -240,11 +240,12 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       if (task) listed[row.section].push({ task, row });
     }
     // The home list's rows are of work not finished: Done lists what its loaded pages list, in their order.
-    // A list kept as of an earlier time draws its own rows (`datedRows`); a row the workspace holds is drawn as it holds it.
+    // A list kept as of an earlier time draws its own rows; a row the workspace holds is drawn as it holds it, and one it
+    // does not hold yet (a page is current a render before the index holds its rows) as its page does, so none blinks.
     for (const id of finishedPageIds) {
-      const task = index.byId.get(id), dated = finishedDated?.get(id);
-      if (dated) listed.done.push({ task: dated, row: null, dated: true });
-      else if (task) listed.done.push({ task, row: null });
+      const held = finishedDated ? undefined : index.byId.get(id), own = finishedRows?.get(id);
+      if (held) listed.done.push({ task: held, row: null });
+      else if (own) listed.done.push({ task: own, row: null, dated: true });
     }
     const daysBySection = new Map(HOME_SECTIONS.map((section) => [section, sectionDays(section, listed[section],
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
@@ -279,7 +280,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, folds };
     });
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt };
-  }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedDated, openedDone, today]);
+  }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedRows, finishedDated, openedDone, today]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -514,15 +515,16 @@ function PageTail({ page, read, sentinel, shared }: { page: PageRead; read: Read
 }
 
 /**
- * A page list's rows as its own Query holds them, when that list is shown but is no longer the latest (read-model: an
- * active obsolete read, display without project). They keep their acquired rows and never join the
- * workspace's rows, counts, chronology or what is read (serverReadFacts projects current lists alone).
+ * A page list's rows as its own Query holds them, while that list may be shown: what draws a list that is no longer the
+ * latest (read-model: an active obsolete read, display without project), or a row the index does not hold yet. They keep
+ * their acquired rows and never join the workspace's rows, counts, chronology or what is read (serverReadFacts projects
+ * current lists alone).
  */
 const datedTasks = new WeakMap<TaskPageRowDTO, Task>();
-function useDatedRows(data: InfiniteData<TaskProjectedPageDTO> | undefined, assessment: ReadAssessment): ReadonlyMap<string, Task> | null {
-  const dated = isDatedRead(assessment);
+function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, assessment: ReadAssessment): ReadonlyMap<string, Task> | null {
+  const { display } = assessment;
   return useMemo(() => {
-    if (!data || !dated) return null;
+    if (!data || !display) return null;
     const rows = new Map<string, Task>();
     for (const page of data.pages) for (const row of page.rows) {
       let task = datedTasks.get(row);
@@ -530,7 +532,7 @@ function useDatedRows(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
       rows.set(row.id, task);
     }
     return rows;
-  }, [data, dated]);
+  }, [data, display]);
 }
 
 /**
