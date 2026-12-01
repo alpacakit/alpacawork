@@ -36,9 +36,11 @@ describe("modelAgent", () => {
   it("recognizes provider-qualified models when the configured value includes a variant", () => {
     const agents = {
       pi: { params: { model: ["glm-5.3"] } },
-      opencode: { params: { model: ["opencode-go/glm-5.3#high"] } },
+      opencode: { params: { model: ["opencode-go/glm-5.3#high", "opencode-go/grok-4.7#low"] } },
     };
     expect(modelAgent("opencode-go/glm-5.3", agents)).toEqual({ name: "opencode", kind: "opencode" });
+    expect(modelAgent("opencode-go/grok-4.7", agents)).toEqual({ name: "opencode", kind: "opencode" });
+    expect(modelAgent("grok-4.7", agents)).toEqual({ name: "grok", kind: "grok" });
     expect(modelAgent("glm-5.3", agents)).toEqual({ name: "pi", kind: "pi" });
   });
 });

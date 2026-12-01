@@ -32,22 +32,23 @@ const MODEL_FAMILIES: readonly [RegExp, BuiltinAdapterId][] = [
 const modelReference = (value: string): string => value.replace(/#.*$/, "");
 
 /**
- * Who a model name says ran, for a place that knows only the model (History's tags, the analysis by model): the kind
- * whose models it is among or is named after, else the agent whose setting offers it; null when nothing says. A place
- * that knows the Run's agent names it instead.
+ * A full configured model reference identifies the agent. A bare model name uses the known model families first,
+ * then the agent setting that offers it. Places with a Run or placement already know the agent's name.
  */
 export function modelAgent(model: string, agents: Agents | undefined): { name: string; kind: BuiltinAdapterId | null } | null {
   const reference = modelReference(model.replace(/\(.*\)$/, ""));
   const bare = reference.replace(/^[^/]+\//, "");
-  // A kind's own models and families first: another kind's agent offering them (Copilot running a Claude model) does
-  // not make every Run of that model its own.
+  const profiles = Object.entries(agents ?? {});
+  const offering = (id: string) => {
+    const match = profiles.find(([, setting]) => setting.params?.model?.some(value => modelReference(value) === id));
+    return match ? { name: match[0], kind: agentKind(match[0], match[1].adapter) } : null;
+  };
+  const configured = reference === bare ? null : offering(reference);
+  if (configured) return configured;
+  // A kind's own models and families identify a bare name even when another kind offers the same model.
   for (const kind of BUILTIN_ADAPTER_IDS)
     if (AGENT_ADAPTERS[kind].defaultParams.model?.includes(bare) || Object.hasOwn(AGENT_ADAPTERS[kind].contextDefaults, bare))
       return { name: kind, kind };
   const family = MODEL_FAMILIES.find(([pattern]) => pattern.test(bare))?.[1];
-  if (family) return { name: family, kind: family };
-  const profiles = Object.entries(agents ?? {});
-  const offers = (id: string) => profiles.find(([, setting]) => setting.params?.model?.some(value => modelReference(value) === id));
-  const match = offers(reference) ?? offers(bare);
-  return match ? { name: match[0], kind: agentKind(match[0], match[1].adapter) } : null;
+  return family ? { name: family, kind: family } : offering(bare);
 }
