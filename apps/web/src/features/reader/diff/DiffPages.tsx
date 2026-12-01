@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKind } from "@alpacawork/contract";
-import { commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
+import { summarizeDiffFiles, type DiffSummary, commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Message, type MessageTone } from "@/components/ui/message";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -18,7 +18,7 @@ import { LineRows, paint, SideRows, type Band, type Half, type Line, type SideLi
 import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
 import { useDiffColours } from "./diff-colours";
-import { codeRows, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideBySide, sideText, summarizeFiles, type DiffEntry, type DiffSummary } from "./diff-files";
+import { codeRows, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideBySide, sideText, type DiffEntry } from "./diff-files";
 import type { StructuredDiffDocument } from "./diff-types";
 import type { ExcerptPiece } from "./word-changes";
 
@@ -32,7 +32,7 @@ import type { ExcerptPiece } from "./word-changes";
 export function diffDocument(text: string, path: string, renderProse: (text: string) => ReactNode): ViewerDocument {
   const diff = readDiff(text);
   if (diff.kind === "raw") return { kind: "whole", content: diff.tooLarge ? <TooLarge name={path.split("/").at(-1)!} /> : <DiffBlock text={diff.text} /> };
-  const summary = summarizeFiles(diff.files);
+  const summary = summarizeDiffFiles(diff.files);
   // Which looks change something here: side by side where a file both removes and adds lines; its lines as written where one is a document.
   const both = (file: DiffEntry) => !!file.added && !!file.deleted;
   const looks = { split: diff.files.some(both), code: diff.files.some(file => both(file) && !readsAsProse(file.path)),
@@ -56,7 +56,7 @@ function TooLarge({ name }: { name: string }) {
  */
 export type DiffNaming = { title: string | null; commits: ReportDiffCommits | null; summary: DiffSummary; command: string };
 export const diffNaming = (report: Pick<ReportDiff, "source" | "commits" | "files">): DiffNaming => ({
-  title: report.commits && commitTitle(report.commits.title), commits: report.commits, summary: summarizeFiles(report.files),
+  title: report.commits && commitTitle(report.commits.title), commits: report.commits, summary: summarizeDiffFiles(report.files),
   command: pinnedDiffCommand(report.source) });
 
 /** A Task's diff file's naming (diffNaming), read from its header alone; null for any other file. */

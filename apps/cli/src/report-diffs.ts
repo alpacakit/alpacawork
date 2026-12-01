@@ -5,7 +5,7 @@ import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { MAX_DETAIL_LENGTH } from '@alpacawork/contract/fields';
-import { acceptsDiffInput, COMMIT_SUBJECT_UNITS, DIFF_LIMITS, findDiffCommands, formatReportDiff, parseReportDiff, reportDiffPath,
+import { acceptsDiffInput, COMMIT_SUBJECT_UNITS, DIFF_LIMITS, findDiffCommands, formatReportDiff, parseReportDiff, reportDiffPath, summarizeDiffFiles,
   REPORT_DIFF_COMMANDS, REPORT_DIFF_COMMITS, REPORT_DIFF_SECONDS, type ReportDiff, type ReportDiffChange, type ReportDiffCommand,
   type ReportDiffCommit, type ReportDiffCommits, type ReportDiffFile } from '@alpacawork/contract/report-diff';
 
@@ -238,8 +238,7 @@ export async function prepareReportDiffs(description: string, cwd: string, comma
     refs.push(`![diff](${path})`); additions.set(found.after, refs);
     // The same writer/parser owns the header; this capture's numstat is already validated.
     const rows = diff.files;
-    summaries.push({ command: found.command, path, files: rows.length, added: rows.reduce((n, f) => n + (f.added ?? 0), 0),
-      deleted: rows.reduce((n, f) => n + (f.deleted ?? 0), 0), omitted: rows.filter(f => !f.kept).length });
+    summaries.push({ command: found.command, path, ...summarizeDiffFiles(rows), omitted: rows.filter(f => !f.kept).length });
   }
   for (const [at, refs] of [...additions].sort(([a], [b]) => b - a))
     description = description.slice(0, at) + (description[at - 1] === '\n' ? '\n' : '\n\n') + refs.join('\n') + '\n\n' + description.slice(at);
