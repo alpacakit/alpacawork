@@ -103,7 +103,7 @@ test('a written revision request sends a Task snapshot back without inventing th
   });
   await page.locator('[data-ask-send]').click();
   await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0]).toMatchObject({ text: words, tasks: [task.id] });
+  expect(sent[0]).toMatchObject({ text: words });
   expect(sent[0]!.intent ?? null).toBeNull();
   let answer: { command: string[]; ok: boolean; output: { outcome: { request: { runId: string } } } } | null = null;
   await expect.poll(async () => {

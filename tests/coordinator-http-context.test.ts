@@ -3,7 +3,6 @@
  * The screen's coordinator conversation through serve: /api/coordinator, and what it records (each message a Request
  * of the conversation answered by a coordinator Run, the warm-up apart).
  */
-import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { questionFact, messageTarget } from './helpers/coordinator-question-fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 import { test } from 'node:test';
@@ -13,13 +12,14 @@ import { join } from 'node:path';
 import { RunStore } from '@alpacawork/runs';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { touch } from '@alpacawork/db';
+import { commandFetch } from './helpers/command-fetch.ts';
 import { messagePart, eventually, records, fixture, boundaryEvidence, assertQuestionContext } from './helpers/coordinator-http-fixture.ts';
 
 test('a press goes as the words the screen showed, with its intent and versions as the screen operation; serve adds no words', async t => {
   const h = await fixture(t), conversationId = (await h.get()).id, id = crypto.randomUUID();
   const intent = { task: h.project, action: 'continue', expectedTaskHash: 'a'.repeat(64), expectedPlacementRevision: 3 };
   const text = 'Please proceed with this';
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id, text, tasks: [h.project], attachments: [], intent })).status, 200);
+  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id, text, attachments: [], intent })).status, 200);
   const answer = JSON.parse((await h.done(id)).answer!);
   assert.equal(messagePart(answer.prompt), `${text}\nScreen action: ${JSON.stringify(intent)}`,
     'the agent is given the screen\'s words, then the operation as it was pressed');
@@ -40,7 +40,7 @@ test('a draft that answers questions goes with each question it answers, by its 
   questionFact(h.root, task, 'L-first'); questionFact(h.root, task, 'L-second');
   const answers = ['L-first', 'L-second'].map(question => ({ task, question }));
   const text = `${task}（Title） 1-option1 1-option2`;
-  const message = { conversationId, id, text, tasks: [task], attachments: [], answers };
+  const message = { conversationId, id, text, attachments: [], answers };
   assert.equal((await h.post('/api/coordinator/messages', message)).status, 200);
   const answer = JSON.parse((await h.done(id)).answer!);
   assert.equal(messagePart(answer.prompt), `${text}\nQuestions being answered: ${JSON.stringify(answers)}`,
@@ -64,7 +64,7 @@ test('question references remain context after closure; admitted IDs replay with
   const h = await fixture(t), conversationId = (await h.get()).id;
   const questionTask = messageTarget(h.root, h.project);
   questionFact(h.root, questionTask, 'open-user'); questionFact(h.root, questionTask, 'open-parent', { askedTo: h.project });
-  const message = { conversationId, id: crypto.randomUUID(), text: 'My answer', tasks: [questionTask], attachments: [],
+  const message = { conversationId, id: crypto.randomUUID(), text: 'My answer', attachments: [],
     answers: [{ task: questionTask, question: 'open-user' }] };
   await assertQuestionContext(h, questionTask, message);
   questionFact(h.root, questionTask, 'withdrawn', { closes: 'open-user' });
@@ -87,70 +87,40 @@ test('question references remain context after closure; admitted IDs replay with
   t.diagnostic(JSON.stringify({ contextReplayFixture: boundaryEvidence(h.root, questionTask, conversationId) }));
 });
 
-test('the screen records only frozen explicit targets, answer choices and reader intents', async t => {
+test('a screen message acts on existing Tasks only, and its words, choices and presses put it in no History by themselves', async t => {
   const h = await fixture(t), conversation = await h.get();
   const questionTask = messageTarget(h.root, h.project); questionFact(h.root, questionTask, 'Q1');
-  const cases = [
-    { name: 'prose reference is not a selected target', text: `Reference ${h.project}`, targets: [], meaning: {} },
-    { name: 'explicit selection', text: 'Please explain', targets: [h.project], meaning: { tasks: [h.project] } },
-    { name: 'answer choice', text: '1-A', targets: [questionTask], meaning: { answers: [{ task: questionTask, question: 'Q1' }] } },
-    ...(['sendback', 'continue', 'retry'] as const).map(action => ({
-      name: action, text: action, targets: [h.project], meaning: { intent: { task: h.project, action } },
-    })),
-  ];
-  for (const item of cases) {
-    const id = crypto.randomUUID();
-    assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id, text: item.text,
-      attachments: [], ...item.meaning })).status, 200, item.name);
-    assert.equal((await h.done(id)).status, 'succeeded', item.name);
-    const store = RunStore.openReadable(h.root, { busyTimeoutMs: 1000 });
-    assert.ok(store);
-    try {
-      const targets = store.connection.prepare(`SELECT k.external_id FROM task_dialogues d JOIN tasks k ON k.id = d.task_uuid
-        WHERE d.request_id = ?`).all(id).map(row => row.external_id);
-      assert.deepEqual(targets, item.targets, item.name);
-    } finally { store.close(); }
+  const message = (meaning: object) => ({ conversationId: conversation.id, id: crypto.randomUUID(), text: `See ${h.project}`, attachments: [], ...meaning });
+  for (const meaning of [{}, { answers: [{ task: questionTask, question: 'Q1' }] }, { intent: { task: h.project, action: 'continue' } }]) {
+    const input = message(meaning);
+    assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
+    assert.equal((await h.done(input.id)).status, 'succeeded');
   }
-  const id = crypto.randomUUID(), input = { conversationId: conversation.id, id, text: 'Selected', attachments: [], tasks: [h.project, h.project] };
-  assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
-  assert.equal((await h.post('/api/coordinator/messages', { ...input, tasks: [h.project] })).status, 200, 'set duplicates do not change the input');
-  assert.equal((await h.post('/api/coordinator/messages', { ...input, tasks: undefined })).status, 409, 'removing the selected target changes the input');
-  await h.done(id);
-  // An ID written in pasted words with no Task (a sample's number) neither refuses the message nor links it.
-  const written = crypto.randomUUID();
-  assert.equal((await h.post('/api/coordinator/messages', { ...input, id: written, text: 'See T99999 and the project', tasks: ['T99999', h.project] })).status, 200);
-  assert.equal((await h.done(written)).status, 'succeeded');
-  const store = RunStore.openReadable(h.root, { busyTimeoutMs: 1000 });
-  assert.ok(store);
-  try {
-    assert.deepEqual(store.connection.prepare(`SELECT k.external_id FROM task_dialogues d JOIN tasks k ON k.id = d.task_uuid
-      WHERE d.request_id = ?`).all(written).map(row => row.external_id), [h.project]);
-  } finally { store.close(); }
-  // What the message acts on still has to exist.
-  const pressed = await h.post('/api/coordinator/messages', { ...input, id: crypto.randomUUID(), tasks: undefined, intent: { task: 'T99999', action: 'continue' } });
+  const store = RunStore.openReadable(h.root, { busyTimeoutMs: 1000 })!;
+  try { assert.equal(store.connection.prepare('SELECT count(*) AS n FROM task_dialogues').get()?.n, 0); } finally { store.close(); }
+  const pressed = await h.post('/api/coordinator/messages', message({ intent: { task: 'T99999', action: 'continue' } }));
   assert.equal(pressed.status, 404); assert.equal((await pressed.json()).error.reason.kind, 'task_does_not_exist');
 });
 
-test('a withdrawn message keeps its frozen explicit targets and replies cancelled even for changed input', async t => {
+test('a withdrawn message replies cancelled even for changed input', async t => {
   const h = await fixture(t), conversation = await h.get(), head = crypto.randomUUID(), id = crypto.randomUUID();
   const gate = join(h.root, 'review-withdraw-gate');
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: head,
     text: `wait:${gate}`, attachments: [] })).status, 200);
   await h.agentOf(conversation.id, head);
   try {
-    const input = { conversationId: conversation.id, id, text: 'Explain selected', attachments: [], tasks: [h.project] };
+    const input = { conversationId: conversation.id, id, text: 'Explain selected', attachments: [] };
     assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
     assert.equal((await h.post('/api/coordinator/messages/withdraw', { conversationId: conversation.id, id })).status, 200);
     assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
-    assert.equal((await h.post('/api/coordinator/messages', { ...input, tasks: ['P1'] })).status, 200,
+    assert.equal((await h.post('/api/coordinator/messages', { ...input, text: 'Other words' })).status, 200,
       'cancellation wins over any later payload; the original Request and Run stay unchanged');
     const stored = h.records(conversation.id).find(record => record.id === id)!;
-    assert.equal(stored.run?.role, 'coordinator');
-    if (stored.run?.role === 'coordinator') assert.deepEqual(stored.run.message.tasks, [h.project]);
+    assert.equal(stored.body, 'Explain selected');
   } finally { writeFileSync(gate, 'release'); await h.done(head); }
 });
 
-test('explicit dialogues and their answers refresh history without changing Task revision', async t => {
+test('a message set on a Task and its answer refresh its history, and one set elsewhere leaves it, without changing Task revision', async t => {
   const h = await fixture(t), conversation = await h.get(), id = crypto.randomUUID();
   const history = async () => {
     const response = await fetch(new URL(`/api/task/history?task=${h.project}&mode=latest`, h.url()));
@@ -162,14 +132,16 @@ test('explicit dialogues and their answers refresh history without changing Task
   const revision = () => store.connection.prepare('SELECT revision FROM tasks WHERE external_id=?').get(h.project)?.revision;
   const originalRevision = revision(), gate = join(h.root, 'history-gate');
   t.after(() => store.close());
-  // Hold receipt projection while the real agent reads its input: ready is not yet a history link.
-  const importer = t.mock.method(RunEventImporter.prototype, 'pass', () => []);
+  const set = async (tasks: object) => {
+    const response = await commandFetch(new URL('/api/commands/coordinator/message/set', h.url()), { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: id, ...tasks }) });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
   try {
     assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id,
-      text: `wait:${gate}`, attachments: [], tasks: [h.project] })).status, 200);
+      text: `wait:${gate}`, attachments: [] })).status, 200);
     await h.agentOf(conversation.id, id);
-    importer.mock.restore();
-    // Reading the input and importing its dialogue link are separate physical boundaries.
+    await set({ tasks: [h.project] });
     await eventually(async () => (await history()).events.some(event => event.kind === 'dialogue' && event.taskId === h.project && event.title === `wait:${gate}` && event.summary === ''), 'history must show the admitted dialogue', 3000);
     const pending = await history();
     assert.ok(pending.sourcePv > before.sourcePv, 'the admitted dialogue advances the published history');
@@ -178,8 +150,10 @@ test('explicit dialogues and their answers refresh history without changing Task
     await eventually(async () => (await history()).events.some(event => event.kind === 'dialogue' && event.title === `wait:${gate}` && event.summary === turn.answer),
       'history must show the completed answer', 3000);
     assert.ok((await history()).sourcePv > pending.sourcePv, 'answer completion advances the published history');
+    await set({ none: true });
+    await eventually(async () => !(await history()).events.some(event => event.kind === 'dialogue'), 'history must lose the dialogue taken away', 3000);
     assert.equal(revision(), originalRevision, 'coordinator history does not edit the Task to force an update');
-  } finally { importer.mock.restore(); writeFileSync(gate, 'release'); await h.done(id); }
+  } finally { writeFileSync(gate, 'release'); await h.done(id); }
 });
 
 test('viewing context is refused as screen input and a general URL question has no targets', async t => {
@@ -201,21 +175,6 @@ test('viewing context is refused as screen input and a general URL question has 
   finally { store.close(); }
 });
 
-for (const state of ['doing', 'done'] as const) test(`explicit recipient outside live rows (${state}) is admitted`, async t => {
-  const h = await fixture(t), conversationId = (await h.get()).id;
-  const viewed = await (await fetch(new URL('/api/workspace/live', h.url()))).json();
-  const task = messageTarget(h.root, h.project, state);
-  assert.equal(viewed.tasks.some(row => row.id === task), false, 'explicit target was outside the last acquired live list');
-  const current = await (await fetch(new URL('/api/workspace/live', h.url()))).json();
-  if (state === 'done') assert.equal(current.tasks.some(row => row.id === task), false, 'closed recipient is outside the current live list too');
-  // Demand no Task detail. The selected recipient is an ID, independent of a mounted/listed row.
-  const id = crypto.randomUUID(), input = { conversationId, id, text: 'Explain selected', tasks: [task], attachments: [] };
-  const accepted = await h.post('/api/coordinator/messages', input);
-  assert.equal(accepted.status, 200, await accepted.clone().text());
-  assert.equal((await h.done(id)).status, 'succeeded');
-  t.diagnostic(JSON.stringify({ state, task, viewed: viewed.tasks.map(row => row.id), current: current.tasks.map(row => row.id), db: boundaryEvidence(h.root, task, conversationId) }));
-});
-
 for (const scenario of ['closed', 'expired', 'missing', 'askedTo'] as const)
   test(`GET then ${scenario}: admission and CLI use the same reply eligibility`, async t => {
     const h = await fixture(t), destination = scenario === 'askedTo' ? messageTarget(h.root, h.project) : h.project;
@@ -234,7 +193,7 @@ for (const scenario of ['closed', 'expired', 'missing', 'askedTo'] as const)
     else if (scenario === 'askedTo') assert.deepEqual(reference.destination, { kind: 'task', taskId: destination });
     else assert.equal(reference.state, scenario === 'closed' ? 'withdrawn' : 'expired');
     const id = crypto.randomUUID();
-    const input = { conversationId, id, text: '1-Yes', tasks: [task], attachments: [], answers: [{ task, question }] };
+    const input = { conversationId, id, text: '1-Yes', attachments: [], answers: [{ task, question }] };
     const before = boundaryEvidence(h.root, task, conversationId);
     if (scenario === 'closed') await assertQuestionContext(h, task, input);
     else {
@@ -270,7 +229,7 @@ test('consecutive replies to one Task keep their fixed question identity after t
   const question = 'consecutive-question';
   questionFact(h.root, task, question);
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
-  const input = (id: string) => ({ conversationId, id, text: 'Please proceed', tasks: [task], attachments: [], answers: [{ task, question }] });
+  const input = (id: string) => ({ conversationId, id, text: 'Please proceed', attachments: [], answers: [{ task, question }] });
   const first = await h.post('/api/coordinator/messages', input(ids[0]!));
   assert.equal(first.status, 200);
   const saved = await cliRun(h.url(), ['task', 'request', '--task', task, '--answers', question,
@@ -298,7 +257,7 @@ for (const withdrawn of [false, true]) test(`strict accepted replay after questi
   await h.post('/api/coordinator/messages', { conversationId, id: head, text: `wait:${gate}`, attachments: [] });
   try {
     await h.agentOf(conversationId, head);
-    const id = crypto.randomUUID(), input = { conversationId, id, text: '1-Yes', tasks: [task], attachments: [], answers: [{ task, question: 'replay-Q1' }] };
+    const id = crypto.randomUUID(), input = { conversationId, id, text: '1-Yes', attachments: [], answers: [{ task, question: 'replay-Q1' }] };
     const first = await h.post('/api/coordinator/messages', input); assert.equal(first.status, 200);
     questionFact(h.root, task, 'replay-stop', { expires: true });
     if (withdrawn) assert.equal((await h.post('/api/coordinator/messages/withdraw', { conversationId, id })).status, 200);

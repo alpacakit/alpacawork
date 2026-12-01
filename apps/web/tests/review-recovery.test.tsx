@@ -64,7 +64,7 @@ const send=()=>fireEvent.click(document.querySelector('[data-ask-send]')!);
 
 for(const [restored,snapshot] of [[false,false],[true,false],[true,true]] as const) test(`${restored?'restored':'fresh'} ${snapshot?'snapshot':'Run'} send-back keeps its complete source intent`,async()=>{
  const {posts,intent}=setup({restored,snapshot});send();await waitFor(()=>expect(posts).toHaveLength(1));
- expect(posts[0]!.intent).toEqual(intent);expect(posts[0]!.tasks).toEqual(['T3']);expect(posts[0]!.answers).toBeUndefined();
+ expect(posts[0]!.intent).toEqual(intent);expect(posts[0]!.answers).toBeUndefined();
  const frozen=useDraftStore.getState().entries[outgoingKey(root,posts[0]!.id)]!;
  expect(JSON.parse(frozen.values.submitted!).intent).toEqual(intent);expect(frozen.values.readerIntent).toBeUndefined();expect(frozen.values.readerIntentTurn).toBeUndefined();
  send();expect(posts).toHaveLength(1);
@@ -94,7 +94,7 @@ test('real send, refusal, recovery and resend preserve the original full payload
  await waitFor(()=>expect(useDraftStore.getState().entries[outgoingKey(root,first.id)]?.values.stage).toBe('refused'));
  await waitFor(()=>expect(useOutbox.getState().live.size).toBe(0));
  act(()=>{expect(restoreReaderDraft(root,cid,'T3')).toBe(true);});send();
- await waitFor(()=>expect(posts).toHaveLength(2));expect(posts[1]!.intent).toEqual(intent);expect(posts[1]!.text).toBe(first.text);expect(posts[1]!.tasks).toEqual(['T3']);expect(posts[1]!.id).not.toBe(first.id);
+ await waitFor(()=>expect(posts).toHaveLength(2));expect(posts[1]!.intent).toEqual(intent);expect(posts[1]!.text).toBe(first.text);expect(posts[1]!.id).not.toBe(first.id);
  send();expect(posts).toHaveLength(2);
 });
 test('unknown delivery retains the fixed original operation and checks the same ID and payload',async()=>{
@@ -135,6 +135,6 @@ for (const failure of [403, 404, 503, 'unverified'] as const) test(`prepared pro
   }));
   await act(async () => { await queryClient.fetchQuery({ ...options, staleTime: 0 }); });
   expect(posts).toEqual([]); send(); await waitFor(() => expect(posts).toHaveLength(1));
-  expect(posts[0]!.intent).toEqual(intent); expect(posts[0]!.tasks).toEqual(['T3']);
+  expect(posts[0]!.intent).toEqual(intent); 
   expect(useSitting.getState().departures.T1).toBeUndefined();
 });

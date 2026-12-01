@@ -26,7 +26,8 @@ import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskL
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
 import { serverSettingsSchema } from './server-settings.js';
 import { z } from 'zod';
-import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
+import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetInputSchema,
+  coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS, CONDITION_STATUS_RULE } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
@@ -78,6 +79,7 @@ const groups: Readonly<Record<string, string>> = {
   run: 'Unfinished Runs, Run results and stopping',
   coordinator: 'Coordinator conversation references',
   'coordinator reply': 'Answers referenced by the current Run’s messages',
+  'coordinator message': 'The Tasks a message to the coordinator is shown under',
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
@@ -687,6 +689,12 @@ const definitions = {
     { output: coordinatorMemoSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
+  'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInputSchema, [
+    text('message', 'Request ID of the message'), list('tasks', 'Every Task (or project) to show it under'),
+    boolean('none', 'Show it under no Task'),
+  ], { output: coordinatorMessageSetResultSchema, help: help(
+    'Supply exactly one of --tasks or --none. It replaces what the message had, so a wrong one is corrected by setting it again, also after the reply.',
+    'Until it is set, the message is shown under the Tasks its own writes (--source-request) left a record on.') }),
   'coordinator/reply/get': command('read', 'Read an answer referenced by a message delivered to the current screen Run (1,200 characters)', coordinatorReplyGetInput,
     [text('message', 'Reply source Request ID'), number('from', 'First character, starting at 1')], { output: replyPageSchema }),
   'operation/get': command('read', 'Read what a write saved, by its op-id', z.object({ opId: z.string().min(1) }),

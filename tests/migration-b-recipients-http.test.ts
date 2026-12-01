@@ -8,7 +8,7 @@ import { startFakeCoordinator } from '../e2e/coordinator-fixture.ts';
 import { patchTask } from '../e2e/fixture/task-state.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 
-test('recipients: a retained done Task receives the dialogue and the viewed Task receives no history', async () => {
+test('recipients: a done Task set for a message receives the dialogue and the Task named in its words receives none', async () => {
   const runtime = await start(undefined, startFakeCoordinator);
   try {
     const post = async (path: string, body: object) => {
@@ -25,7 +25,7 @@ test('recipients: a retained done Task receives the dialogue and the viewed Task
     patchTask(runtime.root, first, { state: 'done' });
     const conversation = (await (await fetch(`${runtime.origin}/api/coordinator`)).json()).conversation;
     const id = crypto.randomUUID();
-    await post('coordinator/messages', { conversationId: conversation.id, id, text: `${first}（Retained first） Keep my saved draft`, tasks: [first], attachments: [] });
+    await post('coordinator/messages', { conversationId: conversation.id, id, text: `${second}（Retained second） Keep my saved draft`, attachments: [] });
     const until = Date.now() + 30_000;
     let turn;
     do {
@@ -35,11 +35,12 @@ test('recipients: a retained done Task receives the dialogue and the viewed Task
       await delay(50);
     } while (Date.now() < until);
     assert.equal(turn?.status, 'succeeded');
+    await post('commands/coordinator/message/set', { message: id, tasks: [first] });
     const db = new DatabaseSync(join(runtime.root, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });
     try {
       assert.deepEqual(db.prepare('SELECT k.external_id AS id FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid').all().map(row => row.id).sort(), [first]);
     } finally { db.close(); }
-    const history = async (task: string) => (await (await fetch(`${runtime.origin}/api/task/history?task=${task}&limit=80`)).json()).events.filter((event: any) => event.kind === 'dialogue');
+    const history = async (task: string) => (await (await fetch(`${runtime.origin}/api/task/history?task=${task}&mode=latest`)).json()).events.filter((event: any) => event.kind === 'dialogue');
     assert.equal((await history(first)).length, 1);
     assert.equal((await history(second)).length, 0);
   } finally { await runtime.stop(); }

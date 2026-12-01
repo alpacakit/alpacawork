@@ -42,13 +42,11 @@ export const coordinatorAnswersSchema = z.array(coordinatorAnswersInputSchema.el
 }).strict()).min(1);
 export type CoordinatorAnswers = z.infer<typeof coordinatorAnswersInputSchema>;
 /**
- * Frozen message metadata retained with its Run. `tasks` are the draft's target set (labels and IDs in its words); an
- * ID with no Task is kept but links nothing. Answers and reader intents name the Tasks they act on, which must exist. `context` belongs to historical Run snapshots only: new admissions write null and
+ * Frozen message metadata retained with its Run. Answers and reader intents name the Tasks they act on, which must exist. `context` belongs to historical Run snapshots only: new admissions write null and
  * neither the screen input nor the agent prompt accepts viewing context.
  */
 export const coordinatorMessageSchema = z.object({
   context: taskIdSchema.nullable(),
-  tasks: z.array(taskIdSchema).optional(),
   skills: z.array(z.string().min(1).max(256)).max(128).optional(),
   attachments: z.array(z.string()).max(COORDINATOR_ATTACHMENT_LIMIT),
   intent: recordedOperationSchema.nullable(),
@@ -62,7 +60,6 @@ export type CoordinatorMessage = z.infer<typeof coordinatorMessageSchema>;
  */
 export const coordinatorMessageInputSchema = z.object({
   conversationId: z.string(), id: z.string(), text: z.string(),
-  tasks: coordinatorMessageSchema.shape.tasks,
   skills: coordinatorMessageSchema.shape.skills,
   attachments: coordinatorMessageSchema.shape.attachments,
   intent: coordinatorIntentSchema.optional(),
@@ -73,10 +70,10 @@ export const coordinatorMessageInputSchema = z.object({
   { message: 'A message needs words or a file', path: ['text'] });
 export type CoordinatorMessageInput = z.input<typeof coordinatorMessageInputSchema>;
 
-/** Admission treats task IDs and invoked skills as sets; attachments and answers keep their order. */
-export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'tasks' | 'skills' | 'attachments' | 'answers' | 'retryOf'>
+/** Admission treats invoked skills as a set; attachments and answers keep their order. */
+export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'skills' | 'attachments' | 'answers' | 'retryOf'>
   & { intent?: CoordinatorMessage['intent'] }): CoordinatorMessage {
-  return { context: null, tasks: [...new Set(input.tasks ?? [])].sort(), attachments: input.attachments,
+  return { context: null, attachments: input.attachments,
     intent: input.intent ?? null, ...(input.skills?.length ? { skills: [...new Set(input.skills)].sort() } : {}),
     ...(input.answers === undefined ? {} : { answers: input.answers }), ...(input.retryOf === undefined ? {} : { retryOf: input.retryOf }) };
 }
@@ -126,7 +123,6 @@ export const coordinatorTurnSchema = z.object({
   id: z.string(), at: z.string(), ask: z.string(),
   /** Serve's receipt of the input it took (coordinatorMessageDigest of the admitted message), as a status carries it. */
   inputDigest: digestSchema,
-  tasks: coordinatorMessageSchema.shape.tasks,
   skills: coordinatorMessageSchema.shape.skills,
   attachments: coordinatorMessageSchema.shape.attachments,
   intent: recordedOperationSchema.optional(), answers: coordinatorMessageSchema.shape.answers,
@@ -176,6 +172,14 @@ export const coordinatorMemoSetInputSchema = z.object({
   text: z.string().refine(text => Array.from(text).length <= COORDINATOR_MEMO_LIMIT,
     { message: 'Coordinator memo is limited to 2,000 characters' }),
 }).strict();
+
+/** The Tasks a message is shown under, replacing what it had; `none` leaves it in the conversation only. */
+export const coordinatorMessageSetInputSchema = z.object({
+  message: coordinatorMessageId, tasks: z.array(taskIdSchema).min(1).optional(), none: z.literal(true).optional(),
+}).strict().refine(input => (input.tasks === undefined) !== (input.none === undefined),
+  { message: 'Supply exactly one of tasks or none', path: ['tasks'] });
+export type CoordinatorMessageSetInput = z.output<typeof coordinatorMessageSetInputSchema>;
+export const coordinatorMessageSetResultSchema = z.object({ message: coordinatorMessageId, tasks: z.array(taskIdSchema) }).strict();
 
 /** A page can seek an older reply directly, or continue backwards from an exclusive cursor. */
 export const coordinatorTurnsInputSchema = coordinatorConversationInputSchema.extend({

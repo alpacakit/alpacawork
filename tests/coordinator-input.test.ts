@@ -184,10 +184,10 @@ test('a refusal leaves its handover uncertain, so the message is never delivered
   assert.equal((await h.post('messages/withdraw', { id })).status, 409);
 });
 
-test('send now preserves explicit recipients without adding viewing context to the agent input', async t => {
+test('send now adds no viewing context to the agent input', async t => {
   const h = await fixture(t), parent = await h.begin();
-  const inputs = [{ tasks: [h.project], text: `${h.project} look` },
-    { tasks: [], text: 'General question https://example.test/?task=T1' }];
+  const inputs = [{ text: `${h.project} look` },
+    { text: 'General question https://example.test/?task=T1' }];
   const requests: string[] = [];
   for (const input of inputs) {
     const id = crypto.randomUUID(); requests.push(id);
@@ -197,15 +197,7 @@ test('send now preserves explicit recipients without adding viewing context to t
     const run = h.run(id);
     assert.equal(run.role, 'coordinator');
     if (run.role !== 'coordinator') assert.fail('coordinator Run required');
-    assert.deepEqual(run.message.tasks, input.tasks);
     assert.equal(run.message.context, null);
-    const store = RunStore.openReadable(h.root, { busyTimeoutMs: 1000 })!;
-    try {
-      const targets = store.connection.prepare(`SELECT k.external_id FROM task_dialogues d
-        JOIN tasks k ON k.id=d.task_uuid WHERE d.request_id=?`)
-        .all(id).map(row => row.external_id);
-      assert.deepEqual(targets, input.tasks, 'joined message keeps only its own explicit targets');
-    } finally { store.close(); }
   }
   h.release();
   const state = await h.until(state => state.turns.find(turn => turn.id === parent)?.status === 'succeeded');

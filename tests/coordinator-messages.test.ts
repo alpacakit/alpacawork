@@ -10,17 +10,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
-import { deliveredMessages, dialoguesOf, linkMessage, messageForRun, resultsOf, sourceMessage } from
+import { deliveredMessages, dialoguesOf, messageForRun, resultsOf, sourceMessage } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { call, callerWorkspace, claudeConversation, post, run, conversationHeaders } from './coordinator-caller.fixture.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 });
   try { return store.write(work); } finally { store.close(); }
-};
-const runtime = (root: string, id: string) => {
-  const runs = new RunStore(root, { busyTimeoutMs: 1000 });
-  try { return runs.runtimeGet(id) as CoordinatorRunRecord; } finally { runs.close(); }
 };
 /** A joined Request has both the joined Run reference and the taken receipt of its actual executing Run. */
 function joinInput(root: string, head: { id: string }, joined: { id: string }, taken = true) {
@@ -57,45 +54,22 @@ test('a source Request is the pinned Run own input or a proved taken joined inpu
   });
 });
 
-test('Request links deduplicate explicit targets without inheriting prose or reply targets; words and answers stay in Request/Run', t => {
-  const w = callerWorkspace(t), head = w.screenRun({ words: `Look at ${w.project} and T999999`, session: 'head',
-    tasks: [w.project, w.project, ...Array.from({ length: 32 }, (_, n) => `T${900000 + n}`)] });
-  control(w.root, db => {
-    let lookups = 0;
-    const prepare = db.prepare.bind(db);
-    const hook = t.mock.method(db, 'prepare', (sql: string) => {
-      if (/^SELECT/.test(sql) && /\b(?:FROM|JOIN) tasks\b/.test(sql)) lookups++;
-      return prepare(sql);
-    });
-    try { linkMessage(db, runtime(w.root, head.id)); } finally { hook.mock.restore(); }
-    assert.equal(lookups, 1, 'explicit labels share one lookup, including missing sample IDs');
-    linkMessage(db, runtime(w.root, head.id));
-    assert.equal(db.prepare('SELECT count(*) AS n FROM task_dialogues').get()!.n, 1);
-    assert.deepEqual(dialoguesOf(db, [new TaskRepository(w.root, db).metadataWithHistory(w.project)]), [{ taskId: w.project, messageId: head.requestId,
-      at: db.prepare('SELECT submitted_at FROM requests WHERE id=?').get(head.requestId)!.submitted_at,
-      words: `Look at ${w.project} and T999999`, answer: null }]);
-  });
+test('a dialogue takes its words and answer from its Request and Run; a reply reference links nothing', t => {
+  const w = callerWorkspace(t), head = w.screenRun({ words: `Look at ${w.project}`, session: 'head' });
+  control(w.root, db => setMessageTasks(db, { message: head.requestId, tasks: [w.project] }));
   w.end(head, 'succeeded', 'Completed answer');
-  const reply = w.screenRun({ words: 'Follow-up', session: 'reply', replyTo: head.requestId });
-  control(w.root, db => {
-    linkMessage(db, runtime(w.root, reply.id));
-    const linked = dialoguesOf(db, [new TaskRepository(w.root, db).metadataWithHistory(w.project)]);
-    assert.equal(linked.find(row => row.messageId === head.requestId)!.answer, 'Completed answer');
-    assert.equal(linked.some(row => row.messageId === reply.requestId), false, 'a reply reference does not grant recipient targets');
-    assert.deepEqual(db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('coordinator_turns','task_claims')").all(), []);
-    assert.deepEqual(db.prepare('PRAGMA table_info(task_dialogues)').all().map(row => row.name).sort(), ['request_id', 'task_uuid']);
-    const refusalColumns = db.prepare('PRAGMA table_info(coordinator_refusals)').all();
-    assert.deepEqual(refusalColumns.map(row => row.name).sort(), ['code_only', 'problem_json', 'refused_at', 'request_id', 'task_uuid']);
-    assert.equal(refusalColumns.find(row => row.name === 'problem_json')!.notnull, 0);
-  });
+  w.screenRun({ words: 'Follow-up', session: 'reply', replyTo: head.requestId });
+  control(w.root, db => assert.deepEqual(dialoguesOf(db, [new TaskRepository(w.root, db).metadataWithHistory(w.project)]), [{ taskId: w.project,
+    messageId: head.requestId, at: db.prepare('SELECT submitted_at FROM requests WHERE id=?').get(head.requestId)!.submitted_at,
+    words: `Look at ${w.project}`, answer: 'Completed answer' }]));
 });
 
 test('a dialogue carries its answer\'s kept file copies while its conversation holds them, so History draws the same images', t => {
-  const w = callerWorkspace(t), head = w.screenRun({ words: `Show ${w.project}`, session: 'head', tasks: [w.project] });
+  const w = callerWorkspace(t), head = w.screenRun({ words: `Show ${w.project}`, session: 'head' });
   w.end(head, 'succeeded', '![Before](/tmp/before.png)');
   const files = [{ state: 'ready', href: '/tmp/before.png', name: 'before.png', size: 3 }];
   control(w.root, db => {
-    linkMessage(db, runtime(w.root, head.id));
+    setMessageTasks(db, { message: head.requestId, tasks: [w.project] });
     db.prepare("UPDATE runs SET record=json_set(record,'$.answerFiles',json(?)) WHERE id=?").run(JSON.stringify(files), Number(head.id.slice(1)));
     const read = () => dialoguesOf(db, [new TaskRepository(w.root, db).metadataWithHistory(w.project)])[0]!.answerFiles;
     assert.deepEqual(read(), { requestId: head.requestId, files });

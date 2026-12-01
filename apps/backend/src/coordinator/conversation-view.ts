@@ -63,8 +63,7 @@ function drawnTurn(request: Record<string, unknown>, run: CoordinatorRunRecord, 
     ...(request.coordinator_files_expired_at !== null ? { filesExpired: true as const } : {}),
     ...run.message.skills === undefined ? {} : { skills: run.message.skills },
     ...run.message.intent === null ? {} : { intent: run.message.intent },
-    ...run.message.answers === undefined ? {} : { answers: run.message.answers }, answer: null, answeredAt: null, error: null,
-    ...run.message.tasks === undefined ? {} : { tasks: run.message.tasks }, result: done, seen: false, waiting };
+    ...run.message.answers === undefined ? {} : { answers: run.message.answers }, answer: null, answeredAt: null, error: null, result: done, seen: false, waiting };
   if (run.state === 'queued') {
     if (handover && inputUnsettled(handover.state)) return { ...turn, status: 'sending', ...into(handover.into) };
     const deliveryError: CoordinatorTurn['deliveryError'] = handover?.state !== 'not_sent' ? undefined

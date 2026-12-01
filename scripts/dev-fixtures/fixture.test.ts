@@ -109,7 +109,6 @@ test('timeline scene reloads every Task and Coordinator Run with its conversatio
     const reply = dialogue[0]!;
     assert.equal(reply.state, 'succeeded');
     assert.equal(reply.message.context, scene.open.middle);
-    assert.deepEqual(reply.message.tasks, [scene.open.middle]);
     assert.ok(store.getText(reply.id)?.result, 'the conversation keeps its reply');
   } finally { store.close(); }
 });

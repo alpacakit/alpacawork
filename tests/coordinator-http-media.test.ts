@@ -14,14 +14,12 @@ import { messagePart, type View, records, fixture } from './helpers/coordinator-
 test('card API runs a real server child without a credential in its own folder, resumes, clears and passes an attachment', async t => {
   const h = await fixture(t);
   const first = await h.get();
-  // The screen names recipient Tasks, never its currently displayed panel. (An ID with no Task is admitted and links
-  // nothing: coordinator-http-context.)
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: first.id, id: crypto.randomUUID(), text: 'first',
-    tasks: ['default/T13'], attachments: [] })).status, 400);
+    tasks: [h.project], attachments: [] })).status, 400, 'a message names no Tasks');
   assert.equal((await h.get()).turns.length, 0);
   assert.deepEqual(h.records(first.id), [], 'a refused message records nothing');
   const id1 = crypto.randomUUID();
-  const sent1 = await h.post('/api/coordinator/messages', { conversationId: first.id, id: id1, text: 'first', tasks: [h.project], attachments: [] });
+  const sent1 = await h.post('/api/coordinator/messages', { conversationId: first.id, id: id1, text: 'first', attachments: [] });
   assert.equal(sent1.status, 200);
   const one = await h.done(id1);
   assert.equal(one.status, 'succeeded');
@@ -33,7 +31,7 @@ test('card API runs a real server child without a credential in its own folder, 
   assert.equal(answer1.run, null); assert.equal(answer1.workspace, h.root);
   assert.equal(answer1.cwd, cwd); assert.equal(statSync(cwd).mode & 0o777, 0o700); assert.deepEqual(readdirSync(cwd), []);
   assert.equal(h.records(first.id)[0]?.launch?.credential, null);
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId: first.id, id: id1, text: 'first', tasks: [h.project], attachments: [] })).status, 200);
+  assert.equal((await h.post('/api/coordinator/messages', { conversationId: first.id, id: id1, text: 'first', attachments: [] })).status, 200);
   assert.equal((await h.get()).turns.length, 1);
   assert.equal(h.records(first.id).length, 1, 'the same message ID with the same input is the same Request');
   const id2 = crypto.randomUUID();

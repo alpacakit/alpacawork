@@ -2,7 +2,7 @@ import { assertImportAdmission } from '../release/journal.js';
 import { thisRelease } from '../release/location.js';
 /**
  * One transactional projection of validated execution facts and managed output's first session. Cursor, receipts, results, routing dirtiness and
- * coordinator message links move together. A coordinator's answer keeps its linked files first (`captureAnswer`).
+ * move together. A coordinator's answer keeps its linked files first (`captureAnswer`).
  */
 import { join } from 'node:path';
 import { lstatSync } from 'node:fs';
@@ -20,7 +20,6 @@ import { captureAnswer, recordEnd, type AnswerCapture } from './ending.js';
 import { reserveAiFallback } from './ai-fallback.js';
 import type { EndObservation, Outcome } from './result-observation.js';
 import { reserveAutomaticCoordinatorReset } from '../coordinator/continuation.js';
-import { linkMessage } from '../coordinator/messages.js';
 import { executionImportCandidates, executionReference } from './execution-obligations.js';
 import { runtimeAdapter } from '../agents/registry.js';
 import { recordCompaction, settleCompaction } from './compactions.js';
@@ -29,8 +28,8 @@ const importFormat = protocolFingerprint();
 /**
  * Records, in the caller's transaction on `db`, what became of one input handed to `into`'s agent (`input`, its
  * run_inputs row): `state`, proved by `receipt`; a taken input stays taken. When the agent took in a later message
- * (not its Run's own prompt), that message's queued Run joins `into` at `at`, and a coordinator's Request is linked.
- * The importer records the manager's receipts here, and recovery those it reads back after the manager was lost; no one else joins a Run or links a Request on a receipt.
+ * (not its Run's own prompt), that message's queued Run joins `into` at `at`.
+ * The importer records the manager's receipts here, and recovery those it reads back after the manager was lost; no one else joins a Run on a receipt.
  */
 function recordReceipt(db: DatabaseSync, tx: RunTransaction, input: Record<string, SQLOutputValue>,
   state: 'taken' | 'not_sent' | 'uncertain', receipt: unknown, into: RunId, at: string): void {
@@ -41,7 +40,6 @@ function recordReceipt(db: DatabaseSync, tx: RunTransaction, input: Record<strin
   if (joined?.state !== 'queued') return;
   tx.finish({ ...joined, state: 'joined', into, ended_at: at }, { state: 'missing', text: null });
   tx.updateRequest(joined.requestId, DELIVERY_STATE.queued);
-  if (joined.role === 'coordinator') linkMessage(db, joined);
 }
 
 /**
@@ -230,7 +228,6 @@ export class RunEventImporter {
       if (!row.spawn_intent || row.started_json !== null) throw new Error('Invalid process start');
       db.prepare('UPDATE run_attempts SET started_json=? WHERE attempt_id=?').run(JSON.stringify(event.payload), attempt);
       tx.update({ ...run, pids: { ...run.pids, agent: event.payload.pid } });
-      if (run.role === 'coordinator') linkMessage(db, run);
     } else if (event.type === 'session') {
       if (run.session && run.session.id !== event.payload.id) throw new Error('Session identity changed');
       if (!run.session) tx.update({ ...run, session: { provider: run.agent, id: event.payload.id } });
