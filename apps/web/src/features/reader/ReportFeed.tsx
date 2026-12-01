@@ -64,7 +64,7 @@ import { ReportBody } from "./ReportBody";
 import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
-import { LiveOutcome, LivePerson, LiveRest, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { LiveOutcome, LivePerson, LiveRest, partAim, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
@@ -965,7 +965,7 @@ function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: T
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div ref={live?.box} data-turn-work={live?.turn.turnKey} onClickCapture={live ? held : undefined} className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
+  return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
       <PersonDetail run={run} task={task} onFollow={onFollow} /></LivePerson>)}
@@ -979,7 +979,7 @@ function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: T
         <span className="flex min-h-lh items-center gap-1"><span className="cap-box">{unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</span>
         <Icon name="down" className={`size-3 transition-transform duration-(--motion-base) ${unfolded ? "rotate-180" : ""}`} /></span></button></li>}
     </ul>}
-    {live && <LiveRest live={live} ask={ask} />}
+    <LiveRest live={live} ask={ask} />
   </div></li>;
 }
 
@@ -1042,7 +1042,7 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
  * The words open and close as every History disclosure does (LeadNote), and the ⌄ turns with them, there where there is
  * more to open: words cut short, or a member's part of the turn's work (the owner's is all of it, at the card's end).
  */
-function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: LiveTurn | null; task: TaskDetail; onFollow: (id: string) => void }) {
+function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const { open, setOpen } = useContext(WorkingView)!;
   const duration = useDuration();
@@ -1054,9 +1054,9 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
     keepPressedRow(row);
     setOpen(!open);
   };
-  const part = live?.now.get(run.id), flow = part ? live!.flowOf(part) : null;
+  const part = live.now.get(run.id), flow = part ? live.flow(part.seat.key, part.ids, () => setOpen(false)) : null;
   const [more, setMore] = useState(false);
-  const aim = part?.jobs.map(job => job.request?.words).filter(Boolean).at(-1);
+  const aim = partAim(part);
   return <><div className="px-4 py-3 narrow:px-3"><div role="button" tabIndex={0} aria-expanded={open} data-working-here data-working-person={run.placementId}
     onClick={event => {
       // Let nested controls and text selection handle their own press.
@@ -1081,7 +1081,7 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
     </div>
     <TookOver run={run} />
     {aim && <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>}
-    {part && live?.work && <LiveOutcome work={live.work} part={part} />}
+    {part && live.work && <LiveOutcome work={live.work} part={part} />}
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
   </div></div>

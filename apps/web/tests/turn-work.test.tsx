@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
@@ -78,7 +78,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   const below: never[] = [];
   function Card() {
     const live = useLiveTurn(turn, runs, below);
-    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}{live && <LiveRest live={live} ask={null} />}</>;
+    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} ask={null} /></>;
   }
   const { container } = render(page(client(), <Card />));
   await waitFor(() => expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]));
@@ -88,4 +88,32 @@ test("in the card, two people on one seat each say what they were asked, and one
   fireEvent.click(container.querySelectorAll<HTMLElement>("[data-working-person] > button")[1]!);
   expect([...container.querySelectorAll("[data-working-person]")].map(each => each.querySelector("button")!.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
   expect([...container.querySelectorAll("[data-turn-job]")].map(each => (each as HTMLElement).dataset.turnJob)).toEqual(["2"]);
+});
+
+test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
+  const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, by: "asker" as const };
+  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdict: back };
+  const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), words: "done 2", more: false, failure: null } : null });
+  const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });
+  const none_: never[] = [];
+  function Card({ done }: { done: boolean }) {
+    const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs as never, none_);
+    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} ask={null} /></>;
+  }
+  read.work.mockImplementation(async () => value(false));
+  const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
+  expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1);
+  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
+  expect([...container.querySelectorAll("[data-turn-job]")].map(each => (each as HTMLElement).dataset.turnJob).sort()).toEqual(["1", "2"]);
+  read.work.mockImplementation(async () => value(true));
+  rerender(page(queries, <Card done />));
+  await waitFor(() => expect(container.textContent).toContain("done 2"));
+  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
+  expect(container.querySelector("[data-turn-outcome]")).not.toBeNull();
+  // Closed from inside, it is its own row that closes.
+  fireEvent.click(container.querySelector<HTMLElement>('[aria-label="turns.closeSeat"]')!);
+  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
 });

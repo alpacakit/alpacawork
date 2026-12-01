@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -15,11 +15,13 @@ import { seatModel, useTurnWords } from "./turn-words";
 /** How many of those who are done the card lists unasked, the latest first; those whose work was sent back are always among them. */
 const LISTED = 3;
 
-/** One person's part of a turn: those on one seat (the same role, model and effort) each have their own. */
-type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[] };
-const RUN = "@person:";
-/** A turn's work as if it held this part's jobs alone. */
-const partWork = (work: Work, part: Part): Work => ({ ...work, jobs: work.jobs.filter(job => job.seat !== part.seat.key || part.jobs.includes(job)) });
+/** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
+type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string> };
+const personKey = (placement: string) => `@person:${placement}`;
+/** A turn's work as if this part's jobs, and no others, were done on its seat. */
+const partWork = (work: Work, { seat, ids }: Part): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
+/** What a person was asked last is what they are at. */
+export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
 export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
@@ -29,30 +31,36 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
   const parts = useMemo(() => {
     const now = new Map<string, Part>(), done: (Part & { at: string; words: string; outcome: SeatOutcome | null })[] = [];
     if (!work) return { now, done, any: false };
-    const held = new Map<string, { seat: TurnSeat; placement: string | undefined; jobs: TurnJob[] }>();
+    const held = new Map<string, TurnJob[]>(), seats = new Map(work.seats.map(seat => [seat.key, seat]));
     for (const job of work.jobs) {
-      const seat = work.seats.find(each => each.key === job.seat);
+      const seat = seats.get(job.seat);
       // A Task below at work again is a line of its own.
       if (!seat || seat.role !== "member" && (seat.role !== "child" || below.some(each => each.id === seat.task))) continue;
-      const { placement } = job, key = `${RUN}${placement ?? ""} ${seat.key}`;
-      const part = held.get(key) ?? { seat, placement, jobs: [] };
-      part.jobs.push(job); held.set(key, part);
+      const key = job.placement && seat.role === "member" ? personKey(job.placement) : seat.key;
+      held.set(key, [...held.get(key) ?? [], job]);
     }
-    for (const [key, { seat, placement, jobs }] of held) {
-      const run = runs.find(each => placement ? each.placementId === placement : jobs.some(job => (job.runs as readonly string[]).includes(each.id)));
-      const part: Part = { key, seat, jobs };
+    const last = (at: (job: TurnJob) => string | undefined, jobs: readonly TurnJob[]) => jobs.filter(job => at(job)).sort((a, b) => at(a)! < at(b)! ? -1 : 1);
+    for (const [key, all] of held) {
+      const jobs = last(job => job.request?.at ?? job.at ?? job.report?.at, all), part: Part = { key, seat: seats.get(jobs.at(-1)!.seat)!, jobs, ids: new Set(jobs.map(job => job.id)) };
+      const run = runs.find(each => key === personKey(each.placementId));
       if (run) { now.set(run.id, part); continue; }
-      const last = jobs.filter(job => job.report).sort((a, b) => a.report!.at < b.report!.at ? -1 : 1).at(-1)?.report;
-      if (last) done.push({ ...part, at: last.at, words: last.words, outcome: seatOutcome(partWork(work, part), seat.key) });
+      const report = last(job => job.report?.at, jobs).at(-1)?.report;
+      if (report) done.push({ ...part, at: report.at, words: report.words, outcome: seatOutcome(partWork(work, part), part.seat.key) });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
   }, [work, runs, below, records]);
   const { flow } = reading;
-  const flowOf = (part: Part, close?: () => void) => flow(part.seat.key, new Set(part.jobs.map(job => job.id)), close);
-  return turn && { box, turn, ...reading, ...parts, flowOf, open, all: open === EVERYONE };
+  // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them.
+  const [people, setPeople] = useState<ReadonlySet<string>>(NOBODY);
+  const toggle = useCallback((key: string, row: HTMLElement) => { keepPressedRow(row); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
+  const flowOf = (part: Part) => flow(part.seat.key, part.ids, close => toggle(part.key, rowOf(close)));
+  return { box, turn, ...reading, ...parts, flowOf, people, toggle, all: open === EVERYONE };
 }
-export type LiveTurn = NonNullable<ReturnType<typeof useLiveTurn>>;
+export type LiveTurn = ReturnType<typeof useLiveTurn>;
+const NOBODY: ReadonlySet<string> = new Set();
+/** The row a part of the card was opened from. */
+const rowOf = (inside: HTMLElement) => inside.closest("[data-live-person]")?.querySelector<HTMLElement>("[data-turn-seat]") ?? inside;
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
@@ -67,15 +75,13 @@ const UNDER = "pl-5.5";
  * Another person at work in the card: who, what for, and what they last said, on one line each. A press opens their words
  * whole, their steps, and their part of the turn's work.
  */
-export function LivePerson({ run, live, name, time, context, words, children }: { run: ControlRunDTO; live: LiveTurn | null; name: ReactNode; time: ReactNode; context: ReactNode; words: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function LivePerson({ run, live, name, time, context, words, children }: { run: ControlRunDTO; live: LiveTurn; name: ReactNode; time: ReactNode; context: ReactNode; words: string; children: ReactNode }) {
   const { ui } = useTurnWords();
-  const part = live?.now.get(run.id);
-  const outcome = part && live?.work ? seatOutcome(partWork(live.work, part), part.seat.key) : null;
-  // What they were asked last is what they are at.
-  const aim = part?.jobs.filter(job => job.request).sort((a, b) => a.request!.at < b.request!.at ? -1 : 1).at(-1)?.request?.words, said = words.replace(/\s+/g, " ").trim();
-  return <div data-working-person={run.placementId} className="overflow-clip border-t border-rule text-xs last:rounded-b-md">
-    <button type="button" data-turn-seat={part?.key} aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={ROW}>
+  const key = personKey(run.placementId), open = live.people.has(key), part = live.now.get(run.id);
+  const outcome = part && live.work ? seatOutcome(partWork(live.work, part), part.seat.key) : null;
+  const aim = partAim(part), said = words.replace(/\s+/g, " ").trim();
+  return <div data-live-person data-working-person={run.placementId} className="overflow-clip border-t border-rule text-xs last:rounded-b-md">
+    <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)} className={ROW}>
       <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 items-center"><WorkMark /></span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft">{name}<span className="sr-only">{ui("state.doing")}</span><span className="whitespace-nowrap tabular-nums">{time}</span></span>
         {context}<span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
@@ -83,7 +89,7 @@ export function LivePerson({ run, live, name, time, context, words, children }: 
       {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
       {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} flush /></span>}</button>
     <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
-      {part && live?.flowOf(part, () => setOpen(false))}</DisclosureBody>
+      {part && live.flowOf(part)}</DisclosureBody>
   </div>;
 }
 
@@ -97,19 +103,20 @@ export function LiveOutcome({ work, part }: { work: Work; part: Part }) {
 export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; words: string } | null }) {
   const { t, role, clock } = useTurnWords();
   const [more, setMore] = useState(false);
-  const { turn, read, work, done, all, any, pick, pickAll, flow, flowOf, open } = live;
-  const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || each.key === open);
+  const { turn, read, work, done, all, any, people, toggle, pickAll, flow, flowOf } = live;
+  const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
+  if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   const foot = <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
   return <div className="overflow-clip rounded-b-md text-xs">
-    <ul className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} className="border-t border-rule">
-      <button type="button" data-turn-seat={key} aria-expanded={open === key} onClick={event => pick(key, event.currentTarget)} className={ROW}>
+    <ul className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} data-live-person className="border-t border-rule">
+      <button type="button" data-turn-seat={key} aria-expanded={people.has(key)} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
         <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 w-3.5 flex-none items-center text-muted"><Icon name="check" className="size-3.5" /></span>
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
-          <span className={CHEVRON}><DisclosureChevron open={open === key} /></span></span>
+          <span className={CHEVRON}><DisclosureChevron open={people.has(key)} /></span></span>
         <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} flush /></span>}</button>
-      <DisclosureBody release open={open === key} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
+      <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul>
     {any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}
     <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody>

@@ -32,7 +32,7 @@ const OPEN_EDGE = "relative before:pointer-events-none before:absolute before:in
 const LISTED = 5;
 
 /** A turn's agents: who, for what, what became of it, and what they used. One press shows that seat's work right under it. */
-export const TurnAgents = memo(function TurnAgents({ work, starts = NOBODY, open, every, showEvery, pick, under }: { work: TurnWork; starts?: ReadonlyMap<string, readonly number[]>; open: string | null; every: boolean; showEvery: () => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode }) {
+const TurnAgents = memo(function TurnAgents({ work, starts = NOBODY, open, every, showEvery, pick, under }: { work: TurnWork; starts?: ReadonlyMap<string, readonly number[]>; open: string | null; every: boolean; showEvery: () => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode }) {
   const { t } = useTurnWords();
   const all = listedSeats(work).map(seat => ({ seat, outcome: isAsker(seat) || seat.role === "owner" ? null : seatOutcome(work, seat.key) }));
   const told = new Set(every || all.length <= LISTED ? all : all.filter(({ seat, outcome }, at) => at < LISTED - 1 || !!outcome?.back || seat.key === open));
@@ -46,9 +46,9 @@ export const TurnAgents = memo(function TurnAgents({ work, starts = NOBODY, open
   </ul>;
 });
 
-/** The same while some of them work: the time still passing counts too. */
-export function LiveAgents(props: ComponentProps<typeof TurnAgents>) {
-  const people = useContext(TaskPeople), starts = useMemo(() => liveStarts(props.work, people), [props.work, people]);
+/** The same, and while some of them work the time still passing counts too. */
+export function LiveAgents({ live, ...props }: ComponentProps<typeof TurnAgents> & { live: boolean }) {
+  const people = useContext(TaskPeople), starts = useMemo(() => live ? liveStarts(props.work, people) : NOBODY, [live, props.work, people]);
   return <TurnAgents {...props} starts={starts} />;
 }
 
