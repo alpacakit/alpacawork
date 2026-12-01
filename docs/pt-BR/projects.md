@@ -40,12 +40,15 @@ A política é um combinado com a IA, não um mecanismo que a impede. Para limit
 | GitHub Copilot | Login na GitHub CLI (`gh auth login`). O próprio Copilot já vem incluído |
 | Antigravity (`agy`) | Faça login ao executar `agy` no terminal |
 | Grok Build, pi | Login ou uma chave de API |
+| OpenCode (`opencode`) | Um provedor do [OpenCode 2](https://opencode.ai/docs/) configurado na máquina do servidor |
 
 O alpacawork executa a CLI oficial do Antigravity em modo sem interface, conforme permitido pelos [termos do Antigravity](https://antigravity.google/terms/). O Gemini 4 Hydrogen está disponível no plano gratuito. Consulte a [lista de modelos do Google](https://antigravity.google/docs/models) para saber quais planos incluem o Gemini 4 Neon.
 
 Para que o Antigravity encontre a habilidade do alpacawork, adicione o caminho absoluto de `~/.agents/skills` a `entries` em `~/.gemini/config/skills.json`. Veja o [exemplo de configuração do Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Para escolher as IAs que vai usar, ative-as em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”, e pressione “Salvar”. Para dividir o trabalho entre elas, escreva isso na política (“Implementação com o Codex, verificação com o Claude Code”).
+
+Se o provedor exigir login, abra o OpenCode 2 na máquina do servidor e use `/connect`. O OpenCode usa o modelo configurado nele, a menos que você escolha um `provider/model` no alpacawork. Inclua `#variante` para escolher uma variante do modelo. O OpenCode segue as [permissões de ferramentas](https://opencode.ai/docs/permissions/) e recusa pedidos de aprovação durante a execução.
 
 Com o pi, você também pode criar um agente que roda com um modelo local. Para adicionar um modelo ou um agente, peça no campo de mensagem, e o coordenador configura (“Adicione um modelo novo ao Codex”).
 

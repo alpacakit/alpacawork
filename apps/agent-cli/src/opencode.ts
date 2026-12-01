@@ -1,0 +1,153 @@
+/** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
+import { execFile, spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { callTokens } from '@alpacawork/contract/agent-context';
+import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
+import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
+import { parseFlags, withUsage } from './options.js';
+import type { CompactionResult, RuntimeIO } from './run.js';
+import { measuredUsage, usageRecord as record } from './usage.js';
+
+const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
+const permissionRejected = 'This non-interactive run cannot ask the user for permission';
+const PERMISSION_HELP = 'Review the tool permission in OpenCode’s configuration.';
+const PROMPT_EVENTS = new Set(['step_start', 'step_finish', 'text', 'tool_use', 'retry', 'background_wait']);
+
+type Options = { output?: string; session?: string; model?: string };
+type Active = Turn & { message: string | null; text: string; finished: Set<string>; error: string | null };
+
+function options(args: string[]): Options {
+  return withUsage(USAGE, () => {
+    const input: Options = {};
+    parseFlags(args, new Map([
+      ['-o', value => { input.output = value; }],
+      ['--session', value => { input.session = value; }],
+      ['--model', value => { input.model = value; }],
+    ]));
+    return input;
+  });
+}
+
+const helpForPermission = (message: string): string =>
+  message.includes(permissionRejected) ? `${message} ${PERMISSION_HELP}` : message;
+
+export class OpenCodeRuntime extends OneProcessRuntime<Active> {
+  private readonly options: Options;
+  private readonly opening = new AbortController();
+  private session: string | undefined;
+  private usage: AgentUsage | null = measuredUsage('run', { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
+
+  constructor(args: string[], io: RuntimeIO, private readonly command: string) {
+    const parsed = options(args);
+    super(io, { name: 'OpenCode', output: parsed.output ?? null, lines: 'OpenCode' });
+    this.options = parsed;
+    this.session = parsed.session;
+  }
+
+  override async start(): Promise<void> {
+    if (!this.session) return;
+    // --session also creates a session when the ID is absent. Check the saved identity before sending an instruction.
+    // alpacawork serializes its own writers for the conversation.
+    let stdout: string;
+    try {
+      ({ stdout } = await promisify(execFile)(this.command, ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
+        { signal: this.opening.signal, timeout: 15_000, maxBuffer: 256 * 1024 }));
+    } catch (error) {
+      const detail = diagnosticFailure(record(error).stderr)?.message;
+      throw new Error(detail ? `Cannot resume OpenCode session: ${detail}` : 'Cannot read the OpenCode session. Check that OpenCode 2 is installed and the session exists.');
+    }
+    const session = record(record(JSON.parse(stdout)).data);
+    const { directory } = record(session.location);
+    if (session.id !== this.session || typeof directory !== 'string' || realpathSync(directory) !== realpathSync(process.cwd()))
+      throw new Error('OpenCode session ID or working directory does not match');
+  }
+
+  override close(): void {
+    this.opening.abort();
+    super.close();
+  }
+
+  override compact(): Promise<CompactionResult> {
+    return Promise.resolve({ compacted: false, message: 'OpenCode handles compaction automatically' });
+  }
+
+  protected spawnTurn(purpose: Purpose): Active {
+    const child = spawn(this.command, [
+      'run', '--standalone', '--format', 'json',
+      ...(this.options.model ? ['--model', this.options.model] : []),
+      ...(this.session ? ['--session', this.session] : []),
+    ], { stdio: ['pipe', 'pipe', 'inherit'] });
+    return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), error: null };
+  }
+
+  protected override stdinLine(purpose: Purpose): string | null {
+    return purpose.kind === 'instruction' ? purpose.input.text : null;
+  }
+
+  protected receive(active: Active, value: unknown): void {
+    const event = record(value);
+    if (typeof event.type !== 'string') throw new Error('OpenCode returned an invalid event');
+    if (event.type === 'error') {
+      const message = diagnosticFailure(record(event.error).message)?.message ?? 'OpenCode reported an error';
+      active.error = helpForPermission(message);
+      return;
+    }
+    if (!PROMPT_EVENTS.has(event.type)) return;
+    const { sessionID } = event;
+    if (typeof sessionID !== 'string' || !sessionID || (this.session && sessionID !== this.session))
+      throw new Error('OpenCode returned a different or missing session ID');
+    if (!this.session || !active.started) {
+      this.session = sessionID;
+      this.announce(sessionID);
+      this.started(active);
+      if (this.options.model)
+        this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model: this.options.model.split('#')[0] } });
+    }
+    const part = record(event.part), messageId = part.messageID;
+    if (event.type === 'text' && typeof messageId === 'string' && typeof part.text === 'string') {
+      if (active.message !== messageId) { active.message = messageId; active.text = ''; }
+      active.text += part.text;
+      this.emit(active, { type: 'item.completed', item: { type: 'agent_message', text: part.text } });
+    } else if (event.type === 'step_finish' && typeof messageId === 'string' && !active.finished.has(messageId)) {
+      active.finished.add(messageId);
+      this.measure(active, record(part.tokens));
+    } else if (event.type === 'tool_use') this.tool(active, part);
+  }
+
+  private measure(active: Active, tokens: Record<string, unknown>): void {
+    const cache = record(tokens.cache);
+    const step = measuredUsage('run', { input: tokens.input, cacheRead: cache.read, cacheWrite: cache.write,
+      output: callTokens(tokens.output, tokens.reasoning) });
+    if (this.usage && step) {
+      const previous = this.usage.counters, next = step.counters;
+      this.usage = measuredUsage('run', { input: previous.input + next.input, cacheRead: previous.cacheRead + next.cacheRead,
+        cacheWrite: previous.cacheWrite + next.cacheWrite, output: previous.output + next.output });
+    } else this.usage = null;
+    if (step) {
+      const { input, cacheRead, cacheWrite, output } = step.counters;
+      this.emit(active, { type: 'model.output', tokens: output });
+      this.emit(active, { type: 'context.updated', context: { usedTokens: input + cacheRead + cacheWrite + output, compacted: false } });
+    }
+  }
+
+  private tool(active: Active, part: Record<string, unknown>): void {
+    const { id, tool: name } = part, state = record(part.state);
+    if (typeof id !== 'string' || typeof name !== 'string') return;
+    const { command, cwd, workdir } = record(state.input);
+    const item = { id, name, ...(name === 'shell' ? { type: 'command_execution', command, cwd: cwd ?? workdir } :
+      { type: 'dynamic_tool_call', arguments: state.input }) };
+    const exitCode = record(state.metadata).exitCode;
+    const result = typeof state.error === 'string' ? helpForPermission(state.error) : state.output;
+    this.emit(active, { type: 'item.started', item });
+    this.emit(active, { type: 'item.completed', item: { ...item, status: state.status === 'error' ? 'failed' : 'completed', result,
+      ...(typeof exitCode === 'number' ? { exitCode } : {}) } });
+  }
+
+  protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
+    if (code !== 0 || active.error || !active.finished.size)
+      return { failed: active.error ?? `OpenCode stopped without a completed reply (${signal ?? `exit ${code}`})` };
+    return { output: active.text, events: [{ type: 'turn.completed', usage: this.usage }] };
+  }
+}

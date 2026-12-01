@@ -1,6 +1,6 @@
 # Agent CLI
 
-`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, Antigravity, or pi to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
+`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, Antigravity, pi, or OpenCode to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
 
 - `src/cli.ts` selects the agent.
 - `src/run.ts` owns stdin validation and ordering, instruction outcomes, stdout serialization, signals, and exit status.
@@ -49,3 +49,5 @@ Pi is launched as `pi --mode rpc`. The model is one `provider/id` value; the eff
 ## Coordinator launches
 
 Every enabled agent can be the screen's coordinator, using the same setting (kind, selectable values, options and extra environment names) as its other Runs. It runs in an empty `.alpacawork/coordinator/cwd` without a Run credential. There is no separate coordinator launch field. An old `agents.<name>.coordinator` launch block is not removed automatically: if one is left, the settings migration stops and names a path inside that block. Remove it and run the migration again.
+
+OpenCode runs [OpenCode 2 in headless mode](https://opencode.ai/docs/cli/commands/#run) and waits for its background jobs. Configure a provider in OpenCode first. Optional `--model PROVIDER/MODEL[#VARIANT]` overrides OpenCode’s selection. A resume checks the saved session ID and working directory before sending the prompt. OpenCode applies its own tool permissions and declines interactive approval.

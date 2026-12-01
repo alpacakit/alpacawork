@@ -126,7 +126,7 @@ In a terminal, `alpacawork open` also opens it.
 
 - **It is free (MIT License).** AI usage is billed under your existing Claude Code, Codex or other plan.
 - **It runs on your PC.** Keep the PC on and set it not to sleep while you use alpacawork.
-- **It starts AI agents in the same no-approval mode as Claude Code's `bypassPermissions` and Codex's `danger-full-access`, so they don't stop to ask.** You can write what the AI should not do, or should ask you about first, in the [project policy](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#project-policy).
+- **The agents run without stopping to ask for tool approval.** Claude Code uses `bypassPermissions` and Codex uses `danger-full-access`. OpenCode uses its own tool permissions. Its defaults allow many operations without a prompt, and a run declines operations that require approval. You can write what the AI should avoid or ask you about first in the [project policy](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#project-policy).
 - **Tasks, conversations and result files are kept on your PC.** alpacawork does not send them to any outside server run by its developers. Your instructions to the AI, and what the AI reads, are sent to the AI's provider, just as when you use each AI agent directly ([more on how data is handled](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#where-your-data-is-and-what-is-sent-out)).
 
 ## Documentation

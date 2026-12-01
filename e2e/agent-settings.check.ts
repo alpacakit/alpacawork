@@ -35,7 +35,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
   const cards = page.locator('[data-agent-name]');
-  const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'];
+  const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
   await expect.poll(() => cards.evaluateAll(items => items.map(item => item.getAttribute('data-agent-name'))))
     .toEqual([...standard, 'fake']);
   for (const name of standard.slice(2)) {
@@ -46,7 +46,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
     const stack = page.locator(`[data-ai-stack="${kind}"]`);
     await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
-      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi']);
+      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
     for (const name of ['grok', 'pi']) {
       await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))

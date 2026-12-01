@@ -7,7 +7,7 @@ import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from "@alp
 
 /** Each kind's colour: agents of one kind (claude and claude-chrome) share it, and their letters tell them apart. */
 const KIND_COLOR: Record<BuiltinAdapterId, string> = {
-  claude: "#b9775f", codex: "#4f8072", grok: "#737a86", agy: "#5377a4", pi: "#7a6aa8", copilot: "#5577a8",
+  claude: "#b9775f", codex: "#4f8072", grok: "#737a86", agy: "#5377a4", pi: "#7a6aa8", copilot: "#5577a8", opencode: "#557164",
 };
 /** A name of no known kind takes one of these, the same one every time. */
 const OTHER_COLORS = ["#9a7d5e", "#5e8790", "#946c83", "#73865e"];
@@ -26,7 +26,7 @@ export function agentColor(name: string, kind: BuiltinAdapterId | null): string 
 }
 
 /** Each kind's letters, as setup shows the kinds: an agent named after its kind wears them. */
-export const KIND_LETTERS: Record<BuiltinAdapterId, string> = { claude: "Cl", codex: "Cx", grok: "Gk", agy: "Ag", copilot: "Gh", pi: "Pi" };
+export const KIND_LETTERS: Record<BuiltinAdapterId, string> = { claude: "Cl", codex: "Cx", grok: "Gk", agy: "Ag", copilot: "Gh", pi: "Pi", opencode: "Oc" };
 
 /**
  * Two letters for an agent: its kind's when it is named after it (claude → Cl, codex → Cx); otherwise from its own name,

@@ -8,6 +8,7 @@ export const AGENT_NAMES: Record<BuiltinAdapterId, { product: string; short: str
   agy: { product: "Antigravity", short: "Antigravity" },
   pi: { product: "pi", short: "pi" },
   copilot: { product: "GitHub Copilot", short: "Copilot" },
+  opencode: { product: "OpenCode", short: "OpenCode" },
 };
 
 /** An agent's short name as the screen says it: the service's for one named after its kind, else the name as configured. */
