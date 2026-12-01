@@ -48,12 +48,15 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
     </div></DisclosureBody></div>;
 });
 
-/** A Task's work time as its row in the list says it: the Runs that ended, and the time still passing of those that go on. */
+/** A Task's work time as its row in the list says it, from the same facts: the Runs that ended, and the time still passing of those that go on. `ended` stands in for a Task the list does not hold. */
 function Worked({ taskId, ended, below = false }: { taskId: string; ended: number; below?: boolean }) {
   const { t } = useTranslation("tree");
   const index = useTaskIndexFor(taskId), people = usePeopleFor(taskId, true), now = useNow();
-  const { own, subtree } = useMemo(() => taskWorkTime(taskId, index, people.runsByTask), [taskId, index, people]);
-  return workTimeWords(workTimeMs({ doneMs: ended, runningSince: (below ? subtree : own).runningSince }, now), t);
+  const time = useMemo(() => {
+    const { own, subtree } = taskWorkTime(taskId, index, people.runsByTask), time = below ? subtree : own;
+    return index.byId.get(taskId)?.usage ? time : { ...time, doneMs: ended };
+  }, [taskId, index, people, ended, below]);
+  return workTimeWords(workTimeMs(time, now), t);
 }
 
 const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRunStats; taskId: string; below: boolean }) {
