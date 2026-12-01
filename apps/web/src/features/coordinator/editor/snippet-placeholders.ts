@@ -39,7 +39,7 @@ export const snippetPlaceholderKeys = (held: () => boolean) => Extension.create(
     } },
     props: {
       decorations: state => DecorationSet.create(state.doc, placeholdersIn(state.doc).map(({ from, to }) =>
-        Decoration.inline(from, to, { 'data-snippet-placeholder': '', class: 'rounded-sm bg-hover outline-1 outline-line outline-dashed' }))),
+        Decoration.inline(from, to, { 'data-snippet-placeholder': '', class: 'rounded-sm bg-hover' }))),
       handleKeyDown: (view, event) => {
         if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || view.composing || isComposingKey(event) || !view.editable || held()) return false;
         const tr = move(view.state, event.shiftKey);
