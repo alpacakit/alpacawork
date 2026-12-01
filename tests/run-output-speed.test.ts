@@ -127,13 +127,15 @@ test('display sums Runs, holds the latest 5 seconds of output, steps bars with t
   const first = { buckets: [[40, 1000], [41, 10], [95, 10], [96, 3], [100, 12], [101, 1000]] as [number, number][], lastActivityAt: 100 };
   const second = { buckets: [[98, 5]] as [number, number][], lastActivityAt: 99 };
   assert.deepEqual(runOutputSpeed([first, undefined, second], 100), {
-    rate: (10 + 10 + 3 + 12) / 4 + 5, bars: bars({ 10: 3.6, 11: 2.4 }), live: true,
+    rate: (10 + 3 + 12) / 3 + 5, bars: bars({ 10: 3.6, 11: 2.4 }), live: true,
   });
   // A short call reads at its own speed, and the waits between calls do not slow it down.
   assert.equal(speed([[80, 74]], 80)?.rate, 74);
   assert.equal(speed([[70, 60], [80, 100], [85, 80]], 86)?.rate, 80);
-  // It holds, not live, while the next call runs, and until its output is a minute old.
+  // It holds, not live, while the next call runs, until its output leaves the bars.
   assert.deepEqual(speed([[86, 25], [90, 25]], 100), { rate: 25, bars: bars({ 8: 5, 9: 5 }), live: false });
+  assert.deepEqual(speed([[96, 5]], 154), { rate: 5, bars: bars({ 0: 1 }), live: false });
+  assert.deepEqual(speed([[96, 5]], 155), { rate: 0, bars: bars({}), live: false });
   assert.deepEqual(speed([[100, 5]], 160), { rate: 0, bars: bars({}), live: false });
   // A bar keeps its counts between the clock's 5-second steps.
   for (const now of [105, 106, 107, 108, 109]) assert.deepEqual(speed([[96, 5], [104, 10]], now)?.bars, bars({ 9: 1, 10: 2 }));

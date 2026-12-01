@@ -20,7 +20,7 @@ export type RunOutputSpeed = { rate: number; bars: number[]; live: boolean };
  *
  * The rate is each Run's mean over the latest 5 seconds in which it output, summed. Seconds without output between
  * model calls do not count, so short calls read at the speed they came at. A call's count arrives when it ends and is
- * spread over the call, so the latest mean holds while the next call runs, until its output is a minute old.
+ * spread over the call, so the latest mean holds while the next call runs, until its output leaves the bars.
  */
 export function runOutputSpeed(outputs: Iterable<RunOutput | null | undefined>, now: number): RunOutputSpeed | null {
   const measured = [...outputs].filter((output): output is RunOutput => !!output);
@@ -30,12 +30,9 @@ export function runOutputSpeed(outputs: Iterable<RunOutput | null | undefined>, 
   const bars = Array<number>(SAMPLE_COUNT).fill(0);
   let rate = 0, live = false;
   for (const output of measured) {
-    const counted = output.buckets.filter(([second]) => second <= at && at - second < OUTPUT_WINDOW_SECONDS)
+    const counted = output.buckets.filter(([second]) => second <= at && slot(at) - slot(second) < SAMPLE_COUNT)
       .sort(([a], [b]) => b - a);
-    for (const [second, tokens] of counted) {
-      const index = SAMPLE_COUNT - 1 - (slot(at) - slot(second));
-      if (index >= 0) bars[index]! += tokens;
-    }
+    for (const [second, tokens] of counted) bars[SAMPLE_COUNT - 1 - (slot(at) - slot(second))]! += tokens;
     const newest = counted.slice(0, SAMPLE_SECONDS);
     if (!newest.length) continue;
     rate += newest.reduce((sum, [, tokens]) => sum + tokens, 0) / newest.length;
