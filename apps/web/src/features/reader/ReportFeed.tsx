@@ -64,7 +64,7 @@ import { ReportBody } from "./ReportBody";
 import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
-import { LivePerson, LiveRest, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { LiveOutcome, LivePerson, LiveRest, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
@@ -283,9 +283,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
   drawnTurns.current = everyTurn;
   const filter = useTurnFilter(everyTurn);
-  /** The turn the work going on is for: the newest, while a Run of it goes on. */
-  const liveTurn = everyTurn[0]?.head?.live && everyTurn[0].head.to === null ? everyTurn[0] : null;
-  const turns = filter.turns;
+  /** The turn the work going on is for: the newest a Run of which goes on. One of words to the Coordinator alone is not the Task's work. */
+  const liveTurn = everyTurn.find(turn => turn.head?.live && (turn.work.length > 0 || turn.told.length > 0 || turn.passed.size > 0 || turn.asks.some(row => row.report.kind !== "dialogue"))) ?? null;
+  // Its work is in the card: with nothing else of it read yet, it has no place among the turns.
+  const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
+  const turns = useMemo(() => placed === liveTurn ? filter.turns : filter.turns.filter(turn => turn !== liveTurn), [filter.turns, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
   const catchingUp = pages !== heldPages || partial;
@@ -388,12 +390,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end") useViewStore.getState().setImage(null);
   }, [imageId, activeImage, historySearch, history.fetchNextPage]);
+  const passedOn = useMemo(() => new Set(everyTurn.flatMap(turn => [...turn.passed.values()].flat().map(row => row.key))), [everyTurn]);
   const firstReport = shown.find(isCard);
   // Until a report comes, the newest thing you or the Coordinator wrote stands open in its place: an instruction or an
   // answer with a body, or a dialogue with the Coordinator. It waits for History, which holds the instructions,
   // so an older one does not open first and fold again. The task's own text is Context, under the title.
   const historyUnavailable = !!historyRead.error && !historyRead.assessment.display;
-  const standingCandidate = shown.find(canStand);
+  const standingCandidate = shown.find(report => canStand(report) && !passedOn.has(report.key));
   const standing = firstReport || !history.data && !historyUnavailable ? null : standingCandidate?.key ?? null;
   // The URL's event opens its row.
   useEffect(() => {
@@ -559,7 +562,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const item = (row: HistoryRow) => <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
-  const passed = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
+  const passedRow = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
   const feed = <div data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
@@ -576,7 +579,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
           <ol className="m-0 flex list-none flex-col p-0">{turn.above.map(item)}
             {turn.head && <TurnPlace live={turn.key === liveTurn?.key} {...workOf(turn)!} />}
-            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.get(row.key)?.map(passed)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
+            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.get(row.key)?.map(passedRow)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -601,7 +604,7 @@ function TurnPlace({ live, ...turn }: TurnWorkProps & { live: boolean }) {
 /** What the Coordinator passed on of your words, under them: that it did, and a press for what it said. */
 const PassedOn = memo(function PassedOn({ row, open, onToggle, task, gallery, onFollow }: RowProps) {
   const { reader: t } = useFeedWords(), clock = useFeedClock(true);
-  return <li data-report-key={row.key} data-motion-key={row.key} data-history-keep={open ? row.key : undefined} className="relative -mt-1 pl-(--gutter) narrow:-mt-2.5">
+  return <li data-report-key={row.key} data-motion-key={row.key} data-history-keep={open ? row.key : undefined} className="relative -mt-1 pl-(--gutter) narrow:-mt-1.5">
     <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className="group/row flex min-h-7 w-full items-center gap-1.5 pb-1.5 text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pb-0">
       <Icon name="check" className="size-3.5 flex-none text-muted" /><span className="cap-box">{t("turns.passed")}</span><span className="cap-box tabular-nums">{clock(row.report.at)}</span><span className="ml-auto flex"><DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open}><div className="min-w-0 pb-2"><RowParties row={row} onFollow={onFollow} />
@@ -952,7 +955,7 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
 function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
-  const live = useLiveTurn(turn, runs, useTaskPeople());
+  const live = useLiveTurn(turn, runs, work, useTaskPeople());
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, [lead, ...others] = runs;
   // The turn's first words of yours, or else whatever asked for it.
@@ -1078,6 +1081,7 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
     </div>
     <TookOver run={run} />
     {aim && <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>}
+    {part && live?.work && <LiveOutcome work={live.work} part={part} />}
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
   </div></div>

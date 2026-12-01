@@ -13,6 +13,7 @@ vi.mock("@/data/turns", () => ({ turnResources: {
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { TurnWork } from "@/features/reader/turns/TurnWork";
+import { LivePerson, LiveRest, useLiveTurn } from "@/features/reader/turns/LiveWork";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 
 vi.stubGlobal("IntersectionObserver", undefined);
@@ -67,4 +68,25 @@ test("while its owner has only begun, a turn's work says who and for how long no
   rerender(ui("2"));
   await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
   expect(container.querySelector("[data-turn-seat]")).toBeNull();
+});
+
+test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
+  const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
+  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
+  read.work.mockImplementation(async () => work([asked("1", 1, ["R1"], false), asked("2", 2, ["R2"], false), asked("3", 3, ["R3"], true)]));
+  const people = { runsByTask: new Map([["T1", [run("R1", "P1"), run("R2", "P2"), run("R3", "P3")]]]) } as never;
+  const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
+  const below: never[] = [];
+  function Card() {
+    const live = useLiveTurn(turn, runs, below, people);
+    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}{live && <LiveRest live={live} ask={null} />}</>;
+  }
+  const { container } = render(page(client(), <Card />));
+  await waitFor(() => expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]));
+  expect([...container.querySelectorAll("li [data-turn-seat]")]).toHaveLength(1);
+  expect(container.textContent).toContain("done 3");
+  // One opens by itself, with its own work alone.
+  fireEvent.click(container.querySelectorAll<HTMLElement>("[data-working-person] > button")[1]!);
+  expect([...container.querySelectorAll("[data-working-person]")].map(each => each.querySelector("button")!.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+  expect([...container.querySelectorAll("[data-turn-job]")].map(each => (each as HTMLElement).dataset.turnJob)).toEqual(["2"]);
 });

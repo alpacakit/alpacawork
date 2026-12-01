@@ -12,7 +12,7 @@ import type { HistoryRow } from "@/domain/history-rows";
 import { duration, reducedMotion } from "@/lib/motion";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
-import { FIGURES, TurnAgents } from "./TurnAgents";
+import { FIGURES, LiveAgents, TurnAgents } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
 import { useTurnWords } from "./turn-words";
 import { Verdict } from "./TurnVerdict";
@@ -69,7 +69,7 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
   }, [setOpen, turnKey, box]);
   /** Everyone's, or one seat's: of those on it, the one whose jobs are named. */
-  const flow = useCallback((seat: string | null, jobs?: ReadonlySet<string>) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} jobs={jobs} close={seat === null ? undefined : close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
+  const flow = useCallback((seat: string | null, jobs?: ReadonlySet<string>, shut?: () => void) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} jobs={jobs} close={seat === null ? undefined : shut ?? close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
   return { read, work, worked, near, every, showEvery, pick, pickAll, flow };
 }
 const NONE: readonly HistoryRow[] = [];
@@ -94,6 +94,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={Math.min(head.seats, 5)} />}</div>;
   const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
+  const Agents = head.live ? LiveAgents : TurnAgents;
   const quiet = head.live && !verdict && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.
   if (quiet && !workItems(work, records).length) return <div ref={box} data-turn-work={turnKey} />;
@@ -106,7 +107,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={flow} /></>}
+    <Agents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={flow} /></>}
     <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)}
       className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
       <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>

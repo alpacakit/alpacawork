@@ -1,4 +1,4 @@
-import { memo, useContext, useMemo, type ReactNode } from "react";
+import { memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -32,9 +32,8 @@ const OPEN_EDGE = "relative before:pointer-events-none before:absolute before:in
 const LISTED = 5;
 
 /** A turn's agents: who, for what, what became of it, and what they used. One press shows that seat's work right under it. */
-export const TurnAgents = memo(function TurnAgents({ work, open, every, showEvery, pick, under }: { work: TurnWork; open: string | null; every: boolean; showEvery: () => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode }) {
+export const TurnAgents = memo(function TurnAgents({ work, starts = NOBODY, open, every, showEvery, pick, under }: { work: TurnWork; starts?: ReadonlyMap<string, readonly number[]>; open: string | null; every: boolean; showEvery: () => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode }) {
   const { t } = useTurnWords();
-  const people = useContext(TaskPeople), starts = useMemo(() => liveStarts(work, people), [work, people]);
   const all = listedSeats(work).map(seat => ({ seat, outcome: isAsker(seat) || seat.role === "owner" ? null : seatOutcome(work, seat.key) }));
   const told = new Set(every || all.length <= LISTED ? all : all.filter(({ seat, outcome }, at) => at < LISTED - 1 || !!outcome?.back || seat.key === open));
   // A child's member never stands without the child it is under.
@@ -47,11 +46,21 @@ export const TurnAgents = memo(function TurnAgents({ work, open, every, showEver
   </ul>;
 });
 
+/** The same while some of them work: the time still passing counts too. */
+export function LiveAgents(props: ComponentProps<typeof TurnAgents>) {
+  const people = useContext(TaskPeople), starts = useMemo(() => liveStarts(props.work, people), [props.work, people]);
+  return <TurnAgents {...props} starts={starts} />;
+}
+
 /** How long a seat worked, with the time still passing of whoever works on it now. */
 function SeatTime({ ms, since }: { ms: number; since?: readonly number[] }) {
-  const { length } = useTurnWords(), now = useNow();
+  const { length } = useTurnWords();
   // A Run that went on from an earlier turn counts there.
-  return !ms && !since ? <>–</> : <>{length((since ?? []).reduce((sum, from) => sum + Math.max(0, now - from), ms))}</>;
+  return since ? <PassingTime ms={ms} since={since} /> : <>{ms ? length(ms) : "–"}</>;
+}
+function PassingTime({ ms, since }: { ms: number; since: readonly number[] }) {
+  const { length } = useTurnWords(), now = useNow();
+  return <>{length(since.reduce((sum, from) => sum + Math.max(0, now - from), ms))}</>;
 }
 
 const AgentRow = memo(function AgentRow({ seat, outcome, asked, open, since, pick }: { seat: TurnSeat; since?: readonly number[]; outcome: SeatOutcome | null; asked: number; open: boolean; pick: (seat: string, row: HTMLElement) => void }) {

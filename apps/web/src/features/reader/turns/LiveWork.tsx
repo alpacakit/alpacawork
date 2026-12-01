@@ -6,7 +6,9 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { PeopleIndex } from "@/domain/people";
+import type { ChildWork } from "@/domain/working";
 import { WorkMark } from "@/features/people/RunSteps";
+import { keepPressedRow } from "../reading-position";
 import { OutcomeLines } from "./TurnAgents";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
 import { seatModel, useTurnWords } from "./turn-words";
@@ -21,7 +23,7 @@ const RUN = "@person:";
 const partWork = (work: Work, part: Part): Work => ({ ...work, jobs: work.jobs.filter(job => job.seat !== part.seat.key || part.jobs.includes(job)) });
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], people: PeopleIndex | null) {
+export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[], people: PeopleIndex | null) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true);
   const { work } = reading, open = turn?.open ?? null, records = turn?.records;
@@ -34,8 +36,9 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
     const held = new Map<string, { seat: TurnSeat; placement: string | undefined; jobs: TurnJob[] }>();
     for (const job of work.jobs) {
       const seat = work.seats.find(each => each.key === job.seat);
-      if (!seat || seat.role !== "member" && seat.role !== "child") continue;
-      const placement = job.runs.map(id => placed.get(id)).find(Boolean), key = `${RUN}${seat.key}\n${placement ?? ""}`;
+      // A Task below at work again is a line of its own.
+      if (!seat || seat.role !== "member" && (seat.role !== "child" || below.some(each => each.id === seat.task))) continue;
+      const placement = job.runs.map(id => placed.get(id)).find(Boolean), key = `${RUN}${placement ?? ""} ${seat.key}`;
       const part = held.get(key) ?? { seat, placement, jobs: [] };
       part.jobs.push(job); held.set(key, part);
     }
@@ -48,16 +51,16 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
-  }, [work, runs, people, records]);
+  }, [work, runs, below, people, records]);
   const { flow } = reading;
-  const flowOf = (part: Part) => flow(part.seat.key, new Set(part.jobs.map(job => job.id)));
+  const flowOf = (part: Part, close?: () => void) => flow(part.seat.key, new Set(part.jobs.map(job => job.id)), close);
   return turn && { box, turn, ...reading, ...parts, flowOf, open, all: open === EVERYONE };
 }
 export type LiveTurn = NonNullable<ReturnType<typeof useLiveTurn>>;
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
-const ROW = "group/row flex w-full min-w-0 flex-col gap-1 px-4 py-2.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink hover:bg-(--card-hover) narrow:px-3 narrow:py-3";
+const ROW = "group/row flex w-full min-w-0 flex-col gap-1 px-4 py-2.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink hover:bg-(--card-hover) narrow:min-h-11 narrow:px-3 narrow:py-3";
 
 /** As wide as the lead's, so every meter ends on one edge. */
 const CHEVRON = "flex h-4.5 w-[calc(--spacing(4)*20/24)] items-center justify-end";
@@ -69,22 +72,29 @@ const UNDER = "pl-5.5";
  * whole, their steps, and their part of the turn's work.
  */
 export function LivePerson({ run, live, name, time, context, words, children }: { run: ControlRunDTO; live: LiveTurn | null; name: ReactNode; time: ReactNode; context: ReactNode; words: string; children: ReactNode }) {
-  const [own, setOwn] = useState(false);
-  const part = live?.now.get(run.id), open = part ? live!.open === part.key : own;
+  const [open, setOpen] = useState(false);
+  const { ui } = useTurnWords();
+  const part = live?.now.get(run.id);
   const outcome = part && live?.work ? seatOutcome(partWork(live.work, part), part.seat.key) : null;
   // What they were asked last is what they are at.
   const aim = part?.jobs.filter(job => job.request).sort((a, b) => a.request!.at < b.request!.at ? -1 : 1).at(-1)?.request?.words, said = words.replace(/\s+/g, " ").trim();
   return <div data-working-person={run.placementId} className="overflow-clip border-t border-rule text-xs last:rounded-b-md">
-    <button type="button" data-turn-seat={part?.key} aria-expanded={open} onClick={event => part ? live!.pick(part.key, event.currentTarget) : setOwn(!own)} className={ROW}>
+    <button type="button" data-turn-seat={part?.key} aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={ROW}>
       <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 items-center"><WorkMark /></span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft">{name}<span className="whitespace-nowrap tabular-nums">{time}</span></span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft">{name}<span className="sr-only">{ui("state.doing")}</span><span className="whitespace-nowrap tabular-nums">{time}</span></span>
         {context}<span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
       {aim && <span data-turn-aim className={`line-clamp-1 min-w-0 text-sm text-ink ${UNDER}`}>{aim}</span>}
       {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
       {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} flush /></span>}</button>
-    <DisclosureBody open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
-      {part && live?.flowOf(part)}</DisclosureBody>
+    <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
+      {part && live?.flowOf(part, () => setOpen(false))}</DisclosureBody>
   </div>;
+}
+
+/** What was sent back of a person's reports: said with them wherever they stand in the card. */
+export function LiveOutcome({ work, part }: { work: Work; part: Part }) {
+  const outcome = useMemo(() => seatOutcome(partWork(work, part), part.seat.key), [work, part]);
+  return outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={part.seat} flush /></span> : null;
 }
 
 /** Those who are done in this turn, and the way to everything that was done in it: whatever of it is not going on now. */
@@ -105,8 +115,7 @@ export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; wor
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} flush /></span>}</button>
       <DisclosureBody release open={open === key} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul>
-    {any ? <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>
-      : <div className="flex min-h-10 items-center border-t border-rule px-4 text-soft narrow:min-h-11 narrow:px-3">{foot}</div>}
+    {any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}
     <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody>
   </div>;
 }

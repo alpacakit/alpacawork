@@ -26,10 +26,15 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     else if (report.kind === "answer" && report.answers) words.set(name(report.answers), key);
   }
   /** The row of your words, held here, that a request or an answer of the Coordinator's only passes on. */
-  const passes = ({ report, flow }: HistoryRow) => {
-    const of = (id: string | undefined) => id && report.turn ? words.get(`${report.turn.key}\n${id}`) : undefined;
-    return report.turn?.part === "covered" ? of(report.message) ?? of(report.answers) : report.kind === "answer" && flow.from.party === "coordinator" ? of(report.message) : undefined;
-  };
+  const passing = new Map<string, string>();
+  for (const { key, report, flow } of rows) {
+    if (!report.turn || flow.from.party !== "coordinator" || report.turn.part !== "covered" && report.kind !== "answer") continue;
+    const held = (id: string | undefined) => id ? words.get(`${report.turn!.key}\n${id}`) : undefined;
+    const of = held(report.message) ?? (report.kind === "request" ? held(report.answers) : undefined);
+    if (of && of !== key) passing.set(key, of);
+  }
+  // What passes on an answer that itself only passes your words on stands under those words.
+  const passes = (row: HistoryRow) => { let of = passing.get(row.key); for (let seen = 0; of && passing.has(of) && seen < 9; seen++) of = passing.get(of); return of; };
   for (const row of rows) {
     const said = row.report.turn, key = said?.key ?? row.key;
     let turn = turns.get(key);
