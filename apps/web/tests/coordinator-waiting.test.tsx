@@ -126,7 +126,7 @@ test('the folded pill and message say waiting before dispatch, then sending only
   const pill = document.querySelector('[data-coordinator-pill]')!;
   const row = document.querySelector('[data-coordinator-local=waiting]')!;
   expect(row).not.toBeNull();
-  expect(pill.textContent).toBe('Sending soonUndo');
+  expect(pill.textContent).toBe('Sending soonUndo send');
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe('waiting');
   // The message and folded pill share the grace status and cancellation.
   expect(row.textContent).not.toContain('Waiting');
@@ -135,7 +135,7 @@ test('the folded pill and message say waiting before dispatch, then sending only
   expect(pill.querySelector('.animate-pulse')).toBeNull();
   clock.mockReturnValue(now + 4999);
   expect(begin(root, id)).toBeNull();
-  expect(pill.textContent).toBe('Sending soonUndo');
+  expect(pill.textContent).toBe('Sending soonUndo send');
   clock.mockReturnValue(now + 5000);
   act(() => { const attempt = begin(root, id)!; expect(attempt).not.toBeNull(); attempt.check(); });
   expect(document.querySelector('[data-coordinator-local=sending]')).toBe(row);
@@ -180,7 +180,7 @@ test('cancelling the head during grace leaves its follower within its own grace 
   const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second, document);
   render(<Surface />);
   await act(async () => { expect(await undo()).toBe('cancelled'); });
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toBe('Sending soonUndo');
+  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toBe('Sending soonUndo send');
   expect(begin('/fixture', first)).toBeNull(); expect(begin('/fixture', second)).toBeNull();
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', first)]?.values.stage).toBe('refused');
   await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -247,7 +247,7 @@ test(`folded ${unfinished} remains visible ahead of a newer ${terminal} row`, ()
   else if (terminal === 'cancelled') cancelOutgoing('/fixture', second, key);
   else cancelUnsent('/fixture', second);
   render(<Surface />);
-  const expected = { grace: ['Sending soonUndo', 'waiting'], queued: ['Queued', 'waiting'],
+  const expected = { grace: ['Sending soonUndo send', 'waiting'], queued: ['Queued', 'waiting'],
     sending: ['Sending…', 'running'], unknown: ['Couldn\'t confirm whether it arrived.', 'unread'],
     withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Couldn\'t confirm whether it was cancelled.', 'unread'] }[unfinished];
   const pill = document.querySelector('[data-coordinator-pill]')!;
