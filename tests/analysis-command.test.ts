@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
+import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksViewSchema, analysisTurnViewSchema, analysisTurnsViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
@@ -48,11 +49,18 @@ function setup(root: string) {
           VALUES('analysis-released-member',?,'fixture-agent','fixture',0,2,?,?)`).run(external, instant(10), instant(20));
         const milestones = [
           { id: 'analysis-start', kind: 'linked', at: instant(10), actor, fromState: 'todo', toState: 'doing' },
+          { id: 'analysis-first-placement', kind: 'placement_changed', at: instant(10), actor, fromState: null, toState: null,
+            placementId: 'analysis-released-member', placementRevision: 1, placementEffect: 'member',
+            reason: { placed: { code: 'lighter' } } },
+          { id: 'analysis-first-policy', kind: 'body_updated', at: instant(12), actor, fromState: null, toState: null,
+            reason: { trigger: { code: 'found', fields: ['policy'] } } },
           { id: 'analysis-question', kind: 'asked', at: instant(15), askedTo: null, decide: [{ title: 'Choose a synthetic option' }],
             actor: { kind: 'placement', placementId: 'fixture-placement-2' }, fromState: null, toState: null,
             title: 'Synthetic question', description: 'A fixture question' },
           { id: 'analysis-answer', kind: 'answered', at: instant(20), questionId: 'analysis-question',
             actor, fromState: null, toState: null },
+          { id: 'analysis-second-policy', kind: 'body_updated', at: instant(24), actor, fromState: null, toState: null,
+            reason: { trigger: { code: 'found', fields: ['policy'] } } },
           { id: 'analysis-submit', kind: 'reported', at: instant(25), actor, fromState: 'doing', toState: 'waiting' },
         ];
         for (const event of milestones) insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
@@ -130,7 +138,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
     const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
     try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
     finally { clock.mock.restore(); }
-    const app = await startServer(root, 0);
+    const app = await startServer(root, 0, { mcp: true });
     try {
       const { ALPACAWORK_RUN: _run, ALPACAWORK_RUN_TOKEN: _token, ...env } = process.env;
       const read = async <T>(verb: string, params: Record<string, string>): Promise<T> => {
@@ -293,6 +301,42 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turn',
           '--task', task, '--turn', turn, '--job', 'analysis-answer'], { env });
         assert.deepEqual(JSON.parse(cli.stdout), { source: 'user', text: longAnswer });
+      });
+      await t.test('turn reasons select counts, breakdowns and cursor pages on every command surface', async () => {
+        const reason = 'trigger:found';
+        const turns = async (params: Record<string, string>) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
+        const first = await turns({ reason, limit: '1' });
+        assert.ok(first.cursor);
+        const next = await turns({ reason, cursor: first.cursor });
+        assert.deepEqual([...first.rows!, ...next.rows!].map(row => row.turn), ['analysis-answer', 'fixture-request-1']);
+        assert.equal(first.total, 2);
+        assert.equal(first.counts.turns, 2);
+        assert.deepEqual(next.counts, first.counts);
+
+        const narrow = await turns({ reason: 'placed:lighter' });
+        assert.deepEqual(narrow.rows?.map(row => row.turn), ['fixture-request-1']);
+        const breakdown = await turns({ reason: 'placed:lighter', by: 'project' });
+        assert.equal(breakdown.counts.turns, 1);
+        assert.deepEqual(breakdown.breakdown?.rows.map(row => [row.key, row.turns]), [[project, 1]]);
+        assert.deepEqual((await turns({ reason: 'placed:light' })).rows, []);
+        const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
+        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, reason: 'placed:lighter' }).toString();
+        assert.equal((await fetch(wrongCursor)).status, 400);
+
+        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turns',
+          '--period', base.period, '--time-zone', base.timeZone, '--reason', reason, '--limit', '1'], { env });
+        assert.deepEqual(JSON.parse(cli.stdout), first);
+        const mcp = await fetch(new URL('/mcp', app.url), {
+          method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+            name: mcpReadTool, arguments: { command: 'analysis turns', input: { ...base, reason, limit: 1 } },
+          } }),
+        });
+        assert.equal(mcp.status, 200);
+        const reply = await mcp.json();
+        assert.ok(reply.result?.content[0]?.text, JSON.stringify(reply));
+        const { restoreId: _restoreId, ...mcpView } = JSON.parse(reply.result.content[0].text);
+        assert.deepEqual(analysisTurnsViewSchema.parse(mcpView), first);
       });
       assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value });
       assert.deepEqual(customUsage.ever, counts);

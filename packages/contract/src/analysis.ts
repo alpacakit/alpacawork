@@ -107,6 +107,7 @@ export const analysisTurnsInput = z.strictObject({
   task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional(),
   skill: z.string().min(1).optional(), mcp: z.string().min(1).optional(),
   taken: analysisTurnTakenSchema.extract(['adopted', 'fix', 'redo', 'dropped', 'none']).optional(),
+  reason: turnReasonSchema.optional(),
   by: analysisTurnBySchema.optional(), key: z.string().min(1).max(512).optional(), value: analysisTurnValueSchema.optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {

@@ -1,11 +1,13 @@
 ---
 name: alpacawork-modelpickoptimization
-description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators working in alpacawork use it when they place an agent or choose the model or effort for a request and the result will be reviewed before anyone uses it, when such a trial on a lighter model or effort comes back reviewed, and when proposing to add or change a model rule in the project policy. Skip it when the user named the model or the effort for this work, and when the result is used without a review (outside effects, deletion, urgent work).
+description: An alpacawork add-on that optimizes the choice of model and effort over time. Use it when requesting work under a trial-marked model rule, when placing or reviewing an agent for a lighter trial whose result will be reviewed before use, and when proposing changes to model rules. Skip lighter trials when the user names the model or effort or when the result is used without review.
 ---
 
 # alpacawork-modelpickoptimization (optimize the choice of model and effort)
 
 These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper, in model and in effort, without growing. It does not change the alpacawork skill's guardrails, and the scope of approval follows "Approval defaults" there.
+
+If the applicable policy rule ends in a trial mark such as `[trial 261205]` or `[試 261205]`, follow [Requesting work under a marked rule (印の行で頼むとき)](references/marked-rule.md).
 
 ## 1. Start point
 
@@ -18,7 +20,7 @@ These rules are added on top of the alpacawork skill. The project policy may lis
   - The work will be reviewed before anyone uses its result (a build that is reviewed, an investigation whose answer is checked).
   - It can wait for a review and, if that fails, a second run.
   - The user named neither the model nor the effort, and "Which to lower" below finds a step to take.
-  - The start point is not a rule that already names a lighter builder and its reviewer; such a rule is a trial already adopted, so use it as written.
+  - The start point is neither a trial-marked rule nor a rule that already names a lighter builder and its reviewer. Use such a rule as written.
   - No earlier trial of the same kind of work on that step needed a large fix, unless the models offered have changed since.
 - **Do not try** otherwise: use the start point as it is, and write nothing about it.
 - **One step, one change.** Lower either the effort or the model, never both at once, so a failed review shows which one was too light.
