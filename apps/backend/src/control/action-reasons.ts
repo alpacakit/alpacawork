@@ -95,7 +95,7 @@ export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'g
     const reporter = reviewed ?? runs.get(stored?.boundaryRunId ?? closed?.runId ?? report ?? run.id) ?? run;
     // One Run may report for several requests (they joined it): a verdict on its request before this result, or by another seat, is of another.
     const since = Date.parse(stored?.createdAt ?? log.find(entry => entry.id === closed?.causeLogId)?.at ?? '');
-    return judged.some(each => each.of === request.id || each.of === reporter.requestId && each.seat === (actor.kind === 'placement') && !(each.at < since)) ? undefined
+    return judged.some(each => each.seat === (actor.kind === 'placement') && (each.of === request.id || each.of === reporter.requestId && !(each.at < since))) ? undefined
       : { request: reporter.requestId, run: reporter.id, outcome };
   }
   return undefined;
