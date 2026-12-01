@@ -92,16 +92,17 @@ function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; ico
 }
 
 function PaneEntry({ pane, shown, icon, iconClassName, label, count, beta }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
-  const current = pane === shown;
+  const { t } = useTranslation("ui");
+  const current = pane === shown, said = count ?? (beta ? t("beta") : undefined);
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
-    aria-label={count ? `${label} ${count}` : undefined}
+    aria-label={said ? `${label} ${said}` : undefined}
     onClick={() => { if (!current) useViewStore.getState().setReaderPane(pane); }}
     className={cn(TAB, "group")}>
     <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} beta={beta} />
   </button>;
 }
 
-/** A count is a number on a chip; the tab's name read out says it in words (its aria-label). */
+/** A count is a number on a chip, beta a mark; the tab's name read out says either in words (its aria-label). */
 function EntryFace({ icon, iconClassName, label, count, beta }: { icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
   return <>
     <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
