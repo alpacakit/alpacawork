@@ -84,12 +84,15 @@ export function Message({ tone, size = "region", title, description, action, sec
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
-  if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-start gap-x-2.5 gap-y-2 text-sm",
+  // The mark stands on the words' first line; the presses stand at the middle of the words, however tall a finger makes them.
+  if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 text-sm",
       size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2", className)}>
-    <TextMark className="self-baseline">{mark}</TextMark>
-    <div className="min-w-0 flex-1 basis-48 self-baseline [overflow-wrap:anywhere]">
-      <span className="text-ink">{title}</span>
-      {description && (typeof description === "string" ? <span className="text-muted"> {description}</span> : <div className="mt-1 text-muted">{description}</div>)}
+    <div className="flex min-w-0 flex-1 basis-54 items-baseline gap-x-2.5">
+      <TextMark>{mark}</TextMark>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="text-ink">{title}</span>
+        {description && (typeof description === "string" ? <span className="text-muted"> {description}</span> : <div className="mt-1 text-muted">{description}</div>)}
+      </div>
     </div>
     {buttons}
   </div>;
