@@ -56,13 +56,18 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-The user calls a snippet, a saved instruction, in the input (`alpacawork snippet set -h`). In the screen's open conversation, save the instructions the user keeps giving, without being asked (an outside conversation has no Coordinator memo to keep track in, so there save one only when asked):
+A snippet is a saved instruction the user calls in the input instead of typing it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, save it as a snippet without asking, and say so in the same reply. Change or delete a saved snippet only when the user asks. In an outside conversation, which cannot write the Coordinator memo, save a snippet only when asked.
 
-- Save one when the user gives the same kind of instruction for the third time, for different work each time: how to go about it, how to check it, how to report it. Wording may differ; what they ask for is what must be the same. Count the messages of this conversation, the Coordinator memo and the "User instructions" you have read; when a message's instruction seems familiar and these do not settle it, one `task list --text "<its telling words>"` is enough.
-- Leave out what is true of one task only, a few words quicker typed than called (an answer, "go ahead"), secrets and personal details, and what a snippet in `snippet list` already says. What should always hold belongs in the project policy, which the user decides.
-- Use the user's words from the latest of those times, in their language, with `{{name}}` in place of each part that differed. Give it a short key, and one of the categories in use when it fits. Only add: change or delete a saved snippet when the user asks.
-- Say in the same reply that you saved it, with its key and text, and that the user can change or delete it in Settings → Snippets.
-- Keep in the Coordinator memo the key of each snippet you saved and what it is for, and what the user declined. One that is in the memo and no longer in `snippet list` was deleted or renamed by the user: do not save it again.
+- **What to save**: how to do, check or report work. Leave out:
+  - what holds for one task only
+  - a few words as quick to type as to call (an answer, "go ahead")
+  - secrets and personal details
+  - what a snippet in `snippet list` already says
+  - what should always hold: that belongs in the project policy, which the user decides
+- **How to count**: once per piece of work, by what is asked, however it is worded. Look in this conversation, the Coordinator memo and the "User instructions" you have read. If an instruction seems familiar and these do not settle it, search once with `task list --text "<distinctive words>"`.
+- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. Give it a short key, and a category already in use if one fits.
+- **What to say**: that you saved it, its key and text, and that the user can change or delete it in Settings → Snippets.
+- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you saved, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`: the user deleted or renamed it.
 
 ## Upkeep
 
@@ -173,7 +178,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 ## Coordinator memo
 
-In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, unanswered questions, and the snippets you saved or the user declined ([Snippets](#snippets)). Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
+In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, unanswered questions, and the snippets you saved or the user told you not to save ([Snippets](#snippets)). Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
 
 Read it with `alpacawork coordinator memo get`. Replace it with `alpacawork coordinator memo set --text-file <absolute-path>` or pass `--text-file -` to read from stdin.
 
