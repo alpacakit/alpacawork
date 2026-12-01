@@ -15,6 +15,7 @@ import { RunStore } from '@alpacawork/runs';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
 import { setupSave } from '../src/features/setup/save';
+import { newAgentDraft } from '../src/features/panels/agent-settings-draft';
 
 const roots: string[] = [];
 // The fixture points PATH at its stub agents: each test gets the PATH it started with back.
@@ -76,11 +77,11 @@ test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a
   // The input's stack stays unsaved and runs on that agent; codex offers no low effort, so on its first values.
   expect(await leaveSetup(await workspace(), { claude: true, codex: true }, 'codex'))
     .toEqual({ stack: ['codex', 'claude'], coordinator: undefined, offered: 'codex', admitted: codexRow });
-  // Switching the old first one off saves too: its rows leave the stack rather than holding the save back.
+  // Switching off the old first one leaves its saved choices dormant.
   expect(await leaveSetup(await workspace(), { claude: false, codex: true }, 'codex'))
-    .toMatchObject({ stack: ['codex'], coordinator: undefined, offered: 'codex', admitted: { agent: 'codex' } });
-  // Going on with no agent empties the tasks' stack, rather than leaving rows that would refuse the save.
-  expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: [], coordinator: undefined, offered: null, admitted: null });
+    .toMatchObject({ stack: ['codex', 'claude'], coordinator: undefined, offered: 'codex', admitted: { agent: 'codex' } });
+  // No agent is offered while all profiles are switched off.
+  expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: undefined, offered: null, admitted: null });
 });
 
 test("the input's AI starts on the chosen agent's first model at low effort where it offers low, and the first message runs so", async () => {
@@ -89,4 +90,11 @@ test("the input's AI starts on the chosen agent's first model at low effort wher
   expect(left.stack).toEqual(['claude']);
   expect(left.coordinator).toBeUndefined();
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
+});
+
+test('Antigravity is the third built-in candidate after Claude and Codex', () => {
+  const rows = startAgents([newAgentDraft('grok', 'grok', 'grok')], {
+    detected: { claude: ready, codex: ready, agy: ready, grok: ready },
+  }, false);
+  expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok']);
 });

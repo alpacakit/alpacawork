@@ -36,9 +36,9 @@ export class PlacementCommands {
   private requireProfile(requested: string | undefined, selected: Selection = {}, prefix?: AiStackPrefix): string {
     const settings = readAgentsSettings(this.root);
     if (!settings.ok) throw settings.error;
-    const rows = prefix ? aiRows(settings.config, prefix) : settings.config.aiStack;
-    const key = (prefix?.[0] && prefix[0] !== 'stop' ? rows?.[0]?.agent : requested) ??
-      rows?.[0]?.agent ?? defaultAiStack(settings.config)[0]?.agent;
+    const rows = prefix ? aiRows(settings.config, prefix) : defaultAiStack(settings.config);
+    const key = (prefix?.[0] && prefix[0] !== 'stop' ? rows[0]?.agent : requested) ??
+      rows[0]?.agent ?? defaultAiStack(settings.config)[0]?.agent;
     if (key === undefined || !Object.hasOwn(settings.config.agents, key))
       throw new Problem(PROBLEM_CODE.invalidInput, 'Responsible placement requires a configured launch profile', undefined,
         { reason: { kind: 'responsible_placement_requires_configured_launch_profile' }, issues: [{ path: 'profile', code: 'unknown_profile', message: 'A configured launch profile is required' }] });

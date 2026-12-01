@@ -106,7 +106,7 @@ const COMPACTION_COST = 'Each compaction spends tokens: the model reads the conv
 const COMPACTION_REFUSALS = 'Copilot on Auto model selection cannot compact, nor can --compact-focus go to Codex or Grok. ' +
   'Grok\'s compaction follows its documentation and has not been tried signed in.';
 /** The agents block, as config get returns it and config set saves it. */
-const agentsHelp = 'agents: profiles in order; a coordinator message that names no agent goes to the first enabled one. ' +
+const agentsHelp = 'agents: enabled profiles fill both AI stacks after their configured rows. The standard order is Claude, Codex, Antigravity, Grok, Copilot, then Pi Agent. ' +
   'Each can set adapter (for another name), enabled, ' +
   'command (an absolute executable path without arguments; omit for server PATH, unavailable for bundled runtimes), ' +
   'params (candidate lists by key, first choice first; a leading - offers leaving the option out), ' +

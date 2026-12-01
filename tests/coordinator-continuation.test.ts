@@ -119,10 +119,13 @@ test('the next coordinator turn follows the saved order and the latest observed 
       selected: first, continued: null, following: [last], reset: 'another_ai' },
     { name: 'removed effort starts a new session on the same agent', profiles: withoutEffort, rows: [noEffort, last],
       runs: [priorEffort], selected: noEffort, continued: null, following: [last], reset: 'unresumable' },
-    { name: 'empty stack', rows: [], runs: [resumed], selected: null, continued: null, following: [] },
+    { name: 'no enabled agents', rows: [], runs: [resumed], selected: null, continued: null, following: [] },
   ];
   for (const { name, profiles, rows, runs, selected, continued, following, modelArg, reset, now = 60_000 } of cases) {
-    const settings = parseAgentsSettings(stringify({ agents: profiles ?? agents, aiStack: [task], coordinatorAiStack: rows }, { aliasDuplicateObjects: false }));
+    const enabled = new Set(rows.map(row => row.agent));
+    const configured = Object.fromEntries(Object.entries(profiles ?? agents).map(([name, profile]) =>
+      [name, enabled.has(name) ? profile : { ...profile, enabled: false }]));
+    const settings = parseAgentsSettings(stringify({ agents: configured, aiStack: [task], coordinatorAiStack: rows }, { aliasDuplicateObjects: false }));
     const history = fixture.history(runs);
     const next = coordinatorLaunchFor(fixture.db, settings, history.id, null, '/bin', now);
     assert.deepEqual(next.row, selected, name);
@@ -141,7 +144,7 @@ test('the next coordinator turn follows the saved order and the latest observed 
   }
 });
 
-test('an unsaved coordinator stack uses one row with the default agent starting values', t => {
+test('an unsaved coordinator stack starts with the task default and includes other enabled agents', t => {
   const fixture = historyFixture(t), history = fixture.history([]);
   const claude = { command: process.execPath };
   const codex = { command: process.execPath };
@@ -151,16 +154,16 @@ test('an unsaved coordinator stack uses one row with the default agent starting 
   const claudeStart = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const claudeMedium = { agent: 'claude', values: { model: 'opus', effort: 'medium' } };
   const cases = [
-    { name: 'uses the agent from the task stack with its own starting values', config: { agents, aiStack }, selected: codexStart },
-    { name: 'uses the first enabled agent without a task stack', config: { agents }, selected: claudeStart },
-    { name: 'uses the first enabled agent with an empty task stack', config: { agents, aiStack: [] }, selected: claudeStart },
+    { name: 'uses the agent from the task stack with its own starting values', config: { agents, aiStack }, selected: codexStart, following: [claudeStart] },
+    { name: 'uses the first enabled agent without a task stack', config: { agents }, selected: claudeStart, following: [codexStart] },
+    { name: 'uses the first enabled agent with an empty task stack', config: { agents, aiStack: [] }, selected: claudeStart, following: [codexStart] },
     { name: 'keeps the starting effort when low is not offered',
       config: { agents: { claude: { ...claude, params: { effort: ['medium', 'high'] } } } }, selected: claudeMedium },
     { name: 'keeps the latent starting value when the first model does not use effort',
       config: { agents: { claude: { ...claude, without: { opus: ['effort'] } } } }, selected: claudeMedium },
     { name: 'no enabled agents', config: { agents: { skipped: agents.skipped } }, selected: null },
   ];
-  for (const { name, config, selected } of cases) {
+  for (const { name, config, selected, following } of cases) {
     const settings = parseAgentsSettings(stringify(config));
     const next = coordinatorLaunchFor(fixture.db, settings, history.id, null, '/bin');
     assert.deepEqual(next.row, selected, name);
@@ -168,7 +171,7 @@ test('an unsaved coordinator stack uses one row with the default agent starting 
       assert.equal(next.error.reason?.kind, 'no_configured_agents', name);
     } else {
       assert.deepEqual(next.launch.values, selected?.values, name);
-      assert.deepEqual(next.following, [], name);
+      assert.deepEqual(next.following, following ?? [], name);
     }
   }
 });

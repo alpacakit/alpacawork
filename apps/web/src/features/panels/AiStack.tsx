@@ -8,6 +8,7 @@ import { Message } from '@/components/ui/message';
 import { FieldError } from '@/components/ui/field';
 import { useChoiceText } from '@/features/forms/choice-text';
 import { cn } from '@/lib/utils';
+import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import type { AgentDraft } from './agent-settings-draft';
 import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
 
@@ -24,15 +25,16 @@ export const stackTitleKey = (kind: StackKind) => kind === 'tasks' ? 'agentSetti
  * agent may stand on several rows with other models. A row the agents' settings no longer run says so here, as the
  * settings change, and keeps the save back. Both stacks are this one list; only their words differ.
  */
-/** `refusedRows`, `refused`: what a save refused, by row (its index) or for the list as a whole, beside what the list finds itself. */
+/** `refusedRows`, `refused`: what a save refused, by row ID or for the list as a whole, beside what the list finds itself. */
 export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: {
   kind: StackKind; rows: StackRowDraft[]; agents: AgentDraft[]; onChange: (rows: StackRowDraft[]) => void;
-  refusedRows?: readonly (string | undefined)[]; refused?: string;
+  refusedRows?: ReadonlyMap<string, string | undefined>; refused?: string;
 }) {
   const { t } = useTranslation('panels');
   const issues = stackIssues(rows, agents);
-  const enabled = agents.filter(agent => agent.enabled !== false);
-  const added = newStackRow(agents, rows, kind === 'coordinator' ? coordinatorStart : startValues);
+  const enabled = defaultAgentOrder(agents.filter(agent => agent.enabled !== false), agent => agent.name);
+  const start = kind === 'coordinator' ? coordinatorStart : startValues;
+  const added = newStackRow(agents, rows, start);
   // Where the focus goes after a change takes away what held it: a row just added is edited from its first choice (its
   // model); a row moved keeps the focus on its controls (the other arrow, once one end leaves none); a row removed hands
   // it to the next row's controls, or to the add button when none is left.
@@ -58,8 +60,10 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
         <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>
       </div>
       <ol ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
-        {rows.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length} agents={agents} enabled={enabled}
-          issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.[index]} repeats={repeatedRow(rows, index, agents)}
+        {rows.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length}
+          canRemove={!enabled.some(agent => agent.name === row.agent) || rows.some(other => other !== row && other.agent === row.agent)}
+          agents={agents} enabled={enabled} start={start}
+          issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.get(row.id)} repeats={repeatedRow(rows, index, agents)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
           onMove={by => { onChange(moveRow(rows, index, by)); setFocus({ row: row.id, part: 'control' }); }}
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'control' }); }} />)}
@@ -69,8 +73,6 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
           {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}</Button>
         {issues.some(issue => issue.kind === 'empty') && <FieldError className="mt-2">{t('agentSettings.aiStack.issue.empty')}</FieldError>}
         {refused && <FieldError className="mt-2">{refused}</FieldError>}
-        {/* Only a request names an AI for a task; nothing names one for the input. */}
-        {kind === 'tasks' && <p className="mt-3 text-sm text-pretty text-muted [word-break:auto-phrase]">{t('agentSettings.aiStack.namedOnly')}</p>}
       </div>
     </section>
   </div>;
@@ -84,8 +86,8 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
  * its agent, so every row keeps one shape. A move the row cannot make is not offered; its room is kept, so the controls
  * line up. What is wrong with the row is said under the AI, and a refused value's box is marked.
  */
-function StackRow({ row, index, count, agents, enabled, issues, refused, repeats, onChange, onMove, onRemove }: {
-  row: StackRowDraft; index: number; count: number; agents: AgentDraft[]; enabled: AgentDraft[]; issues: StackIssue[]; refused?: string;
+function StackRow({ row, index, count, canRemove, agents, enabled, start, issues, refused, repeats, onChange, onMove, onRemove }: {
+  row: StackRowDraft; index: number; count: number; canRemove: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[]; refused?: string;
   repeats: number | null; onChange: (row: StackRowDraft) => void; onMove: (by: -1 | 1) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation('panels');
@@ -99,7 +101,7 @@ function StackRow({ row, index, count, agents, enabled, issues, refused, repeats
   const shown = (value: string | null) => value === null ? text(null) : value;
   const optionValue = (value: string | null) => value === null ? '-' : value;
   const issueText = (issue: StackIssue) => issue.kind === 'missing' ? t('agentSettings.aiStack.issue.missing', { agent: row.agent })
-    : issue.kind === 'disabled' ? t('agentSettings.aiStack.issue.disabled', { agent: row.agent })
+
     : issue.kind === 'value' ? t('agentSettings.aiStack.issue.value', { row: text.row(issue.key), value: shown(issue.value), agent: row.agent }) : '';
   const move = (by: -1 | 1, can: boolean) => {
     const label = t(by < 0 ? 'agentSettings.aiStack.up' : 'agentSettings.aiStack.down', { role: name });
@@ -117,7 +119,7 @@ function StackRow({ row, index, count, agents, enabled, issues, refused, repeats
           <NativeSelect variant="field" className="w-auto border-line bg-transparent pr-1.5 pl-[1.8rem] font-semibold [field-sizing:content] hover:border-lit-line"
             value={row.agent} aria-invalid={issues.some(issue => issue.kind !== 'value') || !!refused || undefined}
             aria-label={t('agentSettings.aiStack.agentFor', { role: name })}
-            onChange={event => { const next = agents.find(each => each.name === event.target.value); if (next) onChange(withRowAgent(next, row)); }}>
+            onChange={event => { const next = agents.find(each => each.name === event.target.value); if (next) onChange(withRowAgent(next, row, start)); }}>
             {!listed && <option value={row.agent}>{row.agent}</option>}
             {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
           </NativeSelect>
@@ -146,7 +148,7 @@ function StackRow({ row, index, count, agents, enabled, issues, refused, repeats
     <div data-ai-stack-controls className="flex h-control-md flex-none items-center">
       {move(-1, index > 0)}{move(1, index < count - 1)}
       <Button type="button" variant="quiet" size="icon" className="ms-2" aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
-        onClick={onRemove}><Icon name="close" className="size-4" /></Button>
+        disabled={!canRemove} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
     </div>
   </li>;
 }
