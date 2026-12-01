@@ -616,6 +616,16 @@
       "usesUnknown_one": "{{count}} Run has no record of skills and MCP.",
       "usesUnknown_other": "{{count}} Runs have no record of skills and MCP."
     },
+    "tally": {
+      "adopted_one": "{{count}} adopted",
+      "adopted_other": "{{count}} adopted",
+      "back_one": "{{count}} sent back",
+      "back_other": "{{count}} sent back",
+      "dropped_one": "{{count}} set aside",
+      "dropped_other": "{{count}} set aside",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed"
+    },
     "took": {
       "addition": "adopted (and asked for more)",
       "adopted": "adopted",

@@ -81,6 +81,9 @@
 .lane-head { position: sticky; top: calc(var(--day-over) - 0.5rem - 1px); z-index: 1; @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
 .reader-reading:has([data-reader-header="hidden"]) .lane-head { @variant narrow { top: calc(var(--day-over) - var(--reader-header-h, 0px) - 0.5rem - 1px); transition-timing-function: var(--ease-in-out); } }
 /* The lines of a turn's work: how wide each stands, by the width the work has (its own box, not the window) and on a phone. */
+/* The part of a turn's long list that is folded: its first row fades out, and comes whole as it unfolds. */
+.turn-rest { mask: linear-gradient(to bottom, black 10%, transparent) top / 100% 100% no-repeat; transition: mask-size var(--motion-base) var(--ease-in-out); }
+.turn-rest[data-turn-rest="true"] { mask-size: 100% 1000%; }
 .turn-lines { --col: var(--col-column); }
 @container (width > 640px) { .turn-lines { --col: var(--col-wide); } }
 @variant narrow { .turn-lines { --col: var(--col-narrow); } }
