@@ -410,9 +410,9 @@
     "after": {
       "asked": "手直しの依頼",
       "label": "その後",
-      "laterReport": "次のターンの {{at}} に手直し後の報告",
-      "report": "{{at}} に手直し後の報告",
-      "reported": "手直し後の報告あり",
+      "laterReport": "次のターンの {{at}} に再報告",
+      "report": "{{at}} に再報告",
+      "reported": "再報告あり",
       "result": "{{at}} に手直し後の結果"
     },
     "and": "、",
@@ -554,7 +554,7 @@
     "stats": {
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
-      "ended": "作業時間には実行中の分も含みます。ほかの数値は、終了した実行の合計です。",
+      "ended": "作業時間は実行中の分も含みます。ほかの数値は終了した実行の合計です。",
       "input": "入力",
       "models": "使用したモデル",
       "more_other": "ほか{{count}}件",
@@ -564,7 +564,7 @@
       "runs": "実行",
       "runsTimes_other": "{{count}}回",
       "self": "このタスクだけ",
-      "subtree": "配下のタスクも含めて",
+      "subtree": "子タスクも含む",
       "time": "作業時間",
       "times_other": "{{count}}回",
       "title": "統計",
