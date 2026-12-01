@@ -23,11 +23,33 @@ const savedAgent = (root: string) => parse(readFileSync(join(root, 'config.yaml'
 test('a model added in the settings is kept, offered when asking, and given to the agent; restoring edited launch options asks first', async ({ page, runtime }) => {
   test.setTimeout(120_000);
   installAgentStub(runtime.root, 'claude', [process.execPath, fake]);
-  writeFixtureConfig(runtime.root, stringify({ agents: { fake: fixtureAgentSetting('claude') } }, { lineWidth: 0 }));
+  writeFixtureConfig(runtime.root, stringify({
+    agents: { claude: { enabled: false }, fake: fixtureAgentSetting('claude'), codex: { enabled: false } },
+    aiStack: [{ agent: 'fake', values: {} }], coordinatorAiStack: [{ agent: 'fake', values: {} }],
+  }, { lineWidth: 0, aliasDuplicateObjects: false }));
   await open(page, runtime);
 
   // A model the adapter does not know is the person's to add: saved, and there after the screen is read again.
   let agent = await openAgent(page);
+  const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
+  await expect(agy()).not.toBeChecked();
+  const cards = page.locator('[data-agent-name]');
+  await expect(cards.nth(0)).toHaveAttribute('data-agent-name', 'claude');
+  await expect(cards.nth(1)).toHaveAttribute('data-agent-name', 'codex');
+  await expect(cards.nth(2)).toHaveAttribute('data-agent-name', 'agy');
+  await agy().click();
+  for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
+    const stack = page.locator(`[data-ai-stack="${kind}"]`);
+    await expect(stack.locator('[data-ai-stack-row]').last()).toHaveAttribute('data-ai-stack-row', 'agy');
+    await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
+  }
+  await save(page).click();
+  await saved(page);
+  await page.reload();
+  agent = await openAgent(page);
+  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(2);
+  await agy().click();
+  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(0);
   const models = agent.getByRole('textbox', { name: 'Available values for model' });
   await models.fill(`${await models.inputValue()}, my-model`);
   await save(page).click();

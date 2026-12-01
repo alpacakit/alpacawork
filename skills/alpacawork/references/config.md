@@ -33,13 +33,13 @@ coordinatorAiStack:
   - { agent: codex, values: {} }
 ```
 
-Each stack lists named, enabled agents and their launch values in order. The first row is the default. For `aiStack`, an agent launches with it when whoever placed the agent gave no AI ([the request procedure](request.md)). The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends.
+Each stack starts with its configured rows for enabled agents. alpacawork then adds the other enabled agents in the same order as the agent cards in Settings. The standard Claude, Codex, and Antigravity profiles come first. Other profiles follow the order of the `agents` block. The first row is the default. The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends. For tasks, an explicit `stop` in a request or placement's own AI order ends the list at that point.
 
-When `coordinatorAiStack` is missing, the coordinator uses one default row from the first agent in `aiStack`, or the first enabled agent in configuration order if the task stack has no rows. The row uses the agent's starting values, with `low` effort when its starting model uses effort and offers `low`. With an explicit `coordinatorAiStack: []` or no enabled agents, the coordinator has no AI to launch.
+For tasks, automatically added rows use the agent's starting values. In the coordinator's order they use those values with `low` effort when the starting model supports it. With no enabled configured row in `coordinatorAiStack`, its order starts with the task stack's first agent.
 
 Coordinator stack changes apply when the next message is accepted. The coordinator checks the rows in order, skips duplicate launches, and skips rows whose latest run in this conversation hit a usage or capacity limit. If every row hit a limit, it checks again from the top. Only rows below the chosen row can take over.
 
-`config get` returns each saved stack with the values its rows use. The server derives the coordinator's default row when choosing a launch, so the row stays out of `config.yaml` and `config get`. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear it.
+`config get` returns each saved stack with the values its rows use. Automatically added rows are derived from the agent settings, so they stay out of `config.yaml` and `config get` until explicitly configured. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear the configured rows and use the automatic order.
 
 ## Run limits (limits)
 

@@ -60,6 +60,8 @@ export function parseAgentsSettings(text: string): AgentsSettings {
     const stack = (key: 'aiStack' | 'coordinatorAiStack') => aiStackSchema.optional().parse(values[key])?.map((row, index) => {
       const setting = Object.hasOwn(checked.agents, row.agent) ? checked.agents[row.agent] : undefined;
       if (!setting) throw new Error(`${key} names an undefined agent: ${row.agent}`);
+      // Keep the choices of a switched-off profile until it can take work again.
+      if (setting.enabled === false) return row;
       const compiled = compileAgentSetting(row.agent, setting);
       try {
         const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/bin', explicit: row.values });

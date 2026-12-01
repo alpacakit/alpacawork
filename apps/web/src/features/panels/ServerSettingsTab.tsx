@@ -13,10 +13,10 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { AgentSettings } from './AgentSettings';
 import { AiStack, stackHeadingId, stackTitleKey, type StackKind } from './AiStack';
-import { followRenames } from './ai-stack-draft';
+import { activeStackRows, followAgentCards, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
-import { validateAgentsDraft } from './agent-settings-draft';
+import { validateAgentsDraft, type AgentsDraft } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { STACK_FIELDS, serverAgentDraftSchema, serverAgentsYaml, stackKind, type StackField } from './server-agent-draft';
 import { apiError } from "@/data/client";
@@ -325,6 +325,10 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
   const status = useAgentStatus().data;
   const reportedContext = useServerSettings().data?.reportedContext;
   const agentIssues = draft.agents.ok ? validateAgentsDraft(draft.agents.value) : draft.agents.issues;
+  const updateStacks = (agents: AgentsDraft, rows: (field: StackField) => StackRowDraft[]) => {
+    const next = syncAiStacks({ aiStack: rows('aiStack'), coordinatorAiStack: rows('coordinatorAiStack') }, agents.agents);
+    for (const field of STACK_FIELDS) setValue(field, next[field], { shouldDirty: true, shouldValidate: true });
+  };
   // What serve refused in a stack (draftFieldOf): by row when it named one, else the stack as a whole.
   const refusal = (name: StackField) => errors[name] as { message?: string; type?: string } | (({ message?: string } | undefined)[]) | undefined;
   const refusedRows = (name: StackField) => { const refused = refusal(name); return Array.isArray(refused) ? refused.map(row => row?.message) : undefined; };
@@ -350,7 +354,12 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
     */}
     {/* The stacks the agents run in (tasks', then the input's), above the agents whose choices their rows pick from. */}
     {draft.agents.ok && STACK_FIELDS.map(name => <fieldset key={name} disabled={disabled} className="mb-4 min-w-0 border-0 p-0"><Controller name={name} control={control} render={({ field }) =>
-      <AiStack kind={stackKind(name)} rows={field.value} agents={draft.agents.ok ? draft.agents.value.agents : []} onChange={field.onChange}
+      <AiStack kind={stackKind(name)} rows={draft.agents.ok ? activeStackRows(field.value, draft.agents.value.agents) : field.value}
+        agents={draft.agents.ok ? draft.agents.value.agents : []} onChange={rows => {
+          if (!draft.agents.ok) return;
+          const agents = draft.agents.value;
+          updateStacks(agents, key => key === name ? pinStackOrder(rows, field.value, agents.agents) : getValues(key));
+        }}
         refusedRows={refusedRows(name)} refused={refusedStack(name)} />} /></fieldset>)}
     {/* Under the stacks, the agents get their own heading, so their cards do not read as more rows of them. */}
     {draft.agents.ok && <div className="mb-3">
@@ -361,13 +370,12 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
       ? <AgentObservationsProvider value={status && !status.error ? status : undefined}>
         <AgentSettings ref={field.ref} draft={field.value.value} issues={agentIssues} disabled={disabled} environmentFile={environmentFile} reportedContext={reportedContext}
           onChange={value => {
-            // A row of either stack follows its agent's new name.
             const before = field.value;
-            for (const stack of STACK_FIELDS) {
-              const rows = getValues(stack), followed = before.ok ? followRenames(rows, before.value, value) : rows;
-              if (followed !== rows) setValue(stack, followed, { shouldDirty: true });
-            }
             field.onChange({ ok: true, value });
+            updateStacks(value, key => {
+              const rows = getValues(key);
+              return before.ok ? followAgentCards(rows, before.value, value) : rows;
+            });
           }} /></AgentObservationsProvider>
       : <FieldError ref={field.ref} tabIndex={-1}>{agentIssues.map(issue => agentDraftIssueText(issue, t)).join('\n')}</FieldError>} />
     {errors.agents && agentIssues.length === 0 && <FieldError data-agents-refused tabIndex={-1}>

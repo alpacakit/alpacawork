@@ -9,7 +9,7 @@ import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agen
 import { limitsReportSchema, type AgentLimits, type AgentLimitsResponse, type LimitsReport, type LimitsStackRow } from '@alpacawork/contract/agent-limits';
 import { AGENT_CHECK_MS } from '@alpacawork/contract';
 import { defaultAiStack } from '../ai-stack.js';
-import { enabledAgents, settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import type { AgentsSettings } from '../agents-settings.js';
 import { runtimeAdapter } from './registry.js';
 import type { LimitsProbe } from './adapters/types.js';
@@ -23,13 +23,12 @@ const LIMITS_OUTPUT = 1024 * 1024;
 export type LimitsConfig = Pick<AgentsSettings, 'agents' | 'aiStack'>;
 type Known = { limits: AgentLimits; at: number };
 
-/** Kinds of agent in the order the screen lists them: the task stack's (`defaultAiStack`), then the other enabled profiles'. */
+/** Kinds of agent in task order, using the first profile of each kind. */
 export function limitsAgents(config: LimitsConfig): [BuiltinAdapterId, AgentSetting][] {
-  const enabled = enabledAgents(config.agents);
-  const ordered = [...defaultAiStack(config).flatMap(row => enabled.filter(([key]) => key === row.agent)), ...enabled];
   const kinds = new Map<BuiltinAdapterId, AgentSetting>();
-  for (const [key, setting] of ordered) {
-    const kind = settingAdapter(key, setting);
+  for (const { agent } of defaultAiStack(config)) {
+    const setting = config.agents[agent]!;
+    const kind = settingAdapter(agent, setting);
     if (kind && !kinds.has(kind)) kinds.set(kind, setting);
   }
   return [...kinds];
@@ -37,9 +36,8 @@ export function limitsAgents(config: LimitsConfig): [BuiltinAdapterId, AgentSett
 
 /** The rows tasks run on (`defaultAiStack`), enabled agents only, as the kind of agent and the model each launches. */
 export function limitsStack(config: LimitsConfig): LimitsStackRow[] {
-  const enabled = new Map(enabledAgents(config.agents));
   return defaultAiStack(config).flatMap(row => {
-    const setting = enabled.get(row.agent), adapter = setting && settingAdapter(row.agent, setting);
+    const adapter = settingAdapter(row.agent, config.agents[row.agent]!);
     const model = row.values.model;
     return adapter ? [{ adapter, model: typeof model === 'string' && model ? model : null }] : [];
   });

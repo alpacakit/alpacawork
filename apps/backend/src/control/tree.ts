@@ -12,6 +12,8 @@ import { readRunFailure } from '../runs/error-cause.js';
 import { failureAvailability, runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { Problem, PROBLEM_CODE, faultReason, type ProblemReason } from '@alpacawork/core';
 import { agentProfile, attachmentLimitOf, readAgentsSettings } from '../agents-settings.js';
+import { defaultAiStack } from '../ai-stack.js';
+import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { runtimeAdapter } from '../agents/registry.js';
 import { latestCompactions } from '../runs/compactions.js';
 import { readControl } from './task-store.js';
@@ -54,9 +56,9 @@ export function projectPlacements(root: string, placed: ReturnType<PlacementStor
 
 /** Workspace facts exist independently of any listed project. */
 export function readControlEnvironment(root: string, settings = readAgentsSettings(root)): Pick<ControlTreeDTO, 'root' | 'profiles' | 'attachmentBytes' | 'errors' | 'writable'> {
-  const profiles = settings.ok ? enabledAgents(settings.config.agents).map(([key, agent]) => agentProfile(key, agent)) : [];
+  const profiles = settings.ok ? defaultAgentOrder(enabledAgents(settings.config.agents), ([key]) => key).map(([key, agent]) => agentProfile(key, agent)) : [];
   if (settings.ok) {
-    const first = settings.config.aiStack?.[0]?.agent;
+    const first = defaultAiStack(settings.config)[0]?.agent;
     const index = profiles.findIndex(profile => profile.key === first);
     if (index > 0) profiles.unshift(...profiles.splice(index, 1));
   }

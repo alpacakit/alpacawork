@@ -7,7 +7,17 @@ import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
 import type { ModelContext } from './agent-context.js';
 
-export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'grok', 'agy', 'pi', 'copilot'] as const;
+export const FIRST_AGENT_PROFILES = ['claude', 'codex', 'agy'] as const;
+export const BUILTIN_ADAPTER_IDS = [...FIRST_AGENT_PROFILES, 'grok', 'pi', 'copilot'] as const;
+
+/** Keep the standard profiles first; aliases and other profiles follow their configured order. */
+export function defaultAgentOrder<T>(items: readonly T[], name: (item: T) => string): T[] {
+  const rank = (item: T) => {
+    const index = FIRST_AGENT_PROFILES.findIndex(profile => profile === name(item));
+    return index < 0 ? FIRST_AGENT_PROFILES.length : index;
+  };
+  return [...items].sort((left, right) => rank(left) - rank(right));
+}
 export const unavailableAgentKind = (id: unknown) => `Agent kind "${String(id)}" is unavailable in this version; select a supported adapter or remove this profile from config.yaml`;
 export const builtinAdapterIdSchema = z.enum(BUILTIN_ADAPTER_IDS, { error: issue => unavailableAgentKind(issue.input) });
 export type BuiltinAdapterId = z.infer<typeof builtinAdapterIdSchema>;

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { compileAgentSetting, effectiveAgentValues, enabledAgents, resolveAgentSelection, selectionOffer,
+import { compileAgentSetting, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
   type AiRow, type AiStackPrefix, type Selection } from '@alpacawork/contract';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { validateAgentSelection, type AgentsSettings } from './agents-settings.js';
@@ -18,14 +18,20 @@ function resolveRow(config: AgentsSettings, row: Exclude<AiStackPrefix[number], 
   return { agent: row.agent, values: resolveAgentSelection(compiled, values).values };
 }
 
-/**
- * The rows tasks run on when a request names none: the task stack, or with no stack the first enabled agent at its
- * default values. Placement picks its agent from it, and the screen's plan limits read it as the rows work goes on.
- */
-export function defaultAiStack(config: Pick<AgentsSettings, 'agents' | 'aiStack'>): readonly AiRow[] {
-  if (config.aiStack?.length) return config.aiStack;
-  const first = enabledAgents(config.agents)[0];
-  return first ? [{ agent: first[0], values: resolveAgentSelection(compileAgentSetting(...first)).values }] : [];
+/** The server's task order, including defaults for every enabled profile without a configured row. */
+export function defaultAiStack(config: Pick<AgentsSettings, 'agents' | 'aiStack'>): AiRow[] {
+  return completeAiStack(config.aiStack ?? [], Object.entries(config.agents), (agent, setting) => ({
+    agent, values: resolveAgentSelection(compileAgentSetting(agent, setting)).values,
+  }));
+}
+
+/** The coordinator inherits the task's first profile until it has its own configured rows. */
+export function defaultCoordinatorAiStack(config: AgentsSettings): AiRow[] {
+  const configured = config.coordinatorAiStack ?? [];
+  const first = defaultAiStack(config)[0]?.agent;
+  return completeAiStack(configured, Object.entries(config.agents), (agent, setting) => ({
+    agent, values: coordinatorStartValues(selectionOffer(compileAgentSetting(agent, setting))),
+  }), first);
 }
 
 /** Expand explicitly named rows, stopping at the first boundary before reaching lower-priority settings. */
@@ -41,7 +47,7 @@ function expandRows(config: AgentsSettings, prefixes: readonly (AiStackPrefix | 
     const value = resolve(row);
     if (value) rows.push(value);
   }
-  return [...rows, ...config.aiStack ?? []];
+  return [...rows, ...defaultAiStack(config)];
 }
 
 /** A request with no alternatives may inherit a standing row, independently of obsolete alternatives. */
@@ -53,7 +59,7 @@ export function standingAiRows(config: AgentsSettings, placement: AiStackPrefix 
 }
 
 /** Snapshot the first launch and following rows, ignoring duplicated effective selections. */
-export function freezeAiStack(config: AgentsSettings, first: AiRow, following = config.aiStack ?? []): AiRow[] | undefined {
+export function freezeAiStack(config: AgentsSettings, first: AiRow, following = defaultAiStack(config)): AiRow[] | undefined {
   if (!following.length) return undefined;
   return distinctSelections(config, [first, ...following]).map(({ row, selection }) => ({ agent: row.agent, values: selection.values }));
 }

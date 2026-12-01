@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { compileAgentSetting, coordinatorDefaultAgent, coordinatorStartValues, selectionOffer, type AiRow } from '@alpacawork/contract';
+import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
 import { contextPercent, type ContextView } from '@alpacawork/contract/agent-context';
 import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
 import { compareRunIds, coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -7,7 +7,7 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { conversationInUse, currentRequestRun, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, coordinatorLaunchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { aiLaunchIdentity, distinctAiRows, sameAiLaunch } from '../ai-stack.js';
+import { aiLaunchIdentity, defaultCoordinatorAiStack, distinctAiRows, sameAiLaunch } from '../ai-stack.js';
 import { z } from 'zod';
 import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
 import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, startCoordinatorReset } from './resets.js';
@@ -16,15 +16,6 @@ import { assertSkillInvocations } from './skill-invocations.js';
 import { visible } from './requests.js';
 
 const HANDOVER_BYTES = 8 * 1024;
-
-function coordinatorRows(config: AgentsSettings): readonly AiRow[] {
-  if (config.coordinatorAiStack !== undefined) return config.coordinatorAiStack;
-  const first = coordinatorDefaultAgent(config.agents, config.aiStack);
-  if (!first) return [];
-  const [agent, setting] = first;
-  const offer = selectionOffer(compileAgentSetting(agent, setting));
-  return [{ agent, values: coordinatorStartValues(offer) }];
-}
 
 type CoordinatorAi = { agent: string; launch: Pick<CoordinatorRunRecord['launch'], 'adapter' | 'values'> };
 const rowOf = (run: CoordinatorAi): AiRow => ({ agent: run.agent, values: run.launch.values });
@@ -59,7 +50,7 @@ function resetReason(config: AgentsSettings, rows: readonly AiRow[], head: Coord
 /** The only decision about which coordinator invocation can take the next input. */
 function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecord | null,
   limitHistory: readonly CoordinatorRunRecord[], reset: CoordinatorResetReason | null, path: string) {
-  const rows = distinctAiRows(config, coordinatorRows(config));
+  const rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
   const available = rows.filter(row => {
     const ai = configuredAi(config, row);
     return limitHistory.find(run => sameCoordinatorAi(config, run, ai))?.state !== 'failed';

@@ -15,6 +15,7 @@ const fakeCoordinator = (runtime: { root: string }, rows?: Record<string, string
   const setting = fixtureAgentSetting('claude');
   if (rows) Object.assign(setting.params, rows);
   writeFixtureConfig(runtime.root, stringify({ agents: { fake: setting, codex: fixtureAgentSetting('codex') },
+    aiStack: [{ agent: 'fake', values: {} }],
     ...input ? { coordinatorAiStack: [{ agent: 'fake', values: input }] } : {} }, { lineWidth: 0 }));
 };
 
