@@ -35,10 +35,28 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     const start = box.scrollLeft > 1, end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
     setBeyond(was => was.start === start && was.end === end ? was : { start, end });
   };
+  // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
+  const bringShown = () => {
+    const box = row.current, shown = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !shown) return;
+    const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
+    if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
+    else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+  };
+  // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
+  // then: a row scrolled by hand stays where it was left.
+  const fitted = useRef("");
   useLayoutEffect(() => {
     const box = row.current;
     if (!box) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      const size = `${box.clientWidth}/${box.scrollWidth}`;
+      if (fitted.current !== size) {
+        fitted.current = size;
+        bringShown();
+      }
+      measure();
+    });
     observer.observe(box);
     for (const child of box.children) observer.observe(child);
     return () => observer.disconnect();
@@ -46,12 +64,7 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
   // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
   const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
   useLayoutEffect(() => {
-    const shown = row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (!row.current || !shown) return;
-    const bounds = row.current.getBoundingClientRect(), place = shown.getBoundingClientRect();
-    // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
-    if (place.left < bounds.left + FADE) row.current.scrollLeft -= bounds.left + FADE - place.left;
-    else if (place.right > bounds.right - FADE) row.current.scrollLeft += place.right - bounds.right + FADE;
+    bringShown();
     measure();
   }, [pane, task.id]);
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
