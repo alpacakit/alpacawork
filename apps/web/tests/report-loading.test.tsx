@@ -66,9 +66,37 @@ test("a History still on its way shows only its placeholder, however long the vi
     // The view is read again while History has not come: the placeholder says the wait, not the line over it.
     act(() => { void queryClient.invalidateQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true }); });
     await flush(READING_SHOWN_AFTER_MS * 2);
-    expect(document.querySelector('[data-skeleton="reportLines"]')).not.toBeNull();
+    expect([...document.querySelectorAll("[data-reading-column] [data-skeleton]")].map(each => each.getAttribute("data-skeleton"))).toEqual(["reports"]);
     expect(document.querySelector("[data-reading-line]")).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+test("a Task opened with nothing held is drawn once, when its view and its History are both here", async () => {
+  const { value, data, index } = prepare();
+  queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
+  await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+  // History came first: drawn now, what the view adds would move it.
+  expect(document.querySelector("[data-report-key]")).toBeNull();
+  expect(document.querySelectorAll("[data-reading-column] [data-skeleton]")).toHaveLength(1);
+  await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
+  await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
+});
+
+test("a Task whose view cannot be read still shows its History", async () => {
+  const { data, index } = prepare();
+  queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
+  await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
+  await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
+  await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
 
 test("the about pane does not start a report history read", async () => {
@@ -82,10 +110,10 @@ test("the about pane does not start a report history read", async () => {
 test("only the missing history range waits, and a failed revalidation preserves the known report DOM", async () => {
   const { data, index } = prepare(), calls = transport();
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  // Nothing of History is held yet: its lines wait where the reports go.
-  await waitFor(() => expect(document.querySelector('[data-skeleton="reportLines"]')).not.toBeNull());
+  // Nothing of History is held yet: one placeholder stands for all of it.
+  await waitFor(() => expect(document.querySelector('[data-skeleton="reports"]')).not.toBeNull());
   await act(async () => calls[0]!.answer(page));
-  await waitFor(() => expect(document.querySelector('[data-skeleton="reportLines"]')).toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-skeleton="reports"]')).toBeNull());
   const row = document.querySelector('[data-report-key="log:T1:known"]');
   expect(row).not.toBeNull();
   act(() => { void queryClient.invalidateQueries({ queryKey: resources.history(index.root, "T1").queryKey, exact: true }); });

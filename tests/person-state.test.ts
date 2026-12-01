@@ -93,6 +93,23 @@ test('snippet lists show short excerpts and full text is read by ID', synthetic(
   assert.throws(() => snippets.get('missing'), { reason: { kind: 'snippet_not_found' } });
 }));
 
+test('snippet revision follows a save, a damaged file and a repair', synthetic(async root => {
+  const snippets = createSnippets(root);
+  assert.equal(snippets.revision(), null);
+  const first = await snippets.set({ text: 'First' }, snippets.get().revision);
+  assert.equal(snippets.revision(), first.revision);
+  const next = await snippets.set({ snippet: first.snippets[0]!.id, text: 'Other' }, first.revision);
+  assert.equal(snippets.revision(), next.revision);
+
+  const path = join(root, '.alpacawork', 'snippets.json');
+  const intact = readFileSync(path, 'utf8');
+  writeFileSync(path, intact.replace('"version":1', '"version":2'));
+  assert.equal(snippets.revision(), null);
+  assert.throws(() => snippets.get(), { status: 503 });
+  writeFileSync(path, intact);
+  assert.equal(snippets.revision(), next.revision);
+}));
+
 test('a read that names no language saves nothing, so the screen still chooses its language from the browser', synthetic(async (root) => {
   const settings = createPersonSettings(root), path = join(root, '.alpacawork', 'personal-settings.json');
   const read = settings.get();

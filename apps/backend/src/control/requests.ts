@@ -31,6 +31,7 @@ import { canResumeInDirectory, launchDirectory } from './launch-directory.js';
 import { launchCwd } from './project-settings.js';
 import { freezeAiStack } from '../ai-stack.js';
 import { givesLaunchValues, placementReason, priorResult, resultDecision, type DecisionOptions, type PlacementOptions } from './action-reasons.js';
+import type { TakenReason } from '@alpacawork/raw';
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
@@ -46,7 +47,8 @@ export type RequestContext = {
   onAdmitted?: (db: DatabaseSync, placementId: string, tx: RunTransaction,
     request: NewRequest, run: RunRecord) => void;
 } & (
-  | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: { id: string; title: string; state: 'answered' | 'withdrawn' };
+  | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: {
+      id: string; title: string; state: 'answered' | 'withdrawn'; taken?: TakenReason };
     reasons?: DecisionOptions & PlacementOptions }
   | { purpose: 'return_continuation'; returnIds: readonly string[] });
 function reject(code: ProblemCode, message: string, reason: ProblemReason,
@@ -95,10 +97,12 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another author', undefined, { reason: { kind: 'request_id_belongs_another_author' } });
   const { taken, placed } = saved.reason ?? {};
   const asked = context.purpose === 'instruction' ? context.reasons : undefined;
+  const answer = context.purpose === 'instruction' ? context.answersQuestion : undefined;
   // A decision without a result was ignored at admission. A retry compares only the decision that was kept.
-  if (taken && (taken.code !== asked?.taken || (taken.cause ?? undefined) !== asked?.cause ||
-    !isDeepStrictEqual(taken.aspects, asked?.aspects ?? []) || taken.note !== asked?.causeNote) ||
-    placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote)
+  const differentTaken = answer ? !isDeepStrictEqual(taken, answer.taken) :
+    taken && (taken.code !== asked?.taken || (taken.cause ?? undefined) !== asked?.cause ||
+      !isDeepStrictEqual(taken.aspects, asked?.aspects ?? []) || taken.note !== asked?.causeNote);
+  if (differentTaken || placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID already has different reasons', undefined,
       { reason: { kind: 'request_reasons_differ' } });
   const first = db.prepare('SELECT r.id,q.ai_prefix FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0 WHERE q.id=?').get(saved.id);
@@ -292,8 +296,8 @@ export class RequestService {
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const given = givesLaunchValues(input);
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
-          const taken = reasons && resultDecision(reasons, author,
-            priorResult(tx, task, placement.id, author, callerRun?.task ?? null, aboutRun));
+          const taken = context.purpose === 'instruction' && context.answersQuestion ? context.answersQuestion.taken :
+            reasons && resultDecision(reasons, author, priorResult(tx, task, placement.id, author, callerRun?.task ?? null, aboutRun));
           const request: NewRequest = { id: input.requestId, taskId: task.id, placementId: placement.id,
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,

@@ -166,7 +166,8 @@ test('seeded real operations cover writers and every committed row change has it
   await step('write a record for the message', async () => new ControlTaskCommands(root, { kind: 'main', provider: 'claude',
     conversationId: conversation.id, message: messageId }).update({ id: second.id, title: 'Written for the message',
     expectedTaskHash: (await tasks.get(second.id)).hash }));
-  await step('set the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [second.id] })));
+  await step('set the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [first.id, second.id] })));
+  await step('replace some of the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [second.id, 'T2'] })));
   await step('take the Tasks of a message away', () => control.write(db => setMessageTasks(db, { message: archivedMessage, none: true })));
   await step('record refusal after a rolled-back mutation', () => {
     assert.throws(() => control.write(db => {

@@ -128,7 +128,7 @@ function ResponsibleFields({ task }: { task: Task }) {
                 aria-label={t("responsibleForm.promote", { name: memberLabels.get(member.id)!.full })}
                 onChange={(event) => choose("agent", event.target.value)} />
               <span className="min-w-0"><Trans defaults={t("responsibleForm.promote", { name: "<agent/>" })}
-                components={{ agent: <AgentLabel label={memberLabels.get(member.id)!} /> }} /></span>
+                components={{ agent: <AgentLabel label={memberLabels.get(member.id)!} agent={member.profileKey} /> }} /></span>
             </label>
           ))}
           <label className="flex items-center gap-2">

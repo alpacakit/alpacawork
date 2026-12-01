@@ -41,6 +41,8 @@ Coordinator stack changes apply when the next message is accepted. The coordinat
 
 `config get` returns each saved stack with the values its rows use. Automatically added rows are derived from the agent settings, so they stay out of `config.yaml` and `config get` until explicitly configured. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear the configured rows and use the automatic order.
 
+When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in `aiStack` and the latter in `coordinatorAiStack`. Keep the existing order unless the user asks to change it. A Go usage limit ends the OpenCode run without switching to another AI.
+
 ## Run limits (limits)
 
 | Key | Default | Meaning |

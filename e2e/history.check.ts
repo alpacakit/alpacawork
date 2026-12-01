@@ -188,10 +188,11 @@ reportLoadingTest('Reader history starts beside its view, reopens from cache, an
     await expect.poll(() => calls.length).toBe(1);
     releaseView();
     const reader = page.locator("aside[data-reader-mode]");
-    await expect(reader.locator('[data-skeleton="reportLines"]')).toBeAttached();
-    await expect(reader.locator('[data-skeleton="reports"]')).toHaveCount(0);
-    releaseHistory();
+    // One placeholder stands for all of it until both are here.
+    await expect(reader.locator('[data-skeleton="reports"]')).toBeAttached();
     await expect(reader.locator('[data-skeleton="reportLines"]')).toHaveCount(0);
+    releaseHistory();
+    await expect(reader.locator('[data-skeleton="reports"]')).toHaveCount(0);
     await expect(reader.locator('[data-report-key="log:T111:L-history-119"]')).toBeAttached();
     const heldCalls = calls.length;
     await reader.getByRole("button", { name: "Close details" }).click();

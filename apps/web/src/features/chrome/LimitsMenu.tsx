@@ -66,8 +66,8 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
   return <section data-limit-agent={agent.adapter} aria-label={name} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 not-first:border-t not-first:border-line">
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <h3 className="m-0 flex items-center gap-1.5 text-sm font-semibold"><AgentMark name={agent.adapter} kind={agent.adapter} /><span className="cap-box">{name}</span></h3>
+    <div className="flex flex-wrap items-center gap-2">
+      <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /><span className="cap-box">{name}</span></h3>
       <span data-limit-place className="text-xs text-muted">{placeWords(agent, stack, t)}</span>
       {/* Whose limits these are: the account the agent is signed in as, cut to the menu's width (whole in the tooltip). */}
       {agent.account && <span data-limit-account className="min-w-0 max-w-full truncate text-xs text-muted" title={agent.account}>{agent.account}</span>}
@@ -88,15 +88,14 @@ function barWords(shown: BarLimit, name: string, now: number, locale: string, t:
 /**
  * One agent in the bar: its mark, then a ring as full as the window that holds it, as the menu reads (the name, then its
  * bars). One nothing holds has the ring of no limit (four arcs); one whose limits are unknown, a dash in the ring's place,
- * as an empty ring would read as 0%. A mark is faded while its agent cannot take work (stopped, or unknown), since a
- * spent ring and one past 80% share a colour.
+ * as an empty ring would read as 0%. A stopped agent's ring is faded, since a spent ring and one past 80% share a colour.
  */
 function BarAgent({ limit }: { limit: BarLimit }) {
   const percent = "window" in limit ? limit.window.usedPercent : 0;
   return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center gap-1">
-    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className={cn((limit.kind === "stopped" || limit.kind === "unknown") && "opacity-50")} />
+    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} />
     {limit.kind === "unknown" ? <span className="w-4 text-center text-sm text-muted">—</span>
-      : <UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} />}
+      : <span className={cn("grid", limit.kind === "stopped" && "opacity-50")}><UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} /></span>}
   </span>;
 }
 

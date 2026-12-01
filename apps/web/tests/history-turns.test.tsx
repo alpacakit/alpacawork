@@ -38,20 +38,20 @@ test("a History read again keeps the turns it did not change", () => {
   expect(after[0]).not.toBe(before[0]);
 });
 
-const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, by: "asker" });
+const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, next: null, by: "asker" });
 const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: "", more: false, again: null },
-  report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdict: null, next: null, runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
+  report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
 const seat = (key: string, role: TurnSeat["role"], task = "T1"): TurnSeat => ({ key, role, task, title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
-const work = (jobs: TurnJob[], seats = [seat("o", "owner"), seat("m", "member")]): TurnWork => ({ version: "1", ms: 0, toResult: true, tokens: null, seats, jobs, notes: [], working: [], verdict: null, next: null });
+const work = (jobs: TurnJob[], seats = [seat("o", "owner"), seat("m", "member")]): TurnWork => ({ version: "1", ms: 0, toResult: true, tokens: null, seats, jobs, notes: [], working: [], verdicts: [] });
 
 test("reports sent back are followed to their end, and the end is not counted twice", () => {
   const back = verdict("fix", "shortfall"), follow = (to: string, end: "sentBack" | "adopted") => ({ job: to, later: false, end, at: at(3), last: { end: "adopted" as const, at: at(5) } });
-  const outcome = seatOutcome(work([job("1", 1, { verdict: back, next: follow("2", "sentBack") }), job("2", 2, { verdict: back, next: follow("3", "adopted") }), job("3", 4, { verdict: verdict("adopted") }), job("4", 6, { verdict: verdict("adopted") }), job("5", 8)]), "m");
+  const outcome = seatOutcome(work([job("1", 1, { verdicts: [{ ...back, next: follow("2", "sentBack") }] }), job("2", 2, { verdicts: [{ ...back, next: follow("3", "adopted") }] }), job("3", 4, { verdicts: [verdict("adopted")] }), job("4", 6, { verdicts: [verdict("adopted")] }), job("5", 8)]), "m");
   expect(outcome).toMatchObject({ by: "asker", adopted: 1, reports: 5, back: { times: 2, jobs: 1, causes: [["shortfall", 2]], ends: [{ end: "adopted", count: 1 }] } });
 });
 
 test("a failed Run says only that it failed; nothing recorded, nothing said", () => {
-  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { cause: null, reason: "limit" } }, verdict: verdict("adopted") });
+  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { cause: null, reason: "limit" } }, verdicts: [verdict("adopted")] });
   expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
 });

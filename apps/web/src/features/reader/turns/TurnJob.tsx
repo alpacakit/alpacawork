@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnNote, TurnSeat } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
@@ -12,14 +12,14 @@ import { taskStatement } from "@alpacawork/contract/coordinator";
 import { causeReason } from "@/domain/run-labels";
 import { duration, reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
-import { verdictOf } from "@/domain/history-turns";
+import { notUsed, verdictsOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
 import { Said, SENT_BACK_INK, Uses, useTurnWords } from "./turn-words";
 import { Verdict } from "./TurnVerdict";
 
-export type JobPlace = { asker: string | null; judge: string | null; own: string; bare: boolean; rails: boolean; oldFirst: boolean; jump?: () => void };
+export type JobPlace = { asker: string | null; own: string; bare: boolean; rails: boolean; oldFirst: boolean; jump?: (id: string) => (() => void) | undefined };
 type Reading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
 type Part = "report" | "request";
 
@@ -30,7 +30,7 @@ type Part = "report" | "request";
  */
 export const JobRow = memo(function JobRow({ job, seat, place, track, judged, reading }: { job: TurnJob; seat: TurnSeat; place: JobPlace; /** What its lines are drawn from: while it and the job are the same, so are they. */ lines: string; track: ReactNode; judged: ReactNode; reading: Reading }) {
   const { t, ui, clock, spaced } = useTurnWords();
-  const { report, request } = job, { oldFirst, bare } = place, verdict = verdictOf(job);
+  const { report, request } = job, { oldFirst, bare } = place, verdicts = verdictsOf(job);
   // Which part's words are open whole, and under which part they opened (a press between the two parts turns them in place).
   const [views, setViews] = useState<Record<Part, Part>>({ report: "report", request: "request" }), [opened, setOpened] = useState<Part | null>(null);
   const open = (part: Part | null) => { if (part) setViews(now => ({ ...now, [part]: part })); setOpened(part); };
@@ -40,8 +40,8 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
   // What is read of it stands in its place from the press on: its words, or their shape until they are read.
   const panel = (from: Part, below: boolean) => <JobWords open={opened === from} reach={!below && !bare} words={say => <Whole job={job} home={seat.task ?? reading.taskId} part={views[from]} parts={parts} reading={reading} turn={part => setViews(now => ({ ...now, [from]: part }))} close={() => open(null)} below={below} say={say} />} />;
   const press = (part: Part, body: ReactNode) => full[part] ? <button type="button" data-turn-open={part} aria-expanded={opened === part} onClick={() => open(opened === part ? null : part)}
-    className={`group relative -mx-1.5 flex min-w-0 flex-col rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover narrow:after:-inset-y-3" : ""}`}>
-    <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${opened === part ? "rotate-180" : ""}`} /></span></button>
+    className={`group/row relative -mx-1.5 flex min-w-0 flex-col rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover narrow:after:-inset-y-3" : ""}`}>
+    <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={opened === part} /></span></button>
     : <span className="flex min-w-0 flex-col gap-0.5">{body}</span>;
   const reported = report && <span className="flex min-w-0 flex-col gap-1 rounded-sm">
     {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.failed")}</span> : place.own && !bare
@@ -61,11 +61,16 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
   const placed = job.placed && (job.placed.code === "lighter" || job.placed.code === "exception") && <span className="rounded-sm bg-hover px-2 py-0.5"><span className="text-soft">{t("turns.placedWhy")} </span><span className="text-ink">{t(`turns.placed.${job.placed.code}`)}</span>{job.placed.note && <span className="text-row-words">{t("turns.noted", { note: job.placed.note })}</span>}</span>;
   const changes = job.conversation.map((each, at) => <span key={at} className="flex gap-1.5"><Clock at={clock(each.at)} /><Conversation change={each.change} by={place.asker} /></span>);
   const rows: [string, ReactNode][] = [["report", reported], ["used", used || null], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
-  const judge = verdict && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`min-w-0 flex-1 ${verdict.code === "fix" || verdict.code === "redo" || verdict.code === "dropped" ? "-ml-2" : ""} ${oldFirst ? "" : "pt-1.5"}`}>
-    <Verdict verdict={verdict} by={place.judge} of="report" next={job.next} jump={place.jump} mark={!judged} /></div></div>;
+  const judge = verdicts.length > 0 && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-1 ${verdicts.some(notUsed) ? "-ml-2" : ""} ${oldFirst ? "" : "pt-1.5"}`}>
+    {verdicts.map((verdict, i) => {
+      const target = verdict.next?.job;
+      const judge = verdict.by === "asker" ? place.asker : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator")
+        : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
+      return <Verdict key={i} verdict={verdict} taskId={reading.taskId} by={judge} of="report" jump={target ? place.jump?.(target) : undefined} mark={!judged || verdicts.length > 1} />;
+    })}</div></div>;
   return <li data-turn-job={job.id} data-turn-run={report?.run} className="turn-row flex flex-col">
     {!oldFirst && judge}
-    <div className="flex w-full flex-1 gap-2">{track}<div data-turn-said={verdict && !oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 ${verdict && oldFirst ? "pb-1" : ""}`}>
+    <div className="flex w-full flex-1 gap-2">{track}<div data-turn-said={verdicts.length && !oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 ${verdicts.length && oldFirst ? "pb-1" : ""}`}>
       {(oldFirst ? [...rows].reverse() : rows).map(([key, row]) => row && <span key={key} className="contents">{row}</span>)}</div></div>
     {oldFirst && judge}
     {full[last] && panel(last, true)}</li>;
@@ -132,6 +137,6 @@ export const RecordRow = memo(function RecordRow({ row, to, named, track, readin
   const inside = <><Lead at={clock(report.at)}><span className="text-soft">{request ? t(to ? "turns.askedTo" : "turns.asked.none", { who: spaced(to ?? "") }).replace(/<\/?b>/g, "") : to ? t("turns.saidTo", { who: spaced(to), what: kind }) : kind}</span></Lead>
     <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
   return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
-    {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 text-muted transition-transform ${open ? "rotate-180" : ""}`} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
+    {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group/row relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={open} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
     {more && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="pb-3"><div className="max-h-[70vh] overflow-y-auto rounded-md bg-lit px-4 py-2 text-sm narrow:max-h-none"><ReportBody text={body} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div></div></DisclosureBody>}</li>;
 });

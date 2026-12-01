@@ -29,7 +29,7 @@ import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
 import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
 import { datedConversationChangeSchema } from './history-conversation.js';
-import { turnHeadSchema, turnKeySchema } from './history-turns.js';
+import { figuresVersionsSchema, turnHeadSchema, turnKeySchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { questionSchema } from './questions.js';
@@ -627,6 +627,8 @@ export const taskHistorySchema = z.object({
   tasks: z.record(z.string(), z.object({ title: z.string(), parentId: z.string().nullable(), crew: historyCrewSchema.optional() }).strict()).optional(),
   /** Each turn the events are of. */
   turns: z.record(turnKeySchema, turnHeadSchema).optional(),
+  /** The versions of the Task's figures; absent where it has no turns. */
+  figures: figuresVersionsSchema.optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -909,6 +911,7 @@ export const taskHistoryWindowSchema = z.object({
   tasks: taskHistorySchema.shape.tasks,
   /** Each turn the window's events are of; absent with no events. */
   turns: taskHistorySchema.shape.turns,
+  figures: taskHistorySchema.shape.figures,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

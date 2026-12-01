@@ -103,7 +103,7 @@ export function Workbench() {
   const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
-  useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {})); }, [ready]);
+  useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {}), { priority: 'background' }); }, [ready]);
   const readerOpen = useReaderOpen();
   const full = useViewStore((state) => state.readerFull);
   // A diff or a file read on a computer stands right of the reader, which moves to the screen's left over the list

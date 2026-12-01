@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compileAgentSetting } from '@alpacawork/contract';
 import { prepareAgentLaunch, prepareCoordinatorLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
@@ -90,5 +91,21 @@ agents:
       ['pi', ...piEffort, '-o', 'result.json'],
       ['opencode', '-o', 'result.json'],
     ]);
+  }
+});
+
+test('the OpenCode Go config example selects the role models and their reasoning variants', () => {
+  const example = readFileSync(new URL('../docs/opencode-go.yaml', import.meta.url), 'utf8');
+  const configured = parseAgentsSettings(example);
+  for (const [rows, prepare, model] of [
+    [aiRows(configured), prepareAgentLaunch, 'opencode-go/glm-5.3#high'],
+    [defaultCoordinatorAiStack(configured), prepareCoordinatorLaunch, 'opencode-go/glm-5.3-flash#low'],
+  ] as const) {
+    const row = rows[0]!;
+    assert.equal(row.agent, 'opencode');
+    const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
+    const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
+    assert.deepEqual(resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1),
+      ['opencode', '--model', model, '-o', 'result.json']);
   }
 });

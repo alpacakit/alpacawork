@@ -1,11 +1,38 @@
-import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
+import { createHash } from 'node:crypto';
+import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type FiguresVersions, type RunId, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
-import type { RecordsReader } from './projection-contract.js';
+import type { RecordsReader, TaskBundle } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
-import { runEffort, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
+import { runEffort, runMark, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
+
+/** What an ended Run brings to the figures is fixed, but for when its tally is here. */
+const counted = (run: ReadRunRecord) => isRunEnded(run.state) && !!runUsage(runUsageSource(run));
+const endedOf = new WeakMap<TaskBundle, { mark: string; runs: RunId[] }>();
+function endedRuns(bundle: TaskBundle) {
+  let held = endedOf.get(bundle);
+  if (!held) {
+    const runs = bundle.runs.filter(counted);
+    held = { mark: createHash('sha256').update(runs.map(runMark).join('\n')).digest('base64url'), runs: runs.map(run => run.id) };
+    endedOf.set(bundle, held);
+  }
+  return held;
+}
+/** Changes whenever what `task/run-stats` answers may have, for the Task alone and with every Task under it. */
+export function runStatsVersions(records: RecordsReader, task: string, generation: string): FiguresVersions {
+  const version = (family: readonly TaskBundle[]) => {
+    const hash = createHash('sha256').update(generation);
+    for (const bundle of family) {
+      const { mark, runs } = endedRuns(bundle);
+      hash.update(`\n${bundle.task.id} ${mark} ${runs.filter(run => records.tallyReady?.(run)).join()}`);
+    }
+    return hash.digest('base64url');
+  };
+  const family = turnFamily(records, task);
+  return { self: version(family.slice(0, 1)), subtree: version(family) };
+}
 
 export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
@@ -16,7 +43,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   for (const bundle of family) {
     const requests = new Map(bundle.requests.map(request => [request.id, request]));
     for (const run of bundle.runs) {
-      if (!isRunEnded(run.state) || !runUsage(runUsageSource(run))) continue;
+      if (!counted(run)) continue;
       ended.push(run);
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
       const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;

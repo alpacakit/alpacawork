@@ -10,8 +10,14 @@ function List({ rows }: { rows: string[] }) {
   useListMotion(box, [rows.join()]);
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
+/** A list read in a column, itself wider than it by what it holds (the time strip). */
+function WideList({ rows }: { rows: string[] }) {
+  const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], undefined, undefined, { within: column });
+  return <div ref={column}><div ref={box} data-wide={rows.length}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div></div>;
+}
 
-test("a row on its way keeps its one move when another change leaves where it lands; a change of where it lands starts another", () => {
+function stubMotion() {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -29,8 +35,13 @@ test("a row on its way keeps its one move when another change leaves where it la
     return Object.assign(move, { playState: "running", cancel() {}, finished: new Promise(() => {}),
       effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
   } as unknown as Element["animate"];
+  return { moves, at: (time: number) => { now = time; } };
+}
+
+test("a row on its way keeps its one move when another change leaves where it lands; a change of where it lands starts another", () => {
+  const { moves, at } = stubMotion();
   const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
-  now = 2000;
+  at(2000);
   rerender(<List rows={["b", "c", "d"]} />);
   const first = moves.splice(0);
   expect(first.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
@@ -39,4 +50,15 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
+});
+
+test("rows glide though the list's own width changed with what it holds", () => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return 800 + Number((this as HTMLElement).dataset.wide ?? 0);
+  });
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<WideList rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<WideList rows={["b", "c"]} />);
+  expect(moves.map(({ key }) => key)).toEqual(["b", "c"]);
 });

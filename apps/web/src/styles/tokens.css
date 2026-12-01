@@ -102,8 +102,9 @@
   --stamp-stop: oklch(50% 0.13 25);
   --error: oklch(53% 0.19 27);
   --todo: oklch(50% 0.025 260);
-  /* Sent back: no state's hue, and apart from the unread mark, the Coordinator's and skills' by depth. */
-  --sent-back: oklch(43% 0.22 303);
+  /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
+     value, so a held task's grey turn does not take it. */
+  --sent-back: oklch(53% 0.15 55);
   --changed: oklch(50% 0.17 290);
   --new: var(--changed);
   --option-param: oklch(48% 0.19 265);
@@ -177,7 +178,7 @@
   --stamp-stop: oklch(74% 0.11 25);
   --error: oklch(71% 0.16 25);
   --todo: oklch(76% 0.02 260);
-  --sent-back: oklch(69% 0.2 303);
+  --sent-back: oklch(78% 0.13 70);
   --changed: oklch(74% 0.12 290);
   --new: var(--changed);
   --option-param: oklch(78% 0.12 265);

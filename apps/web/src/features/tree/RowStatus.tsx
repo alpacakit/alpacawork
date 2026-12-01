@@ -292,15 +292,15 @@ function RowChildren({ childCount, word }: { childCount: string; word: boolean }
  * The line's weights still add up to at least one (the strut before the times), so once they are gone it does give way.
  */
 export function RowKindWord({ task }: { task: Task }) {
-  // A stop says which AI stopped, by its logo, faded in its own colours: what it takes to set it going again (a limit, a sign-in) is that
-  // AI's. Other rows that wait on the reader show no AI: a logo on the list says one is at work.
+  // A stop says which AI stopped, by its logo: what it takes to set it going again (a limit, a sign-in) is that
+  // AI's. Other rows that wait on the reader show no AI: a logo without a stop beside it says one is at work.
   return task.rowFacts.kind?.kind === "stopped" ? <><StoppedAgent task={task} /><KindWord task={task} /></> : <KindWord task={task} />;
 }
 
 function StoppedAgent({ task }: { task: Task }) {
   const people = usePeopleFor(task.id, true);
   const owner = crewOf(task.id, people).responsible;
-  return owner ? <CapCentred className="mr-[-0.1em]"><AgentMark name={owner.profileKey} label className="size-[1em] opacity-55" /></CapCentred> : null;
+  return owner ? <CapCentred className="mr-[-0.1em]"><AgentMark name={owner.profileKey} label className="size-[1em]" /></CapCentred> : null;
 }
 
 function KindWord({ task }: { task: Task }) {

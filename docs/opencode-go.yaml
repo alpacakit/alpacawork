@@ -1,0 +1,19 @@
+# Copy the OpenCode entry and the two stack rows into your existing config.
+# OpenCode Go must already be connected on the server.
+# The configured rows below come before agents added automatically.
+agents:
+  opencode:
+    params:
+      model:
+        - opencode-go/glm-5.3#high
+        - opencode-go/glm-5.3-flash#low
+
+aiStack:
+  - agent: opencode
+    values:
+      model: opencode-go/glm-5.3#high
+
+coordinatorAiStack:
+  - agent: opencode
+    values:
+      model: opencode-go/glm-5.3-flash#low

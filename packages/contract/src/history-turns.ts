@@ -58,12 +58,6 @@ export const turnSeatSchema = z.object({
   aim: z.string().nullable(),
 }).strict();
 
-/** How the receiver recorded it took a result; never inferred. */
-export const turnVerdictSchema = z.object({
-  code: z.enum(TAKEN), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: z.string().nullable(),
-  /** When the record that says so was made, and whose it is: whoever asked for the work, the Coordinator, or the user. */
-  at: instant.nullable(), by: z.enum(['asker', 'coordinator', 'user']).nullable(),
-}).strict();
 /** What became of a result sent back: the last of the jobs that followed, one sent back after another, by the records' own links. */
 export const turnOutcomeSchema = z.object({
   end: z.enum(['working', 'reported', 'adopted', 'sentBack', 'dropped', 'failed']), at: instant.nullable(),
@@ -75,6 +69,16 @@ export const turnFollowSchema = turnOutcomeSchema.extend({
   last: turnOutcomeSchema,
 }).strict();
 
+/** The question and its fixed destination. A null destination is the user. */
+export const verdictQuestionSchema = z.strictObject({ id: z.string(), title: z.string(), askedTo: taskIdSchema.nullable() });
+
+/** How the receiver recorded it took a result; never inferred. */
+export const turnVerdictSchema = z.object({
+  code: z.enum(TAKEN), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: z.string().nullable(),
+  /** When the record that says so was made, and whose it is: whoever asked for the work, the Coordinator, or the user. */
+  at: instant.nullable(), by: z.enum(['asker', 'coordinator', 'user']).nullable(),
+  question: verdictQuestionSchema.optional(), next: turnFollowSchema.nullable(),
+}).strict();
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
@@ -95,7 +99,7 @@ export const turnJobSchema = z.object({
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
     /** Why its Run failed: the cause read in its words, and the reason its end recorded. */
     failure: z.object({ cause: runErrorCauseSchema.nullable(), reason: z.string() }).strict().nullable() }).strict().nullable(),
-  verdict: turnVerdictSchema.nullable(), next: turnFollowSchema.nullable(),
+  verdicts: z.array(turnVerdictSchema),
   /** Its Runs, oldest first: the way to their steps and words. */
   runs: z.array(runIdSchema),
   ...uses,
@@ -117,8 +121,8 @@ export const turnWorkSchema = z.object({
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
   /** When the owner's Runs of it ran, for the owner's line. `back`: that Run's result was sent back or set aside. */
   working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
-  /** How the turn's own result was taken, and what came of it when it was sent back. */
-  verdict: turnVerdictSchema.nullable(), next: turnFollowSchema.nullable(),
+  /** Judgments of the turn's result and answers to its questions, oldest first. */
+  verdicts: z.array(turnVerdictSchema),
 }).strict();
 export const TURNS_READ_MAX = 12;
 export const taskTurnsInput = z.object({ task: taskIdSchema,
@@ -139,6 +143,10 @@ export const taskRunStatsSchema = z.object({
     words: z.array(z.string()) }).strict()),
   skills: z.array(z.object({ name: z.string(), calls: count }).strict()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()),
 }).strict();
+
+/** The versions of a Task's figures: each changes whenever what `task/run-stats` answers for its scope may have. */
+export const figuresVersionsSchema = z.object({ self: z.string().min(1), subtree: z.string().min(1) }).strict();
+export type FiguresVersions = z.infer<typeof figuresVersionsSchema>;
 
 export type EventTurn = z.infer<typeof eventTurnSchema>;
 export type TurnHead = z.infer<typeof turnHeadSchema>;

@@ -1,6 +1,6 @@
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
-import { taskRequestInput } from '@alpacawork/contract/inputs';
+import { agentReleaseInput, taskReportInput, taskRequestInput } from '@alpacawork/contract/inputs';
 import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
 import type { TestContext } from 'node:test';
 import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
@@ -170,6 +170,7 @@ test('result choices require exactly one cause for rework and keep the notes wit
   for (const [options, valid] of [
     [{ taken: 'fix' }, false],
     [{ taken: 'redo', cause: 'shortfall', aspects: ['behavior', 'scope'] }, true],
+    [{ taken: 'redo', cause: 'shortfall', causeNote: 'The behavior changed.' }, true],
     [{ taken: 'dropped', cause: 'other' }, false],
     [{ taken: 'dropped', cause: 'other', causeNote: 'The work is no longer needed', placedAs: 'exception', placedNote: 'Use the model already in context' }, true],
     [{ taken: 'fix', cause: ['misread', 'shortfall'] }, false],
@@ -179,4 +180,13 @@ test('result choices require exactly one cause for rework and keep the notes wit
     [{ taken: 'new_request', placedAs: 'exception' }, false],
     [{ taken: 'new_request', placedAs: 'policy', placedNote: 'An unrelated note' }, false],
   ] as const) assert.equal(taskRequestInput.safeParse({ ...base, ...options }).success, valid, JSON.stringify(options));
+  assert.equal(taskRequestInput.safeParse({ ...base, taken: 'later' }).success, false);
+  assert.equal(taskRequestInput.safeParse({ task: base.task, instruction: base.instruction, answers: 'question', taken: 'later', cause: 'shortfall' }).success, false);
+  const stopped = { task: base.task, expectedTaskHash: base.expectedTaskHash, state: 'stopped', causeNote: 'The layout is unfinished.' };
+  assert.equal(taskReportInput.safeParse({ ...stopped, cause: 'shortfall' }).success, true);
+  assert.equal(taskReportInput.safeParse(stopped).success, false);
+  const release = { task: base.task, agent: 'member', expectedTaskHash: base.expectedTaskHash,
+    expectedPlacementRevision: 1, taken: 'dropped', causeNote: stopped.causeNote };
+  assert.equal(agentReleaseInput.safeParse({ ...release, cause: 'shortfall' }).success, true);
+  assert.equal(agentReleaseInput.safeParse(release).success, false);
 });

@@ -1,6 +1,7 @@
 import { useDeliverySurface } from './delivery-notice';
-import { ROW_GIVES_WAY, ROW_WHOLE, useToolsHere } from './task-action-slot';
-import { LocalOutcome } from './LocalOutcome';
+import { ROW_GIVES_WAY, useToolsHere } from './task-action-slot';
+import { CancelUnsent } from './LocalOutcome';
+import { SoonRing } from './SoonRing';
 import { isOutgoingIn, latestOutgoing, outgoingFinished, useOutbox } from './editor/outbox';
 import { localDeliveryText } from './delivery-copy';
 import { deliveryLine, deliveryLineWords, deliveryOf, type DeliveryFacts, type DeliveryLine } from './delivery-line';
@@ -24,8 +25,8 @@ import { UnreadMark } from "./unread-mark";
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
 /** `saying`: what it says while running, when not that it thinks. */
-type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never; soon?: never }
-  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; soon?: import("./shown").LocalTurn };
+type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never }
+  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
 /**
  * The message the folded line speaks for: the latest whose line says more than that it waits; else the latest waiting
@@ -41,8 +42,6 @@ function speaking(shown: Shown, facts: DeliveryFacts): Speaking | undefined {
 const waits = (line: DeliveryLine) => line.kind === 'waiting' || line.kind === 'outcome' && line.turn.stage === 'queued';
 function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
   const mine = latestOutgoing(shown.local);
-  if (mine?.stage === 'waiting') return { running: false, unread: false, waiting: true,
-    soon: mine, said: t('coordinatorCard.soon') };
   const last = shown.thread.at(-1);
   // The last turn's own words: its answer's first sentence, or that it failed or was stopped (not an older answer).
   const answer = !last ? null : last.status === "succeeded" ? last.answer ? firstSentence(last.answer) : null
@@ -59,6 +58,11 @@ function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, worki
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
   return { running: false, said: answer, unread };
+}
+/** The message the folded line takes back while in its grace (nothing else of the conversation's stands beside it then). */
+export function useSoon() {
+  const mine = latestOutgoing(useShownConversation().local);
+  return mine?.stage === 'waiting' ? mine : undefined;
 }
 function useLastWords(): LastWords {
   const { t } = useTranslation("ui");
@@ -82,16 +86,20 @@ function useLastWords(): LastWords {
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
-  const { running, said, unread, saying, waiting, soon } = useLastWords();
+  const { running, said, unread, saying, waiting } = useLastWords();
+  const soon = useSoon();
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
-  // A message's grace is counted whole by the tools beside it (ROW_WHOLE: its words and Undo are said whole or not at
-  // all, LocalOutcome), so they become marks while it would not fit, rather than leave it only Undo.
-  if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style} {...ROW_WHOLE}
-    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised px-3 text-sm shadow-float")}>
+  // What can be done and to what are one phrase, said whole: it never gives way, and nothing that only waits stands in
+  // the row with it (useSoon). The phrase is pressed over the pill's height; its ring opens the conversation.
+  if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style}
+    className="pointer-events-auto relative flex h-9 flex-none items-center rounded-full border border-lit-line bg-raised pl-3 text-sm shadow-float">
     <button type="button" data-coordinator-expand aria-label={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)} className="absolute inset-0 rounded-full" />
-    <div className="pointer-events-none relative flex min-w-0 [&_button]:pointer-events-auto [&>div]:text-sm"><LocalOutcome turn={soon} /></div>
+    <span role="status" className="sr-only">{t('coordinatorCard.soon')}</span>
+    <span className="pointer-events-none flex"><SoonRing until={soon.due} /></span>
+    <CancelUnsent turn={soon} className="relative flex h-full items-center rounded-full pr-3 pl-1.5 text-muted hover:text-ink">
+      <span className="underline decoration-line underline-offset-3">{t('coordinatorCard.undoSend')}</span></CancelUnsent>
   </div>;
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.

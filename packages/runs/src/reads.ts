@@ -487,7 +487,7 @@ function conversationHeadRow(db: DatabaseSync, key: ConversationKey, id: string,
  * One project's returns, or the whole workspace's; optional return or destination narrows the same read. Tasks narrow
  * it to their returns: those to them and those closing a Request to them, which go to the seat that sent it.
  */
-function allReturns(db: DatabaseSync, project?: string, id?: string, taskId?: string, taskIds?: readonly string[]): StoredReturn[] {
+function allReturns(db: DatabaseSync, project?: string, ids?: string | readonly string[], taskId?: string, taskIds?: readonly string[]): StoredReturn[] {
   const [projectCondition, projectParameters] = scoped(PROJECT_RETURNS_SQL, project);
   let condition = projectCondition;
   const parameters = [...projectParameters];
@@ -496,7 +496,8 @@ function allReturns(db: DatabaseSync, project?: string, id?: string, taskId?: st
     condition += ` AND (r.to_task_id IN (${ids}) OR r.request_id IN (SELECT id FROM requests WHERE task_id IN (${ids})))`;
     parameters.push(JSON.stringify(taskIds), JSON.stringify(taskIds));
   }
-  if (id !== undefined) { condition += ' AND r.id=?'; parameters.push(id); }
+  if (typeof ids === 'string') { condition += ' AND r.id=?'; parameters.push(ids); }
+  else if (ids !== undefined) { condition += ' AND r.id IN (SELECT value FROM json_each(?))'; parameters.push(JSON.stringify(ids)); }
   if (taskId !== undefined) { condition += ' AND r.to_task_id=?'; parameters.push(taskId); }
   return storageOperation(() => decodeReturns(db, db.prepare(`SELECT r.* FROM returns r WHERE ${condition}
     ORDER BY r.created_at,r.id`).all(...parameters)));
@@ -719,6 +720,7 @@ export function transactionReads(db: DatabaseSync, root: string) {
     },
     /** The returns to these Tasks and the ones closing a Request to them (allReturns). */
     returns(project?: string, taskIds?: readonly string[]): StoredReturn[] { return allReturns(db, project, undefined, undefined, taskIds); },
+    getReturns(ids: readonly string[]): StoredReturn[] { return ids.length ? allReturns(db, undefined, ids) : []; },
     getReturn(id: string): StoredReturn | null { return allReturns(db, undefined, id)[0] ?? null; },
   };
 }

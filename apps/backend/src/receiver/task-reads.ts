@@ -1,6 +1,6 @@
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
@@ -18,6 +18,7 @@ import { nameConversationReports, recordedRequests, recordedRun } from './projec
 import { historyTurnBoundaries, turnBoundarySteps } from './history-turn-boundaries.js';
 import { turnCauses, turnCauseSteps, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, historyTurnRecords, turnRecordSteps } from './history-turn-records.js';
+import { runStatsVersions } from './history-run-stats.js';
 import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
@@ -566,6 +567,8 @@ type TurnOrder = {
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: ReturnType<typeof historyTurnRecords>;
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
+  /** Of this version of the records. */
+  figures?: FiguresVersions;
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
 
@@ -643,7 +646,7 @@ export class ProjectedHistory {
       for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
         [...input.readiness].some(([run, ready]) => ready !== (frame.records.tallyReady?.(run) ?? false))) prior.summaries.delete(key);
-      const value = { ...prior, events, pv, boundaries };
+      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined };
       order.turns = value;
       return value;
     }
@@ -712,7 +715,8 @@ export class ProjectedHistory {
       return bundle ? [bundle] : [];
     });
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
-    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns,
+    if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
+    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, ...order ? { figures: order.figures } : {},
       tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
         ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
   }

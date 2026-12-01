@@ -2,13 +2,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
-import type { TurnHead, TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
+import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
 vi.mock("@/state/view-store", async original => ({ ...await original<object>(), useNarrow: () => false }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
-vi.mock("@/data/turns", () => ({ turnResources: {
-  work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: read.work, staleTime: Infinity, retry: false }),
+vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
+  work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
   request: () => ({ queryKey: ["request"], queryFn: async () => ({ text: "whole" }) }),
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
@@ -20,9 +20,9 @@ vi.stubGlobal("IntersectionObserver", undefined);
 afterEach(() => { cleanup(); read.work.mockReset(); });
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const job = (id: string, minute: number): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: `do ${id}`, more: true, again: null },
-  report: null, verdict: null, next: null, runs: [], skills: [], mcp: [], conversation: [], placed: null });
+  report: null, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null });
 const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, task: "T1", title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
-const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdict: null, next: null });
+const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
 const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, version, live: false, reasons: [] });
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
 const t = ((key: string) => key) as never;
@@ -71,8 +71,8 @@ test("while its owner has only begun, a turn's work says who and for how long no
 });
 
 test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
-  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, by: "asker" as const }, adopted = { ...back, code: "adopted" as const, cause: null };
-  const done = (id: string, of: string, verdict: TurnJob["verdict"], next: TurnJob["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdict, next });
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const }, adopted = { ...back, code: "adopted" as const, cause: null };
+  const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
   const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
@@ -123,8 +123,8 @@ test("in the card, two people on one seat each say what they were asked, and one
 
 test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, by: "asker" as const };
-  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdict: back };
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const };
+  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
   const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), words: "done 2", more: false, failure: null } : null });
   const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });
   const none_: never[] = [];

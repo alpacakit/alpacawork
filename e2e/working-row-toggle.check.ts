@@ -73,7 +73,7 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
   await page.addInitScript(() => {
     const seen = window as unknown as { disclosureMoves: number };
     seen.disclosureMoves = 0;
-    document.addEventListener('transitionrun', event => { if ((event.target as Element).matches?.('[data-disclosure-body]')) seen.disclosureMoves++; }, true);
+    document.addEventListener('transitionrun', event => { if ((event.target as Element).matches?.('[data-working-here] [data-disclosure-body]')) seen.disclosureMoves++; }, true);
   });
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });

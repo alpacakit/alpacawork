@@ -417,10 +417,10 @@ function senderRows() {
   const words = Object.fromEntries([...document.querySelectorAll("[data-report-key]")]
     .map(row => [row.getAttribute("data-report-key"), `${said(row)} ${row.querySelector("[data-row-words]")?.textContent ?? ""}`]));
   // The rows themselves start the column; no "no reports yet" note stands above them.
-  const note = document.querySelector("[data-report-feed]")!.firstElementChild?.tagName;
+  const note = document.querySelector("[data-report-feed] > [data-message]");
   const floor = document.querySelectorAll("[data-task-row], [data-files-row]").length;
   view.unmount();
-  expect(note).toBe("OL");
+  expect(note).toBeNull();
   // The column ends with its oldest instruction: the task itself is Context, under the title.
   expect(floor).toBe(0);
   return words;
