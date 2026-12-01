@@ -1,52 +1,64 @@
 /**
- * Each agent kind's mark, as it stands wherever a kind is shown. A maker's logo is used only where its maker's terms are
- * known to allow it, in its own shape and inks (pi, OpenCode). Every other kind wears a drawing of alpacawork's own that
- * takes nothing from its maker's logo, told apart by its shape first and its colour second, and the agent's name is said
- * beside it or as its label:
+ * Each built-in agent kind's official logo, as its maker publishes it: shapes, inks and the space its file leaves round it
+ * are the file's own. One drawing per kind serves every size, except OpenCode's (ROOMY_LOGOS).
  *
- *   claude    a pen's nib          Anthropic asks for its approval before a logo is used
- *   codex     an open book         OpenAI's Blossom is the company's mark, not Codex's
- *   agy       a floating diamond   Google asks for its permission before a product icon is used
- *   grok      a hammer             no Grok Build logo is published for use
- *   copilot   an aeroplane         GitHub retired the goggled face; its current logo is GitHub's name with Copilot's
- *   opencode  a terminal's prompt  where OpenCode's logo does not fit (AGENT_LOGOS); one colour, the text's
+ *   claude    Claude Spark, "Claude Spark - Clay.svg" in the press kit (https://www.anthropic.com/press-kit)
+ *   codex     webview/assets/3e5209898ca3.png in OpenAI's Codex extension 26.51120.50957 (https://open-vsx.org/extension/openai/chatgpt)
+ *   agy       antigravity-icon__full-color.svg (https://antigravity.google/press)
+ *   grok      the Cursor cube, which Grok Build keeps: CUBE_2D_LIGHT.svg and CUBE_2D_DARK.svg (https://cursor.com/brand)
+ *   copilot   Copilot_Icon_Black.svg and Copilot_Icon_White.svg (https://brand.github.com/GitHub_Logos.zip)
+ *   pi        apps/p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg (https://github.com/earendil-works/pi, 7a534dd1)
+ *   opencode  packages/ui/src/assets/favicon/favicon-v3.svg (https://github.com/anomalyco/opencode, 43a85e81), its app's
+ *             small icon
  *
- * Pi's compact badge uses the shape of apps/p2/public/icons/favicon.svg from the Pi repository,
- * with the light and dark inks from https://pi.dev/favicon.svg. Its cells land on whole pixels
- * at 16px. The MIT notice for both Pi marks is in apps/web/licenses/pi.txt and the release's
- * THIRD-PARTY-NOTICES.
+ * The MIT notices for Pi's and OpenCode's are in apps/web/licenses and the release's THIRD-PARTY-NOTICES. All are their
+ * makers' trademarks.
  */
 import type { BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
+import agy from "./agent-logos/antigravity-icon__full-color.svg";
+import codex from "./agent-logos/codex.png";
 
-/** `fill` is a colour for each ground (light-dark); a path without one takes the text's. */
-type Path = { d: string; fill?: string };
-/** An own drawing's colour: one lightness on each ground, so no kind stands out over another. */
-const hue = (degrees: number) => `light-dark(oklch(54% 0.14 ${degrees}), oklch(76% 0.12 ${degrees}))`;
-
-/** In 24 × 24 units, readable from 12px up. */
-export const AGENT_MARKS: Readonly<Record<BuiltinAdapterId, readonly Path[]>> = {
-  claude: [{ d: "M7.5 1H16.5L20.5 11.5 12.9 23V14.2A2.5 2.5 0 1 0 11.1 14.2V23L3.5 11.5Z", fill: hue(45) }],
-  codex: [{ d: "M11 5.6C8.4 3.9 5.2 3.4 1.2 3.6V19C5.2 18.8 8.4 19.3 11 21ZM13 5.6C15.6 3.9 18.8 3.4 22.8 3.6V19C18.8 18.8 15.6 19.3 13 21Z", fill: hue(275) }],
-  agy: [{ d: "M12 1 20.5 9 12 17 3.5 9ZM12 19.2C15.3 19.2 17.5 19.9 17.5 21S15.3 22.8 12 22.8 6.5 22.1 6.5 21 8.7 19.2 12 19.2Z", fill: hue(180) }],
-  grok: [{ d: "M13.4 0.7 21.5 8.8 20.8 15.2 17.3 13.1 15.6 11.4 5 22 2 19 12.6 8.4 9.2 4.9Z", fill: hue(95) }],
-  copilot: [{ d: "M12 1.2C13.2 1.2 14 2.6 14 4.2V8.6L22.8 14.2V17L14 14.6V18.8L16.8 20.9V22.8L12 21.6 7.2 22.8V20.9L10 18.8V14.6L1.2 17V14.2L10 8.6V4.2C10 2.6 10.8 1.2 12 1.2Z", fill: hue(340) }],
-  pi: [{ d: "M16.5 12H12V7.5H3V3H16.5ZM21 21H16.5V12H21ZM7.5 21H3V7.5H7.5V12H12V16.5H7.5Z", fill: "light-dark(#111111, #f6f6f6)" }],
-  opencode: [{ d: "M2.7 6.4 4.6 4.5 12.1 12 4.6 19.5 2.7 17.6 8.3 12ZM12.5 17.6H21.5V20.2H12.5Z" }],
-};
-
+/** `fill` is the file's ink, or one for each ground (light-dark) where the maker publishes two files of one shape. */
+type Path = { d: string; fill: string; evenOdd?: true };
 /**
- * The logos a place with room shows instead (AgentMark's `roomy`), as published, each at a fixed size and in its own inks.
- *
- * - Pi's mark from apps/p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg in the Pi repository, in its original inks.
- * - OpenCode's (https://opencode.ai/brand, the transparent variants: one ink for a light and one for a dark ground, the
- *   inner shade a part of it). Its maker asks for at least 16 × 20px with 8px clear on every side. A trademark of Anomaly.
+ * Drawn from the file's paths, or the file itself (`image`, `units` wide and high) where it has blurs or pixels. A
+ * `viewBox` inside the file's own lets the empty space round the file's drawing stand past the mark's box, uncut, so the
+ * drawing is as large as the others.
  */
-export const AGENT_LOGOS: Readonly<Partial<Record<BuiltinAdapterId, { viewBox: string; size: string; paths: readonly Path[] }>>> = {
-  pi: { viewBox: "0 0 560 560", size: "size-4", paths: [
+export type AgentLogo = { viewBox: string } & ({ paths: readonly Path[] } | { image: string; units: number });
+
+export const AGENT_LOGOS: Readonly<Record<BuiltinAdapterId, AgentLogo>> = {
+  claude: { viewBox: "0 0 94 94", paths: [
+    { d: "M18.7657 62.4437L37.1822 52.1167L37.4857 51.2122L37.1822 50.7085H36.2715L33.1852 50.5208L22.6615 50.2391L13.5545 49.8636L4.70044 49.3942L2.47428 48.9248L0.399902 46.1553L0.602281 44.794L2.47428 43.5266L5.15579 43.7613L11.0754 44.1837L19.98 44.794L26.4055 45.1695L35.9679 46.1553H37.4857L37.6881 45.545L37.1822 45.1695L36.7774 44.794L27.5692 38.5508L17.6021 31.9791L12.3908 28.1769L9.60812 26.2524L8.19147 24.4686L7.58433 20.5256L10.1141 17.7091L13.5545 17.9438L14.4146 18.1785L17.9056 20.8542L25.343 26.6279L35.0572 33.7629L36.4739 34.9364L37.0443 34.5514L37.1316 34.2792L36.4739 33.1996L31.212 23.6706L25.596 13.9539L23.0663 9.91695L22.4086 7.52296C22.1538 6.51831 22.0038 5.68714 22.0038 4.65957L24.8877 0.716544L26.5067 0.200195L30.4025 0.716544L32.0215 2.12477L34.4501 7.66379L38.3458 16.3478L44.4172 28.1769L46.188 31.6975L47.1493 34.9364L47.5035 35.9222H48.1106V35.3589L48.6166 28.6933L49.5273 20.5256L50.438 10.0108L50.7415 7.05356L52.2088 3.48605L55.1433 1.56148L57.42 2.64112L59.292 5.31674L59.039 7.05356L57.926 14.2824L55.7504 25.5952L54.3337 33.1996H55.1433L56.1046 32.2138L59.9497 27.1442L66.3752 19.0704L69.2085 15.8784L72.5478 12.3579L74.6728 10.668H78.7203L81.6548 15.0804L80.3394 19.6337L76.1906 24.8911L72.7502 29.3504L67.8172 35.9595L64.7562 41.2734L65.0307 41.7118L65.7681 41.6489L76.8989 39.255L82.9197 38.1753L90.1041 36.9549L93.3422 38.457L93.6963 40.006L92.4315 43.151L84.7411 45.0287L75.7353 46.8594L62.3244 50.0164L62.1759 50.1358L62.3512 50.3958L68.399 50.9432L70.9794 51.084H77.3037L89.0922 51.9759L92.1785 53.9944L93.9999 56.4822L93.6963 58.4068L88.9404 60.8008L82.5655 59.2987L67.6401 55.7312L62.5301 54.4638H61.8217V54.8862L66.0717 59.064L73.9139 66.1051L83.6786 75.2116L84.1845 77.4648L82.9197 79.2485L81.6042 79.0608L73.0032 72.5829L69.6639 69.6726L62.1759 63.3356H61.67V63.9928L63.3902 66.5276L72.5478 80.2812L73.0032 84.5059L72.3454 85.8672L69.9675 86.7121L67.3871 86.2427L61.9735 78.6852L56.4587 70.2359L52.0064 62.6315L51.4687 62.971L48.8189 91.2654L47.6047 92.7206L44.7714 93.8002L42.3934 92.0164L41.1286 89.1061L42.3934 83.3324L43.9113 75.8219L45.1255 69.8604L46.2386 62.4437L46.9184 59.9661L46.8583 59.8003L46.3153 59.8916L40.7238 67.5603L32.2239 79.0608L25.4948 86.2427L23.8758 86.8999L21.0931 85.4447L21.3461 82.863L22.9145 80.5629L32.2239 68.7338L37.8399 61.3641L41.4594 57.1337L41.4242 56.5218L41.2244 56.5048L16.489 72.6299L12.0873 73.1932L10.1647 71.4094L10.4176 68.4991L11.3283 67.5603L18.7657 62.4437Z", fill: "#D97757" },
+  ] },
+  codex: { viewBox: "0 0 104 104", image: codex, units: 104 },
+  agy: { viewBox: "17 17 146 146", image: agy, units: 180 },
+  grok: { viewBox: "0 0 466.73 532.09", paths: [
+    { d: "M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z", fill: "light-dark(#26251e, #edecec)" },
+  ] },
+  copilot: { viewBox: "0 0 96 96", paths: [
+    { d: "M95.6877 67.9677C92.2446 73.9488 72.2522 88.0617 48 88.0617C23.7478 88.0617 3.75535 73.9488 0.312312 67.9677C0.0605215 67.5303 -0.0207525 67.031 -0.0207525 66.5263L-0.0207524 55.8787C-0.0207524 55.4373 0.0473833 54.9986 0.210699 54.5885C1.69959 50.8499 5.59895 45.4192 10.6313 43.9621C11.2985 42.2494 12.2867 39.7456 13.2087 37.8974C13.0543 36.4833 13 35.0248 13 33.5512C13 28.2274 14.1285 23.5576 17.5288 20.0801C19.117 18.4559 21.0876 17.21 23.4246 16.2735C29.0217 11.7264 36.992 7.90112 47.9136 7.90112C58.8352 7.90112 66.9783 11.7264 72.5754 16.2735C74.9124 17.21 76.883 18.4559 78.4712 20.0801C81.8715 23.5576 83 28.2274 83 33.5512C83 35.0248 82.9457 36.4833 82.7913 37.8974C83.7133 39.7456 84.7015 42.2494 85.3687 43.9621C90.401 45.4192 94.3004 50.8499 95.7893 54.5885C95.9526 54.9986 96.0208 55.4373 96.0208 55.8787L96.0208 66.5263C96.0208 67.031 95.9395 67.5303 95.6877 67.9677ZM51.253 32.2606C51.0828 30.9345 51.0018 29.747 50.9995 28.686L50.9995 28.6021C51.0048 25.5242 51.6776 23.5215 52.7524 22.2914C54.1172 20.7295 56.9379 19.5328 62.8829 20.1762C68.9059 20.828 72.2725 22.3229 74.1812 24.2749C76.0291 26.1648 76.9999 28.9922 76.9999 33.5512C76.9999 38.3951 76.3018 41.2568 74.767 42.9977C73.3075 44.6531 70.4335 46 64.1386 46C59.2994 46 56.5326 44.4261 54.7637 42.2493C52.8644 39.912 51.7955 36.4878 51.253 32.2606ZM44.747 32.2606C44.9172 30.9344 44.9982 29.747 45.0005 28.686L45.0005 28.6021C44.9952 25.5242 44.3224 23.5214 43.2476 22.2914C41.8828 20.7295 39.0621 19.5328 33.1171 20.1762C27.0941 20.828 23.7275 22.3229 21.8188 24.2749C19.9709 26.1647 19.0001 28.9922 19.0001 33.5512C19.0001 38.3951 19.6982 41.2568 21.233 42.9977C22.6925 44.6531 25.5665 46 31.8614 46C36.7006 46 39.4674 44.4261 41.2363 42.2493C43.1356 39.9119 44.2045 36.4878 44.747 32.2606ZM48.6889 43.9983C48.4592 43.9995 48.9185 43.9983 48.6889 43.9983C48.4594 43.9983 47.5408 43.9995 47.3111 43.9983C46.8877 44.7075 46.4168 45.3882 45.8926 46.0332C42.8139 49.8219 38.2182 52 31.8613 52C24.9615 52 19.9049 50.564 16.7324 46.9657C16.552 46.7611 16.3906 46.5469 16.3906 46.5469L16 46.9657L16 73.3023C21.7392 76.4213 34.0576 82.0184 48 82.0184C61.9424 82.0184 74.2608 76.4213 80 73.3023L80 46.9657L79.6094 46.5469C79.6094 46.5469 79.4772 46.728 79.2676 46.9657C76.0951 50.564 71.0385 52 64.1387 52C57.7818 52 53.1861 49.8219 50.1074 46.0332C49.5832 45.3882 49.1123 44.7075 48.6889 43.9983Z", fill: "light-dark(black, white)", evenOdd: true },
+    { d: "M58 57C60.2091 57 62 58.7909 62 61L62 69C62 71.2092 60.2091 73 58 73C55.7909 73 54 71.2092 54 69L54 61C54 58.7909 55.7909 57 58 57Z", fill: "light-dark(black, white)", evenOdd: true },
+    { d: "M38 57C40.2091 57 42 58.7909 42 61L42 69C42 71.2092 40.2091 73 38 73C35.7909 73 34 71.2092 34 69L34 61C34 58.7909 35.7909 57 38 57Z", fill: "light-dark(black, white)", evenOdd: true },
+  ] },
+  pi: { viewBox: "0 0 560 560", paths: [
     { d: "M560 560H420V280H560V560Z", fill: "#f1be58" },
     { d: "M420 0V280H280V140H0V0H420Z", fill: "#f08f88" },
     { d: "M140 560H0V140H140V280H280V420H140V560Z", fill: "#4d9abf" },
   ] },
+  opencode: { viewBox: "0 0 512 512", paths: [
+    { d: "M0 0H512V512H0Z", fill: "#131010" },
+    { d: "M320 224V352H192V224H320Z", fill: "#5A5858" },
+    { d: "M384 416H128V96H384V416ZM320 160H192V352H320V160Z", fill: "white", evenOdd: true },
+  ] },
+};
+
+/**
+ * OpenCode's brand logo (https://opencode.ai/brand, the transparent variants: one ink for a light and one for a dark
+ * ground), which its maker asks to be at least 16 × 20px with 8px clear on every side: shown at that size where there is
+ * room for it (AgentMark's `roomy`).
+ */
+export const ROOMY_LOGOS: Readonly<Partial<Record<BuiltinAdapterId, AgentLogo & { size: string }>>> = {
   opencode: { viewBox: "0 0 240 300", size: "h-5 w-4", paths: [
     { d: "M180 240H60V120H180V240Z", fill: "light-dark(rgb(31 31 31 / 0.2), rgb(238 238 238 / 0.28))" },
     { d: "M180 60H60V240H180V60ZM240 300H0V0H240V300Z", fill: "light-dark(#1f1f1f, #eeeeee)" },

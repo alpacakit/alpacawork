@@ -88,15 +88,14 @@ function barWords(shown: BarLimit, name: string, now: number, locale: string, t:
 /**
  * One agent in the bar: its mark, then a ring as full as the window that holds it, as the menu reads (the name, then its
  * bars). One nothing holds has the ring of no limit (four arcs); one whose limits are unknown, a dash in the ring's place,
- * as an empty ring would read as 0%. A mark is faded while its agent cannot take work (stopped, or unknown), since a
- * spent ring and one past 80% share a colour.
+ * as an empty ring would read as 0%. A stopped agent's ring is faded, since a spent ring and one past 80% share a colour.
  */
 function BarAgent({ limit }: { limit: BarLimit }) {
   const percent = "window" in limit ? limit.window.usedPercent : 0;
   return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center gap-1">
-    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className={cn((limit.kind === "stopped" || limit.kind === "unknown") && "opacity-50")} />
+    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} />
     {limit.kind === "unknown" ? <span className="w-4 text-center text-sm text-muted">—</span>
-      : <UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} />}
+      : <span className={cn("grid", limit.kind === "stopped" && "opacity-50")}><UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} /></span>}
   </span>;
 }
 

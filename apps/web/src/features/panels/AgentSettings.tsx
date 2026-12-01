@@ -94,7 +94,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   }, [focusRequest, expanded]);
   const adapter = draftAdapter(agent);
   const version = agentOptionsVersion(agent);
-  // A disabled agent's name is dimmed part by part: a logo in fixed inks stays as it is (AgentMark).
+  // A disabled agent's name is dimmed part by part: a logo stays as it is (AgentMark).
   const off = agent.enabled === false ? 'opacity-50' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0 rounded-lg border border-line bg-raised p-4 narrow:p-3">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">

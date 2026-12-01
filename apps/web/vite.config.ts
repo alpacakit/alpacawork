@@ -33,6 +33,13 @@ export function webConfig(optimized = true): UserConfig {
       author: 'Earendil Inc.',
       repository: 'https://github.com/earendil-works/pi',
       texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/pi.txt', import.meta.url), 'utf8').trim() }],
+    }, {
+      name: 'OpenCode agent mark',
+      version: '43a85e81ee284745b61c3866439eff722b2dd673',
+      license: 'MIT',
+      author: 'opencode',
+      repository: 'https://github.com/anomalyco/opencode',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/opencode.txt', import.meta.url), 'utf8').trim() }],
     }],
   });
   return {

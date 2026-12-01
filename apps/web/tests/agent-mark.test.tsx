@@ -8,21 +8,17 @@ vi.mock("@/data/queries", () => ({ useServerSettings: () => ({ data: undefined }
 
 describe("AgentMark", () => {
   const mark = (props: Parameters<typeof AgentMark>[0]) => render(<AgentMark {...props} />).container.querySelector("svg")!;
-  it("shows a maker's logo, undimmed and in its own inks, only where there is room for it", () => {
-    for (const name of ["opencode", "pi"]) {
-      const logo = mark({ name, roomy: true, className: "opacity-50" }), small = mark({ name });
-      expect(logo.classList).not.toContain("opacity-50");
-      expect([...logo.querySelectorAll("path")].every(path => path.getAttribute("style"))).toBe(true);
-      expect(small.innerHTML).not.toBe(logo.innerHTML);
-    }
-    expect(mark({ name: "claude", roomy: true, className: "opacity-50" }).classList).toContain("opacity-50");
+  it("never dims a kind's logo, and shows OpenCode's larger one only where there is room for it", () => {
+    for (const name of BUILTIN_ADAPTER_IDS) for (const roomy of [true, false])
+      expect(mark({ name, roomy, className: "opacity-50" }).classList).not.toContain("opacity-50");
+    expect(mark({ name: "opencode", roomy: true }).innerHTML).not.toBe(mark({ name: "opencode" }).innerHTML);
   });
   it("gives each kind a drawing of its own, its other agents too, and letters to an unknown name", () => {
     const drawings = BUILTIN_ADAPTER_IDS.map(kind => mark({ name: kind }));
     expect(drawings.some(svg => svg.querySelector("text"))).toBe(false);
     expect(new Set(drawings.map(svg => svg.innerHTML)).size).toBe(BUILTIN_ADAPTER_IDS.length);
     const alias = mark({ name: "agy-fast", kind: "agy", label: true });
-    expect(alias.querySelector("path")!.getAttribute("d")).toBe(mark({ name: "agy" }).querySelector("path")!.getAttribute("d"));
+    expect(alias.querySelector("image")!.getAttribute("href")).toBe(mark({ name: "agy" }).querySelector("image")!.getAttribute("href"));
     expect(alias.getAttribute("aria-label")).toBe("agy-fast");
     expect(mark({ name: "house-bot" }).textContent).toBe("HB");
   });
