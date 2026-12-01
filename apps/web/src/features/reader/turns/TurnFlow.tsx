@@ -41,7 +41,7 @@ type FlowFilter = string | null;
  * everyone's, narrowed by the choice in the head. Too many lines for a phone, each piece keeps its own bar and the words
  * say who.
  */
-export const TurnFlow = memo(function TurnFlow({ work, records, named, only, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; close?: () => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
+export const TurnFlow = memo(function TurnFlow({ work, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; /** Of one seat, the one whose jobs these are. */ jobs?: ReadonlySet<string>; close?: () => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
@@ -49,7 +49,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, clo
   const items = useMemo(() => workItems(work, records), [work, records]);
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
   const pick = only ?? (filter === "@jobs" ? null : filter);
-  const list = useMemo(() => items.filter(item => filter !== "@jobs" || only || item.kind === "job").filter(item => !pick || touches(item, pick)), [items, filter, pick, only]);
+  const list = useMemo(() => items.filter(item => filter !== "@jobs" || only || item.kind === "job").filter(item => !pick || touches(item, pick)).filter(item => !jobs || item.kind !== "job" || item.seat !== only || jobs.has(item.job.id)), [items, filter, pick, only, jobs]);
   const rows = useMemo(() => oldFirst ? list : [...list].reverse(), [list, oldFirst]);
   const columns = useMemo(() => {
     const here = new Set(list.flatMap(item => [item.seat, ...item.kind === "job" ? [item.job.asker] : item.kind === "record" ? [item.to] : []]));

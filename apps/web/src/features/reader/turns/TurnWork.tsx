@@ -28,11 +28,12 @@ export const held = (event: MouseEvent<HTMLElement>) => {
   const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
   if (row) keepPressedRow(row);
 };
-/** What was opened under a press comes into view: where little room is left below it, the pressed thing goes up as far as half the column, once it has opened. */
+/** What was opened under a press comes into view: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half the column. */
 const reveal = (row: HTMLElement) => setTimeout(() => {
-  const area = row.closest<HTMLElement>("[data-reader-content]");
-  if (!area) return;
-  const box = area.getBoundingClientRect(), below = row.getBoundingClientRect().top - (box.top + box.height * 0.5);
+  const area = row.closest<HTMLElement>("[data-reader-content]"), opened = row.nextElementSibling;
+  if (!area || !opened) return;
+  const box = area.getBoundingClientRect();
+  const below = Math.min(opened.getBoundingClientRect().bottom - box.bottom + 24, row.getBoundingClientRect().top - (box.top + box.height * 0.5));
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 }, duration("base") + 40);
 
@@ -67,7 +68,8 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     if (!row) return;
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
   }, [setOpen, turnKey, box]);
-  const flow = useCallback((seat: string | null) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} close={seat === null ? undefined : close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
+  /** Everyone's, or one seat's: of those on it, the one whose jobs are named. */
+  const flow = useCallback((seat: string | null, jobs?: ReadonlySet<string>) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} jobs={jobs} close={seat === null ? undefined : close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
   return { read, work, worked, near, every, showEvery, pick, pickAll, flow };
 }
 const NONE: readonly HistoryRow[] = [];

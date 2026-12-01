@@ -63,8 +63,8 @@ import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
-import { EVERYONE, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
-import { LivePerson, LiveRest, useLiveTurn } from "./turns/LiveWork";
+import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
+import { LivePerson, LiveRest, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
@@ -623,9 +623,11 @@ const HistoryItem = memo(function HistoryItem({ row, pressed, flash, ...props }:
   const tone = reportTone(report);
   const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
     : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
+  const yours = row.flow.from.party === "you" && report.kind === "dialogue";
   return <li data-report-key={row.key} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
     className="group/row relative pl-(--gutter)">
+    {yours && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
     <RecordRow row={row} line={line} {...props} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
@@ -950,20 +952,19 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
 function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
-  const live = useLiveTurn(turn, runs);
+  const live = useLiveTurn(turn, runs, useTaskPeople());
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, [lead, ...others] = runs;
   // The turn's first words of yours, or else whatever asked for it.
   const said = [...asks].reverse().find(row => row.flow.from.party === "you") ?? asks.at(-1);
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
-  const seats = others.map(run => live?.now.get(run.id)?.key);
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
-    {lead && <div className="px-4 py-3 narrow:px-3"><WorkingLead key={lead.id} run={lead} task={task} onFollow={onFollow} /></div>}
-    {others.map((run, at) => <LivePerson key={run.id} run={run} live={live} first={seats.indexOf(seats[at]) === at} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
+  return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div ref={live?.box} data-turn-work={live?.turn.turnKey} onClickCapture={live ? held : undefined} className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
+    {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} />}
+    {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
       <PersonDetail run={run} task={task} onFollow={onFollow} /></LivePerson>)}
     {first && <ul data-working-below={work.length} className={`m-0 list-none px-4 py-1.5 narrow:px-3 ${lead ? "border-t border-rule" : ""}`}>
       <li><ChildWorkLine item={first} mark={!lead} onFollow={onFollow} /></li>
@@ -1026,7 +1027,7 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
   // Before it has run anything, the line says so in the words a Run's last sign of life has.
   const idle = step(run.activity) || ui("coordinatorCard.thinking");
   return <>{worked ? <button type="button" data-working-steps aria-expanded={listed} onClick={event => { keepPressedRow(event.currentTarget); setListed(!listed); }}
-      className="group/steps mt-1 flex min-h-5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-xs outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:relative narrow:z-1 narrow:-mt-1.5 narrow:-mb-3 narrow:min-h-11">
+      className="group/steps mt-1 flex min-h-5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-xs focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:z-1 narrow:-mt-1.5 narrow:-mb-3 narrow:min-h-11">
       <WorkLine step={latest} idle={idle} label={listed && count !== undefined ? say("now.step.count", { count }) : undefined} className="min-w-0 flex-1 group-hover/steps:text-ink" />
       <DisclosureChevron open={listed} /></button>
       : <WorkLine step={latest} idle={idle} className="mt-1 min-h-5 text-xs narrow:mt-1.5" />}
@@ -1035,9 +1036,10 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
 
 /**
  * The person who leads the card, as a History row: time worked, who it is, their words, and their work line under that.
- * The words open and close as every History disclosure does (LeadNote), and the ⌄ turns with them.
+ * The words open and close as every History disclosure does (LeadNote), and the ⌄ turns with them, there where there is
+ * more to open: words cut short, or a member's part of the turn's work (the owner's is all of it, at the card's end).
  */
-function WorkingLead({ run, task, onFollow }: { run: ControlRunDTO; task: TaskDetail; onFollow: (id: string) => void }) {
+function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: LiveTurn | null; task: TaskDetail; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const { open, setOpen } = useContext(WorkingView)!;
   const duration = useDuration();
@@ -1049,13 +1051,16 @@ function WorkingLead({ run, task, onFollow }: { run: ControlRunDTO; task: TaskDe
     keepPressedRow(row);
     setOpen(!open);
   };
-  return <div role="button" tabIndex={0} aria-expanded={open} data-working-here data-working-person={run.placementId}
+  const part = live?.now.get(run.id), flow = part ? live!.flowOf(part) : null;
+  const [more, setMore] = useState(false);
+  const aim = part?.jobs.map(job => job.request?.words).filter(Boolean).at(-1);
+  return <><div className="px-4 py-3 narrow:px-3"><div role="button" tabIndex={0} aria-expanded={open} data-working-here data-working-person={run.placementId}
     onClick={event => {
       // Let nested controls and text selection handle their own press.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
     }}
     onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(event.currentTarget); } }}
-    className="group/row flex min-w-0 cursor-pointer flex-col outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring narrow:min-h-11">
+    className="group/row flex min-w-0 cursor-pointer flex-col rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink narrow:min-h-11">
     <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
         {/* The time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */}
@@ -1069,12 +1074,14 @@ function WorkingLead({ run, task, onFollow }: { run: ControlRunDTO; task: TaskDe
       </div>
       {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
       {/* As wide as a child line's → keeps past its end (press-end: 16px less a sixth), so every meter ends on one edge. */}
-      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs"><DisclosureChevron open={open} /></CapCentred>
+      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs"><span className={open || more || flow ? "flex" : "invisible"}><DisclosureChevron open={open} /></span></CapCentred>
     </div>
     <TookOver run={run} />
-    {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} />}
+    {aim && <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>}
+    {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
-  </div>;
+  </div></div>
+  {flow && <DisclosureBody open={open} className="mr-0 overflow-clip pr-0 text-xs">{flow}</DisclosureBody>}</>;
 }
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
@@ -1084,7 +1091,7 @@ const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inh
  * two, as useLineClip draws them), and opening unfolds the rest under them over the same step and curve as every History
  * disclosure, so no line is drawn twice on the way. The "…" goes as it opens and comes back once it has folded.
  */
-function LeadNote({ open, words, task, onFollow }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void }) {
+function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void; /** Told whether the words are more than the lines shown folded. */ cut: (more: boolean) => void }) {
   const [shut, setShut] = useState(!open);
   if (open && shut) setShut(false);
   useEffect(() => {
@@ -1099,12 +1106,12 @@ function LeadNote({ open, words, task, onFollow }: { open: boolean; words: strin
   useLayoutEffect(() => {
     const box = clip.current, content = box?.firstElementChild;
     if (!box || !content) return;
-    const measure = () => setLeast(wholeLinesHeight(box));
+    const measure = () => { const lines = wholeLinesHeight(box); setLeast(lines); cut(content.getBoundingClientRect().height > lines + 1); };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(content);
     return () => observer?.disconnect();
-  }, [clip, words]);
+  }, [clip, words, cut]);
   return <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
     <div ref={clip} data-working-note dir="auto" className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
       <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
