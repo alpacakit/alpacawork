@@ -55,6 +55,8 @@ Siga as quatro etapas da tela, em ordem.
 3. Na etapa seguinte, deixe a seleção como está e pressione “Instalar (número) skills”.
 4. Dê um nome ao projeto, escolha a pasta do seu repositório como “Pasta de trabalho” se for usar um que já existe (procure com “Escolher” ou digite o caminho no campo), e pressione “Concluir configuração”.
 
+Antes de ativar o Antigravity, siga as etapas em [As IAs que você usa](projects.md#as-ias-que-você-usa) para fazer login e configurar as habilidades.
+
 <img src="../images/setup-project.png" alt="A última etapa da configuração inicial. Há os campos “Name” e “Working folder”, e o botão “Choose” ao lado de “Working folder”" width="480">
 
 Um projeto é uma pasta em que a IA trabalha, junto com as regras para trabalhar nela (a política do projeto). Para usar um repositório que você já tem, escolha a pasta dele como “Pasta de trabalho”. Se for só para experimentar, deixe a “Pasta de trabalho” vazia (a IA trabalha na pasta de dados, `~/alpacawork`). Você pode começar sem escrever uma política do projeto. O que você não quer que a IA faça, escreva na política do projeto ([como escrever](projects.md#política-do-projeto)).

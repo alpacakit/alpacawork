@@ -5,6 +5,7 @@ export const AGENT_NAMES: Record<BuiltinAdapterId, { product: string; short: str
   claude: { product: "Claude Code", short: "Claude" },
   codex: { product: "Codex", short: "Codex" },
   grok: { product: "Grok Build", short: "Grok" },
+  agy: { product: "Antigravity", short: "Antigravity" },
   pi: { product: "pi", short: "pi" },
   copilot: { product: "GitHub Copilot", short: "Copilot" },
 };

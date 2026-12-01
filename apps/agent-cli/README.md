@@ -1,6 +1,6 @@
 # Agent CLI
 
-`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, or pi to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
+`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, Antigravity, or pi to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
 
 - `src/cli.ts` selects the agent.
 - `src/run.ts` owns stdin validation and ordering, instruction outcomes, stdout serialization, signals, and exit status.
@@ -39,6 +39,8 @@ agents:
 Write only variable names in `env`; values stay in the alpacawork server environment and are never stored in `config.yaml` or Run records. Do not put credentials in launch options or URLs: they are shown in settings and kept in Run records.
 
 Copilot uses the bundled runtime from `@github/copilot-sdk@1.0.14` when launched for real.
+
+Antigravity runs the [official CLI in headless mode](https://antigravity.google/docs/cli/headless). Sign in interactively with `agy` before using it. The wrapper discovers the conversation ID and uses `--conversation` to resume it. The model and effort are passed through to the CLI. The terminal result carries cumulative conversation usage, and a requested compaction succeeds when the CLI reports a checkpoint in that conversation. The limits probe uses `agy -p /usage --output-format json` and reports a quota when the CLI names one group shared by the account’s models.
 
 Pi is launched as `pi --mode rpc`. The model is one `provider/id` value; the effort row is passed as `--thinking`. The wrapper checks the session ID, cwd and model reported by `get_state` before sending, treats only a settled normal stop as success, and reads usage from the conversation's session stats. `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR` are passed by the adapter. `--approve`/`--no-approve` set project trust, not tool permissions; by default neither is passed and pi's saved trust applies. Pi has not been run for real with alpacawork.
 

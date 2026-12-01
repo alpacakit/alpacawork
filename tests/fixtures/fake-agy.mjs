@@ -1,0 +1,61 @@
+/** Small headless peer using the event shapes of the official Antigravity CLI. */
+import assert from 'node:assert/strict';
+import { appendFileSync, existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const args = process.argv.slice(2);
+const flag = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;
+if (flag('--print') === '/usage') {
+  assert.equal(flag('--output-format'), 'json');
+  assert.equal(JSON.parse(flag('--settings')).disableSlashCommands, false);
+  const group = { buckets: [{ window: 'weekly', remaining_fraction: 0.75, reset_time: '2026-12-08T10:00:00Z' }] };
+  const groups = existsSync('multiple-quotas') ? [group, group] : [group];
+  console.log(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }));
+  process.exit(0);
+}
+const session = flag('--conversation') ?? 'fixture-conversation';
+const compacting = flag('--print') === '/compact';
+assert.equal(flag('--output-format'), 'stream-json');
+let text = null;
+if (!compacting) {
+  assert.equal(flag('--input-format'), 'stream-json');
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const event = JSON.parse(input);
+  assert.equal(event.event, 'user');
+  text = event.message.content;
+  assert.equal(typeof text, 'string');
+}
+appendFileSync('agy-calls.jsonl', JSON.stringify({ text, session, resumed: args.includes('--conversation'),
+  model: flag('--model'), effort: flag('--effort') }) + '\n');
+
+const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
+const done = (status, response) => emit({ event: 'result', result: { conversation_id: session, status, response,
+  usage: { input_tokens: args.includes('--conversation') ? 100 : 70, cache_read_tokens: 25, output_tokens: 6 } } });
+const step = (step_index, step_type, state, extra) => emit({ event: 'step_update', step_update:
+  { conversation_id: session, step_index, step_type, state, ...extra } });
+
+if (text === 'auth') {
+  emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'authentication required' } });
+  process.exitCode = 1;
+} else {
+  emit({ event: 'init', conversation_id: text === 'foreign' ? 'unexpected' : session, init: { model: flag('--model'),
+    expanded_commands: compacting ? [{ name: 'compact', type: 'system' }] : [] } });
+  if (compacting) {
+    if (!existsSync('missing-checkpoint')) step(3, 'checkpoint', 'DONE');
+    done('SUCCESS', '');
+  } else {
+    if (text === 'first') while (!existsSync('release-turn')) await delay(10);
+    const start = args.includes('--conversation') ? 4 : 0;
+    step(start, 'user_input', 'DONE');
+    if (text === 'first') {
+      const tool = { name: 'run_command', parameters: { CommandLine: 'false' } };
+      step(start + 1, 'tool', 'ACTIVE', { tool_info: tool });
+      step(start + 1, 'tool', 'DONE', { tool_info: { ...tool, output: 'Created At: 2026-12-01T10:00:00Z\nCompleted At: 2026-12-01T10:00:01Z\nCommand exited with code 1.\n\nNo output from the command.' } });
+    }
+    step(start + 2, 'agent_response', 'DONE', { usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens: 4 } });
+    step(start + 3, 'checkpoint', 'DONE', { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } });
+    done('SUCCESS', `answer ${text}`);
+    if (text === 'bad-exit') process.exitCode = 1;
+  }
+}

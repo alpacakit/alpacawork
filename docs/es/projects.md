@@ -38,7 +38,12 @@ La política es algo que la IA se compromete a cumplir, no un mecanismo que la f
 | --- | --- |
 | Claude Code, Codex | Haber iniciado sesión en su CLI |
 | GitHub Copilot | Haber iniciado sesión en GitHub CLI (`gh auth login`). El agente viene incluido |
+| Antigravity (`agy`) | Inicia sesión al ejecutar `agy` en la terminal |
 | Grok Build, pi | Haber iniciado sesión o una clave de API |
+
+alpacawork ejecuta la CLI oficial de Antigravity en modo sin interfaz, tal como permiten las [condiciones de Antigravity](https://antigravity.google/terms/). Gemini 4 Hydrogen está disponible en el plan gratuito. Consulta la [lista de modelos de Google](https://antigravity.google/docs/models) para saber qué planes incluyen Gemini 4 Neon.
+
+Para que Antigravity encuentre la habilidad de alpacawork, añade la ruta absoluta de `~/.agents/skills` a `entries` en `~/.gemini/config/skills.json`. Consulta el [ejemplo de configuración de Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Activa las IA que vas a usar en “Ajustes de cada agente” de “Configuración (el engranaje) → IA” y pulsa “Guardar”. Si quieres repartirlas según el trabajo, escríbelo en la política (“Implementación con Codex, revisión con Claude Code”).
 
