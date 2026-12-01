@@ -6,8 +6,9 @@
   },
   "coordinatorCard": {
     "ai": {
-      "label": "入力欄で話す AI: {{ai}}。押すと設定で変えられます",
-      "none": "入力欄で話す AI がないため、送れません。押すと設定を開きます",
+      "label": "入力欄で話す AI: {{ai}}。",
+      "none": "入力欄で話す AI がないため、送れません。",
+      "settings": "AI の設定を開く",
       "setUp": "AI を設定"
     },
     "attached": "添付だけ",
@@ -17,7 +18,7 @@
       "tookOver": "{{agent}} が引き継ぎました"
     },
     "clear": "会話を消す",
-    "clearAbout": "表示もメモも消して、空の会話にします。元に戻せません",
+    "clearAbout": "表示もメモも消えます。元に戻せません",
     "clearConfirm": "もう一度で消去",
     "clearFailed": "会話を削除できませんでした。",
     "clearingHint": "会話を削除中",
@@ -26,12 +27,11 @@
     "completeHint": "{{id}}を完了にします",
     "conflict": "同じIDで別の内容が届いています",
     "context": {
-      "autoBoth": "{{tokens}}トークンか上限の{{percent}}%で自動リセット",
-      "autoPercent": "上限の{{percent}}%で自動リセット",
-      "autoTokens": "{{tokens}}トークンで自動リセット",
-      "tip": "使用量・リセット",
-      "title": "コーディネーターの使用量",
-      "waiting": "次の返事で使用量が分かります。"
+      "auto": "{{tokens}}で自動リセット",
+      "noWindow": "上限は不明",
+      "title": "会話の使用量",
+      "tokens": "{{used}} / {{window}}トークン",
+      "waiting": "次の返事で分かります"
     },
     "conversationChanged": "会話が切り替わりました",
     "coordinatorAiChanged": "入力欄で話す AI が変わったため、送りませんでした。スキルを確かめてから、もう一度送ってください",
@@ -109,8 +109,8 @@
     "replyUnavailable": "返信先を取得できません",
     "resend": "送り直す",
     "reset": {
-      "about": "会話の表示は残ります。AI は要点のメモだけを引き継いで始め直します",
-      "action": "コーディネーターをリセット",
+      "about": "会話は残り、AI は要点のメモから始め直します",
+      "action": "リセット",
       "busy": "返事の後にリセットできます",
       "done": "コーディネーターをリセットしました",
       "failed": "コーディネーターをリセットできませんでした。",

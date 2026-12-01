@@ -6,8 +6,9 @@
   },
   "coordinatorCard": {
     "ai": {
-      "label": "IA com quem você fala no campo de mensagem: {{ai}}. Toque para mudar nas configurações",
-      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado. Toque para abrir as configurações",
+      "label": "IA com quem você fala no campo de mensagem: {{ai}}.",
+      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado.",
+      "settings": "Abrir as configurações de IA",
       "setUp": "Configurar IA"
     },
     "attached": "Somente anexos",
@@ -17,7 +18,7 @@
       "tookOver": "{{agent}} assumiu"
     },
     "clear": "Limpar conversa",
-    "clearAbout": "Apaga as mensagens e a nota e deixa a conversa vazia. Não é possível desfazer",
+    "clearAbout": "Apaga as mensagens e a nota. Não dá para desfazer",
     "clearConfirm": "Clique de novo para limpar",
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
@@ -26,12 +27,11 @@
     "completeHint": "Marcar {{id}} como concluída",
     "conflict": "já chegou um conteúdo diferente com o mesmo ID",
     "context": {
-      "autoBoth": "Reinicia sozinho em {{tokens}} tokens ou {{percent}}% do limite",
-      "autoPercent": "Reinicia sozinho em {{percent}}% do limite",
-      "autoTokens": "Reinicia sozinho em {{tokens}} tokens",
-      "tip": "Uso e reinício",
-      "title": "Uso do coordenador",
-      "waiting": "O uso aparece depois da próxima resposta."
+      "auto": "reinicia sozinha em {{tokens}}",
+      "noWindow": "Limite desconhecido",
+      "title": "Conversa",
+      "tokens": "{{used}} / {{window}} tokens",
+      "waiting": "Aparece depois da próxima resposta"
     },
     "conversationChanged": "A conversa mudou",
     "coordinatorAiChanged": "Não foi enviado: a IA com quem você fala no campo de mensagem mudou. Confira as skills e envie de novo.",
@@ -123,8 +123,8 @@
     "replyUnavailable": "Mensagem respondida indisponível",
     "resend": "Enviar novamente",
     "reset": {
-      "about": "As mensagens continuam. A IA recomeça só com a nota dos pontos principais",
-      "action": "Reiniciar o coordenador",
+      "about": "As mensagens continuam; a IA recomeça da nota",
+      "action": "Reiniciar",
       "busy": "Dá para reiniciar depois da resposta",
       "done": "O coordenador foi reiniciado",
       "failed": "Não foi possível reiniciar o coordenador.",

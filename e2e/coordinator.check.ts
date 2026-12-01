@@ -29,7 +29,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     await openCoordinator(page);
     const card = page.locator('[data-coordinator-card], [data-coordinator-panel]');
     await expect(card.getByRole('button', { name: 'Attach', exact: true })).toBeEnabled();
-    const shown = card.locator('[data-coordinator-ai]');
+    const shown = card.locator('[data-coordinator-status]');
     await expect(shown).toHaveText('opus(low)');
     await expect(page.locator('[data-agent-picker]')).toHaveCount(0);
     // The whole of it is in the card's width, beside the send button.
@@ -41,6 +41,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     await expect(card.locator('[data-coordinator-turn]').last()).toHaveAttribute('data-coordinator-turn', 'succeeded');
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     if (phone) await shown.tap(); else await shown.click();
+    await page.locator('[data-coordinator-settings]').click();
     const heading = page.getByRole('heading', { name: 'AI you talk to in the input (coordinator)' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
@@ -72,7 +73,7 @@ test('the pinned coordinator card sends, resumes, attaches an image and starts o
     await expect(card.locator(`[data-coordinator-message="${completed.id}"] [data-ask-answer]`)).toBeVisible();
     const second = JSON.parse(completed.answer!);
     expect(second.mode).toBe('resume'); expect(second.session).toBe(first.session);
-    await card.locator('[data-coordinator-context]').click();
+    await card.locator('[data-coordinator-status]').click();
     const clear = page.locator('[data-coordinator-clear]');
     await clear.click();
     await expect(clear).toHaveAttribute('data-asking', 'true');

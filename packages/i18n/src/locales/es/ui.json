@@ -6,8 +6,9 @@
   },
   "coordinatorCard": {
     "ai": {
-      "label": "IA con la que hablas en el cuadro de texto: {{ai}}. Púlsalo para cambiarla en la configuración",
-      "none": "No hay una IA con la que hablar en el cuadro de texto, así que no se puede enviar. Púlsalo para abrir la configuración",
+      "label": "IA con la que hablas en el cuadro de texto: {{ai}}.",
+      "none": "No hay una IA con la que hablar en el cuadro de texto, así que no se puede enviar.",
+      "settings": "Abrir la configuración de IA",
       "setUp": "Configurar IA"
     },
     "attached": "Solo archivos adjuntos",
@@ -17,7 +18,7 @@
       "tookOver": "{{agent}} tomó el relevo"
     },
     "clear": "Borrar conversación",
-    "clearAbout": "Borra los mensajes y la nota y deja la conversación vacía. No se puede deshacer",
+    "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
     "clearConfirm": "Haz clic otra vez para borrar",
     "clearFailed": "No se pudo borrar la conversación.",
     "clearingHint": "Borrando la conversación",
@@ -26,12 +27,11 @@
     "completeHint": "Marcar {{id}} como completada",
     "conflict": "ya llegó otro contenido con el mismo ID",
     "context": {
-      "autoBoth": "Se reinicia sola a los {{tokens}} tokens o al {{percent}}% del límite",
-      "autoPercent": "Se reinicia sola al {{percent}}% del límite",
-      "autoTokens": "Se reinicia sola a los {{tokens}} tokens",
-      "tip": "Uso y reinicio",
-      "title": "Uso del coordinador",
-      "waiting": "El uso aparecerá tras la próxima respuesta."
+      "auto": "se reinicia sola a los {{tokens}}",
+      "noWindow": "Límite desconocido",
+      "title": "Conversación",
+      "tokens": "{{used}} / {{window}} tokens",
+      "waiting": "Aparecerá tras la próxima respuesta"
     },
     "conversationChanged": "La conversación cambió",
     "coordinatorAiChanged": "No se envió: cambió la IA con la que hablas en el cuadro de texto. Revisa las skills y vuelve a enviar.",
@@ -123,8 +123,8 @@
     "replyUnavailable": "El mensaje al que respondes no está disponible",
     "resend": "Reenviar",
     "reset": {
-      "about": "Los mensajes se mantienen. La IA empieza de nuevo solo con su nota de los puntos clave",
-      "action": "Reiniciar el coordinador",
+      "about": "Los mensajes se mantienen; la IA empieza con su nota",
+      "action": "Reiniciar",
       "busy": "Podrás reiniciarlo después de la respuesta",
       "done": "Se reinició el coordinador",
       "failed": "No se pudo reiniciar el coordinador.",
