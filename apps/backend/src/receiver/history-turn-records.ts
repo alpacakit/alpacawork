@@ -169,8 +169,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   for (const turn of turns.values()) {
     for (const event of turn.boundary.asks) {
       yield;
-      const message = event.message ?? (event.kind === 'dialogue' ? event.id : undefined);
-      const execution = message ? records.coordinatorRun(message)?.execution : undefined;
+      const execution = coordinatorExecution(records, event);
       if (execution && !coordinators.has(execution.id)) {
         turn.coordinator.push(execution);
         coordinators.add(execution.id);
@@ -184,6 +183,10 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   }
   return { turns, jobs, jobOfRun, links, carrier: causes.carrier, bundles, sources, reportOf, returned, verdicts, records, placements: placedById, parent: upstream };
 }
+
+/** A turn has the coordinator's Runs of the messages its Task shows; a request alone does not bring its message's Run. */
+const coordinatorExecution = (records: RecordsReader, event: Boundary['asks'][number]) =>
+  event.kind === 'dialogue' ? records.coordinatorRun(event.id)?.execution : undefined;
 
 const indexedLogs = new WeakMap<TaskBundle['task']['meta']['log'], ReadonlyMap<string, TaskLog>>();
 const emptyLogs = new Map<string, TaskLog>();
@@ -222,9 +225,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
   const coordinatorRuns = new Set([...index.turns.values()].flatMap(turn => turn.coordinator));
   for (const { boundary, coordinator } of index.turns.values()) {
     const linked = boundary.asks.flatMap(event => {
-      const message = event.message ?? (event.kind === 'dialogue' ? event.id : undefined);
-      if (!message) return [];
-      const execution = records.coordinatorRun(message)?.execution;
+      const execution = coordinatorExecution(records, event);
       return execution ? [execution] : [];
     });
     if (linked.some(execution => !coordinatorRuns.has(execution)) ||

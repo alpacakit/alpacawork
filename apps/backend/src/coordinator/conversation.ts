@@ -34,7 +34,6 @@ import { activeCoordinatorRuns, visible } from './requests.js';
 import { coordinatorBoundary, coordinatorResetMemo, pendingCoordinatorReset, replayCoordinatorReset, reserveCoordinatorReset } from './resets.js';
 import { assertManagedSkillsVersion } from './managed-skills-version.js';
 import { admittedMessageDigest, completedAnswer, coordinatorBusy, failedRun, handovers, historyPage, messageStatus, recentReadableIds, view, type Conversation } from './conversation-view.js';
-import { actedTasks } from './messages.js';
 import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
@@ -270,7 +269,9 @@ export class CoordinatorConversation {
             throw new Problem(PROBLEM_CODE.conflict, 'Message has already been sent again', undefined, { reason: { kind: 'message_already_sent_again' } });
         }
         if (!settings.ok) throw settings.error;
-        const acted = [...actedTasks(message)];
+        // The Tasks the message acts on (its answers' and its press's) must exist.
+        const acted = [...new Set([...(message.answers ?? []).map(answer => answer.task),
+          ...typeof message.intent?.task === 'string' ? [message.intent.task] : []])];
         const present = new Set(acted.length ? db.prepare(`SELECT external_id FROM tasks
           WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(acted)).map(row => String(row.external_id)) : []);
         for (const task of acted)

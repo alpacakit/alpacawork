@@ -93,7 +93,7 @@ export type Action =
   | { name: 'settings.read' | 'settings.set' }
   /** snippet list, get, set and delete: the texts the person calls in the input. */
   | { name: 'snippet.read' | 'snippet.set' }
-  | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
+  | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
 
 /**
  * Who a grant names. own: the Task's responsible Run. parent: the responsible Run of the Task's parent. placement: a
@@ -184,6 +184,7 @@ export const ACTIONS = {
   'screen': { grants: [['human']] },
   'coordinator.screen': { grants: [['human']] },
   'coordinator.memo': { grants: [['screen_coordinator']] },
+  'coordinator.message': { grants: [['user']] },
   'runtime': { grants: [['human']] },
   'config.inspect': { grants: [['user']] },
   'config.set': { grants: [['user']] },

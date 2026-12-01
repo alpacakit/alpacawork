@@ -49,7 +49,7 @@ export function transport() {
     if (path.startsWith('/api/task/view')) return json(viewsOf(value()).find(view => view.task.id === new URL(path, 'http://fixture').searchParams.get('task')));
     if (path === '/api/coordinator/messages') {
       const body = JSON.parse(String(init?.body)); posts.push(body);
-      return json({ ...conversation, turns: posts.map(post => ({ id: post.id, at: new Date().toISOString(), ask: post.text, tasks: post.tasks,
+      return json({ ...conversation, turns: posts.map(post => ({ id: post.id, at: new Date().toISOString(), ask: post.text,
         attachments: [], status: 'succeeded', waiting: false, answer: 'Done', answeredAt: new Date().toISOString(), seen: true, error: null, result: null })) });
     }
     return json(conversation);

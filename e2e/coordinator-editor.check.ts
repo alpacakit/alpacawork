@@ -60,7 +60,7 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
   await field(page).press('ControlOrMeta+Enter');
   const body = (await sent).postDataJSON();
   // The answers name their Task; what the screen shows is sent nowhere.
-  expect(body).not.toHaveProperty('context'); expect(body.tasks).toEqual(['T112']);
+  expect(body).not.toHaveProperty('context'); expect(body).not.toHaveProperty('tasks');
   expect(body.text).toBe('T112 1-Option1 2-Option2 Shorter labels are easier to read.');
   await expect(card(page).locator('[data-ask-answer]')).toHaveCount(1); await shot(page, 'pc-sent');
   // The turn's mark on the rail sits level with its message's head line: on the middle of its time's capitals.
@@ -194,7 +194,7 @@ test('closing and reopening during answer delivery retains both immutable submis
   expect(asks[0]!.text).not.toContain('Added'); expect(asks[1]!.text).toContain('Added');
   expect(asks[0]!.id).not.toBe(asks[1]!.id);
   // The first is the immutable answer to T112's question; the second answers nothing.
-  expect((asks[0] as any).tasks).toEqual(['T112']); expect((asks[0] as any).answers?.map((each: any) => each.task)).toEqual(['T112']);
+  expect((asks[0] as any).answers?.map((each: any) => each.task)).toEqual(['T112']);
   expect((asks[1] as any).answers ?? []).toEqual([]);
   await expect(field(page)).not.toContainText('Added');
 });

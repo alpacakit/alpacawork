@@ -207,7 +207,7 @@ for (const questions of [["Q1"], ["Q2"], ["Q1", "Q2"]]) test(`a draft choosing $
     labelled(textDocument(""), task));
   useDraftStore.setState({ entries: { [key]: { status: "editing", values: { ...values("", id), doc: JSON.stringify(doc) } } } });
   const view = vi.spyOn(api, "request").mockResolvedValue(viewsOf(served)[0]!);
-  const posted: { text: string; tasks?: string[]; context?: unknown; intent?: unknown; answers?: unknown }[] = [];
+  const posted: { text: string; context?: unknown; intent?: unknown; answers?: unknown }[] = [];
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
     if (url === "/api/coordinator/messages") { posted.push(JSON.parse(String(init!.body))); return reply(conv(cid, [sentTurn(id, posted[0]!.text, "queued")])); }
     return reply({ status: "unavailable", profile: "claude", skills: [] });
@@ -216,7 +216,7 @@ for (const questions of [["Q1"], ["Q2"], ["Q1", "Q2"]]) test(`a draft choosing $
     render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
     fireEvent.click(document.querySelector("[data-ask-send]")!);
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toMatchObject({ text: `${task.id}（${task.title}） ${questions.map(() => "1-OptionA").join(" ")}`, tasks: [task.id],
+    expect(posted[0]).toMatchObject({ text: `${task.id}（${task.title}） ${questions.map(() => "1-OptionA").join(" ")}`,
       answers: questions.map(question => ({ task: task.id, question })) });
     expect(posted[0]!.intent).toBeUndefined();
     expect(posted[0]).not.toHaveProperty("context");
@@ -470,7 +470,7 @@ test('browsing a refused answer cannot take the input from a pending answer; exp
  act(()=>{mutateInput(key,input=>({...input,doc:JSON.stringify(emptyDocument()),phase:'composing'}));});
  act(()=>{mutateInput(key,input=>({...input,doc:JSON.stringify(labelled(textDocument('original B'),{id:'T2',title:'Other'})),phase:'composing'}));});
  const rawB=availableInput(useDraftStore.getState().entries,root,key)!,b=rawB.requestId!,other={...binding,taskId:'T2',turn:'Q2'};
- const payload={...fixed('original B'),tasks:['T2']};
+ const payload=fixed('original B');
  expect(freeze(root,payload,rawB,{from:key},[other])).toBe(b);
  act(()=>{mutateInput(key,input=>observed(input,{panel:{id:'T1',title:'Question'},project:null}));});
  const before=useDraftStore.getState().entries;
@@ -682,7 +682,7 @@ test('an unchanged refused answer remains recoverable after the editor normalize
   const attrs = { question: 'Q1', task: 'T1', n: '1', name: 'Option1', answer: '1-Option1' };
   const doc = toggleAnswer(emptyDocument(), { id: 'T1', title: 'Question' }, attrs);
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc) } });
-  freeze(root, { ...fixed('T1 1-Option1'), tasks: ['T1'], answers: [{ task: 'T1', question: 'Q1' }] },
+  freeze(root, { ...fixed('T1 1-Option1'), answers: [{ task: 'T1', question: 'Q1' }] },
     useDraftStore.getState().entries[key]!.values, { from: key },
     [{ taskId: 'T1', title: 'Question', turn: 'Q1', phase: 'doing', kind: 'answer', answer: 'send', expectedWrites: null }]);
   const original = useDraftStore.getState().entries[key]!;
@@ -726,7 +726,7 @@ test('immediate undo restores files after the prepared input follows another Tas
   ] }] };
   const files = [{ name: 'a.txt', path: `attachments/${id}/a.txt`, absolutePath: '/a.txt', size: 1 }];
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc), attachments: JSON.stringify(files), phase: 'composing', seen: 'T1' } });
-  freeze(root, { ...fixed(), tasks: ['T1'], attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
+  freeze(root, { ...fixed(), attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
   mutateInput(key, values => observed(values, { panel: { id: 'T2', title: 'Next' }, project: null }));
   expect(attachmentsOf(availableInput(useDraftStore.getState().entries, root, key)!)).toEqual([]);
   const next = availableInput(useDraftStore.getState().entries, root, key)!.requestId!;
@@ -735,14 +735,14 @@ test('immediate undo restores files after the prepared input follows another Tas
     doc: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [
       { type: 'taskLabel', attrs: { id: 'T2', title: 'Next' } }, { type: 'text', text: 'later' }
     ] }] }) }));
-  freeze(root, { ...fixed('later'), tasks: ['T2'], attachments: ['b.txt'] }, availableInput(useDraftStore.getState().entries, root, key)!, { from: key });
+  freeze(root, { ...fixed('later'), attachments: ['b.txt'] }, availableInput(useDraftStore.getState().entries, root, key)!, { from: key });
   expect(cancelUnsent(root, id)).toBe('cancelled');
   const visible = () => availableInput(useDraftStore.getState().entries, root, key)!;
   expect(attachmentsOf(visible())).toEqual(files);
   expect(visible().doc).toContain('Original');
   expect(visible().doc).not.toContain('later');
   expect(attachmentsOf(useDraftStore.getState().entries[outgoingKey(root, next)]!.values)).toEqual(laterFiles);
-  reconcileOutbox(conv(cid, [{ ...sentTurn(next, 'later'), tasks: ['T2'], attachments: ['b.txt'] }]), root, key, true);
+  reconcileOutbox(conv(cid, [{ ...sentTurn(next, 'later'), attachments: ['b.txt'] }]), root, key, true);
   expect(attachmentsOf(visible())).toEqual(files);
   expect(visible().doc).toContain('sent');
   expect(useDraftStore.getState().entries[key]!.values.doc).not.toContain('later');
