@@ -29,7 +29,7 @@
     "context": {
       "auto": "resets itself at {{tokens}}",
       "noWindow": "Window unknown",
-      "title": "Conversation",
+      "title": "Context usage",
       "tokens": "{{used}} / {{window}} tokens",
       "waiting": "Shows after the next answer"
     },

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CoordinatorConversation, CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { AgentMark } from "@/components/ui/agent-mark";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { TONE_FILL, TONE_TEXT, UsageRing } from "@/components/ui/usage-ring";
@@ -106,7 +106,7 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
     heading={<span className="flex min-w-0 items-center gap-2">
       <span className="min-w-0 flex-1 truncate">{t("coordinatorCard.title")}</span>
       <Button variant="ghost" size="icon" data-coordinator-settings aria-label={named} title={named} onClick={settings}
-        className="-mr-2 size-7 flex-none text-muted hover:text-ink narrow:mr-0 narrow:size-9"><Icon name="settings" className="size-3.5" /></Button>
+        className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}><Icon name="settings" className="size-3.5" /></Button>
     </span>}>
     <div data-coordinator-surface className="pt-2 text-sm">
       <section className="flex flex-col gap-4 pb-4">
@@ -115,9 +115,10 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
           {/* Whole, wrapped where it is long. With no model chosen there is nothing to say beside the agent. */}
           {next.values.model && <span className="min-w-0 text-xs wrap-anywhere text-muted">{label.full}</span>}
         </div>
-          : <button type="button" onClick={settings}
+          : <div><button type="button" onClick={settings}
             className="-mx-2 flex min-h-control-sm cursor-pointer items-center gap-1.5 rounded-sm px-2 text-left font-semibold text-warn outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:min-h-11">
-            <Icon name="caution" className="size-4 flex-none" />{t("coordinatorCard.ai.setUp")}</button>}
+            <Icon name="caution" className="size-4 flex-none" />{t("coordinatorCard.ai.setUp")}</button>
+            <p className="m-0 text-xs text-muted">{t("coordinatorCard.ai.none")}</p></div>}
         {/* The columns of a plan limit's row, so the two surfaces' bars start at one place. */}
         <div className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3 gap-y-2">
           <span className="cap-box font-semibold">{t("coordinatorCard.context.title")}</span>

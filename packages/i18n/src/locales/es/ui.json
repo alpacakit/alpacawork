@@ -29,7 +29,7 @@
     "context": {
       "auto": "se reinicia sola a los {{tokens}}",
       "noWindow": "Límite desconocido",
-      "title": "Conversación",
+      "title": "Uso del contexto",
       "tokens": "{{used}} / {{window}} tokens",
       "waiting": "Aparecerá tras la próxima respuesta"
     },
