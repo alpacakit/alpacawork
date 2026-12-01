@@ -17,7 +17,7 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string> };
-const personKey = (placement: string) => `@person:${placement}`;
+export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
 const partWork = (work: Work, { seat, ids }: Part): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
 /** What a person was asked last is what they are at. */
@@ -39,12 +39,12 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
       const key = job.placement && seat.role === "member" ? personKey(job.placement) : seat.key;
       held.set(key, [...held.get(key) ?? [], job]);
     }
-    const last = (at: (job: TurnJob) => string | undefined, jobs: readonly TurnJob[]) => jobs.filter(job => at(job)).sort((a, b) => at(a)! < at(b)! ? -1 : 1);
+    const inOrder = (at: (job: TurnJob) => string | undefined, jobs: readonly TurnJob[]) => [...jobs].sort((a, b) => (at(a) ?? "") < (at(b) ?? "") ? -1 : 1);
     for (const [key, all] of held) {
-      const jobs = last(job => job.request?.at ?? job.at ?? job.report?.at, all), part: Part = { key, seat: seats.get(jobs.at(-1)!.seat)!, jobs, ids: new Set(jobs.map(job => job.id)) };
+      const jobs = inOrder(job => job.request?.at ?? job.at ?? job.report?.at, all), part: Part = { key, seat: seats.get(jobs.at(-1)!.seat)!, jobs, ids: new Set(jobs.map(job => job.id)) };
       const run = runs.find(each => key === personKey(each.placementId));
       if (run) { now.set(run.id, part); continue; }
-      const report = last(job => job.report?.at, jobs).at(-1)?.report;
+      const report = inOrder(job => job.report?.at, jobs).at(-1)?.report;
       if (report) done.push({ ...part, at: report.at, words: report.words, outcome: seatOutcome(partWork(work, part), part.seat.key) });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
@@ -53,8 +53,9 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
   const { flow } = reading;
   // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them.
   const [people, setPeople] = useState<ReadonlySet<string>>(NOBODY);
-  const toggle = useCallback((key: string, row: HTMLElement) => { keepPressedRow(row); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
-  const flowOf = (part: Part) => flow(part.seat.key, part.ids, close => toggle(part.key, rowOf(close)));
+  const toggle = useCallback((key: string, row: HTMLElement, from?: HTMLElement) => { keepPressedRow(row); if (from) row.scrollIntoView({ block: "nearest" }); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
+  // A Task below has the members under it in its part; a person's is theirs alone.
+  const flowOf = (part: Part) => flow(part.seat.key, part.seat.role === "member" ? part.ids : undefined, from => toggle(part.key, rowOf(from), from));
   return { box, turn, ...reading, ...parts, flowOf, people, toggle, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;

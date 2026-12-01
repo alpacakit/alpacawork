@@ -117,3 +117,18 @@ test("in the card, a person keeps what was sent back of them on another model, a
   fireEvent.click(container.querySelector<HTMLElement>('[aria-label="turns.closeSeat"]')!);
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
 });
+
+test("in the card, work with nothing said of it yet is held, and a Task below shows the work of the members under it", async () => {
+  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), words: "done 2", more: false, failure: null } };
+  const under = { ...job("3", 2), seat: "cm", asker: "c" };
+  read.work.mockImplementation(async () => ({ ...work([bare, child, under]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("c", "child"), task: "T2" }, { ...seat("cm", "childMember"), task: "T2" }] }));
+  const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
+  function Card() {
+    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs, below);
+    return <LiveRest live={live} ask={null} />;
+  }
+  const { container } = render(page(client(), <Card />));
+  await waitFor(() => expect(container.textContent).toContain("done 2"));
+  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
+  expect([...container.querySelectorAll("[data-turn-job]")].map(each => (each as HTMLElement).dataset.turnJob).sort()).toEqual(["2", "3"]);
+});

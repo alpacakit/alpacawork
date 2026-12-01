@@ -64,7 +64,7 @@ import { ReportBody } from "./ReportBody";
 import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
-import { LiveOutcome, LivePerson, LiveRest, partAim, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { LiveOutcome, LivePerson, LiveRest, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
@@ -919,20 +919,17 @@ const unfoldedBelow = new Set<string>();
 function FeedAgents({ taskId, historyNames, children }: { taskId: string; historyNames: readonly ModelName[]; children: ReactNode }) {
   const { t } = useTranslation("reader");
   const people = usePeopleFor(taskId, true);
-  const [openRun, setOpenRun] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState(() => unfoldedBelow.has(taskId));
   const unfold = (next: boolean) => { if (next) unfoldedBelow.add(taskId); else unfoldedBelow.delete(taskId); setUnfolded(next); };
   const runs = working(taskId, people);
   const work = childWork(taskId, people);
-  const open = !!runs[0] && openRun === runs[0].id;
   const shownWork = unfolded ? work : work.slice(0, 1);
   const names = [...historyNames, ...runs.map(run => agentModelName(run.modelId, run.effort, run.agent)),
     ...shownWork.map(item => { const run = item.runs[0]!; return agentModelName(run.modelId, run.effort, run.agent); })];
   // Runtime activity updates do not change the set, so memoized History tags only redraw when their names change.
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
-  const view = { runs, work, open, unfolded, unfold,
-    setOpen: (next: boolean) => setOpenRun(next ? runs[0]?.id ?? null : null) };
+  const view = { runs, work, unfolded, unfold };
   return <TaskPeople.Provider value={people}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
     {children}
   </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>;
@@ -1044,20 +1041,17 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
  */
 function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
-  const { open, setOpen } = useContext(WorkingView)!;
+  const key = personKey(run.placementId), open = live.people.has(key);
   const duration = useDuration();
   const people = useTaskPeople();
   const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
   const words = run.activity?.note?.text ?? "";
   const member = people?.placements.get(run.placementId)?.responsible === false;
-  const toggle = (row: HTMLElement) => {
-    keepPressedRow(row);
-    setOpen(!open);
-  };
-  const part = live.now.get(run.id), flow = part ? live.flow(part.seat.key, part.ids, () => setOpen(false)) : null;
+  const toggle = (row: HTMLElement) => live.toggle(key, row);
+  const part = live.now.get(run.id), flow = part ? live.flowOf(part) : null;
   const [more, setMore] = useState(false);
   const aim = partAim(part);
-  return <><div className="px-4 py-3 narrow:px-3"><div role="button" tabIndex={0} aria-expanded={open} data-working-here data-working-person={run.placementId}
+  return <div data-live-person><div className="px-4 py-3 narrow:px-3"><div role="button" tabIndex={0} data-turn-seat={key} aria-expanded={open} data-working-here data-working-person={run.placementId}
     onClick={event => {
       // Let nested controls and text selection handle their own press.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
@@ -1085,7 +1079,7 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
   </div></div>
-  {flow && <DisclosureBody open={open} className="mr-0 overflow-clip pr-0 text-xs">{flow}</DisclosureBody>}</>;
+  {flow && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0 text-xs">{flow}</DisclosureBody>}</div>;
 }
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
