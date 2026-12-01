@@ -11,6 +11,9 @@ import { useFileShelves } from "./files/file-shelves";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { useReaderIndex } from "@/data/queries";
 
+/** How far, in pixels, an edge of the row with more beyond it fades. */
+const FADE = 32;
+
 /**
  * The task's one row of tabs, under its title on every pane, so the title and the way between panes never leave.
  * Drawn as every row of tabs (tabs.tsx). Left, the reader's panes: History (the reports), Context, Files, numbered by
@@ -46,11 +49,12 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     const shown = row.current?.querySelector<HTMLElement>("[aria-current]");
     if (!row.current || !shown) return;
     const bounds = row.current.getBoundingClientRect(), place = shown.getBoundingClientRect();
-    if (place.left < bounds.left) row.current.scrollLeft -= bounds.left - place.left;
-    else if (place.right > bounds.right) row.current.scrollLeft += place.right - bounds.right;
+    // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
+    if (place.left < bounds.left + FADE) row.current.scrollLeft -= bounds.left + FADE - place.left;
+    else if (place.right > bounds.right - FADE) row.current.scrollLeft += place.right - bounds.right + FADE;
     measure();
   }, [pane, task.id]);
-  const fade = `linear-gradient(to right, ${beyond.start ? "transparent, #000 2rem" : "#000"}, ${beyond.end ? "#000 calc(100% - 2rem), transparent" : "#000"})`;
+  const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
   return <div ref={row} data-reader-entries onScroll={measure} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
@@ -93,9 +97,9 @@ function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; ico
 
 function PaneEntry({ pane, shown, icon, iconClassName, label, count, beta }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
   const { t } = useTranslation("ui");
-  const current = pane === shown, said = count ?? (beta ? t("beta") : undefined);
+  const current = pane === shown, said = [label, count, beta && t("beta")].filter(Boolean).join(" ");
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
-    aria-label={said ? `${label} ${said}` : undefined}
+    aria-label={said === label ? undefined : said}
     onClick={() => { if (!current) useViewStore.getState().setReaderPane(pane); }}
     className={cn(TAB, "group")}>
     <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} beta={beta} />
