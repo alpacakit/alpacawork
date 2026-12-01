@@ -20,3 +20,9 @@ export function contextFigure(context: ContextView): ContextFigure {
   const percent = contextPercent(context);
   return { percent, tone: limitTone(percent ?? 0), open: context.windowTokens === null, waiting: context.usedTokens === null };
 }
+
+/** The tokens the coordinator resets itself at: the nearer of its two settings (0 is off); null when neither applies. */
+export function autoResetAt(auto: { tokens: number; percent: number }, windowTokens: number | null): number | null {
+  const points = [auto.tokens, windowTokens === null ? 0 : windowTokens * auto.percent / 100].filter(point => point > 0);
+  return points.length ? Math.min(...points) : null;
+}

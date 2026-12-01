@@ -202,8 +202,8 @@ for (const [mode, elsewhere] of [['live', false]] as ['live' | 'lost-reply', boo
       expect(turn.ask).toBe(input.text); expect(turn.attachments).toEqual(input.attachments); expect(turn.status).toBe('queued');
       const clearPage = async (target: Page) => {
         const done = target.waitForResponse(response => new URL(response.url()).pathname === '/api/coordinator/clear');
-        // Clearing is in the usage ring's menu, pressed twice.
-        await target.locator('[data-coordinator-context]').click();
+        // Clearing is in the coordinator's surface, pressed twice.
+        await target.locator('[data-coordinator-status]').click();
         const button = target.locator('[data-coordinator-clear]'); await button.click(); await button.click();
         const response = await done; expect(response.ok()).toBe(true); return (await response.json()).conversation;
       };

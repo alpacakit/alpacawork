@@ -42,7 +42,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.keyboard.press('Escape');
   await openCoordinator(page);
   const card = page.locator('[data-coordinator-card], [data-coordinator-panel]');
-  await expect(card.locator('[data-coordinator-ai]')).toContainText('my-model');
+  await expect(card.locator('[data-coordinator-status]')).toContainText('my-model');
   await card.getByRole('textbox', { name: 'Message the coordinator' }).fill('Use the added model');
   await card.locator('[data-ask-send]').click();
   await expect(card.locator('[data-coordinator-turn]').last()).toHaveAttribute('data-coordinator-turn', 'succeeded');

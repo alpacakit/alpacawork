@@ -6,8 +6,9 @@
   },
   "coordinatorCard": {
     "ai": {
-      "label": "在输入框对话的 AI：{{ai}}。点按可在设置中更改",
-      "none": "没有可在输入框对话的 AI，无法发送。点按打开设置",
+      "label": "在输入框对话的 AI：{{ai}}。",
+      "none": "没有可在输入框对话的 AI，无法发送。",
+      "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
     "attached": "仅附件",
@@ -17,7 +18,7 @@
       "tookOver": "{{agent}} 接手了"
     },
     "clear": "清空对话",
-    "clearAbout": "清除消息和备忘，变为空对话。无法撤销",
+    "clearAbout": "清除消息和备忘。无法撤销",
     "clearConfirm": "再点一次即可清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
@@ -26,12 +27,11 @@
     "completeHint": "将 {{id}} 标记为已完成",
     "conflict": "同一 ID 下已收到不同的内容",
     "context": {
-      "autoBoth": "达到 {{tokens}} token 或上限的 {{percent}}% 时自动重置",
-      "autoPercent": "达到上限的 {{percent}}% 时自动重置",
-      "autoTokens": "达到 {{tokens}} token 时自动重置",
-      "tip": "用量与重置",
-      "title": "协调员的用量",
-      "waiting": "下一次回复后显示用量。"
+      "auto": "达到 {{tokens}} 时自动重置",
+      "noWindow": "上限未知",
+      "title": "对话用量",
+      "tokens": "{{used}} / {{window}} token",
+      "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
     "coordinatorAiChanged": "未发送：在输入框对话的 AI 已变更。请确认技能后再次发送。",
@@ -109,8 +109,8 @@
     "replyUnavailable": "无法获取回复对象",
     "resend": "重新发送",
     "reset": {
-      "about": "消息会保留。AI 只带着要点备忘重新开始",
-      "action": "重置协调员",
+      "about": "消息保留，AI 从要点备忘重新开始",
+      "action": "重置",
       "busy": "回复结束后可以重置",
       "done": "已重置协调员",
       "failed": "无法重置协调员。",

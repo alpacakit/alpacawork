@@ -118,7 +118,7 @@ for (const submitted of [false, true]) test(`clear preserves an unsent draft but
     expect(readDrafts().entries[original[0]]).toEqual(original[1]);
   }
   // Clearing is in the usage menu, and takes a second press.
-  fireEvent.click(document.querySelector('[data-coordinator-context]')!);
+  fireEvent.click(document.querySelector('[data-coordinator-status]')!);
   const clear = document.querySelector('[data-coordinator-clear]')!; fireEvent.click(clear); fireEvent.click(clear);
   await waitFor(() => expect(useConversation.getState().conversation?.id).toBe('new-conversation'));
   expect(document.querySelector('[data-attachment-state=saved]')).toBeNull();

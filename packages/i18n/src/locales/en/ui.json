@@ -6,8 +6,9 @@
   },
   "coordinatorCard": {
     "ai": {
-      "label": "AI you talk to in the input: {{ai}}. Press to change it in the settings",
-      "none": "There is no AI to talk to in the input, so nothing can be sent. Press to open the settings",
+      "label": "AI you talk to in the input: {{ai}}.",
+      "none": "There is no AI to talk to in the input, so nothing can be sent.",
+      "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
     "attached": "Attachments only",
@@ -17,7 +18,7 @@
       "tookOver": "{{agent}} took over"
     },
     "clear": "Clear conversation",
-    "clearAbout": "Removes the messages and the memo, leaving an empty conversation. This cannot be undone",
+    "clearAbout": "Removes messages and memo. Cannot be undone",
     "clearConfirm": "Click again to clear",
     "clearFailed": "Could not clear the conversation.",
     "clearingHint": "Clearing the conversation",
@@ -26,12 +27,11 @@
     "completeHint": "Mark {{id}} as done",
     "conflict": "different content already arrived under the same ID",
     "context": {
-      "autoBoth": "Resets itself at {{tokens}} tokens or {{percent}}% of the window",
-      "autoPercent": "Resets itself at {{percent}}% of the window",
-      "autoTokens": "Resets itself at {{tokens}} tokens",
-      "tip": "Usage and reset",
-      "title": "Coordinator usage",
-      "waiting": "Usage shows after the next answer."
+      "auto": "resets itself at {{tokens}}",
+      "noWindow": "Window unknown",
+      "title": "Context usage",
+      "tokens": "{{used}} / {{window}} tokens",
+      "waiting": "Shows after the next answer"
     },
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the AI you talk to in the input has changed. Check the skills, then send again.",
@@ -116,8 +116,8 @@
     "replyUnavailable": "Reply target unavailable",
     "resend": "Send again",
     "reset": {
-      "about": "The messages stay. The AI starts over with only its memo of the key points",
-      "action": "Reset coordinator",
+      "about": "Messages stay; the AI restarts from its memo",
+      "action": "Reset",
       "busy": "You can reset after the answer",
       "done": "Coordinator reset",
       "failed": "Could not reset the coordinator.",

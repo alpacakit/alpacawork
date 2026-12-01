@@ -30,9 +30,10 @@ const answer = (value: ReturnType<typeof conversation>, id: string, status?: Par
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 function Rows() { return <WaitingRows queue={useWaiting()} open={() => {}} />; }
 function mount() { return render(<TestWorkspace><ShownConversationProvider><Rows /></ShownConversationProvider></TestWorkspace>); }
-/** Clear conversation is in the usage menu, opened from the send row. */
+/** Clear conversation is in the coordinator's surface, opened from the send row by a press, which takes the focus. */
 function openClear() {
-  fireEvent.click(document.querySelector('[data-coordinator-context]')!);
+  const status = document.querySelector<HTMLElement>('[data-coordinator-status]')!;
+  status.focus(); fireEvent.click(status);
   return document.querySelector<HTMLButtonElement>('[data-coordinator-clear]')!;
 }
 /** While clearing, the conversation's column takes no presses. */
@@ -315,8 +316,8 @@ test.each(['send-now', 'withdraw', 'clear'] as const)('keyboard focus stays at %
   button.focus(); expect(document.activeElement).toBe(button);
   // A keyboard activation dispatches a detail=0 click, unlike a pointer press.
   fireEvent.click(button, { detail: 0 });
-  // Clear closes its menu: focus goes back to the menu's button, where clear is pressed again.
-  const place = action === 'clear' ? document.querySelector('[data-coordinator-context]')! : document.querySelector('[data-coordinator-row-control]')!;
+  // Clear closes its surface: focus goes back to the surface's button, where clear is pressed again.
+  const place = action === 'clear' ? document.querySelector('[data-coordinator-status]')! : document.querySelector('[data-coordinator-row-control]')!;
   if (action === 'clear') await waitFor(() => expect(document.activeElement).toBe(place));
   expect(document.activeElement).not.toBe(document.body); expect(place.contains(document.activeElement)).toBe(true);
   await act(async () => { pending.resolve(new Response('', { status: 503 })); });
