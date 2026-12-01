@@ -20,7 +20,7 @@ export const REASON_MEANINGS = {
     shortfall: 'The request was understood but the result fell short.',
     premise_changed: 'A requirement or assumption changed after the request.',
     external: 'An outside system or event affected the result.',
-    other: 'None of these applies. Give one line with --cause-note.',
+    other: 'None of these applies. Describe what went wrong in one line with --cause-note.',
   } satisfies Record<typeof CAUSES[number], string>,
   aspects: {
     look_feel: 'Appearance or ease of use.',
@@ -47,6 +47,10 @@ export const REASON_MEANINGS = {
 
 export const needsCause = (taken: string | undefined) => taken === 'fix' || taken === 'redo' || taken === 'dropped';
 
+export const causeNoteProblem = (cause: string | null | undefined, note: string | undefined) =>
+  cause === 'other' && note === undefined ? '--cause-note is required with --cause other'
+    : cause == null && note !== undefined ? '--cause-note needs --cause' : undefined;
+
 export const reasonNoteSchema = z.string().trim().min(1).max(200).regex(/^[^\r\n\u0085\u2028\u2029]+$/u);
 export const aspectsSchema = z.array(z.enum(ASPECTS)).max(ASPECTS.length)
   .refine(aspects => new Set(aspects).size === aspects.length, 'Name each aspect once');
@@ -55,7 +59,10 @@ export const takenReasonSchema = z.strictObject({ code: z.enum(TAKEN), cause: z.
   note: reasonNoteSchema.optional(), of: id.nullable() })
   .refine(taken => needsCause(taken.code) === (taken.cause !== null), 'Only fix, redo and dropped take a cause')
   .refine(taken => needsCause(taken.code) || !taken.aspects.length, 'Only fix, redo and dropped take aspects')
-  .refine(taken => (taken.cause === 'other') === (taken.note !== undefined), 'Only cause other needs a note');
+  .superRefine(({ cause, note }, ctx) => {
+    const message = causeNoteProblem(cause, note);
+    if (message) ctx.addIssue({ code: 'custom', path: ['note'], message });
+  });
 export const placedReasonSchema = z.strictObject({ code: z.enum(PLACED_AS), note: reasonNoteSchema.optional() })
   .refine(placed => (placed.code === 'exception') === (placed.note !== undefined), 'Only a placement exception needs a note');
 export const triggerReasonSchema = z.strictObject({ code: z.enum(TRIGGERS), fields: z.array(z.string()).min(1), note: reasonNoteSchema.optional() });

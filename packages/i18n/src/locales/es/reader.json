@@ -520,6 +520,7 @@
       "byAt": "{{who}} <b>{{took}}</b> {{what}} a las {{at}}",
       "contents": "lo que dice este informe",
       "none": "Se <b>{{took}}</b> {{what}}",
+      "question": "el resultado de «{{title}}»",
       "report": "este informe",
       "turn": "el resultado de este turno"
     },

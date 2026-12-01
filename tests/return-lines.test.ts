@@ -17,8 +17,8 @@ const waiting = (id: string): StoredReturn => ({ id, requestId: null, outcome: '
   boundaryRunId: null, causeLogId: `L-${id}`, holdReason: null, holdProblemReason: null, createdAt: time, deliveries: [], resolution: null });
 const closing = (id: string, body = `Inspect part ${id}`): ClosureLine => ({ id, outcome: 'succeeded',
   request: { id: `ask-${id}`, body }, from: { by: 'child', taskId: 'T3', reason: null } });
-const question = (text: string): ReturnLine => ({ id: 'RETq', outcome: 'question', taskId: 'T3', questionId: 'L-ask',
-  title: 'Which layout?', text });
+const question = (text: string, accept = false): ReturnLine => ({ id: 'RETq', outcome: 'question', taskId: 'T3', questionId: 'L-ask',
+  title: 'Which layout?', text, accept });
 const answer = (text: string): ReturnLine => ({ id: 'RETa', outcome: 'answer', taskId: 'T2', questionId: 'L-ask', text });
 const handover = (): ReturnLine => ({ id: 'RETh', outcome: 'handover', taskId: 'T2', state: 'doing' });
 /** A text past the wake's budget: an answer's fixed text may be up to 1 MiB (log_texts). */
@@ -38,6 +38,12 @@ test('a question goes with its full text and how to answer it, and with the comm
   assert.ok(!cut.body.includes(long.slice(0, 100)));
   assert.ok(cut.body.includes('full text: alpacawork task get --task T3 --question L-ask'), cut.body);
   assert.ok(cut.body.includes(answerWith), 'how to answer stays in the shorter form');
+  assert.doesNotMatch(full.body + cut.body, /--taken/);
+  for (const text of ['Use this layout?', long]) {
+    const accepted = returnLines([question(text, true)], MAX_INSTRUCTION_BYTES);
+    assert.match(accepted.body, /--taken <adopted\|fix\|redo\|addition\|new_request\|dropped\|later>/);
+    assert.match(accepted.body, /also give --cause/);
+  }
 });
 
 test('an answer goes with its fixed text and the command reading its question, and with the command alone once it does not fit', () => {

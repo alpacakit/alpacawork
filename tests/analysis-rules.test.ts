@@ -10,6 +10,7 @@ import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally
 import { warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
+import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
@@ -17,6 +18,40 @@ function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partia
   return { id, kind, at: stamp(offset), actor: { kind: 'human' }, fromState: null, toState: null,
     title: null, description: null, ...fields };
 }
+
+test('ordinary decisions stay on their original request and approvals still take precedence', () => {
+  const initial = event('first', 'request_accepted', 1);
+  const otherDone = event('other-done', 'reported', 20, { runId: 'R2', toState: 'done' });
+  const fix = event('fix', 'request_accepted', 10, { reason: { taken: { code: 'fix', cause: 'shortfall', aspects: [], of: initial.id } } });
+  const question = event('question', 'asked', 5, { runId: 'R1', askedTo: null });
+  const answer = event('answer', 'answered', 7, { questionId: question.id });
+  const original = { id: 'R1', request: initial.id }, other = { id: 'R2', request: 'second' };
+  const verdicts = (log: TaskLog[]) => recordedVerdicts([{ id: 'T1', log }], id =>
+    id === initial.id ? { authorTask: null, task: 'T1', at: Date.parse(initial.at) } : undefined);
+  for (const log of [[initial, fix, otherDone], [initial, question, answer, otherDone, { ...fix, at: stamp(30) }]]) {
+    assert.equal(verdicts(log).of(original)?.taken.code, 'fix');
+    assert.equal(verdicts(log).of(other), undefined);
+  }
+  const approval = event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' });
+  const addition = event('addition', 'request_accepted', 30, { reason: { taken: { code: 'addition', cause: null, aspects: [], of: initial.id } } });
+  const log = [initial, approval, addition];
+  assert.equal(verdicts(log).of(original)?.taken.code, 'adopted');
+  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'addition']);
+});
+
+test('answers on the same Run count per question alongside an approval', () => {
+  const initial = event('first', 'request_accepted', 1);
+  const asked = (id: string, at: number, askedTo: string | null) => event(id, 'asked', at, { runId: 'R1', askedTo });
+  const fix = { code: 'fix', cause: 'shortfall', aspects: [], of: 'R1' } as const;
+  const adopt = { code: 'adopted', cause: null, aspects: [], of: 'R1' } as const;
+  const log = [initial, asked('one', 5, null),
+    event('first-answer', 'answered', 10, { questionId: 'one', reason: { taken: { ...fix, aspects: [] } } }),
+    asked('two', 15, 'T2'),
+    event('second-answer', 'answered', 20, { questionId: 'two', reason: { taken: { ...adopt, aspects: [] } } }),
+    event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' })];
+  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
+    [['user', 'fix'], ['ai', 'adopted'], ['user', 'adopted']]);
+});
 
 test('first acceptance retains the unit and each kind of rework is based on committed records', () => {
   const created = event('created', 'created', 0, { toState: 'todo', userRequested: true });
