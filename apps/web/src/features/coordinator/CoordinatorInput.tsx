@@ -333,7 +333,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {/* What the send goes to (the coordinator's AI and usage) stands beside it, whatever its width: it takes the room it
               needs before the ground does (grow-9), and keeps at least a finger's width beside the send (basis-22): narrower
               than that, the two go to the next line together. */}
-          <span className="ml-auto flex min-w-0 max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.99rem]:gap-0">
+          <span className="ml-auto flex min-w-0 max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.24rem]:gap-0">
           {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
           <span className="flex flex-none">
           {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
