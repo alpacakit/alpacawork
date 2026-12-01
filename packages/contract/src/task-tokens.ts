@@ -1,6 +1,7 @@
 import { parseTaskId } from '@alpacawork/raw/task-id';
 
 const taskNumber = /[TtＴｔPpＰｐ][0-9０-９]+/;
+const leadingTaskNumber = new RegExp(`^${taskNumber.source}`);
 const whitespace = /\s/;
 const unsafePrefixCharacter = /[:?=#@]/;
 
@@ -8,15 +9,22 @@ const quotes: ReadonlyMap<string, string> = new Map([['「', '」'], ['『', '�
 
 export const formatTask = (id: string, title: string) => `${id}（${title}）`;
 
+/** A leading address in the same wire format as the coordinator's Task labels. */
+export function leadingTaskLabel(line: string) {
+  if (!leadingTaskNumber.test(line) || !line.includes('（')) return undefined;
+  const reference = firstTaskToken(line, id => ({ id, title: '' }));
+  if (!reference || reference.from !== 0 || line[reference.text.length] !== '（'
+    || line[reference.to - 1] !== '）' || reference.to < line.length && !/\s/u.test(line[reference.to]!)) return undefined;
+  return reference;
+}
+
 /** A leading wire label is context for the statement, not its words. Read the same grammar the sender writes.
  * Titles in saved messages may differ from current task titles; the lexer consumes their opaque annotation.
  */
 export function taskStatement(text: string, ownTask: string): string {
-  if (!text.includes('（')) return text;
   const words = text.trimStart();
-  const reference = taskTokens(words, id => ({ id, title: '' }))[0];
-  if (!reference || reference.from !== 0 || words[reference.text.length] !== '（'
-    || words[reference.to - 1] !== '）' || reference.to < words.length && !/\s/u.test(words[reference.to]!)) return text;
+  const reference = leadingTaskLabel(words);
+  if (!reference) return text;
   return [reference.id === ownTask ? '' : reference.id, words.slice(reference.to).trimStart()].filter(Boolean).join(' ');
 }
 

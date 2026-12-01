@@ -1,10 +1,10 @@
-import { RESULT_HEAD_LENGTH, runUsage, runUsageSource, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
+import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
 import type { RecordsReader } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
-import { reportWords, requestWords } from './history-turn-words.js';
+import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import { runEffort, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
 
 export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
@@ -25,7 +25,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       group.runs.push(run);
       const head = resultHeadOf(run), request = requests.get(run.requestId);
       const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
-        : request ? requestWords(request.body).words : '';
+        : request ? excerpt(requestHeading(request.body).words, historyRequestLength).words : '';
       if (words) group.words.push({ text: words, at: run.ended_at ?? run.created_at });
       groups.set(key, group);
     }

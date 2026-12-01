@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { requestHeading } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -34,12 +35,13 @@ import { readFieldCatalog, readValueChanges } from '../control/task-values-store
 
 import { deliverableRefs, fileReference, joinDeliverables } from './deliverables.js';
 import { readRunSummaryFacts, readSummaryStepIndex, summaryObservations } from './run-summary-read.js';
+import { excerpt } from '../receiver/history-turn-words.js';
 import { readTallyScope } from './tally-scope.js';
 
 const FIRST_LINE = 200;
 const firstLine = (text: string) => {
-  const line = text.split('\n').map(part => part.trim()).find(Boolean) ?? '';
-  return line.length > FIRST_LINE ? line.slice(0, FIRST_LINE - 1) + '…' : line;
+  const { words } = requestHeading(text);
+  return words.length > FIRST_LINE ? excerpt(words, FIRST_LINE - 1).words + '…' : words;
 };
 
 type TaskRow = { internal: string; id: string; parent: string | null; title: string; project: string; created: string; state: TaskBaseState };

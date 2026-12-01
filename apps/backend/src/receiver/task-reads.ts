@@ -21,7 +21,7 @@ import { advanceTurnRuns, historyTurnRecords, turnRecordSteps } from './history-
 import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
-import { TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
+import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
 
 /** Keep each head/latest moving representative and every running execution, without queued or ended history. */
 export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): Set<string | null> {
@@ -46,9 +46,6 @@ export type HomeRowDTO = ControlIndexDTO['home'][number];
 export type ChildCounts = ControlIndexDTO['counts']['children'][string];
 
 export type HistoryEvent = TaskHistoryDTO['events'][number];
-
-/** A Request's heading: the first line of its text. */
-export const headline = (body: string) => body.split('\n', 1)[0] ?? '';
 
 type NestedTask = Pick<TaskRowDTO, 'id' | 'parentId' | 'lifecycle'>;
 
@@ -204,7 +201,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     // The request row shows the original recipient. The handoff row shows the replacement.
     const receiving = accepted?.state === 'joined' && accepted.into ? allRuns.get(accepted.into) ?? accepted : accepted;
     const role = context.requestRole(request);
-    events.push({ ...event(request.id, 'request', request.submittedAt, headline(request.body), request.body, null,
+    events.push({ ...event(request.id, 'request', request.submittedAt, requestHeading(request.body).words, request.body, null,
       request.author),
       author: authorOf(request.author, accepted?.caller?.run),
       ...(record?.answers ? { answers: record.answers } : {}),
@@ -374,7 +371,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
     }),
     ...withoutActivity({ placements, runs: derived.runs.filter(run => ids.has(run.id)) }),
     requestHeads: recordedRequests(records, id).map(({ body, ...request }) => ({ ...request,
-      headline: headline(body), bodyBytes: Buffer.byteLength(body, 'utf8') })),
+      headline: requestHeading(body).words, bodyBytes: Buffer.byteLength(body, 'utf8') })),
     values: { values: task.values, fields: [...schema.fields], from: schema.from,
       context: renderContext(schema.fields, task.values as TaskValues, records.catalog()) },
     reply: replyOf(bundle),

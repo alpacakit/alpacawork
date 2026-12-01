@@ -19,6 +19,7 @@ export * from './home.js';
 export * from './history-events.js';
 export * from './history-conversation.js';
 export * from './history-turns.js';
+export * from './request-heading.js';
 export * from './personal-settings.js';
 export * from './snippets.js';
 export * from './update-status.js';

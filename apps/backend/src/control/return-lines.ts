@@ -4,7 +4,7 @@
  * child). What does not fit the budget becomes the command that reads it. The router's wakes and the start text's
  * carried returns are drawn here; the caller reads every fact a line needs at its read point.
  */
-import { isNotice, questionText } from '@alpacawork/contract';
+import { isNotice, questionText, requestHeading } from '@alpacawork/contract';
 import type { RunId } from '@alpacawork/contract/fields';
 import { runNumber } from '@alpacawork/contract/run';
 import type { FieldItem, TaskState } from '@alpacawork/raw';
@@ -44,8 +44,8 @@ export function outcomeWords(line: ReturnLine): string {
   return line.from.by === 'worker' ? WORKER_WORDS[line.outcome] ?? CHILD_WORDS[line.outcome] : CHILD_WORDS[line.outcome];
 }
 
-/** The first line of a Request's text, as its name. */
-const headline = (body: string) => [...(body.split('\n')[0] ?? '')].slice(0, 40).join('');
+/** The heading has to fit alongside the request and Run references. */
+const shortHeading = (body: string) => [...requestHeading(body).words].slice(0, 40).join('');
 /** A reason on one line, cut to `chars` characters. */
 function oneLine(text: string, chars: number): string {
   const characters = [...text.replace(/\s+/g, ' ').trim()];
@@ -58,7 +58,7 @@ const questionCommand = (taskId: string, questionId: string) =>
 export function openWorkLines(taskId: string, { requests, returns }: Obligations): { full: string; short: string } {
   const read = `alpacawork task get --task ${taskId} --include openObligations`;
   const open = requests.map(request => `- ${request.taskId === taskId ? `Member ${request.placementId}` : `Child task ${request.taskId}`}` +
-    ` (request ${request.id} "${headline(request.body)}"${request.runId ? `, Run ${request.runId}` : ''})`);
+    ` (request ${request.id} "${shortHeading(request.body)}"${request.runId ? `, Run ${request.runId}` : ''})`);
   const waiting = `Returns and notices not yet handled: ${returns.length} — alpacawork task returns --task ${taskId}`;
   return {
     full: [...open.length ? [`Open requests: ${open.length}`, ...open] : ['No open requests.'],
@@ -100,7 +100,7 @@ function forms(line: ReturnLine): { full: string; short: string } {
     case 'child_added':
       return one(`- Child task ${line.taskId} "${line.title}": ${words} — alpacawork task get --task ${line.taskId}`);
     default: {
-      const request = `request "${headline(line.request.body)}"`;
+      const request = `request "${shortHeading(line.request.body)}"`;
       if (line.from.by === 'worker')
         return one(`- Member ${line.from.placementId}: ${words} (${request})` +
           (line.from.reason ? ` (cause: ${oneLine(line.from.reason, 200)})` : '') +
