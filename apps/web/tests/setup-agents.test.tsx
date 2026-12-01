@@ -23,7 +23,7 @@ vi.mock('../src/features/forms/launch-choice', () => ({ forgetLaunchAgent: async
 
 const agent = (name: string, enabled: boolean): AgentDraft => ({ id: name, originalName: name, name, adapter: name as AgentDraft['adapter'], enabled, params: [] });
 // config.yaml after a setup has saved once: every kind is listed, the ones not given here off.
-const kinds = ['claude', 'codex', 'agy', 'grok', 'pi', 'copilot'];
+const kinds = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'];
 const saved = (...listed: AgentDraft[]) => [...listed, ...kinds.filter(kind => !listed.some(each => each.name === kind)).map(kind => agent(kind, false))];
 const seen = (status: AgentAvailability['status']): AgentAvailability =>
   ({ command: '/bin/x', version: null, candidates: [], status, nextAction: status === 'signed_out' ? 'claude auth login' : null, issue: null });
@@ -43,7 +43,7 @@ describe('the setup\'s agents', () => {
     expect(usableAgents(absent, { codex: true, pi: true })).toEqual(['codex']);
     // Switched on, a kind config.yaml did not list is added to it; one whose CLI is missing is never written.
     const added = chosenAgents([agent('codex', true)], absent, { codex: true, grok: true, agy: true, pi: true }, 'codex')!;
-    expect(added.map(each => [each.name, each.enabled])).toEqual([['codex', true], ['claude', false], ['agy', true], ['grok', true], ['pi', false], ['copilot', false]]);
+    expect(added.map(each => [each.name, each.enabled])).toEqual([['codex', true], ['claude', false], ['agy', true], ['grok', true], ['copilot', false], ['pi', false]]);
     expect(startAgents(agents, undefined, true).map(row => row.status)).toEqual(['checking', 'checking', 'checking']);
     // A kind with no sign-in check (or a check that did not answer) can still take work, as in Settings.
     const found = startAgents([agent('pi', true)], { availability: { pi: seen('unknown') } }, false);
@@ -58,7 +58,7 @@ describe('the setup\'s agents', () => {
     expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'copilot']);
     const on = { claude: true, copilot: true };
     expect(firstAgentOf(usableAgents(rows, on), null)).toBe('claude');
-    expect(chosenAgents(configured, rows, on, 'claude')!.map(each => [each.name, each.enabled])).toEqual([['claude', true], ['codex', false], ['agy', false], ['grok', false], ['pi', false], ['copilot', true]]);
+    expect(chosenAgents(configured, rows, on, 'claude')!.map(each => [each.name, each.enabled])).toEqual([['claude', true], ['codex', false], ['agy', false], ['grok', false], ['copilot', true], ['pi', false]]);
     // Switched off, it is saved off, so coming back to this step does not switch it on again.
     const off = chosenAgents(configured, rows, { claude: false, copilot: true }, 'copilot')!;
     expect(off.map(each => [each.name, each.enabled])).toEqual([['copilot', true], ['claude', false], ['codex', false], ['agy', false], ['grok', false], ['pi', false]]);
@@ -85,7 +85,7 @@ describe('the setup\'s agents', () => {
     const rows = startAgents(all, { availability: { ...observed.availability, claude: seen('ready') } }, false);
     expect(chosenAgents(all, rows, { codex: true, claude: false }, 'codex')).toBeNull();
     const both = chosenAgents(all, rows, { codex: true, claude: true }, 'claude')!;
-    expect(both.map(each => [each.name, each.enabled])).toEqual([['claude', true], ['codex', true], ['grok', false], ['agy', false], ['pi', false], ['copilot', false]]);
+    expect(both.map(each => [each.name, each.enabled])).toEqual([['claude', true], ['codex', true], ['grok', false], ['agy', false], ['copilot', false], ['pi', false]]);
     // An agent the screen does not list keeps what config.yaml says.
     expect(chosenAgents(all, rows, { codex: false, claude: true }, 'claude')!.find(each => each.name === 'grok')!.enabled).toBe(false);
   });

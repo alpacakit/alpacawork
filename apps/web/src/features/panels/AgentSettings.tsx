@@ -1,6 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AGENT_ADAPTERS, FIRST_AGENT_PROFILES, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { Button } from '@/components/ui/button';
 import { Caret } from '@/components/ui/caret';
@@ -157,9 +157,14 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const add = (agent: AgentDraft) => change({ ...draft, agents: [...draft.agents, agent] });
   const detected = useAgentObservations()?.detected;
   // Detected standard profiles appear switched off until the person edits or enables them.
-  const available: AgentDraft[] = FIRST_AGENT_PROFILES
-    .filter(name => detected?.[name]?.command && detected[name].status !== 'not_found' && !draft.agents.some(agent => agent.name === name))
-    .map(name => ({ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }));
+  const configured = new Set(draft.agents.map(agent => agent.name));
+  const available: AgentDraft[] = BUILTIN_ADAPTER_IDS.flatMap(name => {
+    const observation = detected?.[name];
+    const present = observation && (AGENT_ADAPTERS[name].command === null
+      ? observation.status === 'ready'
+      : observation.command !== null && observation.status !== 'not_found');
+    return present && !configured.has(name) ? [{ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }] : [];
+  });
   const rows = defaultAgentOrder([...draft.agents, ...available], agent => agent.name);
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
     <div className="flex flex-col gap-4">

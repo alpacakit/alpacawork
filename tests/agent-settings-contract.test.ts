@@ -212,7 +212,7 @@ test('pi keeps provider/model as one value, off as an ordinary value, and adapte
   assert.equal(explicit.launch.values.model, 'openrouter/openai/synthetic-model');
   assert.ok(argv.includes('openrouter/openai/synthetic-model'));
   assert.ok(argv.includes('off')); assert.equal(explicit.launch.values.effort, 'off');
-  assert.throws(() => prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin', explicit: { effort: null } }), InvalidAgentSelection);
+  assert.equal(resolveAgentSelection(compiled, { effort: null }).effective.effort, null);
   assert.deepEqual(explicit.launch.env, ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']);
   assert.ok(paths('pi', { ...setting, env: ['PI_CODING_AGENT_DIR'] }).includes('env.0'));
 });

@@ -24,7 +24,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   test.setTimeout(120_000);
   installAgentStub(runtime.root, 'claude', [process.execPath, fake]);
   writeFixtureConfig(runtime.root, stringify({
-    agents: { claude: { enabled: false }, fake: fixtureAgentSetting('claude'), codex: { enabled: false } },
+    agents: { claude: { enabled: false }, fake: fixtureAgentSetting('claude'), pi: { enabled: false },
+      codex: { enabled: false }, copilot: { enabled: false } },
     aiStack: [{ agent: 'fake', values: {} }], coordinatorAiStack: [{ agent: 'fake', values: {} }],
   }, { lineWidth: 0, aliasDuplicateObjects: false }));
   await open(page, runtime);
@@ -34,13 +35,18 @@ test('a model added in the settings is kept, offered when asking, and given to t
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
   const cards = page.locator('[data-agent-name]');
-  await expect(cards.nth(0)).toHaveAttribute('data-agent-name', 'claude');
-  await expect(cards.nth(1)).toHaveAttribute('data-agent-name', 'codex');
-  await expect(cards.nth(2)).toHaveAttribute('data-agent-name', 'agy');
-  await agy().click();
+  const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'];
+  await expect.poll(() => cards.evaluateAll(items => items.map(item => item.getAttribute('data-agent-name'))))
+    .toEqual([...standard, 'fake']);
+  for (const name of standard.slice(2)) {
+    const toggle = page.locator(`[data-agent-name="${name}"]`).getByRole('switch');
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+  }
   for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
     const stack = page.locator(`[data-ai-stack="${kind}"]`);
-    await expect(stack.locator('[data-ai-stack-row]').last()).toHaveAttribute('data-ai-stack-row', 'agy');
+    await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
+      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi']);
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
   }
   await save(page).click();

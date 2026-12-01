@@ -7,14 +7,13 @@ import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
 import type { ModelContext } from './agent-context.js';
 
-export const FIRST_AGENT_PROFILES = ['claude', 'codex', 'agy'] as const;
-export const BUILTIN_ADAPTER_IDS = [...FIRST_AGENT_PROFILES, 'grok', 'pi', 'copilot'] as const;
+export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'] as const;
 
 /** Keep the standard profiles first; aliases and other profiles follow their configured order. */
 export function defaultAgentOrder<T>(items: readonly T[], name: (item: T) => string): T[] {
   const rank = (item: T) => {
-    const index = FIRST_AGENT_PROFILES.findIndex(profile => profile === name(item));
-    return index < 0 ? FIRST_AGENT_PROFILES.length : index;
+    const index = BUILTIN_ADAPTER_IDS.findIndex(profile => profile === name(item));
+    return index < 0 ? BUILTIN_ADAPTER_IDS.length : index;
   };
   return [...items].sort((left, right) => rank(left) - rank(right));
 }
@@ -88,7 +87,8 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       'gpt-6.2-sol': { window: 475_000 }, 'gpt-6.2-astra': { window: 258_400 },
       'gpt-6.1-terra': { window: 475_000 }, 'gpt-6-luna': { window: 258_400 },
     } }),
-  grok: bridge('grok', { model: ['grok-4.7'], effort: ['high', 'low', 'medium', 'xhigh'] },
+  // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
+  grok: bridge('grok', { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
     { compaction: { instructions: false, needsModel: false } }),
   agy: bridge('agy', {
@@ -96,15 +96,17 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
   { limits: true, compaction: { instructions: false, needsModel: false },
     contextDefaults: { 'gemini-4-neon': { window: 512_000 } } }),
+  // Leave model and reasoning effort to the SDK so account and organization settings apply.
   copilot: bridge('copilot', { model: [] }, `[-m {model}] ${result}`, `[-m {model}] ${result} resume {session}`,
     'https://docs.github.com/en/copilot/reference/copilot-cli-reference', [], [],
     // On Auto, Copilot has no model to compact with until a turn of the process picks one, and compaction comes first.
     { command: null, auth: { args: ['--auth-status'], ready: 0, signedOut: 1, nextAction: 'gh auth login' }, limits: true,
       compaction: { instructions: true, needsModel: true } }),
-  pi: bridge('pi', { model: [], effort: ['high', 'low', 'medium', 'xhigh', 'max', 'minimal', 'off'] },
+  // Pi resolves a model from the user's providers and defaults to medium thinking when supported.
+  pi: bridge('pi', { model: [], effort: ['-', 'high', 'low', 'medium', 'xhigh', 'max', 'minimal', 'off'] },
     '[--model {model}] [--thinking {effort}] -o {result}',
     '[--model {model}] [--thinking {effort}] -o {result} --session {session}',
-    'https://pi.dev/docs/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']),
+    'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']),
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 for (const adapter of Object.values(AGENT_ADAPTERS)) {

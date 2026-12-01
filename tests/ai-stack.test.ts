@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { compileAgentSetting } from '@alpacawork/contract';
+import { prepareAgentLaunch, prepareCoordinatorLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { aiRows, defaultCoordinatorAiStack, freezeAiStack } from '@alpacawork/backend/test-dist/ai-stack.js';
 
@@ -40,7 +42,7 @@ agents:
   pi: {}
 `;
   const defaults = parseAgentsSettings(agents);
-  const sorted = ['claude', 'codex', 'agy', 'claude-chrome', 'pi'];
+  const sorted = ['claude', 'codex', 'agy', 'pi', 'claude-chrome'];
   assert.deepEqual(aiRows(defaults).map(row => row.agent), sorted);
   assert.deepEqual(defaultCoordinatorAiStack(defaults).map(row => row.agent), sorted);
   assert.deepEqual(aiRows(defaults)[2]?.values, { model: 'gemini-4-hydrogen', effort: 'medium' });
@@ -54,8 +56,37 @@ aiStack:
 coordinatorAiStack: []
 `);
   const tasks = aiRows(custom);
-  assert.deepEqual(tasks.map(row => row.agent), ['codex', 'codex', 'claude', 'agy', 'claude-chrome', 'pi']);
+  assert.deepEqual(tasks.map(row => row.agent), ['codex', 'codex', 'claude', 'agy', 'pi', 'claude-chrome']);
   assert.deepEqual(tasks.slice(0, 2).map(row => row.values.model), ['gpt-6.2-astra', 'gpt-6.2-sol']);
   assert.deepEqual(freezeAiStack(custom, tasks[0]!)?.map(row => row.agent), tasks.map(row => row.agent));
-  assert.deepEqual(defaultCoordinatorAiStack(custom).map(row => row.agent), ['codex', 'claude', 'agy', 'claude-chrome', 'pi']);
+  assert.deepEqual(defaultCoordinatorAiStack(custom).map(row => row.agent), ['codex', 'claude', 'agy', 'pi', 'claude-chrome']);
+});
+
+test('both roles launch all six enabled standard agents in product order with provider defaults', () => {
+  const configured = parseAgentsSettings(`
+agents:
+  pi: {}
+  grok: {}
+  agy: {}
+  copilot: {}
+  codex: {}
+  claude: {}
+`);
+  const expectedOrder = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'];
+  for (const [rows, prepare] of [
+    [aiRows(configured), prepareAgentLaunch],
+    [defaultCoordinatorAiStack(configured), prepareCoordinatorLaunch],
+  ] as const) {
+    assert.deepEqual(rows.map(row => row.agent), expectedOrder);
+    const launches = rows.slice(3).map(row => {
+      const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
+      const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
+      return resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1);
+    });
+    assert.deepEqual(launches, [
+      ['grok', '--model', 'grok-4.7', '-o', 'result.json'],
+      ['copilot', '-o', 'result.json'],
+      ['pi', '-o', 'result.json'],
+    ]);
+  }
 });
