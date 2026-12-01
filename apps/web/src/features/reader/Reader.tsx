@@ -24,7 +24,7 @@ import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
 import { TaskActions } from "./TaskActions";
 import { FrameButtons, ReaderHeader, readerHeadBox, ReaderTitle } from "./ReaderHeader";
-import { ContextPage, ReportFeed } from "./ReportFeed";
+import { ContextPage, hasFigures, ReportFeed } from "./ReportFeed";
 import { COLUMN, looksWide } from "./reading-column";
 import { FilesTab } from "./files/FilesTab";
 import { MarkdownBody } from "./MarkdownBody";
@@ -37,7 +37,7 @@ import { Loadable, ReadFailure, ReadNote, ReadRetryContext, useWaited } from "@/
 import { useConnection } from "@/data/connection";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
-import { appear, crossfade, moveAcross } from "@/lib/motion";
+import { appear, crossfade, moveAcross, useFadeIn } from "@/lib/motion";
 import { usePanelGoing } from "./panel-going";
 import { cardFlying } from "./departure";
 import { unnameReader } from "./reader-copy";
@@ -96,8 +96,16 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const root = useWorkspaceInfo((info) => info.root);
   const history = useReadState(["task-history", root, open && pane === "task" && task ? task.id : ""]);
   const client = useQueryClient();
-  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display ? rowDetail(task) : undefined),
-    [detail, open, pane, task, history.assessment.display]);
+  // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
+  // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
+  // it began (`first`), one placeholder stands for all of it until the view and History are both here: drawn part by
+  // part as each came, what was there moved with every part.
+  const waiting = useRef({ on: "", from: 0, first: false });
+  const opening = `${open}/${task?.id}/${pane}`;
+  if (waiting.current.on !== opening) waiting.current = { on: opening, from: performance.now(), first: !client.getQueryData(["task-history", root, task?.id ?? ""]) };
+  const { from: waitFrom, first } = waiting.current;
+  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !(first && view.isPending) ? rowDetail(task) : undefined),
+    [detail, open, pane, task, history.assessment.display, first, view.isPending]);
   const { catalog } = useFieldCatalog(open);
   // A Task its own write answered with, before its view arrives: its values as the context tab would show them.
   const written = presentation.kind === 'written'
@@ -113,12 +121,9 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
     if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
   }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
   const dim = useWaited(!assessment.display && fetching);
-  // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
-  // taking over from another as the reads move on (RegionSkeleton), keep this one time.
-  const waiting = useRef({ on: "", from: 0 });
-  const opening = `${open}/${task?.id}/${pane}`;
-  if (waiting.current.on !== opening) waiting.current = { on: opening, from: performance.now() };
-  const waitFrom = waiting.current.from;
+  // Another pane's first read fades in where it lands, as History's does (ReportFeed).
+  const column = useRef<HTMLDivElement>(null);
+  useFadeIn(column, open && pane !== "task" && !detail);
   // A new task or pane starts at the top; the report position below retains the row being read across live updates.
   const content = useRef<HTMLDivElement>(null);
   // Where the card is read, its head over the reports: a sideways finger anywhere on it swipes the card (ReaderSwipe).
@@ -235,7 +240,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle task={task} titleRef={titleRef} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}{reading}</div>
-        <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+        <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible", dim && "opacity-50")}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
         {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
@@ -244,7 +249,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           <MarkdownBody text={written} task={null} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={() => void retryRead()} /> : <RegionSkeleton shape="reports" />}
         </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
+        : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" figures={pane === "task" && hasFigures(task)} waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
         {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={() => void retryRead()} /> : null}
@@ -252,7 +257,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "analysis" ? <TaskAnalysisPane task={ready.id} />
-            : <ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} />}
+            : <ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} />}
         </>}</Loadable>}
         </div>
       </div>

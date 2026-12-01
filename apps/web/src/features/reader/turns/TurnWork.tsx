@@ -10,7 +10,7 @@ import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { duration, reducedMotion } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn } from "@/lib/motion";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
@@ -85,6 +85,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   /** Said once it is read: a list that grows long while it is read stays whole. */
   const [wide, setWide] = useState<boolean | null>(null);
   const { read, work, gone, worked, near, pick, pickAll, flow } = useTurnWork(turn, box), offline = useOfflineShown();
+  useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.

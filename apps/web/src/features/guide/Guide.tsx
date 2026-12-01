@@ -262,6 +262,13 @@ const fitsIn = (height: number, seen: { top: number; bottom: number }) => height
 /** Where a part of `height` is brought in its pane (`seen`, seenArea; none where it scrolls in none): whole where it fits, else from its head. */
 export const bringInAt = (height: number, seen: { top: number; bottom: number } | null): ScrollLogicalPosition =>
   seen && !fitsIn(height, seen) ? "start" : "nearest";
+/** The moves carrying a part now: those of what it stands in that come to an end. */
+function movesOf(element: Element): Animation[] {
+  const moves: Animation[] = [];
+  for (let box: Element | null = element; box; box = box.parentElement)
+    moves.push(...(box.getAnimations?.() ?? []).filter(each => each.playState === "running" && Number.isFinite(Number(each.effect?.getComputedTiming().endTime))));
+  return moves;
+}
 const boxOf = (element: Element): Box => {
   const box = element.getBoundingClientRect();
   return { left: box.left, top: box.top, width: box.width, height: box.height };
@@ -343,9 +350,13 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       stood.current.ids.add(entry.id);
       if (doneOnShowing(entry, true)) putAway(screen, entry.id);
     };
+    // A part still on its way in (the sheet rising) is stood beside once it rests.
+    let over = false;
     const update = () => {
-      if (showing.current) return;
+      if (showing.current || over) return;
       let target = shownPart(part);
+      const moves = target ? movesOf(target) : [];
+      if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
       if (!settled) {
         const away = outOfPane(part);
         if (away) { bringIn(away); target = shownPart(part); }
@@ -378,6 +389,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
     addEventListener("scroll", update, true);
     document.addEventListener("visibilitychange", update);
     return () => {
+      over = true;
       clearInterval(timer); removeEventListener("resize", update); removeEventListener("scroll", update, true);
       document.removeEventListener("visibilitychange", update);
       if (standing) clearTimeout(standing);

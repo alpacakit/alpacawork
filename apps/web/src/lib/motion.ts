@@ -45,6 +45,19 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
+/** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
+export function fadeIn(element: Element | null) {
+  if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
+}
+/** A box whose wait ends: what it then holds fades in (its own ground stays). One drawn with what it waits for already held just stands. */
+export function useFadeIn(box: RefObject<HTMLElement | null>, waiting: boolean) {
+  const waited = useRef(waiting);
+  useLayoutEffect(() => {
+    if (waited.current && !waiting) for (const child of box.current?.children ?? []) fadeIn(child);
+    waited.current = waiting;
+  }, [box, waiting]);
+}
+
 /** Counts from one number to another over --motion-slow, fast and then settling, saying each whole number on the way; returns how to stop it. Reduced motion: at once. */
 export function riseNumber(element: Element, from: number, to: number, say: (now: number) => void) {
   if (reducedMotion() || !canAnimate(element)) { say(to); return () => {}; }

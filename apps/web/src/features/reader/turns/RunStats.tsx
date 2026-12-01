@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
@@ -11,6 +11,7 @@ import { taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
+import { useFadeIn } from "@/lib/motion";
 import { useNow } from "@/state/clock";
 import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
@@ -35,14 +36,15 @@ export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: d
   const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", subtree ?? ""), enabled: opened });
   useKeptUp(own, own.data?.of, self, ready);
   useKeptUp(all, all.data?.of, subtree, opened);
-  const offline = useOfflineShown();
+  const offline = useOfflineShown(), box = useRef<HTMLDivElement>(null);
+  useFadeIn(box, !own.data);
   // Asked again it stays, its press turning: what is under it does not move.
   if (own.errorUpdateCount && !own.data) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
   const line = own.data?.stats;
-  if (!line || !line.runs) return line ? null : <div className={HEAD}>{offline ? <ReadNote kind="absent" /> : ready && <RegionSkeleton shape="figures" />}</div>;
+  if (!line || !line.runs) return line ? null : <div ref={box} className={HEAD}>{offline ? <ReadNote kind="absent" /> : ready && <RegionSkeleton shape="figures" />}</div>;
   // The other choice's figures stand, faded, until its own are read: the box keeps its height.
   const owner = line.models.find(model => model.role === "owner"), waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
-  return <div data-run-stats>
+  return <div ref={box} data-run-stats>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Worked taskId={taskId} ended={line.ms} /></span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Rising value={sum(line.tokens)} say={value => t("turns.stats.tokens", { tokens: tokenText(value) })} /></span>
       <span className="cap-truncate min-w-0">{owner && `${t("reportFeed.row.party.self")} ${shortModel(owner.modelId ?? owner.agent)}`}</span>

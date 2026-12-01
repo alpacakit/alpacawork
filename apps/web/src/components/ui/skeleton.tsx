@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { createContext, useContext, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
@@ -151,17 +151,17 @@ const SHAPES = {
     </div>
     <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
   </>,
-  // A task's reports along their rail: quiet lines, the latest report open (its mark on the rail, when, its title, its
+  // A task's reports along their rail, under its figures' line: the latest report open (its mark on the rail, when, its title, its
   // body), then folded reports.
-  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <FeedLine row={0} />
+  reports: (figures = true) => <>{figures && <div className="mb-3 -mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <li className="relative border-b border-rule pt-3 pb-5 pl-4">
       <Bar className="absolute top-4.5 -left-1.5 size-2.5 rounded-xs" />
       <div className="flex gap-2"><Bar className="mt-1.5 h-2.5 w-7.5 flex-none" /><div className="flex-1 space-y-2"><Bar className="h-4.5 w-11/12" /><Bar className="h-4.5 w-2/5" /></div></div>
       <div className="mt-4 space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-3/5" /></div>
     </li>
+    <li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li>
     {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
-  </ol>,
+  </ol></>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
@@ -206,6 +206,9 @@ export type SkeletonShape = keyof typeof SHAPES;
 /** How long a wait goes unseen: a read that ends sooner shows no placeholder at all. */
 export const PLACEHOLDER_WAIT_MS = 150;
 
+/** The wait a placeholder drawn inside is the rest of, where one is under way (a feed's first reads): its `waitFrom`, unless it has its own. */
+export const WaitFrom = createContext<number | undefined>(undefined);
+
 /**
  * What a region shows while `Loadable` waits for its data: the region's shape in pale blocks. The box it sits in
  * (the detail panel's window) comes from `className` when the region draws it itself once loaded.
@@ -213,12 +216,12 @@ export const PLACEHOLDER_WAIT_MS = 150;
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, folded, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
-  const { t } = useTranslation("ui");
+export function RegionSkeleton({ shape, rows, folded, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
+  const { t } = useTranslation("ui"), from = useContext(WaitFrom), began = waitFrom ?? from;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
-  const [at] = useState(() => waitFrom === undefined ? undefined
-    : { "--placeholder-at": `${Math.round(waitFrom + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
+  const [at] = useState(() => began === undefined ? undefined
+    : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows, folded) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows, folded) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
   </div>;
 }
