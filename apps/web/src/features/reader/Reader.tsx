@@ -100,12 +100,15 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
   // it began (`first`), one placeholder stands for all of it until the view and History are both here: drawn part by
   // part as each came, what was there moved with every part.
-  const waiting = useRef({ on: "", from: 0, first: false });
+  const waiting = useRef({ on: "", from: 0, first: false, waited: false });
   const opening = `${open}/${task?.id}/${pane}`;
-  if (waiting.current.on !== opening) waiting.current = { on: opening, from: performance.now(), first: !client.getQueryData(["task-history", root, task?.id ?? ""]) };
+  if (waiting.current.on !== opening) waiting.current = { on: opening, from: performance.now(), first: !client.getQueryData(["task-history", root, task?.id ?? ""]), waited: false };
   const { from: waitFrom, first } = waiting.current;
-  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !(first && view.isPending) ? rowDetail(task) : undefined),
-    [detail, open, pane, task, history.assessment.display, first, view.isPending]);
+  // Waited once, it is not waited for again: a view read again after it failed leaves what was drawn.
+  if (detail || !view.isPending) waiting.current.waited = true;
+  const waits = first && !waiting.current.waited;
+  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !waits ? rowDetail(task) : undefined),
+    [detail, open, pane, task, history.assessment.display, waits]);
   const { catalog } = useFieldCatalog(open);
   // A Task its own write answered with, before its view arrives: its values as the context tab would show them.
   const written = presentation.kind === 'written'

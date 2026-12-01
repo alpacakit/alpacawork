@@ -305,8 +305,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const arriving = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
   // What its first screen still waits for (a turn's work, the figures) is the rest of the same wait; what a scroll brings later is its own.
-  const [opening, setOpening] = useState(first);
-  useEffect(() => setOpening(false), []);
+  const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
+  useEffect(() => { opening.current = false; }, []);
   const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
@@ -583,7 +583,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const passedRow = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
-  const feed = <WaitFrom.Provider value={opening ? waitFrom : undefined}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
+  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />

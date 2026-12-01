@@ -206,8 +206,13 @@ export type SkeletonShape = keyof typeof SHAPES;
 /** How long a wait goes unseen: a read that ends sooner shows no placeholder at all. */
 export const PLACEHOLDER_WAIT_MS = 150;
 
-/** The wait a placeholder drawn inside is the rest of, where one is under way (a feed's first reads): its `waitFrom`, unless it has its own. */
-export const WaitFrom = createContext<number | undefined>(undefined);
+/** The wait that what is put on the page now is the rest of, where one is under way (a feed's first reads): its placeholders' `waitFrom`. Asked as it is put there, so the wait's end draws nothing again. */
+export const WaitFrom = createContext<() => number | undefined>(() => undefined);
+/** That wait, for what puts its placeholder on the page later than itself (a turn's work, once it is seen to be near). */
+export function useWaitFrom() {
+  const ask = useContext(WaitFrom);
+  return useState(ask)[0];
+}
 
 /**
  * What a region shows while `Loadable` waits for its data: the region's shape in pale blocks. The box it sits in
@@ -217,7 +222,7 @@ export const WaitFrom = createContext<number | undefined>(undefined);
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
 export function RegionSkeleton({ shape, rows, folded, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
-  const { t } = useTranslation("ui"), from = useContext(WaitFrom), began = waitFrom ?? from;
+  const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);

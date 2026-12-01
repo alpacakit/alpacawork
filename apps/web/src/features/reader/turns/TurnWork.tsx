@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
-import { RegionSkeleton, turnWorkRoom } from "@/components/ui/skeleton";
+import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { turnResources, useKeptUp } from "@/data/turns";
@@ -84,7 +84,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   const box = useRef<HTMLDivElement>(null);
   /** Said once it is read: a list that grows long while it is read stays whole. */
   const [wide, setWide] = useState<boolean | null>(null);
-  const { read, work, gone, worked, near, pick, pickAll, flow } = useTurnWork(turn, box), offline = useOfflineShown();
+  const { read, work, gone, worked, near, pick, pickAll, flow } = useTurnWork(turn, box), offline = useOfflineShown(), waitFrom = useWaitFrom();
   useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
@@ -96,7 +96,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
       : !near ? <div {...starting ? { className: "h-10 narrow:h-11" } : turnWorkRoom(roomOf(head.seats), folds(head.seats))} />
-      : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
+      : starting ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
   const { verdicts } = work, all = open === EVERYONE, total = work.tokens !== null && <Rising value={work.tokens} say={value => t("turns.total", { tokens: tokenText(value) })} />;
   const quiet = head.live && !verdicts.length && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.

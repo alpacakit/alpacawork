@@ -778,7 +778,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
   reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
-  const width = useRef(0);
+  const width = useRef(0), tall = useRef(0);
   const drawnAt = useRef(0);
   const decide = useRef(news);
   decide.current = news;
@@ -794,7 +794,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.
   const measure = (root: HTMLElement, stop: boolean) => {
-    const base = root.getBoundingClientRect().top - root.scrollTop;
+    const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
+    tall.current = place.height;
     const items = [...root.querySelectorAll<HTMLElement>("[data-motion-key]")];
     const { offs: offsets, underWay } = drawnOffs(moves, stop);
     const now = new Map<string, Spot>();
@@ -957,14 +958,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useEffect(() => {
     const root = box.current;
     if (!root || typeof ResizeObserver === "undefined") return;
-    // The first report of each size only says what it is: the layout effect has just measured the list.
+    // A size's first report is of the list as painted: where the layout effect measured it at another (an item settling
+    // its own height as it is first drawn), its places are taken again.
     const heights = new WeakMap<Element, number>();
     const observer = new ResizeObserver((entries) => {
       let taller = false;
       for (const entry of entries) {
-        const was = heights.get(entry.target);
-        if (was !== undefined && was !== entry.contentRect.height) taller = true;
-        heights.set(entry.target, entry.contentRect.height);
+        const { height } = entry.target.getBoundingClientRect(), was = heights.get(entry.target) ?? (entry.target === root ? tall.current : height);
+        if (was !== height) taller = true;
+        heights.set(entry.target, height);
       }
       if (taller && spots.current) spots.current = measure(root, false).now;
       width.current = (within.current ?? root).clientWidth;
