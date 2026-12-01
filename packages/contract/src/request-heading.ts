@@ -9,7 +9,7 @@ const sectionLabels = new Set([
   'objetivo', 'solicitud', 'resumen', 'tarea', 'antecedentes', 'contexto',
   'solicitação', 'pedido', 'resumo', 'tarefa',
 ]);
-const blockMarks = /^(?:#{1,6}(?:\s+|$)|>\s*|[-*+](?:\s+|$)|[・•]\s*|\p{Nd}{1,9}[.．)）](?:\s+|$)|[①-⑳]\s*)+/u;
+const blockMarks = /^(?:#{1,6}(?:\s+|$)|>\s*|[-*+](?:\s+|$)|[・•]\s*|\p{Nd}{1,3}[.．)）](?:\s+|$)|[①-⑳]\s*)+/u;
 const atxStart = /(?:^|[\s>])#{1,6}(?:\s|$)/u;
 const atxEnd = /\s+#+\s*$/u;
 const inlineMarks = new RegExp([
@@ -18,7 +18,7 @@ const inlineMarks = new RegExp([
   /(?<![\\*])(?<stars>\*{1,3})(?<starred>[^*\s](?:[^*]*?[^*\s])?)\k<stars>(?!\*)/,
   /(?<![\p{L}\p{N}_\\])(?<underscores>_{1,3})(?<underscored>[^_\s](?:[^_]*?[^_\s])?)\k<underscores>(?![\p{L}\p{N}_])/u,
 ].map(mark => mark.source).join('|'), 'gu');
-const fence = /^(?:`{3,}|~{3,})/u;
+const fence = /^(?:`{3,}(?!.*`{3})|~{3,})/u;
 /** A line is read no further than this: a heading is far shorter, and a pasted line can be as long as a request. */
 const READ = 1000;
 /** A line up to this is the heading whole; a longer one is a paragraph, and its first sentence is. */

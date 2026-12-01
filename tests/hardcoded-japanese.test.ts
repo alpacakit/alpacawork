@@ -35,7 +35,7 @@ const ALLOWED: { file: string; why: string; texts: string[] }[] = [
     file: 'packages/contract/src/request-heading.ts',
     why: 'Request headings recognize section labels and list markers in the language of the saved input.',
     texts: ['目的', '頼みたいこと', '依頼', '概要', '背景', '目标', '目標', '请求', '請求', '委托', '委託', '摘要', '简介', '簡介', '任务', '任務',
-      String.raw`/^(?:#{1,6}(?:\s+|$)|>\s*|[-*+](?:\s+|$)|[・•]\s*|\p{Nd}{1,9}[.．)）](?:\s+|$)|[①-⑳]\s*)+/u`, '/[。！？]|[.!?](?=\\s)/gu'],
+      String.raw`/^(?:#{1,6}(?:\s+|$)|>\s*|[-*+](?:\s+|$)|[・•]\s*|\p{Nd}{1,3}[.．)）](?:\s+|$)|[①-⑳]\s*)+/u`, '/[。！？]|[.!?](?=\\s)/gu'],
   },
   { file: 'apps/web/src/features/coordinator/editor/wire.ts', why: 'Wire delimiters and full-width input recognition are protocol syntax; screen labels use i18n.', texts: ["（","＃","／","|[/$][p{L}p{N}_][p{L}p{N}_:.-]*|[1-9]d*-[^s]+)(?=（|s|$)"] },
   { file: 'apps/web/src/features/coordinator/editor/LabelEditor.tsx', why: 'Full-width Task IDs are shared input grammar, like task-tokens.ts; this regular expression is not display copy.', texts: ["/[TtＴｔPpＰｐ][0-9０-９]+[\\s\\S]$/"] },

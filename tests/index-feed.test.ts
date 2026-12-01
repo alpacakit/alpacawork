@@ -258,7 +258,7 @@ test('a request heading stays small and its full text is read with History', asy
   const feed = await readWorkspaceProjection(h.root);
   const child = h.child.id;
   const head = feed.view(child).requestHeads[0]!;
-  assert.equal(head.headline, 'Heading.');
+  assert.equal(head.headline, 'Heading. Another sentence.');
   assert.equal(head.bodyBytes, Buffer.byteLength(request.body));
   assert.equal('body' in head, false);
   const app = await h.start();

@@ -243,6 +243,8 @@ test('a request heading is its first line across the supported languages', () =>
     ['## Goal: Fix the export', 'Goal: Fix the export'],
     ['Ask Mr. Smith to keep file_name.', 'Ask Mr. Smith to keep file_name.'],
     ['1. 中、2. 外', '中、2. 外'],
+    ['2026. 12. 1 に直す', '2026. 12. 1 に直す'],
+    ['```npm test``` を直す', 'npm test を直す'],
     ['```ts\nconst size = 1;\n```', 'const size = 1;'],
     [`Ask Mr. Smith to measure it. ${'Keep the log. '.repeat(20)}`, 'Ask Mr. Smith to measure it.'],
     ['背景：\nRequest —', ''],
