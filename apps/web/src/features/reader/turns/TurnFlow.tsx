@@ -9,6 +9,7 @@ import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { JobRow, NoteRow, RecordRow, type JobPlace } from "./TurnJob";
+import { Narrowing } from "./Narrowing";
 import { SeatMark, seatModel, seatTint, shortModel, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 
 /** One line of the head: a seat, or whoever asked (a turn has one side that asks). */
@@ -100,15 +101,14 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, clo
     <div className={`turn-lines ${rails ? "[--reach:1.5rem]" : "[--reach:calc(var(--lanes)+0.5rem)]"}`} style={{ "--lanes": `calc(var(--col) * ${columns.length})` } as CSSProperties}>
       <div data-lane-head className="lane-head -mx-4 flex items-end gap-2 border-y border-line bg-[color-mix(in_oklab,var(--hover)_70%,var(--lit))] px-4 pt-2 narrow:-mx-3 narrow:px-3 narrow:py-1">
         <button type="button" onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-          className={`flex min-h-7 w-20 flex-none items-center gap-1 self-center rounded text-left whitespace-nowrap text-soft hover:text-ink narrow:min-h-11 ${rails ? "" : "narrow:order-3 narrow:w-auto narrow:min-w-11 narrow:justify-center"}`}>
+          className={`flex min-h-7 w-20 flex-none items-center gap-1 self-center rounded-sm text-left whitespace-nowrap text-soft hover:text-ink narrow:min-h-11 ${rails ? "" : "narrow:order-3 narrow:w-auto narrow:min-w-11 narrow:justify-center"}`}>
           <span>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 rotate-90" /></button>
         {!rails && <Heads columns={columns} />}
         <span className="min-w-0 flex-1" />
-        {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={close} className="inline-flex size-7 flex-none items-center justify-center self-center rounded text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>
-          : <><select aria-label={t("turns.filter.label")} value={filter ?? ""} onChange={event => choose(event.target.value || null)} className={`h-7 w-40 min-w-0 flex-none self-center rounded border border-line bg-transparent px-1 text-ink narrow:order-4 narrow:h-11 narrow:flex-initial ${rails ? "narrow:w-44" : "narrow:w-28"}`}>
+        {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={close} className="inline-flex size-7 flex-none items-center justify-center self-center rounded-sm text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>
+          : <Narrowing aria-label={t("turns.filter.label")} value={filter ?? ""} onChange={event => choose(event.target.value || null)} clear={() => choose(null)} clearLabel={t("turns.filter.clear")} className="-mr-2 flex-initial self-center narrow:order-4">
             <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
-            {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</select>
-            {filter && <button type="button" aria-label={t("turns.filter.clear")} onClick={() => choose(null)} className="inline-flex size-7 flex-none items-center justify-center self-center rounded text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>}</>}
+            {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</Narrowing>}
       </div>
       {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
@@ -150,7 +150,7 @@ function SeatName({ seat, pressed, choose }: { seat: TurnSeat | undefined; press
   if (!seat) return <span className="-ml-1 w-21 flex-none narrow:hidden" />;
   const name = seat.role === "childMember" ? t("reportFeed.row.party.member") : role(seat);
   return <button type="button" disabled={!choose} aria-pressed={pressed} aria-label={choose ? t("turns.filter.only", { who: `${role(seat)} ${seatModel(seat)}`.trim() }) : undefined} onClick={choose ?? undefined}
-    className="-ml-1 mt-1.5 flex w-21 flex-none flex-col self-start rounded px-1 py-1 text-left enabled:hover:bg-hover enabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:hidden">
+    className="-ml-1 mt-1.5 flex w-21 flex-none flex-col self-start rounded-sm px-1 py-1 text-left enabled:hover:bg-hover enabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:hidden">
     <span className="flex items-start gap-1" style={{ color: seatTint(seat) }}><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span><span className="min-w-0 leading-tight">
       <span className={`block py-px font-semibold [word-break:auto-phrase] ${seat.role === "coordinator" ? "text-micro leading-tight" : ""}`}>{name}</span>
       {seat.modelId && seat.role !== "coordinator" && <span className="block truncate text-soft">{shortModel(seat.modelId)}</span>}

@@ -539,7 +539,6 @@
     },
     "placedFor": "{{model}} にした理由",
     "placedWhy": "このモデルにした理由",
-    "reading": "途中の作業を読み込み中…",
     "reason": "理由",
     "reported": {
       "by": "{{who}}が結果を報告",

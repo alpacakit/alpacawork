@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from "react";
-import { Icon } from "@/components/ui/icon";
 import type { FeedTurn } from "@/domain/history-turns";
 import { useFeedWords } from "../feed-context";
+import { Narrowing } from "./Narrowing";
 
 const FAMILIES = ["taken", "placed", "trigger"] as const;
 const SENT_BACK = "@back";
@@ -27,10 +27,9 @@ export const TurnFilter = memo(function TurnFilter({ filter }: { filter: TurnFil
   if (!reasons.length) return null;
   const word = (reason: string) => { const [family, code] = reason.split(":") as [typeof FAMILIES[number], string]; return family === "taken" ? t(`analysis:cause.${code as "other"}`) : t(`turns.${family}.${code as "lighter"}`); };
   const groups = FAMILIES.map(family => ({ family, of: reasons.filter(reason => reason.startsWith(`${family}:`)) })).filter(group => group.of.length);
-  return <li data-turn-filter className="flex items-center justify-end gap-1 pt-2 pl-(--gutter) text-xs">
-    <select aria-label={t("turns.narrow.label")} value={picked ?? ""} onChange={event => pick(event.target.value || null)} className={`h-8 w-52 max-w-full rounded border bg-transparent px-2 narrow:h-11 ${picked ? "border-ink font-semibold text-ink" : "border-line text-row-words"}`}>
+  return <li data-turn-filter className="flex pt-2 pl-[calc(var(--gutter)-0.5rem)] text-xs">
+    <Narrowing aria-label={t("turns.narrow.label")} value={picked ?? ""} onChange={event => pick(event.target.value || null)} clear={() => pick(null)} clearLabel={t("turns.narrow.clear")}>
       <option value="">{t("turns.narrow.all")}</option>
       {reasons.some(reason => NOT_USED.test(reason)) && <option value={SENT_BACK}>{t("turns.narrow.back")}</option>}
-      {groups.map(({ family, of }) => (family !== "taken" || of.length > 1) && <optgroup key={family} label={t(`turns.narrow.${family}`)}>{of.map(reason => <option key={reason} value={reason}>{word(reason)}</option>)}</optgroup>)}</select>
-    {picked && <button type="button" aria-label={t("turns.narrow.clear")} onClick={() => pick(null)} className="inline-flex size-8 items-center justify-center rounded text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button>}</li>;
+      {groups.map(({ family, of }) => (family !== "taken" || of.length > 1) && <optgroup key={family} label={t(`turns.narrow.${family}`)}>{of.map(reason => <option key={reason} value={reason}>{word(reason)}</option>)}</optgroup>)}</Narrowing></li>;
 });

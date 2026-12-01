@@ -1,15 +1,15 @@
-import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
-import { DisclosureBody } from "@/components/ui/disclosure";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
-import { notUsed } from "@/domain/history-turns";
+import { listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { reducedMotion } from "@/lib/motion";
+import { duration, reducedMotion } from "@/lib/motion";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
 import { FIGURES, TurnAgents } from "./TurnAgents";
@@ -28,13 +28,13 @@ const held = (event: MouseEvent<HTMLElement>) => {
   const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
   if (row) keepPressedRow(row);
 };
-/** What was opened under a press comes into view: the pressed thing goes up only when there is little room left below it. */
+/** What was opened under a press comes into view: where little room is left below it, the pressed thing goes up as far as half the column, once it has opened. */
 const reveal = (row: HTMLElement) => setTimeout(() => {
   const area = row.closest<HTMLElement>("[data-reader-content]");
   if (!area) return;
   const box = area.getBoundingClientRect(), below = row.getBoundingClientRect().top - (box.top + box.height * 0.5);
-  if (below > 0) area.scrollBy({ top: below + box.height * 0.2, behavior: reducedMotion() ? "auto" : "smooth" });
-}, 300);
+  if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
+}, duration("base") + 40);
 
 type Props = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 /**
@@ -70,21 +70,31 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
   }, [setOpen, turnKey]);
   const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, named, close, task, onFollow]);
   if (!worked) return null;
-  const frame = "my-2 mr-1 ml-(--gutter) overflow-clip rounded-md bg-well text-xs narrow:mr-0";
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`${frame} px-4 py-3 text-soft`} style={{ minHeight: `${7.5 + Math.min(head.seats, 6) * 6}rem` }}>
-    {read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /> : read.data === null ? t("turns.nothing") : t("turns.reading")}</div>;
-  const { verdict, next } = work, all = open === EVERYONE;
+  // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
+  const starting = head.live && head.seats === 1;
+  const frame = "my-2 ml-(--gutter) overflow-clip rounded-md bg-well text-xs";
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={frame}>
+    {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : read.data === null ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
+      // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
+      : !near ? <div style={{ "--rows": Math.min(head.seats, 5) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(85px*var(--rows)+85px)] narrow:h-[calc(85px*var(--rows)+111px)]"} />
+      : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={Math.min(head.seats, 5)} />}</div>;
+  const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
+  const quiet = head.live && !verdict && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
+  // Nothing to open yet: its place alone, which still says when it is near the screen.
+  if (quiet && !workItems(work, records).length) return <div ref={box} data-turn-work={turnKey} />;
   return <div ref={box} data-turn-work={turnKey} data-turn-back={notUsed(verdict) || undefined} onClickCapture={held} className={frame}>
     {verdict && <div data-turn-verdict className="px-4 pt-3 narrow:px-3"><Verdict verdict={verdict} by={judge} of="turn" next={next} mark /></div>}
-    <div className="flex items-end gap-3 px-4 pt-3 pb-2.5 narrow:px-3">
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3"><span className="font-semibold text-ink">{t("turns.work")}</span>
+    {!quiet && <><div className="flex items-end gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3">
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 narrow:basis-full"><span className="font-semibold text-ink">{t("turns.work")}</span>
         <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>
-        {work.tokens !== null && <span className="whitespace-nowrap text-soft">{t("turns.total", { tokens: tokenText(work.tokens) })}</span>}</span>
+        {total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
+      {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
+      <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={under} />
+    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={under} /></>}
     <button type="button" data-turn-everyone aria-expanded={all} onClick={event => { if (!all) reveal(event.currentTarget); setOpen(turnKey, all ? null : EVERYONE); }}
-      className="flex min-h-10 w-full items-center justify-between gap-2 border-t border-rule px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">
-      <span className={all ? "text-ink" : ""}>{t("turns.everyone")}</span><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${all ? "rotate-180" : ""}`} /></button>
-    <DisclosureBody open={all} className="mr-0 overflow-clip pr-0">{all && <TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} onFollow={onFollow} />}</DisclosureBody></div>;
+      className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
+      <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
+    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0"><TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} onFollow={onFollow} /></DisclosureBody></div>;
 });

@@ -16,7 +16,7 @@ export function Verdict({ verdict, by, of, next, jump, mark }: { verdict: TurnVe
     <Said k={`turns.judge.${who ? at ? "byAt" : "by" : at ? "at" : "none"}`} values={{ who, at, what, took }} tone={ink} /></span>;
   if (!back) return <span data-verdict={verdict.code}>{says}</span>;
   const why = reason(verdict.cause ? [[verdict.cause, 1]] : [], verdict.aspects.map(aspect => [aspect, 1] as const), verdict.note ? [verdict.note] : []);
-  return <span data-verdict={verdict.code} className="flex min-w-0 flex-col gap-0.5 rounded px-2 py-1" style={{ background: `color-mix(in oklab, ${tone} 13%, transparent)` }}>{says}
+  return <span data-verdict={verdict.code} className="flex min-w-0 flex-col gap-0.5 rounded-sm px-2 py-1" style={{ background: `color-mix(in oklab, ${tone} 13%, transparent)` }}>{says}
     {why && <span className="text-ink [word-break:auto-phrase]"><span className="text-soft">{t("turns.reason")} </span>{why}</span>}
     {sentBack(verdict) && (next ? <After next={next} jump={jump} of={of} /> : of === "report" && <span className="text-soft">{t("turns.noMore")}</span>)}</span>;
 }
@@ -26,6 +26,6 @@ function After({ next, jump, of }: { next: TurnFollow; jump?: () => void; of: "r
   const { t, clock } = useTurnWords();
   const words = next.end === "working" ? t("turns.after.asked") : next.at ? t(of === "turn" ? "turns.after.result" : next.later ? "turns.after.laterReport" : "turns.after.report", { at: clock(next.at) }) : t("turns.after.asked");
   return <span className="flex flex-wrap items-center gap-x-1.5 text-soft"><span>{t("turns.after.label")}</span>
-    {jump ? <button type="button" data-turn-jump onClick={jump} className="-mx-1 min-h-6 rounded px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button> : <span className="tabular-nums">{words}</span>}
+    {jump ? <button type="button" data-turn-jump onClick={jump} className="-mx-1 min-h-6 rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button> : <span className="tabular-nums">{words}</span>}
     <EndWord end={next.end} /></span>;
 }

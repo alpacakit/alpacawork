@@ -52,3 +52,19 @@ test("a turn somebody starts to work in after it was drawn is read, and read aga
   await waitFor(() => expect(read.work).toHaveBeenCalledTimes(2));
   expect(container.querySelector("[data-turn-everyone]")).not.toBeNull();
 });
+
+test("while its owner has only begun, a turn's work says who and for how long nowhere: the working card does", async () => {
+  const queries = client(), begun = { ...work([], "1"), seats: [seat("o", "owner")] };
+  const ui = (version: string) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />);
+  read.work.mockImplementation(async () => begun);
+  const first = render(ui("1"));
+  await waitFor(() => expect(first.container.querySelector("[data-turn-work]")?.childElementCount).toBe(0));
+  // Come back to while it is still held, it is watched as any other.
+  first.unmount();
+  const { container, rerender } = render(ui("1"));
+  // What can be opened comes as one line, still without who and for how long.
+  read.work.mockImplementation(async () => ({ ...begun, version: "2", jobs: [job("1", 1)] }));
+  rerender(ui("2"));
+  await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-seat]")).toBeNull();
+});

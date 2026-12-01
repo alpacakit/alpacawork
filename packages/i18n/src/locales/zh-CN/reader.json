@@ -539,7 +539,6 @@
     },
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
-    "reading": "正在读取中间的工作…",
     "reason": "理由",
     "reported": {
       "by": "{{who}}报告结果",

@@ -78,7 +78,7 @@ import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 
 /** A report: its row opens as the one card open, the newest standing open until one is pressed. A member's words are worked on, not reported. */
 const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) && report.author?.kind !== "member";
@@ -101,6 +101,8 @@ const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-non
 
 /** The keys a turn's open work is kept under among the rows' own. */
 const WORK = "turn:", WORK_PART = "\n";
+/** How far ahead of its end History is read. */
+const AHEAD = 800;
 /** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
 const FIRST_SCREEN_TURNS = 8;
 /** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
@@ -350,7 +352,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const needed = useRef<HistoryReader>(() => undefined);
   needed.current = incoming => {
     const area = feedList.current?.closest<HTMLElement>('[data-reader-content]');
-    if (area && area.scrollTop > 0) return { kind: 'all' };
+    // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
+    if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
     const kept = new Set([picked, event, gallery[activeImage]?.reportKey].filter((key): key is string => !!key).map(recordKey));
     const viewport = area?.getBoundingClientRect();
     const visible = (node: Element) => {
@@ -491,6 +494,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const timer = setTimeout(() => setFlash(now => now === flash ? null : now), duration("tint"));
     return () => clearTimeout(timer);
   }, [flash]);
+  // Older records are read a screen ahead, so a scroll at reading pace meets no wait.
+  const column = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => { column.current = bottom.current?.closest<HTMLElement>("[data-reader-content]") ?? null; }, []);
   usePageSentinel(bottom, {
     hasNextPage: !!history.hasNextPage,
     isFetchingNextPage: history.isFetchingNextPage,
@@ -498,7 +504,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     // The rows of the page just read are not down yet: the end still in view is not a request for another.
     isFetching: catchingUp || history.isFetching,
     fetchNextPage: () => history.fetchNextPage(),
-  });
+  }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row or the questions
   // bar appearing above the reports, growing or going, a report's words growing with new facts (useListMotion).
   // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in
@@ -553,7 +559,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px]">
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
       <QuestionsBar task={task} />
       <WorkingRow task={task} onFollow={onFollow} />
       <AssignedRow task={task} />
@@ -925,10 +931,10 @@ function WorkingRow({ task, onFollow }: { task: TaskDetail; onFollow: (id: strin
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
-  // The card reaches as far past the words and the ⌄s on both sides, so they stand on the edges the records below do.
+  // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter)"><div className="-mx-2 rounded-lg bg-hover p-2 narrow:py-3">
+  return <li data-working-row data-motion-key="working" className="relative pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div className="rounded-md bg-hover px-4 py-3 [--gutter:--spacing(8)] narrow:px-3 narrow:[--gutter:--spacing(7)]">
     {runs[0] && <WorkingRuns key={runs[0].id} task={task} runs={runs} onFollow={onFollow} />}
     {first && <ul data-working-below={work.length} className={`m-0 -mb-1.5 list-none p-0 ${runs.length ? "mt-2.5 narrow:mt-3" : "-mt-1.5"}`}>
       <li><ChildWorkLine item={first} mark={!runs.length} onFollow={onFollow} /></li>
@@ -960,7 +966,7 @@ function WorkingRuns({ task, runs, onFollow }: { task: TaskDetail; runs: Control
     onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(event.currentTarget); } }}
     className="group/row flex cursor-pointer flex-col outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11">
     <WorkingPerson run={lead} task={task} onFollow={onFollow} open={open} lead
-      others={others > 0 && !open ? <span data-working-others>{t("reportFeed.working.others", { count: others })}</span> : null} />
+      others={others > 0 ? <span data-working-others={open ? undefined : ""} aria-hidden={open} className={open ? "invisible" : ""}>{t("reportFeed.working.others", { count: others })}</span> : null} />
     {others > 0 && <DisclosureBody open={open} className="transition-[height,margin] narrow:data-[open=true]:-mb-3"><div className="flex flex-col narrow:pb-3">
       {rest.map(run => <WorkingPerson key={run.id} run={run} task={task} onFollow={onFollow} open={open} lead={false} />)}
     </div></DisclosureBody>}
@@ -1139,11 +1145,6 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
     moving.current = move;
   }, [handed, words]);
   return leaving;
-}
-
-/** The disclosure's icon is centred with the other parts of its row's head. */
-function DisclosureChevron({ open }: { open: boolean }) {
-  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted group-hover/row:text-ink group-data-lit/row:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }
 
 /**
