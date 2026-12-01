@@ -4,7 +4,6 @@ import { speaksForUser, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { RunRecord } from '@alpacawork/contract/run';
 import { taskLogsOf } from '../control/task-history.js';
-import type { VerdictRequest } from '../control/recorded-verdicts.js';
 import { Slices } from './slices.js';
 import { beganBefore, clocks, reviewRounds, type Round, laterInstructions, firstConversations, launchOf, modelRun, prLinks, taskOutcome, userQuestions,
   type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
@@ -124,7 +123,7 @@ function* textLeaves(value: unknown): Generator<string> {
 
 function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<string, TaskLog[]>,
   values: ReadonlyMap<string, ReadonlySet<string>>, firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
-  memberIds: readonly string[], decisions: ReadonlyMap<string, VerdictRequest>): Unit {
+  memberIds: readonly string[]): Unit {
   const log = logs.get(node.id) ?? [];
   const ownQuestions = userQuestions(log), childQuestions: UserQuestion[] = [], prs = new Set<string>();
   for (const id of ids) {
@@ -134,7 +133,7 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
     const reports = history.filter(entry => entry.kind === 'reported').flatMap(entry => [entry.title ?? '', entry.description ?? '']);
     for (const link of prLinks(reports)) prs.add(link);
   }
-  const instructions = laterInstructions(log, ids.map(id => ({ id, log: logs.get(id) ?? [] })), id => decisions.get(id));
+  const instructions = laterInstructions(log, ids.map(id => logs.get(id) ?? []));
   const outcome = taskOutcome(log, node.state, node.created, [...ownQuestions, ...childQuestions]);
   // A unit done without acceptance stops at its done time as a finished one does at its end.
   const ended = outcome.finishedAt ?? outcome.doneAt;
@@ -327,17 +326,11 @@ export class FactsCache {
   private async refresh(db: DatabaseSync, full: boolean, keys: readonly ChangeKey[], slices: Slices): Promise<AnalysisFacts> {
     const changedTasks = new Set(keys.filter(key => key.kind === 'task').map(key => key.id));
     const runIds = new Set(keys.filter(key => key.kind === 'run').map(key => key.id));
-    const returnIds = keys.filter(key => key.kind === 'return').map(key => key.id);
     const placementIds = keys.filter(key => key.kind === 'placement').map(key => key.id);
     const valuesIds = new Set(keys.filter(key => key.kind === 'task_value').map(key => (JSON.parse(key.id) as [string])[0]));
     const messaged = keys.some(key => key.kind === 'request' || key.kind === 'dialogue');
-    if (!full && !changedTasks.size && !runIds.size && !returnIds.length && !valuesIds.size && !placementIds.length && !messaged) return this.data!;
+    if (!full && !changedTasks.size && !runIds.size && !valuesIds.size && !placementIds.length && !messaged) return this.data!;
     const previous = this.data, taskIds = new Set(changedTasks);
-    if (returnIds.length) for (const row of db.prepare(`SELECT DISTINCT q.task_id FROM returns rt JOIN requests q ON q.id=rt.request_id
-      WHERE rt.id IN (SELECT value FROM json_each(?))`).iterate(JSON.stringify(returnIds))) {
-      taskIds.add(String(row.task_id));
-      if (slices.due) await slices.pause();
-    }
     if (full) {
       for (const kept of [this.logs, this.values, this.runs, this.runsByTask, this.firstOwners, this.sessions, this.sessionOf, this.firstOf, this.acts]) kept.clear();
       this.first = new Set();
@@ -425,23 +418,6 @@ export class FactsCache {
         group.push(String(row.id)); workers.set(id, group);
       }
     if (slices.due) await slices.pause();
-    const subjects = new Set<string>();
-    for (const id of dirty) {
-      for (const task of members.get(id) ?? []) {
-        for (const { reason } of this.logs.get(task) ?? []) if (reason?.taken?.of) subjects.add(reason.taken.of);
-      }
-      if (slices.due) await slices.pause();
-    }
-    const decisions = new Map<string, VerdictRequest>();
-    if (subjects.size) for (const row of db.prepare(`SELECT q.id,q.task_id,q.submitted_at,json_extract(q.author,'$.kind') AS author,
-      COALESCE(rt.boundary_run_id,json_extract(l.entry,'$.runId')) AS run
-      FROM requests q LEFT JOIN returns rt ON rt.request_id=q.id LEFT JOIN task_log l ON l.id=rt.cause_log_id
-      WHERE q.id IN (SELECT value FROM json_each(?))`).iterate(JSON.stringify([...subjects]))) {
-      if (row.run !== null) decisions.set(String(row.id), { resultRun: String(row.run) });
-      else if (row.author !== 'placement') decisions.set(String(row.id),
-        { authorTask: null, task: String(row.task_id), at: Date.parse(String(row.submitted_at)) });
-      if (slices.due) await slices.pause();
-    }
     for (const id of dirty) {
       const node = nodes.get(id), group = members.get(id);
       if (!node || !group) { units.delete(id); continue; }
@@ -449,7 +425,7 @@ export class FactsCache {
       for (const task of usageMembers.get(id) ?? [])
         for (const launch of this.runsByTask.get(task)?.values() ?? []) launches.push(launch);
       units.set(id, unitFacts(node, group, this.logs, this.values, this.firstOwners.get(id) ?? null,
-        launches, workers.get(id) ?? [], decisions));
+        launches, workers.get(id) ?? []));
       if (slices.due) await slices.pause();
     }
     return { nodes, units, rootOf, usageRootOf, first: this.first, activity: this.activity! };

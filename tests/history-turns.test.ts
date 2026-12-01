@@ -279,18 +279,36 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   const answered = await read({ ...bundle('T2', 'P1', [
     entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Use it?', runId: 'R1', decide: [{ decide_kind: 'accept', decide_question: 'Use it?' }] }),
     entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
-    says('done', 20, 'R1', 'done')]),
+    entry('asked-again', 16, { kind: 'asked', actor: owner, askedTo: null, title: 'Use the revision?', runId: 'R1',
+      decide: [{ decide_kind: 'accept', decide_question: 'Use the revision?' }] }),
+    entry('answer-again', 18, { kind: 'answered', actor: human, questionId: 'asked-again', reason: { taken: taken('R1', 'adopted') } }),
+    says('done', 20, 'R1', 'done'),
+    entry('approved', 22, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
   placements: [place('T2', 'owner'), place('T2', 'worker')],
   requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w', 'T2', 'worker', 4, owner, 'R3'),
-    request('more', 'T2', 'owner', 9, human, 'R2'), request('wB', 'T2', 'worker', 12, owner, 'R4')],
+    request('more', 'T2', 'owner', 9, human, 'R2'), request('wB', 'T2', 'worker', 12, owner, 'R4'),
+    request('wake', 'T2', 'owner', 19, owner, 'R5', { purpose: 'return_continuation' })],
+  returns: [{ id: 'ret', requestId: null, outcome: 'answer', toTaskId: 'T2', boundaryRunId: null, causeLogId: 'answer-again',
+    holdReason: null, holdProblemReason: null, createdAt: at(18), resolution: null,
+    deliveries: [{ wakeRequestId: 'wake', reservedAt: at(19), receivedAt: at(19), consumedAt: at(19), releasedAt: null, releaseReason: null }] }],
   runs: [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'owner', 'more', 9, 9, { state: 'joined', into: 'R1' }),
-    run('R3', 'T2', 'worker', 'w', 4, 5, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'wB', 12, 15, { caller: { run: 'R1' } })] });
+    run('R3', 'T2', 'worker', 'w', 4, 5, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'wB', 12, 15, { caller: { run: 'R1' } }),
+    run('R5', 'T2', 'owner', 'wake', 19, 19, { state: 'joined', into: 'R1' })] });
   assert.equal(answered.part.asked, 'start result');
-  assert.equal(answered.part.done, 'answer result');
-  assert.equal(answered.turns.start!.verdict?.code, 'fix');
-  assert.equal(answered.turns.answer!.verdict, null, 'a further reply from the same Run has not itself been judged');
+  assert.equal(answered.part.done, 'answer-again result');
+  assert.deepEqual(['start', 'answer', 'answer-again'].map(key => [answered.turns[key]?.verdict?.code, answered.turns[key]?.verdict?.at]),
+    [['fix', at(8)], ['adopted', at(18)], ['adopted', at(22)]]);
   assert.deepEqual(answered.turns.start!.jobs.map(job => job.id), ['w']);
   assert.deepEqual(answered.turns.answer!.jobs.map(job => job.id), ['wB']);
+
+  const replacedQuestion = await read({ ...bundle('T2', 'P1', [
+    entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
+    says('done', 8, 'R1', 'done'),
+    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } })]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 9, { supersededBy: 'R2' })] });
+  assert.equal(replacedQuestion.part.done, 'start result');
+  assert.equal(replacedQuestion.turns.start!.verdict?.code, 'fix', 'a later result in the turn does not hide the answer');
 
   // Woken by a return after a newer ask, a Run reports on the newer; the child's records are of the turn that sent the work.
   const woken = await read({ ...bundle('T2', 'P1', [says('first', 7, 'R1', 'done'), says('woken', 14, 'R4', 'done')]),

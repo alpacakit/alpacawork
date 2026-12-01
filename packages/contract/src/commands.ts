@@ -477,7 +477,7 @@ const definitions = {
     ...causeOptions, ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
-    'When answering a question that asks whether to accept a result, AI actors must provide --taken. Use later for discussion or a follow-up question that leaves the result undecided.',
+    'Check decideKinds in task get --task <task> --question <ID>. AI actors must give --taken when it includes accept. In a mixed question, choose based on the accept items. Use later for discussion or a follow-up question before deciding.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
     'A late answer becomes an ordinary instruction and names the original question in its outcome. Expired questions refuse answers.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',

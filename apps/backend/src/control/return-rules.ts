@@ -94,18 +94,6 @@ export function urgentTarget(taskId: string, requests: readonly RequestFacts[], 
 }
 
 const CHILD_CLOSURES: Partial<Record<TaskState, ReturnClosure>> = { done: 'succeeded', stopped: 'stopped', error: 'failed' };
-/** An owner closes its request at the first applicable Task event after the request came in. */
-export function taskClosureAfter(log: readonly TaskLog[], since: number, cancelledAt = Infinity) {
-  for (const entry of log) {
-    if (entry.stage?.action === 'hold' || entry.stage?.action === 'unhold') continue;
-    const outcome = entry.kind === 'moved' ? 'moved' : entry.toState === null ? undefined : CHILD_CLOSURES[entry.toState];
-    if (!outcome) continue;
-    const at = Date.parse(entry.causeAt ?? entry.at);
-    if (at < since) continue;
-    return at > cancelledAt ? undefined : { outcome, entry };
-  }
-  return undefined;
-}
 /**
  * Whether and how a Request closed. A worker's closes when its actual Run (a joined one's `into`) ends. A child's
  * responsible's closes at the first done (a review's approval too), stop, failure or move its Task records since the
@@ -123,9 +111,17 @@ export function closureOf(request: RequestFacts, facts: ReturnFacts): Closure | 
   }
   const task = facts.tasks.get(request.taskId);
   if (!task) return { outcome: 'closed', runId: null, causeLogId: null };
+  const since = Date.parse(request.submittedAt);
   const cancelled = run.state === 'cancelled' && run.reason === 'scope_invalidated' && run.ended_at !== null;
-  const closed = taskClosureAfter(task.log, Date.parse(request.submittedAt), cancelled ? Date.parse(run.ended_at!) : Infinity);
-  if (closed) return { outcome: closed.outcome, runId: null, causeLogId: closed.entry.id };
+  for (const entry of task.log) {
+    if (entry.stage?.action === 'hold' || entry.stage?.action === 'unhold') continue;
+    const outcome = entry.kind === 'moved' ? 'moved' : entry.toState === null ? undefined : CHILD_CLOSURES[entry.toState];
+    // Most history entries cannot close a Request. Compare times only for a closing candidate.
+    if (outcome && !(Date.parse(entry.causeAt ?? entry.at) < since)) {
+      if (cancelled && Date.parse(run.ended_at!) < Date.parse(entry.causeAt ?? entry.at)) break;
+      return { outcome, runId: null, causeLogId: entry.id };
+    }
+  }
   if (cancelled) return { outcome: 'stopped', runId: run.id, causeLogId: null };
   return task.lifecycle !== 'active' || !task.responsible ? { outcome: 'closed', runId: null, causeLogId: null } : null;
 }

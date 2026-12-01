@@ -54,7 +54,7 @@ export type TraceRecords = {
   root: string; project: string; scope: AnalysisTraceScope;
   /** The root first, then every task under it: the breakdown, the waits and the findings read them all whatever the scope. */
   tasks: readonly TraceTask[]; runs: readonly TraceRun[]; requests: ReadonlyMap<string, TraceRequest>;
-  answerRuns: ReadonlyMap<string, string>;
+  answerRuns?: ReadonlyMap<string, string>;
   valueChanges: ReadonlyMap<string, TraceValueChange>;
   deliverables: readonly AnalysisDeliverable[];
   deliveredFiles: ReadonlyMap<string, ReadonlySet<string>>;
@@ -296,13 +296,13 @@ function takenByRun(records: TraceRecords) {
   const verdicts = recordedVerdicts(records.tasks, id => records.requests.get(id));
   const tasks = new Map(records.tasks.map(task => [task.id, task]));
   return (run: TraceRun): RunTaken | undefined => {
-    const recorded = verdicts.of(run);
-    if (recorded) {
-      const { code, cause, aspects, note } = recorded.taken;
-      return { code, cause, aspects, ...(note !== undefined && { note }), source: 'recorded', log: recorded.entry.id };
-    }
     if (run.supersededBy) return undefined;
     const request = records.requests.get(run.request);
+    const recorded = verdicts.of(run);
+    if (recorded) {
+      const { code, cause, aspects } = recorded.taken;
+      return { code, cause, aspects, source: 'recorded', log: recorded.entry.id };
+    }
     if (!request || request.resultRun && request.resultRun !== run.id || request.answers || request.purpose === 'return' || !['succeeded', 'needs_review'].includes(run.state))
       return undefined;
     const seat = request.authorTask ?? null, requester = seat === null ? undefined : tasks.get(seat);
@@ -382,9 +382,10 @@ export function marks(records: TraceRecords): AnalysisMark[] {
           taken: entry.reason?.taken ?? null, placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
       } else if (entry.kind === 'answered' && entry.questionId) {
         const question = asked.get(entry.questionId);
+        const taken = entry.reason?.taken;
         result.push({ ...base, kind: 'answer', question: entry.questionId,
-          by: speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
-          ...(entry.reason?.taken && { taken: entry.reason.taken }) });
+          by: !taken && speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
+          ...(taken && { taken }) });
       } else if (entry.kind === 'question_withdrawn' && entry.questionId)
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });
       else if (entry.kind === 'reported')

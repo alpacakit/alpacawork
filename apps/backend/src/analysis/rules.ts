@@ -1,4 +1,5 @@
-import { recordedVerdicts, type VerdictRequest } from '../control/recorded-verdicts.js';
+import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
+import { answerVerdictForEntry, answerVerdicts } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
@@ -183,22 +184,27 @@ export function lastEndedAt(log: readonly TaskLog[], now: number): number | null
 }
 
 /** Later user instructions provide the coverage count; both people and agents can record decisions. */
-export function laterInstructions(log: readonly TaskLog[], tasks: readonly { id: string; log: readonly TaskLog[] }[],
-  requestOf: (id: string) => VerdictRequest | undefined) {
+export function laterInstructions(log: readonly TaskLog[], logs: readonly (readonly TaskLog[])[]) {
   const initial = log.find(instruction), counted = new Set<string>();
   const since = initial ? Date.parse(initial.at) : -Infinity;
+  const decisions: { by: 'user' | 'ai'; taken: TakenReason }[] = [];
   const classified = new Set<string>();
-  for (const task of tasks) {
-    for (const entry of task.log) {
+  for (const history of logs) {
+    const approvals = reviewAdoptions(history);
+    const answers = answerVerdicts(history);
+    for (const entry of history) {
       if (Date.parse(entry.at) < since) continue;
       if ((instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
-      if (entry.reason?.taken && isRequestLog(entry.kind)) classified.add(entry.id);
+      const reason = entry.reason;
+      const by = speaksForUser(entry.actor) ? 'user' : 'ai';
+      if (approvals.has(entry.id)) decisions.push({ by, taken: adoptedReview(null) });
+      if (reason?.taken && entry.id !== initial?.id) {
+        if (isRequestLog(entry.kind)) classified.add(entry.id);
+        const answer = answerVerdictForEntry(answers, entry);
+        if (!answer || answer.entry === entry)
+          decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
+      }
     }
-  }
-  const decisions: { by: 'user' | 'ai'; taken: TakenReason }[] = [];
-  for (const { entry, taken, question } of recordedVerdicts(tasks, requestOf).entries()) {
-    if (entry.id === initial?.id || Date.parse(entry.at) < since) continue;
-    decisions.push({ by: (question ? question.askedTo === null : speaksForUser(entry.actor)) ? 'user' : 'ai', taken });
   }
   return { count: counted.size, unclassifiedInstructions: [...counted].filter(id => !classified.has(id)).length, decisions };
 }

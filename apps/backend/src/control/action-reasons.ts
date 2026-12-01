@@ -78,7 +78,7 @@ export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'g
     if (seen.has(run.requestId) || reviewed && compareRunIds(run, reviewed) > 0) continue;
     seen.add(run.requestId);
     const request = runs.getRequest(run.requestId);
-    if (!request || !awaitsClosure(request) || request.answersQuestion) continue;
+    if (!request || !awaitsClosure(request) || request.answersQuestion && !request.reason?.taken) continue;
     const caller = run.caller === null ? null : runs.get(run.caller.run);
     if (actor.kind === 'placement'
       ? request.author.kind !== 'placement' || !caller || caller.task !== requesterTask
@@ -86,6 +86,8 @@ export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'g
     const stored = runs.getReturn(returnIdOf({ requestId: request.id }));
     const outcome = reviewed ? 'succeeded' : stored && !isNotice(stored.outcome) ? stored.outcome : closureOf(request, facts)?.outcome;
     if (outcome) return judged.has(request.id) ? undefined : { request: request.id, run: run.id, outcome };
+    // The reply already judged the previous result. Its continuation has not returned another result yet.
+    if (request.answersQuestion) return undefined;
   }
   return undefined;
 }
@@ -113,9 +115,9 @@ export function answerDecision(input: AnswerDecisionOptions, actor: TaskActor, a
         { question: asked.id }, { reason: { kind: 'answer_taken_needs_accept_question' } });
     return undefined;
   }
+  if (!asked.runId) return undefined;
   if (taken === undefined && requiresActionReason(actor)) required('taken', ANSWER_TAKEN);
   if (taken === undefined || taken === 'later') return undefined;
-  if (!asked.runId) throw new Error(`Question ${asked.id} has no asking Run`);
   return takenReason(taken, input, asked.runId);
 }
 

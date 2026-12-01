@@ -102,6 +102,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   } });
   const owner = await h.f.work(task), initial = h.f.run(owner).requestId;
   const question = await h.ask(owner, 'user'), answerId = randomUUID();
+  assert.deepEqual((await h.current(task.id, '--question', question)).question.decideKinds, ['choose', 'accept']);
   const before = (await h.turns(task.id, initial))[initial]!;
   assert.equal(before.verdict, null);
   const body = textFile('Keep working on the layout.');
@@ -149,9 +150,9 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.equal(unit.decisions.total, 1);
   assert.deepEqual(unit.decisions.by.user.causes, [{ kind: 'shortfall', count: 1 }]);
   const trace = analysisTraceViewSchema.parse(await call(h.server.url, ['analysis', 'trace', '--task', task.id]));
-  const judged = trace.spans.find(span => span.kind === 'run' && span.run === owner.runId);
-  assert.ok(judged?.kind === 'run');
-  assert.equal(judged.taken?.note, note);
+  const judged = trace.marks.find(mark => mark.kind === 'answer' && mark.question === question);
+  assert.ok(judged?.kind === 'answer');
+  assert.deepEqual([judged.taken?.of, judged.taken?.note], [owner.runId, note]);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   assert.equal(findings.total, 1);
   assert.equal(findings.findings[0]?.taken?.note, note);
@@ -169,29 +170,55 @@ test('late answers use the same acceptance rules and check the verdict when repl
   const task = await h.f.task('Accept a result', { parentId: h.top.id, values: {
     decide: [{ decide_kind: 'accept', decide_question: 'Keep the layout?' }],
   } });
-  const owner = await h.f.work(task, h.parent), question = await h.ask(owner, h.top.id);
-  const inDiscussion = await call(h.server.url, [...answerArgs(task.id, question), '--taken', 'later'], h.env(h.parent));
-  assert.equal(inDiscussion.outcome.kind, 'answered');
-  assert.equal((await h.f.get(task.id)).meta.log.find(entry => entry.id === inDiscussion.outcome.opId)?.reason, undefined);
+  const owner = await h.f.work(task, h.parent);
   const withdrawn = await h.f.ask(owner, h.top.id);
   await h.f.withdraw(owner, withdrawn);
+  await h.f.report(owner, 'done');
   h.f.end(owner);
   const late = answerArgs(task.id, withdrawn), env = h.env(h.parent);
   await assert.rejects(call(h.server.url, [...late.slice(0, -1), randomUUID()], env), { code: 'invalid_input' });
-  const accepted = await call(h.server.url, [...late, '--taken', 'adopted'], env);
+  const fix = ['--taken', 'fix', '--cause', 'shortfall'];
+  const accepted = await call(h.server.url, [...late, ...fix], env);
   assert.equal(accepted.outcome.answers, withdrawn);
-  assert.deepEqual((await call(h.server.url, [...late, '--taken', 'adopted'], env)).outcome, accepted.outcome);
+  assert.deepEqual((await call(h.server.url, [...late, ...fix], env)).outcome, accepted.outcome);
   await assert.rejects(call(h.server.url, [...late, '--taken', 'later'], env), { code: 'idempotency_conflict' });
   await assert.rejects(new TaskRequestService(h.f.root).request({ task: task.id, body: 'Keep the layout.', opId: accepted.outcome.opId,
     answers: withdrawn, taken: 'later' }, { kind: 'placement', placementId: h.parent.placementId },
   { kind: 'run', runId: h.parent.runId, placementId: h.parent.placementId, taskId: h.top.id, role: 'owner', responsible: true }),
   { code: 'idempotency_conflict', reason: { kind: 'request_reasons_differ' } });
-  const reasons = (await h.current(task.id, '--include', 'reasons')).reasons;
-  assert.deepEqual(reasons.map(({ on, taken }: { on: string; taken: unknown }) => [on, taken]),
-    [['answer', { code: 'adopted', cause: null, aspects: [], of: { run: owner.runId, request: h.f.run(owner).requestId } }]]);
+  const follow = { ...owner, runId: accepted.outcome.request.runId };
+  h.f.start(follow);
+  await h.f.report(follow, 'done');
+  h.f.end(follow);
+  const request = h.f.run(follow).requestId, current = await h.f.get(task.id);
+  const ordinary = ['task', 'request', '--task', task.id, '--instruction-file', textFile('Start the next part.'),
+    '--expected-task-hash', current.hash, '--expected-placement-revision',
+    String(h.f.store(store => store.getPlacement(owner.placementId)!.revision))];
+  const required = await run(h.server.url, ordinary, env);
+  assert.equal(required.code, 2);
+  assert.ok(JSON.parse(required.stderr).error.message.includes(`for request ${request} (Run ${follow.runId})`));
+  await call(h.server.url, [...ordinary, '--taken', 'adopted'], env);
   const initial = h.f.run(owner).requestId;
-  const verdict = (await h.turns(task.id, initial))[initial]?.verdict;
-  assert.deepEqual([verdict?.code, verdict?.by], ['adopted', 'asker']);
+  const reasons = (await h.current(task.id, '--include', 'reasons')).reasons;
+  assert.deepEqual(reasons.map(({ on, taken }: { on: string; taken: { code: string; of: unknown } }) => [on, taken.code, taken.of]),
+    [['answer', 'fix', { run: owner.runId, request: initial }], ['request', 'adopted', { run: follow.runId, request }]]);
+  const turns = await h.turns(task.id, initial, request);
+  assert.deepEqual([turns[initial]?.verdict?.code, turns[initial]?.verdict?.by, turns[request]?.verdict?.code], ['fix', 'asker', 'adopted']);
+});
+
+test('a human answer without a verdict and an AI discussion reply record no decision', async t => {
+  const h = await fixture(t);
+  const ask = async (title: string) => {
+    const task = await h.f.task(title, { values: { decide: [{ decide_kind: 'accept', decide_question: 'Use this layout?' }] } });
+    return { task, question: await h.f.ask(await h.f.work(task), 'user') };
+  };
+  const human = await ask('Accept the layout');
+  assert.equal((await h.answer(human.task.id, human.question)).outcome.kind, 'answered');
+  const { task, question } = await ask('Discuss the layout');
+  const discussion = await call(h.server.url, ['task', 'request', '--task', task.id, '--answers', question,
+    '--instruction-file', textFile('What is the layout based on?'), '--taken', 'later'], { CODEX_THREAD_ID: 'synthetic-coordinator' });
+  assert.equal(discussion.outcome.kind, 'answered');
+  assert.ok((await h.f.get(task.id)).meta.log.every(entry => !entry.reason?.taken));
 });
 
 test('human questions stay on their own Task; a child finishes without review and project-level reviews stay local', async t => {

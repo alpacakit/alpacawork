@@ -8,7 +8,7 @@ import type { AnalysisEvidence, AnalysisFindingRule } from '@alpacawork/contract
 import { analysisFindingRules } from '@alpacawork/contract/analysis';
 import { isRequestLog, needsCause, type TakenReason } from '@alpacawork/raw';
 import { questionsOf } from '@alpacawork/raw/questions';
-import { recordedVerdicts } from '../control/recorded-verdicts.js';
+import { answerVerdictForEntry, answerVerdicts } from '../control/recorded-verdicts.js';
 import { median, prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
 import { iso, queueInterval, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
 
@@ -282,20 +282,27 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     const outcome = taskOutcome(root!.log, records.rootState, iso(root!.created), questions);
     const replaced = new Map(records.tasks.flatMap(task => userQuestions(task.log)
       .filter(question => question.accept && question.replacedBy !== null).map(question => [question.replacedBy!, { question: question.id, task: task.id }])));
-    const explicit = new Set(records.tasks.flatMap(task => task.log.flatMap(entry => entry.reason?.taken ? [entry.id] : [])));
-    const decisions = recordedVerdicts(records.tasks, id => records.requests.get(id));
+    const explicit = new Map(records.tasks.flatMap(task => {
+      const answers = answerVerdicts(task.log);
+      return task.log.flatMap(entry => {
+        const taken = entry.reason?.taken, answer = answerVerdictForEntry(answers, entry);
+        return taken && (!answer || answer.entry === entry)
+          ? [[entry.id, { task, entry, taken }] as const] : [];
+      });
+    }));
     const runById = new Map(records.runs.map(run => [run.id, run]));
     const runByRequest = new Map(records.runs.filter(run => !run.supersededBy && run.state !== 'joined').map(run => [run.request, run]));
-    const classified = [...decisions.entries()].flatMap(({ task, entry, taken, subject }): Found[] => {
+    const classified = [...explicit].flatMap(([id, { task, entry, taken }]): Found[] => {
       if (!needsCause(taken.code)) return [];
-      const judged = subject === null ? undefined : runById.get(subject) ?? runByRequest.get(subject);
-      const resumed = records.answerRuns.get(entry.id);
-      const followUp = resumed ? runById.get(resumed) : runByRequest.get(entry.id);
+      const witness = taken.of === null ? null : records.requests.get(taken.of)?.resultRun;
+      const judged = witness ? runById.get(witness) : taken.of === null ? undefined : runById.get(taken.of) ?? runByRequest.get(taken.of);
+      const resumed = records.answerRuns?.get(entry.id);
+      const followUp = resumed ? runById.get(resumed) : isRequestLog(entry.kind) ? runByRequest.get(entry.id) : undefined;
       const instruction = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;
       const at = Date.parse(entry.at);
-      return [{ rule: 'rework', anchor: entry.id, at, durationMs: followUp ? Math.max(0, (followUp.ended ?? window.to) - at) : 0,
-        lane: taskLane(task), count: null, source: 'recorded', taken,
-        evidence: [{ log: entry.id, task, firstLine: instruction?.firstLine ?? entry.title },
+      return [{ rule: 'rework', anchor: id, at, durationMs: followUp ? Math.max(0, (followUp.ended ?? window.to) - at) : 0,
+        lane: taskLane(task.id), count: null, source: 'recorded', taken,
+        evidence: [{ log: entry.id, task: task.id, firstLine: instruction?.firstLine ?? entry.title },
           ...(judged ? [{ run: judged.id }] : [])] }];
     });
     return [...classified, ...outcome.rework.flatMap(({ id }) => {

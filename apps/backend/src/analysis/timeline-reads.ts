@@ -15,9 +15,10 @@ import { analysisStepsMissingSchema, type AnalysisEvidence } from '@alpacawork/c
 import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import type { TaskBaseState } from '@alpacawork/raw';
+import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogsOf } from '../control/task-history.js';
-import { answerWakeRequest } from '../control/recorded-verdicts.js';
+import { answerVerdicts, answerWakeRequest } from '../control/recorded-verdicts.js';
+import { returnIdOf } from '../control/return-rules.js';
 import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
 import { runStepIndexOf } from '../runs/run-steps.js';
@@ -153,7 +154,7 @@ async function traceRun(root: string, record: RunRecord, tallySince: number | nu
 function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answerRuns: ReadonlyMap<string, string>) {
   const hash = createHash('sha256');
   for (const task of tasks) hash.update(`${task.id}:${task.log.length}:${task.log.at(-1)?.id ?? ''}\n`);
-  hash.update(JSON.stringify([...answerRuns]));
+  if (answerRuns.size) hash.update(JSON.stringify([...answerRuns]));
   for (const run of runs) {
     hash.update(`${run.id}:${run.state}:${run.ended ?? ''}:${run.stepsMissing ?? ''}:${run.compactions.length}:${run.stopped.length}:${run.conditions ? 1 : 0}\n`);
     hash.update(JSON.stringify(run.summary));
@@ -163,17 +164,22 @@ function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answe
   return hash.digest('base64url').slice(0, 12);
 }
 
-function answerWakes(db: DatabaseSync, root: string, tasks: readonly string[], logs: ReadonlyMap<string, readonly TaskLog[]>) {
-  const wakes = new Map<string, string>();
-  if (![...logs.values()].some(log => log.some(entry => entry.kind === 'answered' && entry.reason?.taken))) return wakes;
+function runsAfterAnswers(root: string, db: DatabaseSync, logs: Iterable<readonly TaskLog[]>, runs: readonly RunRecord[]) {
+  const answers = [...logs].flatMap(log => [...answerVerdicts(log).values()]
+    .flatMap(({ entry, taken }) => entry.kind === 'answered' && needsCause(taken.code) ? [entry.id] : []));
+  const found = new Map<string, string>();
+  if (!answers.length) return found;
+  const byRequest = new Map(runs.map(run => [run.requestId, run])), byId = new Map(runs.map(run => [run.id, run]));
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
   try {
-    for (const row of store.readReturns(undefined, tasks)) {
-      const wake = answerWakeRequest(row);
-      if (wake) wakes.set(...wake);
+    for (const causeLogId of answers) {
+      const row = store.getReturn(returnIdOf({ causeLogId, outcome: 'answer' }));
+      const wake = row && answerWakeRequest(row), run = wake && byRequest.get(wake[1]);
+      const actual = run && carrierOf(run, id => byId.get(id));
+      if (actual) found.set(causeLogId, actual.id);
     }
-    return wakes;
   } finally { store.close(); }
+  return found;
 }
 
 /**
@@ -184,9 +190,9 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
   now = Date.now()): Promise<TraceRecords> {
   const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true);
   let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>,
-    refs: ReturnType<typeof deliverableRefs>, wakes: Map<string, string>;
+    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>;
   try {
-    ({ family, logs, runs, requests, valueChanges, refs, wakes } = store.read(db => {
+    ({ family, logs, runs, requests, valueChanges, refs, answerRuns } = store.read(db => {
       const family = familyOf(db, task), ids = family.map(row => row.id);
       const valueChanges = new Map<string, TraceValueChange>(), catalog = readFieldCatalog(db);
       for (const change of readValueChanges(db, { tasks: family.map(row => row.internal) })) {
@@ -197,24 +203,15 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
         valueChanges.set(change.changeLog, update);
       }
       const internal = family.map(row => row.internal), logs = taskLogsOf(db, internal);
-      const wakes = answerWakes(db, root, ids, logs);
-      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), wakes,
-        runs: db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
-          .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord) };
+      const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
+        .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
+      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
+        answerRuns: runsAfterAnswers(root, db, logs.values(), runs) };
     }));
   } finally { store.close(); }
   const tasks: TraceTask[] = family.map(row => ({ id: row.id, parent: row.parent, title: row.title, created: Date.parse(row.created),
     log: logs.get(row.internal) ?? [] }));
   const traced: TraceRun[] = [];
-  const answerRuns = new Map<string, string>();
-  if (wakes.size) {
-    const byRequest = new Map(runs.map(run => [run.requestId, run])), byId = new Map(runs.map(run => [run.id, run]));
-    for (const [answer, request] of wakes) {
-      const first = byRequest.get(request);
-      const actual = first && carrierOf(first, id => byId.get(id));
-      if (actual) answerRuns.set(answer, actual.id);
-    }
-  }
   const since = readTallyScope(root);
   for (const record of runs) traced.push(await traceRun(root, record, since));
   const deliverables = joinDeliverables(root, refs.filter(ref => scope === 'subtree' || ref.task === task), tasks, traced);

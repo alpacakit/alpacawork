@@ -483,7 +483,7 @@ export const analysisSpanSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...spanBase, kind: z.literal('run'), run: runId, state: z.string(), reason: z.string().nullable(),
     model: z.string().nullable(), effort: z.string().nullable(), steps: z.enum(['recorded', 'not-recorded']), basis: runBasisSchema,
     taken: z.strictObject({ code: z.enum([...TAKEN, 'undetermined']), source: z.enum(['recorded', 'inferred', 'pending']),
-      log: z.string().nullable(), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: takenReasonSchema.shape.note }).optional() }),
+      log: z.string().nullable(), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)) }).optional() }),
   z.strictObject({ ...spanBase, kind: z.literal('thinking'), run: runId }),
   z.strictObject({ ...spanBase, kind: z.literal('step'), run: runId, step: count, tool: z.string(), line: z.string(),
     state: z.string(), source: z.string().nullable(), inside: z.string().nullable(), subagentSteps: count }),
