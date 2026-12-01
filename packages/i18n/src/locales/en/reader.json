@@ -542,6 +542,10 @@
       "jobs_one": " ({{count}} piece of work)",
       "jobs_other": " ({{count}} pieces of work)"
     },
+    "live": {
+      "flow": "Everything since the request at {{at}}",
+      "reported": "Reported at {{at}}"
+    },
     "memberOf": "Member of {{task}}",
     "moreRequests_one": " (and {{count}} more request)",
     "moreRequests_other": " (and {{count}} more requests)",
@@ -565,6 +569,7 @@
       "toNew": "Oldest first. Show newest first",
       "toOld": "Newest first. Show oldest first"
     },
+    "passed": "Passed on to the owner",
     "people_one": " ({{count}} agent)",
     "people_other": " ({{count}} agents)",
     "placed": {

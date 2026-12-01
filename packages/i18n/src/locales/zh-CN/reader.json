@@ -509,6 +509,10 @@
       "failed_other": "<b>运行失败 {{count}} 次</b>",
       "jobs_other": "（{{count}} 项工作）"
     },
+    "live": {
+      "flow": "{{at}} 的请求以来的全部过程",
+      "reported": "{{at}} 已报告"
+    },
     "memberOf": "{{task}} 的成员",
     "moreRequests_other": "（另有 {{count}} 项请求）",
     "moreSeats_other": "显示另外 {{count}} 行",
@@ -530,6 +534,7 @@
       "toNew": "当前最早在前。改为最新在前",
       "toOld": "当前最新在前。改为最早在前"
     },
+    "passed": "已转告负责人",
     "people_other": "（{{count}} 人）",
     "placed": {
       "default": "按设置",
