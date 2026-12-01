@@ -280,7 +280,7 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(none);
-  fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Set up AI/ }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
 });
 
