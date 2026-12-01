@@ -49,25 +49,13 @@ export function useToolsHere(folded: boolean) {
 export const ROW_GIVES_WAY = 'min-w-0 shrink';
 /** The width a giving-way item keeps readable (its mark and a few words), counted for it when the tools ask for room. */
 const ROW_LEAST = 128;
-/** A giving-way item that is read only whole (a message's grace: its ring, words and Undo) is counted at its whole width
- * instead, so the tools give it that room while they can; it still shrinks where even their marks leave less. */
-export const ROW_WHOLE = { 'data-row-whole': '' } as const;
-/** An item's width with its parts side by side at their own widths: a part wrapped out of sight keeps its width. */
-function wholeWidth(element: Element): number {
-  const style = getComputedStyle(element);
-  if (!style.display.endsWith('flex') || style.flexDirection.startsWith('column')) return element.getBoundingClientRect().width;
-  const parts = [...element.children].filter(child => getComputedStyle(child).position !== 'absolute');
-  const edges = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-  return parts.reduce((sum, part) => { const own = getComputedStyle(part); return sum + wholeWidth(part) + parseFloat(own.marginLeft) + parseFloat(own.marginRight); },
-    edges + Math.max(0, parts.length - 1) * (parseFloat(style.columnGap) || 0));
-}
 
 /**
  * The one rule for how the conversation's row (folded over the input, or the open conversation's foot) holds its tools:
  * everything in it stays on one line; what else stands in it either stands whole or gives way (it can shrink:
  * ROW_GIVES_WAY), and the tools (`group`) say their words only while the row has room for them beside what stands whole
- * and ROW_LEAST for each item giving way (its whole width for one read only whole: ROW_WHOLE); else, and on a phone,
- * they are marks alone. The room is counted from those widths, not from where things stand now, so what a mark leaves
+ * and ROW_LEAST for each item giving way; else, and on a phone, they are marks alone.
+ * The room is counted from those widths, not from where things stand now, so what a mark leaves
  * free never changes the answer: the words come back as soon as the row is as wide as they were with them. `on`: this
  * row is the one on screen (only one measures at a time).
  */
@@ -83,8 +71,7 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     const room = () => {
       const style = getComputedStyle(line);
       const others = [...line.children].filter(child => child !== tools && child.getBoundingClientRect().width > 0);
-      const least = (child: Element) => child.matches('[data-row-whole]') ? Math.max(ROW_LEAST, wholeWidth(child)) : ROW_LEAST;
-      const taken = others.reduce((sum, child) => sum + (getComputedStyle(child).flexShrink !== '0' ? least(child) : child.getBoundingClientRect().width), 0);
+      const taken = others.reduce((sum, child) => sum + (getComputedStyle(child).flexShrink !== '0' ? ROW_LEAST : child.getBoundingClientRect().width), 0);
       return line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - taken - others.length * gap(line);
     };
     // How wide the tools are as drawn: each stands whole (flex-none), so their sum is what they need, wherever the row

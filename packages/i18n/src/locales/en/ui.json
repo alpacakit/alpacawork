@@ -191,6 +191,7 @@
     "title": "Coordinator",
     "unconfirmed": "Couldn't confirm whether it arrived.",
     "unconfirmedToast": "Couldn't confirm whether it arrived. Resend or cancel it in the conversation.",
+    "undoSend": "Undo send",
     "unknown": "Unknown cause",
     "viewImage": "Enlarge {{name}}",
     "waitingCount_one": "{{count}} waiting",

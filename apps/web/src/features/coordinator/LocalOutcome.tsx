@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { WaitingStatus } from './WaitingStatus';
 import { WorkMark } from '@/features/people/RunSteps';
 import { SoonRing } from './SoonRing';
@@ -15,6 +16,20 @@ import type { LocalTurn } from "./shown";
 import { LINE_ACTION } from './delivery-presentation';
 import { cn } from '@/lib/utils';
 
+/** Takes a message back within its grace, its words into the input, and goes there. */
+export function CancelUnsent({ turn, className, children }: { turn: LocalTurn; className: string; children: ReactNode }) {
+  const root = useConversation(state => state.root);
+  const conversationId = useConversation(state => state.conversation?.id);
+  const cancel = () => {
+    try {
+      if (cancelUnsent(root, turn.id) !== 'cancelled') return;
+      takeBack(root, turn.id, conversationId ? draftKey(root, 'coordinator', conversationId) : null);
+      focusCoordinator();
+    } catch (error) { notify.failure(error, { about: 'cancel unsent message', from: 'coordinator' }); }
+  };
+  return <button type="button" data-coordinator-cancel-unsent className={className} onClick={cancel}>{children}</button>;
+}
+
 /** Each action follows the outbox's fixed request and last intent, independent of where the row is drawn. */
 export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTurn; cancellation?: 'inline' | 'external' }) {
   const { t } = useTranslation("ui");
@@ -24,14 +39,9 @@ export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTur
   const destination = conversationId ? draftKey(root, 'coordinator', conversationId) : null;
   const back = useDraftStore(state => (turn.stage === "refused" || turn.stage === 'cancelled') && canTakeBack(state.entries, root, turn.id, destination));
   const inlineCancellation = cancellation === 'inline';
-  // Its words whole or not at all where the row is narrow: a line too short for them wraps them out of sight, and Undo,
-  // first on the line (order), stays beside the ring.
-  // Its words and Undo are boxed to their capitals inside line-high boxes, so the ring centres on the letters and Undo
-  // keeps a line's height to press.
   if (turn.stage === 'waiting') return <div role="status" className="flex min-w-0 items-center gap-1.5 text-muted"><SoonRing until={turn.due} />
-    <span className="flex h-[1lh] min-w-0 flex-row-reverse flex-wrap content-start justify-end overflow-hidden"><span className="flex h-lh flex-none items-center"><span className="cap-box">{t('coordinatorCard.soon')}</span></span>
-    {inlineCancellation && <button type="button" data-coordinator-cancel-unsent className={cn(LINE_ACTION, 'order-first flex h-lh flex-none items-center focus-visible:outline-offset-[-2px]')}
-      onClick={() => { try { if (cancelUnsent(root, turn.id) === 'cancelled') { takeBack(root, turn.id, destination); focusCoordinator(); } } catch (error) { notify.failure(error, { about: 'cancel unsent message', from: 'coordinator' }); } }}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></button>}</span></div>;
+    <span className="cap-box">{t('coordinatorCard.soon')}</span>
+    {inlineCancellation && <CancelUnsent turn={turn} className={cn(LINE_ACTION, 'flex h-lh flex-none items-center')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>}</div>;
   const text = localDeliveryText(turn, t);
   const withdraw = async () => {
     try { await useConversation.getState().messageAction('withdraw', turn.id); }

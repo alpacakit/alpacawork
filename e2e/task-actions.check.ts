@@ -1,6 +1,8 @@
+import { writeFileSync } from 'node:fs';
+import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
-import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts';
-import { configureCoordinator } from './coordinator-fixture.ts';
+import { test, expect, open, openCoordinator, settleMotion, writeCoordinator } from './fixtures.ts';
+import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 
 // Done here really finishes T112: every test has a workspace of its own.
 test.use({ isolated: true });
@@ -79,42 +81,44 @@ test('folded over the input, the tools are marks where their words do not fit an
   await expect(state).toHaveText('Change state');
 });
 
-// In the folded row the tools never keep their words while a message's grace beside them shows only Undo: they give it
-// its whole width (its words beside Undo) while they can, else they are marks; the row stays inside its width.
+// Behind work and other waiting messages, in a long language on a narrow phone, a message's grace says whole what a press
+// takes back; the queue stands beside it again once it is taken back.
 test.describe('folded grace beside the tools', () => {
-  test.use({ fixedTime: false, writeGraceMs: 60000 });
-  test('the tools keep their words only where the grace still says Sending soon beside Undo', async ({ page, runtime }) => {
+  test.use({ fixedTime: false, writeGraceMs: 60000, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
+  test('the grace says whole what Undo takes back on a narrow phone', async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    const { revision } = await (await page.request.get(runtime.origin + '/api/commands/settings/get')).json();
+    await commandPost(page.request, runtime.origin + '/api/commands/settings/set', { data: { key: 'language', value: 'pt-BR', expectedRevision: revision } });
     await open(page, runtime, '?task=T112&agent=1');
-    await openCoordinator(page);
-    await page.locator('[data-coordinator-panel] [data-coordinator-fold]').click();
-    const area = page.locator('[data-coordinator-fold-area]'), pill = area.locator('[data-coordinator-pill]');
-    await expect(area.locator('[data-task-done]')).toBeVisible();
-    await page.locator('[data-one-input]').fill('Grace beside the tools');
-    await page.locator('[data-ask-send]').click();
-    await expect(pill).toHaveAttribute('data-coordinator-pill-state', 'waiting');
-    for (let width = 340; width <= 640; width += 8) {
-      await area.evaluate((element, w) => { (element as HTMLElement).style.width = `${w}px`; }, width);
-      // Read once the row has settled: the tools measure it again over a few frames (useRowWords).
-      const fits = await pill.evaluate(element => new Promise<boolean>(done => {
-        const row = element.parentElement!;
-        let last = '', still = 0, frames = 0;
-        const step = () => {
-          const now = [...row.children].map(child => Math.round(child.getBoundingClientRect().width)).join();
-          still = now === last ? still + 1 : 0; last = now;
-          if (still < 3 && ++frames < 60) { requestAnimationFrame(step); return; }
-          const box = element.getBoundingClientRect(), words = [...element.querySelectorAll('span')].find(span => span.textContent === 'Sending soon')!.getBoundingClientRect();
-          const inside = [...row.querySelectorAll('button')].every(button => { const at = button.getBoundingClientRect(); return !at.width || at.right <= row.getBoundingClientRect().right + 1; });
-          const said = words.width > 0 && words.top >= box.top && words.bottom <= box.bottom && words.right <= box.right;
-          done(inside && (said || !row.querySelector('[data-task-state]')!.textContent));
-        };
-        requestAnimationFrame(step);
-      }));
-      expect(fits, `${width}px`).toBe(true);
-    }
-    // Wide enough for both, the tools keep their words beside the grace.
-    await expect(area.locator('[data-task-state]')).toHaveText('Change state');
+    const { conversation } = await (await page.request.get(runtime.origin + '/api/coordinator')).json();
+    const release = runtime.root + '/grace-release';
+    const post = (text: string) => page.request.post(runtime.origin + '/api/coordinator/messages', { data: { conversationId: conversation.id, id: crypto.randomUUID(), text, attachments: [] } });
+    try {
+      await post('wait:' + release); await post('Behind it');
+      const row = page.locator('[data-coordinator-fold-row]'), queue = row.locator('[data-coordinator-queue-button]');
+      await expect(queue).toBeVisible({ timeout: 20000 });
+      await writeCoordinator(page);
+      await page.locator('[data-one-input]').fill('Grace beside the tools');
+      await page.locator('[data-ask-send]').click();
+      const undo = row.locator('[data-coordinator-cancel-unsent]');
+      await expect(undo).toHaveText('Desfazer envio');
+      await expect(queue).toHaveCount(0);
+      await expect(row.locator('[data-task-done]')).toBeVisible();
+      expect(await undo.evaluate(button => {
+        const line = button.closest('[data-coordinator-fold-row]')!, box = line.getBoundingClientRect();
+        const inside = [...line.querySelectorAll('button')].every(each => { const at = each.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; });
+        const pill = button.closest('[data-coordinator-pill]')!.getBoundingClientRect(), tools = line.querySelector('[data-task-action-slot]')!.getBoundingClientRect();
+        return inside && button.scrollWidth <= button.clientWidth && pill.right <= tools.left;
+      })).toBe(true);
+      // Its ring opens the conversation, where the message is taken back too.
+      const ring = (await row.locator('[data-coordinator-pill] svg').boundingBox())!;
+      await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+      await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
+      await foldConversation(page);
+      await undo.click();
+      await expect(page.locator('[data-one-input]')).toHaveText('Grace beside the tools');
+      await expect(queue).toBeVisible();
+    } finally { writeFileSync(release, ''); }
   });
 });
 
