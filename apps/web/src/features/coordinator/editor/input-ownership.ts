@@ -51,9 +51,9 @@ export function claimInput(entries: Entries, input: string): string {
  * park another Task's draft, or refuse to overwrite newer unowned writing.
  */
 export function retainedInput(sent: Values, draft: DraftEntry): boolean {
-  const recipients = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => unit.type === 'taskLabel' ? [unit.attrs.id] : []);
+  const labels = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => unit.type === 'taskLabel' ? [unit.attrs.id] : []);
   return validSpans(sent, draft) !== null
-    && same(recipients(sent), recipients(draft.values))
+    && same(labels(sent), labels(draft.values))
     && attachmentsOf(sent).every(file => attachmentsOf(draft.values).some(each => same(file, each)))
     && (!sent.uploadOps || sent.uploadOps === draft.values.uploadOps);
 }

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
-import { RUN_FILES, runFolder, type CoordinatorRunRecord } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';

@@ -9,7 +9,7 @@ import { lstatSync } from 'node:fs';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { digestBytes, hasCode, publishImmutable, readImmutable, strictJson } from '@alpacawork/core';
 import { ackSchema, eventSchema, launchSchema, protocolFingerprint, PROTOCOL_LIMITS, type RunEvent } from '@alpacawork/contract/run-protocol';
-import { runNumber, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { UNFINISHED_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';

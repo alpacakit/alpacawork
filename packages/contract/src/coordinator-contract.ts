@@ -174,11 +174,10 @@ export const coordinatorMemoSetInputSchema = z.object({
 }).strict();
 
 /** The Tasks a message is shown under, replacing what it had; `none` leaves it in the conversation only. */
-export const coordinatorMessageSetInputSchema = z.object({
+export const coordinatorMessageSetShape = z.object({
   message: coordinatorMessageId, tasks: z.array(taskIdSchema).min(1).optional(), none: z.literal(true).optional(),
-}).strict().refine(input => (input.tasks === undefined) !== (input.none === undefined),
-  { message: 'Supply exactly one of tasks or none', path: ['tasks'] });
-export type CoordinatorMessageSetInput = z.output<typeof coordinatorMessageSetInputSchema>;
+}).strict();
+export type CoordinatorMessageSetInput = z.output<typeof coordinatorMessageSetShape>;
 export const coordinatorMessageSetResultSchema = z.object({ message: coordinatorMessageId, tasks: z.array(taskIdSchema) }).strict();
 
 /** A page can seek an older reply directly, or continue backwards from an exclusive cursor. */
