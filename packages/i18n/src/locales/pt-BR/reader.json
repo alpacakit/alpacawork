@@ -507,10 +507,10 @@
     },
     "fill": "{{fill}} tokens",
     "filter": {
-      "all": "Todas as linhas",
-      "clear": "Mostrar todas as linhas",
+      "all": "Tudo",
+      "clear": "Mostrar tudo",
       "jobs": "Só solicitações e resultados",
-      "label": "Linhas exibidas",
+      "label": "O que mostrar",
       "only": "Mostrar só {{who}}"
     },
     "judge": {
@@ -572,12 +572,12 @@
       "failed_many": "<b>{{count}} execuções falharam</b>",
       "failed_one": "<b>{{count}} execução falhou</b>",
       "failed_other": "<b>{{count}} execuções falharam</b>",
-      "jobs_many": " ({{count}} trabalhos)",
-      "jobs_one": " ({{count}} trabalho)",
-      "jobs_other": " ({{count}} trabalhos)"
+      "jobs_many": " ({{count}} solicitações)",
+      "jobs_one": " ({{count}} solicitação)",
+      "jobs_other": " ({{count}} solicitações)"
     },
     "live": {
-      "flow": "Tudo desde o pedido de {{at}}",
+      "flow": "Todo o trabalho desde a solicitação das {{at}}",
       "reported": "Relatou às {{at}}"
     },
     "memberOf": "Membro de {{task}}",
@@ -629,7 +629,7 @@
       "cacheWrite": "Gravação de cache",
       "ended": "O tempo de trabalho inclui as execuções em andamento. O resto conta as encerradas.",
       "input": "Entrada",
-      "models": "Modelos e para quê",
+      "models": "Modelos usados",
       "more_many": "e mais {{count}}",
       "more_one": "e mais {{count}}",
       "more_other": "e mais {{count}}",
@@ -682,8 +682,8 @@
       "request": "Solicitação completa"
     },
     "within": " ({{what}})",
-    "work": "Trabalho no meio",
-    "workUnread": "Não foi possível ler o trabalho"
+    "work": "Detalhes do trabalho",
+    "workUnread": "Não foi possível ler os detalhes do trabalho"
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

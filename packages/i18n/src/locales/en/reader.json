@@ -486,10 +486,10 @@
     },
     "fill": "{{fill}} tokens",
     "filter": {
-      "all": "All rows",
-      "clear": "Show all rows",
+      "all": "Everything",
+      "clear": "Show everything",
       "jobs": "Requests and results only",
-      "label": "Rows shown",
+      "label": "What to show",
       "only": "Show only {{who}}"
     },
     "judge": {
@@ -539,11 +539,11 @@
       },
       "failed_one": "<b>{{count}} Run failed</b>",
       "failed_other": "<b>{{count}} Runs failed</b>",
-      "jobs_one": " ({{count}} piece of work)",
-      "jobs_other": " ({{count}} pieces of work)"
+      "jobs_one": " ({{count}} request)",
+      "jobs_other": " ({{count}} requests)"
     },
     "live": {
-      "flow": "Everything since the request at {{at}}",
+      "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },
     "memberOf": "Member of {{task}}",
@@ -592,7 +592,7 @@
       "cacheWrite": "Cache write",
       "ended": "The work time counts Runs under way too. The rest counts Runs that have ended.",
       "input": "Input",
-      "models": "Models and what they were for",
+      "models": "Models used",
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more",
       "output": "Output",
@@ -639,8 +639,8 @@
       "request": "Full request"
     },
     "within": " ({{what}})",
-    "work": "Work in between",
-    "workUnread": "Could not read the work"
+    "work": "Work details",
+    "workUnread": "Could not read the work details"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",
