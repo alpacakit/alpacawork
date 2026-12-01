@@ -1,7 +1,8 @@
 import type * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { SKILL_OFFERS } from "@alpacawork/contract";
-import { BetaMark, RecommendedMark } from "./parts";
+import { RecommendedMark } from "./parts";
+import { BetaMark } from "@/components/ui/beta-mark";
 import { CapCentred } from "@/components/ui/text-mark";
 
 type Offer = typeof SKILL_OFFERS[number];

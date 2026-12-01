@@ -4,6 +4,8 @@
     "failed": "No se pudo marcar como leído. Recarga para comprobarlo.",
     "undo": "Deshacer"
   },
+  "beta": "Beta",
+  "betaShort": "β",
   "coordinatorCard": {
     "ai": {
       "label": "IA con la que hablas en el cuadro de texto: {{ai}}.",

@@ -27,7 +27,6 @@
     "title": "Agentes para tus tareas"
   },
   "back": "Atrás",
-  "beta": "Beta",
   "changedElsewhere": "Cambió en otra vista. Se muestra la configuración actual.",
   "consent": {
     "body": "Los datos de uso incluyen la versión, el sistema operativo y cuántas veces se usan las funciones. Nunca se envían las conversaciones, el contenido de las tareas, los nombres de archivo ni el nombre del PC. No se envía nada hasta que pases al siguiente paso, y alpacawork funciona igual con esto desactivado. En Configuración puedes ver lo que se envía y cambiarlo cuando quieras.",

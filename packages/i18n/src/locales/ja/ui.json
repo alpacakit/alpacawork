@@ -4,6 +4,8 @@
     "failed": "既読にできませんでした。再読み込みして確認してください。",
     "undo": "元に戻す"
   },
+  "beta": "ベータ",
+  "betaShort": "β",
   "coordinatorCard": {
     "ai": {
       "label": "入力欄で話す AI: {{ai}}。",

@@ -4,6 +4,8 @@
     "failed": "Could not mark as read. Reload to check.",
     "undo": "Undo"
   },
+  "beta": "Beta",
+  "betaShort": "β",
   "coordinatorCard": {
     "ai": {
       "label": "AI you talk to in the input: {{ai}}.",

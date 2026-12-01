@@ -4,6 +4,8 @@
     "failed": "Não foi possível marcar como lido. Recarregue para verificar.",
     "undo": "Desfazer"
   },
+  "beta": "Beta",
+  "betaShort": "β",
   "coordinatorCard": {
     "ai": {
       "label": "IA com quem você fala no campo de mensagem: {{ai}}.",

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BetaMark } from "@/components/ui/beta-mark";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { TAB, TAB_COUNT, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
@@ -57,7 +58,7 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
     <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverables ? t("entries.count", { count: deliverables }) : undefined} />
-    <PaneEntry pane="analysis" shown={pane} icon="activity" label={t("entries.analysis")} />
+    <PaneEntry pane="analysis" shown={pane} icon="activity" label={t("entries.analysis")} beta />
     <RelatedEntries task={task} />
   </div>;
 }
@@ -90,21 +91,22 @@ function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; ico
   </button>;
 }
 
-function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
+function PaneEntry({ pane, shown, icon, iconClassName, label, count, beta }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
   const current = pane === shown;
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
     aria-label={count ? `${label} ${count}` : undefined}
     onClick={() => { if (!current) useViewStore.getState().setReaderPane(pane); }}
     className={cn(TAB, "group")}>
-    <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} />
+    <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} beta={beta} />
   </button>;
 }
 
 /** A count is a number on a chip; the tab's name read out says it in words (its aria-label). */
-function EntryFace({ icon, iconClassName, label, count }: { icon: IconName; iconClassName?: string; label: string; count?: string }) {
+function EntryFace({ icon, iconClassName, label, count, beta }: { icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
   return <>
     <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
     <TabLabel>{label}</TabLabel>
     {count && <span className={TAB_COUNT}>{count}</span>}
+    {beta && <BetaMark short />}
   </>;
 }
