@@ -110,9 +110,9 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
       expect(new Set(seen.copies), 'the words are drawn once on every frame').toEqual(new Set([1]));
       expect(Math.max(...seen.bands), 'no empty band under the words').toBeLessThanOrEqual(1);
     }
-    // With one person at work, the card has the same room over its first line's capitals as under its last line's baseline.
+    // The lead's own part of the card has the same room over its first line's capitals as under its last line's baseline.
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
-    const card = page.locator('[data-working-row] > div');
+    const card = page.locator('[data-working-here]').locator('..');
     await expect(card.locator('[data-working-steps]')).toBeVisible();
     const room = await card.evaluate(box => {
       const { top, bottom } = box.getBoundingClientRect();
