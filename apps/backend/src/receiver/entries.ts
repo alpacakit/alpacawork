@@ -429,9 +429,15 @@ const implementations = {
     },
   },
   'snippet/list': {
-    run: (root, _input, context) => {
+    run: (root, input, context) => {
       authorizeRead(root, context, { name: 'snippet.read' }, null);
-      return context.snippets!.get();
+      return context.snippets!.list(input.text);
+    },
+  },
+  'snippet/get': {
+    run: (root, input, context) => {
+      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      return context.snippets!.get(input.snippet);
     },
   },
   'snippet/set': {
@@ -445,7 +451,7 @@ const implementations = {
   'snippet/delete': {
     act: () => ({ action: { name: 'snippet.set' }, task: null }),
     run: async (_root, input, context) => {
-      const result = await context.snippets!.delete(input.id, input.expectedRevision);
+      const result = await context.snippets!.delete(input.snippet, input.expectedRevision);
       context.personChanged?.('snippets', result.revision);
       return result;
     },

@@ -1,5 +1,5 @@
 /** Opt-in Task text search. Callers supply only Tasks admitted by the list's visibility rules. */
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { valuesText } from '@alpacawork/contract';
 import type { TaskSearchPlace } from '@alpacawork/contract/inputs';
 import { FileWriter } from '../raw/storage.js';
@@ -16,28 +16,17 @@ type MatchSource = { kind: 'id' | 'title' | 'values' }
 type TextMatch = MatchSource & { excerpt: string; otherMatches: number };
 const priority: Record<MatchSource['kind'], number> = { title: 0, values: 1, id: 2, history: 3, runs: 4, files: 5, work: 6 };
 
-/** Map an index in the complete locale lowercase string back to the original code point. */
-function originalTextIndex(value: string, folded: string, index: number): number {
-  if (value.length === folded.length) return index;
-  let low = 0, high = value.length;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (value.slice(0, middle + 1).toLocaleLowerCase().length > index) high = middle;
-    else low = middle + 1;
-  }
-  // Never start an excerpt in the second code unit of a supplementary character.
-  return low > 0 && /[\uDC00-\uDFFF]/u.test(value[low] ?? '') ? low - 1 : low;
-}
+const lower = (value: string) => value.toLocaleLowerCase();
 
 /** A query never crosses fields. Keep one representative by source priority, with newest History first. */
 export class TaskTextMatches {
   readonly matches = new Map<string, TextMatch>();
   private readonly needle: string;
   private readonly historyOrdinals = new Map<string, number>();
-  constructor(readonly text: string) { this.needle = text.toLocaleLowerCase(); }
+  constructor(readonly text: string) { this.needle = lower(text); }
   add(task: string, source: MatchSource, value: string | null, ordinal = -1) {
     if (value === null) return;
-    const folded = value.toLocaleLowerCase();
+    const folded = lower(value);
     const matchIndex = folded.indexOf(this.needle);
     if (matchIndex < 0) return;
     const prior = this.matches.get(task);
@@ -51,12 +40,8 @@ export class TaskTextMatches {
         if (time < 0 || time === 0 && ordinal <= (this.historyOrdinals.get(task) ?? -1)) return;
       }
     }
-    const index = originalTextIndex(value, folded, matchIndex);
-    // Inspect only the excerpt's neighborhood, even when the matched document is 1 MiB.
-    const before = [...value.slice(Math.max(0, index - 60), index)].slice(-30).join('');
-    const start = index - before.length;
-    const excerptText = [...value.slice(start, start + 160)].slice(0, 80).join('');
-    const excerpt = `${start ? '…' : ''}${excerptText.replace(/\s+/gu, ' ')}${start + excerptText.length < value.length ? '…' : ''}`;
+    const index = value.length === folded.length ? matchIndex : originalTextIndex(value, matchIndex, lower);
+    const excerpt = textExcerpt(value, index);
     this.matches.set(task, { ...source, excerpt, otherMatches: prior?.otherMatches ?? 0 });
     if (source.kind === 'history') this.historyOrdinals.set(task, ordinal);
   }

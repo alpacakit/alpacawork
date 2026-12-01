@@ -5,9 +5,10 @@ import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { FILE_MODE, PROBLEM_CODE, Problem, hasCode } from '@alpacawork/core';
+import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { defaultSettings, noticeStateSchema, readStoredSettings, personalSettings, validSetting, validSettingWrite,
-  deleteSnippet, setSnippet, snippetListSchema, type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
+  deleteSnippet, foldSnippet, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
+  type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
   type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
@@ -192,22 +193,41 @@ export function savedReplyLanguage(root: string): string | null {
   }
 }
 const SNIPPETS_FILE = 'snippets.json';
-/** The person's snippets: the one read and the one save the screen and the command line (snippet list, set, delete) use. */
+/** The person's snippets and revision, shared by the screen and commands. */
 export function createSnippets(root: string) {
   const parse = (value: unknown) => snippetListSchema.parse(value);
   const result = (stored: Stored<Snippet[]> | null): SnippetsResponse =>
     ({ snippets: stored?.value ?? [], revision: stored?.revision ?? UNSAVED_SETTINGS });
+  const read = () => result(readPerson(root, SNIPPETS_FILE, parse));
+  const rejected = (reason: SnippetProblem) => new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${reason.kind}`, undefined, { reason });
   const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
     result(await transaction(root, SNIPPETS_FILE, parse, (current, put) => {
       if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
         throw new Problem(PROBLEM_CODE.conflict, 'Snippets changed elsewhere', undefined, { reason: { kind: 'snippets_changed' } });
       const list = next(current?.value ?? []);
-      if (!Array.isArray(list)) throw new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${list.kind}`, undefined, { reason: list });
+      if (!Array.isArray(list)) throw rejected(list);
       return put(list);
     }));
   return {
     revision: () => personRevision(root, SNIPPETS_FILE, parse),
-    get: () => result(readPerson(root, SNIPPETS_FILE, parse)),
+    list: (text = '') => {
+      const { snippets, revision } = read();
+      const query = snippetSearchQuery(text);
+      return { snippets: snippets.flatMap(each => {
+        const match = matchSnippet(each, query);
+        if (!match) return [];
+        const { id, key, category } = each;
+        const index = match.index === 0 ? 0 : originalTextIndex(match.line, match.index, foldSnippet);
+        return [{ id, key, category, excerpt: textExcerpt(match.line, index) }];
+      }), revision };
+    },
+    get: (id?: string): SnippetsResponse => {
+      const current = read();
+      if (id === undefined) return current;
+      const snippet = current.snippets.find(each => each.id === id);
+      if (!snippet) throw rejected({ kind: 'snippet_not_found' });
+      return { snippets: [snippet], revision: current.revision };
+    },
     set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input, randomUUID())),
     delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),
   };

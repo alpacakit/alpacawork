@@ -54,6 +54,21 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 - Before saying "I showed the image" or "it can be played", verify it on the conversation or report screen the user reads and through the reference used for serving. The existence of the image file, a local image display, or the saving of a Markdown string does not count as passing on its own. Verify the rendering of an image, the playback of a video, the link to an ordinary file, and the reference after a reload, on the route that delivers them.
 - Show a task's result as a file in the task folder. For a local result that belongs only to the conversation, show it with an explicit Markdown link, and do not delete the source file before the reply is saved. Do not confuse a path on the device that can be copied with an attachment the user's browser can open.
 
+## Snippets
+
+A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, add a snippet for it, or update an existing one where that serves better, without asking, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked.
+
+- **What to save**: how to do, check or report work. Leave out:
+  - what holds for one task only
+  - a few words as quick to type as to call (an answer, "go ahead")
+  - secrets and personal details
+  - what should always hold: that belongs in the project policy, which the user decides
+- **How to count**: once per piece of work, by what is asked, however it is worded. Look in this conversation, the Coordinator memo and the "User instructions" you have read. If an instruction seems familiar and these do not settle it, search once with `task list --text "<distinctive words>"`.
+- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text (`snippet set --snippet <ID>`) and keep its key. Otherwise add a new one. Delete a snippet only when the user asks.
+- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
+- **What to say**: whether you added or updated it, its key and text, for an update also the text before, and that the user can change or delete it in Settings → Snippets.
+- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you added or updated, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`.
+
 ## Upkeep
 
 - Ending placements, archiving and deleting are in ["Tending the tree" in upkeep.md](upkeep.md#tending-the-tree). Read it when a top task finishes and when you tidy the tree.
@@ -163,7 +178,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 ## Coordinator memo
 
-In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
+In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, unanswered questions, and the snippets you added or updated, and those the user told you not to save ([Snippets](#snippets)). Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
 
 Read it with `alpacawork coordinator memo get`. Replace it with `alpacawork coordinator memo set --text-file <absolute-path>` or pass `--text-file -` to read from stdin.
 

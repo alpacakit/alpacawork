@@ -589,6 +589,7 @@
       "noMatches": "Nenhum trecho corresponde",
       "search": "Buscar chaves, textos e categorias",
       "text": "Texto inserido no campo",
+      "textHint": "Escreva {{open}}tema{{close}} onde houver uma parte que muda a cada vez. Com o texto já inserido, Tab seleciona essas partes uma após a outra; tocar em uma também a seleciona",
       "textNeeded": "Digite o texto",
       "uncategorized": "Sem categoria",
       "undo": "Desfazer"

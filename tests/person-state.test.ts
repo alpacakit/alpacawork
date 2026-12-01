@@ -56,17 +56,41 @@ test('snippets keep one per key, change only what is named and refuse a save fro
   const third = await snippets.set({ text: 'merge' }, second.revision);
   await assert.rejects(snippets.set({ text: 'x' }, empty.revision), { status: 409 });
   await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision), { status: 400 });
-  await assert.rejects(snippets.set({ id: pr, key: 'REVIEW' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ snippet: pr, key: 'REVIEW' }, third.revision), { status: 400 });
   await assert.rejects(snippets.set({ key: 'pr' }, third.revision), { status: 400 });
-  await assert.rejects(snippets.set({ id: 'gone', text: 'x' }, third.revision), { status: 400 });
-  const renamed = await snippets.set({ id: review, key: 'check', category: null }, third.revision);
+  await assert.rejects(snippets.set({ snippet: 'gone', text: 'x' }, third.revision), { status: 400 });
+  const renamed = await snippets.set({ snippet: review, key: 'check', category: null }, third.revision);
   assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null });
-  const bare = await snippets.set({ id: review, key: null }, renamed.revision);
+  const bare = await snippets.set({ snippet: review, key: null }, renamed.revision);
   assert.equal(bare.snippets[0]!.key, null);
   const left = await snippets.delete(review, bare.revision);
   assert.deepEqual(left.snippets.map(each => each.text), ['open a PR', 'merge']);
   await assert.rejects(snippets.delete(review, left.revision), { status: 400 });
   assert.deepEqual(createSnippets(root).get(), left);
+}));
+
+test('snippet lists show short excerpts and full text is read by ID', synthetic(async root => {
+  const snippets = createSnippets(root);
+  const text = `${'㍿'.repeat(100)}\n  Confirm ＴＡＢ order\n${'続'.repeat(100)}`;
+  const first = await snippets.set({ key: 'Review', category: 'Keyboard', text }, snippets.get().revision);
+  const all = await snippets.set({ text: 'Open the settings' }, first.revision);
+  const review = first.snippets[0]!;
+  const list = snippets.list();
+  const summary = { id: review.id, key: 'Review', category: 'Keyboard', excerpt: `${'㍿'.repeat(80)}…` };
+  assert.deepEqual(list, { snippets: [summary, { id: all.snippets[1]!.id, key: null, category: null, excerpt: 'Open the settings' }],
+    revision: all.revision });
+  for (const query of ['  ；ｒＥＶ  ', 'ＢＯＡＲＤ'])
+    assert.deepEqual(snippets.list(query), { snippets: [summary], revision: all.revision });
+  const matching = snippets.list('confirm tab ORDER');
+  assert.equal(matching.snippets.length, 1);
+  assert.equal(matching.snippets[0]!.id, review.id);
+  const excerpt = matching.snippets[0]!.excerpt;
+  assert.match(excerpt, /^….*Confirm ＴＡＢ order.*…$/u);
+  assert.ok([...excerpt].length <= 82);
+  assert.deepEqual(snippets.list('missing'), { snippets: [], revision: all.revision });
+  assert.deepEqual(snippets.get(review.id), { snippets: [review], revision: all.revision });
+  assert.deepEqual(snippets.get(), all);
+  assert.throws(() => snippets.get('missing'), { reason: { kind: 'snippet_not_found' } });
 }));
 
 test('a read that names no language saves nothing, so the screen still chooses its language from the browser', synthetic(async (root) => {
