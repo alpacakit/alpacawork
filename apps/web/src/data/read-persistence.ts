@@ -261,15 +261,14 @@ function heldThisSession(query: Query | undefined): boolean {
   return !!query && (query.state.data !== undefined || query.state.fetchStatus !== 'idle' || !!readGetTicket(query)
     || readRefused(query) || readRefusalSequence(query) > 0 || minimumTaskVersion(query) > 0);
 }
-const savedClosed = ['task-history', 'history-turn', 'history-run-stats'];
 /**
- * The reads a save writes. An open History window, as its turns' work and figures, is left as it was last stored while it is read (it changes with every
+ * The reads a save writes. An open History window is left as it was last stored while it is read (it changes with every
  * event): it is written when its reader closes it, or when the tab is left (`leaving`).
  */
 function candidates(client: QueryClient, leaving = false): Candidate[] {
   const snapshot = dehydrate(client, { shouldDehydrateMutation: () => false, shouldRedactErrors: () => false,
     shouldDehydrateQuery: query => query.state.data !== undefined && !!readCodec(query.queryKey) && query.queryKey[0] !== 'task-search'
-      && (leaving || !savedClosed.includes(String(query.queryKey[0])) || !query.isActive()) });
+      && (leaving || query.queryKey[0] !== 'task-history' || !query.isActive()) });
   return snapshot.queries.flatMap(raw => {
     const query = client.getQueryCache().get(raw.queryHash)!, acquisition = readAcquisition(query), proof = getReadProof(query);
     if (!acquisition || !proof) return [];
