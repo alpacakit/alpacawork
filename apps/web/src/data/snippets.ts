@@ -8,7 +8,7 @@ import { useWorkspaceInfo } from './queries';
 import { readIndex, subscribeReads } from './read-model';
 import { api } from './resources';
 
-const read = (signal?: AbortSignal) => api.request(commandRoute('snippet/list'), snippetsResponseSchema, signal);
+const read = (signal?: AbortSignal) => api.request(commandRoute('snippet/get'), snippetsResponseSchema, signal);
 const key = (root: string, revision: string | null) => ['snippets', root, revision] as const;
 
 /** The person's snippets: read again whenever the index names another revision (a save here, on another device, or an AI's). */
@@ -28,13 +28,13 @@ const same = (one: Snippet | null, other: Snippet | null) => one === other ||
  * A save of one snippet as it was read (`before`, null for a new one). Another snippet changed meanwhile is no conflict:
  * the save goes once more on the latest list. This one changed itself, the refusal's `detail` is it as it is now.
  */
-async function save(client: QueryClient, root: string, before: Snippet | null, path: 'snippet/set' | 'snippet/delete', input: Omit<SnippetChange, 'id'>) {
+async function save(client: QueryClient, root: string, before: Snippet | null, path: 'snippet/set' | 'snippet/delete', input: Omit<SnippetChange, 'snippet'>) {
   const send = async () => {
     const now = await read();
     const held = before && snippetOf(now.snippets, before.id);
     if (!same(held, before))
       throw new ApiError('Snippet changed elsewhere', 'conflict', 'fix', held, [], { kind: 'snippets_changed' });
-    return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, ...before ? { id: before.id } : {}, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
+    return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, snippet: before?.id, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
   };
   const answer = await send().catch(error => { if (retryOf(error) === 'reread') return send(); throw error; });
   client.setQueryData(key(root, answer.revision), answer);
@@ -45,7 +45,7 @@ async function save(client: QueryClient, root: string, before: Snippet | null, p
 }
 export function useSaveSnippet() {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: { errorToast: false }, mutationFn: ({ before, change }: { before: Snippet | null; change: Omit<SnippetChange, 'id'> }) =>
+  return useMutation({ meta: { errorToast: false }, mutationFn: ({ before, change }: { before: Snippet | null; change: Omit<SnippetChange, 'snippet'> }) =>
     save(client, root, before, 'snippet/set', change) });
 }
 export function useDeleteSnippet() {

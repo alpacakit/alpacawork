@@ -147,6 +147,10 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.match(help.commands[1].notes.join(' '), /unknown/);
   assert.equal(help.commands[3].inputs.commands.type, 'array');
   assert.equal(help.commands[4].inputs.name.type, 'string');
+  const snippetHelp = text(await call(read('help', { commands: ['snippet list', 'snippet get', 'snippet set', 'snippet delete'] })));
+  assert.equal(snippetHelp.commands[0].inputs.text.type, 'string');
+  for (const command of snippetHelp.commands.slice(1)) assert.equal(command.inputs.snippet.type, 'string');
+  assert.ok(snippetHelp.commands[3].required.includes('snippet'));
   assert.match(text(await call(read('guide', { name: 'SKILL.md' }))).text, /# alpacawork/);
   const malformed = await call(read('guide', { name: '../package.json' }));
   assert.equal(text(malformed).error.code, PROBLEM_CODE.invalidInput);
