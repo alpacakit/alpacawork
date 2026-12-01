@@ -1,7 +1,7 @@
 /**
  * The Tasks whose History shows a screen message and its answer (task_dialogues): those the coordinator set for the
  * message, or, until it sets any, those the message's own work wrote a record on. Labels and IDs in the words decide
- * nothing here. A message withdrawn since is shown under none (`visible`, where the links are read).
+ * nothing here. A message withdrawn since is shown under none (where the links are read).
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';

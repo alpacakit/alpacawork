@@ -1,5 +1,4 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { visible } from '../coordinator/requests.js';
 import { ControlStore, type ChangeKey, type ChangeLog } from '@alpacawork/db';
 import { speaksForUser, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -184,7 +183,7 @@ export function roundsOf(unit: Unit, now: number): Round[] {
 function coordinatorMessages(db: DatabaseSync, ids?: readonly string[]) {
   const sql = `SELECT q.id, q.submitted_at AS at, t.external_id AS task FROM requests q
       JOIN coordinator_conversations c ON c.id=q.conversation_id
-      LEFT JOIN task_dialogues d ON d.request_id=q.id AND ${visible} LEFT JOIN tasks t ON t.id=d.task_uuid
+      LEFT JOIN task_dialogues d ON d.request_id=q.id AND q.delivery_state <> 'aborted' LEFT JOIN tasks t ON t.id=d.task_uuid
     WHERE q.coordinator_turn_no IS NOT NULL AND q.body <> ''`;
   const rows = ids ? db.prepare(sql + ' AND q.id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) : db.prepare(sql).all();
   const messages = new Map<string, Activity[]>();
