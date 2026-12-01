@@ -219,6 +219,10 @@ test('the coordinator’s execution is read directly from the linked message and
   const usage = work.jobs.find(job => job.id === execution.id);
   assert.equal(usage?.at, at(2));
   assert.deepEqual(usage?.skills, ['inspect']);
+  // Shown elsewhere: the request it made stays, its message's execution does not.
+  const elsewhere = frame(new Records([bundle('P1'), { ...task, dialogues: [] }]));
+  const left = Object.values(taskTurnsSchema.parse(await new ProjectedHistory().work(elsewhere, 'T2', ['q1'], new RunTallyCache(root))).turns)[0]!;
+  assert.equal(left.jobs.some(job => job.id === execution.id), false);
   assert.equal(taskTurnsInput.safeParse({ task: 'T2', turns: Array.from({ length: 13 }, (_, index) => `key-${index}`).join(',') }).success, false);
 });
 

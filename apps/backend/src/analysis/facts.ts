@@ -176,8 +176,8 @@ export function roundsOf(unit: Unit, now: number): Round[] {
 }
 
 /**
- * The user's messages to the coordinator (all of them, or those named), each with the Tasks it acts on or names (none
- * when it names none): one action per Task, at the time the message was sent, by message. Cancellations recorded
+ * The user's messages to the coordinator (all of them, or those named), each with the Tasks that show it (none
+ * when none does): one action per Task, at the time the message was sent, by message. Cancellations recorded
  * before admission have no message to count.
  */
 function coordinatorMessages(db: DatabaseSync, ids?: readonly string[]) {

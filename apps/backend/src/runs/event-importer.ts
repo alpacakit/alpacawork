@@ -1,7 +1,7 @@
 import { assertImportAdmission } from '../release/journal.js';
 import { thisRelease } from '../release/location.js';
 /**
- * One transactional projection of validated execution facts and managed output's first session. Cursor, receipts, results, routing dirtiness and
+ * One transactional projection of validated execution facts and managed output's first session. Cursor, receipts, results and routing dirtiness
  * move together. A coordinator's answer keeps its linked files first (`captureAnswer`).
  */
 import { join } from 'node:path';

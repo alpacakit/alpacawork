@@ -144,6 +144,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'file.write', action: { name: 'file.write' }, task: child(), allow: ['own', 'worker', 'human'] },
   { act: 'config.inspect', action: { name: 'config.inspect' }, task: null, allow: proxies },
   { act: 'config.set', action: { name: 'config.set' }, task: null, allow: proxies },
+  { act: 'coordinator.message', action: { name: 'coordinator.message' }, task: null, allow: proxies },
   ...(['settings.read', 'settings.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,
     note: 'the person\'s own settings: a Run hears the user only through quoted words' })),
   ...(['snippet.read', 'snippet.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,

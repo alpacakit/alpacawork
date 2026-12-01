@@ -135,6 +135,6 @@ for (const failure of [403, 404, 503, 'unverified'] as const) test(`prepared pro
   }));
   await act(async () => { await queryClient.fetchQuery({ ...options, staleTime: 0 }); });
   expect(posts).toEqual([]); send(); await waitFor(() => expect(posts).toHaveLength(1));
-  expect(posts[0]!.intent).toEqual(intent); 
+  expect(posts[0]!.intent).toEqual(intent);
   expect(useSitting.getState().departures.T1).toBeUndefined();
 });

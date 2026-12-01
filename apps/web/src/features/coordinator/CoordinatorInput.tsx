@@ -126,7 +126,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     if (!current) return;
     const receipt = current.values.shareReceipt ? JSON.parse(current.values.shareReceipt) as { id: string; ops: string[] } : null;
     if (receipt?.id !== shared.id) {
-      // Shared words are the person's; shared files alone leave the recipients to the screen (lifecycle.ts).
+      // Shared words are the person's; shared files alone leave the labels to the screen (lifecycle.ts).
       if (!mutateInput(draft.key, visible => {
         const before = draftDocument(visible);
         const words: Record<string, string> = shared.text ? { phase: 'composing', doc: JSON.stringify({ ...before, content: [...before.content, ...textDocument(shared.text).content] }) } : {};

@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { TaskLog } from '@alpacawork/raw';
+import { visible } from './requests.js';
 import type { CoordinatorMessageSetInput } from '@alpacawork/contract/coordinator';
 
 const touchLink = (db: DatabaseSync, task: string, message: string) => touch(db, { kind: 'dialogue', id: JSON.stringify([task, message]) });
@@ -22,7 +23,8 @@ export function linkRecord(db: DatabaseSync, taskUuid: string, record: Pick<Task
 
 /** Replaces the message's Tasks, before or after its answer, as often as needed. Its later records no longer add any. */
 export function setMessageTasks(db: DatabaseSync, input: CoordinatorMessageSetInput): { message: string; tasks: string[] } {
-  if (!db.prepare('SELECT 1 FROM requests WHERE id=? AND coordinator_turn_no IS NOT NULL').get(input.message))
+  // A message still waiting in the queue can be withdrawn, so it goes under no Task yet.
+  if (!db.prepare(`SELECT 1 FROM requests q JOIN runs r ON r.request_id=q.id WHERE q.id=? AND ${visible} AND r.state<>'queued'`).get(input.message))
     throw new Problem(PROBLEM_CODE.notFound, 'Coordinator message does not exist', undefined, { reason: { kind: 'coordinator_message_does_not_exist' } });
   const wanted = new Map<string, string>();
   for (const task of [...new Set(input.tasks ?? [])].sort()) {

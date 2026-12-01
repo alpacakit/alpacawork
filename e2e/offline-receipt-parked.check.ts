@@ -2,8 +2,7 @@ import { labelLayer } from './editor-surface.ts';
 /** Formal regression (test only): main's parked reader words (e2e/parked-recovery.check.ts) under the offline cut. The
  * automatic restore takes its current turn from a qualified server Task and is not called while there is none; the person's
  * explicit way back (ParkedReturn) stays. The flow that parks A's words is main's own, unchanged; only the cut (a refused
- * C lost from memory, live GETs held) and the anchor are added. A build without main's explicit recipients cannot run
- * it: a fixture error, not a product result. */
+ * C lost from memory, live GETs held) and the anchor are added. */
 import { test, controlledPwa } from './pwa-fixture.ts';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { commandFetch as fetch } from '../tests/helpers/command-fetch.ts';

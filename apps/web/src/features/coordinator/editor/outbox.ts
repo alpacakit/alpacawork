@@ -419,7 +419,7 @@ function empty(draft: DraftEntry | undefined, fresh?: string) {
 function readerDraftRoom(destination: string, draft: DraftEntry, taskId: string): Record<string, DraftEntry> | null {
   draft = { ...draft, values: projectInput(useDraftStore.getState().entries, destination, draft.values)! };
   if (empty(draft)) return {};
-  // Only the document's single explicit recipient can own unsent words; the viewed panel grants no ownership.
+  // Only the document's single Task label can own unsent words; the viewed panel grants no ownership.
   const named = [...taskReferencesIn(draftDocument(draft.values), [])];
   const other = draft.values.readerDraftTask ?? (named.length === 1 ? named[0] : undefined);
   if (!other || other === taskId) return null;

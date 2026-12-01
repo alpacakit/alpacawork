@@ -34,7 +34,7 @@ function pendingSpans(entries: Entries, input: string, draft: DraftEntry): Span[
   return Object.values(entries).flatMap(entry => bound(entry.values, input, draft) && retainingInput(entry.values)
     ? validSpans(entry.values, draft) ?? [] : []);
 }
-/** Recipients are shared input context; a send owns only its body, for every kind of message. */
+/** Task labels are shared input context; a send owns only its body, for every kind of message. */
 export function claimInput(entries: Entries, input: string): string {
   const draft = entries[input]!, units = documentUnits(draftDocument(draft.values)), occupied = pendingSpans(entries, input, draft);
   const spans: Span[] = [];
@@ -46,7 +46,7 @@ export function claimInput(entries: Entries, input: string): string {
   }
   return JSON.stringify({ revision: draft.revision!, spans } satisfies Portion);
 }
-/** A retained original must still have its recipient context as well as its owned body.
+/** A retained original must still have its label context as well as its owned body.
  * Changed context uses snapshot recovery instead: the recovery owner can replace prepared context,
  * park another Task's draft, or refuse to overwrite newer unowned writing.
  */
@@ -72,7 +72,7 @@ export function recoverRetainedInput(sent: Values, draft: DraftEntry): ReturnTyp
   for (const part of diffArrays(documentUnits(draftDocument(sent)), held, { comparator: same })) {
     if (part.added) return null; // A changed body cannot prove the original is still retained.
     if (!part.removed) { at += part.count; continue; }
-    // Recipient labels are shared input context, never restored over the person's current recipients.
+    // Task labels are shared input context, never restored over the person's current labels.
     const missing = part.value.filter(unit => !context(unit));
     const position = positions[at] ?? (positions.at(-1) ?? -1) + 1;
     insertions.set(position, [...insertions.get(position) ?? [], ...missing]);
@@ -164,7 +164,7 @@ export function consumeInput(entries: Entries, entry: DraftEntry): boolean {
   if (spans === null) return false;
   const doc = unitsDocument(documentUnits(draftDocument(draft.values)).filter((_, at) => !spans.some(span => covers(span, at))));
   let values: Values = { ...withoutFiles(entry.values, draft.values), doc: JSON.stringify(doc) };
-  // Prepare the remaining input, never the frozen original: its recipients may have changed while sending.
+  // Prepare the remaining input, never the frozen original: its labels may have changed while sending.
   if (!hasContent(doc, attachmentsOf(values)) && !values.uploadOps && !replyIn(doc)) values = afterSend(values, doc);
   const revision = crypto.randomUUID();
   for (const [key, sibling] of Object.entries(entries)) if (bound(sibling.values, input, draft) && sibling.values[INPUT_PORTION]) {
