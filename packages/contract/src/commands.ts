@@ -117,7 +117,7 @@ const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}).
 
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
-  `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab (or pressing it) selects one, for the user to type over. ` +
+  `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
 
 type CommandKind = 'read' | 'write' | 'run';
