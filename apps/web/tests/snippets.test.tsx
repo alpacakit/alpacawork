@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { callsSnippet, findSnippets, searchSnippets } from '@/domain/snippets';
+import { searchSnippets } from '@alpacawork/contract';
+import { callsSnippet, findSnippets } from '@/domain/snippets';
 
 const list = [
   { id: 'prerelease', key: 'prerelease', text: 'then ship it', category: 'GitHub' },

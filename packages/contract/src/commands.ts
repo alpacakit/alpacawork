@@ -16,7 +16,8 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
-import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetSetInput, snippetsResponseSchema } from './snippets.js';
+import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
+  snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
 import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
@@ -640,18 +641,24 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
-  'snippet/list': command('read', 'Read the snippets and their revision', emptyInput, [],
-    { output: snippetsResponseSchema, help: help(snippetHelp) }),
+  'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
+    text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
+  ], { output: snippetListResponseSchema, help: help(
+    'Each row shows one excerpt (about 80 characters). The answer includes the current revision.',
+    'Use snippet get to read the full text.') }),
+  'snippet/get': command('read', 'Read one snippet with its full text, or all snippets when no ID is given', snippetGetInput, [
+    text('snippet', 'Snippet ID (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help(snippetHelp, 'The answer includes the current revision.') }),
   'snippet/set': command('write', 'Add a snippet or change one', snippetSetInput, [
-    text('id', 'ID of the snippet to change (snippet list); left out, a new snippet is added'),
+    text('snippet', 'Snippet ID (snippet list); left out, a new snippet is added'),
     text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
     file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
     text('category', 'Category, or null for none', { nullable: true }),
     text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help(snippetHelp,
-    'With --id, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
   'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
-    text('id', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
+    text('snippet', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),

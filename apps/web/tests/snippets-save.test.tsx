@@ -12,7 +12,8 @@ function serve(lists: { snippets: unknown[]; revision: string }[]) {
   let at = 0;
   const sent: any[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    if (!String(url).endsWith('/snippet/set')) return Response.json(lists[at]);
+    if (String(url).endsWith('/snippet/get')) return Response.json(lists[at]);
+    expect(String(url)).toMatch(/\/snippet\/set$/);
     sent.push(JSON.parse(String(init!.body)));
     if (at < lists.length - 1) { at++; return Response.json({ error: { code: 'conflict', message: 'x', retry: 'reread', reason: { kind: 'snippets_changed' } } }, { status: 409 }); }
     return Response.json({ snippets: [], revision: 'saved' });
@@ -25,7 +26,7 @@ const change = { text: 'check it twice' };
 test('another snippet saved meanwhile is no conflict: the save goes once more on the latest list', async () => {
   const { sent, save } = serve([{ snippets: [review], revision: 'r1' }, { snippets: [review, other], revision: 'r2' }]);
   await act(() => save.current.mutateAsync({ before: review, change }));
-  expect(sent.map(each => [each.id, each.expectedRevision])).toEqual([['s1', 'r1'], ['s1', 'r2']]);
+  expect(sent.map(each => [each.snippet, each.expectedRevision])).toEqual([['s1', 'r1'], ['s1', 'r2']]);
 });
 test('the same snippet changed meanwhile is not written over, and is handed back as it is now', async () => {
   const now = { ...review, text: 'changed by an AI' };

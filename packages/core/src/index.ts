@@ -15,3 +15,4 @@ export { validateService } from './platform/service-definition.js';
 export * from './release-location.js';
 export { shellQuote } from './shell.js';
 export * from './executable.js';
+export * from './text-excerpt.js';
