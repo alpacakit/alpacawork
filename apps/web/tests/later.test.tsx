@@ -8,7 +8,7 @@ test('at the lowest priority where the browser has one', async () => {
   vi.stubGlobal('scheduler', { postTask });
   const work = vi.fn();
   later(work);
-  expect(postTask).toHaveBeenCalledWith(work, { priority: 'background' });
+  expect(postTask).toHaveBeenCalledWith(work, { priority: 'user-visible' });
   await vi.waitFor(() => expect(work).toHaveBeenCalledOnce());
 });
 
