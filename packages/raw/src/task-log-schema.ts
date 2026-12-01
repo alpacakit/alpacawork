@@ -126,6 +126,8 @@ export const taskLogSchema = z.object({
     (entry.kind === 'reported' && entry.stage?.action === 'stop' && reason.taken.code === 'dropped') ||
     (entry.placementEffect === 'released')))
     issue('reason', 'Taken belongs to a request, an answer, a release or a stop');
+  if (reason?.answerDeferred && (reason.taken || !(entry.kind === 'answered' || entry.answers)))
+    issue('reason', 'Only an answer without a verdict can defer the decision');
   if (reason?.placed && !(isRequestLog(entry.kind) ||
     (['placement_changed', 'responsible_changed'].includes(entry.kind) && entry.placementEffect !== 'released')))
     issue('reason', 'A placement reason belongs to a placement or request');

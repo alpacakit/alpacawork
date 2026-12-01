@@ -60,6 +60,7 @@ export type ControlSource = {
   /** Admission's conversation head for each placement, including workers; distinct from the review's owner head. */
   conversationHeads: ReadonlyMap<string, string | null>;
   openObligations: (taskId: string) => Obligations | null;
+  reasons: (task: SourceTask) => ReturnType<typeof taskReasons>;
   errors: ReadError[];
   estimates?: (condition: EstimateCondition) => ReturnType<typeof estimateExamples>;
 } & Words;
@@ -116,6 +117,7 @@ function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues |
     conversationHeads: read.snapshot?.headRunIds ?? new Map(), ...words,
     openObligations: taskId => read.snapshot && !error
       ? openObligationsOf(taskId, read.snapshot.requests, read.snapshot.returns, facts, questions) : null,
+    reasons: task => taskReasons(task.log, records.filter(run => run.task === task.id), read.snapshot?.returns),
     estimates: condition => readControl(root, db => databaseEstimateExamples(root, db, condition, estimatesScope ?? undefined)),
     errors: error ? [error] : [] };
 }
@@ -221,7 +223,7 @@ function questionDetail(source: ControlSource, task: SourceTask, questionId: str
  * and the instruction whose arrival withdrew it in place of an answer (`replacedBy`).
  */
 function questionRecords(log: readonly TaskLog[], { asked, closing }: ReturnType<typeof questionsOf>[number]) {
-  return { decideKinds: asked.decide!.map(item => typeof item.decide_kind === 'string' ? item.decide_kind : null),
+  return { runId: asked.runId ?? null, decideKinds: asked.decide.map(item => typeof item.decide_kind === 'string' ? item.decide_kind : null),
     ...(closing?.kind === 'answered' ? { answerParts: closing.answerParts ?? null } : {}),
     ...(closing?.kind === 'question_withdrawn' ? { replacedBy: replacing(log, closing.originCauseId) } : {}) };
 }
@@ -282,7 +284,7 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
     ...(options.question === undefined ? {} : { question: questionDetail(source, task, options.question) }),
     agents,
     ...(include.has('openObligations') ? { openObligations: source.openObligations(task.id) } : {}),
-    ...(include.has('reasons') ? { reasons: taskReasons(task.log, source.runRecords.filter(run => run.task === task.id)) } : {}),
+    ...(include.has('reasons') ? { reasons: source.reasons(task) } : {}),
     ...(usage ? { usage } : {}),
     ...(wantsEstimates ? { estimateExamples: estimateCondition
       ? (source.estimates?.(estimateCondition) ?? estimateExamples(source, estimateCondition)) : null } : {}),

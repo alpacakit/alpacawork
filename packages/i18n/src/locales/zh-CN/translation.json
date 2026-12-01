@@ -88,6 +88,8 @@
       "answer_file_exceeds_attachment_limit": "回答文件超过了附件大小上限",
       "answer_file_not_conversation": "回答文件不在此对话中",
       "answer_taken_needs_accept_question": "回答是否接受成果的问题时可以使用 --taken。",
+      "answer_taken_needs_run": "此问题没有可供判断结果的运行。请直接回答，无需指定判断。",
+      "answer_taken_required": "请选择 --taken {{choices}}。如果尚未决定，请使用 later。选择 fix、redo 或 dropped 时，还需提供 --cause。",
       "answer_text_was_not_read": "未读取到回答正文",
       "assign_responsible_first_task_with_children_or_work_under_way_has_one": "请先为 {{tasks}} 指派负责人。有子任务或有工作正在进行的任务需要负责人",
       "attached_file_missing": "未找到附件",

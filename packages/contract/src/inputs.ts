@@ -217,6 +217,7 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
  * question (`answers`), all in `instruction`. Revisions are shared with the answer path, never an alias.
  */
 export const ANSWER_TAKEN = [...TAKEN, 'later'] as const;
+export const ANSWER_TAKEN_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema, answers: logIdSchema.optional(),
   agent: nonempty.optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),

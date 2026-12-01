@@ -12,7 +12,7 @@ import { askText, askWords, requestText, turnAsk, turnAsker } from './turn-words
 
 const maxWords = 200;
 const cut = (text: string | null) => text === null ? null : excerpt(text, maxWords).words;
-const verdictWords = (verdict: TurnVerdict | null) => verdict && { ...verdict, note: cut(verdict.note) };
+const verdictWords = (verdict: TurnVerdict) => ({ ...verdict, note: cut(verdict.note) });
 
 type Sections = Pick<AnalysisTurnDetail, 'asks' | 'jobs' | 'seats' | 'notes' | 'working'>;
 type Entry = { [K in keyof Sections]: { section: K; row: Sections[K][number] } }[keyof Sections];
@@ -109,12 +109,12 @@ export async function readAnalysisTurn(index: HistoryTurnRecords, input: Analysi
     for (const row of splitRow(detail, ['skills', 'mcp'])) entries.push({ section: 'seats', row });
   }
   for (const { runs, request, report, placed, placement: _placement, ...job } of work.jobs) {
-    const detail = { ...job, ...uses.job(job.id), verdict: verdictWords(job.verdict),
+    const detail = { ...job, ...uses.job(job.id), verdicts: job.verdicts.map(verdictWords),
       assignments: runs.map(run => ({ run, link: index.links.get(run) ?? null, modelId: runModels.get(run) ?? null })),
       request: request && { ...request, ...excerpt(request.words, maxWords, request.more) },
       report: report && { ...report, ...excerpt(report.words, maxWords, report.more) },
       placed: placed && { ...placed, note: cut(placed.note) } };
-    for (const row of splitRow(detail, ['assignments', 'skills', 'mcp', 'conversation'])) entries.push({ section: 'jobs', row });
+    for (const row of splitRow(detail, ['assignments', 'skills', 'mcp', 'conversation', 'verdicts'])) entries.push({ section: 'jobs', row });
   }
   for (const note of work.notes)
     entries.push({ section: 'notes', row: note.kind === 'conversation' ? note : { ...note, note: cut(note.note) } });
@@ -122,7 +122,7 @@ export async function readAnalysisTurn(index: HistoryTurnRecords, input: Analysi
   return {
     task, turn: key, version, head, wall: work.ms, toResult: work.toResult, usage, coordinator, total: work.jobs.length,
     result: result && reply ? { at: result.at, run: result.runId ?? null, ...excerpt(reply.words, maxWords, reply.more) } : null,
-    verdict: verdictWords(work.verdict), next: work.next,
+    verdicts: work.verdicts.map(verdictWords),
     ...sectionPage(entries, ['turn', task, key, version], input),
   };
 }

@@ -1,3 +1,4 @@
+import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
@@ -213,6 +214,7 @@ const taskReasonViewSchema = z.strictObject({
   taken: z.object({ ...takenReasonSchema.shape,
     of: z.strictObject({ request: z.string(), run: runIdSchema.nullable() }).nullable() }).strict().optional(),
   placed: placedReasonSchema.optional(), trigger: triggerReasonSchema.optional(),
+  question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
 const taskGetResultSchema = z.looseObject({
   task: z.looseObject({
@@ -343,6 +345,7 @@ const definitions = {
       'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
       'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
       'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.',
+      'A turn may appear in several --by taken groups. Each group counts a turn once for that outcome. Rows list the recorded outcomes in verdicts.',
       'For a running turn, --value wall measures time through the latest recorded event.',
       'Skill and MCP breakdowns report usesUnknown, the number of ended Runs without usable tool tallies.') }),
   'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
@@ -352,6 +355,7 @@ const definitions = {
       text('cursor', 'Cursor from the previous page of this turn'), number('limit', 'Maximum jobs per page (default 50, maximum 200)'),
     ], { output: analysisTurnViewSchema, help: help(
       'Request and report previews are limited to 200 characters. Use --job with a job or ask ID for the entire request and its source, or run get for a Run’s result.',
+      'The turn and each job list verdicts oldest first. A verdict may name the question it answers and the work that followed.',
       'Pages share a byte budget across requests, seats, jobs, notes and working intervals. Follow the cursor to read the rest.',
       'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.',
       'An assignment link is null for a Run with no task-turn attribution, such as a Coordinator Run.') }),
@@ -477,7 +481,8 @@ const definitions = {
     ...causeOptions, ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
-    'Check decideKinds in task get --task <task> --question <ID>. AI actors must give --taken when it includes accept. In a mixed question, choose based on the accept items. Use later for discussion or a follow-up question before deciding.',
+    'In task get --task <task> --question <ID>, check that the question has a Run and decideKinds includes accept. Then AI actors must give --taken. In a mixed question, choose based on the accept items. Use later to discuss or ask before deciding.',
+    'If acceptance items have different outcomes, give the more consequential one (send back over adopt) and explain each item in the answer.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
     'A late answer becomes an ordinary instruction and names the original question in its outcome. Expired questions refuse answers.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',

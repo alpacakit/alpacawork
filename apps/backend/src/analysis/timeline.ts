@@ -2,7 +2,7 @@ import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import type { TestObservation } from '../runs/step-evidence.js';
-import { recordedVerdicts } from '../control/recorded-verdicts.js';
+import { recordedVerdicts, resultAnswers } from '../control/recorded-verdicts.js';
 /**
  * One task's timeline (analysis trace) and the situation at one instant (analysis at), built from the records as they
  * are: the task log (states, questions, instructions, reports), the Runs (queue, run, compactions), each Run's step
@@ -298,7 +298,7 @@ function takenByRun(records: TraceRecords) {
   return (run: TraceRun): RunTaken | undefined => {
     if (run.supersededBy) return undefined;
     const request = records.requests.get(run.request);
-    const recorded = verdicts.of(run);
+    const recorded = verdicts.of(run) ?? verdicts.answers.get(run.id)?.at(-1);
     if (recorded) {
       const { code, cause, aspects } = recorded.taken;
       return { code, cause, aspects, source: 'recorded', log: recorded.entry.id };
@@ -372,19 +372,22 @@ export function marks(records: TraceRecords): AnalysisMark[] {
   for (const task of records.tasks) {
     if (!shown.has(task.id)) continue;
     const lane = taskLane(task.id), asked = new Map(questionsOf(task.log).map(question => [question.asked.id, question.asked]));
+    const answers = resultAnswers(task.log);
     for (const entry of task.log) {
+      const answer = answers.get(entry.id);
       const at = iso(Date.parse(entry.at)), base = { id: entry.id, lane, at, task: task.id };
       if (isRequestLog(entry.kind)) {
         const request = records.requests.get(entry.id);
         result.push({ ...base, kind: 'instruction', request: entry.id,
-          by: request?.by ?? (speaksForUser(entry.actor) ? 'user' : 'parent'),
+          by: answer ? answer.question.askedTo === null ? 'user' : 'parent' : request?.by ?? (speaksForUser(entry.actor) ? 'user' : 'parent'),
           purpose: entry.kind === 'review_sent_back' ? 'send-back' : request?.purpose ?? 'instruction',
-          taken: entry.reason?.taken ?? null, placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
+          taken: entry.reason?.taken ?? null, ...(answer && { answeredBy: answer.question.askedTo ?? 'user' }),
+          placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
       } else if (entry.kind === 'answered' && entry.questionId) {
         const question = asked.get(entry.questionId);
         const taken = entry.reason?.taken;
         result.push({ ...base, kind: 'answer', question: entry.questionId,
-          by: !taken && speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
+          by: answer ? answer.question.askedTo ?? 'user' : speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
           ...(taken && { taken }) });
       } else if (entry.kind === 'question_withdrawn' && entry.questionId)
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });

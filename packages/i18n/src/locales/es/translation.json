@@ -88,6 +88,8 @@
       "answer_file_exceeds_attachment_limit": "El archivo de respuesta supera el límite de tamaño de los archivos adjuntos",
       "answer_file_not_conversation": "El archivo de respuesta no está en esta conversación",
       "answer_taken_needs_accept_question": "Usa --taken al responder a una pregunta sobre si se acepta un resultado.",
+      "answer_taken_needs_run": "Esta pregunta no tiene una ejecución cuyo resultado se pueda evaluar. Envía la respuesta sin indicar una decisión.",
+      "answer_taken_required": "Elige --taken {{choices}}. Usa later si aún estás decidiendo. Para fix, redo o dropped, indica también --cause.",
       "answer_text_was_not_read": "No se leyó el texto de la respuesta",
       "assign_responsible_first_task_with_children_or_work_under_way_has_one": "Asigna primero un responsable a {{tasks}}. Una tarea con subtareas o con trabajo en curso necesita un responsable",
       "attached_file_missing": "No se encontró el archivo adjunto",

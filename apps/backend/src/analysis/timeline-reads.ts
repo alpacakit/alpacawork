@@ -10,15 +10,14 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { requestHeading } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
-import { RUN_FILES, carrierOf, runFolder, type RunRecord } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import { analysisStepsMissingSchema, type AnalysisEvidence } from '@alpacawork/contract/analysis';
 import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogsOf } from '../control/task-history.js';
-import { answerVerdicts, answerWakeRequest } from '../control/recorded-verdicts.js';
-import { returnIdOf } from '../control/return-rules.js';
+import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
 import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
 import { runStepIndexOf } from '../runs/run-steps.js';
@@ -165,21 +164,17 @@ function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answe
 }
 
 function runsAfterAnswers(root: string, db: DatabaseSync, logs: Iterable<readonly TaskLog[]>, runs: readonly RunRecord[]) {
-  const answers = [...logs].flatMap(log => [...answerVerdicts(log).values()]
-    .flatMap(({ entry, taken }) => entry.kind === 'answered' && needsCause(taken.code) ? [entry.id] : []));
-  const found = new Map<string, string>();
-  if (!answers.length) return found;
-  const byRequest = new Map(runs.map(run => [run.requestId, run])), byId = new Map(runs.map(run => [run.id, run]));
+  const answers = [...logs].flatMap(log => [...resultAnswers(log).values()].filter(({ entry }) => needsCause(entry.reason?.taken?.code)));
+  if (!answers.length) return new Map<string, string>();
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
   try {
-    for (const causeLogId of answers) {
-      const row = store.getReturn(returnIdOf({ causeLogId, outcome: 'answer' }));
-      const wake = row && answerWakeRequest(row), run = wake && byRequest.get(wake[1]);
-      const actual = run && carrierOf(run, id => byId.get(id));
-      if (actual) found.set(causeLogId, actual.id);
-    }
+    const notices = answerNotices(answers, ids => store.getReturns(ids));
+    const receipts = answerReceipts(runs, id => notices.get(id));
+    return new Map(answers.flatMap(answer => {
+      const run = receipts.received(answer);
+      return run ? [[answer.entry.id, run.id] as const] : [];
+    }));
   } finally { store.close(); }
-  return found;
 }
 
 /**
@@ -308,18 +303,26 @@ export async function readFindings(root: string, input: AnalysisFindingsInput): 
   const scope = input.scope ?? 'self', records = await readTimelineRecords(root, input.task, scope), window = windowOf(records, {});
   const thresholds = thresholdsOf(input.threshold), chosen = input.rules ?? allRules;
   const stepless = !records.runs.some(run => run.steps !== null && run.started !== null && run.state !== 'joined');
-  const found = findFindings(records, window, chosen, thresholds);
-  const findings = found.slice(0, input.limit ?? FINDINGS).map(item => {
+  const found = findFindings(records, window, chosen, thresholds), page = found.slice(0, input.limit ?? FINDINGS);
+  const findings = page.map(item => {
     const id = `${item.rule}:${item.anchor}`;
     return { id, rule: item.rule, at: iso(item.at), durationMs: item.durationMs, lane: item.lane, count: item.count,
       threshold: thresholds[item.rule], source: item.source, evidence: item.evidence, ...(item.taken && { taken: item.taken }), line: evidenceLine(records, item.evidence[0]!),
       url: sceneUrl(records.root, scope, { at: item.at, finding: id }) };
   });
+  const logIds = new Set(page.flatMap(item => item.rule === 'rework' ? [item.anchor] : []));
+  const relatedAnswers = logIds.size ? records.tasks.flatMap(task => {
+    const answers = [...resultAnswers(task.log).values()];
+    const subjects = new Set(answers.filter(({ entry }) => logIds.has(entry.id)).map(answer => answer.run));
+    return answers.flatMap(({ entry, question, run }) => entry.reason?.taken && subjects.has(run) && !logIds.has(entry.id)
+      ? [{ log: entry.id, task: task.id, at: entry.at, run, question, taken: entry.reason.taken }] : []);
+  }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : [];
   return {
     head: { ...headOf(records, input.timeZone), from: iso(window.from), to: iso(window.to) },
     rules: { set: 'experimental', used: chosen.map(rule => ({ rule, threshold: thresholds[rule] })),
       skipped: stepless ? chosen.filter(rule => STEP_RULES.has(rule)).map(rule => ({ rule, reason: 'no-step-times' as const })) : [] },
     findings, total: found.length, url: sceneUrl(records.root, scope),
+    ...(relatedAnswers.length && { relatedAnswers }),
   };
 }
 

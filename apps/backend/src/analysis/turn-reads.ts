@@ -66,7 +66,7 @@ function* summary(records: RecordsReader, task: string, project: string, self: b
     const ask = turnAsk(boundary), preview = ask && askWords(ask);
     const words = excerpt(preview?.words ?? '', 120, preview?.more);
     rows.push({ row: { task, title, project, turn: boundary.key, from: boundary.from, resultAt: boundary.result?.at ?? null, by: turnAsker(ask),
-      ...words, asks: boundary.asks.length, agents: agents.size, wall: facts.ms, taken: facts.verdict?.code ?? 'none', cause: facts.verdict?.cause ?? null,
+      ...words, asks: boundary.asks.length, agents: agents.size, wall: facts.ms, verdicts: facts.decisions.map(({ taken: { code, cause } }) => ({ code, cause })),
       reasons: facts.reasons, merged }, from: Date.parse(boundary.from), owner: first?.run ?? null,
       usage: { total: turnUsage(launches, null), liveFrom: launches.flatMap(run => run.live ? [run.started] : []) }, coordinator, ids, link });
     yield;
@@ -74,13 +74,16 @@ function* summary(records: RecordsReader, task: string, project: string, self: b
   return rows;
 }
 
+const outcomes = (row: SummaryRow): readonly (AnalysisTurnRow['verdicts'][number]['code'] | 'none')[] =>
+  row.verdicts.length ? [...new Set(row.verdicts.map(verdict => verdict.code))] : ['none' as const];
+
 function groups(input: AnalysisTurnsInput, item: Summary, owner: AnalysisTurnRow['owner'], frame: PublishedFrame, tallies: ReadonlyMap<string, Tally>): Group[] {
   switch (input.by) {
     case 'agent': return owner ? alone(owner.agent) : alone('owner:none', 'No owner Run');
     case 'model': return owner ? [modelKeyOf(owner.model, owner.effort)] : alone('owner:none', 'No owner Run');
     case 'effort': return [usageGroup('effort', owner?.effort ?? null)];
     case 'project': return alone(item.row.project, frame.records.bundle(item.row.project)?.task.meta.title ?? item.row.project);
-    case 'taken': return alone(item.row.taken);
+    case 'taken': return outcomes(item.row).map(key => ({ key, label: key }));
     case 'skill': case 'mcp': return [...tools(item, input.by, tallies).values()];
     default: return [];
   }
@@ -179,7 +182,8 @@ export class AnalysisTurnReader {
     const coordinator = new Map<string, RunContribution>(), entries: Entry[] = [], tokens: number[] = [], wall: number[] = [];
     for (const item of candidates) {
       if (slices.due) await slices.pause();
-      if (!inDays(date(item.from), head.period) || input.taken && item.row.taken !== input.taken) continue;
+      const codes = outcomes(item.row);
+      if (!inDays(date(item.from), head.period) || input.taken && !codes.includes(input.taken)) continue;
       const identity = item.owner && usageIdentity(item.owner, models);
       if (!matchesUsage(identity ?? { name: '', effort: null }, input)) continue;
       if (input.skill && !tools(item, 'skill', tallies).has(input.skill)) continue;
@@ -191,7 +195,7 @@ export class AnalysisTurnReader {
       counts.turns++;
       counts.unanswered += Number(item.row.resultAt === null);
       counts.oneRun += Number(total.launches === 1);
-      counts.taken[item.row.taken]++;
+      for (const code of codes) counts.taken[code]++;
       addUsage(counts.usage, { ...total, runMs: turnTime(item.usage, now) });
       for (const key of Object.keys(counts.link) as (keyof typeof counts.link)[]) counts.link[key] += item.link[key];
       for (const { id, usage } of item.coordinator) coordinator.set(id, usage);
@@ -206,7 +210,7 @@ export class AnalysisTurnReader {
           const row = grouped.get(key) ?? { key, label, turns: 0, tokens: null, fix: 0 };
           row.turns++;
           if (sum !== null) row.tokens = (row.tokens ?? 0) + sum;
-          row.fix += Number(item.row.taken === 'fix');
+          row.fix += Number(codes.includes('fix'));
           grouped.set(key, row);
         }
       } else entries.push({ item, owner, value: valueOf(item, input.value, now) });

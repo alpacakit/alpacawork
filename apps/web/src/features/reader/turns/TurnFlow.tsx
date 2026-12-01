@@ -121,9 +121,11 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
             if (item.kind === "note") return <NoteRow key={item.key} note={item.note} track={track} />;
             if (item.kind === "record") return <RecordRow key={item.key} row={item.row} to={naming(item.to)} named={named === item.row.key} track={track} reading={reading} />;
             const { job } = item, verdict = verdictOf(job), judge = verdict ? judgeSeat(job, verdict, work) : null, seat = bySeat.get(job.seat)!;
-            const place: JobPlace = { asker: naming(job.asker), judge: verdict ? verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : naming(judge) : null,
-              own: columns.find(each => each.seats.includes(job.seat))?.label ?? "", bare: rails, rails, oldFirst, jump: job.next?.job && items.some(each => each.key === job.next!.job) ? () => jump(job.next!.job!) : undefined };
-            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()}`} track={track} reading={reading}
+            const targets = job.verdicts.flatMap(({ next }) => next?.job && items.some(item => item.key === next.job) ? [next.job] : []);
+            const place: JobPlace = { asker: naming(job.asker),
+              own: columns.find(each => each.seats.includes(job.seat))?.label ?? "", bare: rails, rails, oldFirst,
+              jump: targets.length ? id => targets.includes(id) ? () => jump(id) : undefined : undefined };
+            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()} ${JSON.stringify(targets)}`} track={track} reading={reading}
               judged={verdict && (rails ? <RailMark verdict={verdict} oldFirst={oldFirst} /> : column(judge) >= 0 ? <JudgeMark verdict={verdict} at={column(judge)} working={working(item)} {...lines} /> : <Track item={null} working={working(item)} {...lines} />)}
 />;
           })}</ol></div></section>)}
@@ -133,7 +135,8 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
 
 const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kind === "job" && item.job.asker === seat || item.kind === "record" && item.to === seat;
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
-const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.by === "asker" ? job.asker
+const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.question?.askedTo
+  ? work.seats.find(seat => seat.task === verdict.question?.askedTo)?.key ?? null : verdict.by === "asker" ? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;
 
 function Heads({ columns }: { columns: readonly Column[] }) {

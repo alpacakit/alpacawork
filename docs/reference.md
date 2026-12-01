@@ -211,6 +211,8 @@ counts the period's Runs that have them. A placement's agent, model and effort a
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
 
+For a rework finding from an answer, `relatedAnswers` gives other judgments on the same Run.
+
 A History turn belongs to the local day it began. Use the same project, time zone and dates as
 `analysis usage`. Across all time each task Run is counted once under its top-level Task.
 Shorter periods can give different totals because `usage` selects Runs by their start date.
@@ -222,7 +224,8 @@ Use `--model`, `--effort` or `--effort-missing` to select by the first owner Run
 `--skill` takes an exact skill name. `--mcp` takes the JSON pair `[provider, name]` from
 `--by mcp`. `--taken` accepts `adopted`, `fix`, `redo`, `dropped` or `none` (no recorded decision).
 Breakdowns support `model`, `effort`, `agent`, `project`, `taken`, `skill` and `mcp`.
-A turn can appear in more than one skill or MCP group. Choose `--value tokens|output|runMs|wall|launches`
+A turn can appear in more than one skill, MCP or taken group. Each verdict group counts the turn once.
+List rows give the recorded codes and causes in chronological order in `verdicts`. Choose `--value tokens|output|runMs|wall|launches`
 to list the largest first. For a running turn, `wall` measures time through the latest recorded event.
 The default order is newest first. The list and breakdown have 20 rows
 per page by default and accept at most 100. Long rows can reduce the page size. Use `--cursor` with
@@ -242,6 +245,8 @@ an existing Run. Jobs are ordered oldest first by report time, or by request tim
 (by start time for execution-only jobs). Pages default to 50 jobs and accept at most 200. Requests, seats, jobs, notes and
 working intervals share the list's byte budget. Follow the cursor until it is null to read all sections. For large
 seats or jobs, append the arrays in `continuation` rows to the seat key or job ID already read.
+The detail gives the turn’s and each job’s `verdicts` in chronological order. Each verdict can name
+the question and its recipient (`askedTo` is null for the user) and has `next` for the work after a send-back.
 If the turn changes between reads, start again without a cursor. Each assignment's `modelId` uses the
 reported model when available, then the launch setting. Seats group by launch settings and display a reported
 model when one is available. An assignment's `link` is null when the Run has no task-turn attribution, such as for

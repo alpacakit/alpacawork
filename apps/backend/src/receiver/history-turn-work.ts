@@ -21,7 +21,7 @@ type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: R
 
 const failed = (run: TurnRun) => run.state === 'failed' || run.state === 'cancelled';
 const started = (run: TurnRun) => run.started_at ?? run.created_at;
-const sentBack = (verdict: TurnVerdict | null) => verdict?.code === 'fix' || verdict?.code === 'redo';
+const sentBack = (verdict: Pick<TurnVerdict, 'code'> | undefined) => verdict?.code === 'fix' || verdict?.code === 'redo';
 const by = (kind: string): TurnVerdict['by'] =>
   kind === 'human' ? 'user' : kind === 'main' ? 'coordinator' : kind === 'placement' ? 'asker' : null;
 const elapsed = (from: string, to: string) => Math.max(0, Date.parse(to) - Date.parse(from));
@@ -42,25 +42,24 @@ function recorded(index: HistoryTurnRecords, run: TurnRun | undefined) {
   return index.verdicts.of({ id: run.id, request: run.requestId, supersededBy: run.supersededBy });
 }
 
-function verdictOf(decision: Decision | undefined): TurnVerdict | null {
-  if (!decision) return null;
-  const { taken, entry, question } = decision;
-  return { code: taken.code, cause: taken.cause, aspects: taken.aspects, note: taken.note ?? null, at: entry.at,
-    by: question ? question.askedTo === null ? 'user' : 'asker' : by(entry.actor.kind) };
+function verdictOf(decision: Decision, next: TurnFollow | null): TurnVerdict {
+  const { taken, entry, answer } = decision;
+  return { code: taken.code, cause: taken.cause, aspects: taken.aspects, note: taken.note ?? null, at: entry.at, next,
+    by: answer ? answer.question.askedTo === null ? 'user' : 'asker' : by(entry.actor.kind),
+    ...(answer && { question: answer.question }) };
 }
 
-function outcome(index: HistoryTurnRecords, job: TurnJobRecords): TurnOutcome {
-  const run = reportRun(index, job);
+function outcome(index: HistoryTurnRecords, job: TurnJobRecords, run: TurnRun | undefined,
+  decision: Decision | undefined, since?: string): TurnOutcome {
   const released = placementOf(index, job)?.endedAt;
   if (run?.state === 'failed') return { end: 'failed', at: run.ended_at };
   if (released && (!run || !isRunEnded(run.state) || run.state === 'cancelled' && run.reason === 'scope_invalidated'))
     return { end: 'dropped', at: released };
   if (run && failed(run)) return { end: 'failed', at: run.ended_at };
-  const verdict = verdictOf(recorded(index, run));
-  if (verdict)
-    return { end: sentBack(verdict) ? 'sentBack' : verdict.code === 'dropped' ? 'dropped' : 'adopted', at: verdict.at };
-  const report = run && index.reportOf(run);
-  if (report) return { end: 'reported', at: report.at };
+  if (decision)
+    return { end: sentBack(decision.taken) ? 'sentBack' : decision.taken.code === 'dropped' ? 'dropped' : 'adopted', at: decision.entry.at };
+  const report = run?.task != null && index.reportOf(run);
+  if (report && (!since || sameInstant(report.at, since) >= 0)) return { end: 'reported', at: report.at };
   if (!run || !isRunEnded(run.state)) return { end: 'working', at: run?.started_at ?? job.request?.submittedAt ?? null };
   return { end: 'reported', at: run.ended_at };
 }
@@ -73,24 +72,40 @@ function jobFor(index: HistoryTurnRecords, request: string) {
   return (run ? index.jobOfRun.get(run) : undefined) ?? job;
 }
 
-function after(index: HistoryTurnRecords, decision: Decision | undefined, turn: string, dependencies?: Set<string>): TurnFollow | null {
-  if (!decision || !sentBack(verdictOf(decision))) return null;
-  const first = jobFor(index, index.answerWake.get(decision.entry.id) ?? decision.entry.id);
-  if (!first) return null;
-  dependencies?.add(first.id);
-  const initial = outcome(index, first);
-  let last = initial, job: TurnJobRecords | undefined = first;
-  const seen = new Set<string>();
-  while (job && last.end === 'sentBack' && !seen.has(job.id)) {
-    seen.add(job.id);
-    const nextDecision = recorded(index, reportRun(index, job));
-    job = nextDecision && jobFor(index, nextDecision.entry.id);
-    if (job && !seen.has(job.id)) {
-      dependencies?.add(job.id);
-      last = outcome(index, job);
-    }
+function continuation(index: HistoryTurnRecords, decision: Decision) {
+  if (!decision.answer) {
+    const job = jobFor(index, decision.entry.id);
+    return job && { job, run: reportRun(index, job) };
   }
-  return { ...initial, job: first.turn === turn ? first.id : null, later: first.turn !== turn, last };
+  const run = index.receipts?.received(decision.answer);
+  const job = run && index.jobOfRun.get(run.id);
+  // Read the current Run through its job. The lightweight index can advance without rebuilding the links.
+  return job && { job, run: job.runs.find(candidate => candidate.id === run.id) };
+}
+
+function after(index: HistoryTurnRecords, decision: Decision, turn: string, dependencies?: Set<string>): TurnFollow | null {
+  if (!sentBack(decision.taken)) return null;
+  const first = continuation(index, decision);
+  if (!first) return null;
+  const seen = new Set([decision.entry.id]);
+  const follow = ({ job, run }: NonNullable<ReturnType<typeof continuation>>, cause: Decision) => {
+    dependencies?.add(job.id);
+    const since = cause.entry.at;
+    const next = runDecisions(index, run).filter(candidate =>
+      !seen.has(candidate.entry.id) && sameInstant(candidate.entry.at, since) >= 0 &&
+      (!candidate.answer || sameInstant(candidate.answer.askedAt, since) > 0)).at(-1);
+    return { next, outcome: outcome(index, job, run, next, cause.answer ? since : undefined) };
+  };
+  const initial = follow(first, decision);
+  let last = initial;
+  while (last.next && last.outcome.end === 'sentBack') {
+    const next = last.next;
+    seen.add(next.entry.id);
+    const work = continuation(index, next);
+    if (!work) break;
+    last = follow(work, next);
+  }
+  return { ...initial.outcome, job: first.job.turn === turn ? first.job.id : null, later: first.job.turn !== turn, last: last.outcome };
 }
 
 /** Why a Run failed, as History says it of a failed Run. */
@@ -115,8 +130,11 @@ const placementTask = (index: HistoryTurnRecords, request: TurnJobRecords['reque
   request?.author.kind === 'placement'
     ? index.placements.get(request.author.placementId)?.taskId ?? index.records.placementOwner(request.author.placementId) : undefined;
 
-function subjectJob(index: HistoryTurnRecords, subject: string) {
-  return index.jobOfRun.get(index.returned.get(subject) ?? subject) ?? index.jobs.get(subject);
+function subjectRun(index: HistoryTurnRecords, request: string, subject: string) {
+  const answer = index.answers.get(request)?.answer;
+  const id = answer?.run ?? index.returned.get(subject);
+  const job = id ? index.jobOfRun.get(id) : index.jobs.get(subject);
+  return { job, run: job && (id ? job.runs.find(run => run.id === id) : reportRun(index, job)) };
 }
 
 function jobCaller(index: HistoryTurnRecords, job: TurnJobRecords) {
@@ -124,20 +142,18 @@ function jobCaller(index: HistoryTurnRecords, job: TurnJobRecords) {
   return { job: caller, run: caller?.runs.find(run => run.id === id) };
 }
 
-const turnReason = (verdict: TurnVerdict | null): TurnHead['reasons'][number] | null =>
-  verdict?.cause && (sentBack(verdict) || verdict.code === 'dropped') ? `taken:${verdict.cause}` : null;
+const inOrder = (a: Decision, b: Decision) => sameInstant(a.entry.at, b.entry.at);
+function runDecisions(index: HistoryTurnRecords, run: TurnRun | undefined, includeAnswers = true): Decision[] {
+  const ordinary = recorded(index, run);
+  const answers = run && includeAnswers ? index.verdicts.answers.get(run.id) ?? [] : [];
+  return ordinary ? [...answers, ordinary].sort(inOrder) : answers;
+}
 
 type IndexedTurn = NonNullable<ReturnType<HistoryTurnRecords['turns']['get']>>;
-/** A turn's own verdict: that on its result (an answer to the question it ended on, else the decision on its Run), or a later answer to another question it asked. */
-function ownDecision(index: HistoryTurnRecords, { boundary: { result }, consultations }: IndexedTurn) {
-  const { answers } = index.verdicts;
+function ownDecisions(index: HistoryTurnRecords, { boundary: { result }, answers }: IndexedTurn) {
   const job = result?.runId && index.jobOfRun.get(result.runId);
-  let last = result && answers.get(result.id) || recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined);
-  for (const question of consultations) {
-    const answer = answers.get(question);
-    if (answer && (!last || sameInstant(answer.entry.at, last.entry.at) >= 0)) last = answer;
-  }
-  return last;
+  const ordinary = recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined);
+  return ordinary ? [...answers, ordinary].sort(inOrder) : [...answers].sort(inOrder);
 }
 /** What of a Run a turn's work reads and a later record of it can change; the rest is fixed with its ID. */
 const marks = new WeakMap<TurnRun, string>();
@@ -164,9 +180,8 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
   let last = boundary.result?.at ?? boundary.from;
   const mark = (at: string) => { last = latest(last, at); };
   const reasons = new Set<TurnHead['reasons'][number]>();
-  const addVerdict = (decision: Decision | undefined) => {
-    const reason = turnReason(verdictOf(decision));
-    if (reason) reasons.add(reason);
+  const addVerdict = ({ taken }: Decision) => {
+    if (taken.cause) reasons.add(`taken:${taken.cause}`);
   };
   const runs = turn.jobs.flatMap(job => job.runs);
   for (const ask of boundary.asks) mark(ask.at);
@@ -184,7 +199,8 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     for (const run of job.runs) {
       mark(duration(run));
       for (const change of index.sources.get(run.task)?.changes.get(run.id) ?? []) mark(change.at);
-      if (run === report || role === 'owner') addVerdict(recorded(index, run));
+      if (run === report || role === 'owner') runDecisions(index, run, false).forEach(addVerdict);
+      if (role === 'child') index.verdicts.answers.get(run.id)?.forEach(addVerdict);
     }
     const log = role !== 'owner' && report && index.reportOf(report);
     if (log) mark(log.at);
@@ -194,10 +210,10 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
     if (noteOf(log)) mark(log.at);
   }
-  const decision = ownDecision(index, turn);
-  addVerdict(decision);
+  const decisions = ownDecisions(index, turn);
+  decisions.forEach(addVerdict);
   return { ms: elapsed(boundary.from, last), toResult: boundary.result !== null && elapsed(boundary.result.at, last) === 0,
-    runs, decision, verdict: verdictOf(decision), reasons: [...reasons].sort() };
+    runs, decisions, reasons: [...reasons].sort() };
 }
 
 /** Heads reserve the work rows and version their sources, without extracting text or reading tallies. */
@@ -227,10 +243,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
       mark(ready);
     }
   };
-  const decide = (decision: Decision | undefined) => {
-    const verdict = verdictOf(decision);
-    if (verdict) mark([verdict, after(index, decision, key, dependencies)]);
-  };
+  const decide = (decision: Decision) => mark(verdictOf(decision, after(index, decision, key, dependencies)));
   // A server started again may have read more of what a Run used than one that held the same records.
   mark([generation, boundary.from, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
     event.id, event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
@@ -253,13 +266,14 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (first || !seated(role, job.task).some(seat => seat.placements.has(placement!.id))) addSeat(role, job.task, report ?? first, placement?.id, placement?.profileKey);
     mark([request?.id ?? null, placement?.profileKey ?? null, placement?.endedAt ?? null]);
     if (request?.reason?.taken?.of) {
-      const prior = subjectJob(index, request.reason.taken.of), run = prior && reportRun(index, prior);
+      const { job: prior, run } = subjectRun(index, request.id, request.reason.taken.of);
       if (prior) dependencies.add(prior.id);
       if (run) mark(index.reportOf(run)?.at ?? run.ended_at);
     }
     for (const run of job.runs) {
       observe(run);
-      if (run === report || (id === job.task && role === 'owner')) decide(recorded(index, run));
+      if (run === report || role === 'owner') runDecisions(index, run, false).forEach(decide);
+      if (role !== 'owner') index.verdicts.answers.get(run.id)?.forEach(decide);
       const conversation = index.sources.get(run.task)?.changes.get(run.id);
       if (conversation?.length) mark(conversation);
       addSeat(workerRole(id, run.task, run.role === 'worker'), run.task, run);
@@ -291,10 +305,9 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     }
     mark([log.id, log.at, log.reason, log.launchValues, log.placementEffect]);
   }
-  const own = ownDecision(index, turn), resultRun = own?.question?.runId ?? boundary.result?.runId;
-  const resultJob = resultRun && index.jobOfRun.get(resultRun);
+  const resultJob = boundary.result?.runId && index.jobOfRun.get(boundary.result.runId);
   if (resultJob) dependencies.add(resultJob.id);
-  decide(own);
+  ownDecisions(index, turn).forEach(decide);
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
   const head = { from: boundary.from, to: turn.to, seats: seats.size, version, live, reasons: turnFacts(index, id, turn).reasons };
   return { head, dependencies, readiness };
@@ -349,7 +362,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     }
     // The coordinator's usage belongs to its execution, even when it sent several instructions.
     if (run.pids.agent !== null) {
-      jobs.push({ id: run.id, at: started(run), seat: lane.row.key, asker: null, request: null, report: null, verdict: null, next: null, runs: [run.id],
+      jobs.push({ id: run.id, at: started(run), seat: lane.row.key, asker: null, request: null, report: null, verdicts: [], runs: [run.id],
         ...emptyUses(), conversation: [], placed: null });
       jobRuns.set(run.id, [run]);
     }
@@ -358,7 +371,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const first = runs.find(run => run.pids.agent !== null);
     if (!first) return;
     const id = `${first.id}:usage`;
-    jobs.push({ id, at: started(first), seat, asker: null, request: null, report: null, verdict: null, next: null, runs: runs.map(run => run.id),
+    jobs.push({ id, at: started(first), seat, asker: null, request: null, report: null, verdicts: [], runs: runs.map(run => run.id),
       ...emptyUses(), conversation: [], placed: null });
     jobRuns.set(id, runs);
   }
@@ -393,11 +406,10 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         else conversation.push({ at, change });
       }
       if (own && run.started_at && run.pids.agent !== null) {
-        const verdict = verdictOf(recorded(index, run));
+        const verdict = recorded(index, run)?.taken;
         working.push({ seat: running.row.key, from: run.started_at, to: run.ended_at, back: sentBack(verdict) || verdict?.code === 'dropped' });
       }
     }
-    const decision = recorded(index, report), verdict = verdictOf(decision);
     const placed = request?.reason?.placed;
     const placedValue = placed ? { code: placed.code, note: placed.note ?? null } : null;
     if (own && screen) {
@@ -417,15 +429,16 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const head = report && (logReport ? log?.title ?? (screen ? null : resultHeadOf(report)) : resultHeadOf(report));
     const hasReply = report && (logReport && log || report.ended_at && (role !== 'child' || failed(report)));
     const how = request?.reason?.taken;
-    const prior = how?.of ? subjectJob(index, how.of) : undefined;
-    const earlier = prior ? reportRun(index, prior) : undefined;
+    const earlier = request && how?.of ? subjectRun(index, request.id, how.of).run : undefined;
+    const decisions = runDecisions(index, report, false);
+    if (!own) decisions.push(...job.runs.flatMap(run => index.verdicts.answers.get(run.id) ?? []));
     const holder = request?.placementId ?? first?.placementId;
     jobs.push({ id: job.id, seat: lane.row.key, asker: asker?.row.key ?? null, ...(holder && { placement: holder }),
       request: request && heading ? { id: request.id, at: request.submittedAt, ...heading,
         again: how && (how.code === 'fix' || how.code === 'redo') ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null } : null,
       report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failure: failureOf(index, report),
         ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || logReport && !!log?.description) } : null,
-      verdict, next: after(index, decision, key), runs: job.runs.map(run => run.id), ...emptyUses(), conversation, placed: placedValue,
+      verdicts: decisions.sort(inOrder).map(decision => verdictOf(decision, after(index, decision, key))), runs: job.runs.map(run => run.id), ...emptyUses(), conversation, placed: placedValue,
     });
     jobRuns.set(job.id, screen ? runsOfSeat.get(lane.row.key) ?? [] : job.runs);
     if (screen) for (const [key, runs] of runsOfSeat) if (key !== lane.row.key) usageJob(key, runs);
@@ -456,7 +469,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const seatRows = [...seats.values()].map(value => value.row).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.key.localeCompare(b.key));
   const payload = { ms: facts.ms, toResult: facts.toResult,
     tokens: tokenTotal(sumRuns(facts.runs)), seats: seatRows, jobs: jobs.sort((a, b) => (a.report?.at ?? a.request?.at ?? a.at ?? '').localeCompare(b.report?.at ?? b.request?.at ?? b.at ?? '')),
-    notes: notes.sort((a, b) => a.at.localeCompare(b.at)), working: working.sort((a, b) => a.from.localeCompare(b.from)), verdict: facts.verdict, next: after(index, facts.decision, key) };
+    notes: notes.sort((a, b) => a.at.localeCompare(b.at)), working: working.sort((a, b) => a.from.localeCompare(b.from)), verdicts: facts.decisions.map(decision => verdictOf(decision, after(index, decision, key))) };
   return { work: { ...payload, version }, jobs: jobRuns, seats, facts };
 }
 

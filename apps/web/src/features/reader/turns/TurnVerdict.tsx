@@ -7,11 +7,13 @@ import { EndWord, Said, SENT_BACK_INK, useTurnWords, verdictIcon, verdictTone } 
  * Who took what came back, and how, as a row of its own beside whoever decided it: never on the line of the one whose
  * result it was. A result not used says why, and what became of it. `mark`: its mark in the words, where no line carries it.
  */
-export function Verdict({ verdict, by, of, next, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; next: TurnFollow | null; jump?: () => void; mark: boolean }) {
+export function Verdict({ verdict, by, of, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; jump?: () => void; mark: boolean }) {
   const { t, clock, reason, spaced } = useTurnWords();
+  const { question, next } = verdict;
   const tone = verdictTone(verdict), ink = sentBack(verdict) ? SENT_BACK_INK : tone, back = notUsed(verdict);
-  const what = t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
-  const who = by ? spaced(by) : "", at = verdict.at ? clock(verdict.at) : "";
+  const what = question?.title || t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
+  const judge = question ? question.askedTo ?? t("reportFeed.row.party.you") : by;
+  const who = judge ? spaced(judge) : "", at = verdict.at ? clock(verdict.at) : "";
   const says = <span className="min-w-0 text-ink [word-break:auto-phrase]">{mark && <span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>}
     <Said k={`turns.judge.${who ? at ? "byAt" : "by" : at ? "at" : "none"}`} values={{ who, at, what, took }} tone={ink} /></span>;
   if (!back) return <span data-verdict={verdict.code}>{says}</span>;

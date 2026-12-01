@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { compareRunIds, conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
-import type { StoredRequest } from '@alpacawork/runs';
+import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { TurnLink } from '@alpacawork/contract/analysis';
-import { answerWakeRequest, recordedVerdicts } from '../control/recorded-verdicts.js';
+import { answerReceipts, recordedVerdicts, type Decision } from '../control/recorded-verdicts.js';
 import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.js';
 import { sameInstant, type TurnCauses, type TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader, TaskBundle } from './projection-contract.js';
@@ -67,7 +67,7 @@ type TurnRecords = {
   jobs: TurnJobRecords[];
   coordinator: CoordinatorExecution[];
   notes: { task: string; log: TaskLog }[];
-  consultations: string[];
+  answers: Decision[];
   merged: string | null;
 };
 
@@ -87,26 +87,25 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   for (const bundle of subjects) { sources.set(bundle.task.id, sourceOf(bundle)); yield; }
   const turns = new Map<string, TurnRecords>();
   for (const [index, boundary] of boundaries.entries()) {
-    turns.set(boundary.key, { boundary, to: boundaries[index + 1]?.from ?? null, jobs: [], coordinator: [], notes: [], consultations: [], merged: null });
+    turns.set(boundary.key, { boundary, to: boundaries[index + 1]?.from ?? null, jobs: [], coordinator: [], notes: [], answers: [], merged: null });
     yield;
   }
-  const eventTurn = new Map<string, string>();
+  const eventTurn = new Map<string, string>(), questions = new Map<string, string>();
   for (const [event, part] of parts) {
     if (event.runId === undefined) eventTurn.set(event.id, part.key);
-    if (event.kind === 'question' && !event.fromChild && part.part !== 'result') turns.get(part.key)?.consultations.push(event.id);
+    if (event.kind === 'question' && !event.fromChild) questions.set(event.id, part.key);
   }
   const logByRun = new Map<RunId, TaskLog>();
   const placedById = new Map(family.flatMap(bundle => bundle.placements.map(placement => [placement.id, placement] as const)));
   const reportOf = (run: ReadRunRecord) => logByRun.get(run.id) ?? sources.get(run.task)?.reports.get(run.id);
   const returned = new Map<string, RunId>();
-  const answerWake = new Map<string, string>();
+  const answerNotices = new Map<string, StoredReturn>();
   const placementTask = (placement: string) => placedById.get(placement)?.taskId ?? records.placementOwner(placement);
   const decidedTask = (request: StoredRequest) => request.author.kind === 'placement'
     ? placementTask(request.author.placementId) ?? null : null;
   for (const bundle of subjects) for (const row of bundle.returns) {
     yield;
-    const wake = answerWakeRequest(row);
-    if (wake) answerWake.set(...wake);
+    if (row.outcome === 'answer' && row.causeLogId) answerNotices.set(row.causeLogId, row);
     if (!row.requestId || !requests.has(row.requestId)) continue;
     const request = requests.get(row.requestId)!;
     const logs = sources.get(request.taskId)?.reports;
@@ -125,6 +124,16 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     const request = requests.get(requestId);
     return request ? { authorTask: decidedTask(request), resultRun: returned.get(requestId) } : undefined;
   });
+
+  const receipts = verdicts.answers.size ? answerReceipts(runs.values(), id => answerNotices.get(id)) : undefined;
+  const answers = new Map<string, Decision>();
+  for (const decisions of verdicts.answers.values()) for (const decision of decisions) {
+    const answer = decision.answer!;
+    answers.set(decision.entry.id, decision);
+    const key = questions.get(answer.question.id);
+    if (key) turns.get(key)?.answers.push(decision);
+    yield;
+  }
 
   const jobOfRun = new Map<RunId, TurnJobRecords>();
   const links = new Map<RunId, TurnLink>();
@@ -188,7 +197,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     if (key) turns.get(key)!.notes.push({ task, log });
     yield;
   }
-  return { turns, jobs, jobOfRun, links, carrier: causes.carrier, bundles, sources, reportOf, returned, answerWake, verdicts, records, placements: placedById, parent: upstream };
+  return { turns, jobs, jobOfRun, links, carrier: causes.carrier, bundles, sources, reportOf, returned, answers, receipts, verdicts, records, placements: placedById, parent: upstream };
 }
 
 /** A turn has the coordinator's Runs of the messages its Task shows; a request alone does not bring its message's Run. */

@@ -1,5 +1,4 @@
-import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
-import { answerVerdictForEntry, answerVerdicts } from '../control/recorded-verdicts.js';
+import { adoptedReview, resultAnswers, reviewAdoptions } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
@@ -191,7 +190,7 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
   const classified = new Set<string>();
   for (const history of logs) {
     const approvals = reviewAdoptions(history);
-    const answers = answerVerdicts(history);
+    const answers = resultAnswers(history);
     for (const entry of history) {
       if (Date.parse(entry.at) < since) continue;
       if ((instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
@@ -200,9 +199,8 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
       if (approvals.has(entry.id)) decisions.push({ by, taken: adoptedReview(null) });
       if (reason?.taken && entry.id !== initial?.id) {
         if (isRequestLog(entry.kind)) classified.add(entry.id);
-        const answer = answerVerdictForEntry(answers, entry);
-        if (!answer || answer.entry === entry)
-          decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
+        const answer = answers.get(entry.id);
+        decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
       }
     }
   }
