@@ -1,9 +1,10 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { createHash } from 'node:crypto';
 import type { AnalysisTurnDetail, AnalysisTurnInput, AnalysisTurnView } from '@alpacawork/contract/analysis';
 import { compareHistoryEvents, type TurnVerdict } from '@alpacawork/contract';
-import type { HistoryTurnRecords } from '../receiver/history-turn-records.js';
+import type { HistoryTurnRecords, TurnRun } from '../receiver/history-turn-records.js';
 import type { RunTallyCache } from '../receiver/history-turn-tallies.js';
-import { readTurnUses, turnInputs, turnLaunch, turnSummary } from '../receiver/history-turn-work.js';
+import { readTurnUses, runModel, turnInputs, turnLaunch, turnSummary } from '../receiver/history-turn-work.js';
 import { reportWords } from '../receiver/history-turn-words.js';
 import { jsonBytes, PAGE_ROWS_BYTES, pageBytes, pageOf } from './paging.js';
 import { turnUsage } from './turn-reads.js';
@@ -79,8 +80,17 @@ export async function readAnalysisTurn(index: HistoryTurnRecords, input: Analysi
   }
 
   const key = input.turn, task = input.task;
-  const version = turnSummary(index, task, key, generation, models)!.head.version;
-  const inputs = turnInputs(index, task, key, version, models, false)!;
+  const historyVersion = turnSummary(index, task, key, generation)!.head.version;
+  const inputs = turnInputs(index, task, key, historyVersion, false)!;
+  // Seats keep the launch identity used by History. Reported names only label analysis output.
+  const modelOf = (run: TurnRun) => models.get(run.id) ?? runModel(run);
+  const runModels = new Map<string, string | null>(), seatModels = new Map<string, string | null>();
+  for (const { row, runs, representative } of inputs.seats.values()) {
+    for (const run of runs) runModels.set(run.id, modelOf(run));
+    const named = runs.find(run => models.has(run.id)) ?? representative;
+    seatModels.set(row.key, named ? modelOf(named) : row.modelId);
+  }
+  const version = createHash('sha256').update(JSON.stringify([historyVersion, [...runModels], [...seatModels]])).digest('base64url');
   const now = Date.now(), usage = turnUsage(inputs.facts.runs.map(turnLaunch), now);
   const coordinator = turnUsage(turn.coordinator.map(turnLaunch), now);
   const result = boundary.result, by = turnAsker(turnAsk(boundary));
@@ -94,13 +104,13 @@ export async function readAnalysisTurn(index: HistoryTurnRecords, input: Analysi
     entries.push({ section: 'asks', row: { id: ask.id, at: ask.at, by: turnAsker(ask), ...excerpt(words, maxWords, more) } });
   }
   for (const { ms: _ms, tokens: _tokens, ...seat } of work.seats) {
-    const detail = { ...seat, ...uses.seat(seat.key), aim: cut(seat.aim), title: cut(seat.title),
+    const detail = { ...seat, ...uses.seat(seat.key), modelId: seatModels.get(seat.key) ?? null, aim: cut(seat.aim), title: cut(seat.title),
       usage: turnUsage(inputs.seats.get(seat.key)!.runs.map(turnLaunch), now) };
     for (const row of splitRow(detail, ['skills', 'mcp'])) entries.push({ section: 'seats', row });
   }
   for (const { runs, request, report, placed, ...job } of work.jobs) {
     const detail = { ...job, ...uses.job(job.id), verdict: verdictWords(job.verdict),
-      assignments: runs.map(run => ({ run, link: index.links.get(run) ?? null })),
+      assignments: runs.map(run => ({ run, link: index.links.get(run) ?? null, modelId: runModels.get(run) ?? null })),
       request: request && { ...request, ...excerpt(request.words, maxWords, request.more) },
       report: report && { ...report, ...excerpt(report.words, maxWords, report.more) },
       placed: placed && { ...placed, note: cut(placed.note) } };

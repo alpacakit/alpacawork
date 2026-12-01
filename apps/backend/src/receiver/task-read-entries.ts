@@ -3,8 +3,7 @@ import { bindHttpEntry } from '@alpacakit/channels/http';
 import { taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
-import { requireRoot, SCREEN, withAct } from '../entries.js';
-import type { Context } from './entries.js';
+import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedHistory, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
@@ -13,6 +12,7 @@ import { historyWindowInput } from './task-read-inputs.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = { readFrame?: () => PublishedFrame | Promise<PublishedFrame> };
+type Context = TaskContext & ProjectedReadContext;
 export async function requireReadFrame(context: ProjectedReadContext): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
     { reason: { kind: 'index_not_running' } });
@@ -66,7 +66,7 @@ export const history = withAct(defineEntryEndpoint(historyEntry, {
     const values = parseInput(historyWindowInput, input);
     return requireReadFrame(context).then(frame => {
       requireListedTask(frame, values.task);
-      return historyReads.read(frame, values.task, values.window, context.analysis?.models());
+      return historyReads.read(frame, values.task, values.window);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
@@ -90,7 +90,7 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     const values = parseInput(taskTurnsInput, input);
     const frame = await requireReadFrame(context);
     requireListedTask(frame, values.task);
-    return historyReads.work(frame, values.task, values.turns, tallyCache(context, frame.generation), context.analysis?.models());
+    return historyReads.work(frame, values.task, values.turns, tallyCache(context, frame.generation));
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
@@ -101,6 +101,6 @@ export const runStats = withAct(defineEntryEndpoint(runStatsEntry, {
     const values = parseInput(taskRunStatsInput, input);
     const frame = await requireReadFrame(context);
     requireListedTask(frame, values.task);
-    return historyRunStats(frame.records, values.task, values.scope, tallyCache(context, frame.generation), context.analysis?.models());
+    return historyRunStats(frame.records, values.task, values.scope, tallyCache(context, frame.generation));
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

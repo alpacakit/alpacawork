@@ -3,8 +3,6 @@ import { noteSpeaks, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type Tu
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, type UsageTotal } from '@alpacawork/contract';
-import { modelRun } from '../analysis/rules.js';
-import { recordedModelName } from '../analysis/usage-axes.js';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { resultHeadOf } from './workspace-records.js';
 import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
@@ -15,10 +13,9 @@ import type { TaskLog } from '@alpacawork/raw';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child', 'childMember'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
-type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
+type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[]; representative?: TurnRun };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat>; facts: ReturnType<typeof turnFacts> };
-type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean>;
-  reportedModels: ReadonlyMap<RunId, string | undefined> };
+type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean> };
 
 const failed = (run: TurnRun) => run.state === 'failed' || run.state === 'cancelled';
 const started = (run: TurnRun) => run.started_at ?? run.created_at;
@@ -31,12 +28,8 @@ export const turnLaunch = (run: TurnRun) => runUsage(runUsageSource(run));
 export const sumRuns = (runs: readonly TurnRun[]) => sumRunUsage(runs.map(turnLaunch), null);
 const tokenSum = (tokens: TokenCounters) => Object.values(tokens).reduce((sum, count) => sum + count, 0);
 export const tokenTotal = (total: Pick<UsageTotal, 'tokens'>) => total.tokens ? tokenSum(total.tokens) : null;
-type Models = ReadonlyMap<string, string>;
-export const noModels: Models = new Map();
-export function turnIdentity(run: TurnRun, models: Models) {
-  const choices = modelRun(run);
-  return { name: recordedModelName(choices, models)?.trim() || null, effort: choices.effort?.trim() || null };
-}
+export const runModel = (run: TurnRun | undefined) => run?.launch.values.model?.trim() || null;
+export const runEffort = (run: TurnRun | undefined) => run?.launch.values.effort?.trim() || null;
 
 function reportRun(index: HistoryTurnRecords, job: TurnJobRecords) {
   const linked = job.request ? index.returned.get(job.id) : undefined;
@@ -107,8 +100,8 @@ function failureOf(index: HistoryTurnRecords, run: TurnRun): NonNullable<TurnJob
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;
 const emptyUses = () => ({ skills: [], mcp: [] });
-const seatKey = (role: TurnSeatRole, task: string | null, identity: ReturnType<typeof turnIdentity> | undefined, agent: string | undefined) =>
-  JSON.stringify([role, task, agent ?? null, identity?.name ?? null, identity?.effort ?? null]);
+const seatKey = (role: TurnSeatRole, task: string | null, run?: TurnRun, profile?: string) =>
+  JSON.stringify([role, task, run?.agent ?? profile ?? null, runModel(run), runEffort(run)]);
 
 const workerRole = (home: string, task: string, member: boolean): TurnSeatRole =>
   task === home ? member ? 'member' : 'owner' : member ? 'childMember' : 'child';
@@ -206,24 +199,15 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: NonNullab
 }
 
 /** Heads reserve the work rows and version their sources, without extracting text or reading tallies. */
-export function turnSummary(index: HistoryTurnRecords, id: string, key: string, generation: string, models = noModels): Summary | undefined {
+export function turnSummary(index: HistoryTurnRecords, id: string, key: string, generation: string): Summary | undefined {
   const turn = index.turns.get(key);
   if (!turn) return undefined;
   const { boundary } = turn, dependencies = new Set<string>(), versionInputs: unknown[] = [];
   const readiness = new Map<RunId, boolean>();
-  const reportedModels = new Map<RunId, string | undefined>();
   const seats = new Map<string, { role: TurnSeatRole; task: string; placements: Set<string> }>();
   const mark = (value: unknown) => versionInputs.push(value);
-  const identify = (run: TurnRun) => {
-    const identity = turnIdentity(run, models);
-    if (!reportedModels.has(run.id)) {
-      reportedModels.set(run.id, models.get(run.id));
-      mark([run.id, identity]);
-    }
-    return identity;
-  };
   const addSeat = (role: TurnSeatRole, task: string, run?: TurnRun, placement = run && run.task !== null ? run.placementId : undefined, profile?: string) => {
-    const key = seatKey(role, task, run && identify(run), run?.agent ?? profile);
+    const key = seatKey(role, task, run, profile);
     if (!seats.has(key)) {
       seats.set(key, { role, task, placements: new Set() });
       mark(index.bundles.get(task)?.task.meta.title ?? null);
@@ -234,7 +218,6 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   let live = false;
   const observe = (run: TurnRun) => {
     mark(runMark(run));
-    identify(run);
     if (!isRunEnded(run.state)) live = true;
     else if (run.pids.agent !== null) {
       const ready = index.records.tallyReady?.(run.id) ?? false;
@@ -286,6 +269,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (caller.job) dependencies.add(caller.job.id);
     if (caller.run) {
       addSeat(workerRole(id, caller.run.task, caller.run.role === 'worker'), caller.run.task, caller.run);
+      mark([caller.run.agent, runModel(caller.run), runEffort(caller.run)]);
     } else {
       const parent = placementTask(index, request);
       const role = parent && workerRole(id, parent, false);
@@ -298,8 +282,6 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const acting = actingJob?.runs.find(run => run.id === log.runId);
     const role = workerRole(id, task, log.placementEffect === 'member');
     if (actingJob) dependencies.add(actingJob.id);
-    // Even a quiet note looks up its actor's seat, which can be shared with a different turn.
-    if (acting) identify(acting);
     // A reason that says nothing of its own adds no line for somebody who did nothing here.
     if (noteOf(log)) {
       if (acting) addSeat(workerRole(id, acting.task, acting.role === 'worker'), acting.task, acting);
@@ -314,11 +296,11 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   }
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
   const head = { from: boundary.from, to: turn.to, seats: seats.size, version, live, reasons: turnFacts(index, id, turn).reasons };
-  return { head, dependencies, readiness, reportedModels };
+  return { head, dependencies, readiness };
 }
 
 /** Expand the rows of one requested turn, using the sources its head already versioned. */
-export function turnInputs(index: HistoryTurnRecords, id: string, key: string, version: string, models = noModels, screen = true): Inputs | undefined {
+export function turnInputs(index: HistoryTurnRecords, id: string, key: string, version: string, screen = true): Inputs | undefined {
   const turn = index.turns.get(key);
   if (!turn) return undefined;
   const seats = new Map<string, Seat>(), jobs: TurnJob[] = [], jobRuns = new Map<string, readonly TurnRun[]>();
@@ -327,13 +309,12 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const facts = turnFacts(index, id, turn);
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
   const seat = (role: TurnSeatRole, task: string | null, run?: TurnRun, profile?: string): Seat => {
-    const identity = run && turnIdentity(run, models), modelId = identity?.name ?? null, effort = identity?.effort ?? null;
-    const key = seatKey(role, task, identity, run?.agent ?? profile);
+    const modelId = runModel(run), effort = runEffort(run), key = seatKey(role, task, run, profile);
     let value = seats.get(key);
     if (!value) {
       value = { row: { key, role, task, title: task ? titleOf(task) : null, agent: run?.agent ?? profile ?? null,
         modelId, effort, agents: 0, ms: 0, tokens: null, aim: role === 'child' && task ? titleOf(task) : null,
-        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set(), here: new Set() };
+        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], representative: run, placements: new Set(), here: new Set() };
       seats.set(key, value);
     }
     if (run && run.task !== null) value.here.add(run.placementId);
@@ -452,7 +433,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   for (const { task, log } of turn.notes) {
     const acting = log.runId ? index.jobOfRun.get(log.runId)?.runs.find(run => run.id === log.runId) : undefined;
     const member = log.placementEffect === 'member';
-    const held = acting ? seats.get(seatKey(roleOf(acting.task, acting.role === 'worker'), acting.task, turnIdentity(acting, models), acting.agent)) : laneAt(roleOf(task, member), task);
+    const held = acting ? seats.get(seatKey(roleOf(acting.task, acting.role === 'worker'), acting.task, acting)) : laneAt(roleOf(task, member), task);
     const says = noteOf(log);
     if (!held && !says) continue;
     const lane = held ?? (acting ? forRun(acting) : seat(roleOf(task, member), task));

@@ -331,30 +331,30 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
     { source: 'user', text: current.requests[1]!.body });
 });
 
-test('a late caller model updates the seat and its version on an earlier turn', async () => {
-  const current = { ...bundle('T2', 'P1', [
-    entry('question', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
-    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'question' }),
-  ]),
-  placements: [place('T2', 'owner'), place('T2', 'worker')],
-  requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('work', 'T2', 'worker', 3, owner, 'R2'),
-    request('follow', 'T2', 'owner', 9, human, 'R3')],
-  runs: [run('R1', 'T2', 'owner', 'start', 1, 20), run('R2', 'T2', 'worker', 'work', 3, 12, { caller: { run: 'R1' } }),
-    run('R3', 'T2', 'owner', 'follow', 9, 9, { state: 'joined', into: 'R1' })],
-  };
-  const point = (version: number) => {
-    const records = new FakeRecords([bundle('P1'), current as never], pv(version));
-    return frame(records, { requiredPv: { view: {}, history: { T2: pv(version) }, page: {}, search: {}, timeline: {} } });
+test('a reported model labels analysis without splitting a restarted owner’s History seat', async () => {
+  const launch = { ...record('R1').launch, values: { model: 'opus', effort: 'high' } };
+  const current = { ...bundle('T2', 'P1'),
+    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('work', 'T2', 'worker', 3, owner, 'R2'),
+      request('wake', 'T2', 'owner', 6, owner, 'R3', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 4, { launch }),
+      run('R2', 'T2', 'worker', 'work', 3, 5, { caller: { run: 'R1' } }),
+      run('R3', 'T2', 'owner', 'wake', 6, 9, { launch, state: 'running', ended_at: null })],
   };
   const history = new ProjectedHistory(), cache = new RunTallyCache('/none', (async () => null) as never);
-  const before = await history.work(point(1), 'T2', ['start'], cache);
-  const reported = new Map([['R1', 'observed-model']]), after = point(2);
-  const refreshed = await history.work(after, 'T2', ['start'], cache, reported);
-  const fresh = await new ProjectedHistory().work(after, 'T2', ['start'], cache, reported);
-  assert.deepEqual(refreshed, fresh);
-  assert.notEqual(refreshed.turns.start!.version, before.turns.start!.version);
-  const job = refreshed.turns.start!.jobs.find(job => job.id === 'work')!;
-  assert.equal(refreshed.turns.start!.seats.find(seat => seat.key === job.asker)?.modelId, 'observed-model');
+  const frameOfTurn = frame(new FakeRecords([bundle('P1'), current as never]));
+  const input = { task: 'T2', turn: 'start' }, index = history.turnRecords(frameOfTurn, 'T2');
+  const before = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map());
+  const after = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map([['R1', 'claude-opus-5-5']]));
+  const screen = await history.work(frameOfTurn, 'T2', ['start'], cache);
+
+  assert.ok('seats' in before && 'seats' in after);
+  assert.notEqual(after.version, before.version);
+  const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
+  assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
+  assert.deepEqual(after.seats.filter(seat => seat.role === 'owner').map(seat => [seat.key, seat.modelId]), [[ownerSeats[0]!.key, 'claude-opus-5-5']]);
+  assert.deepEqual(Object.fromEntries(after.jobs.flatMap(job => job.assignments).map(({ run, modelId }) => [run, modelId])),
+    { R1: 'claude-opus-5-5', R2: null, R3: 'opus' });
 });
 
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {

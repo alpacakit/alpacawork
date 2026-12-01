@@ -237,10 +237,14 @@ ended Runs without usable tallies.
 
 Pass the list row's `task` and `turn` to `analysis turn`. The list's `asks` is the number of requests and
 answers that instructed the turn. The detail lists them newest first in `asks`, including requests that joined
-an existing Run. Jobs are oldest first, 50 per page by default and at most 200. Requests, seats, jobs, notes and
+an existing Run. Jobs are ordered oldest first by report time, or by request time when there is no report
+(by start time for execution-only jobs). Pages default to 50 jobs and accept at most 200. Requests, seats, jobs, notes and
 working intervals share the list's byte budget. Follow the cursor until it is null to read all sections. For large
 seats or jobs, append the arrays in `continuation` rows to the seat key or job ID already read.
-If the turn changes between reads, start again without a cursor. Follow a Run ID in `assignments` with
+If the turn changes between reads, start again without a cursor. Each assignment's `modelId` uses the
+reported model when available, then the launch setting. Seats group by launch settings and display a reported
+model when one is available. An assignment's `link` is null when the Run has no task-turn attribution, such as for
+a Coordinator Run. Follow a Run ID in `assignments` with
 `run get`, `run summary`, `run steps` or `run conditions`.
 List excerpts are at most 120 characters and detail excerpts at most 200. Pass a job or ask ID to `--job`
 for the full request and its source, `user` or `request`.

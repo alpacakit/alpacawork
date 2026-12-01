@@ -135,7 +135,7 @@ export interface RecordsReader {
   fieldUsers(field: string): readonly TaskId[];
 
   // Facts that belong to no Task.
-  /** History was notified of a new tally file or a recovered model name. Other stored tallies are read on demand. */
+  /** A new tally published in this workspace session; older files are read on demand. */
   tallyReady?(run: RunId): boolean;
   coordinatorRequestOfRun?(run: RunId): string | undefined;
   coordinatorRun(message: string): CoordinatorRunFact | undefined;

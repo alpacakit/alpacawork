@@ -18,7 +18,7 @@ import { nameConversationReports, recordedRequests, recordedRun } from './projec
 import { historyTurnBoundaries, turnBoundarySteps } from './history-turn-boundaries.js';
 import { turnCauses, turnCauseSteps, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, historyTurnRecords, turnRecordSteps } from './history-turn-records.js';
-import { noModels, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
+import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import { TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
@@ -569,7 +569,6 @@ type TurnOrder = {
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: ReturnType<typeof historyTurnRecords>;
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
-  modelsVersion?: number;
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
 
@@ -577,8 +576,6 @@ const isProject = (frame: PublishedFrame, id: string) => frame.records.bundle(id
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
-  private models = noModels;
-  private modelsVersion = 0;
   private generation: string | undefined;
   private readonly orders = new Map<string, HistoryOrder>();
   private readonly workAnswers = new Map<string, Promise<TurnWork>>();
@@ -664,35 +661,25 @@ export class ProjectedHistory {
     return this.turnOrder(frame, id).records;
   }
 
-  private turn(order: TurnOrder, id: string, key: string, models: ReadonlyMap<string, string>) {
-    if (this.models !== models) { this.models = models; this.modelsVersion++; }
-    if (order.modelsVersion !== this.modelsVersion) {
-      for (const [key, summary] of order.summaries) {
-        for (const [run, name] of summary.reportedModels) if (name !== models.get(run)) {
-          order.summaries.delete(key);
-          break;
-        }
-      }
-      order.modelsVersion = this.modelsVersion;
-    }
+  private turn(order: TurnOrder, id: string, key: string) {
     const held = order.summaries.get(key);
     if (held) return held;
-    const input = turnSummary(order.records, id, key, this.generation!, models);
+    const input = turnSummary(order.records, id, key, this.generation!);
     if (input) order.summaries.set(key, input);
     return input;
   }
 
-  async work(frame: PublishedFrame, id: string, keys: readonly string[], cache: RunTallyCache, models = noModels): Promise<TaskTurns> {
+  async work(frame: PublishedFrame, id: string, keys: readonly string[], cache: RunTallyCache): Promise<TaskTurns> {
     if (isProject(frame, id)) return { turns: {} };
     const order = this.turnOrder(frame, id);
     const turns: TaskTurns['turns'] = Object.create(null), records = order.records.records;
     const answers = [...new Set(keys)].flatMap(turn => {
-      const summary = this.turn(order, id, turn, models);
+      const summary = this.turn(order, id, turn);
       if (!summary) return [];
       const key = JSON.stringify([id, turn, summary.head.version]);
       let answer = this.workAnswers.get(key);
       if (!answer) {
-        const input = turnInputs(order.records, id, turn, summary.head.version, models)!;
+        const input = turnInputs(order.records, id, turn, summary.head.version)!;
         answer = readTurnWork(input, cache, records);
         const held = answer;
         void answer.catch(() => { if (this.workAnswers.get(key) === held) this.workAnswers.delete(key); });
@@ -706,7 +693,7 @@ export class ProjectedHistory {
     return { turns };
   }
 
-  read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }, models = noModels): TaskHistoryWindowDTO {
+  read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {
     // A project is asked nothing itself, so what came to it is no turn's: its History is its records, one by one.
     const all = this.events(frame, id), order = all.length && !isProject(frame, id) ? this.turnOrder(frame, id) : undefined;
     const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
@@ -715,7 +702,7 @@ export class ProjectedHistory {
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
       const part = order.boundaries.parts.get(event)!;
-      if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key, models)!.head;
+      if (!Object.hasOwn(turns, part.key)) turns[part.key] = this.turn(order, id, part.key)!.head;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',
         ...(event.open === undefined ? {} : { open: event.open }), ...(event.runId === undefined ? {} : { runId: event.runId }), turn: part } : { ...event, turn: part };

@@ -167,7 +167,7 @@ const analysisTurnDetailSchema = turnWorkSchema.omit({ ms: true, tokens: true })
     usage: analysisTurnUsageSchema, skills: turnSkillCounts, continuation,
   })),
   jobs: z.array(turnJobSchema.omit({ runs: true }).extend({ skills: turnSkillCounts, continuation,
-    assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema.nullable() })) })),
+    assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema.nullable(), modelId: z.string().nullable() })) })),
   total: count, cursor: z.string().nullable(),
 });
 export const analysisTurnViewSchema = z.union([analysisTurnDetailSchema, analysisTurnTextSchema]);

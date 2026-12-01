@@ -3,8 +3,7 @@ import type { ChangeLog } from '@alpacawork/db';
 import { backendEntry } from '../app-paths.js';
 import type { Tally } from '../agents/adapters/tally.js';
 
-export function startTallyJob(root: string, tallySince: number, changes: ChangeLog,
-  onTallies: (batch: [string, Tally][], available: string[]) => void) {
+export function startTallyJob(root: string, tallySince: number, changes: ChangeLog, onTallies: (batch: [string, Tally][], written: string[]) => void) {
   const worker = new Worker(backendEntry('analysis/tally-worker'), { workerData: { root, tallySince } });
   const release = changes.register('analysis-tally');
   const unsubscribe = changes.subscribe(() => {
@@ -21,8 +20,8 @@ export function startTallyJob(root: string, tallySince: number, changes: ChangeL
     exited = true; unsubscribe(); release(); resolve();
   }));
   worker.on('error', error => console.error('Analysis tally worker failed', error));
-  worker.on('message', ({ batch, available, issue }: { batch?: [string, Tally][]; available?: string[]; issue?: string }) => {
-    if (batch) onTallies(batch, available ?? []);
+  worker.on('message', ({ batch, written, issue }: { batch?: [string, Tally][]; written?: string[]; issue?: string }) => {
+    if (batch) onTallies(batch, written ?? []);
     if (issue) console.error('Analysis tally could not read Run', issue);
   });
   worker.postMessage({ rescan: true });

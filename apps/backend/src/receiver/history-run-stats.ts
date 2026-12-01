@@ -5,10 +5,9 @@ import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { reportWords, requestWords } from './history-turn-words.js';
-import { noModels, sumRuns, tokenTotal, turnIdentity } from './history-turn-work.js';
+import { runEffort, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
 
-export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache,
-  models = noModels): Promise<TaskRunStats> {
+export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
   const family = scope === 'subtree' ? turnFamily(records, task) : own ? [own] : [];
   type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words'>;
@@ -20,8 +19,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       if (!isRunEnded(run.state) || !runUsage(runUsageSource(run))) continue;
       ended.push(run);
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
-      const { name, effort } = turnIdentity(run, models);
-      const model = { role, agent: run.agent, modelId: name, effort } as const;
+      const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;
       const key = JSON.stringify(model);
       const group: Group = groups.get(key) ?? { model, runs: [], words: [] };
       group.runs.push(run);
