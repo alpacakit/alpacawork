@@ -25,22 +25,22 @@ export function linkRecord(db: DatabaseSync, taskUuid: string, record: Pick<Task
 export function setMessageTasks(db: DatabaseSync, input: CoordinatorMessageSetInput): { message: string; tasks: string[] } {
   if (!db.prepare(`SELECT 1 FROM requests q WHERE q.id=? AND ${visible}`).get(input.message))
     throw new Problem(PROBLEM_CODE.notFound, 'Coordinator message does not exist', undefined, { reason: { kind: 'coordinator_message_does_not_exist' } });
-  const wanted = new Map<string, string>();
-  for (const task of [...new Set(input.tasks ?? [])].sort()) {
-    const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task);
-    if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
-    wanted.set(String(row.id), task);
-  }
-  db.prepare('UPDATE requests SET coordinator_tasks_set=1 WHERE id=?').run(input.message);
-  for (const row of db.prepare('SELECT task_uuid FROM task_dialogues WHERE request_id=?').all(input.message)) {
-    const task = String(row.task_uuid);
-    if (wanted.has(task)) continue;
+  const tasks = [...new Set(input.tasks ?? [])].sort();
+  const wanted = new Map(db.prepare('SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(tasks)).map(row => [String(row.external_id), String(row.id)]));
+  for (const task of tasks)
+    if (!wanted.has(task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
+  if (db.prepare('UPDATE requests SET coordinator_tasks_set=1 WHERE id=? AND coordinator_tasks_set=0').run(input.message).changes)
+    touch(db, { kind: 'request', id: input.message });
+  const next = new Set(wanted.values());
+  const held = new Set(db.prepare('SELECT task_uuid FROM task_dialogues WHERE request_id=?').all(input.message).map(row => String(row.task_uuid)));
+  for (const task of held) if (!next.has(task)) {
     db.prepare('DELETE FROM task_dialogues WHERE task_uuid=? AND request_id=?').run(task, input.message);
     touchLink(db, task, input.message);
   }
-  for (const task of wanted.keys())
-    if (db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?) ON CONFLICT DO NOTHING').run(task, input.message).changes)
-      touchLink(db, task, input.message);
-  touch(db, { kind: 'request', id: input.message });
-  return { message: input.message, tasks: [...wanted.values()] };
+  for (const task of next) if (!held.has(task)) {
+    db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(task, input.message);
+    touchLink(db, task, input.message);
+  }
+  return { message: input.message, tasks };
 }

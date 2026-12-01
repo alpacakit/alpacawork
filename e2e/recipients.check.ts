@@ -114,7 +114,7 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     await expect.poll(() => labels(page)).toEqual([asking]);
     await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
     await shot(page, `${device}-2-choice-then-other-panel`);
-    // Sent while the other Task is open: it goes to the chosen Task only, and its label stays for the next draft.
+    // Sent while the other Task is open: no History shows it until its Tasks are set. The label stays for the next draft.
     await field(page).press('End'); await page.keyboard.insertText(' この案で');
     await send(1);
     baseExpect(posts[0]).not.toHaveProperty('context');
