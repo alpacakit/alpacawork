@@ -20,6 +20,8 @@ describe("AgentMark", () => {
     const alias = mark({ name: "agy-fast", kind: "agy", label: true });
     expect(alias.querySelector("image")!.getAttribute("href")).toBe(mark({ name: "agy" }).querySelector("image")!.getAttribute("href"));
     expect(alias.getAttribute("aria-label")).toBe("agy-fast");
+    // Codex wears OpenAI's mark (a drawing), not its app's picture.
+    expect(mark({ name: "codex" }).querySelector("path")?.getAttribute("d")).toMatch(/^M9\.205 8\.658v-2\.26/);
     expect(mark({ name: "house-bot" }).textContent).toBe("HB");
   });
 });

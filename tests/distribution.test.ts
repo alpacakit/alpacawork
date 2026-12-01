@@ -73,7 +73,7 @@ test('the package carries one notices file for bundled packages and assets, or a
   for (const found of [...backend, { name: 'bundled-a', version: '1.2.3' }])
     assert.ok(notices.split('\n').includes(`${found.name} ${found.version}`), `${found.name} is in the notices`);
   assert.match(notices, /Copyright \(c\) Fixture A/);
-  for (const mark of ['pi', 'opencode'])
+  for (const mark of ['lobe-icons', 'pi', 'opencode'])
     assert.ok(notices.includes(readFileSync(`apps/web/licenses/${mark}.txt`, 'utf8').trim()), `the ${mark} mark carries the full MIT notice`);
   assert.equal(existsSync(join(f.image, 'apps/backend/public/third-party.json')), false);
   rmSync(f.image, { recursive: true, force: true });

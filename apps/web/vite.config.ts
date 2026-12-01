@@ -27,6 +27,13 @@ export function webConfig(optimized = true): UserConfig {
     app: new URL('.', import.meta.url),
     packages: ['tailwindcss'],
     assets: [{
+      name: 'Codex agent mark (lobe-icons)',
+      version: '1.106.0',
+      license: 'MIT',
+      author: 'LobeHub',
+      repository: 'https://github.com/lobehub/lobe-icons',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/lobe-icons.txt', import.meta.url), 'utf8').trim() }],
+    }, {
       name: 'Pi agent marks',
       version: '7a534dd19c631df1e8788f807d61423406e9aa50',
       license: 'MIT',
