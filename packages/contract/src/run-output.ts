@@ -9,32 +9,38 @@ export const runOutputSchema = z.object({
   lastActivityAt: z.int().nonnegative(),
 }).strict();
 export type RunOutput = z.infer<typeof runOutputSchema>;
-export type RunOutputSpeed = { rate: number; bars: number[]; idleSeconds: number };
+/** `live`: output was counted within the 5 seconds ending now; otherwise the rate is the latest one, held. */
+export type RunOutputSpeed = { rate: number; bars: number[]; live: boolean };
 
 /**
- * Sum measured Runs in the same second windows, oldest bar first. `now` is the reader's clock; one behind the newest
- * observed second (a reader's clock behind the server's) is read as that second, so the newest counts are not dropped
- * as future ones.
+ * Sum measured Runs. A bar is the output of 5 seconds of the clock, oldest first and the newest still filling, so the
+ * bars change only when output is counted and step once in 5 seconds. `now` is the reader's clock; one behind the
+ * newest observed second (a reader's clock behind the server's) is read as that second, so the newest counts are not
+ * dropped as future ones.
  *
- * The rate is each Run's latest 5-second mean, ending at its newest counted second, summed. A model call's count
- * arrives when the call ends and is spread over the call, so a window ending now reads 0 for as long as the next call
- * runs and jumps when it ends; the latest measured mean holds instead, until the window's minute has passed.
+ * The rate is each Run's mean over the latest 5 seconds in which it output, summed. Seconds without output between
+ * model calls do not count, so short calls read at the speed they came at. A call's count arrives when it ends and is
+ * spread over the call, so the latest mean holds while the next call runs, until its output is a minute old.
  */
 export function runOutputSpeed(outputs: Iterable<RunOutput | null | undefined>, now: number): RunOutputSpeed | null {
   const measured = [...outputs].filter((output): output is RunOutput => !!output);
   if (!measured.length) return null;
-  const latest = Math.max(...measured.map((output) => output.lastActivityAt));
-  const at = Math.max(now, latest);
+  const at = Math.max(now, ...measured.map((output) => output.lastActivityAt));
+  const slot = (second: number) => Math.floor(second / SAMPLE_SECONDS);
   const bars = Array<number>(SAMPLE_COUNT).fill(0);
-  let rate = 0;
+  let rate = 0, live = false;
   for (const output of measured) {
-    const newest = output.buckets.reduce((max, [second]) => second <= at ? Math.max(max, second) : max, -Infinity);
-    for (const [second, tokens] of output.buckets) {
-      const age = at - second;
-      if (age >= 0 && age < OUTPUT_WINDOW_SECONDS) bars[SAMPLE_COUNT - 1 - Math.floor(age / SAMPLE_SECONDS)]! += tokens;
-      if (at - newest < OUTPUT_WINDOW_SECONDS && second <= newest && newest - second < SAMPLE_SECONDS) rate += tokens;
+    const counted = output.buckets.filter(([second]) => second <= at && at - second < OUTPUT_WINDOW_SECONDS)
+      .sort(([a], [b]) => b - a);
+    for (const [second, tokens] of counted) {
+      const index = SAMPLE_COUNT - 1 - (slot(at) - slot(second));
+      if (index >= 0) bars[index]! += tokens;
     }
+    const newest = counted.slice(0, SAMPLE_SECONDS);
+    if (!newest.length) continue;
+    rate += newest.reduce((sum, [, tokens]) => sum + tokens, 0) / newest.length;
+    live ||= at - newest[0]![0] < SAMPLE_SECONDS;
   }
   for (let index = 0; index < SAMPLE_COUNT; index++) bars[index]! /= SAMPLE_SECONDS;
-  return { rate: rate / SAMPLE_SECONDS, bars, idleSeconds: at - latest };
+  return { rate, bars, live };
 }
