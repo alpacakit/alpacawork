@@ -2,23 +2,27 @@ import { memo } from "react";
 import { useServerSettings } from "@/data/queries";
 import { agentColor, agentKind, agentLetters, modelAgent } from "@/domain/agent-mark";
 import { cn } from "@/lib/utils";
-import { AGENT_LOGOS } from "./agent-logos";
+import { AGENT_LOGOS, OPENCODE_LOGO } from "./agent-logos";
 import { TextMark } from "./text-mark";
 
 /**
  * An agent's mark, one part for every place that names an agent: before its name where the name is written, or in its
  * place where there is no room (then `label` says the name). An agent of a kind with a logo (Claude, Codex, Grok,
- * Copilot) wears that logo; any other, a round badge of two letters in a colour of its own (domain/agent-mark). Its
- * size follows the text around it, so it sits on the line wherever it stands.
+ * Copilot, pi) wears that logo; any other, a round badge of two letters in a colour of its own (domain/agent-mark). Its
+ * size follows the text around it, so it sits on the line wherever it stands. OpenCode's logo keeps a fixed size and
+ * clear space its maker asks for, so only a `roomy` place shows it, and the badge stands for it elsewhere.
  */
-export const AgentMark = memo(function AgentMark({ name, model, kind: given, label, className }: {
+export const AgentMark = memo(function AgentMark({ name, model, kind: given, label, roomy, className }: {
   /** The agent's name as configured (claude, codex, inkling), or a kind's own id where only the kind is known. */
   name?: string;
   /** Where only the model is known (History's tags, the analysis by model): the agent is read from it (modelAgent). */
   model?: string;
   /** The agent's kind when the place already knows it; otherwise it is read from the settings. */
   kind?: string;
-  label?: boolean; className?: string;
+  label?: boolean;
+  /** The place leaves 8px clear round a 16 × 20px mark, on a neutral ground and undimmed: what OpenCode's logo needs. */
+  roomy?: boolean;
+  className?: string;
 }) {
   const { data } = useServerSettings();
   const agents = data?.agents;
@@ -33,6 +37,12 @@ export const AgentMark = memo(function AgentMark({ name, model, kind: given, lab
     className={cn("inline-block size-[1.15em] flex-none", className)}>
     {tip}
     {logo.map((path, i) => <path key={i} d={path.d} fill={path.fill} fillRule={path.fillRule} clipRule={path.clipRule} />)}
+  </svg>;
+  if (roomy && who.kind === "opencode") return <svg data-agent-mark={who.kind} viewBox={OPENCODE_LOGO.viewBox} {...a11y}
+    className={cn("inline-block flex-none", className, "h-5 w-4")}>
+    {tip}
+    <path d={OPENCODE_LOGO.shade.d} style={{ fill: OPENCODE_LOGO.shade.fill }} />
+    <path d={OPENCODE_LOGO.outline} style={{ fill: OPENCODE_LOGO.ink }} />
   </svg>;
   const letters = agentLetters(who.name);
   // One drawing, circle and letters: the letters' middle is the circle's (their capitals' middle at 0.35em below the

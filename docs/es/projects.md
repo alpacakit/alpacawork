@@ -50,6 +50,8 @@ Activa las IA que vas a usar en “Ajustes de cada agente” de “Configuració
 
 Si el proveedor requiere iniciar sesión, abre OpenCode 2 en el equipo del servidor y usa `/connect`. OpenCode usa su modelo configurado, salvo que elijas un `provider/model` en alpacawork. Añade `#variante` para elegir una variante del modelo. OpenCode aplica sus [permisos de herramientas](https://opencode.ai/docs/permissions/) y rechaza las solicitudes de aprobación durante la ejecución.
 
+Si usas OpenCode Go, añade a tu configuración actual los ajustes del perfil y las filas del [ejemplo de configuración de OpenCode Go](../opencode-go.yaml). Los agentes de tareas usan GLM-5.3 con razonamiento alto para trabajos de programación largos. El coordinador usa GLM-5.3-Flash con razonamiento bajo para responder con rapidez. Coloca cada fila en la posición en la que quieras usar OpenCode.
+
 Con pi también puedes crear un agente que funcione con un modelo local. Para añadir un modelo o un agente, pídelo en el cuadro de texto y el coordinador lo configura (“Añade un modelo nuevo a Codex”).
 
 Se usan tus suscripciones y configuraciones actuales de las IA tal como están. El coste también es el de tu plan.
