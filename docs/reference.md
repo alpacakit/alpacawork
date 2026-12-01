@@ -103,6 +103,8 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis breakdown --period 7d --bucket day --look usage --by model` | One breakdown alone, the rows `analysis tasks` or `analysis usage` gives with `--by`, without their totals and trends |
 | `alpacawork analysis list --period today --set finished` | The Tasks behind a number, including today's finished marks |
 | `alpacawork analysis task --task <task>` | One top-level Task's values, including the requested child when it resolves to that parent |
+| `alpacawork analysis turns --period 28d --by model` | History turns by the first owner Run's model and effort. Use `--by model --key <key>` to list the turns in one row |
+| `alpacawork analysis turn --task <task> --turn <turn>` | One History turn's work, requests, replies, decisions, Run IDs and usage. Add `--job <id>` to read that request in full |
 | `alpacawork analysis trace --task <task>` | One Task's timeline: lanes, spans, marks, a breakdown of its wall time and which Runs have step times |
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
@@ -208,6 +210,45 @@ changes need the Runs' condition records and compare each agent's Runs in the or
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
+
+A History turn belongs to the local day it began. Use the same project, time zone and dates as
+`analysis usage`. Across all time each task Run is counted once under its top-level Task.
+Shorter periods can give different totals because `usage` selects Runs by their start date.
+Coordinator Runs are reported separately and count once across the selected Tasks.
+To read only one Task's turns, use `analysis turns --task <task>`. This defaults to all time and
+its own Runs. Add `--scope subtree` to include its descendants' Runs.
+
+Use `--model`, `--effort` or `--effort-missing` to select by the first owner Run.
+`--skill` takes an exact skill name. `--mcp` takes the JSON pair `[provider, name]` from
+`--by mcp`. `--taken` accepts `adopted`, `fix`, `redo`, `dropped` or `none` (no recorded decision).
+Breakdowns support `model`, `effort`, `agent`, `project`, `taken`, `skill` and `mcp`.
+A turn can appear in more than one skill or MCP group. Choose `--value tokens|output|runMs|wall|launches`
+to list the largest first. For a running turn, `wall` measures time through the latest recorded event.
+The default order is newest first. The list and breakdown have 20 rows
+per page by default and accept at most 100. Long rows can reduce the page size. Use `--cursor` with
+the same selection to continue. The list cursor is a position in the current results, so new activity
+can move rows between pages.
+
+Run assignments report their basis as `request` (an instruction), `caller` (the Run that requested the work),
+`return` (the instruction in effect when a return woke the Run), or `time` (timestamps alone).
+Token usage keeps input, output, cache reads and cache writes separate. `tokensUnknown` counts ended Runs
+with no token measurement. In the detail, a skill counts once per Run that used it. MCP entries
+count calls for each `[provider, name]` pair. Skill and MCP breakdowns report `usesUnknown` for
+ended Runs without usable tallies.
+
+Pass the list row's `task` and `turn` to `analysis turn`. The list's `asks` is the number of requests and
+answers that instructed the turn. The detail lists them newest first in `asks`, including requests that joined
+an existing Run. Jobs are ordered oldest first by report time, or by request time when there is no report
+(by start time for execution-only jobs). Pages default to 50 jobs and accept at most 200. Requests, seats, jobs, notes and
+working intervals share the list's byte budget. Follow the cursor until it is null to read all sections. For large
+seats or jobs, append the arrays in `continuation` rows to the seat key or job ID already read.
+If the turn changes between reads, start again without a cursor. Each assignment's `modelId` uses the
+reported model when available, then the launch setting. Seats group by launch settings and display a reported
+model when one is available. An assignment's `link` is null when the Run has no task-turn attribution, such as for
+a Coordinator Run. Follow a Run ID in `assignments` with
+`run get`, `run summary`, `run steps` or `run conditions`.
+List excerpts are at most 120 characters and detail excerpts at most 200. Pass a job or ask ID to `--job`
+for the full request and its source, `user` or `request`.
 
 Model breakdowns and `analysis task` group by model name and launch effort. They use the model recorded in the
 Run's tally when available, then the launch model, then the agent name. A Run can move to a different row when

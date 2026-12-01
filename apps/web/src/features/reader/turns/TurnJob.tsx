@@ -20,7 +20,7 @@ import { Said, SENT_BACK_INK, Uses, useTurnWords } from "./turn-words";
 import { Verdict } from "./TurnVerdict";
 
 export type JobPlace = { asker: string | null; judge: string | null; own: string; bare: boolean; rails: boolean; oldFirst: boolean; jump?: () => void };
-type Reading = { task: MarkdownTask; taskId: string; onFollow: (id: string) => void };
+type Reading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
 type Part = "report" | "request";
 
 /**
@@ -94,7 +94,7 @@ function Whole({ job, home, part, parts, reading, turn, close, below, say }: { j
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const reply = useQuery({ ...resources.runResult(root, job.report?.run ?? ""), enabled: part === "report" && !!job.report });
-  const words = useQuery({ ...turnResources.request(root, reading.taskId, job.request?.id ?? ""), enabled: part === "request" && !!job.request });
+  const words = useQuery({ ...turnResources.request(root, reading.taskId, reading.turnKey, job.id), enabled: part === "request" && !!job.request });
   const file = reply.data?.files.find(each => each.kind === "result");
   // A child's words are drawn with its Task: the two are one wait.
   const source = useQuery({ ...resources.taskView(root, home), enabled: home !== reading.taskId });

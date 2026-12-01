@@ -22,7 +22,8 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { history, query, requireReadFrame, runStats, turnRequest, turns, view } from './task-read-entries.js';
+import { history, historyReads, query, requireReadFrame, runStats, tallyCache, turns, view } from './task-read-entries.js';
+import { readAnalysisTurn } from '../analysis/turn-detail.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -317,7 +318,6 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     defineEntryNode({ name: 'history', description: 'Task chronology', endpoints: [history] }),
     defineEntryNode({ name: 'turns', description: 'Work in the selected History turns', endpoints: [turns] }),
     defineEntryNode({ name: 'run-stats', description: 'Task Run statistics', endpoints: [runStats] }),
-    defineEntryNode({ name: 'turn-request', description: 'Original History turn instruction', endpoints: [turnRequest] }),
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
@@ -376,6 +376,25 @@ const implementations = {
   'analysis/breakdown': { run: (_root, input, context) => context.analysis!.breakdown(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
+  'analysis/turns': {
+    run: async (root, input, context) => {
+      const frame = await requireReadFrame(context);
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return context.analysis!.turns(frame, input, readScope);
+    },
+  },
+  'analysis/turn': {
+    run: async (root, input, context) => {
+      const frame = await requireReadFrame(context), meta = frame.records.bundle(input.task)?.task.meta;
+      const { readScope } = authorizeRead(root, context, { name: 'task.read' }, input.task);
+      if (meta?.kind !== 'task' || meta.lifecycle === 'deleted')
+        throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist');
+      if (readScope !== null && frame.records.projectOf(input.task) !== readScope)
+        throw new Problem(PROBLEM_CODE.forbidden, 'A Run reads only its own project');
+      return readAnalysisTurn(historyReads.turnRecords(frame, input.task), input, frame.generation,
+        tallyCache(context, frame.generation), context.analysis!.models());
+    },
+  },
   'analysis/trace': {
     run: async (root, input, context) => {
       authorizeRead(root, context, { name: 'task.read' }, input.task);

@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
-import { analysisTasksViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageSeriesViewSchema,
+import { analysisTasksViewSchema, analysisTurnViewSchema, analysisTurnsViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageSeriesViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
@@ -33,6 +33,7 @@ const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)
 const tallySince = instant(0);
 const emptyEvidence = () => ({ outputs: noOutputs(), produced: noProduced(), basis: [] });
 const link = 'https://github.com/fictional/app/pull/1';
+const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
 function setup(root: string) {
   const db = new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true });
@@ -56,7 +57,7 @@ function setup(root: string) {
         ];
         for (const event of milestones) insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
         db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('analysis-answer', 'analysis-question');
-        db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', 'A fixture answer');
+        db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', longAnswer);
       }
       const id = 'analysis-accept-' + n;
       const acceptedAt = instant(n === 2 ? 32 : 86_433);
@@ -243,6 +244,56 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal(counts.tasks, 2);
       assert.equal(counts.runMs, 69_000);
       assert.deepEqual(counts.tokens, { input: 40, output: 10, cache: 20 });
+      await t.test('all-time turns count each launch once and page from previews to original requests', async () => {
+        const turns = async (params: Record<string, string> = {}) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
+        const first = await turns({ limit: '1' });
+        const { usage, link } = first.counts;
+        assert.deepEqual(usage, { launches: counts.launches, runMs: counts.runMs, tokensUnknown: counts.tokensUnknown,
+          tokens: { input: counts.tokens.input, output: counts.tokens.output, cacheRead: 8, cacheWrite: 12 }, live: 0 });
+        assert.equal(Object.values(link).reduce((sum, entries) => sum + entries, 0), counts.launches);
+        assert.ok(first.cursor);
+        const next = await turns({ limit: '100', cursor: first.cursor });
+        const rows = [...first.rows!, ...next.rows!];
+        assert.equal(new Set(rows.map(row => JSON.stringify([row.task, row.turn]))).size, first.total);
+        const seen: string[] = [];
+        for (const { task, turn } of rows) {
+          const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn }));
+          assert.ok('jobs' in detail);
+          for (const job of detail.jobs) seen.push(...job.assignments.map(assignment => assignment.run));
+        }
+        assert.deepEqual(seen.filter(id => ['R1', 'R2', 'R3', 'R4'].includes(id)).sort(), ['R1', 'R2', 'R3', 'R4']);
+
+        const chosen = rows.find(row => row.turn === 'analysis-answer')!;
+        assert.equal(chosen.asks, 1);
+        assert.equal(chosen.words.length, 120);
+        assert.equal(chosen.more, true);
+        const { task, turn } = chosen;
+        const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn, limit: '1' }));
+        assert.ok('asks' in detail);
+        assert.equal(detail.asks[0]?.words.length, 200);
+        assert.deepEqual(await read('turn', { task, turn, job: 'analysis-answer' }), { source: 'user', text: longAnswer });
+        const initial = { task, turn: 'fixture-request-1' };
+        const jobPage = analysisTurnViewSchema.parse(await read('turn', { ...initial, limit: '1' }));
+        assert.ok('jobs' in jobPage && jobPage.cursor);
+        const nextJobs = analysisTurnViewSchema.parse(await read('turn', { ...initial, cursor: jobPage.cursor }));
+        assert.ok('jobs' in nextJobs);
+        assert.ok(nextJobs.jobs.every(job => job.id !== jobPage.jobs[0]?.id));
+        const outdated = new URL(commandPath('analysis/turn'), app.url);
+        outdated.search = new URLSearchParams({ task, turn, cursor: jobPage.cursor }).toString();
+        const restart = await fetch(outdated);
+        assert.equal(restart.status, 400);
+        assert.match((await restart.json()).error.message, /Start again without a cursor/);
+        const original = analysisTurnViewSchema.parse(await read('turn', { ...initial, job: 'fixture-request-1' }));
+        assert.ok('source' in original);
+        assert.equal(original.source, 'user');
+        assert.match(original.text, /^Synthetic instruction 1\.\nFictional work item\./);
+        const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
+        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, by: 'skill' }).toString();
+        assert.equal((await fetch(wrongCursor)).status, 400);
+        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turn',
+          '--task', task, '--turn', turn, '--job', 'analysis-answer'], { env });
+        assert.deepEqual(JSON.parse(cli.stdout), { source: 'user', text: longAnswer });
+      });
       assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value });
       assert.deepEqual(customUsage.ever, counts);
       assert.deepEqual(usage.breakdown && { since: usage.breakdown.since, counted: usage.breakdown.counted, series: usage.breakdown.series },
@@ -263,6 +314,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       assert.equal(localTools?.breakdown?.since, '2026-09-24');
       assert.deepEqual(localTools?.breakdown?.counted?.value, { calls: 4, launches: 2 });
+      for (const by of ['skill', 'mcp'])
+        assert.equal(analysisTurnsViewSchema.parse(await read('turns', { ...base, by })).breakdown?.usesUnknown, 2);
       await t.test('model series, period rows and drill-down agree across efforts and channels', async () => {
         const by = 'model';
         const [usageView, taskView, detailView] = await Promise.all([
