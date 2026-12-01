@@ -622,7 +622,7 @@
     "stats": {
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
-      "ended": "Cuenta las ejecuciones terminadas.",
+      "ended": "El tiempo de trabajo incluye las ejecuciones en curso. Lo demás cuenta las terminadas.",
       "input": "Entrada",
       "models": "Modelos y para qué",
       "more_many": "y {{count}} más",

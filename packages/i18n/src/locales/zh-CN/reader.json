@@ -549,7 +549,7 @@
     "stats": {
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
-      "ended": "仅统计已结束的运行。",
+      "ended": "工作时间包含正在进行的运行。其余仅统计已结束的运行。",
       "input": "输入",
       "models": "模型与用途",
       "more_other": "另有 {{count}} 项",
