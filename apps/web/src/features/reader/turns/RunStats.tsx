@@ -8,6 +8,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { usePeopleFor, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
 import { taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
+import { useConnection } from "@/data/connection";
+import { useOfflineShown } from "@/data/reach";
 import { useNow } from "@/state/clock";
 import { turnResources } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
@@ -24,7 +26,7 @@ const HEAD = "-mt-2 min-h-11 border-b border-rule";
  * by model, by skill and by MCP. The Tasks under it are read only when asked for.
  */
 export const RunStats = memo(function RunStats({ taskId, version, ready }: { taskId: string; version: string; ready: boolean }) {
-  const { t, length } = useTurnWords();
+  const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
@@ -50,7 +52,10 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
 /** A Task's work time as its row in the list says it, from the same facts: the Runs that ended, and the time still passing of those that go on. `ended` stands in for a Task the list does not hold. */
 function Worked({ taskId, ended, below = false }: { taskId: string; ended: number; below?: boolean }) {
   const { t } = useTranslation("tree");
-  const index = useTaskIndexFor(taskId), people = usePeopleFor(taskId, true), now = useNow();
+  const index = useTaskIndexFor(taskId), people = usePeopleFor(taskId, true), ticking = useNow();
+  // Out of reach it stands at what was last received, as the row's does.
+  const offline = useOfflineShown(), receivedAt = useConnection(state => offline ? state.lastReceivedAt : null);
+  const now = offline ? receivedAt ?? 0 : ticking;
   const time = useMemo(() => {
     const { own, subtree } = taskWorkTime(taskId, index, people.runsByTask), time = below ? subtree : own;
     return index.byId.get(taskId)?.usage ? time : { ...time, doneMs: ended };
@@ -59,7 +64,7 @@ function Worked({ taskId, ended, below = false }: { taskId: string; ended: numbe
 }
 
 const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRunStats; taskId: string; below: boolean }) {
-  const { t, length } = useTurnWords();
+  const { t } = useTurnWords();
   const figure = (label: string, value: ReactNode) => <div><p className="m-0 text-soft">{label}</p><p className="m-0 text-base font-semibold tabular-nums text-ink">{value}</p></div>;
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
   return <div className="mt-3 flex flex-col gap-4">
@@ -71,11 +76,11 @@ const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRun
 });
 
 function ModelLine({ model }: { model: TaskRunStats["models"][number] }) {
-  const { t, length } = useTurnWords();
+  const { t } = useTurnWords(), { t: tree } = useTranslation("tree");
   const [open, setOpen] = useState(false), more = model.words.length > 1, first = model.words[0];
   const role = t(`reportFeed.row.party.${model.role === "owner" ? "self" : model.role === "child" ? "child" : "member"}`);
   const inside = <><span className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span><span className="text-soft">{t("turns.stats.roleRuns", { role, count: model.runs })}</span>
-    <span className="ml-auto flex gap-x-2 whitespace-nowrap tabular-nums text-soft"><span>{length(model.ms)}</span><span>{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</span><span className="text-ink">{tokenText(model.tokens)}</span></span></span>
+    <span className="ml-auto flex gap-x-2 whitespace-nowrap tabular-nums text-soft"><span>{workTimeWords(model.ms, tree)}</span><span>{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</span><span className="text-ink">{tokenText(model.tokens)}</span></span></span>
     {first && <span className="flex items-end gap-2"><span className={`min-w-0 flex-1 text-row-words ${open ? "" : "line-clamp-2"}`}>{first}{more && !open && <span className="whitespace-nowrap text-soft"> {t("turns.stats.more", { count: model.words.length - 1 })}</span>}</span>{more && <span className="flex h-lh items-center"><DisclosureChevron open={open} /></span>}</span>}</>;
   return <li className="border-t border-rule">{more ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex w-full flex-col gap-0.5 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{inside}</button> : <div className="flex flex-col gap-0.5 py-2">{inside}</div>}
     {more && <DisclosureBody open={open}><ul className="m-0 list-none p-0 pb-2">{model.words.slice(1).map((words, at) => <li key={at} className="py-0.5 text-row-words">{words}</li>)}</ul></DisclosureBody>}</li>;
