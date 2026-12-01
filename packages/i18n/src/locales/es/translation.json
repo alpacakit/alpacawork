@@ -154,6 +154,7 @@
       "coordinator_attachment_not_conversation": "El archivo adjunto del coordinador no está en esta conversación",
       "coordinator_conversation_does_not_exist": "No se encontró la conversación del coordinador",
       "coordinator_creates_task_with_from_user_or_internal": "Cuando el coordinador crea una tarea, indica --from-user o --no-from-user",
+      "coordinator_message_does_not_exist": "No se encontró el mensaje al coordinador",
       "coordinator_message_not_conversation": "Este mensaje del coordinador no está en la conversación indicada",
       "coordinator_message_too_large": "El mensaje del coordinador es demasiado grande",
       "coordinator_request_not_delivered": "Este mensaje no ha llegado a la ejecución actual del coordinador.",

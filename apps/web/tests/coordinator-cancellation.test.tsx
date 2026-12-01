@@ -253,14 +253,14 @@ test('a server queued row retains an unanswered cancellation across reload and r
 });
 for (const admitted of [false, true]) test(`cancelling a reader intent returns its actual receipt and card hold, admitted=${admitted}`, async () => {
   queued(); const id = crypto.randomUUID(), task = screenData(tree()).tasks[0]!;
-  const payload = { ...fixed('continue'), tasks: [task.id], intent: { task: task.id, action: 'continue' as const, expectedTaskHash: task.hash } };
+  const payload = { ...fixed('continue'), intent: { task: task.id, action: 'continue' as const, expectedTaskHash: task.hash } };
   const { captureReaderSubmission } = await import('../src/features/coordinator/reader-send');
   const { holdsReaderTurn } = await import('../src/features/coordinator/editor/outbox');
   const { readerTurn } = await import('../src/features/reader/submission');
   const accept = captureReaderSubmission(payload, textDocument('continue'), [task], id, { root, conversationId: cid });
   freeze(root, payload, values('continue', id), undefined, accept.reader); accept();
   if (admitted) {
-    const state = conv([{ ...turn(id, 'continue'), tasks: [task.id], intent: payload.intent, waiting: true } as ReturnType<typeof turn>]);
+    const state = conv([{ ...turn(id, 'continue'), intent: payload.intent, waiting: true } as ReturnType<typeof turn>]);
     reconcileOutbox(state, root, null); setConversationState({ conversation: state });
   }
   const fetch = fetcher(() => reply(conv()), () => reply(conv()), () => reply(conv([], [id]))); mount(false);
@@ -366,7 +366,7 @@ test('an unknown reader withdrawal replaces Check with Cancel and the action ret
   const id = queued(), task = screenData(tree()).tasks[0]!;
   const { captureReaderSubmission, failReaderSend, reconcileReaderSends } = await import('../src/features/coordinator/reader-send');
   const { ApiError } = await import('../src/data/client');
-  const scope = { root, conversationId: cid }, payload = { ...fixed(), tasks: [task.id], intent: { task: task.id, action: 'continue' as const, expectedTaskHash: task.hash } };
+  const scope = { root, conversationId: cid }, payload = { ...fixed(), intent: { task: task.id, action: 'continue' as const, expectedTaskHash: task.hash } };
   const accept = captureReaderSubmission(payload, textDocument('words'), [task], id, scope, () => { begin(root, id)?.finish(); });
   accept(); failReaderSend(id, scope, new ApiError('reply lost', 'network_error', 'check'));
   const fetch = fetcher(() => reply(conv()), () => reply(conv()), () => Promise.reject(new TypeError('withdraw cut')));

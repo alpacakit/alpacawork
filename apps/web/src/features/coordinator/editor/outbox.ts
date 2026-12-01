@@ -43,7 +43,7 @@ import { clearingConversation } from '../press';
  * accepts them in the order they were written. An accepted or refused one does not hold the next.
  */
 type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
-const fixedSchema = z.object({ conversationId: z.string(), text: z.string(), tasks: z.array(z.string()).optional(),
+const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
   answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
 export type Fixed = z.infer<typeof fixedSchema>;
@@ -271,7 +271,7 @@ export function admitOutgoingIdentity(root: string, requestId: string): boolean 
   try { const epoch = writeRestoreId(root); return epoch !== null && rememberWriteIdentity(root, requestId, epoch) !== null; }
   catch { draftStorageUnavailable(); return false; }
 }
-export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[]): string | null {
+export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[], named: readonly string[] = []): string | null {
   const state = useDraftStore.getState(), requestId = values.requestId;
   if (!requestId || state.unavailable || input && pendingInput(state.entries, root, input.from, values) || reader?.some(each => holdsReaderTurn(state.entries, root, each))) return null;
   const key = outgoingKey(root, requestId);
@@ -299,7 +299,7 @@ export function freeze(root: string, fixed: Fixed, values: Record<string, string
   }
   entries[key] = { status: 'editing', values: { ...withoutEditableIntent(values), ...own } };
   if (!commitDrafts(entries)) return null;
-  rememberSent(requestId, fixed.tasks ?? []);
+  rememberSent(requestId, named);
   countUse(operationUse(facts));
   return requestId;
 }
@@ -419,7 +419,7 @@ function empty(draft: DraftEntry | undefined, fresh?: string) {
 function readerDraftRoom(destination: string, draft: DraftEntry, taskId: string): Record<string, DraftEntry> | null {
   draft = { ...draft, values: projectInput(useDraftStore.getState().entries, destination, draft.values)! };
   if (empty(draft)) return {};
-  // Only the document's single explicit recipient can own unsent words; the viewed panel grants no ownership.
+  // Only the document's single Task label can own unsent words; the viewed panel grants no ownership.
   const named = [...taskReferencesIn(draftDocument(draft.values), [])];
   const other = draft.values.readerDraftTask ?? (named.length === 1 ? named[0] : undefined);
   if (!other || other === taskId) return null;
@@ -679,8 +679,7 @@ export function beginWithdrawal(root: string, requestId: string, conversation?: 
     const turn = conversation.turns.find(turn => turn.id === requestId);
     if (turn && turn.status !== 'queued') return null;
     // A server row has no recoverable original document. Retain only this withdrawal's intent; never resend it.
-    const fixed: Fixed = { conversationId: conversation.id, text: turn?.ask ?? '', attachments: turn?.attachments ?? [],
-      ...turn?.tasks ? { tasks: turn.tasks } : {}, ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
+    const fixed: Fixed = { conversationId: conversation.id, text: turn?.ask ?? '', attachments: turn?.attachments ?? [], ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
     entry = { status: 'editing', values: { requestId, doc: JSON.stringify(emptyDocument()), submitted: JSON.stringify(fixed), stage: 'posted', at: turn?.at ?? new Date().toISOString() } };
   }
   const queuedAtServe = entry.values.stage === 'accepted' && conversation?.turns.some(turn => turn.id === requestId && turn.status === 'queued');

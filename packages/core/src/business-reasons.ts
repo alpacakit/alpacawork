@@ -172,6 +172,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('conversation_has_changed') }).strict(),
   z.object({ kind: z.literal('skill_invocation_mismatch') }).strict(),
   z.object({ kind: z.literal('managed_skills_version'), skill: z.string(), expectedVersion: z.string(), currentVersion: z.string().nullable(), command: z.string() }).strict(),
+  z.object({ kind: z.literal('coordinator_message_does_not_exist') }).strict(),
   z.object({ kind: z.literal('coordinator_message_not_conversation') }).strict(),
   z.object({ kind: z.literal('reply_target_unavailable') }).strict(),
   z.object({ kind: z.literal('reply_offset_outside_answer') }).strict(),

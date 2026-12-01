@@ -441,10 +441,31 @@
     "status": "touch"
   },
   {
-    "file": "apps/backend/src/coordinator/messages.ts",
-    "sql": "INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+    "file": "apps/backend/src/coordinator/message-tasks.ts",
+    "sql": "INSERT INTO task_dialogues(task_uuid,request_id) SELECT ?,id FROM requests WHERE id=? AND coordinator_turn_no IS NOT NULL AND coordinator_tasks_set=0 ON CONFLICT DO NOTHING",
     "table": "task_dialogues",
-    "line": 61,
+    "line": 18,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/coordinator/message-tasks.ts",
+    "sql": "UPDATE requests SET coordinator_tasks_set=1 WHERE id=? AND coordinator_tasks_set=0",
+    "table": "requests",
+    "line": 33,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/coordinator/message-tasks.ts",
+    "sql": "DELETE FROM task_dialogues WHERE task_uuid=? AND request_id=?",
+    "table": "task_dialogues",
+    "line": 38,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/coordinator/message-tasks.ts",
+    "sql": "INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)",
+    "table": "task_dialogues",
+    "line": 42,
     "status": "touch"
   },
   {

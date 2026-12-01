@@ -3,6 +3,7 @@ import { selectionSchema } from './agent-settings.js';
 /** Public entry values. Channels decode transport types; these schemas own input rules. */
 import { z } from 'zod';
 import { projectColorSchema } from '@alpacawork/raw/project-settings';
+import { coordinatorMessageSetShape } from './coordinator-contract.js';
 import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
@@ -304,6 +305,11 @@ export const fieldUseRules: readonly InputRule<z.output<typeof fieldUseShape>>[]
   { kind: 'one', keys: ['fields', 'inherit'] },
 ];
 export const fieldUseInput = fieldUseShape.superRefine((value, context) => checkRules(value, context, fieldUseRules));
+export const coordinatorMessageSetRules: readonly InputRule<z.output<typeof coordinatorMessageSetShape>>[] = [
+  { kind: 'one', keys: ['tasks', 'none'] },
+];
+export const coordinatorMessageSetInput = coordinatorMessageSetShape.superRefine((value, context) =>
+  checkRules(value, context, coordinatorMessageSetRules));
 export const emptyInput = z.object({});
 /** The bar's plan limits; `fresh` asks every agent again now. */
 export const agentLimitsReadInput = z.object({ fresh: z.boolean().optional() }).strict();

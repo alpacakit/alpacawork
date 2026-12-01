@@ -42,7 +42,7 @@ export function snapshotJson(value: unknown) {
 type StatusName = CoordinatorMessageStatus['status'];
 /** The digest serve keeps of a turn's input: the same contract function the outbox checks against. */
 export const turnDigest = (conversationId: string, turn: FixtureTurn) => coordinatorMessageDigest({
-  conversationId, id: turn.id, text: turn.ask, replyTo: turn.replyTo?.id ?? null, tasks: turn.tasks, skills: turn.skills,
+  conversationId, id: turn.id, text: turn.ask, replyTo: turn.replyTo?.id ?? null, skills: turn.skills,
   attachments: turn.attachments, intent: turn.intent, answers: turn.answers });
 /** A digest of no input this page sent (a status named without its turn). */
 const OTHER_INPUT = '0'.repeat(64);

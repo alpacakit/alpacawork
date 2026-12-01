@@ -49,6 +49,6 @@ test.each([false, true])('recipients: retained draft survives panel moves, remou
   expect(field().textContent).toContain('Keep my saved draft');
   fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(posts).toHaveLength(1));
-  expect(posts[0]!.tasks).toEqual([first.id]);
+  expect(posts[0]!.text).toContain(first.id);
   expect(posts[0]).not.toHaveProperty('context');
 });

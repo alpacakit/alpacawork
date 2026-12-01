@@ -2,15 +2,13 @@ import { labelLayer } from './editor-surface.ts';
 /** Formal regression (test only): main's parked reader words (e2e/parked-recovery.check.ts) under the offline cut. The
  * automatic restore takes its current turn from a qualified server Task and is not called while there is none; the person's
  * explicit way back (ParkedReturn) stays. The flow that parks A's words is main's own, unchanged; only the cut (a refused
- * C lost from memory, live GETs held) and the anchor are added. A build without main's explicit recipients cannot run
- * it: a fixture error, not a product result. */
+ * C lost from memory, live GETs held) and the anchor are added. */
 import { test, controlledPwa } from './pwa-fixture.ts';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { commandFetch as fetch } from '../tests/helpers/command-fetch.ts';
 import { expect, openCoordinator, settleMotion } from './fixtures.ts';
 import type { Runtime } from './server.ts';
 import { patchTask, seedQuestion } from './fixture/task-state.ts';
-import { coordinatorMessageSchema } from '@alpacawork/contract/coordinator';
 import { holdRefusedCoordinatorPosts, foldConversation } from './coordinator-fixture.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
 
@@ -80,8 +78,6 @@ for (const [width, ways] of [[1280, ['anchor']], [390, ['anchor', 'explicit']]] 
   test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390, isMobile: width === 390, locale: 'ja-JP' });
   for (const way of ways)
   test(`parked A words in the cut: browsing A restores nothing without a server turn; ${way === 'anchor' ? 'the anchor\'s server turn restores them' : 'its explicit entrance still takes them back'} (${width})`, async ({ page, runtime }, info) => {
-    if (!('tasks' in coordinatorMessageSchema.shape))
-      throw new Error('FIXTURE main-unintegrated: this build has no explicit recipients or parked reader words (main df179477a)');
     const p = (await post(runtime, 'commands/task/new', { kind: 'project', color: '#39659b', parent: 'none', title: '退避した回答' })).task.id;
     const a = await task(runtime, p, '請求書の確認'), b = await task(runtime, p, '経費の分類');
     const questions = new Map<string, string>();
