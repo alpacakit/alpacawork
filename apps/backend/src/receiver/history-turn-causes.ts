@@ -3,6 +3,7 @@ import type { ReadRunRecord, RunId } from '@alpacawork/contract';
 import { carrierOf, compareRunIds } from '@alpacawork/contract/run';
 import type { StoredRequest } from '@alpacawork/runs';
 import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import { finishRecords } from './record-work.js';
 
 export function listedTurnBundle(records: RecordsReader, id: string) {
   const bundle = records.bundle(id);
@@ -10,7 +11,7 @@ export function listedTurnBundle(records: RecordsReader, id: string) {
 }
 
 export function turnFamily(records: RecordsReader, id: string): TaskBundle[] {
-  const root = listedTurnBundle(records, id);
+  const root = records.bundle(id);
   if (!root) return [];
   const family = [root], pending = [...records.children(id)], seen = new Set([id]);
   while (pending.length) {
@@ -18,7 +19,7 @@ export function turnFamily(records: RecordsReader, id: string): TaskBundle[] {
     if (seen.has(task)) continue;
     seen.add(task);
     const bundle = records.bundle(task);
-    if (!bundle || bundle.task.meta.kind === 'project' && !records.shelf().of(task).listed) continue;
+    if (!bundle || bundle.task.meta.kind === 'project') continue;
     family.push(bundle);
     pending.push(...records.children(task));
   }
@@ -33,29 +34,39 @@ const byCreated = (a: ReadRunRecord, b: ReadRunRecord) => sameInstant(a.created_
  * the turn of the work it came from are both told by this, and nowhere else.
  */
 export function turnCauses(records: RecordsReader, id: string) {
+  return finishRecords(turnCauseSteps(records, id));
+}
+
+export function* turnCauseSteps(records: RecordsReader, id: string) {
   const family = turnFamily(records, id);
-  const requests = new Map(family.flatMap(bundle => bundle.requests.map(request => [request.id, request] as const)));
-  const runs = new Map(family.flatMap(bundle => bundle.runs.map(run => [run.id, run] as const)));
+  const requests = new Map<string, StoredRequest>(), runs = new Map<RunId, ReadRunRecord>();
   const byPlacement = new Map<string, ReadRunRecord[]>();
-  for (const run of runs.values()) {
-    const list = byPlacement.get(run.placementId) ?? [];
-    list.push(run);
-    byPlacement.set(run.placementId, list);
+  for (const bundle of family) {
+    for (const request of bundle.requests) { requests.set(request.id, request); yield; }
+    for (const run of bundle.runs) {
+      runs.set(run.id, run);
+      const list = byPlacement.get(run.placementId) ?? [];
+      list.push(run);
+      byPlacement.set(run.placementId, list);
+      yield;
+    }
   }
   const creator = new Map<string, ReadRunRecord>();
-  for (const list of byPlacement.values()) for (const run of list.sort(byCreated)) if (!creator.has(run.requestId)) creator.set(run.requestId, run);
   // A Run that only goes on (woken by a return, say) goes on with the request its placement was last given.
   const instruction = new Map<RunId, string>();
   for (const list of byPlacement.values()) {
     let prior: string | undefined;
-    for (const run of list) {
+    for (const run of list.sort(byCreated)) {
+      if (!creator.has(run.requestId)) creator.set(run.requestId, run);
       if (requests.get(run.requestId)?.purpose !== 'return_continuation') prior = run.requestId;
       if (prior) instruction.set(run.id, prior);
+      yield;
     }
   }
   /** What a Run took in after its own request, newest first: other requests, and the returns that woke it while it ran. */
   const took = new Map<RunId, StoredRequest[]>();
   for (const request of requests.values()) {
+    yield;
     const run = request.runId ? runs.get(request.runId) : undefined;
     if (run?.state !== 'joined') continue;
     // It is the work of the Run it joined, and of whichever took that Run's work on.
@@ -70,6 +81,7 @@ export function turnCauses(records: RecordsReader, id: string) {
         list.push(request);
         took.set(actual.id, list);
       }
+      yield;
       next = actual.supersededBy ?? (actual.state === 'joined' ? actual.into : null);
     }
   }

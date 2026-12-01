@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { Snippet } from '@alpacawork/contract';
-import { snippetLine } from '@/domain/snippets';
+import { snippetLine, type Snippet } from '@alpacawork/contract';
 import { cn } from '@/lib/utils';
 
 /**

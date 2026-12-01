@@ -1,5 +1,5 @@
 /** Prepare own and subtree Run time for display clocks. */
-import { runUsage, sumUsage, TOKEN_COUNTER_KEYS, type TokenCounters } from "@alpacawork/contract";
+import { addTokenCounters, runUsage, sumUsage, type TokenCounters } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import type { TaskIndex } from "./tasks";
 
@@ -32,8 +32,7 @@ export function subtreeTokens(own: SavedUsage, below: SavedUsage): { tokens: Tok
     if (!usage) continue;
     unknown += usage.tokensUnknown;
     if (!usage.tokens) continue;
-    tokens ??= { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
-    for (const key of TOKEN_COUNTER_KEYS) tokens[key] += usage.tokens[key];
+    tokens = addTokenCounters(tokens, usage.tokens);
   }
   return { tokens, unknown };
 }

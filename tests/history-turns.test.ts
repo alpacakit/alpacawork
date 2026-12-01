@@ -9,6 +9,7 @@ import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
+import { readAnalysisTurn } from '@alpacawork/backend/test-dist/analysis/turn-detail.js';
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
@@ -321,6 +322,39 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9)]);
   for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
   assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
+  const index = history.turnRecords(point, 'T2'), input = { task: 'T2', turn: 'start' };
+  const cache = new RunTallyCache('/none', (async () => null) as never);
+  const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
+  assert.ok('asks' in detail);
+  assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
+  assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
+    { source: 'user', text: current.requests[1]!.body });
+});
+
+test('a reported model labels analysis without splitting a restarted owner’s History seat', async () => {
+  const launch = { ...record('R1').launch, values: { model: 'opus', effort: 'high' } };
+  const current = { ...bundle('T2', 'P1'),
+    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('work', 'T2', 'worker', 3, owner, 'R2'),
+      request('wake', 'T2', 'owner', 6, owner, 'R3', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 4, { launch }),
+      run('R2', 'T2', 'worker', 'work', 3, 5, { caller: { run: 'R1' } }),
+      run('R3', 'T2', 'owner', 'wake', 6, 9, { launch, state: 'running', ended_at: null })],
+  };
+  const history = new ProjectedHistory(), cache = new RunTallyCache('/none', (async () => null) as never);
+  const frameOfTurn = frame(new FakeRecords([bundle('P1'), current as never]));
+  const input = { task: 'T2', turn: 'start' }, index = history.turnRecords(frameOfTurn, 'T2');
+  const before = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map());
+  const after = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map([['R1', 'claude-opus-5-5']]));
+  const screen = await history.work(frameOfTurn, 'T2', ['start'], cache);
+
+  assert.ok('seats' in before && 'seats' in after);
+  assert.notEqual(after.version, before.version);
+  const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
+  assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
+  assert.deepEqual(after.seats.filter(seat => seat.role === 'owner').map(seat => [seat.key, seat.modelId]), [[ownerSeats[0]!.key, 'claude-opus-5-5']]);
+  assert.deepEqual(Object.fromEntries(after.jobs.flatMap(job => job.assignments).map(({ run, modelId }) => [run, modelId])),
+    { R1: 'claude-opus-5-5', R2: null, R3: 'opus' });
 });
 
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {

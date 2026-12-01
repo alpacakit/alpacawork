@@ -10,12 +10,23 @@ let sliceMs = SLICE_MS;
 /** For tests: a slice of `ms` (0 gives the loop back at every point a read may pause), until it is set back. */
 export function setAnalysisSlice(ms = SLICE_MS) { sliceMs = ms; }
 export class Slices {
-  private until = performance.now() + sliceMs;
+  private until: number;
+  /** Reserve room for the work between checkpoints when a step's size depends on the records. */
+  constructor(private readonly reserve = 0) { this.until = this.deadline(); }
+  private deadline() { return performance.now() + Math.max(0, sliceMs - this.reserve); }
   /** Whether this slice is spent: the caller gives the loop back (`pause`) at a point where its state is whole. */
   get due() { return performance.now() >= this.until; }
   async pause() {
     await new Promise(resolve => setImmediate(resolve));
-    this.until = performance.now() + sliceMs;
+    this.until = this.deadline();
+  }
+  async finish<T>(work: Generator<void, T, void>): Promise<T> {
+    let step = work.next();
+    while (!step.done) {
+      if (this.due) await this.pause();
+      step = work.next();
+    }
+    return step.value;
   }
 }
 

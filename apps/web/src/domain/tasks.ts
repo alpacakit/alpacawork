@@ -1,6 +1,6 @@
 import { currentTransition } from "@alpacawork/contract/control";
 import { byTaskNumber } from "@alpacawork/contract/moved";
-import { parseTaskId } from "@alpacawork/contract";
+import { childWorkProgress, parseTaskId } from "@alpacawork/contract";
 import type { Task, TaskState } from "@/data/types";
 import type { TimelineLog } from "./history";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -140,8 +140,7 @@ export function stateChoices(task: Pick<Task, "allowedActions">): StateChoice[] 
  * lists no children of has none. Stopped children are not in the total.
  */
 export function childProgress(id: string, index: TaskIndex): { done: number; total: number } {
-  const count = index.childCounts?.[id];
-  return { done: count?.states.done ?? 0, total: (count?.live ?? 0) + (count?.states.done ?? 0) };
+  return childWorkProgress(index.childCounts?.[id]);
 }
 
 /** A reference names an ID, regardless of list membership. Titles are only those already read. */

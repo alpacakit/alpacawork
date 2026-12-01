@@ -96,12 +96,20 @@ export function toolInputDocument(tool: unknown, raw: unknown): string | undefin
   const parts = toolInputParts(tool, raw);
   return parts && inputDocument(parts);
 }
+/** Code-point count for the part omitted by a text clipping boundary. */
+export function runTextCodePoints(text: string): number {
+  let length = 0;
+  for (const _ of text) length++;
+  return length;
+}
+
+/** Recorded output size combines the retained text's UTF-16 length and the producer's omission count. */
+export const runOutputSize = (text: string, omitted = 0): number => text.length + omitted;
+
 /** A step's text to read in full, up to the limit; `omitted` counts the characters (code points) left out, before it too. */
 export function fullRunText(value: string, omitted = 0): RunStepText {
   const text = clipRunText(value, RUN_STEP_FULL_TEXT_LIMIT);
-  let left = 0;
-  for (const _ of value.slice(text.length)) left++;
-  return { text, omitted: omitted + left };
+  return { text, omitted: omitted + runTextCodePoints(value.slice(text.length)) };
 }
 /** A tool call on one line: the first line of its input, and the agent's own words for a command. */
 export function previewToolInput(tool: unknown, raw: unknown): { detail: RunStepLine; about: string | null } {

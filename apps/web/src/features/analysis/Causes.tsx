@@ -1,3 +1,4 @@
+import { analysisTimeMs } from "@alpacawork/contract/analysis";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { duration, format, share } from "./format";
@@ -21,7 +22,7 @@ export function Causes({ accepted, open }: { accepted: Accepted; open: Open }) {
   const { t } = useTranslation("analysis");
   const { causes, aspects } = accepted.decisions.by.user;
   const fixed = causes.reduce((sum, cause) => sum + cause.count, 0);
-  const time = accepted.time.review + accepted.time.answer + accepted.time.ai + accepted.time.other;
+  const time = analysisTimeMs(accepted.time);
   const tokens = accepted.rounds.first.tokens + accepted.rounds.later.tokens;
   const top = (causes: Cause[]) => causes.filter(cause => cause.bar > 0).sort((a, b) => b.bar - a.bar).slice(0, 3);
   // A row opens its tasks only where a list holds exactly that number (the AI's time, the other time); the waits by where

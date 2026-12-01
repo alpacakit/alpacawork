@@ -24,6 +24,18 @@
  * that line. A diff with no commit between its versions (or written before this line existed) has none.
  */
 
+export type DiffSummary = { files: number; added: number; deleted: number };
+
+/** Totals across the file list. Binary files count as files and have no line counts. */
+export function summarizeDiffFiles(files: readonly { added: number | null; deleted: number | null }[]): DiffSummary {
+  let added = 0, deleted = 0;
+  for (const file of files) {
+    added += file.added ?? 0;
+    deleted += file.deleted ?? 0;
+  }
+  return { files: files.length, added, deleted };
+}
+
 /** What any diff may hold to be drawn: checked before parsing, by the CLI that cuts a report diff and the screen. */
 export const DIFF_LIMITS = { inputBytes: 1_048_576, sourceUnits: 200_000, lines: 5_000, lineUnits: 20_000 } as const;
 

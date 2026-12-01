@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { RUN_SUMMARY_LIMITS as limits, type RunOutputSummary, type RunProduced, type RunSummary, type RunTest } from '@alpacawork/contract/run-summary';
 import { inlineLinks } from '@alpacawork/contract/report-media';
-import { type RunStepEntry, type StepFingerprint } from '@alpacawork/contract/run';
+import { runOutputSize, type RunStepEntry, type StepFingerprint } from '@alpacawork/contract/run';
 import { object } from '../agents/adapters/output.js';
 import { stepEventFingerprint } from './step-journal.js';
 import { evidenceDigest, rawInputDigest, isTestCommand, shellDirectory, shellInput, shellProduction, type ShellProduction } from './shell-evidence.js';
@@ -59,7 +59,7 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
   const outcome = event.outcome;
   if (event.kind === 'tool_end' && outcome) {
     const output = outcome.output, text = output?.text ?? outcome.result.text;
-    known.chars = output ? output.text.length + output.omitted : text.length;
+    known.chars = runOutputSize(text, output?.omitted);
     if (!outcome.failed && !outcome.unknown) {
       const production = known.production;
       if (production) known.produced = producedBy(production, text, step);

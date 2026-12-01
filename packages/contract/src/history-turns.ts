@@ -124,10 +124,6 @@ export const taskTurnsInput = z.object({ task: taskIdSchema,
 /** A turn asked for that is no longer there is absent. */
 export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWorkSchema) }).strict();
 
-/** Read the original instruction only when a job's request is opened. */
-export const turnRequestInput = z.object({ task: taskIdSchema, request: z.string().min(1) }).strict();
-export const turnRequestSchema = z.object({ text: z.string() }).strict();
-
 /** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();
 const tokenCounts = z.object({ input: count, output: count, cacheRead: count, cacheWrite: count }).strict();

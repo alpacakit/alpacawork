@@ -9,6 +9,7 @@ import type { Editor } from '@tiptap/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsOf } from './fixtures';
 import { Reader } from '../src/features/reader/Reader';
+import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
 import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
 import { useViewStore } from '../src/state/view-store';
@@ -554,4 +555,33 @@ test.each(['clear before cancelling', 'keep until manual recovery', 'send newer 
   expect(replyIn(input.doc)).toEqual(reply);
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', id)]!.values.submitted).toBe(fixed);
   expect(canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)).toBe(false);
+});
+
+test('Tab goes between the placeholders written in the input, then leaves it', () => {
+  mount();
+  const tab = (shiftKey = false) => { let kept = true; act(() => { kept = fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab', shiftKey }); }); return kept; };
+  const selected = () => { const { from, to } = current().state.selection; return current().state.doc.textBetween(from, to); };
+  act(() => { current().commands.setContent(textDocument('Check {{what}}\nand ｛｛誰｝｝ then {{}} end')); current().commands.setTextSelection(1); });
+  expect(document.querySelectorAll('[data-snippet-placeholder]')).toHaveLength(2);
+  expect(tab()).toBe(false); expect(selected()).toBe('{{what}}');
+  act(() => { current().commands.insertContent('it'); });
+  expect(tab()).toBe(false); expect(selected()).toBe('｛｛誰｝｝');
+  expect(tab(true)).toBe(true);
+  expect(tab()).toBe(true); expect(current().getText()).toContain('Check it');
+});
+test('the end of a snippet filled in is no stop once its words are gone, or the caret is elsewhere', () => {
+  mount();
+  const tab = () => { let kept = true; act(() => { kept = fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' }); }); return kept; };
+  const put = () => act(() => {
+    current().commands.setContent(textDocument('Check {{what}} now'));
+    current().commands.command(({ tr }) => { beginPlaceholders(tr, { from: 1, to: tr.doc.content.size - 1 }); return true; });
+    current().commands.insertContent('it');
+  });
+  put(); expect(tab()).toBe(false); expect(current().state.selection.from).toBe(current().state.doc.content.size - 1);
+  expect(tab()).toBe(true);
+  put(); act(() => { current().commands.clearContent(); current().commands.insertContent('New words'); });
+  expect(tab()).toBe(true);
+  put(); act(() => { current().commands.insertContentAt(current().state.doc.content.size - 1, ' and more'); current().commands.setTextSelection(current().state.doc.content.size - 1); });
+  act(() => { current().commands.setTextSelection(2); });
+  expect(tab()).toBe(true);
 });

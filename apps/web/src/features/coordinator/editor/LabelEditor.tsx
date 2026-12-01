@@ -48,6 +48,7 @@ import { SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace'
 import { useConversation } from '../coordinator';
 import { useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
+import { beginPlaceholders, snippetPlaceholderKeys } from './snippet-placeholders';
 import { choose, sideways } from './insert-choice';
 import { useProjects } from '@/data/queries';
 import { ProjectTile } from '@/components/ui/project-tile';
@@ -211,6 +212,8 @@ type MenuKind = 'task' | 'skill' | 'snippet';
 type Found = { items: Item[]; categories?: string[]; category?: string | null };
 /** `index` is -1 while nothing is chosen, so Enter is the input's. `called`: its mark is first or after a space. */
 type Menu = Found & { key: PluginKey; kind: MenuKind; query: string; called: boolean; index: number; pick: (item: Item) => void };
+/** Whether an open list is being chosen from, so the keys are its; one only offering is the input's to write past. */
+const chosenFrom = (menu: Menu | null): menu is Menu => !!menu && (menu.called || menu.index >= 0);
 /**
  * A list's mark: what it does not open after, and whether it is also punctuation (`;`). A punctuation mark set off by a
  * space, or first, calls the list as the others do. Right after a word it is only offered: it chooses nothing until what
@@ -286,9 +289,12 @@ const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor
 /** A script written without spaces: one before the mark, between two such characters, only set it off. */
 const UNSPACED = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60] [\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60]/u;
 /** A snippet goes in as its own words, its lines kept, to be read and changed before it is sent. */
-const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => editor.chain().focus().insertContentAt(
-  { from: UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc') + text) ? from - 1 : from, to },
-  text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []])).run();
+const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => {
+  const start = UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc') + text) ? from - 1 : from;
+  editor.chain().focus().insertContentAt({ from: start, to },
+    text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []]))
+    .command(({ tr }) => { beginPlaceholders(tr, { from: start, to: tr.selection.to }); return true; }).run();
+};
 
 export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
   draft: ReturnType<typeof useInputDraft>; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
@@ -387,6 +393,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
       ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
+      snippetPlaceholderKeys(() => chosenFrom(menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -428,8 +435,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
-        if (!shortcut && menuRef.current && (menuRef.current.called || menuRef.current.index >= 0)) {
-          const menu = menuRef.current;
+        const menu = menuRef.current;
+        if (!shortcut && chosenFrom(menu)) {
           event.preventDefault();
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
           return true;

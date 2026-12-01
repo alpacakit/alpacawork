@@ -5,6 +5,7 @@ import { analysisTasksInput, analysisUsageInput, analysisUsageSeriesInput, analy
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
+import { analysisTurnInput, analysisTurnsInput, analysisTurnViewSchema, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -16,7 +17,8 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
-import { SNIPPET_LIMITS, SNIPPET_MARK, snippetDeleteInput, snippetSetInput, snippetsResponseSchema } from './snippets.js';
+import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
+  snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
 import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
@@ -117,6 +119,7 @@ const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}).
 
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
+  `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
 
 type CommandKind = 'read' | 'write' | 'run';
@@ -329,6 +332,35 @@ const definitions = {
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
+  'analysis/turns': command('read', 'Count and list History turns, or show a breakdown by who worked on them, what they used, or how the result was taken',
+    analysisTurnsInput, [
+      ...analysisScope, ...analysisPeriodOptions, text('task', 'Show this task’s turns; omitting the period then selects all time'),
+      text('scope', 'With --task: count its own Runs (self, default) or include descendants (subtree)'),
+      text('model', 'Exact model of the first owner Run in the turn'), text('effort', 'Exact effort of that Run'),
+      boolean('effortMissing', 'First owner Runs without a recorded effort, or turns without an owner Run'),
+      text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
+      text('taken', 'Recorded outcome (adopted, fix, redo, dropped, none)'),
+      text('by', 'Breakdown (model, effort, agent, project, taken, skill, mcp)'),
+      text('key', 'Show the turns in this breakdown row; copy its key'),
+      text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
+      text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (default 20, maximum 100)'),
+    ], { output: analysisTurnsViewSchema, help: help(
+      'A turn falls on the local day it began (the request or answer). Analysis usage dates each Run by its start. ' +
+      'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
+      'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
+      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.',
+      'For a running turn, --value wall measures time through the latest recorded event.',
+      'Skill and MCP breakdowns report usesUnknown, the number of ended Runs without usable tool tallies.') }),
+  'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
+    analysisTurnInput, [
+      text('task', 'Task ID (T<number>) from analysis turns'), text('turn', 'Turn key from analysis turns'),
+      text('job', 'Return the original words for this job or ask ID'),
+      text('cursor', 'Cursor from the previous page of this turn'), number('limit', 'Maximum jobs per page (default 50, maximum 200)'),
+    ], { output: analysisTurnViewSchema, help: help(
+      'Request and report previews are limited to 200 characters. Use --job with a job or ask ID for the entire request and its source, or run get for a Run’s result.',
+      'Pages share a byte budget across requests, seats, jobs, notes and working intervals. Follow the cursor to read the rest.',
+      'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.',
+      'An assignment link is null for a Run with no task-turn attribution, such as a Coordinator Run.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),
@@ -639,18 +671,24 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
-  'snippet/list': command('read', 'Read the snippets and their revision', emptyInput, [],
-    { output: snippetsResponseSchema, help: help(snippetHelp) }),
+  'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
+    text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
+  ], { output: snippetListResponseSchema, help: help(
+    'Each row shows one excerpt (about 80 characters). The answer includes the current revision.',
+    'Use snippet get to read the full text.') }),
+  'snippet/get': command('read', 'Read one snippet with its full text, or all snippets when no ID is given', snippetGetInput, [
+    text('snippet', 'Snippet ID (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help(snippetHelp, 'The answer includes the current revision.') }),
   'snippet/set': command('write', 'Add a snippet or change one', snippetSetInput, [
-    text('id', 'ID of the snippet to change (snippet list); left out, a new snippet is added'),
+    text('snippet', 'Snippet ID (snippet list); left out, a new snippet is added'),
     text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
     file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
     text('category', 'Category, or null for none', { nullable: true }),
     text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help(snippetHelp,
-    'With --id, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
   'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
-    text('id', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
+    text('snippet', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),

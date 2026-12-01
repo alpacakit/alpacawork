@@ -8,8 +8,8 @@ import type { AnalysisEvidence, AnalysisFindingRule } from '@alpacawork/contract
 import { analysisFindingRules } from '@alpacawork/contract/analysis';
 import { isRequestLog, needsCause, type TakenReason } from '@alpacawork/raw';
 import { questionsOf } from '@alpacawork/raw/questions';
-import { prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
-import { iso, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
+import { median, prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
+import { iso, queueInterval, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
 
 export type Threshold = { value: number; unit: 'minutes' | 'count' | 'chars' };
 /** The default threshold of each rule; null for a rule that finds every case. */
@@ -95,10 +95,6 @@ function logEvidence(records: TraceRecords, task: string, id: string): AnalysisE
 }
 const stepEvidence = (run: TraceRun, steps: readonly TraceStep[]) => steps.slice(0, EVIDENCE_STEPS).map(step => ({ run: run.id, step: step.n }));
 
-function median(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
 const stepMs = (step: TraceStep, run: TraceRun, end: number) => (step.to ?? run.ended ?? end) - step.from!;
 const timedTopSteps = (run: TraceRun) => (run.steps ?? []).filter(step => step.inside === null && step.from !== null);
 
@@ -159,7 +155,7 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     for (const { step, ms } of timed) if (step.fingerprint) byPrint.set(step.fingerprint, [...byPrint.get(step.fingerprint) ?? [], ms]);
     return timed.filter(({ step, ms }) => {
       const same = step.fingerprint ? byPrint.get(step.fingerprint)! : [];
-      return ms >= limitOf(threshold) || same.length >= 3 && ms >= LONG_STEP_FLOOR_MS && ms >= LONG_STEP_FACTOR * median(same);
+      return ms >= limitOf(threshold) || same.length >= 3 && ms >= LONG_STEP_FLOOR_MS && ms >= LONG_STEP_FACTOR * median(same)!;
     }).map(({ run, step, ms }) => ({ rule: 'long-step', anchor: `${run.id}.${step.n}`, at: step.from!, durationMs: ms,
       lane: agentLane(run), count: null, source: 'recorded', evidence: [{ run: run.id, step: step.n }] }));
   },
@@ -232,7 +228,8 @@ const rules: Record<AnalysisFindingRule, Rule> = {
   }),
   /** A Run that waited in the queue at least the threshold before it started. */
   'queue-wait': (records, window, threshold) => records.runs.flatMap(run => {
-    const to = run.started ?? run.ended ?? window.to, ms = to - run.created;
+    const interval = queueInterval(run, window.to);
+    const ms = interval ? interval.to - interval.from : 0;
     return ms >= limitOf(threshold) && ms > 0 ? [{ rule: 'queue-wait' as const, anchor: run.id, at: run.created, durationMs: ms,
       lane: agentLane(run), count: null, source: 'recorded' as const, evidence: [{ run: run.id }] }] : [];
   }),

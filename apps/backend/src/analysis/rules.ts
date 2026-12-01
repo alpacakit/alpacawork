@@ -1,6 +1,6 @@
 import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
-import { isReviewMark, runUsage, runUsageMs, type RunContribution } from '@alpacawork/contract';
+import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -46,7 +46,7 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
   return new Set(Array.from(first.values(), run => run.id));
 }
 
-export function modelRun(run: RunEvidence): ModelRun {
+export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
   const { model, effort } = run.launch.values;
   return { id: run.id, agent: run.agent,
     model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
@@ -302,7 +302,14 @@ export function reviewRounds(log: readonly TaskLog[], questions: readonly UserQu
     if (!run.tokens || run.started >= to) continue;
     let round = rounds[0]!;
     for (const each of rounds) if (run.started >= each.from) round = each;
-    round.tokens += run.tokens.input + run.tokens.cacheRead + run.tokens.cacheWrite + run.tokens.output;
+    round.tokens += totalTokenCounters(run.tokens);
   }
   return rounds;
+}
+
+export function median(values: number[]) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  const index = Math.floor(values.length / 2);
+  return values.length % 2 ? values[index]! : (values[index - 1]! + values[index]!) / 2;
 }
