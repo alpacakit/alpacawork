@@ -606,8 +606,8 @@ function TurnPlace({ live, waits, ...turn }: TurnWorkProps & { live: boolean; wa
 }
 
 /** The line of the turn that waits on you, carried down from the record that waits over what stands between it and the turn's work, so it is read as that record's. */
-function JoinLine({ tone, end = "bottom-0" }: { tone: Tone; end?: string }) {
-  return <span aria-hidden data-turn-line className={`${ON_RAIL} top-0 ${end} w-0.5 bg-current ${TONE[tone]}`} />;
+function JoinLine({ tone, inside = false, end = "bottom-0" }: { tone: Tone; inside?: boolean; end?: string }) {
+  return <span aria-hidden data-turn-line className={`${ON_RAIL} ${inside ? "-ml-(--gutter)" : ""} top-0 ${end} w-0.5 bg-current ${TONE[tone]}`} />;
 }
 
 /** What the Coordinator passed on of your words, under them: that it did, and a press for what it said. */
@@ -633,14 +633,15 @@ const HistoryItem = memo(function HistoryItem({ row, joined, pressed, flash, ...
   const point = (key: string | null) => useTimeView.getState().hover(taskId, key);
   // The existing lit/hover line follows the whole record, including its body while open.
   const tone = reportTone(report);
-  const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
+  // Between the record that waits and its turn's work the line is the turn's whatever is pointed at; the words darken.
+  const carried = joined !== null && !report.currentWait;
+  const line = carried ? <JoinLine tone={joined} inside /> : lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
     : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
   const yours = row.flow.from.party === "you" && report.kind === "dialogue";
   return <li data-report-key={row.key} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
     className="group/row relative pl-(--gutter)">
-    {joined && !lit && <JoinLine tone={joined} />}
-    {yours && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
+    {yours && !carried && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
     <RecordRow row={row} line={line} {...props} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.joined === b.joined && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
