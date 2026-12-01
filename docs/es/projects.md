@@ -50,7 +50,7 @@ Activa las IA que vas a usar en “Ajustes de cada agente” de “Configuració
 
 Si el proveedor requiere iniciar sesión, abre OpenCode 2 en el equipo del servidor y usa `/connect`. OpenCode usa su modelo configurado, salvo que elijas un `provider/model` en alpacawork. Añade `#variante` para elegir una variante del modelo. OpenCode aplica sus [permisos de herramientas](https://opencode.ai/docs/permissions/) y rechaza las solicitudes de aprobación durante la ejecución.
 
-Después de conectar OpenCode Go, abre Ajustes → IA. En **Ajustes de cada agente**, añade los dos valores de abajo a la fila `model` de `opencode`. Luego selecciona un valor en cada fila de OpenCode y guarda los ajustes.
+Después de conectar OpenCode Go, abre Configuración → IA. En **Ajustes de cada agente**, añade los dos valores de abajo a la fila `model` de `opencode`. Luego selecciona un valor en cada fila de OpenCode y guarda los ajustes.
 
 - **IA de las tareas** — `opencode-go/glm-5.3#high`
 - **IA con la que hablas en el cuadro de texto (coordinador)** — `opencode-go/glm-5.3-flash#low`

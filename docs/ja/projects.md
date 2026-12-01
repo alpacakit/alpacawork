@@ -55,7 +55,7 @@ OpenCode Go に接続したら、「設定」→「AI」→「エージェント
 - **タスクを進める AI** — `opencode-go/glm-5.3#high`
 - **入力欄で話す AI（コーディネーター）** — `opencode-go/glm-5.3-flash#low`
 
-予備として使う場合は、OpenCode を使えるほかの AI の後ろに置きます。Go の利用枠が尽きると、OpenCode の実行はそこで止まります。`config.yaml` でも同じ設定ができます。[OpenCode Go の設定例](../opencode-go.yaml)
+予備として使う場合は、OpenCode の行をほかの AI の行より後ろに置きます。Go の利用枠が尽きると OpenCode の実行は失敗で終わり、次の AI には引き継がれません。`config.yaml` でも同じ設定ができます。[OpenCode Go の設定例](../opencode-go.yaml)
 
 pi を使うと、ローカルモデルで動くエージェントも作れます。モデルやエージェントを足したいときは、入力欄で頼めばコーディネーターが設定します（「Codex に新しいモデルを足して」）。
 
