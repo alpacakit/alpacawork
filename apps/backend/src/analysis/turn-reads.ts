@@ -8,7 +8,7 @@ import type { HistoryTurnRecords } from '../receiver/history-turn-records.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
 import { recordedTurnSteps } from '../receiver/task-reads.js';
 import { calendar, inDays, makeHead } from './calendar.js';
-import { pageOf } from './paging.js';
+import { pageBytes, pageOf } from './paging.js';
 import { type ModelRun, modelRun, median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
@@ -22,11 +22,6 @@ type Summary = { row: SummaryRow; from: number; owner: ModelRun | null; usage: U
   ids: string[]; link: AnalysisTurnCounts['link'] };
 type Group = { key: string; label: string };
 const alone = (key: string, label = key): Group[] => [{ key, label }];
-const pageBytes = <T>(render: (row: T) => unknown) => {
-  // Leave room for the page's head, totals and cursor.
-  let remaining = 33_000;
-  return (row: T) => (remaining -= Buffer.byteLength(JSON.stringify(render(row))) + 1) >= 0;
-};
 
 export function turnUsage(launches: Iterable<RunContribution | null>, now: number | null): AnalysisTurnUsage {
   const { runs, ...usage } = sumRunUsage(launches, now);
@@ -59,7 +54,7 @@ function* summary(records: RecordsReader, task: string, project: string, self: b
       const usage = turnLaunch(run);
       if (!usage) continue;
       launches.push(usage);
-      ids.push(run.id);
+      if (!usage.live) ids.push(run.id);
       agents.add(run.placementId);
       link[index.links.get(run.id)!]++;
       if (run.task !== task || run.role !== 'owner') continue;
@@ -74,7 +69,7 @@ function* summary(records: RecordsReader, task: string, project: string, self: b
     const ask = turnAsk(boundary), preview = ask && askWords(ask);
     const words = excerpt(preview?.words ?? '', 120, preview?.more);
     rows.push({ row: { task, title, project, turn: boundary.key, from: boundary.from, resultAt: boundary.result?.at ?? null, by: turnAsker(ask),
-      ...words, agents: agents.size, wall: facts.ms, taken: facts.verdict?.code ?? 'none', cause: facts.verdict?.cause ?? null,
+      ...words, asks: boundary.asks.length, agents: agents.size, wall: facts.ms, taken: facts.verdict?.code ?? 'none', cause: facts.verdict?.cause ?? null,
       reasons: facts.reasons, merged }, from: Date.parse(boundary.from), owner: first?.run ?? null,
       usage: { total: turnUsage(launches, null), liveFrom: launches.flatMap(run => run.live ? [run.started] : []) }, coordinator, ids, link });
     yield;
@@ -96,12 +91,17 @@ function groups(input: AnalysisTurnsInput, item: Summary, owner: AnalysisTurnRow
 
 function tools(item: Summary, by: 'skill' | 'mcp', tallies: ReadonlyMap<string, Tally>) {
   const groups = new Map<string, Group>();
-  for (const id of [...item.ids, ...item.coordinator.map(run => run.id)]) {
+  for (const id of tallyIds(item)) {
     const tally = tallies.get(id);
     if (tally && tally.state !== 'unsupported')
       for (const group of tallyGroups(tally, by)) groups.set(group.key, group);
   }
   return groups;
+}
+
+function* tallyIds(item: Summary) {
+  yield* item.ids;
+  for (const { id, usage } of item.coordinator) if (!usage.live) yield id;
 }
 
 function turnTime({ total, liveFrom }: Usage, now: number) {
@@ -174,6 +174,7 @@ export class AnalysisTurnReader {
     const selection = ['turns', project, ownProject, zone, head.period, input.task, input.task && scope, input.by, input.key, input.value,
       input.model, input.effort, input.effortMissing === true, input.skill, input.mcp, input.taken];
     const breakdown = !!input.by && !input.key;
+    const missingTallies = breakdown && (input.by === 'skill' || input.by === 'mcp') ? new Set<string>() : undefined;
     const grouped = new Map<string, { key: string; label: string; turns: number; tokens: number | null; fix: number }>();
     const counts: AnalysisTurnCounts = { turns: 0, unanswered: 0, oneRun: 0, wallMedianMs: null, tokensMedian: null,
       taken: { adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0 },
@@ -200,6 +201,10 @@ export class AnalysisTurnReader {
       if (sum !== null) tokens.push(sum);
       wall.push(item.row.wall);
       if (breakdown) {
+        if (missingTallies) for (const id of tallyIds(item)) {
+          const tally = tallies.get(id);
+          if (!tally || tally.state === 'unsupported') missingTallies.add(id);
+        }
         for (const { key, label } of keys) {
           const row = grouped.get(key) ?? { key, label, turns: 0, tokens: null, fix: 0 };
           row.turns++;
@@ -215,10 +220,11 @@ export class AnalysisTurnReader {
     const limit = input.limit ?? 20;
     if (breakdown) {
       const rows = [...grouped.values()].sort((a, b) => b.turns - a.turns || a.label.localeCompare(b.label, 'en') || a.key.localeCompare(b.key, 'en'));
-      const page = pageOf(rows, selection, input.cursor, limit, pageBytes(row => row));
-      return { head, counts, rows: null, breakdown: { by: input.by!, rows: page.rows }, total: page.total, cursor: page.cursor };
+      const page = pageOf(rows, selection, input.cursor, limit, { fits: pageBytes(row => row) });
+      return { head, counts, rows: null, breakdown: { by: input.by!, rows: page.rows,
+        ...(missingTallies && { usesUnknown: missingTallies.size }) }, total: page.total, cursor: page.cursor };
     }
-    const page = pageOf(entries.sort(byValue), selection, input.cursor, limit, pageBytes(item => outputRow(item, now)));
+    const page = pageOf(entries.sort(byValue), selection, input.cursor, limit, { fits: pageBytes(item => outputRow(item, now)) });
     return { head, counts, ...page, rows: page.rows.map(item => outputRow(item, now)), breakdown: null };
   }
 }

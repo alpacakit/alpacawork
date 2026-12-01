@@ -569,6 +569,7 @@ type TurnOrder = {
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: ReturnType<typeof historyTurnRecords>;
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
+  modelsVersion?: number;
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
 
@@ -576,6 +577,8 @@ const isProject = (frame: PublishedFrame, id: string) => frame.records.bundle(id
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
+  private models = noModels;
+  private modelsVersion = 0;
   private generation: string | undefined;
   private readonly orders = new Map<string, HistoryOrder>();
   private readonly workAnswers = new Map<string, Promise<TurnWork>>();
@@ -662,6 +665,16 @@ export class ProjectedHistory {
   }
 
   private turn(order: TurnOrder, id: string, key: string, models: ReadonlyMap<string, string>) {
+    if (this.models !== models) { this.models = models; this.modelsVersion++; }
+    if (order.modelsVersion !== this.modelsVersion) {
+      for (const [key, summary] of order.summaries) {
+        for (const [run, name] of summary.reportedModels) if (name !== models.get(run)) {
+          order.summaries.delete(key);
+          break;
+        }
+      }
+      order.modelsVersion = this.modelsVersion;
+    }
     const held = order.summaries.get(key);
     if (held) return held;
     const input = turnSummary(order.records, id, key, this.generation!, models);

@@ -789,14 +789,11 @@ export class AnalysisReader {
   close() { this.facts.close(); }
 
   updateTallies(batch: Iterable<readonly [id: string, tally: Tally | null]>) {
-    const changed: string[] = [];
     for (const [id, tally] of batch) {
-      if (tally || this.tallies.has(id)) changed.push(id);
       if ((this.tallies.get(id)?.model ?? null) !== (tally?.model ?? null)) this.modelSnapshot = undefined;
       if (tally) this.tallies.set(id, tally);
       else this.tallies.delete(id);
     }
-    return changed;
   }
 
   models() {

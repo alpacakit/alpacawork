@@ -222,20 +222,28 @@ Use `--model`, `--effort` or `--effort-missing` to select by the first owner Run
 `--by mcp`. `--taken` accepts `adopted`, `fix`, `redo`, `dropped` or `none` (no recorded decision).
 Breakdowns support `model`, `effort`, `agent`, `project`, `taken`, `skill` and `mcp`.
 A turn can appear in more than one skill or MCP group. Choose `--value tokens|output|runMs|wall|launches`
-to list the largest first. The default order is newest first. The list and breakdown have 20 rows
+to list the largest first. For a running turn, `wall` measures time through the latest recorded event.
+The default order is newest first. The list and breakdown have 20 rows
 per page by default and accept at most 100. Long rows can reduce the page size. Use `--cursor` with
-the same selection to continue.
+the same selection to continue. The list cursor is a position in the current results, so new activity
+can move rows between pages.
 
 Run assignments report their basis as `request` (an instruction), `caller` (the Run that requested the work),
 `return` (the instruction in effect when a return woke the Run), or `time` (timestamps alone).
 Token usage keeps input, output, cache reads and cache writes separate. `tokensUnknown` counts ended Runs
 with no token measurement. In the detail, a skill counts once per Run that used it. MCP entries
-count calls for each `[provider, name]` pair.
+count calls for each `[provider, name]` pair. Skill and MCP breakdowns report `usesUnknown` for
+ended Runs without usable tallies.
 
-Pass the list row's `task` and `turn` to `analysis turn`. Jobs are oldest first, 50 per page by default
-and at most 200. Follow a Run ID with `run get`, `run summary`, `run steps` or `run conditions` as needed.
-List excerpts are at most 120 characters and detail excerpts at most 200. Pass the job's ID or the
-turn's request ID to `--job` for the full request and its source, `user` or `request`.
+Pass the list row's `task` and `turn` to `analysis turn`. The list's `asks` is the number of requests and
+answers that instructed the turn. The detail lists them newest first in `asks`, including requests that joined
+an existing Run. Jobs are oldest first, 50 per page by default and at most 200. Requests, seats, jobs, notes and
+working intervals share the list's byte budget. Follow the cursor until it is null to read all sections. For large
+seats or jobs, append the arrays in `continuation` rows to the seat key or job ID already read.
+If the turn changes between reads, start again without a cursor. Follow a Run ID in `assignments` with
+`run get`, `run summary`, `run steps` or `run conditions`.
+List excerpts are at most 120 characters and detail excerpts at most 200. Pass a job or ask ID to `--job`
+for the full request and its source, `user` or `request`.
 
 Model breakdowns and `analysis task` group by model name and launch effort. They use the model recorded in the
 Run's tally when available, then the launch model, then the agent name. A Run can move to a different row when

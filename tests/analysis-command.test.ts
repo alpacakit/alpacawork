@@ -264,12 +264,13 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.deepEqual(seen.filter(id => ['R1', 'R2', 'R3', 'R4'].includes(id)).sort(), ['R1', 'R2', 'R3', 'R4']);
 
         const chosen = rows.find(row => row.turn === 'analysis-answer')!;
+        assert.equal(chosen.asks, 1);
         assert.equal(chosen.words.length, 120);
         assert.equal(chosen.more, true);
         const { task, turn } = chosen;
         const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn, limit: '1' }));
-        assert.ok('request' in detail);
-        assert.equal(detail.request?.words.length, 200);
+        assert.ok('asks' in detail);
+        assert.equal(detail.asks[0]?.words.length, 200);
         assert.deepEqual(await read('turn', { task, turn, job: 'analysis-answer' }), { source: 'user', text: longAnswer });
         const initial = { task, turn: 'fixture-request-1' };
         const jobPage = analysisTurnViewSchema.parse(await read('turn', { ...initial, limit: '1' }));
@@ -277,9 +278,14 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const nextJobs = analysisTurnViewSchema.parse(await read('turn', { ...initial, cursor: jobPage.cursor }));
         assert.ok('jobs' in nextJobs);
         assert.ok(nextJobs.jobs.every(job => job.id !== jobPage.jobs[0]?.id));
+        const outdated = new URL(commandPath('analysis/turn'), app.url);
+        outdated.search = new URLSearchParams({ task, turn, cursor: jobPage.cursor }).toString();
+        const restart = await fetch(outdated);
+        assert.equal(restart.status, 400);
+        assert.match((await restart.json()).error.message, /Start again without a cursor/);
         const original = analysisTurnViewSchema.parse(await read('turn', { ...initial, job: 'fixture-request-1' }));
         assert.ok('source' in original);
-        assert.equal(original.source, 'request');
+        assert.equal(original.source, 'user');
         assert.match(original.text, /^Synthetic instruction 1\.\nFictional work item\./);
         const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
         wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, by: 'skill' }).toString();
@@ -308,6 +314,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       assert.equal(localTools?.breakdown?.since, '2026-09-24');
       assert.deepEqual(localTools?.breakdown?.counted?.value, { calls: 4, launches: 2 });
+      for (const by of ['skill', 'mcp'])
+        assert.equal(analysisTurnsViewSchema.parse(await read('turns', { ...base, by })).breakdown?.usesUnknown, 2);
       await t.test('model series, period rows and drill-down agree across efforts and channels', async () => {
         const by = 'model';
         const [usageView, taskView, detailView] = await Promise.all([

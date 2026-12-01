@@ -137,7 +137,7 @@ const turnExcerpt = z.strictObject({ words: z.string(), more: z.boolean() });
 const turnAsker = z.enum(['user', 'coordinator', 'parent']).nullable();
 const analysisTurnRowSchema = z.strictObject({
   task: taskIdSchema, project: projectIdSchema, title: z.string(), turn: turnKeySchema,
-  from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, ...turnExcerpt.shape,
+  from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, asks: count, ...turnExcerpt.shape,
   owner: z.strictObject({ agent: z.string(), model: z.string(), effort: z.string().nullable() }).nullable(),
   launches: count, runMs: count, wall: count, tokens: count.nullable(), tokensUnknown: count, live: count, agents: count,
   taken: analysisTurnTakenSchema, cause: z.enum(CAUSES).nullable(), reasons: z.array(turnReasonSchema),
@@ -149,22 +149,25 @@ const analysisTurnCountsSchema = z.strictObject({
 });
 export const analysisTurnsViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: analysisTurnCountsSchema,
-  breakdown: z.strictObject({ by: analysisTurnBySchema, rows: z.array(z.strictObject({
+  breakdown: z.strictObject({ by: analysisTurnBySchema, usesUnknown: count.optional(), rows: z.array(z.strictObject({
     key: z.string(), label: z.string(), turns: count, tokens: count.nullable(), fix: count,
   })) }).nullable(),
   rows: z.array(analysisTurnRowSchema).nullable(), total: count, cursor: z.string().nullable(),
 });
 export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string() });
 const turnSkillCounts = z.array(z.strictObject({ name: z.string(), calls: count }));
-const analysisTurnDetailSchema = turnWorkSchema.extend({
+const continuation = z.literal(true).optional();
+const analysisTurnDetailSchema = turnWorkSchema.omit({ ms: true, tokens: true }).extend({
   task: taskIdSchema, turn: turnKeySchema,
   head: z.strictObject({ from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, merged: turnKeySchema.nullable() }),
-  request: turnExcerpt.extend({ id: z.string(), at: turnInstant }).nullable(),
+  asks: z.array(turnExcerpt.extend({ id: z.string(), at: turnInstant, by: turnAsker })),
   result: turnExcerpt.extend({ at: turnInstant, run: runIdSchema.nullable() }).nullable(),
-  usage: analysisTurnUsageSchema, coordinator: analysisTurnUsageSchema,
-  seats: z.array(turnSeatSchema.extend({ usage: analysisTurnUsageSchema, skills: turnSkillCounts })),
-  jobs: z.array(turnJobSchema.extend({ skills: turnSkillCounts, link: turnLinkSchema.nullable(),
-    assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema })) })),
+  wall: count, usage: analysisTurnUsageSchema, coordinator: analysisTurnUsageSchema,
+  seats: z.array(turnSeatSchema.omit({ ms: true, tokens: true }).extend({
+    usage: analysisTurnUsageSchema, skills: turnSkillCounts, continuation,
+  })),
+  jobs: z.array(turnJobSchema.omit({ runs: true }).extend({ skills: turnSkillCounts, continuation,
+    assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema.nullable() })) })),
   total: count, cursor: z.string().nullable(),
 });
 export const analysisTurnViewSchema = z.union([analysisTurnDetailSchema, analysisTurnTextSchema]);
@@ -172,6 +175,7 @@ export type AnalysisTurnsInput = z.infer<typeof analysisTurnsInput>;
 export type AnalysisTurnInput = z.infer<typeof analysisTurnInput>;
 export type AnalysisTurnsView = z.infer<typeof analysisTurnsViewSchema>;
 export type AnalysisTurnView = z.infer<typeof analysisTurnViewSchema>;
+export type AnalysisTurnDetail = z.infer<typeof analysisTurnDetailSchema>;
 export type AnalysisTurnUsage = z.infer<typeof analysisTurnUsageSchema>;
 export type AnalysisTurnRow = z.infer<typeof analysisTurnRowSchema>;
 export type AnalysisTurnCounts = z.infer<typeof analysisTurnCountsSchema>;

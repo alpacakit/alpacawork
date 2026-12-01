@@ -70,7 +70,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     let newest: Assignment | undefined;
     for (const each of causes?.givenTo(run, at) ?? []) {
       const turn = each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request);
-      if (turn && (!newest || turn.order > newest.turn.order))
+      if (turn && (!newest || turn.order > newest.turn.order ||
+        turn === newest.turn && newest.link === 'return' && each.request !== null))
         newest = { turn, link: each.request === null ? 'return' : 'request' };
     }
     return newest;

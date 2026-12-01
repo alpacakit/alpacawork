@@ -4,7 +4,7 @@ import { noteSpeaks, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type Tu
 import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, type UsageTotal } from '@alpacawork/contract';
 import { modelRun } from '../analysis/rules.js';
-import { usageIdentity } from '../analysis/usage-axes.js';
+import { recordedModelName } from '../analysis/usage-axes.js';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { resultHeadOf } from './workspace-records.js';
 import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
@@ -17,7 +17,8 @@ const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
 type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat>; facts: ReturnType<typeof turnFacts> };
-type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean> };
+type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean>;
+  reportedModels: ReadonlyMap<RunId, string | undefined> };
 
 const failed = (run: TurnRun) => run.state === 'failed' || run.state === 'cancelled';
 const started = (run: TurnRun) => run.started_at ?? run.created_at;
@@ -32,7 +33,10 @@ const tokenSum = (tokens: TokenCounters) => Object.values(tokens).reduce((sum, c
 export const tokenTotal = (total: Pick<UsageTotal, 'tokens'>) => total.tokens ? tokenSum(total.tokens) : null;
 type Models = ReadonlyMap<string, string>;
 export const noModels: Models = new Map();
-export const turnIdentity = (run: TurnRun, models: Models) => usageIdentity(modelRun(run), models);
+export function turnIdentity(run: TurnRun, models: Models) {
+  const choices = modelRun(run);
+  return { name: recordedModelName(choices, models)?.trim() || null, effort: choices.effort?.trim() || null };
+}
 
 function reportRun(index: HistoryTurnRecords, job: TurnJobRecords) {
   const linked = job.request ? index.returned.get(job.id) : undefined;
@@ -207,10 +211,19 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   if (!turn) return undefined;
   const { boundary } = turn, dependencies = new Set<string>(), versionInputs: unknown[] = [];
   const readiness = new Map<RunId, boolean>();
+  const reportedModels = new Map<RunId, string | undefined>();
   const seats = new Map<string, { role: TurnSeatRole; task: string; placements: Set<string> }>();
   const mark = (value: unknown) => versionInputs.push(value);
+  const identify = (run: TurnRun) => {
+    const identity = turnIdentity(run, models);
+    if (!reportedModels.has(run.id)) {
+      reportedModels.set(run.id, models.get(run.id));
+      mark([run.id, identity]);
+    }
+    return identity;
+  };
   const addSeat = (role: TurnSeatRole, task: string, run?: TurnRun, placement = run && run.task !== null ? run.placementId : undefined, profile?: string) => {
-    const key = seatKey(role, task, run && turnIdentity(run, models), run?.agent ?? profile);
+    const key = seatKey(role, task, run && identify(run), run?.agent ?? profile);
     if (!seats.has(key)) {
       seats.set(key, { role, task, placements: new Set() });
       mark(index.bundles.get(task)?.task.meta.title ?? null);
@@ -221,7 +234,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   let live = false;
   const observe = (run: TurnRun) => {
     mark(runMark(run));
-    mark(models.get(run.id));
+    identify(run);
     if (!isRunEnded(run.state)) live = true;
     else if (run.pids.agent !== null) {
       const ready = index.records.tallyReady?.(run.id) ?? false;
@@ -235,7 +248,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   };
   // A server started again may have read more of what a Run used than one that held the same records.
   mark([generation, boundary.from, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
-    event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
+    event.id, event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
   for (const job of ranFirst(turn.jobs)) {
@@ -273,7 +286,6 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (caller.job) dependencies.add(caller.job.id);
     if (caller.run) {
       addSeat(workerRole(id, caller.run.task, caller.run.role === 'worker'), caller.run.task, caller.run);
-      mark([caller.run.agent, turnIdentity(caller.run, models)]);
     } else {
       const parent = placementTask(index, request);
       const role = parent && workerRole(id, parent, false);
@@ -286,6 +298,8 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const acting = actingJob?.runs.find(run => run.id === log.runId);
     const role = workerRole(id, task, log.placementEffect === 'member');
     if (actingJob) dependencies.add(actingJob.id);
+    // Even a quiet note looks up its actor's seat, which can be shared with a different turn.
+    if (acting) identify(acting);
     // A reason that says nothing of its own adds no line for somebody who did nothing here.
     if (noteOf(log)) {
       if (acting) addSeat(workerRole(id, acting.task, acting.role === 'worker'), acting.task, acting);
@@ -300,7 +314,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   }
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
   const head = { from: boundary.from, to: turn.to, seats: seats.size, version, live, reasons: turnFacts(index, id, turn).reasons };
-  return { head, dependencies, readiness };
+  return { head, dependencies, readiness, reportedModels };
 }
 
 /** Expand the rows of one requested turn, using the sources its head already versioned. */

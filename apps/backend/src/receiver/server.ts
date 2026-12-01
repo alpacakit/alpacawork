@@ -480,9 +480,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }).finally(() => { observingPush = undefined; });
   }
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
-  const newTallies = new Set<string>();
+  const availableTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log,
-    observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
+    observations: { files: task => fileLists.get(task) ?? [], tallies: () => availableTallies },
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
@@ -1103,10 +1103,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopUpdates=monitorUpdates(root,error=>console.error('Update discovery needs attention',error));
     stopTelemetry=monitorTelemetry(telemetry);
     host.start();
-    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, batch => {
-      const changed = analysis.updateTallies(batch);
-      for (const id of changed) newTallies.add(id);
-      if (changed.length) changes.log.append(changed.map(id => ({ kind: 'tally', id })));
+    stopAnalysisTally = startTallyJob(root, tallySince, changes.log, (batch, available) => {
+      analysis.updateTallies(batch);
+      for (const id of available) availableTallies.add(id);
+      if (available.length) changes.log.append(available.map(id => ({ kind: 'tally', id })));
     });
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
     let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();

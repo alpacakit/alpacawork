@@ -12,8 +12,11 @@ export function turnAsker(event: HistoryEvent | undefined): AnalysisTurnRow['by'
 export function askText(event: HistoryEvent) {
   if (event.kind === 'dialogue') return { source: 'user' as const, text: event.title };
   if (event.kind === 'answer' && event.answerText !== undefined) return { source: 'user' as const, text: event.answerText };
-  return { source: 'request' as const, text: event.summary || event.title };
+  return requestText(event.author?.kind, event.summary || event.title);
 }
+
+export const requestText = (author: string | undefined, text: string) =>
+  ({ source: author === 'human' ? 'user' as const : 'request' as const, text });
 
 export const askWords = (event: HistoryEvent) => requestWords(askText(event).text);
 export function excerpt(text: string, max: number, more = false) {

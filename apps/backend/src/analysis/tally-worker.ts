@@ -17,19 +17,22 @@ import { ordinaryFile, readRunTally } from './tally-file.js';
 const BATCH_SIZE = 32;
 const { root, tallySince } = workerData as { root: string; tallySince: number };
 const port = parentPort!;
-type TallyRun = { id: string; provider: string; adapter: string; session: string | null; cwd: string; memberReply: string | null };
+type TallyRun = { id: string; provider: string; adapter: string; session: string | null; cwd: string; memberReply: string | null;
+  launchModel: string | null };
 const runSource = `SELECT 'R' || id AS id, json_extract(record,'$.agent') AS provider,
   json_extract(record,'$.launch.adapter') AS adapter, session_id AS session, json_extract(record,'$.cwd') AS cwd,
+  json_extract(record,'$.launch.values.model') AS launchModel,
   CASE WHEN json_extract(record,'$.role')='worker' AND result_state='present' THEN substr(result,-2048) END AS memberReply
   FROM runs WHERE ${tallyEligible}`;
 const pending = new Set<string>(), done = new Set<string>();
+const recoveredModels: string[] = [];
 let history: TallyRun[] = [], recent: TallyRun[] = [], running = false, stopped = false;
 
-function tally({ id, provider, adapter, session, cwd, memberReply }: TallyRun): Tally | undefined {
+function tally({ id, provider, adapter, session, cwd, memberReply }: TallyRun): { value: Tally; written: boolean } | undefined {
   const folder = runFolder(root, id);
   if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) return;
   const existing = readRunTally(folder);
-  if (existing) return existing;
+  if (existing) return { value: existing, written: false };
 
   const parser = new TallyParser(adapter, provider, session), reader = runtimeAdapter(adapter);
   const steps = reader && new RunStepIndex(folder, reader, cwd, false);
@@ -52,7 +55,7 @@ function tally({ id, provider, adapter, session, cwd, memberReply }: TallyRun): 
   const result = parser.finish(state === 'complete' && totals.truncated ? 'partial' : state,
     { outputs: totals.outputs, produced: totals.produced, basis: memberBasis(memberReply ?? '') });
   writeRunFile(folder, RUN_FILES.tally, JSON.stringify(result));
-  return result;
+  return { value: result, written: true };
 }
 
 function loadPending() {
@@ -76,21 +79,29 @@ function work() {
   if (!recent.length && pending.size) recent = loadPending();
   // Each turn works for 20 ms and sends at most a batch of tallies; a Run with no output to read costs little and
   // takes no place in the batch, so a record of many such Runs is gone through as fast as one of few.
-  const batch: [string, Tally][] = [], until = performance.now() + 20;
+  const batch: [string, Tally][] = [], available: string[] = [], until = performance.now() + 20;
   while (batch.length < BATCH_SIZE && (recent.length || !pending.size && history.length) && performance.now() < until) {
     const run = recent.pop() ?? history.pop()!;
     if (done.has(run.id)) continue;
     try {
-      const value = tally(run);
-      if (value) {
-        done.add(run.id); batch.push([run.id, value]);
+      const result = tally(run);
+      if (result) {
+        done.add(run.id); batch.push([run.id, result.value]);
+        if (result.written) available.push(run.id);
+        else if (result.value.model !== null && result.value.model !== run.launchModel) recoveredModels.push(run.id);
       }
     } catch (error) {
       // Usage remains available if a Run folder disappeared or could not be tallied.
       if (!hasCode(error, 'ENOENT')) port.postMessage({ issue: run.id });
     }
   }
-  if (batch.length) port.postMessage({ batch });
+  // History reads existing tally files on demand. Only publish the recovered names that change a seat,
+  // together after the scan; newly written tallies can resolve an earlier miss and are published right away.
+  if (!history.length && recoveredModels.length) {
+    for (const id of recoveredModels) available.push(id);
+    recoveredModels.length = 0;
+  }
+  if (batch.length || available.length) port.postMessage({ batch, available });
   if (pending.size || recent.length || history.length) setTimeout(work, 20);
   else running = false;
 }

@@ -346,14 +346,17 @@ const definitions = {
       'A turn falls on the local day it began (the request or answer). Analysis usage dates each Run by its start. ' +
       'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
       'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
-      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.') }),
+      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.',
+      'For a running turn, --value wall measures time through the latest recorded event.',
+      'Skill and MCP breakdowns report usesUnknown, the number of ended Runs without usable tool tallies.') }),
   'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
     analysisTurnInput, [
       text('task', 'Task ID (T<number>) from analysis turns'), text('turn', 'Turn key from analysis turns'),
       text('job', 'Return the original words for this job or the turn’s request ID'),
-      text('cursor', 'Cursor from the previous page of jobs'), number('limit', 'Jobs per page (default 50, maximum 200)'),
+      text('cursor', 'Cursor from the previous page of this turn'), number('limit', 'Maximum jobs per page (default 50, maximum 200)'),
     ], { output: analysisTurnViewSchema, help: help(
-      'Job previews are limited to 200 characters. Use --job for the entire request and its source, or run get for a Run’s result.',
+      'Request and report previews are limited to 200 characters. Use --job with a job or ask ID for the entire request and its source, or run get for a Run’s result.',
+      'Pages share a byte budget across requests, seats, jobs, notes and working intervals. Follow the cursor to read the rest.',
       'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [

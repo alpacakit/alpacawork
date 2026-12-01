@@ -9,6 +9,7 @@ import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
+import { readAnalysisTurn } from '@alpacawork/backend/test-dist/analysis/turn-detail.js';
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
@@ -321,6 +322,39 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9)]);
   for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
   assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
+  const index = history.turnRecords(point, 'T2'), input = { task: 'T2', turn: 'start' };
+  const cache = new RunTallyCache('/none', (async () => null) as never);
+  const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
+  assert.ok('asks' in detail);
+  assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
+  assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
+    { source: 'user', text: current.requests[1]!.body });
+});
+
+test('a late caller model updates the seat and its version on an earlier turn', async () => {
+  const current = { ...bundle('T2', 'P1', [
+    entry('question', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
+    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'question' }),
+  ]),
+  placements: [place('T2', 'owner'), place('T2', 'worker')],
+  requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('work', 'T2', 'worker', 3, owner, 'R2'),
+    request('follow', 'T2', 'owner', 9, human, 'R3')],
+  runs: [run('R1', 'T2', 'owner', 'start', 1, 20), run('R2', 'T2', 'worker', 'work', 3, 12, { caller: { run: 'R1' } }),
+    run('R3', 'T2', 'owner', 'follow', 9, 9, { state: 'joined', into: 'R1' })],
+  };
+  const point = (version: number) => {
+    const records = new FakeRecords([bundle('P1'), current as never], pv(version));
+    return frame(records, { requiredPv: { view: {}, history: { T2: pv(version) }, page: {}, search: {}, timeline: {} } });
+  };
+  const history = new ProjectedHistory(), cache = new RunTallyCache('/none', (async () => null) as never);
+  const before = await history.work(point(1), 'T2', ['start'], cache);
+  const reported = new Map([['R1', 'observed-model']]), after = point(2);
+  const refreshed = await history.work(after, 'T2', ['start'], cache, reported);
+  const fresh = await new ProjectedHistory().work(after, 'T2', ['start'], cache, reported);
+  assert.deepEqual(refreshed, fresh);
+  assert.notEqual(refreshed.turns.start!.version, before.turns.start!.version);
+  const job = refreshed.turns.start!.jobs.find(job => job.id === 'work')!;
+  assert.equal(refreshed.turns.start!.seats.find(seat => seat.key === job.asker)?.modelId, 'observed-model');
 });
 
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
