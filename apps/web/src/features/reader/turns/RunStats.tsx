@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { Rising } from "@/components/ui/rising";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { usePeopleFor, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
 import { taskWorkTime, workTimeMs } from "@/domain/usage";
@@ -11,7 +12,7 @@ import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useNow } from "@/state/clock";
-import { turnResources } from "@/data/turns";
+import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
@@ -20,7 +21,7 @@ import { shortModel, UseMark, useTurnWords } from "./turn-words";
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 
 /** The line stands in the middle between the tabs' rule and its own: it takes the room the column keeps over its first row. */
-const HEAD = "-mt-2 min-h-11 border-b border-rule";
+const HEAD = "min-h-11 border-b border-rule";
 /**
  * The Task's figures at the head of its History: one line, read after the messages in the room kept for it, and opened,
  * by model, by skill and by MCP. The Tasks under it are read only when asked for.
@@ -30,19 +31,22 @@ export const RunStats = memo(function RunStats({ taskId, version, below: version
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
-  const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version + versionBelow), enabled: ready && open && below });
+  const wide = version + versionBelow, all = useQuery({ ...turnResources.stats(root, taskId, "subtree", wide), enabled: ready && open && below });
+  useKeptUp(own, own.data?.of, version, ready);
+  useKeptUp(all, all.data?.of, wide, ready && open && below);
+  const offline = useOfflineShown();
   // Asked again it stays, its press turning: what is under it does not move.
-  if (own.errorUpdateCount && (!own.data || own.isPlaceholderData)) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
-  const line = own.data;
-  if (!line || !line.runs) return line ? null : <div className={HEAD}>{ready && <RegionSkeleton shape="figures" />}</div>;
+  if (own.errorUpdateCount && !own.data) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
+  const line = own.data?.stats;
+  if (!line || !line.runs) return line ? null : <div className={HEAD}>{offline ? <ReadNote kind="absent" /> : ready && <RegionSkeleton shape="figures" />}</div>;
   // The other choice's figures stand, faded, until its own are read: the box keeps its height.
-  const owner = line.models.find(model => model.role === "owner"), waiting = below && !all.data, shown = below ? all.data ?? line : line;
-  return <div data-run-stats className="-mt-2">
+  const owner = line.models.find(model => model.role === "owner"), waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
+  return <div data-run-stats>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-      <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Worked taskId={taskId} ended={line.ms} /></span><span className="cap-box whitespace-nowrap tabular-nums text-ink">{t("turns.stats.tokens", { tokens: tokenText(sum(line.tokens)) })}</span>
+      <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Worked taskId={taskId} ended={line.ms} /></span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Rising value={sum(line.tokens)} say={value => t("turns.stats.tokens", { tokens: tokenText(value) })} /></span>
       <span className="cap-truncate min-w-0">{owner && `${t("reportFeed.row.party.self")} ${shortModel(owner.modelId ?? owner.agent)}`}</span>
-      <span className="ml-auto flex flex-none items-center gap-2"><span className="flex items-center gap-1"><UseMark kind="skill" /><span className="cap-box narrow:hidden">{t("turns.skills")}</span><span className="cap-box tabular-nums text-ink">{calls(line.skills)}</span></span>
-        <span className="flex items-center gap-1"><UseMark kind="mcp" /><span className="cap-box narrow:hidden">MCP</span><span className="cap-box tabular-nums text-ink">{calls(line.mcp)}</span></span>
+      <span className="ml-auto flex flex-none items-center gap-2"><span className="flex items-center gap-1"><UseMark kind="skill" /><span className="cap-box narrow:hidden">{t("turns.skills")}</span><span className="cap-box tabular-nums text-ink"><Rising value={calls(line.skills)} /></span></span>
+        <span className="flex items-center gap-1"><UseMark kind="mcp" /><span className="cap-box narrow:hidden">MCP</span><span className="cap-box tabular-nums text-ink"><Rising value={calls(line.mcp)} /></span></span>
         <DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open} swap={waiting ? "wait" : below ? "subtree" : "self"}><div className="border-b border-rule py-3 text-xs">
       <div className="flex gap-1">{[false, true].map(each => <button key={String(each)} type="button" aria-pressed={below === each} onClick={() => setBelow(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${below === each ? "bg-hover font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(each ? "turns.stats.subtree" : "turns.stats.self")}</button>)}</div>

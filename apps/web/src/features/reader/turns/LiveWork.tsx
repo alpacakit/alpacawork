@@ -7,6 +7,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { Bar, RegionSkeleton } from "@/components/ui/skeleton";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
+import { useRowsMove } from "@/lib/motion";
 import { WorkMark } from "@/features/people/RunSteps";
 import { keepPressedRow } from "../reading-position";
 import { OutcomeLines } from "./TurnAgents";
@@ -111,13 +112,16 @@ export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; wor
   const [more, setMore] = useState(false);
   const { turn, read, work, done, all, any, people, toggle, pickAll, flow, flowOf } = live;
   const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
+  const list = useRef<HTMLUListElement>(null);
+  const keys = listed.map(each => each.key).join("\n");
+  useRowsMove(list, keys);
   if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   // Its last line, kept while it is read: what comes after it stays where it is.
   if (live.waiting) return <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />;
   const foot = <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
   return <div className="overflow-clip rounded-b-md text-xs">
-    <ul className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} data-live-person className="border-t border-rule">
+    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} data-moving-row={key} data-live-person className="border-t border-rule">
       <button type="button" data-turn-seat={key} aria-expanded={people.has(key)} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
         <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 w-3.5 flex-none items-center text-muted"><Icon name="check" className="size-3.5" /></span>
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
@@ -125,7 +129,7 @@ export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; wor
         <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
       <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
-      {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul>
+      {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
     {any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}
     <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody>
   </div>;

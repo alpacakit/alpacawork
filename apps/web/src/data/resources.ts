@@ -519,7 +519,7 @@ export function readSkillCatalog(conversation: string, signal?: AbortSignal) {
   return api.request(`coordinator/skills?conversationId=${encodeURIComponent(conversation)}`, skillCatalogSchema, signal);
 }
 /** Reject responses from a former scope/query and GETs overtaken by a local write. */
-async function readResource<T>(client: QueryClient, key: QueryKey, fetch: () => Promise<T>): Promise<T> {
+export async function readResource<T>(client: QueryClient, key: QueryKey, fetch: () => Promise<T>): Promise<T> {
   const initial = readQuery(client, key);
   // An offline read freezes this Query's actual state, including an earlier refusal or an unacquired region.
   // Cancellation reverts through Query's own snapshot; it publishes no success and queues no transport.

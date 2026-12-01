@@ -45,6 +45,45 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
+/** Counts from one number to another over --motion-slow, fast and then settling, saying each whole number on the way; returns how to stop it. Reduced motion: at once. */
+export function riseNumber(element: Element, from: number, to: number, say: (now: number) => void) {
+  if (reducedMotion() || !canAnimate(element)) { say(to); return () => {}; }
+  const began = performance.now(), time = duration("slow");
+  let frame = 0;
+  const step = () => {
+    const done = Math.min(1, (performance.now() - began) / time);
+    say(done === 1 ? to : Math.round(from + (to - from) * (1 - (1 - done) ** 3)));
+    if (done < 1) frame = requestAnimationFrame(step);
+  };
+  say(from);
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, and the rest
+ * glide from where they were. Where they were is read as the change is drawn, so a row opened or folded since moves nothing.
+ */
+export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
+  const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
+  const tops = () => new Map([...list.current?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, row.offsetTop]));
+  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
+  useLayoutEffect(() => {
+    const was = before.current, root = list.current;
+    drawn.current = root ? keys : null;
+    before.current = null;
+    if (!was?.size || !root || !canAnimate(root)) return;
+    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion();
+    const now = tops();
+    for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
+      const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
+      if (from === undefined) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      else if (Math.abs(by) >= 1 && !still) row.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys]);
+}
+
 /** How much of its colour a tint lays over the element's own ground. */
 const TINT = { changed: ["--changed", 15], turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
