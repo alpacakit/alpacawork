@@ -82,6 +82,8 @@ export const turnJobSchema = z.object({
   /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
   at: instant.optional(),
   seat: seatKey, asker: seatKey.nullable(),
+  /** Whose work it is, of those on the seat; absent for a usage-only job. */
+  placement: z.string().min(1).optional(),
   request: z.object({
     id: z.string().min(1), at: instant,
     /** The sentence that asks, taken from the request word for word; and whether the request says more. */

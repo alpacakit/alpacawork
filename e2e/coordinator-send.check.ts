@@ -306,8 +306,9 @@ for (const edit of ['replace', 'remove'] as const) test(`admission preserves Tas
     await field(page).press('End'); await page.keyboard.insertText('Next message.');
     await page.locator('[data-coordinator-card] [data-ask-send]').click();
     await expect.poll(() => posts.bodies.length).toBe(2);
-    expect((posts.bodies[0] as any).tasks).toEqual([original]);
-    expect((posts.bodies[1] as any).tasks ?? []).toEqual(current ? [current] : []);
+    expect(posts.bodies[0]!.text).toContain(original);
+    if (current) expect(posts.bodies[1]!.text).toContain(current);
+    else expect(posts.bodies[1]!.text).not.toContain(original);
   } finally { posts.release(); }
 });
 });

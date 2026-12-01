@@ -19,7 +19,8 @@ import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } fr
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { setCoordinatorMemo } from '@alpacawork/backend/test-dist/coordinator/memo.js';
-import { linkMessage, refuse } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
+import { refuse } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { reserveAttempt, resolveUncertainInputs, planInputs } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { managerScript, settleTransaction, launch } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -160,9 +161,13 @@ test('seeded real operations cover writers and every committed row change has it
   await step('reserve a coordinator reset', () => coordinator.reset(conversation.id, randomUUID()));
   const messageId = randomUUID();
   await step('coordinator message', () => coordinator.ask({ id: messageId, conversationId: conversation.id,
-    text: 'Inspect the synthetic task', attachments: [], tasks: [second.id] }));
+    text: 'Inspect the synthetic task', attachments: [] }));
   const messageRun = coordinatorRunFor(runs, messageId);
-  await step('link explicit recipients', () => control.write(db => linkMessage(db, messageRun)));
+  await step('write a record for the message', async () => new ControlTaskCommands(root, { kind: 'main', provider: 'claude',
+    conversationId: conversation.id, message: messageId }).update({ id: second.id, title: 'Written for the message',
+    expectedTaskHash: (await tasks.get(second.id)).hash }));
+  await step('set the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [second.id] })));
+  await step('take the Tasks of a message away', () => control.write(db => setMessageTasks(db, { message: archivedMessage, none: true })));
   await step('record refusal after a rolled-back mutation', () => {
     assert.throws(() => control.write(db => {
       db.prepare("UPDATE tasks SET title='Discarded mutation' WHERE external_id=?").run(second.id);

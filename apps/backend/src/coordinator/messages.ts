@@ -4,9 +4,8 @@ import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
 import { Problem, PROBLEM_CODE, errorBody, PROBLEM_RULE } from '@alpacawork/core';
 import { type TaskLog, type ControlTask } from '@alpacawork/raw';
-import type { CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { runNumber } from '@alpacawork/contract/run';
-import type { CoordinatorMessage, CoordinatorResult } from '@alpacawork/contract/coordinator';
+import type { CoordinatorResult } from '@alpacawork/contract/coordinator';
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
@@ -59,30 +58,6 @@ export function sourceMessage(db: DatabaseSync, runId: string, requested?: strin
   return requested;
 }
 
-function linkUuids(db: DatabaseSync, request: string, tasks: Iterable<string>): void {
-  const insert = db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?) ON CONFLICT DO NOTHING');
-  for (const task of tasks) {
-    const written = insert.run(task, request);
-    if (written.changes) touch(db, { kind: 'dialogue', id: JSON.stringify([task, request]) });
-  }
-}
-/** The Tasks a message acts on: its answers' and its press's. `ask` refuses the message when one of them is absent. */
-export const actedTasks = (message: CoordinatorMessage): Set<string> => new Set([...(message.answers ?? []).map(answer => answer.task),
-  ...(typeof message.intent?.task === 'string' ? [message.intent.task] : [])]);
-/**
- * The Tasks a message names: those it acts on and its draft's `tasks` (labels and IDs written in its words). A named
- * Task links the message to its dialogue; a written ID with no Task (a sample's or a mistyped number) links nothing.
- */
-export const messageTasks = (message: CoordinatorMessage): Set<string> => new Set([...(message.tasks ?? []), ...actedTasks(message)]);
-/** Execution or a taken input links the message's fixed explicit recipients, never inferred prose or AI writes. */
-export function linkMessage(db: DatabaseSync, run: CoordinatorRunRecord): void {
-  if (db.prepare('SELECT 1 FROM requests WHERE id=? AND coordinator_turn_no IS NULL').get(run.requestId)) return;
-  const selected = [...messageTasks(run.message)];
-  if (!selected.length) return;
-  const tasks = db.prepare(`SELECT t.id FROM json_each(?) selected JOIN tasks t ON t.external_id=selected.value
-    ORDER BY selected.key`).all(JSON.stringify(selected)).map(row => String(row.id));
-  linkUuids(db, run.requestId, tasks);
-}
 /** A real refusal on an existing Task, saved only after the mutation rolled back, with its original retry snapshot. */
 export function refuse(db: DatabaseSync, request: string, taskId: string, problem: Problem, now = new Date()): void {
   const task = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(taskId);
@@ -159,7 +134,7 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
   const ids = JSON.stringify(tasks.map(task => task.id));
   const screen = db.prepare(`SELECT k.external_id AS task_id,q.id AS message_id,q.submitted_at AS at,q.body AS words,
       a.result AS answer,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
-    FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id
+    FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND q.delivery_state <> 'aborted'
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
       AND a.state='succeeded' AND a.result_state='present'
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id

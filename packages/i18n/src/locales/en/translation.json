@@ -154,6 +154,7 @@
       "coordinator_attachment_not_conversation": "The coordinator attachment is not in this conversation",
       "coordinator_conversation_does_not_exist": "Coordinator conversation not found",
       "coordinator_creates_task_with_from_user_or_internal": "When the coordinator creates a task, specify --from-user or --no-from-user",
+      "coordinator_message_does_not_exist": "Coordinator message not found",
       "coordinator_message_not_conversation": "This coordinator message is not in the specified conversation",
       "coordinator_message_too_large": "The coordinator message is too large",
       "coordinator_request_not_delivered": "This message has not reached the current coordinator run.",

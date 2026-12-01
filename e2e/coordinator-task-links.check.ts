@@ -10,7 +10,7 @@ async function talking(page: Page, runtime: { root: string; origin: string }) {
   configureCoordinator(runtime.root);
   const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
   const sent = await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: {
-    conversationId: conversation.id, id: crypto.randomUUID(), text: 'T11 markdown-answer', tasks: ['T11'], attachments: [],
+    conversationId: conversation.id, id: crypto.randomUUID(), text: 'T11 markdown-answer', attachments: [],
   } });
   expect(sent.ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,

@@ -303,6 +303,7 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
     { act: 'snippet.set', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }), allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
+    { act: 'coordinator.message', call: { ...post('/api/commands/coordinator/message/set', { message: 'missing', none: true }), allowed: [404] }, allow: proxies },
     { act: 'runtime', call: get('/api/runtime/preflight'), allow: ['human'] },
     { act: 'runtime', call: get('/api/runtime/readiness'), allow: ['human'] },
     { act: 'runtime', call: get('/api/runtime/diagnostics'), allow: ['human'] },

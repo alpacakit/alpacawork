@@ -27,7 +27,7 @@ export const TurnFilter = memo(function TurnFilter({ filter }: { filter: TurnFil
   if (!reasons.length) return null;
   const word = (reason: string) => { const [family, code] = reason.split(":") as [typeof FAMILIES[number], string]; return family === "taken" ? t(`analysis:cause.${code as "other"}`) : t(`turns.${family}.${code as "lighter"}`); };
   const groups = FAMILIES.map(family => ({ family, of: reasons.filter(reason => reason.startsWith(`${family}:`)) })).filter(group => group.of.length);
-  return <li data-turn-filter className="flex pt-2 pl-[calc(var(--gutter)-0.5rem)] text-xs">
+  return <li data-turn-filter className="-mt-2 flex pb-1.5 pl-[calc(var(--gutter)-0.5rem)] text-xs">
     <Narrowing aria-label={t("turns.narrow.label")} value={picked ?? ""} onChange={event => pick(event.target.value || null)} clear={() => pick(null)} clearLabel={t("turns.narrow.clear")}>
       <option value="">{t("turns.narrow.all")}</option>
       {reasons.some(reason => NOT_USED.test(reason)) && <option value={SENT_BACK}>{t("turns.narrow.back")}</option>}

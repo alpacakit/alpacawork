@@ -154,6 +154,7 @@
       "coordinator_attachment_not_conversation": "协调员的附件不在此对话中",
       "coordinator_conversation_does_not_exist": "未找到协调员的对话",
       "coordinator_creates_task_with_from_user_or_internal": "协调员创建任务时，请指定 --from-user 或 --no-from-user",
+      "coordinator_message_does_not_exist": "找不到发给协调员的消息",
       "coordinator_message_not_conversation": "这条协调员消息不在指定的对话中",
       "coordinator_message_too_large": "协调员消息过大",
       "coordinator_request_not_delivered": "这条消息尚未送达当前的协调员运行。",

@@ -160,7 +160,7 @@ test("the read marks kept are those of the turns served now: older ones count as
 });
 
 test("a send whose turn is no longer among the recent ones is settled by serve's digest of the input it took", () => {
-  const fixed = { conversationId: "conversation-1", text: "words", tasks: ["T2", "T1"], attachments: [] };
+  const fixed = { conversationId: "conversation-1", text: "words", attachments: [] };
   const taken = coordinatorMessageDigest({ ...fixed, id: "m" });
   const seen = (admitted: Record<string, { digest: string; ended: boolean }>) => ({ ...empty, cancelled: [], admitted });
   expect(deliveryOutcome(seen({}), "m", fixed)).toBe("unknown");

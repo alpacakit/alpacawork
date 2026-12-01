@@ -406,7 +406,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const how = request?.reason?.taken;
     const prior = how?.of ? subjectJob(index, how.of) : undefined;
     const earlier = prior ? reportRun(index, prior) : undefined;
-    jobs.push({ id: job.id, seat: lane.row.key, asker: asker?.row.key ?? null,
+    const holder = request?.placementId ?? first?.placementId;
+    jobs.push({ id: job.id, seat: lane.row.key, asker: asker?.row.key ?? null, ...(holder && { placement: holder }),
       request: request && heading ? { id: request.id, at: request.submittedAt, ...heading,
         again: how && (how.code === 'fix' || how.code === 'redo') ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null } : null,
       report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failure: failureOf(index, report),

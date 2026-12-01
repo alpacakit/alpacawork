@@ -54,7 +54,7 @@ for (const delivery of ['running','queued then running'] as const) for (const me
       if(url.startsWith('/api/coordinator/skills'))return new Response(snapshotJson({status:'unavailable',profile:'claude',skills:[],reason:'test'}));
       if(url==='/api/coordinator/messages'){
         requested=JSON.parse(String(init?.body));await gate;
-        receiptSnapshot={...conversation,turns:[...conversation.turns,{id:requested.id,at,ask:requested.text,tasks:requested.tasks,answers:requested.answers,attachments:[],status:delivery==='running'?'running':'queued', waiting: delivery !== 'running',answer:null,seen:false,answeredAt:null,error:null,result:null}]}; return new Response(snapshotJson(receiptSnapshot));
+        receiptSnapshot={...conversation,turns:[...conversation.turns,{id:requested.id,at,ask:requested.text,answers:requested.answers,attachments:[],status:delivery==='running'?'running':'queued', waiting: delivery !== 'running',answer:null,seen:false,answeredAt:null,error:null,result:null}]}; return new Response(snapshotJson(receiptSnapshot));
       }
       return new Response(snapshotJson(receiptSnapshot??conversation));
     });
