@@ -1,3 +1,4 @@
+import { render } from '@testing-library/react';
 import { served, setConversationState, SERVED } from './conversation-fixture';
 import { answerTask } from './fixtures';
 import { useConversation } from '../src/features/coordinator/coordinator';
@@ -659,13 +660,17 @@ test('a Retry carried out by a new responsible is settled, even when a request o
   expect(error).not.toHaveBeenCalled();
 });
 
-test('an ended result without a write or refusal says so without inventing conflict', async () => {
+test('saving supplemental instructions to the task without delivering them keeps a switch unverified', async () => {
   await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
-  captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'empty-result', scope, () => {})();
-  reconcileReaderSends(conversation('empty-result', 'succeeded', result()));
-  expect(error.mock.calls.at(-1)?.[1]?.detail).toContain(i18n.t('reader:recovery.notCarriedOut'));
-  expect(error.mock.calls.at(-1)?.[1]?.detail).not.toContain('conflict');
+  const failed = { ...task, state: 'error' as const, ball: userBall('failed', 'L5', at) };
+  captureReaderIntent(intentAbout(failed, 'switch', people), null, [failed], 'empty-result', scope, () => {})();
+  reconcileReaderSends(conversation('empty-result', 'succeeded', result([wrote('body_updated')])));
+  const [message, options] = error.mock.calls.at(-1)!;
+  const { container } = render(message);
+  expect(container.textContent).toContain(i18n.t('reader:recovery.unverifiedSend', { title: `${task.id} ${task.title}` }).replace(/<\/?\w+>/g, ''));
+  expect(options?.detail).toBe(i18n.t('reader:recovery.unverifiedDetail'));
+  expect(options?.action?.label).toBe(i18n.t('reader:recovery.latest'));
 });
 
 test('a recorded unknown write remains unknown after receipt and repeated reconciliation', async () => {

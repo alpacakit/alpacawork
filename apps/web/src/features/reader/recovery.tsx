@@ -1,4 +1,5 @@
 import { issueText } from '@/features/forms/problem-text';
+import { OPERATION_UNVERIFIED } from './submission';
 import { canSendWrites, useConnection, workspaceWriteBasis } from '@/data/connection';
 import { openInput } from '@/state/open-input';
 import { useDialogStore } from '@/state/dialog-store';
@@ -92,7 +93,10 @@ export function readerFailure(task: Pick<Task, 'id' | 'title'>, answer: Recovery
   // The notice's own button opens the latest state (reread) or checks the result (check): it is not said again in words.
   const own = error instanceof ApiError && error.code === 'restore_changed' || retry === 'reread' || retry === 'check';
   const detail = reason === next || own ? reason || next : withNextStep(reason, next);
-  return showReaderFailure(task, answer, retryOf(error) === 'check' ? 'unknown' : 'refused', check, operationId, detail, undefined, reopen);
+  const message = error instanceof ApiError && error.code === OPERATION_UNVERIFIED
+    ? <Trans i18n={i18n} i18nKey="reader:recovery.unverifiedSend" values={{ title: recoveryTitle(task) }} components={{ subject: <span />, title: <RecoveryTitle /> }} />
+    : undefined;
+  return showReaderFailure(task, answer, retry === 'check' ? 'unknown' : 'refused', check, operationId, detail, message, reopen);
 }
 
 export function readerSubmissionEnded(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, end: 'cancelled' | 'closed', operationId: string, reopen?: () => boolean) {

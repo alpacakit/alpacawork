@@ -263,7 +263,6 @@
     "confirmedSend": "<subject>「<title>{{title}}</title>」</subject>に送りました",
     "confirmedStop": "<subject>「<title>{{title}}</title>」</subject>を中止にしました",
     "latest": "開く",
-    "notCarriedOut": "依頼した処理が実行された記録がありません。タスクの状態とコーディネーターの返事を確認してください。",
     "pending_one": "{{count}}件の結果を確認中",
     "pending_other": "{{count}}件の結果を確認中",
     "refusedDone": "<subject>「<title>{{title}}</title>」</subject>を完了にできませんでした",
@@ -275,7 +274,9 @@
     "unknownHold": "<subject>「<title>{{title}}</title>」</subject>の保留が保存されたか分かりません",
     "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>の復元が保存されたか分かりません",
     "unknownSend": "<subject>「<title>{{title}}</title>」</subject>への指示が通ったか分かりません",
-    "unknownStop": "<subject>「<title>{{title}}</title>」</subject>の中止が保存されたか分かりません"
+    "unknownStop": "<subject>「<title>{{title}}</title>」</subject>の中止が保存されたか分かりません",
+    "unverifiedDetail": "タスクの状態とコーディネーターの返事を確認してください。",
+    "unverifiedSend": "<subject>「<title>{{title}}</title>」</subject>で操作が実行されたか確認できませんでした"
   },
   "reportFeed": {
     "childWorking": {

@@ -291,7 +291,6 @@
     "confirmedSend": "Se envió a <subject>“<title>{{title}}</title>”</subject>",
     "confirmedStop": "Se marcó <subject>“<title>{{title}}</title>”</subject> como detenida",
     "latest": "Abrir",
-    "notCarriedOut": "No hay constancia de que la acción solicitada se haya llevado a cabo. Comprueba el estado de la tarea y la respuesta del coordinador.",
     "pending_one": "Comprobando {{count}} resultado",
     "pending_many": "Comprobando {{count}} resultados",
     "pending_other": "Comprobando {{count}} resultados",
@@ -304,7 +303,9 @@
     "unknownHold": "No se pudo confirmar si se guardó la pausa de <subject>“<title>{{title}}</title>”</subject>",
     "unknownRestore": "No se pudo confirmar si se guardó la restauración de <subject>“<title>{{title}}</title>”</subject>",
     "unknownSend": "No se pudo confirmar si tu instrucción para <subject>“<title>{{title}}</title>”</subject> se entregó",
-    "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>“<title>{{title}}</title>”</subject>"
+    "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>“<title>{{title}}</title>”</subject>",
+    "unverifiedDetail": "Comprueba el estado de la tarea y la respuesta del coordinador.",
+    "unverifiedSend": "No se pudo confirmar la acción para <subject>“<title>{{title}}</title>”</subject>"
   },
   "reportFeed": {
     "childWorking": {
