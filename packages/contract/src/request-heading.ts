@@ -43,7 +43,8 @@ export function requestHeading(text: string): { words: string; more: boolean } {
     if (!words || sectionLabels.has(label)) continue;
     const first = sentence.segment(words)[Symbol.iterator]().next().value;
     words = first?.segment.trimEnd() ?? words;
-    return { words, more: text.trim() !== words };
+    // A heading stands without the full stop that Japanese and Chinese sentences end with.
+    return { words: words.replace(/。$/u, ''), more: text.trim() !== words };
   }
   return { words: '', more: !!text.trim() };
 }

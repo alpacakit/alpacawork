@@ -229,21 +229,21 @@ test('the coordinator’s execution is read directly from the linked message and
 
 test('request headings keep the first sentence across the supported languages', () => {
   const examples = [
-    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です。'],
+    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です'],
     ['Thank you!\nMeasure the response time. Keep the data.', 'Thank you!'],
     ['Please do the following:\n- Verify the run tally.', 'Please do the following:'],
     ['\n> 1. ### **Measure** [History](/history) ###', 'Measure History'],
     ['- **Measure _History_ and check `[a](b)`**', 'Measure History and check [a](b)'],
     ['## Goal — ###\nT42（History）\n- Clean up the export. Keep the log.', 'Clean up the export.'],
     ['[alpacawork] Request for task\nT42（History） P1（App） Fix the export.', 'Fix the export.'],
-    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录。'],
-    ['## 简介\n## 委托：\n备份记录。', '备份记录。'],
+    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录'],
+    ['## 简介\n## 委托：\n备份记录。', '备份记录'],
     ['**Solicitud:**\n- _Revisa_ los [registros](/logs). Después, resume.', 'Revisa los registros.'],
     ['## Solicitação —\n1) **Reduza** a espera. Preserve o histórico.', 'Reduza a espera.'],
     ['## Goal: Fix the export', 'Goal: Fix the export'],
     ['Repair C++ and keep file_name. Run the tests.', 'Repair C++ and keep file_name.'],
-    ['前回の点検（13件）を受けて直しました。改めて確認してください。', '前回の点検（13件）を受けて直しました。'],
-    ['次の2つを直してください。\n1. 行が崩れる\n2. 色', '次の2つを直してください。'],
+    ['前回の点検（13件）を受けて直しました。改めて確認してください。', '前回の点検（13件）を受けて直しました'],
+    ['次の2つを直してください。\n1. 行が崩れる\n2. 色', '次の2つを直してください'],
     ['背景：\nRequest —', ''],
   ];
   for (const [body, words] of examples) assert.equal(requestHeading(body!).words, words, body);
