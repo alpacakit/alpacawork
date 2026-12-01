@@ -24,7 +24,10 @@ export function Verdict({ verdict, by, of, next, jump, mark }: { verdict: TurnVe
 /** What came of a result sent back: the one put right, and how that was taken. */
 function After({ next, jump, of }: { next: TurnFollow; jump?: () => void; of: "report" | "turn" }) {
   const { t, clock } = useTurnWords();
-  const words = next.end === "working" ? t("turns.after.asked") : next.at ? t(of === "turn" ? "turns.after.result" : next.later ? "turns.after.laterReport" : "turns.after.report", { at: clock(next.at) }) : t("turns.after.asked");
+  // Its time is when it ended so: a report's own only where nobody has taken it yet.
+  const at = next.at && next.end !== "working" ? clock(next.at) : null;
+  const words = !at ? t("turns.after.asked") : next.end !== "reported" ? next.later ? t("turns.after.later", { at }) : at
+    : t(of === "turn" ? "turns.after.result" : next.later ? "turns.after.laterReport" : "turns.after.report", { at });
   return <span className="flex flex-wrap items-center gap-x-1.5 text-soft"><span>{t("turns.after.label")}</span>
     {jump ? <button type="button" data-turn-jump onClick={jump} className="-mx-1 min-h-6 rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button> : <span className="tabular-nums">{words}</span>}
     <EndWord end={next.end} /></span>;

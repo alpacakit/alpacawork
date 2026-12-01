@@ -296,7 +296,7 @@
     "jumpToLatest": "跳到最新",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
-    "questionsUnavailable": "无法读取提问。",
+    "questionsUnavailable": "无法读取提问",
     "received": "此任务已收到",
     "reviewsUnavailable": "无法读取待验收的内容",
     "row": {
@@ -410,6 +410,7 @@
     "after": {
       "asked": "已请求修改",
       "label": "之后",
+      "later": "下一轮 {{at}}",
       "laterReport": "下一轮 {{at}} 修改后的报告",
       "report": "{{at}} 修改后的报告",
       "reported": "已收到修改后的报告",
@@ -510,12 +511,12 @@
       "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
-      "flow": "{{at}} 的请求以来的全部工作",
+      "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },
     "memberOf": "{{task}} 的成员",
     "moreRequests_other": "（另有 {{count}} 项请求）",
-    "moreSeats_other": "显示其他成员（{{count}}）",
+    "moreSeats_other": "显示其他负责者（{{count}}）",
     "narrow": {
       "all": "所有轮次",
       "back": "有退回的轮次",

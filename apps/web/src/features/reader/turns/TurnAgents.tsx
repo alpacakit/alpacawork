@@ -98,10 +98,10 @@ export function OutcomeLines({ outcome, seat, flush }: { outcome: SeatOutcome; s
     {back && <><span className="min-w-0 [word-break:auto-phrase]">{mark("reply", "var(--sent-back)")}<span className="tabular-nums"><Said k={`turns.list.back.${by}`} values={{ who, count: back.times }} tone={SENT_BACK_INK} /></span>
       {back.jobs > 1 && <span className="whitespace-nowrap text-soft">{t("turns.list.jobs", { count: back.jobs })}</span>}{why(back)}</span>
       <span className="flex min-w-0 flex-wrap items-center gap-x-2.5"><span className="text-soft">{t("turns.after.label")}</span>{back.ends.map(each => <span key={each.end} className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
-        {back.jobs === 1 && each.at && (each.end !== "working") && <span className="text-soft">{t("turns.after.report", { at: clock(each.at) })}</span>}
+        {back.jobs === 1 && each.at && (each.end !== "working") && <span className="text-soft">{each.end === "reported" ? t("turns.after.report", { at: clock(each.at) }) : clock(each.at)}</span>}
         {back.jobs > 1 && each.end === "reported" && <span className="text-soft">{t("turns.after.reported")}</span>}
         <EndWord end={each.end} chained />{back.jobs > 1 && <span className="text-soft">{t("turns.list.count", { count: each.count })}</span>}</span>)}</span></>}
-    {dropped && <span className="min-w-0">{mark("close", "var(--stopped)")}<Said k={`turns.list.dropped.${by}`} values={{ who, count: dropped.count }} tone="var(--stopped)" />{why(dropped)}</span>}
+    {dropped && <span className="min-w-0 [word-break:auto-phrase]">{mark("close", "var(--stopped)")}<Said k={`turns.list.dropped.${by}`} values={{ who, count: dropped.count }} tone="var(--stopped)" />{why(dropped)}</span>}
     {adopted > 0 && <span className="min-w-0 tabular-nums [word-break:auto-phrase]">{mark("check", "var(--done)")}<Said k={`turns.list.adopted.${back || dropped ? "also" : reports > adopted ? "some" : "all"}.${by}`} values={{ who, count: adopted, of: reports }} tone="var(--done)" /></span>}
     {failed > 0 && <span className="tabular-nums">{mark("error", "var(--error)")}<Said k="turns.list.failed" values={{ count: failed }} tone="var(--error)" />{outcome.afterFailure && <span className="pl-2 text-soft">{t("turns.list.afterFailure", { at: clock(outcome.afterFailure) })}</span>}</span>}
   </span>;

@@ -304,7 +304,7 @@
       "between": "{{from}}から{{to}}へ",
       "carriedOn": {
         "limit": "上限",
-        "next": "{{reason}}で止まったため、次の AI に引き継ぎました",
+        "next": "{{reason}}で止まったため、並び順で次の AI に引き継ぎました",
         "to": "{{reason}}で止まったため、{{next}} に引き継ぎました"
       },
       "cause": "{{at}} に受け取った「{{title}}」",
@@ -410,10 +410,11 @@
     "after": {
       "asked": "手直しの依頼",
       "label": "その後",
+      "later": "次のターンの {{at}}",
       "laterReport": "次のターンの {{at}} に再報告",
       "report": "{{at}} に再報告",
       "reported": "再報告あり",
-      "result": "{{at}} に手直し後の結果"
+      "result": "{{at}} に手直し後の結果を報告"
     },
     "and": "、",
     "anew": "新しい会話で開始",
@@ -507,7 +508,7 @@
         "none_other": "報告 {{count}}件を<b>不採用</b>"
       },
       "failed_other": "<b>実行に {{count}}回失敗</b>",
-      "jobs_other": "（依頼 {{count}}件）"
+      "jobs_other": "（依頼 {{count}}件分）"
     },
     "live": {
       "flow": "{{at}} の依頼からの作業の流れ",
@@ -538,7 +539,7 @@
     "people_other": "（{{count}}人）",
     "placed": {
       "default": "設定どおり",
-      "exception": "例外的な選択",
+      "exception": "通常の選び方の例外",
       "lighter": "軽いモデルを試すため",
       "policy": "指定か方針どおり"
     },
@@ -564,7 +565,7 @@
       "runs": "実行",
       "runsTimes_other": "{{count}}回",
       "self": "このタスクだけ",
-      "subtree": "子タスクも含む",
+      "subtree": "配下のタスクも含む",
       "time": "作業時間",
       "times_other": "{{count}}回",
       "title": "統計",

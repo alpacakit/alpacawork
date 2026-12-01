@@ -331,7 +331,7 @@
     "questions_one": "Pregunta para ti · {{count}}",
     "questions_many": "Preguntas para ti · {{count}}",
     "questions_other": "Preguntas para ti · {{count}}",
-    "questionsUnavailable": "No se pudieron leer las preguntas.",
+    "questionsUnavailable": "No se pudieron leer las preguntas",
     "received": "Recibido por esta tarea",
     "reviewsUnavailable": "No se pudieron leer los elementos por revisar",
     "row": {
@@ -447,6 +447,7 @@
     "after": {
       "asked": "se pidió corregirlo",
       "label": "Después",
+      "later": "en el turno siguiente a las {{at}}",
       "laterReport": "informe corregido en el turno siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
       "reported": "informe corregido recibido",
@@ -572,9 +573,9 @@
       "failed_many": "<b>Fallaron {{count}} ejecuciones</b>",
       "failed_one": "<b>Falló {{count}} ejecución</b>",
       "failed_other": "<b>Fallaron {{count}} ejecuciones</b>",
-      "jobs_many": " ({{count}} solicitudes)",
-      "jobs_one": " ({{count}} solicitud)",
-      "jobs_other": " ({{count}} solicitudes)"
+      "jobs_many": " (en {{count}} solicitudes)",
+      "jobs_one": " (en {{count}} solicitud)",
+      "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",

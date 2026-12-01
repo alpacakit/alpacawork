@@ -331,7 +331,7 @@
     "questions_one": "Pergunta para você · {{count}}",
     "questions_many": "Perguntas para você · {{count}}",
     "questions_other": "Perguntas para você · {{count}}",
-    "questionsUnavailable": "Não foi possível ler as perguntas.",
+    "questionsUnavailable": "Não foi possível ler as perguntas",
     "received": "Recebido por esta tarefa",
     "reviewsUnavailable": "Não foi possível ler os itens que aguardam revisão",
     "row": {
@@ -447,6 +447,7 @@
     "after": {
       "asked": "correção solicitada",
       "label": "Depois",
+      "later": "no turno seguinte às {{at}}",
       "laterReport": "relatório corrigido no turno seguinte às {{at}}",
       "report": "relatório corrigido às {{at}}",
       "reported": "relatório corrigido recebido",
@@ -572,9 +573,9 @@
       "failed_many": "<b>{{count}} execuções falharam</b>",
       "failed_one": "<b>{{count}} execução falhou</b>",
       "failed_other": "<b>{{count}} execuções falharam</b>",
-      "jobs_many": " ({{count}} solicitações)",
-      "jobs_one": " ({{count}} solicitação)",
-      "jobs_other": " ({{count}} solicitações)"
+      "jobs_many": " (em {{count}} solicitações)",
+      "jobs_one": " (em {{count}} solicitação)",
+      "jobs_other": " (em {{count}} solicitações)"
     },
     "live": {
       "flow": "Todo o trabalho desde a solicitação das {{at}}",
