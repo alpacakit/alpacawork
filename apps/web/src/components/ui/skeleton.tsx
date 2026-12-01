@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from "react";
+import { createContext, useContext, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
-function Bar({ className }: { className?: string }) {
-  return <div className={cn("animate-placeholder rounded-sm bg-placeholder", className)} />;
+export function Bar({ className }: { className?: string }) {
+  return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
 }
 
 /** Lengths the bars take row by row, fixed, so the blocks read as different lines without reading any data. */
@@ -45,16 +45,23 @@ function FeedLine({ row }: { row: number }) {
   return <li className="flex min-h-11 items-center gap-2 border-b border-rule pl-4"><Bar className="h-2.5 w-7.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></li>;
 }
 
-/** A turn's work as it stands (TurnWork): its heading over its columns, then a row for each of its agents. */
-function TurnWorkFace({ rows = 2 }: { rows?: number }) {
+/**
+ * A turn's work as it stands (TurnWork): its heading over its columns, a line for its owner, then two for each of its other agents
+ * (`rows` in all; `folded`: the head of the next under them). Its heights are TurnWork's own, and turnWorkRoom's sum.
+ */
+function TurnWorkFace({ rows = 2, folded = false }: { rows?: number; folded?: boolean }) {
   return <div className="flex flex-col">
-    <div className="flex h-11 items-end gap-3 px-4 pb-3 narrow:h-16.5 narrow:px-3"><div className="flex flex-1 items-center gap-3 narrow:flex-col narrow:items-start narrow:gap-2"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
-    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex flex-col gap-2.5 border-t border-rule px-4 py-3.5 narrow:px-3">
+    <div className="flex h-14.5 items-end gap-3 px-4 pb-3 narrow:px-3 @xl:h-10"><div className="flex flex-1 flex-col items-start gap-2 @xl:flex-row @xl:items-center @xl:gap-3"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
+    {Array.from({ length: rows + (folded ? 1 : 0) }, (_, row) => <div key={row} className={cn("flex flex-col gap-2.5 overflow-clip border-t border-rule px-4 pt-3.5 narrow:px-3",
+      row === 0 ? "h-9.75 narrow:h-11.25" : row < rows ? "h-15.75" : "h-9 opacity-50")}>
       <div className="flex items-center gap-2"><Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>
-      <Bar className={cn("ml-4.5 h-3", length(row + 1))} /></div>)}
+      {row > 0 && row < rows && <Bar className={cn("ml-4.5 h-3", length(row + 1))} />}</div>)}
     <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
   </div>;
 }
+/** The same room with nothing drawn in it, inside an @container as wide. */
+export const turnWorkRoom = (rows: number, folded: boolean) => ({ className: "h-[calc(var(--room)+137px)] @xl:h-[calc(var(--room)+119px)] narrow:h-[calc(var(--room)+147px)]",
+  style: { "--room": `${(rows - 1) * 63 + (folded ? 36 : 0)}px` } as CSSProperties });
 
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = () => <div className="flex h-10 items-center px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
@@ -144,26 +151,26 @@ const SHAPES = {
     </div>
     <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
   </>,
-  // A task's reports along their rail: quiet lines, the latest report open (its mark on the rail, when, its title, its
+  // A task's reports along their rail, under its figures' line: the latest report open (its mark on the rail, when, its title, its
   // body), then folded reports.
-  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <FeedLine row={0} />
+  reports: (figures = true) => <>{figures && <div className="mb-3 -mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <li className="relative border-b border-rule pt-3 pb-5 pl-4">
       <Bar className="absolute top-4.5 -left-1.5 size-2.5 rounded-xs" />
       <div className="flex gap-2"><Bar className="mt-1.5 h-2.5 w-7.5 flex-none" /><div className="flex-1 space-y-2"><Bar className="h-4.5 w-11/12" /><Bar className="h-4.5 w-2/5" /></div></div>
       <div className="mt-4 space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-3/5" /></div>
     </li>
+    <li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li>
     {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
-  </ol>,
+  </ol></>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
-  turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
+  turnWork: (rows = 2, folded = false) => <TurnWorkFace rows={rows} folded={folded} />,
   turnWorkLine: () => <TurnWorkLine />,
   // The Task's figures at the head of its History.
-  figures: () => <div className="flex h-11 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
+  figures: () => <div className="flex h-10.75 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
@@ -199,6 +206,14 @@ export type SkeletonShape = keyof typeof SHAPES;
 /** How long a wait goes unseen: a read that ends sooner shows no placeholder at all. */
 export const PLACEHOLDER_WAIT_MS = 150;
 
+/** The wait that what is put on the page now is the rest of, where one is under way (a feed's first reads): its placeholders' `waitFrom`. Asked as it is put there, so the wait's end draws nothing again. */
+export const WaitFrom = createContext<() => number | undefined>(() => undefined);
+/** That wait, for what puts its placeholder on the page later than itself (a turn's work, once it is seen to be near). */
+export function useWaitFrom() {
+  const ask = useContext(WaitFrom);
+  return useState(ask)[0];
+}
+
 /**
  * What a region shows while `Loadable` waits for its data: the region's shape in pale blocks. The box it sits in
  * (the detail panel's window) comes from `className` when the region draws it itself once loaded.
@@ -206,12 +221,12 @@ export const PLACEHOLDER_WAIT_MS = 150;
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number }) {
-  const { t } = useTranslation("ui");
+export function RegionSkeleton({ shape, rows, folded, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
+  const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
-  const [at] = useState(() => waitFrom === undefined ? undefined
-    : { "--placeholder-at": `${Math.round(waitFrom + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
+  const [at] = useState(() => began === undefined ? undefined
+    : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows, folded) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
   </div>;
 }

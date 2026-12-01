@@ -180,6 +180,12 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(job?.conversation[0]?.change.change, 'compacted');
   rmSync(join(folder, RUN_FILES.tally));
   assert.deepEqual((await history.work(point(v4), 'T2', ['q2'], cache)).turns.q2, work.q2, 'the completed tally is held');
+  // The figures are another version once a Run they count ended and once its tally is here, not as one starts.
+  const figures = [v1, v2, v3, v4].map(records => history.read(point(records), 'T2').figures!);
+  assert.equal(new Set(figures.map(each => each.self)).size, 1);
+  assert.equal(figures[0]!.subtree, figures[1]!.subtree);
+  assert.notEqual(figures[1]!.subtree, figures[2]!.subtree);
+  assert.notEqual(figures[2]!.subtree, figures[3]!.subtree);
   const own = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'self', cache));
   const subtree = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'subtree', cache));
   assert.equal(own.runs, 2);

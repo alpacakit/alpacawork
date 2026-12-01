@@ -22,7 +22,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE, stateWord, type Tone } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -32,7 +32,7 @@ import { taskFileUrl } from "@/data/task-file-url";
 import { useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
-import type { TaskDetail, TaskState } from "@/data/types";
+import type { Task, TaskDetail, TaskState } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents } from "@/domain/end-agent";
@@ -52,8 +52,9 @@ import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
+import { countsEnded } from "@/domain/usage";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, easing, reducedMotion, useListMotion } from "@/lib/motion";
+import { duration, easing, fadeIn, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
 import { useTimeView } from "@/state/time-view";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -119,8 +120,13 @@ function firstScreen<Day extends { rows: unknown[] }>(days: Day[]): Day[] {
   return drawn;
 }
 
-/** `waitFrom`: when the wait for this feed began (the task or pane opened), so its placeholders keep that wait's time. */
-type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number };
+/** Whether a Task's row says it has ended Runs to count; one that does not say may. */
+export const hasFigures = (task: Pick<Task, "usage">) => !task.usage || countsEnded(task.usage);
+/**
+ * `waitFrom`: when the wait for this feed began (the task or pane opened), so its placeholders keep that wait's time.
+ * `first`: nothing of it was held then, so what is drawn takes a placeholder's place.
+ */
+type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean };
 /**
  * A long feed follows an update in a render a key can interrupt (https://react.dev/reference/react/useDeferredValue);
  * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so the update can be deferred.
@@ -142,12 +148,17 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
     const frame = requestAnimationFrame(() => setDue(true));
     return () => cancelAnimationFrame(frame);
   }, [deferred]);
-  const drawn = deferred || due;
-  if (!drawn) return <div data-report-feed data-history-ready={false} className="pb-6"><RegionSkeleton shape="reports" waitFrom={waitFrom} /></div>;
+  // A History read for the first time is one wait, whatever of it comes first: the working row alone, then the figures'
+  // line over it, then its turns under it moved what was there each time. Read once, it never goes back to the wait.
+  const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
+  const offline = useConnection(state => state.offline), read = useRef(false);
+  if (!history.isPending || offline) read.current = true;
+  const drawn = (deferred || due) && read.current;
+  if (!drawn) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
-const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps) {
+const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: FeedProps) {
   const { t } = useTranslation("reader");
   const { t: ui } = useTranslation("ui"), { t: peopleWords, i18n } = useTranslation("people");
   const words = useMemo(() => ({ reader: t, ui, people: peopleWords, locale: i18n.language }), [t, ui, peopleWords, i18n.language]);
@@ -187,6 +198,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   }, [whole, held]);
   // A failed page's row leaves with the rows that replace it, or a reader at the end is moved up as the column shrinks between them.
   const failure = useDeferredValue(history.isError ? history.error : null);
+  // So does the shape of an older page: it stands until the rows read take its place.
+  const readingOlder = useDeferredValue(history.isFetchingNextPage);
   const folder = taskFileUrl(task.id, "");
   // The server's History, one row per record and newest first (the task's own and what it sees of its children): this
   // only says how each looks. A page read again after a write brings a record once more; it is drawn once.
@@ -289,6 +302,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
   const turns = useMemo(() => placed === liveTurn ? filter.turns : filter.turns.filter(turn => turn !== liveTurn), [filter.turns, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
+  const arriving = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
+  // What its first screen still waits for (a turn's work, the figures) is the rest of the same wait; what a scroll brings later is its own.
+  const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
+  useEffect(() => { opening.current = false; }, []);
   const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
@@ -555,8 +573,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
-  // The figures are read again only when a Run that counts in them may have ended: a turn's version says so.
-  const statsVersion = everyTurn.filter((turn, at) => turn.head && (at === 0 || turn.head.live)).map(turn => turn.head!.version).join(" ");
+  const figures = heads.size > 0 && hasFigures(task);
+  const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow, joined: Tone | null = null) => <HistoryItem key={row.key} row={row} joined={joined} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
@@ -565,11 +583,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   const passedRow = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
-  const feed = <div data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
+  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
       <QuestionsBar task={task} />
       <TurnFilter filter={filter} />
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
@@ -583,13 +601,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
-    <PendingRegion pending={history.isPending || history.isFetchingNextPage} shape="reportLines" waitFrom={history.isPending ? waitFrom : undefined} />
+    <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder} shape="reportLines" />
     {/* Out of reach, reports this device does not hold say so (they are read once serve is back); what is held says its
         time in the bar's one offline mark. */}
     {failure && (historyRead.assessment.state === 'refused' ? <ReadFailure error={failure} retry={historyRead.retry} /> : offline ? (!history.data || history.isFetchNextPageError) && <ReadNote kind="absent" />
       : <ReadFailure error={failure} retry={historyRead.retry} />)}
     <div ref={bottom} />
-  </div>;
+  </div></WaitFrom.Provider>;
   return feed;
 });
 
@@ -1061,7 +1079,8 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
   const toggle = (row: HTMLElement) => live.toggle(key, row);
   const part = live.now.get(run.id), flow = part ? live.flowOf(part) : null;
   const [more, setMore] = useState(false);
-  const aim = partAim(part);
+  const aim = partAim(part), asked = useRef<HTMLDivElement>(null);
+  useFadeIn(asked, live.waiting);
   return <div data-live-person><div className="px-4 py-3 narrow:px-3"><div role="button" tabIndex={0} data-turn-seat={key} aria-expanded={open} data-working-here data-working-person={run.placementId}
     onClick={event => {
       // Let nested controls and text selection handle their own press.
@@ -1085,8 +1104,9 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
       <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs"><span className={open || more || flow ? "flex" : "invisible"}><DisclosureChevron open={open} /></span></CapCentred>
     </div>
     <TookOver run={run} />
-    {aim && <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>}
-    {part && live.work && <LiveOutcome work={live.work} part={part} />}
+    <div ref={asked}>{aim ? <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>
+      : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs narrow:mt-1.5"><Bar className="h-3 w-2/5" /></span>}</div>
+    {part && <LiveOutcome part={part} />}
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
   </div></div>

@@ -1,18 +1,20 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
-import { ReadFailure } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
-import { turnResources } from "@/data/turns";
+import { useOfflineShown } from "@/data/reach";
+import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { duration, reducedMotion } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn } from "@/lib/motion";
+import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
-import { FIGURES, folds, LiveAgents, roomOf, rowsOf, Tallies, tallyOf } from "./TurnAgents";
+import { FIGURES, folds, LiveAgents, roomOf, rowKeys, rowsOf, Tallies, tallyOf } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
 import { useTurnWords } from "./turn-words";
 import { Verdict } from "./TurnVerdict";
@@ -55,10 +57,9 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   }, [near, worked, box]);
   const wanted = worked && (near || open !== null);
   const read = useQuery({ ...turnResources.work(root, task?.id ?? "", turnKey), enabled: wanted });
-  const work = worked ? read.data : undefined;
-  // Its version says what was read may have changed: read again once for each, the last standing until then.
-  const { refetch } = read, version = head?.version, behind = wanted && work !== undefined && work?.version !== version;
-  useEffect(() => { if (behind) void refetch(); }, [behind, version, refetch]);
+  // What is held is drawn at once, whatever version it is of; its version says when to read it again.
+  const work = worked ? read.data?.work ?? undefined : undefined, gone = read.data?.work === null;
+  useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pick = useCallback((seat: string, row: HTMLElement) => { if (open !== seat) reveal(row); setOpen?.(turnKey, open === seat ? null : seat); }, [open, setOpen, turnKey]);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const close = useCallback((from: HTMLElement) => {
@@ -69,7 +70,7 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   }, [setOpen, turnKey]);
   /** Everyone's, or one seat's: in the card, one person's, the jobs named. */
   const flow = useCallback((seat: string | null, jobs?: ReadonlySet<string>, shut?: (from: HTMLElement) => void) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} jobs={jobs} close={seat === null ? undefined : shut ?? close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
-  return { read, work, worked, near, pick, pickAll, flow };
+  return { read, work, gone, worked, near, pick, pickAll, flow };
 }
 const NONE: readonly HistoryRow[] = [];
 
@@ -83,18 +84,20 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   const box = useRef<HTMLDivElement>(null);
   /** Said once it is read: a list that grows long while it is read stays whole. */
   const [wide, setWide] = useState<boolean | null>(null);
-  const { read, work, worked, near, pick, pickAll, flow } = useTurnWork(turn, box);
+  const { read, work, gone, worked, near, pick, pickAll, flow } = useTurnWork(turn, box), offline = useOfflineShown(), waitFrom = useWaitFrom();
+  useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
   const starting = head.live && head.seats === 1;
   const frame = "my-2 ml-(--gutter) overflow-clip rounded-md bg-well text-xs";
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={frame}>
-    {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : read.data === null ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`@container ${frame}`}>
+    {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
+      : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? <div style={{ "--rows": roomOf(head.seats) + (folds(head.seats) ? 0.6 : 0) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(63px*var(--rows)+85px)] narrow:h-[calc(63px*var(--rows)+111px)]"} />
-      : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={roomOf(head.seats)} />}</div>;
-  const { verdicts } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
+      : !near ? <div {...starting ? { className: "h-10 narrow:h-11" } : turnWorkRoom(roomOf(head.seats), folds(head.seats))} />
+      : starting ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
+  const { verdicts } = work, all = open === EVERYONE, total = work.tokens !== null && <Rising value={work.tokens} say={value => t("turns.total", { tokens: tokenText(value) })} />;
   const quiet = head.live && !verdicts.length && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.
   if (quiet && !workItems(work, records).length) return <div ref={box} data-turn-work={turnKey} />;
@@ -118,6 +121,6 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></>}
+    <DisclosureBody open swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0"><LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></DisclosureBody></>}
     {quiet && everyone}</div>;
 });

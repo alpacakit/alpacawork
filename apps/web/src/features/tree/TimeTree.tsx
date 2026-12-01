@@ -313,7 +313,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   }, [rowLayout]);
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
-  useListMotion(sheetRef, [rowLayout]);
+  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
   // Opening a task in the detail opens its section, and its rows past the first few, for this visit; before paint, so its row
   // is on the list with its ring. Closing the section afterwards is the reader's to do.
   useLayoutEffect(() => {
@@ -592,7 +592,7 @@ const DAY_WORDS = "flex items-baseline gap-1.5";
 /** Nothing in a section of day folds, said where its folds would stand. */
 function NoneLine({ section, shared }: { section: HomeSection; shared: Shared }) {
   const { t } = useTranslation("tree");
-  return <SectionLine shared={shared} data={{ "data-none-line": section }}><p className={cn(DAY_LINE, "m-0 h-8")}>{t("home.turnNone")}</p></SectionLine>;
+  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, "m-0 h-8")}>{t("home.turnNone")}</p></SectionLine>;
 }
 
 /** A day fold's line: its name, the date where it is one day, and how many; pressed, it opens or closes. Holding none, it says so instead. */

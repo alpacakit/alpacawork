@@ -38,7 +38,9 @@
            uncovered by it in step; it folds back from the shape it showed over base in-out, the button's face coming
            back over its last part (lib/motion.ts growOut, growBack)
    Placeholder a region's pale blocks fade in over --motion-slow with ease-in, the one appearance that starts slow: a
-           read that ends while they come in is hardly seen, and what it read is drawn at once (Loadable holds nothing)
+           read that ends while they come in is hardly seen, and what it read is drawn at once (Loadable holds nothing).
+           What a panel reads for the first time is one wait with one placeholder; what takes its place is laid out where
+           it stays and fades in over base, out (lib/motion.ts fadeIn, useFadeIn). Read again, it just changes
    Panel   the reader and the diff beside it. The reader comes in from its side, shift-far over slow, ease-out, solid by
            halfway (lib/motion.ts appear); the diff rises into place as the conversation does (arise: shift-far and
            a little smaller), over slow, starting fast/2 after the reader starts to move, so the reader leads into the
@@ -209,7 +211,11 @@
   }
 }
 
-/* A placeholder standing for a wait already under way comes in on that wait's time (RegionSkeleton's waitFrom). */
+/* A placeholder standing for a wait already under way comes in on that wait's time (RegionSkeleton's waitFrom), its
+   rules and grounds with its blocks. */
+[data-placeholder-at] {
+  animation: motion-fade var(--motion-slow) var(--ease-in) var(--placeholder-at) both;
+}
 [data-placeholder-at] .animate-placeholder {
   animation-delay: var(--placeholder-at), calc(var(--motion-slow) + var(--placeholder-at));
 }

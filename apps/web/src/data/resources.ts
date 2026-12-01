@@ -10,7 +10,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readHasLaterDemand, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordReadStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordReadStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
@@ -519,7 +519,7 @@ export function readSkillCatalog(conversation: string, signal?: AbortSignal) {
   return api.request(`coordinator/skills?conversationId=${encodeURIComponent(conversation)}`, skillCatalogSchema, signal);
 }
 /** Reject responses from a former scope/query and GETs overtaken by a local write. */
-async function readResource<T>(client: QueryClient, key: QueryKey, fetch: () => Promise<T>): Promise<T> {
+export async function readResource<T>(client: QueryClient, key: QueryKey, fetch: () => Promise<T>): Promise<T> {
   const initial = readQuery(client, key);
   // An offline read freezes this Query's actual state, including an earlier refusal or an unacquired region.
   // Cancellation reverts through Query's own snapshot; it publishes no success and queues no transport.
@@ -745,7 +745,7 @@ export async function recoverReads(client: QueryClient, keys?: readonly QueryKey
     const index = readIndex(client);
     if (qualified && kind !== 'task-history' && query.state.status !== 'error' && query.state.fetchStatus !== 'idle' && index && hasCurrentReadGet(query) && readStartedProof(query)?.startedMarker === readMarker(index, query.queryKey) && !readHasLaterDemand(query)) continue;
     const needsRead = qualified ? assessRead(client, query).needsRead || pendingReadPage(query) : query.isStale();
-    if (query.state.status === 'error' || query.state.isInvalidated || needsRead) {
+    if (query.state.status === 'error' || query.state.isInvalidated && !readSelfVersioned(query.queryKey) || needsRead) {
       if (qualified) requestReadRecovery(query);
       reads.push(query.fetch(undefined, { cancelRefetch: false,
         ...(query.state.fetchMeta?.fetchMore && query.state.status === 'error' ? { meta: query.state.fetchMeta } : {}) }));

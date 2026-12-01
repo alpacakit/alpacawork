@@ -6,7 +6,7 @@ import { notify, recordFailure } from "@/lib/notify";
 import { later } from "@/lib/later";
 
 // A read's readers draw in a task of their own already (the default is a timer); this lets a waiting key go first.
-notifyManager.setScheduler(later);
+notifyManager.setScheduler(work => later(work));
 
 
 declare module "@tanstack/react-query" {

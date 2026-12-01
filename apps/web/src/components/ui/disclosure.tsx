@@ -21,7 +21,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   const peeks = least !== undefined, hidden = !open && !peeks;
   const body = useRef<HTMLDivElement>(null), shown = useRef(open);
   // The height drawn last, kept only while open where what it holds can take another's place.
-  const drawn = useRef(0), swapped = useRef(swap);
+  const drawn = useRef<number | null>(null), swapped = useRef(swap);
   const swaps = swap !== undefined;
   useLayoutEffect(() => {
     const box = body.current;
@@ -38,7 +38,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     // Already moving (still unfolding), the move goes on from where it is to the new height.
     if (box.getAnimations().some(move => move.playState === "running")) { box.style.height = `${box.scrollHeight}px`; return; }
     const from = drawn.current, to = box.scrollHeight;
-    if (!from || Math.abs(to - from) < 1) return;
+    if (from === null || Math.abs(to - from) < 1) return;
     box.style.height = `${from}px`;
     void box.offsetHeight;
     box.style.height = `${to}px`;

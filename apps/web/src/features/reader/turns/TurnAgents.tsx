@@ -1,10 +1,12 @@
-import { memo, useContext, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
+import { memo, useContext, useMemo, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { askedOf, isAsker, listedSeats, notUsed, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
 import { useNow } from "@/state/clock";
+import { Rising } from "@/components/ui/rising";
+import { useRowsMove } from "@/lib/motion";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
 import { keepPressedRow } from "../reading-position";
@@ -49,15 +51,20 @@ const summed = (rows: readonly Row[]) => rows.reduce<Counts>((sum, { counts }) =
 /** How a turn's reports were taken, its agents together, where more than one has a count of its own. */
 export const tallyOf = (rows: readonly Row[]) => rows.filter(row => row.counts).length < 2 ? null : summed(rows);
 
+/** Which rows a list has: it moves when these change. */
+export const rowKeys = (rows: readonly Row[]) => rows.map(row => row.seat.key).join("\n");
 /** A turn's agents: who, with what model, for what, and how it was taken, in two lines each. One press shows the rest of what that seat did right under it. */
 const TurnAgents = memo(function TurnAgents({ work, rows, starts = NOBODY, open, wide, setWide, pick, under, foot }: { work: TurnWork; rows: readonly Row[]; starts?: ReadonlyMap<string, readonly number[]>; open: string | null; /** A long list, whole. */ wide: boolean; setWide: (wide: boolean) => void; pick: (seat: string, row: HTMLElement) => void; under: (seat: string) => ReactNode; foot: ReactNode }) {
   const { t } = useTurnWords();
   const rest = useRef<HTMLDivElement>(null), long = folds(rows.length), hidden = rows.slice(FIRST), out = summed(hidden);
-  const list = (of: readonly Row[]) => <ul className="m-0 flex list-none flex-col p-0">{of.map(({ seat, outcome, counts }) => <li key={seat.key} className="border-t border-rule">
+  const first = useRef<HTMLUListElement>(null), others = useRef<HTMLUListElement>(null);
+  useRowsMove(first, rowKeys(rows.slice(0, FIRST)));
+  useRowsMove(others, rowKeys(hidden));
+  const list = (of: readonly Row[], box?: RefObject<HTMLUListElement | null>) => <ul ref={box} className="m-0 flex list-none flex-col p-0">{of.map(({ seat, outcome, counts }) => <li key={seat.key} data-moving-row={seat.key} className="border-t border-rule">
     <AgentRow seat={seat} counts={counts} asked={askedOf(work, seat.key)} open={open === seat.key} since={starts.get(seat.key)} pick={pick} />
     <DisclosureBody release open={open === seat.key} className={`mr-0 overflow-clip pr-0 ${OPEN_EDGE}`}><SeatDetails seat={seat} outcome={outcome} />{under(seat.key)}</DisclosureBody></li>)}</ul>;
-  return <>{list(rows.slice(0, FIRST))}
-    <div ref={rest} data-turn-rest={wide} className="turn-rest"><DisclosureBody open={wide} least={long ? FADING : undefined} className="relative mr-0 overflow-clip pr-0"><div inert={!wide}>{list(hidden)}{foot}</div></DisclosureBody></div>
+  return <>{list(rows.slice(0, FIRST), first)}
+    <div ref={rest} data-turn-rest={wide} className="turn-rest"><DisclosureBody open={wide} least={long ? FADING : undefined} className="relative mr-0 overflow-clip pr-0"><div inert={!wide}>{list(hidden, others)}{foot}</div></DisclosureBody></div>
     {/* What unfolds goes down from where it stands; folded again, its press stays under the hand (held). */}
     {long && <button type="button" data-turn-more aria-expanded={wide} onClick={() => { if (!wide && rest.current) keepPressedRow(rest.current); setWide(!wide); }}
       className={`group/row relative flex min-h-10 w-full flex-wrap items-center justify-center gap-x-2 px-4 text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${wide ? "border-t border-rule hover:bg-hover" : "before:absolute before:inset-x-0 before:bottom-full before:h-9 before:content-['']"}`}>
@@ -84,7 +91,7 @@ export function LiveAgents({ live, ...props }: ComponentProps<typeof TurnAgents>
 function SeatTime({ ms, since }: { ms: number; since?: readonly number[] }) {
   const { length } = useTurnWords();
   // A Run that went on from an earlier turn counts there.
-  return since ? <PassingTime ms={ms} since={since} /> : <>{ms ? length(ms) : "–"}</>;
+  return since ? <PassingTime ms={ms} since={since} /> : <>{ms ? <Rising value={ms} say={length} /> : "–"}</>;
 }
 function PassingTime({ ms, since }: { ms: number; since: readonly number[] }) {
   const { length } = useTurnWords(), now = useNow();
@@ -105,7 +112,7 @@ const AgentRow = memo(function AgentRow({ seat, counts, asked, open, since, pick
       <span className="flex items-start gap-x-3"><span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="whitespace-nowrap font-semibold text-ink">{nested ? t("reportFeed.row.party.member") : role(seat)}</span>
           <span className={`whitespace-nowrap text-soft ${below && second ? "narrow:hidden" : ""}`}>{model}</span></span></span>
-        <span className={FIGURES}><span><SeatTime ms={seat.ms} since={since} /></span><span>{seat.tokens === null ? "–" : tokenText(seat.tokens)}</span></span></span>
+        <span className={FIGURES}><span><SeatTime ms={seat.ms} since={since} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span></span>
       {second && <span className="flex min-w-0 items-center gap-x-3 pl-5"><span data-turn-aim className={`min-w-0 text-sm text-ink ${open ? "line-clamp-3 [word-break:auto-phrase]" : "truncate"}`}>{below && <span className="hidden pr-1.5 text-xs text-soft narrow:inline">{model}</span>}{seat.aim}{open && more > 0 && <span className="text-xs whitespace-nowrap text-soft">{t("turns.moreRequests", { count: more })}</span>}</span>
         {/* Open, what it counts is said in words right under it. */}
         {!open && more > 0 && <span className="flex-none whitespace-nowrap text-soft narrow:hidden">{t("turns.moreRequests", { count: more })}</span>}

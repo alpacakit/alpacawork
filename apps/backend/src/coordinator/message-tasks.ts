@@ -34,13 +34,17 @@ export function setMessageTasks(db: DatabaseSync, input: CoordinatorMessageSetIn
     touch(db, { kind: 'request', id: input.message });
   const next = new Set(wanted.values());
   const held = new Set(db.prepare('SELECT task_uuid FROM task_dialogues WHERE request_id=?').all(input.message).map(row => String(row.task_uuid)));
-  for (const task of held) if (!next.has(task)) {
-    db.prepare('DELETE FROM task_dialogues WHERE task_uuid=? AND request_id=?').run(task, input.message);
-    touchLink(db, task, input.message);
+  const removed = [...held].filter(task => !next.has(task));
+  const added = [...next].filter(task => !held.has(task));
+  if (removed.length) {
+    db.prepare('DELETE FROM task_dialogues WHERE request_id=? AND task_uuid IN (SELECT value FROM json_each(?))')
+      .run(input.message, JSON.stringify(removed));
+    for (const task of removed) touchLink(db, task, input.message);
   }
-  for (const task of next) if (!held.has(task)) {
-    db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)').run(task, input.message);
-    touchLink(db, task, input.message);
+  if (added.length) {
+    db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) SELECT value,? FROM json_each(?)')
+      .run(input.message, JSON.stringify(added));
+    for (const task of added) touchLink(db, task, input.message);
   }
   return { message: input.message, tasks };
 }

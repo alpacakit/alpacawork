@@ -160,7 +160,7 @@ function ownDecisions(index: HistoryTurnRecords, { boundary: { result }, answers
 }
 /** What of a Run a turn's work reads and a later record of it can change; the rest is fixed with its ID. */
 const marks = new WeakMap<TurnRun, string>();
-function runMark(run: TurnRun) {
+export function runMark(run: TurnRun) {
   let mark = marks.get(run);
   if (mark === undefined) {
     const tokens = run.usage?.run;

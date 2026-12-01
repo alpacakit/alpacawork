@@ -7,8 +7,8 @@ import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
 vi.mock("@/state/view-store", async original => ({ ...await original<object>(), useNarrow: () => false }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
-vi.mock("@/data/turns", () => ({ turnResources: {
-  work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: read.work, staleTime: Infinity, retry: false }),
+vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
+  work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
   request: () => ({ queryKey: ["request"], queryFn: async () => ({ text: "whole" }) }),
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";

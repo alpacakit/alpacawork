@@ -45,6 +45,58 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
+/** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
+export function fadeIn(element: Element | null) {
+  if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
+}
+/** A box whose wait ends: what it then holds fades in (its own ground stays). One drawn with what it waits for already held just stands. */
+export function useFadeIn(box: RefObject<HTMLElement | null>, waiting: boolean) {
+  const waited = useRef(waiting);
+  useLayoutEffect(() => {
+    if (waited.current && !waiting) for (const child of box.current?.children ?? []) fadeIn(child);
+    waited.current = waiting;
+  }, [box, waiting]);
+}
+
+/** Counts from one number to another over --motion-slow, fast and then settling, saying each whole number on the way; returns how to stop it. Reduced motion: at once. */
+export function riseNumber(element: Element, from: number, to: number, say: (now: number) => void) {
+  if (reducedMotion() || !canAnimate(element)) { say(to); return () => {}; }
+  const began = performance.now(), time = duration("slow");
+  let frame = 0;
+  const step = () => {
+    const done = Math.min(1, (performance.now() - began) / time);
+    say(done === 1 ? to : Math.round(from + (to - from) * (1 - (1 - done) ** 3)));
+    if (done < 1) frame = requestAnimationFrame(step);
+  };
+  say(from);
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, and the rest
+ * glide from where they were. Where they were is read as the change is drawn, so a row opened or folded since moves nothing.
+ */
+export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
+  const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
+  const tops = () => new Map([...list.current?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, row.offsetTop]));
+  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
+  useLayoutEffect(() => {
+    const was = before.current, root = list.current;
+    drawn.current = root ? keys : null;
+    before.current = null;
+    if (!was?.size || !root || !canAnimate(root)) return;
+    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion();
+    const now = tops();
+    for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
+      const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
+      if (from === undefined) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      else if (Math.abs(by) >= 1 && !still) row.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys]);
+}
+
 /** How much of its colour a tint lays over the element's own ground. */
 const TINT = { changed: ["--changed", 15], turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
@@ -711,6 +763,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * (`watchesDrawing`) watches what is drawn into it: one whose items change without its `deps` saying so (parts that
  * read and draw their own facts, a row above the others appearing, words growing). Watching costs a read of the list
  * on every redraw, so a list whose `deps` say every change of its places does not ask, and moves on `deps` alone.
+ * A change made at another width than the list was measured at moves nothing: its words may have wrapped anew. A list
+ * wider than it is read in, its width changing with what it holds (the time strip), is read `within` its column.
  * A change is shown moving when it brings news, or once the list has settled; `news` says which arriving items are
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
  * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade); while the
@@ -722,9 +776,9 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false }: { watchesDrawing?: boolean } = {}) {
+  reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
-  const width = useRef(0);
+  const width = useRef(0), tall = useRef(0);
   const drawnAt = useRef(0);
   const decide = useRef(news);
   decide.current = news;
@@ -740,7 +794,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.
   const measure = (root: HTMLElement, stop: boolean) => {
-    const base = root.getBoundingClientRect().top - root.scrollTop;
+    const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
+    tall.current = place.height;
     const items = [...root.querySelectorAll<HTMLElement>("[data-motion-key]")];
     const { offs: offsets, underWay } = drawnOffs(moves, stop);
     const now = new Map<string, Spot>();
@@ -775,9 +830,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!reflow.current(root)) { spots.current = null; return; }
     let { items, offsets, underWay, now, base } = measure(root, true);
     const was = spots.current;
-    const sameWidth = width.current === root.clientWidth;
+    const room = (within.current ?? root).clientWidth, sameWidth = width.current === room;
     spots.current = now;
-    width.current = root.clientWidth;
+    width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.
     if (!was) drawnAt.current = performance.now();
     if (!was || !sameWidth || !canAnimate(root)) return;
@@ -903,17 +958,18 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useEffect(() => {
     const root = box.current;
     if (!root || typeof ResizeObserver === "undefined") return;
-    // The first report of each size only says what it is: the layout effect has just measured the list.
+    // A size's first report is of the list as painted: where the layout effect measured it at another (an item settling
+    // its own height as it is first drawn), its places are taken again.
     const heights = new WeakMap<Element, number>();
     const observer = new ResizeObserver((entries) => {
       let taller = false;
       for (const entry of entries) {
-        const was = heights.get(entry.target);
-        if (was !== undefined && was !== entry.contentRect.height) taller = true;
-        heights.set(entry.target, entry.contentRect.height);
+        const { height } = entry.target.getBoundingClientRect(), was = heights.get(entry.target) ?? (entry.target === root ? tall.current : height);
+        if (was !== height) taller = true;
+        heights.set(entry.target, height);
       }
       if (taller && spots.current) spots.current = measure(root, false).now;
-      width.current = root.clientWidth;
+      width.current = (within.current ?? root).clientWidth;
     });
     observer.observe(root);
     if (root.firstElementChild) observer.observe(root.firstElementChild);
