@@ -5,7 +5,6 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
-import type { PeopleIndex } from "@/domain/people";
 import type { ChildWork } from "@/domain/working";
 import { WorkMark } from "@/features/people/RunSteps";
 import { keepPressedRow } from "../reading-position";
@@ -23,22 +22,19 @@ const RUN = "@person:";
 const partWork = (work: Work, part: Part): Work => ({ ...work, jobs: work.jobs.filter(job => job.seat !== part.seat.key || part.jobs.includes(job)) });
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[], people: PeopleIndex | null) {
+export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true);
   const { work } = reading, open = turn?.open ?? null, records = turn?.records;
   const parts = useMemo(() => {
     const now = new Map<string, Part>(), done: (Part & { at: string; words: string; outcome: SeatOutcome | null })[] = [];
     if (!work) return { now, done, any: false };
-    const placed = new Map<string, string>();
-    for (const list of people?.runsByTask.values() ?? []) for (const run of list) placed.set(run.id, run.placementId);
-    for (const run of runs) placed.set(run.id, run.placementId);
     const held = new Map<string, { seat: TurnSeat; placement: string | undefined; jobs: TurnJob[] }>();
     for (const job of work.jobs) {
       const seat = work.seats.find(each => each.key === job.seat);
       // A Task below at work again is a line of its own.
       if (!seat || seat.role !== "member" && (seat.role !== "child" || below.some(each => each.id === seat.task))) continue;
-      const placement = job.runs.map(id => placed.get(id)).find(Boolean), key = `${RUN}${placement ?? ""} ${seat.key}`;
+      const { placement } = job, key = `${RUN}${placement ?? ""} ${seat.key}`;
       const part = held.get(key) ?? { seat, placement, jobs: [] };
       part.jobs.push(job); held.set(key, part);
     }
@@ -51,7 +47,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
-  }, [work, runs, below, people, records]);
+  }, [work, runs, below, records]);
   const { flow } = reading;
   const flowOf = (part: Part, close?: () => void) => flow(part.seat.key, new Set(part.jobs.map(job => job.id)), close);
   return turn && { box, turn, ...reading, ...parts, flowOf, open, all: open === EVERYONE };

@@ -172,7 +172,7 @@ const analysisTurnDetailSchema = turnWorkSchema.omit({ ms: true, tokens: true })
   seats: z.array(turnSeatSchema.omit({ ms: true, tokens: true }).extend({
     usage: analysisTurnUsageSchema, skills: turnSkillCounts, continuation,
   })),
-  jobs: z.array(turnJobSchema.omit({ runs: true }).extend({ skills: turnSkillCounts, continuation,
+  jobs: z.array(turnJobSchema.omit({ runs: true, placement: true }).extend({ skills: turnSkillCounts, continuation,
     assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema.nullable(), modelId: z.string().nullable() })) })),
   total: count, cursor: z.string().nullable(),
 });

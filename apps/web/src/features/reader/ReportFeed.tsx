@@ -955,7 +955,7 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
 function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
-  const live = useLiveTurn(turn, runs, work, useTaskPeople());
+  const live = useLiveTurn(turn, runs, work);
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, [lead, ...others] = runs;
   // The turn's first words of yours, or else whatever asked for it.
