@@ -123,7 +123,7 @@ export function wholePeriod(records: TraceRecords): Interval {
 
 const runInterval = (run: TraceRun, end: number): Interval | null =>
   run.started === null || run.state === 'joined' ? null : { from: run.started, to: run.ended ?? end };
-const queueInterval = (run: TraceRun, end: number): Interval | null => {
+export const queueInterval = (run: TraceRun, end: number): Interval | null => {
   const to = run.started ?? run.ended ?? end;
   return to > run.created ? { from: run.created, to } : null;
 };

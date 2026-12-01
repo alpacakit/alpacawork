@@ -1,11 +1,11 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useWaited } from "@/components/ui/loadable";
-import type { AnalysisDays, AnalysisUsageCounts } from "@alpacawork/contract/analysis";
+import { analysisPeriodDays, type AnalysisDays, type AnalysisUsageCounts } from "@alpacawork/contract/analysis";
 import { addDays, daysBetween } from "./format";
 import { TasksLook } from "./TasksLook";
 import { UsageLook } from "./UsageLook";
-import type { Bucket, Period, TasksView, UsageSeriesView, UsageView } from "./contract";
+import type { Bucket, TasksView, UsageSeriesView, UsageView } from "./contract";
 import type { LaunchAnswers } from "./Launches";
 import { sameSpan, type Look, type Span } from "./place";
 
@@ -28,12 +28,11 @@ export const FaceSkeleton = memo(function FaceSkeleton({ look, span, bucket }: {
 }, (before, next) => before.look === next.look && before.bucket === next.bucket && sameSpan(before.span, next.span));
 
 const today = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const LENGTH: Record<Period, number> = { today: 1, "7d": 7, "28d": 28, all: 0 };
 
 /** A stand-in answer for the span: the record a little longer than two spans, every count above zero. */
 function standIn(span: Span, bucket: Bucket) {
   const last = "to" in span ? span.to : today();
-  const length = "from" in span ? daysBetween(span.from, span.to) : LENGTH[span.period];
+  const length = "from" in span ? daysBetween(span.from, span.to) : (analysisPeriodDays[span.period] ?? 0);
   const whole = "period" in span && span.period === "all";
   const firstDay = addDays(last, -Math.max(2 * length + 6, 27));
   const days: AnalysisDays = whole ? { from: firstDay, to: last } : { from: addDays(last, 1 - length), to: last };

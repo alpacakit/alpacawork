@@ -1,7 +1,7 @@
-import { analysisAtViewSchema, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageViewSchema,
+import { analysisAtViewSchema, analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageViewSchema,
   type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisTaskCounts, type AnalysisTasksView,
   type AnalysisUnitList, type AnalysisTraceView, type AnalysisFindingsView, type AnalysisAtView, type AnalysisChangesView, type AnalysisSpan, type AnalysisMark, type AnalysisFinding, type AnalysisLane, type AnalysisUnitValues, type AnalysisUsageCounts, type AnalysisUsageView } from "@alpacawork/contract/analysis";
-import type { AnalysisTasksBreakdownView, AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
+import type { AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
 import type { SeriesBy } from "./series";
 import type { analysisBreakdownKeys } from "@alpacawork/contract/analysis";
 export type AnalysisBreakdownKeys = typeof analysisBreakdownKeys[number];
@@ -30,7 +30,6 @@ export type TraceMark = AnalysisMark;
 export type Finding = AnalysisFinding;
 export type Lane = AnalysisLane;
 export type UsageView = AnalysisUsageView;
-export type TasksBreakdownView = AnalysisTasksBreakdownView;
 export type UsageBreakdownView = AnalysisUsageBreakdownView;
 /** The launches by model or by effort, as a breakdown alone gives them: what the launches row draws. */
 export type UsageSeriesView = { head: AnalysisHead; by: SeriesBy; filters: UsageBreakdownView["breakdown"]["filters"]; total: number;
@@ -44,8 +43,8 @@ export type UsageCounts = AnalysisUsageCounts;
 export type Head = AnalysisHead;
 export type Bucket = AnalysisBucket;
 
-export const PERIODS = ["today", "7d", "28d", "all"] as const;
-export type Period = typeof PERIODS[number];
+export const PERIODS = analysisPeriodSchema.options;
+export type Period = AnalysisPeriod;
 export const TASK_GROUPS = ["model", "agent", "project"] as const;
 export const USAGE_GROUPS = ["model", "agent", "skill", "tool", "mcp", "effort"] as const;
 export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
@@ -54,6 +53,3 @@ export type ListSet = typeof LIST_SETS[number];
 export const TASK_VALUES = ["lead", "submits", "questions", "prs", "you", "ai", "other"] as const;
 export const USAGE_VALUES = ["launches", "runMs", "newConversations", "tokens", "output", "input", "cache", "calls"] as const;
 export type ListValue = typeof TASK_VALUES[number] | typeof USAGE_VALUES[number];
-
-/** The token total the analysis says: output, input and the cache's reads and writes together. */
-export const tokenTotal = (counts: UsageCounts) => counts.tokens.output + counts.tokens.input + counts.tokens.cache;

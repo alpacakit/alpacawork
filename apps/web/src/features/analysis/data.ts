@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { atViewSchema, changesViewSchema, findingsViewSchema, tasksBreakdownSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type TasksBreakdownView, type UsageBreakdownView, type UsageSeriesView } from "./contract";
+import { atViewSchema, changesViewSchema, findingsViewSchema, tasksBreakdownSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 
@@ -78,15 +78,17 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
 }
 
 /**
- * One look's breakdown alone (`analysis tasks` or `analysis usage` with `--view breakdown`), for a breakdown's own
- * place: the numbers and charts above it are already held, so they are not read again with it. The use's has its trends
- * over the whole record, as the charts stand.
+ * One look's breakdown alone (`--view breakdown`), for a breakdown's own place: the numbers and charts above it are
+ * already held, so they are not read again with it.
  */
-const BREAKDOWNS = { tasks: { view: "breakdown", schema: tasksBreakdownSchema }, usage: { view: "history-breakdown", schema: usageBreakdownSchema } } as const;
-type Breakdowns = { tasks: TasksBreakdownView; usage: UsageBreakdownView };
-export function useBreakdown<Look extends keyof Breakdowns>(look: Look, project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
-  const root = useWorkspaceInfo(info => info.root), { view, schema } = BREAKDOWNS[look];
-  return useQuery({ ...resources.analysisView(root, look, { ...scope(project, span), bucket, by, view }, schema as unknown as Parameters<typeof resources.analysisView<Breakdowns[Look]>>[3]), enabled });
+export function useTasksBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ ...resources.analysisView(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" }, tasksBreakdownSchema), enabled });
+}
+/** Skills, tools and MCP come with their trends over the whole record, as the calls' chart draws them. */
+export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root), view = by === "skill" || by === "tool" || by === "mcp" ? "history-breakdown" : "breakdown";
+  return useQuery({ ...resources.analysisView(root, "usage", { ...scope(project, span), bucket, by, view }, usageBreakdownSchema), enabled });
 }
 
 /**

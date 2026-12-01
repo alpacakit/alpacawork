@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { noteSpeaks, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
-import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
-import { runUsage, runUsageSource, sumRunUsage, type UsageTotal } from '@alpacawork/contract';
+import { isRunEnded } from '@alpacawork/contract/run';
+import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { resultHeadOf } from './workspace-records.js';
 import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
@@ -26,8 +26,7 @@ const elapsed = (from: string, to: string) => Math.max(0, Date.parse(to) - Date.
 const latest = (a: string, b: string) => Date.parse(a) < Date.parse(b) ? b : a;
 export const turnLaunch = (run: TurnRun) => runUsage(runUsageSource(run));
 export const sumRuns = (runs: readonly TurnRun[]) => sumRunUsage(runs.map(turnLaunch), null);
-const tokenSum = (tokens: TokenCounters) => Object.values(tokens).reduce((sum, count) => sum + count, 0);
-export const tokenTotal = (total: Pick<UsageTotal, 'tokens'>) => total.tokens ? tokenSum(total.tokens) : null;
+export const tokenTotal = (total: Pick<UsageTotal, 'tokens'>) => total.tokens ? totalTokenCounters(total.tokens) : null;
 export const runModel = (run: TurnRun | undefined) => run?.launch.values.model?.trim() || null;
 export const runEffort = (run: TurnRun | undefined) => run?.launch.values.effort?.trim() || null;
 
@@ -131,7 +130,7 @@ function runMark(run: TurnRun) {
   if (mark === undefined) {
     const tokens = run.usage?.run;
     mark = [run.id, run.state, run.reason, run.supersededBy, run.started_at, run.ended_at, run.pids.agent !== null,
-      tokens ? tokenSum(tokens) : '', run.compactions?.length ?? 0, resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
+      tokens ? totalTokenCounters(tokens) : '', run.compactions?.length ?? 0, resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
     marks.set(run, mark);
   }
   return mark;

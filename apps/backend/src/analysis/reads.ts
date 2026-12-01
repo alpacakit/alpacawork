@@ -2,7 +2,8 @@ import { performance } from 'node:perf_hooks';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { sumRunUsage } from '@alpacawork/contract';
 import type { ChangeLog } from '@alpacawork/db';
-import { hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
+import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
+  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
   type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
@@ -12,7 +13,7 @@ import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
 import { FactsCache, finishedClock, roundsOf, type AnalysisFacts, type FactLaunch, type Unit } from './facts.js';
-import { addDays, bucketStart, buckets, calendar, inDays, makeHead, monday, serverZone } from './calendar.js';
+import { bucketStart, buckets, calendar, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { CluesSum, waitsOf } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
@@ -128,7 +129,7 @@ function usageCounts(items: readonly DatedLaunch[], first: ReadonlySet<string>, 
   for (const item of items) if (first.has(item.run.id)) newConversations++;
   const { runs, runMs, tokens, tokensUnknown, live } = sumRunUsage(items.map(item => item.run), now);
   return { launches: runs, runMs, live, newConversations, tokensUnknown, tasks: distinctSlots(items),
-    tokens: { output: tokens?.output ?? 0, input: tokens?.input ?? 0, cache: tokens ? tokens.cacheRead + tokens.cacheWrite : 0 } };
+    tokens: analysisTokenParts(tokens) };
 }
 
 /**
@@ -156,7 +157,7 @@ class DailyUsage {
       const { runs, runMs, tokens, tokensUnknown } = sumRunUsage(still.map(item => item.run), null);
       daily.days.push(day);
       daily.ended.push({ runs, runMs, tokensUnknown, newConversations: items.filter(item => first.has(item.run.id)).length,
-        output: tokens?.output ?? 0, input: tokens?.input ?? 0, cache: tokens ? tokens.cacheRead + tokens.cacheWrite : 0 });
+        ...analysisTokenParts(tokens) });
       daily.running.push(items.filter(({ run }) => run.live).map(item => item.run));
       daily.slots.push(Int32Array.from(new Set(items.map(item => item.slot))));
       if (slices.due) await slices.pause();
@@ -500,7 +501,7 @@ class ScopedAnalysis {
         submits += outcome.submits;
       }
       return { ...dimension, finished, accepted, passed, share, leadMedianMs: median(leads),
-        submitsPerAccepted: accepted ? submits / accepted : null };
+        submitsPerAccepted: perAcceptedTask(submits, accepted) };
     }).sort((a, b) => b.finished - a.finished || compareKey(a, b)) };
   }
 
@@ -670,9 +671,9 @@ class ScopedAnalysis {
     if (!input.value) return entry(unit, null);
     if (input.value === 'calls') return entry(unit, items.reduce((sum, { run }) => sum + this.calls(run, input.by, input.key), 0));
     const { runs, runMs, tokens } = sumRunUsage(items.map(item => item.run), this.now);
-    const output = tokens?.output ?? 0, inputs = tokens?.input ?? 0, cache = tokens ? tokens.cacheRead + tokens.cacheWrite : 0;
+    const parts = analysisTokenParts(tokens);
     const values: Record<string, number> = { launches: runs, runMs, newConversations: items.filter(item => this.facts.first.has(item.run.id)).length,
-      output, input: inputs, cache, tokens: output + inputs + cache };
+      ...parts, tokens: analysisTokenTotal(parts) };
     return entry(unit, values[input.value] ?? null);
   }
 
@@ -688,9 +689,9 @@ class ScopedAnalysis {
     const rows = [];
     for (const unit of units) {
       const time = !usesClock ? undefined : input.set === 'unfinished' ? this.openClocks().get(unit)!.time : finishedClock(unit)?.time;
-      const { review, answer, ai, other } = time ?? emptyClock();
+      const clock = time ?? emptyClock();
       const values: Record<string, number | null> = { lead: unit.outcome.leadMs, submits: unit.outcome.submits,
-        questions: unit.questions, prs: prCounts?.get(unit) ?? 0, you: review + answer, ai, other };
+        questions: unit.questions, prs: prCounts?.get(unit) ?? 0, you: analysisUserWaitMs(clock), ai: clock.ai, other: clock.other };
       rows.push(entry(unit, values[input.value] ?? null));
       if (slices.due) await slices.pause();
     }

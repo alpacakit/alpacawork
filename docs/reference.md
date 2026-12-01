@@ -264,10 +264,11 @@ Runs are tracked separately from launches whose token count is unavailable. Skil
 collection start date in `since` after the first tally is available in scope. Tallies cover ended Runs whose launch
 and end were both at or after the exact collection start time. `counted` gives calls and distinct launches for the
 selected period.
-For skills, the launch count covers launches that used at least one skill and `calls` is zero. Model and effort
-breakdowns count launches in `breakdown.series` (`calls` is null); a group with a null `value` has no recorded effort.
-`breakdown.series` aligns with the usage trend points, or with the whole record's under `--view history-breakdown`.
-`--by role` separates owner and member launches. Buckets wholly before `since` and comparisons that start before `since` are `null`.
+For skills, the launch count covers launches that used at least one skill. `breakdown.series` aligns with the usage
+trend points, or with the whole record's under `--view history` and `--view history-breakdown`; `groups` total those
+points, while `rows` count the selected days. Skill, tool and MCP buckets wholly before `since`, and comparisons that
+start before `since`, are `null`. Model and effort breakdowns count launches in `breakdown.series` (`calls` is null),
+and a group with a null `value` has no recorded effort. `--by role` separates owner and member launches.
 Shell reads of skill files are counted once per skill per tool call, including
 reads in sequences and pipelines. Redirection targets and in-place edits are excluded. Task completion dates
 and launch dates use the time zone echoed in the result.

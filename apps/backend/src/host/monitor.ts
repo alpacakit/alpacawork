@@ -3,7 +3,7 @@
  * in the host record. It tells the server two things: the small tight state for the index (when it changes, and once a
  * minute while tight) and the start of each episode (for its one push). A failing record never stops the sampling.
  */
-import type { HostEpisodeMinutes, HostNotice, HostStatus } from '@alpacawork/contract';
+import { memoryFreePercent, type HostEpisodeMinutes, type HostNotice, type HostStatus } from '@alpacawork/contract';
 import { failure, errorBody, faultReason, Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
 import { createHostSource, type HostSource, type HostSample, type RunRoot } from './measure.js';
 import { gpuStatus } from './gpu-status.js';
@@ -88,19 +88,19 @@ export class HostMonitor {
     }
     this.latest = sample;
     if (!this.resumed) this.resume(now);
-    const memoryFreePercent = 100 * sample.memory.availableBytes / sample.memory.totalBytes;
-    this.history.push({ at: sample.at, cpu: sample.cpu, memoryFreePercent });
+    const free = memoryFreePercent(sample.memory);
+    this.history.push({ at: sample.at, cpu: sample.cpu, memoryFreePercent: free });
     while (this.history.length && this.history[0]!.at <= now - HOUR_MS) this.history.shift();
 
     const wasTight = this.pressure.current !== null;
-    const episode = this.pressure.observe(now, { cpu: sample.cpu, memoryFreePercent, diskFreeBytes: sample.disk.freeBytes }, sample.runs);
+    const episode = this.pressure.observe(now, { cpu: sample.cpu, memoryFreePercent: free, diskFreeBytes: sample.disk.freeBytes }, sample.runs);
     this.record(store => {
       if (episode) {
         try { this.currentId = store.saveEpisode(this.currentId, episode, now); }
         // An ended episode never takes another write, so a failed closing write cannot overwrite it with the next one.
         finally { if (episode.end !== null) this.currentId = null; }
       }
-      this.foldMinute(store, now, sample.cpu, memoryFreePercent);
+      this.foldMinute(store, now, sample.cpu, free);
       if (now - this.lastPrune >= HOUR_MS) { store.prune(now); this.lastPrune = now; }
     });
     if (!wasTight && this.pressure.current) {
@@ -110,17 +110,17 @@ export class HostMonitor {
       catch (error) { this.options.log?.(`Host push could not be recorded: ${failure(error).message}`); }
     } else if (wasTight && !this.pressure.current) this.options.episodeHeld?.(null);
 
-    const notice = this.notice(sample, memoryFreePercent);
+    const notice = this.notice(sample, free);
     const key = notice ? `${notice.since}|${notice.kinds.join()}|${Math.floor(now / MINUTE_MS)}` : '';
     if (key !== this.noticeKey) { this.noticeKey = key; this.options.noticeChanged(notice); }
   }
 
   /** The small state the index carries; null while calm. */
-  notice(sample = this.latest, memoryFreePercent = sample ? 100 * sample.memory.availableBytes / sample.memory.totalBytes : 0): HostNotice | null {
+  notice(sample = this.latest, free = sample ? memoryFreePercent(sample.memory) : 0): HostNotice | null {
     const current = this.pressure.current;
     if (!current || !sample) return null;
     return { since: new Date(current.start).toISOString(), kinds: this.pressure.tightKinds(),
-      cpu: sample.cpu, memoryFreePercent, diskFreeBytes: sample.disk.freeBytes };
+      cpu: sample.cpu, memoryFreePercent: free, diskFreeBytes: sample.disk.freeBytes };
   }
 
   async status(now = Date.now()): Promise<HostStatus> {

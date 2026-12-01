@@ -9,7 +9,7 @@
  */
 import { appendFileSync, closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { RUN_FILES, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, clipRunText, stepJournalEntrySchema,
+import { RUN_FILES, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, clipRunText, runOutputSize, stepJournalEntrySchema,
   type StepFingerprint, type StepJournalEntry, type StepOutput, type StepTimeSource } from '@alpacawork/contract/run';
 import { hasCode } from '@alpacawork/core';
 import type { ActivityEvent } from './activity-events.js';
@@ -48,7 +48,7 @@ export function stepEventFingerprint(event: ActivityEvent, script: string | null
 /** What came back, as a size and a digest; `whole` false when the agent cut it, so the digest covers its start only. */
 function stepOutput(output: { text: string; omitted: number } | undefined): StepOutput | null {
   if (!output || (!output.text && !output.omitted)) return null;
-  return { chars: output.text.length + output.omitted, digest: short(output.text), whole: output.omitted === 0 };
+  return { chars: runOutputSize(output.text, output.omitted), digest: short(output.text), whole: output.omitted === 0 };
 }
 
 /** One journal line as written, or null for a line that cannot be read (a torn line after a crash). */

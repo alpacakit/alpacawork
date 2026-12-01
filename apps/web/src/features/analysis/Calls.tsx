@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { format } from "./format";
-import { useBreakdown } from "./data";
+import { useUsageBreakdown } from "./data";
 import { Seg, useChoices, type CallsBy } from "./parts";
 import { nameParts, type NamePart } from "./series";
 import type { Bin, PartItem, RowSay } from "./rows";
@@ -22,7 +22,7 @@ export function useCalls(bins: Bin[], face: Head, span: Span, bucket: Bucket, li
   const { t } = useTranslation("analysis");
   const project = useViewStore(state => state.project);
   const by = useChoices(state => state.callsBy);
-  const read = useBreakdown("usage", project, span, bucket, by, live);
+  const read = useUsageBreakdown(project, span, bucket, by, live);
   // Only an answer for the face's project as of its day is drawn: one for a project the face has moved on from is not.
   const data = read.data, ofFace = !!data && data.head.project === face.head.project && data.head.today === face.head.today;
   const answer = ofFace ? data.breakdown : null;

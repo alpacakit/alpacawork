@@ -1,7 +1,6 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { sumRunUsage, type RunContribution } from '@alpacawork/contract';
+import { addTokenCounters, sumRunUsage, type RunContribution } from '@alpacawork/contract';
 import type { AnalysisTurnCounts, AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
-import { TOKEN_COUNTER_KEYS } from '@alpacawork/contract/run';
 import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal, turnFacts, turnLaunch } from '../receiver/history-turn-work.js';
 import type { HistoryTurnRecords } from '../receiver/history-turn-records.js';
@@ -33,10 +32,7 @@ function addUsage(sum: AnalysisTurnUsage, usage: AnalysisTurnUsage) {
   sum.runMs += usage.runMs;
   sum.live += usage.live;
   sum.tokensUnknown += usage.tokensUnknown;
-  if (usage.tokens) {
-    sum.tokens ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    for (const key of TOKEN_COUNTER_KEYS) sum.tokens[key] += usage.tokens[key];
-  }
+  if (usage.tokens) sum.tokens = addTokenCounters(sum.tokens, usage.tokens);
 }
 const emptyLinks = () => ({ request: 0, caller: 0, return: 0, time: 0 });
 

@@ -39,6 +39,17 @@ export function runUsageMs(run: RunContribution, now: number | null): number {
   return Math.max(0, (run.ended ?? (run.live ? now : null) ?? run.started) - run.started);
 }
 
+/** Add observed counters into an accumulator, allocating one when the first counts are known. */
+export function addTokenCounters(total: TokenCounters | null, counts: TokenCounters): TokenCounters {
+  const sum = total ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  for (const key of TOKEN_COUNTER_KEYS) sum[key] += counts[key];
+  return sum;
+}
+
+/** All measured tokens, including both cache counters. */
+export const totalTokenCounters = ({ input, cacheRead, cacheWrite, output }: TokenCounters): number =>
+  input + cacheRead + cacheWrite + output;
+
 export type UsageTotal = {
   runs: number;
   runMs: number;
@@ -60,8 +71,7 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
     runMs += runUsageMs(usage, now);
     if (usage.live) { live++; continue; }
     if (!usage.tokens) { tokensUnknown++; continue; }
-    tokens ??= { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
-    for (const key of TOKEN_COUNTER_KEYS) tokens[key] += usage.tokens[key];
+    tokens = addTokenCounters(tokens, usage.tokens);
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
 }
