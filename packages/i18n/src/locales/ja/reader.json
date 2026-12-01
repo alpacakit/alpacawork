@@ -479,6 +479,7 @@
       "byAt": "{{who}}が {{at}} に {{what}}を<b>{{took}}</b>",
       "contents": "この報告の内容",
       "none": "{{what}}を<b>{{took}}</b>",
+      "question": "質問「{{title}}」の成果",
       "report": "この報告",
       "turn": "このターンの結果"
     },

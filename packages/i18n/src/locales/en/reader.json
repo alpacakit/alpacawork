@@ -499,6 +499,7 @@
       "byAt": "{{who}} <b>{{took}}</b> {{what}} at {{at}}",
       "contents": "what this report says",
       "none": "<b>{{took}}</b> {{what}}",
+      "question": "the result of “{{title}}”",
       "report": "this report",
       "turn": "this turn's result"
     },

@@ -479,6 +479,7 @@
       "byAt": "{{who}}于 {{at}} 将{{what}}<b>{{took}}</b>",
       "contents": "这份报告的内容",
       "none": "将{{what}}<b>{{took}}</b>",
+      "question": "问题“{{title}}”的成果",
       "report": "这份报告",
       "turn": "这一轮的结果"
     },
