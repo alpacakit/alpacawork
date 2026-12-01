@@ -38,7 +38,12 @@ AI に任せること、先に聞いてほしいこと、してほしくない�
 | --- | --- |
 | Claude Code、Codex | それぞれの CLI でのサインイン |
 | GitHub Copilot | GitHub CLI のサインイン（`gh auth login`）。本体は同梱 |
+| Antigravity (`agy`) | 端末で `agy` を起動してサインイン |
 | Grok Build、pi | サインインか API キー |
+
+alpacawork は、[Google Antigravity の利用規約](https://antigravity.google/terms/)で認められている公式 CLI のヘッドレスモードで実行します。Gemini 4 Hydrogen は無料枠で使えます。Gemini 4 Neon が使えるプランは [Google のモデル一覧](https://antigravity.google/docs/models)を確認してください。
+
+Antigravity で alpacawork スキルを使えるように、`~/.gemini/config/skills.json` の `entries` に `~/.agents/skills` の絶対パスを追加してください。[Google の設定例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)
 
 使う AI は「設定（歯車）→ AI」の「エージェントごとの設定」で有効にして「保存」を押します。仕事で使い分けたいときは、方針に書きます（「実装は Codex、確認は Claude Code」）。
 
