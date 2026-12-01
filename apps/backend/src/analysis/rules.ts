@@ -21,7 +21,7 @@ export type RunEvidence = Pick<RunRecord, 'id' | 'task' | 'role' | 'agent' | 'se
 };
 export type ModelRun = { id: string; agent: string; model: string | null; effort: string | null };
 export type Launch = RunContribution & ModelRun & {
-  task: string; provider: string; session: string | null;
+  task: string; role: RunRecord['role']; provider: string; session: string | null;
 };
 
 export function launchOf(run: RunEvidence): Launch | null {
@@ -29,7 +29,7 @@ export function launchOf(run: RunEvidence): Launch | null {
     processStarted: run.pids.agent !== null, usage: run.usage });
   if (!usage) return null;
   return { ...usage, task: run.task, ...modelRun(run),
-    provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
+    role: run.role, provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
 }
 
 /** Whether a launch began before another of its conversation: the earlier start, then the lower Run number. */

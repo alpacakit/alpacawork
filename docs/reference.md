@@ -100,7 +100,7 @@ The screen and these read commands use the same counts. A person or the coordina
 | --- | --- |
 | `alpacawork analysis tasks --period 7d --bucket day` | Finished Tasks, time to acceptance, trends and daily finished counts, the waits of unfinished Tasks, and active analysis or improvement work |
 | `alpacawork analysis usage --period 28d --bucket week --by model` | Task Run launches, elapsed running time, new conversations and measured tokens |
-| `alpacawork analysis breakdown --period 7d --bucket day --look usage --by model` | One breakdown alone, the rows `analysis tasks` or `analysis usage` gives with `--by`, without their totals and trends |
+| `alpacawork analysis usage --period 7d --bucket day --by model --view breakdown` | One breakdown alone, as `--by` gives it, without the totals and trends around it. `analysis tasks` takes `--view breakdown` too |
 | `alpacawork analysis list --period today --set finished` | The Tasks behind a number, including today's finished marks |
 | `alpacawork analysis task --task <task>` | One top-level Task's values, including the requested child when it resolves to that parent |
 | `alpacawork analysis turns --period 28d --by model` | History turns by the first owner Run's model and effort. Use `--by model --key <key>` to list the turns in one row |
@@ -264,8 +264,10 @@ Runs are tracked separately from launches whose token count is unavailable. Skil
 collection start date in `since` after the first tally is available in scope. Tallies cover ended Runs whose launch
 and end were both at or after the exact collection start time. `counted` gives calls and distinct launches for the
 selected period.
-For skills, the launch count covers launches that used at least one skill and `calls` is zero. `breakdown.series`
-aligns with the usage trend points. Buckets wholly before `since` and comparisons that start before `since` are `null`.
+For skills, the launch count covers launches that used at least one skill and `calls` is zero. Model and effort
+breakdowns count launches in `breakdown.series` (`calls` is null); a group with a null `value` has no recorded effort.
+`breakdown.series` aligns with the usage trend points, or with the whole record's under `--view history-breakdown`.
+`--by role` separates owner and member launches. Buckets wholly before `since` and comparisons that start before `since` are `null`.
 Shell reads of skill files are counted once per skill per tool call, including
 reads in sequences and pipelines. Redirection targets and in-place edits are excluded. Task completion dates
 and launch dates use the time zone echoed in the result.
@@ -281,7 +283,7 @@ With `--set used --by skill|tool|mcp`, omit `--key` to list Tasks with at least 
 | Set | `--by` | `--value` |
 | --- | --- | --- |
 | `passed`, `reworked`, `stopped`, `doneUnaccepted`, `accepted`, `finished`, `unfinished` | `model`, `agent`, `project` | `lead`, `submits`, `questions`, `prs`, `you`, `ai`, `other` |
-| `used` | `model`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `calls` |
+| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `calls` |
 
 `tokens` sums output, input and cache. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
 that contribution. `--limit` accepts up to

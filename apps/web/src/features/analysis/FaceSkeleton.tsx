@@ -56,8 +56,7 @@ function standIn(span: Span, bucket: Bucket) {
     series: { bucket, points: points.map(point => ({ ...point, counts: used })) }, breakdown: null };
   // The launches by three models, as the usual answer stacks them (their names are blocks).
   const groups = ["a", "b", "c"].map((key, at) => ({ key, label: key, value: key, total: 60 - at * 20 }));
-  const seriesOf = (by: "model" | "effort"): UsageSeriesView => ({ head, filters: { model: null, effort: null, effortMissing: false },
-    metric: { id: "launches", unit: "runs", aggregation: "sum" }, bucket, by, total: 120, groups,
+  const seriesOf = (by: "model" | "effort"): UsageSeriesView => ({ head, filters: { model: null, effort: null, effortMissing: false }, by, total: 120, groups,
     points: points.map(point => ({ ...point, total: 120, counts: [[0, 60], [1, 40], [2, 20]] as [number, number][] })) });
   const series: LaunchAnswers = { models: seriesOf("model"), spanModels: seriesOf("model") };
   return { tasks, usage, days, series };

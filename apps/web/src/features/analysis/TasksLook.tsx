@@ -241,7 +241,7 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
   const [near, wanted] = useNear(root);
   const breakdownRead = useBreakdown("tasks", project, span, bucket, taskGroup, wanted);
   const breakdownSet = useReadSet("tasks-breakdown", [breakdownRead]);
-  const answer = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown, read = answer?.look === "tasks" ? answer : null, breakdownRows = read?.rows ?? [];
+  const read = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, breakdownRows = read?.rows ?? [];
   const groupOf = (key: string) => ({ group: read?.by ?? taskGroup, member: key });
   return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={taskGroup} onChange={next => choose({ taskGroup: next as TaskGroup, all: false })}
     items={[["model", t("tasks.by.model")], ["agent", t("tasks.by.agent")], ["project", t("tasks.by.project")]]} />}>

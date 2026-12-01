@@ -14,7 +14,7 @@ import type { Open } from "./TasksLook";
 /**
  * The skills, tools or MCP the AI used, as a row of the use's chart like the launches: each bin stacked by name (the five
  * most counted over the chart's days in the models' colours, the rest one grey part), the span's names on the left.
- * The numbers are the server's breakdown by that axis (`analysis breakdown --look usage`), read for this row alone.
+ * The numbers are the server's breakdown by that axis (`analysis usage --view history-breakdown`), read for this row alone.
  * They are counted from the day counting began (`since`): the bins before it lie hatched, and a span wholly before it
  * has no record. A skill counts once for each launch that used it, so the parts add up to the count beside them.
  */
@@ -25,7 +25,7 @@ export function useCalls(bins: Bin[], face: Head, span: Span, bucket: Bucket, li
   const read = useBreakdown("usage", project, span, bucket, by, live);
   // Only an answer for the face's project as of its day is drawn: one for a project the face has moved on from is not.
   const data = read.data, ofFace = !!data && data.head.project === face.head.project && data.head.today === face.head.today;
-  const answer = ofFace && data.breakdown.look === "usage" ? data.breakdown : null;
+  const answer = ofFace ? data.breakdown : null;
   // An answer of other bins (another step of time, a span the face has moved on from) is not drawn.
   const series = answer?.series && answer.series.length === bins.length ? answer.series : null;
   const shownBy = (answer?.by ?? by) as CallsBy;
@@ -65,9 +65,9 @@ export function callsSay(calls: Calls, notCounted: string): RowSay {
   const share = (value: number, all: number) => all ? `${Math.round(value / all * 100)}%` : "";
   return {
     name: calls.name,
-    total: at => calls.series?.[at] ? format("times", calls.series[at]!.calls) : calls.series ? notCounted : "—",
+    total: at => calls.series?.[at] ? format("times", calls.series[at]!.calls ?? 0) : calls.series ? notCounted : "—",
     parts: at => calls.parts(at).map(({ part, value, names }) => ({
-      color: part.color, name: calls.partName(part, names), value: format("times", value), share: share(value, calls.series![at]!.calls),
+      color: part.color, name: calls.partName(part, names), value: format("times", value), share: share(value, calls.series![at]!.calls ?? 0),
       list: part.key === null ? undefined : (bin: Bin) => ({ set: "used" as const, value: "calls" as const, group: calls.by, member: part.key, from: bin.from, to: bin.to }),
     })),
     // A bin before counting began has no tasks to open.

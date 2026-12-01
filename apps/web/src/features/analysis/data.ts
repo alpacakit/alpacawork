@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { atViewSchema, breakdownViewSchema, changesViewSchema, findingsViewSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageSeriesViewSchema, usageViewSchema, type Bucket, type Group, type UnitList } from "./contract";
+import { atViewSchema, changesViewSchema, findingsViewSchema, tasksBreakdownSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type TasksBreakdownView, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 
@@ -20,12 +20,25 @@ const route = (name: string, input: Record<string, string | null | undefined>) =
 const scope = (project: string | null, span: Span) => ({ project, ...spanQuery(span) });
 
 /**
- * Launches by model or by effort (`analysis usage-series`), for one span and one filter. `enabled`: false while the
- * usage look is not shown.
+ * Launches by model or by effort (`analysis usage --view breakdown`), for one span and one filter. `enabled`: false
+ * while the usage look is not shown.
  */
 export function useUsageSeries(project: string | null, span: Span, bucket: Bucket, by: SeriesBy, filter: LaunchFilter | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisView(root, "usage-series", { ...scope(project, span), bucket, by, ...filterQuery(filter) }, usageSeriesViewSchema), enabled });
+  return useQuery({ ...resources.analysisView(root, "usage", { ...scope(project, span), bucket, by, view: "breakdown", ...filterQuery(filter) }, usageBreakdownSchema), enabled, select: seriesOf });
+}
+/** The same answer gives the same series, so what is drawn from it is drawn once. */
+const seriesMade = new WeakMap<object, UsageSeriesView>();
+function seriesOf(view: UsageBreakdownView): UsageSeriesView {
+  let made = seriesMade.get(view);
+  if (!made) {
+    const { by, filters, groups, series } = view.breakdown;
+    made = { head: view.head, by: by as SeriesBy, filters, total: (groups ?? []).reduce((sum, group) => sum + group.total, 0),
+      groups: (groups ?? []).map(group => ({ ...group, value: group.value ?? null })),
+      points: (series ?? []).flatMap(point => point ? [{ from: point.from, to: point.to, total: point.launches, counts: point.counts }] : []) };
+    seriesMade.set(view, made);
+  }
+  return made;
 }
 
 /**
@@ -65,13 +78,15 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
 }
 
 /**
- * One look's breakdown alone (`analysis breakdown`), for a breakdown's own place: the numbers and charts above it are
- * already held, so they are not read again with it.
+ * One look's breakdown alone (`analysis tasks` or `analysis usage` with `--view breakdown`), for a breakdown's own
+ * place: the numbers and charts above it are already held, so they are not read again with it. The use's has its trends
+ * over the whole record, as the charts stand.
  */
-export function useBreakdown(look: "tasks" | "usage", project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
-  const root = useWorkspaceInfo(info => info.root);
-  const view = look === "usage" ? "history" : null;
-  return useQuery({ ...resources.analysisView(root, "breakdown", { ...scope(project, span), bucket, look, by, view }, breakdownViewSchema), enabled });
+const BREAKDOWNS = { tasks: { view: "breakdown", schema: tasksBreakdownSchema }, usage: { view: "history-breakdown", schema: usageBreakdownSchema } } as const;
+type Breakdowns = { tasks: TasksBreakdownView; usage: UsageBreakdownView };
+export function useBreakdown<Look extends keyof Breakdowns>(look: Look, project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root), { view, schema } = BREAKDOWNS[look];
+  return useQuery({ ...resources.analysisView(root, look, { ...scope(project, span), bucket, by, view }, schema as unknown as Parameters<typeof resources.analysisView<Breakdowns[Look]>>[3]), enabled });
 }
 
 /**

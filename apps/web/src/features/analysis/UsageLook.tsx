@@ -255,7 +255,7 @@ function Breakdown({ span, root, group, days, open, choose }: {
   const [near, wanted] = useNear(root);
   const breakdownRead = useBreakdown("usage", project, span, bucket, group, wanted);
   const breakdownSet = useReadSet("usage-breakdown", [breakdownRead]);
-  const answer = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown, breakdown = answer?.look === "usage" ? answer : null, rows = breakdown?.rows ?? [];
+  const breakdown = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, rows = breakdown?.rows ?? [];
   const by = (breakdown?.by as UsageGroup | undefined) ?? group;
   const member = (key: string) => ({ group: by, member: key });
   const counted = by === "skill" || by === "tool" || by === "mcp";
