@@ -50,7 +50,12 @@ Antigravity で alpacawork スキルを使えるように、`~/.gemini/config/sk
 
 提供元へのサインインが必要な場合は、サーバーの PC で OpenCode 2 を起動し、`/connect` を使ってください。alpacawork で `provider/model` を指定するまでは、OpenCode に設定したモデルで動きます。モデルの推論設定を指定するときは、末尾に `#バリアント名` を付けます。実行中に確認が必要な操作は断られます。[OpenCode のツールの許可設定](https://opencode.ai/docs/permissions/)
 
-OpenCode Go を使う場合は、[OpenCode Go の設定例](../opencode-go.yaml)からモデル設定と両方の行を既存の設定に追加してください。担当は長い実装作業に GLM-5.3 の `high`、コーディネーターは素早い応答に GLM-5.3-Flash の `low` を使います。それぞれの行を、OpenCode を使いたい順番に置いてください。
+OpenCode Go に接続したら、「設定」→「AI」→「エージェントごとの設定」で、`opencode` の `model` に以下の2つの値を追加します。それぞれの一覧の OpenCode の行で対応する値を選び、保存します。
+
+- **タスクを進める AI** — `opencode-go/glm-5.3#high`
+- **入力欄で話す AI（コーディネーター）** — `opencode-go/glm-5.3-flash#low`
+
+予備として使う場合は、OpenCode を使えるほかの AI の後ろに置きます。Go の利用枠が尽きると、OpenCode の実行はそこで止まります。`config.yaml` でも同じ設定ができます。[OpenCode Go の設定例](../opencode-go.yaml)
 
 pi を使うと、ローカルモデルで動くエージェントも作れます。モデルやエージェントを足したいときは、入力欄で頼めばコーディネーターが設定します（「Codex に新しいモデルを足して」）。
 

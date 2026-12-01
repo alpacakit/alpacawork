@@ -50,7 +50,12 @@ Turn on the AIs to use under "Settings for each agent" in "Settings (the gear) �
 
 Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
 
-If you use OpenCode Go, add the profile settings and stack rows from the [OpenCode Go config example](opencode-go.yaml) to your existing configuration. The task row uses GLM-5.3 with high reasoning for longer coding work. The coordinator row uses GLM-5.3-Flash with low reasoning for quicker replies. Put each row where you want OpenCode in that stack.
+After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, add both model values below to the `model` row for `opencode`. Then select one in each OpenCode row and save.
+
+- **AI for tasks** — `opencode-go/glm-5.3#high`
+- **AI you talk to in the input (coordinator)** — `opencode-go/glm-5.3-flash#low`
+
+Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can also apply these choices in `config.yaml`. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model. To add a model or an agent, ask in the input box and the coordinator sets it up ("Add a new model to Codex").
 

@@ -12,7 +12,7 @@
  *
  * Codex wears OpenAI's mark, the one people know it by. Claude's mark keeps its own colour; the others are one colour and
  * take the text's. The lobe-icons "pi" is another product's, so pi's is its own square badge (https://pi.dev/favicon.svg,
- * offered in https://pi.dev/press-kit for compact badges; MIT License), its 560-unit paths set into 18 of the 24 units so
+ * offered in https://pi.dev/press-kit for compact badges), its 560-unit paths set into 18 of the 24 units so
  * that its cells land on whole pixels at 16px.
  */
 import type { BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
