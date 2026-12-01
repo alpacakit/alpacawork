@@ -582,7 +582,7 @@
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
       "text": "Text put into the input",
-      "textHint": "Write {{open}}topic{{close}} for a part to fill in each time. Once the text is in the input, Tab selects these parts in turn",
+      "textHint": "Write {{open}}topic{{close}} for a part to fill in each time. Once the text is in the input, Tab selects these parts in turn, and pressing one selects it",
       "textNeeded": "Enter the text",
       "uncategorized": "No category",
       "undo": "Undo"

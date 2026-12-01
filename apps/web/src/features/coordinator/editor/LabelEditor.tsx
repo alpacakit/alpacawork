@@ -212,6 +212,8 @@ type MenuKind = 'task' | 'skill' | 'snippet';
 type Found = { items: Item[]; categories?: string[]; category?: string | null };
 /** `index` is -1 while nothing is chosen, so Enter is the input's. `called`: its mark is first or after a space. */
 type Menu = Found & { key: PluginKey; kind: MenuKind; query: string; called: boolean; index: number; pick: (item: Item) => void };
+/** Whether an open list is being chosen from, so the keys are its; one only offering is the input's to write past. */
+const chosenFrom = (menu: Menu | null): menu is Menu => !!menu && (menu.called || menu.index >= 0);
 /**
  * A list's mark: what it does not open after, and whether it is also punctuation (`;`). A punctuation mark set off by a
  * space, or first, calls the list as the others do. Right after a word it is only offered: it chooses nothing until what
@@ -391,7 +393,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
       ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
-      snippetPlaceholderKeys(() => !!menuRef.current && (menuRef.current.called || menuRef.current.index >= 0)),
+      snippetPlaceholderKeys(() => chosenFrom(menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;
@@ -433,8 +435,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         const shortcut = event.metaKey || event.ctrlKey;
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
-        if (!shortcut && menuRef.current && (menuRef.current.called || menuRef.current.index >= 0)) {
-          const menu = menuRef.current;
+        const menu = menuRef.current;
+        if (!shortcut && chosenFrom(menu)) {
           event.preventDefault();
           if (menu.items.length) menu.pick(menu.items[menu.index]!);
           return true;

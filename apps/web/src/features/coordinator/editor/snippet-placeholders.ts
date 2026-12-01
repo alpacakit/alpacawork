@@ -15,12 +15,12 @@ export function placeholdersIn(doc: Node): Range[] {
   return found;
 }
 const select = (tr: Transaction, { from, to }: Range) => tr.setSelection(TextSelection.create(tr.doc, from, to)).scrollIntoView();
-/** Where the snippet put in last ends (null: none, or already gone to): past its last placeholder, Tab goes there. */
-const endKey = new PluginKey<number | null>('snippet-end');
+/** The snippet being filled in: past its last placeholder, Tab goes to its end. Over once the caret is elsewhere, or its words are gone. */
+const filledKey = new PluginKey<Range | null>('snippet-filled');
 /** A snippet put in at `range` begins at its first placeholder; without one, the caret stays after it. */
 export function beginPlaceholders(tr: Transaction, range: Range) {
   const first = placeholdersIn(tr.doc).find(({ from, to }) => from >= range.from && to <= range.to);
-  return first ? select(tr, first).setMeta(endKey, range.to) : tr;
+  return (first ? select(tr, first) : tr).setMeta(filledKey, first ? range : null);
 }
 /** Tab's next stop, or Shift+Tab's earlier one. None left, it is the page's: the input never holds the focus in. */
 function move(state: EditorState, back: boolean): Transaction | null {
@@ -28,14 +28,17 @@ function move(state: EditorState, back: boolean): Transaction | null {
   // A selected placeholder is left by its far side; one the caret is in or before is still to come.
   const stop = back ? all.filter(each => each.to <= from).at(-1) : all.find(each => state.selection.empty ? each.to > to : each.from >= to);
   if (stop) return select(state.tr, stop);
-  const end = endKey.getState(state);
-  return !back && end != null && to < end ? state.tr.setSelection(TextSelection.create(state.doc, end)).scrollIntoView().setMeta(endKey, -1) : null;
+  const filled = filledKey.getState(state);
+  return !back && filled && to < filled.to ? select(state.tr, { from: filled.to, to: filled.to }).setMeta(filledKey, null) : null;
 }
 /** Placeholders are marked and gone between with Tab; pressing one takes all of it, since a phone has no Tab. `held`: a list is open, and the keys are its. */
-export const snippetPlaceholderKeys = (held: () => boolean) => Extension.create({ name: 'snippetPlaceholders', addProseMirrorPlugins: () => [new Plugin<number | null>({ key: endKey,
-    state: { init: () => null, apply: (tr, end) => {
-      const set = tr.getMeta(endKey) as number | undefined;
-      return set !== undefined ? set < 0 ? null : set : end === null ? null : tr.mapping.map(end);
+export const snippetPlaceholderKeys = (held: () => boolean) => Extension.create({ name: 'snippetPlaceholders', addProseMirrorPlugins: () => [new Plugin<Range | null>({ key: filledKey,
+    state: { init: () => null, apply: (tr, before) => {
+      const set = tr.getMeta(filledKey) as Range | null | undefined;
+      if (set !== undefined) return set;
+      // What is written on after its end is not its own.
+      const filled = before && { from: tr.mapping.map(before.from, -1), to: tr.mapping.map(before.to, -1) };
+      return filled && filled.from < filled.to && tr.selection.from >= filled.from && tr.selection.to <= filled.to ? filled : null;
     } },
     props: {
       decorations: state => DecorationSet.create(state.doc, placeholdersIn(state.doc).map(({ from, to }) =>

@@ -56,12 +56,13 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-The user calls a snippet, a saved instruction, in the input (`alpacawork snippet set -h`). Save the instructions the user keeps giving, without being asked:
+The user calls a snippet, a saved instruction, in the input (`alpacawork snippet set -h`). In the screen's open conversation, save the instructions the user keeps giving, without being asked (an outside conversation has no Coordinator memo to keep track in, so there save one only when asked):
 
-- Save one when you see the user give the same kind of instruction for the third time, on different occasions and for different work: how to go about it, how to check it, how to report it. Wording may differ; what they ask for is what must be the same. Occasions are the messages of this conversation, the Coordinator memo, and the "User instructions" of tasks (`task list --text "<words of it>"`). Look when a message carries such an instruction, not on every message.
-- Leave out what is true of one task only, a few words quicker typed than called (an answer, "go ahead"), secrets and personal details, and what an existing snippet (`snippet list`) already says. An instruction that should always hold belongs in the project policy, which the user decides. Do not save again a snippet the user deleted or declined; note those in the Coordinator memo.
-- Keep the user's own words, in their language, and write as `{{name}}` each part that differed between the occasions. Give it a short key, and one of the categories in use when it fits. Add only: change or delete a saved snippet when the user asks.
-- In the same reply say that you saved it, with its key and text, and that the user can change or delete it in Settings → Snippets.
+- Save one when the user gives the same kind of instruction for the third time, for different work each time: how to go about it, how to check it, how to report it. Wording may differ; what they ask for is what must be the same. Count the messages of this conversation, the Coordinator memo and the "User instructions" you have read; when a message's instruction seems familiar and these do not settle it, one `task list --text "<its telling words>"` is enough.
+- Leave out what is true of one task only, a few words quicker typed than called (an answer, "go ahead"), secrets and personal details, and what a snippet in `snippet list` already says. What should always hold belongs in the project policy, which the user decides.
+- Use the user's words from the latest of those times, in their language, with `{{name}}` in place of each part that differed. Give it a short key, and one of the categories in use when it fits. Only add: change or delete a saved snippet when the user asks.
+- Say in the same reply that you saved it, with its key and text, and that the user can change or delete it in Settings → Snippets.
+- Keep in the Coordinator memo the key of each snippet you saved and what it is for, and what the user declined. One that is in the memo and no longer in `snippet list` was deleted or renamed by the user: do not save it again.
 
 ## Upkeep
 
@@ -172,7 +173,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 ## Coordinator memo
 
-In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
+In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, unanswered questions, and the snippets you saved or the user declined ([Snippets](#snippets)). Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
 
 Read it with `alpacawork coordinator memo get`. Replace it with `alpacawork coordinator memo set --text-file <absolute-path>` or pass `--text-file -` to read from stdin.
 
