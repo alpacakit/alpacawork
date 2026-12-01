@@ -94,13 +94,13 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   }, [focusRequest, expanded]);
   const adapter = draftAdapter(agent);
   const version = agentOptionsVersion(agent);
-  // A disabled agent's name is dimmed part by part: OpenCode's logo must not be, its greys are fixed.
+  // A disabled agent's name is dimmed part by part: a logo in fixed inks stays as it is (AgentMark).
   const off = agent.enabled === false ? 'opacity-50' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0 rounded-lg border border-line bg-raised p-4 narrow:p-3">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
       {/* Pressing the name opens the card too, like its caret button (which stays the keyboard's way in). */}
       <div onClick={() => setExpanded(value => !value)} className="flex min-w-0 cursor-pointer flex-wrap items-center gap-2">
-        <h3 id={`${id}-heading`} className="flex items-center gap-1.5 text-base font-semibold [overflow-wrap:anywhere] has-[>[data-agent-mark=opencode]]:gap-2"><AgentMark name={agent.name} kind={adapter ?? undefined} roomy className={adapter === 'opencode' ? undefined : off} /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
+        <h3 id={`${id}-heading`} className="flex items-center gap-2 text-base font-semibold [overflow-wrap:anywhere]"><AgentMark name={agent.name} kind={adapter ?? undefined} roomy className={off} /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
         {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm text-muted', off)}>{t('agentSettings.kind', { adapter })}</span>}
         {agent.options && <span className={cn('rounded-full border border-warn px-2 py-0.5 text-sm text-warn', off)}>{t('agentSettings.edited')}</span>}
       </div>

@@ -1,14 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
+import { BUILTIN_ADAPTER_IDS } from "@alpacawork/contract/agent-adapters";
 import { AgentMark } from "@/components/ui/agent-mark";
-import { agentLetters, modelAgent } from "@/domain/agent-mark";
+import { modelAgent } from "@/domain/agent-mark";
 
 vi.mock("@/data/queries", () => ({ useServerSettings: () => ({ data: undefined }) }));
 
 describe("AgentMark", () => {
-  it("shows OpenCode's logo only where its maker's clear space fits, and the letters elsewhere", () => {
-    const mark = (roomy: boolean) => render(<AgentMark name="opencode" roomy={roomy} />).container.querySelector("svg")!.getAttribute("data-agent-mark");
-    expect([mark(true), mark(false)]).toEqual(["opencode", "Oc"]);
+  const mark = (props: Parameters<typeof AgentMark>[0]) => render(<AgentMark {...props} />).container.querySelector("svg")!;
+  it("shows OpenCode's logo, undimmed, only where its maker's clear space fits", () => {
+    const logo = mark({ name: "opencode", roomy: true, className: "opacity-50" }), small = mark({ name: "opencode" });
+    expect(logo.classList).toContain("w-4");
+    expect(logo.classList).not.toContain("opacity-50");
+    expect(small.innerHTML).not.toBe(logo.innerHTML);
+  });
+  it("gives each kind a drawing of its own, its other agents too, and letters to an unknown name", () => {
+    const drawings = BUILTIN_ADAPTER_IDS.map(kind => mark({ name: kind }));
+    expect(drawings.some(svg => svg.querySelector("text"))).toBe(false);
+    expect(new Set(drawings.map(svg => svg.innerHTML)).size).toBe(BUILTIN_ADAPTER_IDS.length);
+    const alias = mark({ name: "agy-fast", kind: "agy", label: true });
+    expect(alias.querySelector("path")!.getAttribute("d")).toBe(mark({ name: "agy" }).querySelector("path")!.getAttribute("d"));
+    expect(alias.getAttribute("aria-label")).toBe("agy-fast");
+    expect(mark({ name: "house-bot" }).textContent).toBe("HB");
   });
 });
 
@@ -20,7 +33,12 @@ describe("modelAgent", () => {
     expect(modelAgent("gpt-6.2-sol", agents)).toEqual({ name: "codex", kind: "codex" });
     expect(modelAgent("mystery-7b", agents)).toBeNull();
   });
-  it("gives agents of one kind different letters", () => {
-    expect([agentLetters("claude"), agentLetters("claude-chrome"), agentLetters("inkling")]).toEqual(["Cl", "CC", "In"]);
+  it("recognizes provider-qualified models when the configured value includes a variant", () => {
+    const agents = {
+      pi: { params: { model: ["glm-5.3"] } },
+      opencode: { params: { model: ["opencode-go/glm-5.3#high"] } },
+    };
+    expect(modelAgent("opencode-go/glm-5.3", agents)).toEqual({ name: "opencode", kind: "opencode" });
+    expect(modelAgent("glm-5.3", agents)).toEqual({ name: "pi", kind: "pi" });
   });
 });
