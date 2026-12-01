@@ -2,15 +2,15 @@ import { memo } from "react";
 import { useServerSettings } from "@/data/queries";
 import { agentColor, agentKind, agentLetters, modelAgent } from "@/domain/agent-mark";
 import { cn } from "@/lib/utils";
-import { AGENT_MARKS, OPENCODE_LOGO } from "./agent-logos";
+import { AGENT_LOGOS, AGENT_MARKS } from "./agent-logos";
 import { TextMark } from "./text-mark";
 
 /**
  * An agent's mark, one part for every place that names an agent: before its name where the name is written, or in its
  * place where there is no room (then `label` says the name). An agent of a kind alpacawork knows wears that kind's mark
  * (agent-logos), whatever its own name; any other, a round badge of two letters in a colour of its own
- * (domain/agent-mark). Its size follows the text around it, so it sits on the line wherever it stands. OpenCode's logo
- * keeps a fixed size, its own inks and the clear space its maker asks for, so only a `roomy` place shows it.
+ * (domain/agent-mark). Its size follows the text around it, so it sits on the line wherever it stands. A maker's logo
+ * (AGENT_LOGOS) keeps a fixed size, its own inks and its clear space, so only a `roomy` place shows one.
  */
 export const AgentMark = memo(function AgentMark({ name, model, kind: given, label, roomy, className }: {
   /** The agent's name as configured (claude, codex, inkling), or a kind's own id where only the kind is known. */
@@ -20,7 +20,7 @@ export const AgentMark = memo(function AgentMark({ name, model, kind: given, lab
   /** The agent's kind when the place already knows it; otherwise it is read from the settings. */
   kind?: string;
   label?: boolean;
-  /** The place leaves 8px clear round a 16 × 20px mark, on a neutral ground: what OpenCode's logo needs. It is not dimmed there. */
+  /** The place leaves 8px clear round a 16 × 20px mark, on a neutral ground: what a logo needs. A logo is not dimmed there. */
   roomy?: boolean;
   className?: string;
 }) {
@@ -32,16 +32,11 @@ export const AgentMark = memo(function AgentMark({ name, model, kind: given, lab
   const a11y = { role: words ? "img" : undefined, "aria-label": words, "aria-hidden": words ? undefined : true } as const;
   // A drawing's own title is what a pointer's tip shows on it.
   const tip = words && <title>{words}</title>;
-  if (roomy && who.kind === "opencode") return <svg data-agent-mark={who.kind} viewBox={OPENCODE_LOGO.viewBox} shapeRendering="crispEdges" {...a11y}
-    className={cn("inline-block flex-none", className, "h-5 w-4 opacity-100")}>
+  const logo = roomy && who.kind ? AGENT_LOGOS[who.kind] : undefined;
+  if (who.kind) return <svg data-agent-mark={who.kind} viewBox={logo?.viewBox ?? "0 0 24 24"} fill="currentColor" shapeRendering={logo && "crispEdges"} {...a11y}
+    className={cn("inline-block flex-none", logo ? [className, logo.size, "opacity-100"] : ["size-[1.15em]", className])}>
     {tip}
-    <path d={OPENCODE_LOGO.shade.d} style={{ fill: OPENCODE_LOGO.shade.fill }} />
-    <path d={OPENCODE_LOGO.outline} style={{ fill: OPENCODE_LOGO.ink }} />
-  </svg>;
-  if (who.kind) return <svg data-agent-mark={who.kind} viewBox="0 0 24 24" fill="currentColor" {...a11y}
-    className={cn("inline-block size-[1.15em] flex-none", className)}>
-    {tip}
-    {AGENT_MARKS[who.kind].map((path, i) => <path key={i} d={path.d} fill={path.fill} fillRule={path.fillRule} clipRule={path.clipRule} />)}
+    {(logo?.paths ?? AGENT_MARKS[who.kind]).map(path => <path key={path.d} d={path.d} style={{ fill: path.fill }} />)}
   </svg>;
   const letters = agentLetters(who.name);
   // One drawing, circle and letters: the letters' middle is the circle's (their capitals' middle at 0.35em below the

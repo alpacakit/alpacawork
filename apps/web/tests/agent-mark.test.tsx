@@ -8,11 +8,14 @@ vi.mock("@/data/queries", () => ({ useServerSettings: () => ({ data: undefined }
 
 describe("AgentMark", () => {
   const mark = (props: Parameters<typeof AgentMark>[0]) => render(<AgentMark {...props} />).container.querySelector("svg")!;
-  it("shows OpenCode's logo, undimmed, only where its maker's clear space fits", () => {
-    const logo = mark({ name: "opencode", roomy: true, className: "opacity-50" }), small = mark({ name: "opencode" });
-    expect(logo.classList).toContain("w-4");
-    expect(logo.classList).not.toContain("opacity-50");
-    expect(small.innerHTML).not.toBe(logo.innerHTML);
+  it("shows a maker's logo, undimmed and in its own inks, only where there is room for it", () => {
+    for (const name of ["opencode", "pi"]) {
+      const logo = mark({ name, roomy: true, className: "opacity-50" }), small = mark({ name });
+      expect(logo.classList).not.toContain("opacity-50");
+      expect([...logo.querySelectorAll("path")].every(path => path.getAttribute("style"))).toBe(true);
+      expect(small.innerHTML).not.toBe(logo.innerHTML);
+    }
+    expect(mark({ name: "claude", roomy: true, className: "opacity-50" }).classList).toContain("opacity-50");
   });
   it("gives each kind a drawing of its own, its other agents too, and letters to an unknown name", () => {
     const drawings = BUILTIN_ADAPTER_IDS.map(kind => mark({ name: kind }));
