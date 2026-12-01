@@ -56,6 +56,8 @@ export const READ_MAX_BYTES = 8 * 1024 * 1024;
 export const READ_MAX_TASKS = 100;
 const taskKinds = ['task', 'task-history', 'history-turn', 'history-run-stats'];
 const bundleKinds = ['coordinator', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view'];
+/** Each says what it was read for, and its reader alone reads it again when that is another (data/turns.ts useKeptUp). */
+export const readSelfVersioned = (key: QueryKey) => key[0] === 'history-turn' || key[0] === 'history-run-stats';
 export function readLifetime(key: QueryKey) {
   if (key[0] === 'task-search') return 60_000;
   return taskKinds.includes(String(key[0])) ? READ_TASK_AGE : bundleKinds.includes(String(key[0])) ? READ_BUNDLE_AGE : undefined;
@@ -660,8 +662,7 @@ function evaluateReadAgainstIndex(index: ProjectedIndexDTO | undefined, read: Re
   }
   if (qualify && !qualification.inSession) return result('unverified');
   if (kind === 'index') return result('current');
-  // Each says what it was read for; its reader reads it again when that is another (data/turns.ts).
-  if (kind === 'history-turn' || kind === 'history-run-stats') return result('unverified');
+  if (readSelfVersioned(read.key)) return result('current');
   // Read before the workspace last moved: still shown (and kept for offline) while the analysis reads it again.
   if (kind === 'analysis-view') return result(proof.marker === readMarker(index, read.key) ? 'current' : 'unverified');
   if (['person-settings', 'person-notices'].includes(kind)) {

@@ -3,14 +3,15 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { TaskRunStats, TurnWork } from '@alpacawork/contract';
-import { onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
+import { onReadEvent, receiveFullIndex, recoverReads, resources } from '../src/data/resources';
+import { useConnection } from '../src/data/connection';
 import { restoreReadPersistence, startReadPersistence } from '../src/data/read-persistence';
 import { turnResources, useKeptUp } from '../src/data/turns';
 import { checkpointFixture } from './checkpoint-fixture';
 import { indexOf, tree } from './fixtures';
 
 const cleanup: (() => void)[] = [];
-afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); useConnection.setState({ offline: false }); });
 const listed = indexOf(tree()), index = { ...listed, person: { ...listed.person, settings: 'stored-settings', notices: 'stored-notices' } };
 const work: TurnWork = { version: 'v1', ms: 0, toResult: true, tokens: null, seats: [], jobs: [], notes: [], working: [], verdict: null, next: null };
 const stats: TaskRunStats = { ms: 1, runs: 1, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 }, tokensUnknown: 0, usesUnknown: 0, models: [], skills: [], mcp: [] };
@@ -49,7 +50,15 @@ test('a turn and the figures read once are what the next start draws, and only a
   expect(result.current.figures.data).toEqual({ of: 'a', stats });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   expect(asked.filter(path => path.startsWith('/api/task/'))).toEqual([]);
+  // Back in reach, what is of the version asked for is not read again; what moved meanwhile is, once.
+  await act(() => recoverReads(next));
+  expect(asked.filter(path => path.startsWith('/api/task/'))).toEqual([]);
+  act(() => useConnection.setState({ offline: true }));
   rerender({ version: 'b' });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  expect(asked.filter(path => path.startsWith('/api/task/'))).toEqual([]);
+  act(() => useConnection.setState({ offline: false }));
+  await act(() => recoverReads(next));
   expect(result.current.figures.data?.stats).toEqual(stats);
   await waitFor(() => expect(result.current.figures.data?.of).toBe('b'));
   expect(asked.filter(path => path.startsWith('/api/task/'))).toEqual(['/api/task/run-stats']);

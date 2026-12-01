@@ -559,8 +559,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
   const figures = heads.size > 0 && (!task.usage || countsEnded(task.usage));
-  // The figures are of Runs that ended: read again when what those used changes, not with every record.
-  const statsVersion = JSON.stringify(task.usage ?? null), statsBelow = JSON.stringify(task.usageBelow ?? null);
+  const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow) => <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
@@ -573,7 +572,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} version={statsVersion} below={statsBelow} ready={historyReady && !partial} /></DisclosureBody>}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={historyReady && !partial} /></DisclosureBody>}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
       <QuestionsBar task={task} />
       <TurnFilter filter={filter} />
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />

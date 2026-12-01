@@ -62,7 +62,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
   // A Task below has the members under it in its part; a person's is theirs alone.
   const shut = useCallback((from: HTMLElement) => { const row = rowOf(from); toggle(row.dataset.turnSeat ?? "", row, from); }, [toggle]);
   const flowOf = (part: Part) => flow(part.seat.key, part.seat.role === "member" ? part.ids : undefined, shut);
-  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isPending, ...parts, flowOf, people, toggle, all: open === EVERYONE };
+  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, flowOf, people, toggle, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 const NOBODY: ReadonlySet<string> = new Set();

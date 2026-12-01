@@ -1,9 +1,10 @@
 import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { TURNS_READ_MAX, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
+import { useConnection } from './connection';
 import type { z } from 'zod';
 import type { heldRunStatsSchema, heldTurnSchema } from './read-model';
 import { api, readResource } from './resources';
@@ -62,8 +63,17 @@ export const turnResources = {
   }),
 };
 
-/** What is held was read for another version than `wanted`: read again once for each, the last standing until then. */
-export function useKeptUp(read: Pick<UseQueryResult, 'refetch'>, held: string | undefined, wanted: string | undefined, enabled: boolean) {
-  const { refetch } = read, behind = enabled && held !== undefined && held !== wanted;
-  useEffect(() => { if (behind) void refetch(); }, [behind, wanted, refetch]);
+/**
+ * What is held was read for another version than `wanted`: read again once for each, the last standing until then. One
+ * that was out of reach, or given up as reach was lost, is asked when it is back.
+ */
+export function useKeptUp(read: Pick<UseQueryResult, 'refetch' | 'isFetching'>, held: string | undefined, wanted: string | undefined, enabled: boolean) {
+  const { refetch, isFetching } = read, offline = useConnection(state => state.offline), asked = useRef<string | undefined>(undefined);
+  const behind = enabled && held !== undefined && wanted !== undefined && held !== wanted;
+  useEffect(() => {
+    if (offline) asked.current = undefined;
+    if (!behind || offline || isFetching || asked.current === wanted) return;
+    asked.current = wanted;
+    void refetch({ cancelRefetch: false });
+  }, [behind, wanted, isFetching, offline, refetch]);
 }

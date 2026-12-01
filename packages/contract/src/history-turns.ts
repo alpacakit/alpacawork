@@ -140,6 +140,10 @@ export const taskRunStatsSchema = z.object({
   skills: z.array(z.object({ name: z.string(), calls: count }).strict()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()),
 }).strict();
 
+/** The versions of a Task's figures: each changes whenever what `task/run-stats` answers for its scope may have. */
+export const figuresVersionsSchema = z.object({ self: z.string().min(1), subtree: z.string().min(1) }).strict();
+export type FiguresVersions = z.infer<typeof figuresVersionsSchema>;
+
 export type EventTurn = z.infer<typeof eventTurnSchema>;
 export type TurnHead = z.infer<typeof turnHeadSchema>;
 export type TurnSeat = z.infer<typeof turnSeatSchema>;
