@@ -18,6 +18,7 @@ import { finishWords } from "@/domain/finish-words";
 import type { PeopleIndex } from "@/domain/people";
 import { representedWork, runningRunsSaid, saysRuns, saysStatus, shortLength, workLength } from "@/domain/row-status";
 import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
+import { workTimeWords } from "@/domain/work-time-words";
 import { finishFactsFor } from "@/features/people/labels";
 import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
 import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
@@ -120,8 +121,8 @@ function WorkTime({ task, at }: { task: Task; at?: number | null }) {
     return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={empty === "queued" && !still ? "text-ink" : "text-muted"} />;
   }
   const subtree = workTimeMs(times.subtree, now), own = workTimeMs(times.own, now);
-  const parts = [{ key: "subtree", label: t("status.work.subtree"), value: workWords(subtree, t) },
-    { key: "own", label: t("status.work.own"), value: workWords(own, t) }];
+  const parts = [{ key: "subtree", label: t("status.work.subtree"), value: workTimeWords(subtree, t) },
+    { key: "own", label: t("status.work.own"), value: workTimeWords(own, t) }];
   return <TimeTip data={data} shown={workShort(subtree, t)} heading={t("status.work.heading")}
     long={parts.map(part => `${part.label} ${part.value}`).join(t("status.work.separator"))}
     body={<>
@@ -157,13 +158,6 @@ function TokenLines({ task }: { task: Task }) {
 function workShort(ms: number, t: T) {
   const { unit, count } = workLength(ms);
   return unit === "minutes" ? t("tree:status.length.minutes", { count }) : t("tree:status.length.hours", { count });
-}
-
-/** The same in its press: hours and minutes, the minutes in two digits so the two lines' figures line up under each other. */
-function workWords(ms: number, t: T) {
-  const minutes = Math.floor(Math.max(0, ms) / 60_000);
-  return minutes < 60 ? t("tree:status.work.minutes", { count: Math.max(1, minutes) })
-    : t("tree:status.work.hours", { hours: Math.floor(minutes / 60), minutes: String(minutes % 60).padStart(2, "0") });
 }
 
 /**
