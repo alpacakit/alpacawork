@@ -2,7 +2,9 @@
 
 ## Place and request the work
 
-A rule ending in `[trial YYMMDD]` (for example, `[試 261205]` in Japanese) is a lighter setting the user approved. Use the agent, model and effort the rule specifies.
+A rule with a trial mark is a lighter setting the user approved for observation. For a standalone rule, look for `[AI trial YYMMDD]` in English or `[AI試 YYMMDD]` in Japanese. Inside an AI group, look for `[trial YYMMDD]` or `[試 YYMMDD]` on the rule itself. A plain `[AI YYMMDD]` mark or a group header on its own records provenance. Use the agent, model and effort in the applicable rule.
+
+Keep the ordinary review for this work. The trial reviewer is for the experiment before the user agrees to a lighter rule.
 
 1. Pass those settings in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
 2. Pass the same `--ai-stack` on the first `task request` to that placement, with `--placed-as lighter`. The request records the mark on the job.
@@ -20,3 +22,10 @@ Carry any such line from your children's reports into your own report so it reac
 2. Count only jobs that meet all four checks. The job itself has `placed.code: lighter`, its seat's `modelId` and `effort` match the rule, its request fits the work the rule names, and its turn began on or after the mark date. Exclude follow-ups, work after a handover, jobs whose settings changed during the work, and jobs you cannot verify. Use `analysis turn --job` with the same task and turn to read the complete request when needed.
 3. Sort eligible jobs by `request.at` from oldest to newest and take the first ten. Use the latest recorded verdict. Leave jobs without a verdict undecided within those ten. For `fix`, `redo` or `dropped` with cause `shortfall` or `misread`, read the verdict note when present and the next request. Count major rework only when those records show a change of approach, a large part redone, or a missed requirement. Exclude small fixes and new requests.
 4. Compare tokens from `seats[].usage.tokens` only when the seat's usage belongs entirely to that job and the total is known. If the seat covers other jobs or usage is missing, report that the job's cost cannot be compared.
+5. After assessing the first ten eligible jobs, if the evidence supports keeping the rule, propose ending observation by removing `trial` or `試` while keeping AI provenance. Apply the mark change after the user agrees.
+
+## Record an agreed change
+
+- Mark a rule only when you write it after the user agrees to an AI's proposal. An unmarked rule outside an AI group is human-set.
+- Use the policy's language. While observing a rule, end it with `[AI trial YYMMDD]` in English or `[AI試 YYMMDD]` in Japanese. When observation ends, use `[AI YYMMDD]`. Date marks with the last change.
+- Group only three or more adjacent AI-proposed rules with at most one under observation. Put them in order as indented bullets under a bullet `- [AI YYMMDD]`, dated with the group's latest change. Give only the rule still under observation its own `[trial YYMMDD]` or `[試 YYMMDD]` suffix. Use standalone suffixes in all other cases. Count the header toward the policy's limits and keep the rule order.
