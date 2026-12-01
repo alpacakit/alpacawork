@@ -41,7 +41,7 @@ test('a question goes with its full text and how to answer it, and with the comm
   assert.doesNotMatch(full.body + cut.body, /--taken/);
   for (const text of ['Use this layout?', long]) {
     const accepted = returnLines([question(text, true)], MAX_INSTRUCTION_BYTES);
-    assert.match(accepted.body, /--taken adopted\|fix\|redo\|addition\|new_request\|dropped\|later/);
+    assert.match(accepted.body, /--taken <adopted\|fix\|redo\|addition\|new_request\|dropped\|later>/);
     assert.match(accepted.body, /also give --cause/);
   }
 });

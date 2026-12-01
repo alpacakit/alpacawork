@@ -80,7 +80,7 @@ function forms(line: ReturnLine): { full: string; short: string } {
     case 'question': {
       const head = `- Task ${line.taskId}: ${words} ${line.questionId} "${line.title}"`;
       const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -` +
-        (line.accept ? ` --taken ${ANSWER_TAKEN.join('|')}\n  Choose one value for the acceptance items. For fix, redo or dropped, also give --cause.` : '');
+        (line.accept ? ` --taken <${ANSWER_TAKEN.join('|')}>\n  Choose one value for the acceptance items (later: discuss or ask first). For fix, redo or dropped, also give --cause.` : '');
       return { full: [`${head}:`, line.text, answer].join('\n'),
         short: [`${head} — full text: ${questionCommand(line.taskId, line.questionId)}`, answer].join('\n') };
     }

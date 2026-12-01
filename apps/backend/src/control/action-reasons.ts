@@ -152,7 +152,7 @@ export function taskReasons(log: readonly TaskLog[], runs: readonly ReadRunRecor
     const request = isRequestLog(entry.kind);
     const judged = taken?.of ? byId.get(taken.of) : undefined;
     return [{ log: entry.id, at: entry.at, by: entry.actor.kind,
-      on: entry.kind === 'review_approved' ? 'review' : entry.kind === 'answered' || entry.answers ? 'answer'
+      on: entry.kind === 'review_approved' ? 'review' : entry.kind === 'answered' || entry.answers && judged ? 'answer'
         : request ? 'request' : entry.placementEffect ? 'placement'
         : entry.stage?.action === 'stop' ? 'stop' : 'values',
       ...rest, ...(request && { request: entry.id }), ...(taken && { taken: { ...taken, of: taken.of === null ? null :

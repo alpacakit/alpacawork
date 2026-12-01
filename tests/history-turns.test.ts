@@ -310,6 +310,14 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.equal(replacedQuestion.part.done, 'start result');
   assert.equal(replacedQuestion.turns.start!.verdict?.code, 'fix', 'a later result in the turn does not hide the answer');
 
+  const approvedSince = await read({ ...bundle('T2', 'P1', [
+    entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
+    says('done', 8, 'R1', 'done'),
+    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
+    entry('approved', 12, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 9)] });
+  assert.equal(approvedSince.turns.start!.verdict?.code, 'adopted', 'the decision made last on what the turn came to stands');
+
   // Woken by a return after a newer ask, a Run reports on the newer; the child's records are of the turn that sent the work.
   const woken = await read({ ...bundle('T2', 'P1', [says('first', 7, 'R1', 'done'), says('woken', 14, 'R4', 'done')]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('next', 'T2', 'owner', 9, human, 'R3'),

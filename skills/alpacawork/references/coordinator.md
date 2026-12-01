@@ -140,7 +140,7 @@ For an action received in the conversation, record the user's words with `--quot
 | Done (accepting a Run's result) | — (the screen reports directly) | `task report --task T --state done --about-run <Run> --expected-task-hash <hash> --expected-placement-revision <revision>` |
 | Done (accepting a result with no Run) | — (the screen reports directly) | `task report --task T --state done --expected-task-hash <the hash shown>` (do not supply a Run) |
 | Put a done result back to awaiting review | — | `task report --task T --state waiting --expected-task-hash <hash>` (only a done task the user requested) |
-| Fix, add or discuss (whether or not the result has a Run) | Read the words received | `task request --task T --instruction-file - --taken <code> [--cause <code>] [--aspects <codes>] --expected-task-hash <latest hash> --expected-placement-revision <latest revision>` (an owner is required; past Run and submission IDs go in the request text as context) |
+| Fix, add or discuss (whether or not the result has a Run) | Read the words received | `task request --task T --instruction-file - --taken <code> [--cause <code>] [--aspects <codes>] [--cause-note <line>] --expected-task-hash <latest hash> --expected-placement-revision <latest revision>` (an owner is required; past Run and submission IDs go in the request text as context) |
 | Hold | — (the screen reports directly) | `task report --task T --state held --expected-task-hash <hash>` |
 | Take off hold | — (the screen reports directly) | `task report --task T --state <current baseState> --expected-task-hash <hash>` |
 | Stop | The answer `n-stop` (the question's own choice to stop the task; a standalone Stop is reported directly) | `task report --task T --state stopped --expected-task-hash <hash>` |

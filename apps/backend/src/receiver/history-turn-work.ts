@@ -8,6 +8,7 @@ import { resultHeadOf } from './workspace-records.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
+import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
 import type { TaskLog } from '@alpacawork/raw';
@@ -127,15 +128,16 @@ const turnReason = (verdict: TurnVerdict | null): TurnHead['reasons'][number] | 
   verdict?.cause && (sentBack(verdict) || verdict.code === 'dropped') ? `taken:${verdict.cause}` : null;
 
 type IndexedTurn = NonNullable<ReturnType<HistoryTurnRecords['turns']['get']>>;
+/** A turn's own verdict: that on its result (an answer to the question it ended on, else the decision on its Run), or a later answer to another question it asked. */
 function ownDecision(index: HistoryTurnRecords, { boundary: { result }, consultations }: IndexedTurn) {
   const { answers } = index.verdicts;
-  if (result && answers.has(result.id)) return answers.get(result.id);
+  const job = result?.runId && index.jobOfRun.get(result.runId);
+  let last = result && answers.get(result.id) || recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined);
   for (const question of consultations) {
     const answer = answers.get(question);
-    if (answer) return answer;
+    if (answer && (!last || sameInstant(answer.entry.at, last.entry.at) >= 0)) last = answer;
   }
-  const job = result?.runId && index.jobOfRun.get(result.runId);
-  return recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined);
+  return last;
 }
 /** What of a Run a turn's work reads and a later record of it can change; the rest is fixed with its ID. */
 const marks = new WeakMap<TurnRun, string>();
