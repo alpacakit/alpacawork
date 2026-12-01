@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { parse } from 'yaml';
 import { i18n, startI18n } from '@alpacawork/i18n';
@@ -9,11 +10,16 @@ import { newAgentDraft, readAgentsDraft, writeAgentsDraft, type AgentsDraft } fr
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 afterEach(cleanup);
 
+function WithQueries({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 test('a changed default value can be restored, and only fields with a default offer it', () => {
   const codex = newAgentDraft('codex', 'codex', 'codex');
   const changed = { ...codex, params: codex.params.map(row => row.key === 'model' ? { ...row, values: 'mine' } : row) };
   const onChange = vi.fn();
-  render(<AgentSettings draft={{ source: '{}', agents: [changed, newAgentDraft('copilot', 'copilot', 'copilot')] } satisfies AgentsDraft} onChange={onChange} />);
+  render(<AgentSettings draft={{ source: '{}', agents: [changed, newAgentDraft('copilot', 'copilot', 'copilot')] } satisfies AgentsDraft} onChange={onChange} />, { wrapper: WithQueries });
   fireEvent.click(screen.getByRole('button', { name: 'Expand codex' }));
   fireEvent.click(screen.getByRole('button', { name: 'Expand copilot' }));
   expect(screen.getAllByRole('button', { name: /^Restore the default/ })).toHaveLength(1);
@@ -32,7 +38,7 @@ test('a value written in config.yaml stays until restored, even when it equals t
     const [draft, setDraft] = useState(initial);
     return <AgentSettings draft={draft} onChange={next => { latest = next; setDraft(next); }} />;
   }
-  render(<Form />);
+  render(<Form />, { wrapper: WithQueries });
   fireEvent.click(screen.getByRole('button', { name: 'Expand claude' }));
   // model and the variables are written, so they wait for a restore; effort is not.
   expect(screen.getAllByRole('button', { name: /^Restore the default/ })).toHaveLength(2);

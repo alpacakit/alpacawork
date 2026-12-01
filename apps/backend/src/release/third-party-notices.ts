@@ -32,8 +32,8 @@ export function bundledPackages(builtRoot: string): ThirdPartyPackage[] {
 /** Writes the notices into the copied image and drops the per-output records, which the notices replace. */
 export function writeThirdPartyNotices(builtRoot: string, root: string): void {
   const packages = bundledPackages(builtRoot);
-  const intro = 'alpacawork bundles the following third-party packages into its executables and web screens.\n' +
-    'Each package\'s source code is available from its Source line. Packages installed under node_modules carry their own license files.';
+  const intro = 'alpacawork bundles the following third-party packages and assets into its executables and web screens.\n' +
+    'Their sources are available from their Source lines. Packages installed under node_modules carry their own license files.';
   writeFileSync(join(root, THIRD_PARTY_NOTICES), [intro, ...packages.map(section)].join('\n\n' + '='.repeat(72) + '\n\n') + '\n');
   for (const output of BUNDLED_OUTPUTS) rmSync(join(root, output, RECORD));
 }

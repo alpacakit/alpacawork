@@ -50,6 +50,13 @@ alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antig
 
 如果提供商要求登录，请在服务器电脑上启动 OpenCode 2 并使用 `/connect`。OpenCode 会使用其配置的模型，也可以在 alpacawork 中指定 `provider/model`。追加 `#变体名` 即可选择模型变体。OpenCode 遵循其[工具权限设置](https://opencode.ai/docs/permissions/)，并在运行时拒绝需要确认的操作。
 
+连接 OpenCode Go 后，打开「设置 → AI」。在「各智能体的设置」中，将下面两个值添加到 `opencode` 的 `model` 行。然后在相应列表的 OpenCode 行中选择对应的值并保存。
+
+- **推进任务的 AI** — `opencode-go/glm-5.3#high`
+- **在输入框对话的 AI（协调员）** — `opencode-go/glm-5.3-flash#low`
+
+如果将 OpenCode 用作备用，请将其放在其他可用智能体之后。OpenCode Go 的用量耗尽时，当前运行会结束，不会自动切换到下一个 AI。也可以通过 `config.yaml` 应用这些设置。[OpenCode Go 配置示例](../opencode-go.yaml)
+
 通过 pi，还可以创建使用本地模型运行的智能体。想添加模型或智能体时，在输入框里提出，协调员就会完成设置（“给 Codex 添加新模型”）。
 
 AI 的套餐和设置，直接沿用你现有的。费用也按套餐计算。
