@@ -1,3 +1,4 @@
+import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
@@ -369,11 +370,10 @@ const implementations = {
   'help': { run: (_root, input) => mcpCommandHelp(input.commands) },
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
-  'analysis/tasks': { run: (_root, input, context) => context.analysis!.tasks(input, requireCaller(context),
-    async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
-  'analysis/usage': { run: (_root, input, context) => context.analysis!.usage(input, requireCaller(context)) },
-  'analysis/usage-series': { run: (_root, input, context) => context.analysis!.usageSeries(input, requireCaller(context)) },
-  'analysis/breakdown': { run: (_root, input, context) => context.analysis!.breakdown(input, requireCaller(context)) },
+  'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
+    : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
+  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
+    : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {

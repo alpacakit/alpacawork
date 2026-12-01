@@ -9,8 +9,8 @@ import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, ty
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
   type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
-import { analysisBreakdownViewSchema, analysisTasksViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
-  analysisUsageSeriesViewSchema, analysisUsageViewSchema, analysisTraceViewSchema, analysisFindingsViewSchema, analysisAtViewSchema,
+import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
+  analysisUsageViewSchema, analysisTraceViewSchema, analysisFindingsViewSchema, analysisAtViewSchema,
   analysisChangesViewSchema } from '@alpacawork/contract/analysis';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
 
@@ -96,8 +96,8 @@ const historyPages = pages(taskHistorySchema).refine(value => value.pages.length
   && (value.pages as z.infer<typeof taskHistorySchema>[]).every(page => page.events.every(event => event.taskId.length > 0)));
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
 /** The analysis's reads kept as the list's are, by the command each reads. */
-const analysisViews = { tasks: analysisTasksViewSchema, usage: analysisUsageViewSchema, breakdown: analysisBreakdownViewSchema,
-  'usage-series': analysisUsageSeriesViewSchema, list: pages(analysisUnitListSchema), task: analysisUnitValuesSchema,
+const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]), usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
+  list: pages(analysisUnitListSchema), task: analysisUnitValuesSchema,
   trace: analysisTraceViewSchema, findings: analysisFindingsViewSchema, at: analysisAtViewSchema, changes: analysisChangesViewSchema };
 export function readCodec(key: QueryKey): z.ZodType | undefined {
   const [kind, root, id, scope] = key;

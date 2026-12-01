@@ -10,7 +10,7 @@ import { ReadPart, useReadSet, ChartHead, Compare, gapTone, Num, OPEN, OpenMark,
 import { analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import type { ListSet, ListValue, TasksView } from "./contract";
 import type { ListPlace, Span } from "./place";
-import { useBreakdown, useChanges, useNear } from "./data";
+import { useTasksBreakdown, useChanges, useNear } from "./data";
 import { Causes } from "./Causes";
 import { Waits } from "./Waits";
 import type { ChangeMark } from "./rows";
@@ -238,9 +238,9 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
   const choose = useChoices(state => state.choose);
   const project = useViewStore(state => state.project);
   const [near, wanted] = useNear(root);
-  const breakdownRead = useBreakdown("tasks", project, span, bucket, taskGroup, wanted);
+  const breakdownRead = useTasksBreakdown(project, span, bucket, taskGroup, wanted);
   const breakdownSet = useReadSet("tasks-breakdown", [breakdownRead]);
-  const answer = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown, read = answer?.look === "tasks" ? answer : null, breakdownRows = read?.rows ?? [];
+  const read = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, breakdownRows = read?.rows ?? [];
   const groupOf = (key: string) => ({ group: read?.by ?? taskGroup, member: key });
   return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={taskGroup} onChange={next => choose({ taskGroup: next as TaskGroup, all: false })}
     items={[["model", t("tasks.by.model")], ["agent", t("tasks.by.agent")], ["project", t("tasks.by.project")]]} />}>

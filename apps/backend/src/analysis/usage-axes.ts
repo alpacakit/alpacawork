@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { AnalysisUsageFilters, AnalysisUsageSeriesInput } from '@alpacawork/contract/analysis';
+import type { AnalysisAxisBy, AnalysisUsageFilters } from '@alpacawork/contract/analysis';
 import type { ModelRun } from './rules.js';
 import { Kept } from './slices.js';
 import type { AnalysisTallyBy } from '@alpacawork/contract/analysis';
 import type { Tally } from '../agents/adapters/tally.js';
 
-type Axis = AnalysisUsageSeriesInput['by'];
 export type UsageIdentity = { name: string; effort: string | null };
 
 export const recordedModelName = (run: ModelRun, reportedModels: ReadonlyMap<string, string>) =>
@@ -21,7 +20,7 @@ export function matchesUsage({ name, effort }: UsageIdentity, filters: AnalysisU
 }
 
 const groups = new Kept<string, { key: string; label: string; value: string | null }>(256);
-export function usageGroup(axis: Axis, value: string | null) {
+export function usageGroup(axis: AnalysisAxisBy, value: string | null) {
   const id = JSON.stringify([axis, value]);
   let group = groups.get(id);
   if (!group) {

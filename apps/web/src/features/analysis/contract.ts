@@ -1,6 +1,8 @@
-import { analysisAtViewSchema, analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisBreakdownViewSchema, analysisTasksViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageSeriesViewSchema, analysisUsageViewSchema,
+import { analysisAtViewSchema, analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageViewSchema,
   type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisTaskCounts, type AnalysisTasksView,
-  type AnalysisUnitList, type AnalysisTraceView, type AnalysisFindingsView, type AnalysisAtView, type AnalysisChangesView, type AnalysisSpan, type AnalysisMark, type AnalysisFinding, type AnalysisLane, type AnalysisUnitValues, type AnalysisUsageCounts, type AnalysisUsageSeriesView, type AnalysisUsageView } from "@alpacawork/contract/analysis";
+  type AnalysisUnitList, type AnalysisTraceView, type AnalysisFindingsView, type AnalysisAtView, type AnalysisChangesView, type AnalysisSpan, type AnalysisMark, type AnalysisFinding, type AnalysisLane, type AnalysisUnitValues, type AnalysisUsageCounts, type AnalysisUsageView } from "@alpacawork/contract/analysis";
+import type { AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
+import type { SeriesBy } from "./series";
 import type { analysisBreakdownKeys } from "@alpacawork/contract/analysis";
 export type AnalysisBreakdownKeys = typeof analysisBreakdownKeys[number];
 
@@ -14,8 +16,8 @@ export const findingsViewSchema = analysisFindingsViewSchema;
 export const atViewSchema = analysisAtViewSchema;
 export const changesViewSchema = analysisChangesViewSchema;
 export const usageViewSchema = analysisUsageViewSchema;
-export const breakdownViewSchema = analysisBreakdownViewSchema;
-export const usageSeriesViewSchema = analysisUsageSeriesViewSchema;
+export const tasksBreakdownSchema = analysisTasksBreakdownViewSchema;
+export const usageBreakdownSchema = analysisUsageBreakdownViewSchema;
 export const unitListSchema = analysisUnitListSchema;
 export const unitValuesSchema = analysisUnitValuesSchema;
 export type TasksView = AnalysisTasksView;
@@ -28,7 +30,11 @@ export type TraceMark = AnalysisMark;
 export type Finding = AnalysisFinding;
 export type Lane = AnalysisLane;
 export type UsageView = AnalysisUsageView;
-export type UsageSeriesView = AnalysisUsageSeriesView;
+export type UsageBreakdownView = AnalysisUsageBreakdownView;
+/** The launches by model or by effort, as a breakdown alone gives them: what the launches row draws. */
+export type UsageSeriesView = { head: AnalysisHead; by: SeriesBy; filters: UsageBreakdownView["breakdown"]["filters"]; total: number;
+  groups: { key: string; label: string; value: string | null; total: number }[];
+  points: { from: string; to: string; total: number; counts: [number, number][] }[] };
 export type UnitList = AnalysisUnitList;
 export type ListRow = AnalysisListRow;
 export type UnitValues = AnalysisUnitValues;

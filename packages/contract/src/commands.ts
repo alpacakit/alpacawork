@@ -1,6 +1,6 @@
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { analysisTasksInput, analysisUsageInput, analysisUsageSeriesInput, analysisUsageSeriesViewSchema, analysisListInput, analysisTaskInput, analysisBreakdownInput, analysisBreakdownViewSchema,
+import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
@@ -294,7 +294,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'Trend coverage: period (selected days, default), history (whole record), or summary (period totals and rows)');
+const analysisUsageProjection = text('view', 'What to return: period (totals and trends of the selected days, default), history (trends of the whole record), summary (period totals and rows), breakdown (the --by breakdown alone) or history-breakdown (that, with trends of the whole record)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -308,19 +308,12 @@ const definitions = {
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
   'analysis/tasks': command('read', 'Count finished tasks and acceptance totals by period and trend bucket, with lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-  ], { output: analysisTasksViewSchema }),
+    text('view', 'breakdown: return the --by breakdown alone'),
+  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
-    text('by', `Breakdown (${analysisUsageGroups}). Skill, tool and MCP trends start on their collection date`),
-  ], { output: analysisUsageViewSchema }),
-  'analysis/usage-series': command('read', 'Count started Runs by model or effort within the selected period. Each bucket lists nonzero [group index, count] pairs', analysisUsageSeriesInput, [
-    ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters,
-    text('by', 'Breakdown axis (model, effort). A group with null effort has no recorded setting'),
-  ], { output: analysisUsageSeriesViewSchema }),
-  'analysis/breakdown': command('read', 'Count one breakdown alone, as analysis tasks or analysis usage gives it, without their totals and trends', analysisBreakdownInput, [
-    ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection, text('look', 'Which breakdown (tasks, usage)'),
-    text('by', `Breakdown (tasks: ${analysisTaskGroups}. usage: ${analysisUsageGroups})`),
-  ], { output: analysisBreakdownViewSchema }),
+    text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
+  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, used)'),

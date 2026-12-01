@@ -4,7 +4,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
-import { useBreakdown, useUnitList } from "./data";
+import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { instant, spanLabel } from "./format";
 import { listColumn, listHeading, showsDays, writeValue } from "./lists";
 import { ReadPart, rowName, Square, useChoices } from "./parts";
@@ -82,7 +82,8 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
 function useRowOf(project: string | null, span: Span, list: ListPlace) {
   const bucket = useChoices(state => state.bucket);
   const group = list.group ?? "model", row = list.group !== null && list.member !== null;
-  const read = useBreakdown(list.set === "used" ? "usage" : "tasks", project, list.days ?? span, bucket, group, row);
-  const rows: (Parameters<typeof rowName>[0] & { key: string })[] = read.data?.breakdown.rows ?? [];
+  const used = list.set === "used", days = list.days ?? span;
+  const tasks = useTasksBreakdown(project, days, bucket, group, row && !used), usage = useUsageBreakdown(project, days, bucket, group, row && used);
+  const rows: (Parameters<typeof rowName>[0] & { key: string })[] = (used ? usage : tasks).data?.breakdown.rows ?? [];
   return row ? rows.find(each => each.key === list.member) ?? null : null;
 }

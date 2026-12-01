@@ -3,11 +3,11 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { sumRunUsage } from '@alpacawork/contract';
 import type { ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
-  hasAnalysisUsageFilters, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
-  type AnalysisTurnsInput, type AnalysisBreakdownInput, type AnalysisBreakdownView, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
+  hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
+  type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
-  type AnalysisUsageSeriesInput, type AnalysisUsageSeriesView, type AnalysisUsageView } from '@alpacawork/contract/analysis';
+  type AnalysisTasksBreakdownView, type AnalysisUsageBreakdownView, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { authorize, type Caller } from '../control/authorize.js';
 import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
@@ -219,8 +219,8 @@ function usageBuckets(head: AnalysisHead, range: AnalysisDays | null, bucket: An
 }
 
 function usageChart(head: AnalysisHead, bucket: AnalysisBucket, view: AnalysisUsageInput['view'] = 'period') {
-  const history = view === 'history' ? { from: analysisChartStart(head), to: head.today } : null;
-  const range = view === 'period' ? head.period : history;
+  const history = view === 'history' || view === 'history-breakdown' ? { from: analysisChartStart(head), to: head.today } : null;
+  const range = history ?? (view === 'summary' ? null : head.period);
   return { bucket, history, points: usageBuckets(head, range, bucket) };
 }
 type UsageChart = ReturnType<typeof usageChart>;
@@ -370,6 +370,7 @@ class ScopedAnalysis {
     const { run } = item;
     if (by === 'project') return this.projectKey(this.facts.units.get(item.root)!);
     if (by === 'agent') return single(run.agent);
+    if (by === 'role') return single(run.role === 'owner' ? 'owner' : 'member');
     if (by === 'model' || by === 'effort') {
       const { name, effort } = usageIdentity(run, this.models);
       const { key, label } = usageGroup(by, by === 'model' ? name : effort);
@@ -466,35 +467,28 @@ class ScopedAnalysis {
     catch (error) { byDay.delete(day); throw error; }
   }
 
-  async usageSeries(input: AnalysisUsageSeriesInput, slices: Slices): Promise<AnalysisUsageSeriesView> {
-    const head = this.head(input), { period } = head;
-    const { points } = usageChart(head, input.bucket, 'period');
-    const cells = points.map(point => ({ point, counts: new Map<string | null, number>(), total: 0 }));
-    const byBucket = new Map(cells.map(cell => [bucketStart(cell.point.from, input.bucket), cell]));
+  /** Launches by model or effort: the groups over the chart's days, and each bin's counts by group. */
+  private async axisSeries(by: AnalysisAxisBy, filters: AnalysisUsageFilters, { bucket, points }: UsageChart, slices: Slices) {
+    const cells = points.map(point => ({ point, counts: new Map<string | null, number>(), launches: 0 }));
+    const byBucket = new Map(cells.map(cell => [bucketStart(cell.point.from, bucket), cell]));
     const totals = new Map<string | null, number>();
-    let total = 0;
-    for (const [day, launches] of this.view!.byDay) {
-      if (!inDays(day, period)) continue;
-      const cell = byBucket.get(bucketStart(day, input.bucket));
-      if (!cell) continue;
+    for (const [day, launches] of cells.length ? this.view!.byDay : []) {
+      const cell = byBucket.get(bucketStart(day, bucket));
+      if (!cell || !inDays(day, cell.point)) continue;
       for (const identity of await this.axisCounts(day, launches, slices)) {
-        if (!matchesUsage(identity, input)) continue;
-        const value = input.by === 'model' ? identity.name : identity.effort;
+        if (!matchesUsage(identity, filters)) continue;
+        const value = by === 'model' ? identity.name : identity.effort;
         cell.counts.set(value, (cell.counts.get(value) ?? 0) + identity.count);
         totals.set(value, (totals.get(value) ?? 0) + identity.count);
-        cell.total += identity.count;
-        total += identity.count;
+        cell.launches += identity.count;
       }
       if (slices.due) await slices.pause();
     }
-    const groups = [...totals].map(([value, total]) => ({ ...usageGroup(input.by, value), total }))
+    const groups = [...totals].map(([value, total]) => ({ ...usageGroup(by, value), total }))
       .sort((a, b) => b.total - a.total || compareKey(a, b));
     const index = new Map(groups.map(({ value }, position) => [value, position]));
-    return { head, bucket: input.bucket, by: input.by, total, groups,
-      filters: { model: input.model ?? null, effort: input.effort ?? null, effortMissing: input.effortMissing ?? false },
-      metric: { id: 'launches', unit: 'runs', aggregation: 'sum' },
-      points: cells.map(({ point, counts, total }) => ({ ...point, total,
-        counts: [...counts].map(([value, count]): [number, number] => [index.get(value)!, count]).sort((a, b) => a[0] - b[0]) })) };
+    return { groups, series: cells.map(({ point, counts, launches }) => ({ ...point, calls: null, launches,
+      counts: [...counts].map(([value, count]): [number, number] => [index.get(value)!, count]).sort((a, b) => a[0] - b[0]) })) };
   }
 
   private taskBreakdown(by: AnalysisTaskBy, current: readonly DatedUnit[]) {
@@ -588,24 +582,27 @@ class ScopedAnalysis {
     const series = { bucket: input.bucket, points: daily ? chart.points
       .map(point => ({ ...point, counts: daily.count(point, this.now) })) : [] };
     return { head, counts: { value, previous: head.previous && count(head.previous) }, ever, series,
-      breakdown: input.by ? await this.usageBreakdown(input.by, head, input, chart, slices) : null };
+      breakdown: input.by ? await this.usageBy(input.by, head, input, chart, slices) : null };
   }
 
-  /** One look's breakdown alone (`analysis breakdown`): the same rows `analysis tasks` and `analysis usage` give. */
-  async breakdown(input: AnalysisBreakdownInput, slices: Slices): Promise<AnalysisBreakdownView> {
+  /** A breakdown alone (`--view breakdown`): the same one its command gives with `--by`. */
+  tasksBreakdown(input: AnalysisTasksInput): AnalysisTasksBreakdownView {
     const head = this.head(input);
-    if (input.look === 'tasks') return { head, breakdown: { look: 'tasks', ...this.taskBreakdown(input.by as AnalysisTaskBy,
-      within(this.datedUnits, head.period).filter(item => isFinished(item.unit))) } };
-    return { head, breakdown: { look: 'usage', ...await this.usageBreakdown(input.by, head, input, usageChart(head, input.bucket, input.view), slices) } };
+    return { head, breakdown: this.taskBreakdown(input.by!, within(this.datedUnits, head.period).filter(item => isFinished(item.unit))) };
+  }
+  async usageBreakdown(input: AnalysisUsageInput, slices: Slices): Promise<AnalysisUsageBreakdownView> {
+    const head = this.head(input);
+    return { head, breakdown: await this.usageBy(input.by!, head, input, usageChart(head, input.bucket, input.view), slices) };
   }
 
-  private async usageBreakdown(by: AnalysisUsageBy, head: AnalysisHead, filters: AnalysisUsageFilters,
-    chart: UsageChart, slices: Slices) {
-    if (isAnalysisTallyBy(by)) return this.countedBreakdown(by, head, filters, chart);
-    const rows = hasAnalysisUsageFilters(filters) ? this.usageGroups(this.launchesIn(head.period, filters), by)
+  private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageFilters, chart: UsageChart, slices: Slices) {
+    const filters = { model: input.model ?? null, effort: input.effort ?? null, effortMissing: input.effortMissing ?? false };
+    if (isAnalysisTallyBy(by)) return { ...this.countedBreakdown(by, head, input, chart), filters };
+    const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
       : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
         .filter(row => row.counts.launches > 0).sort((a, b) => b.counts.launches - a.counts.launches || compareKey(a, b));
-    return { by, since: null, counted: null, groups: null, series: null, rows };
+    const trends = isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart, slices) : { groups: null, series: null };
+    return { by, since: null, filters, counted: null, ...trends, rows };
   }
 
   private countedBreakdown(by: AnalysisTallyBy, head: AnalysisHead, filters: AnalysisUsageFilters, { bucket, history, points }: UsageChart) {
@@ -631,13 +628,13 @@ class ScopedAnalysis {
         const known = groups.get(key);
         if (known) known.total += value; else groups.set(key, { key, label, total: value });
       }
-      return { ...countedTotals(items, by), byName };
+      return { ...point, ...countedTotals(items, by), byName };
     });
     const order = [...groups.values()].sort((a, b) => b.total - a.total || compareKey(a, b));
     const at = new Map(order.map((group, index) => [group.key, index]));
     return { by, since, counted: { value: countedTotals(current, by), previous: previous && countedTotals(previous, by) },
       groups: order,
-      series: binned.map(bin => bin && { calls: bin.calls, launches: bin.launches,
+      series: binned.map(bin => bin && { from: bin.from, to: bin.to, complete: bin.complete, calls: bin.calls, launches: bin.launches,
         counts: [...bin.byName].map(([key, value]) => [at.get(key)!, value] as [number, number]).sort((a, b) => a[0] - b[0]) }),
       rows: this.usageGroups(current, by) };
   }
@@ -866,11 +863,9 @@ export class AnalysisReader {
   usage(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.usage(input, slices));
   }
-  usageSeries(input: AnalysisUsageSeriesInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.usageSeries(input, slices));
-  }
-  breakdown(input: AnalysisBreakdownInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.breakdown(input, slices));
+  tasksBreakdown(input: AnalysisTasksInput, caller: Caller) { return this.scoped(input, caller, 'scope', async view => view.tasksBreakdown(input)); }
+  usageBreakdown(input: AnalysisUsageInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.usageBreakdown(input, slices));
   }
   list(input: AnalysisListInput, caller: Caller) { return this.scoped(input, caller, 'scope', (view, slices) => view.list(input, slices)); }
   task(input: AnalysisTaskInput, caller: Caller) { return this.scoped(input, caller, 'facts', view => view.task(input.task)); }
