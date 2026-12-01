@@ -1,7 +1,8 @@
 import { i18n } from "@alpacawork/i18n";
 import { grassLevels } from "./charts";
 import { addDays, dateLabel, daysBetween, parts as written, shareParts, text, type Parts } from "./format";
-import { tokenTotal, type TasksView, type UsageView } from "./contract";
+import { analysisTokenTotal } from "@alpacawork/contract/analysis";
+import type { TasksView, UsageView } from "./contract";
 import type { Answer } from "./data";
 
 /**
@@ -48,7 +49,7 @@ export function cardFacts(record: Answer<TasksView> | null, tasksAnswer: Answer<
   const usage = usageAnswer.data;
   // The most-used model is the first row of the usage's breakdown by model, as its table shows it first.
   const model = usage.breakdown?.by === "model" ? usage.breakdown.rows[0]?.model?.name ?? null : null;
-  return { from: days.from, to: days.to, tokens: tokenTotal(usage.counts.value), finished: tasks.counts.value.finished,
+  return { from: days.from, to: days.to, tokens: analysisTokenTotal(usage.counts.value.tokens), finished: tasks.counts.value.finished,
     share: tasks.counts.value.share, runMs: usage.counts.value.runMs, prs: tasks.accepted.value.prs, model,
     grass: grassWeeks(tasks.grass, tasks.head) };
 }

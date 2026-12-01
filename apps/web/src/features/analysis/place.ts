@@ -1,3 +1,4 @@
+import { analysisPeriodDays, analysisRecordStart } from "@alpacawork/contract/analysis";
 import { addDays, daysBetween } from "./format";
 import type { LaunchFilter } from "./series";
 import { LIST_SETS, PERIODS, TASK_GROUPS, TASK_VALUES, USAGE_GROUPS, USAGE_VALUES, type Group, type ListSet, type ListValue, type Period } from "./contract";
@@ -115,9 +116,11 @@ export function analysisMoved(before: AnalysisPlace | null, after: AnalysisPlace
 /** The whole days of a span, by the server's today and its first day of records. */
 export function spanDays(span: Span, today: string, firstDay: string | null): { from: string; to: string } {
   if (!("period" in span)) return { from: span.from, to: span.to };
-  const back = { today: 0, "7d": 6, "28d": 27 }[span.period as Exclude<Period, "all">];
-  return { from: back === undefined ? firstDay ?? today : addDays(today, -back), to: today };
+  const length = analysisPeriodDays[span.period];
+  return { from: length === null ? analysisRecordStart({ firstDay, today }) : addDays(today, 1 - length), to: today };
 }
+const periodOfLength = (length: number) => PERIODS.find(period => analysisPeriodDays[period] === length);
+
 /**
  * The span as the commands take it: a named period ending today as it is; whole days as a named period of the same
  * length ending on their last day, else as the days themselves.
@@ -125,7 +128,7 @@ export function spanDays(span: Span, today: string, firstDay: string | null): { 
 export function spanQuery(span: Span): Record<string, string> {
   if ("period" in span) return { period: span.period };
   const length = daysBetween(span.from, span.to);
-  const period = length === 1 ? "today" : length === 7 ? "7d" : length === 28 ? "28d" : null;
+  const period = periodOfLength(length);
   return period ? { period, end: span.to } : { from: span.from, to: span.to };
 }
 /** The span `length` days before or after, kept within the record. */
@@ -134,8 +137,6 @@ export function stepSpan(days: { from: string; to: string }, direction: -1 | 1):
   return { from: addDays(days.from, direction * length), to: addDays(days.to, direction * length) };
 }
 
-/** The named periods and how many days before today each starts (`all` from the first day of records). */
-export const PERIOD_BACK: { period: Period; back: number | null }[] = [{ period: "today", back: 0 }, { period: "7d", back: 6 }, { period: "28d", back: 27 }, { period: "all", back: null }];
 /**
  * A span as it is kept: whole days that end today and are as long as a named period are that period, so the period's
  * switch shows chosen and the URL stays short.
@@ -143,8 +144,8 @@ export const PERIOD_BACK: { period: Period; back: number | null }[] = [{ period:
 export function settleSpan(days: { from: string; to: string }, today: string): Span {
   if (days.to !== today) return days;
   const length = daysBetween(days.from, days.to);
-  const preset = PERIOD_BACK.find(each => each.back !== null && each.back + 1 === length);
-  return preset ? { period: preset.period } : days;
+  const period = periodOfLength(length);
+  return period ? { period } : days;
 }
 /**
  * The place a number of an answer opens: its list, in the span that answer was counted for (`head.period`), so the
@@ -174,7 +175,7 @@ function readCard(value: string): CardSpan {
 /** The card's days as the analysis shows them: its length (a week for a day or any other length) and its last day. */
 export function cardSpanOf(span: Span): CardSpan {
   if ("period" in span) return { length: span.period === "today" ? "7d" : span.period, end: null };
-  return { length: daysBetween(span.from, span.to) === 28 ? "28d" : "7d", end: span.to };
+  return { length: daysBetween(span.from, span.to) === analysisPeriodDays["28d"] ? "28d" : "7d", end: span.to };
 }
 /**
  * The days the card is counted for: its length ending on its day. The whole record ending on a day is asked as the days
@@ -182,6 +183,6 @@ export function cardSpanOf(span: Span): CardSpan {
  */
 export function cardDays(card: CardSpan, firstDay: string | null): Span | null {
   if (!card.end) return { period: card.length };
-  if (card.length !== "all") return { from: addDays(card.end, card.length === "7d" ? -6 : -27), to: card.end };
+  if (card.length !== "all") return { from: addDays(card.end, 1 - analysisPeriodDays[card.length]), to: card.end };
   return firstDay ? { from: firstDay < card.end ? firstDay : card.end, to: card.end } : null;
 }

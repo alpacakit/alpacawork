@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TaskRunStats } from "@alpacawork/contract";
+import { totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -11,7 +11,6 @@ import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
 import { shortModel, UseMark, useTurnWords } from "./turn-words";
 
-const sum = (tokens: TaskRunStats["tokens"]) => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 
 /** The line stands in the middle between the tabs' rule and its own: it takes the room the column keeps over its first row. */

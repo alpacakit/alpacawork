@@ -56,6 +56,10 @@ export const hostSampleSchema = z.object({
 }).strict();
 export type HostSampleDTO = z.infer<typeof hostSampleSchema>;
 
+/** The available share of physical memory used by the monitor, notifications and Resources. */
+export const memoryFreePercent = (memory: HostSampleDTO['memory']): number =>
+  100 * memory.availableBytes / memory.totalBytes;
+
 /** `GET /api/host/status`: everything the Resources tab draws. OS-independent normalized measurements. */
 export const hostStatusSchema = z.discriminatedUnion('supported', [
   z.object({ supported: z.literal(false), platform: z.string() }).strict(),

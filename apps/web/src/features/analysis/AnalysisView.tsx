@@ -9,17 +9,15 @@ import { cn } from "@/lib/utils";
 import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
 import { daysBetween, spanLabel } from "./format";
 import { PointerTip, ReadPart, Seg, useChoices, useReadSet } from "./parts";
-import { cardSpanOf, listOnAnswer, PERIOD_BACK, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
+import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
 import { AnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
 import { FaceSkeleton } from "./FaceSkeleton";
 import { UsageLook } from "./UsageLook";
 import { WorkBand } from "./WorkBand";
-import type { Head, Period, TasksView, UsageSeriesView, UsageView } from "./contract";
+import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, type UsageView } from "./contract";
 import type { LaunchAnswers } from "./Launches";
-
-const PRESETS = PERIOD_BACK;
 
 /** The zone the days are counted in, by its name in the reader's language. */
 function zoneName(zone: string) {
@@ -81,7 +79,7 @@ export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; m
           the span takes a line of its own. */}
       <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2 narrow:order-last narrow:ms-0 narrow:w-full">
         <Seg label={t("period.label")} value={preset ?? ""} onChange={period => show({ span: { period: period as Period }, list: null, card: null })}
-          items={PRESETS.map(each => [each.period, t(`period.${each.period}`)] as const)} />
+          items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
         <div className="flex items-center gap-0.5 whitespace-nowrap narrow:w-full">
           <button type="button" aria-label={t("period.earlier")} title={t("period.earlier")} disabled={!canEarlier} onClick={() => step(-1)}
             className="grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent">

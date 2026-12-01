@@ -1,3 +1,4 @@
+import type { TokenCounters } from './run-contract.js';
 import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
 import { z } from 'zod';
@@ -11,6 +12,18 @@ export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => 
 
 export const analysisDaySchema = z.iso.date();
 export const analysisPeriodSchema = z.enum(['today', '7d', '28d', 'all']);
+/** Inclusive civil calendar days in the named periods. All starts at the first recorded day. */
+export const analysisPeriodDays = { today: 1, '7d': 7, '28d': 28, all: null } as const satisfies Record<AnalysisPeriod, number | null>;
+
+const DAY_MS = 86_400_000;
+/** Analysis day keys are civil dates, independent of the caller's time zone. */
+export const addAnalysisDays = (day: string, count: number): string =>
+  new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
+export const countAnalysisDays = (from: string, to: string): number =>
+  (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
+/** Monday is 0, Sunday is 6. */
+export const analysisWeekday = (day: string): number => (new Date(day).getUTCDay() + 6) % 7;
+
 export const analysisBucketSchema = z.enum(['day', 'week', 'month']);
 export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
@@ -203,6 +216,15 @@ const model = z.strictObject({ name: z.string(), effort: z.string().nullable() }
 const group = { key: z.string(), label: z.string() };
 const breakdownRow = { ...group, model: model.optional() };
 const times = z.strictObject({ review: count, answer: count, ai: count, other: count });
+export const analysisUserWaitMs = (time: Pick<z.infer<typeof times>, 'review' | 'answer'>): number =>
+  time.review + time.answer;
+export const analysisTimeMs = (time: z.infer<typeof times>): number =>
+  analysisUserWaitMs(time) + time.ai + time.other;
+
+/** A per-accepted-task value is absent when the span has no accepted tasks. */
+export const perAcceptedTask = (amount: number, accepted: number): number | null =>
+  accepted ? amount / accepted : null;
+
 const tallied = z.strictObject({ runs: count, of: count, since: analysisDaySchema });
 const tallyTool = z.strictObject({ name: z.string(), calls: count });
 const counted = z.strictObject({ calls: count, launches: count });
@@ -281,6 +303,14 @@ export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,
 });
+/** Present Run counters in the analysis categories, which combine cache reads and writes. */
+export function analysisTokenParts(counters: TokenCounters | null): AnalysisUsageCounts['tokens'] {
+  return { output: counters?.output ?? 0, input: counters?.input ?? 0,
+    cache: counters ? counters.cacheRead + counters.cacheWrite : 0 };
+}
+
+export const analysisTokenTotal = ({ output, input, cache }: AnalysisUsageCounts['tokens']): number =>
+  output + input + cache;
 const usageSeriesGroup = z.strictObject({ ...group, value: z.string().nullable(), total: count });
 export const analysisUsageSeriesViewSchema = z.strictObject({
   head: analysisHeadSchema,

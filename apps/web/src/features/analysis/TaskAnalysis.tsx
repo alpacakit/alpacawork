@@ -1,3 +1,4 @@
+import { analysisTimeMs, analysisTokenTotal, analysisUserWaitMs } from "@alpacawork/contract/analysis";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -54,8 +55,8 @@ function Body({ task, values, findings, trace }: { task: string; values: UnitVal
 function Axes({ values, task }: { values: UnitValues; task: string }) {
   const { t } = useTranslation("analysis");
   const row = values.unit, lead = row.finishedAt ? Date.parse(row.finishedAt) - Date.parse(row.requestedAt) : null;
-  const tokens = values.usage.tokens.output + values.usage.tokens.input + values.usage.tokens.cache;
-  const you = values.time.review + values.time.answer, waits = values.waits;
+  const tokens = analysisTokenTotal(values.usage.tokens);
+  const you = analysisUserWaitMs(values.time), waits = values.waits;
   const times = format("times", values.submits);
   const reviews = t(row.outcome === "stopped" ? "task.stopped" : row.outcome ? "task.accepted" : row.doneAt ? "task.done" : "task.open", { times });
   // How much of it the rounds after the first took (the work redone and waited on), of the rounds' own whole.
@@ -64,7 +65,7 @@ function Axes({ values, task }: { values: UnitValues; task: string }) {
   return <section>
     {values.unit.id !== task && <p className="mb-2 text-xs text-soft">{t("task.ofRequest", { id: values.unit.id })}</p>}
     <dl className="grid grid-cols-3 gap-x-4 gap-y-3 narrow:grid-cols-2">
-      <Axis name={t("task.time")} value={duration(lead ?? values.time.review + values.time.answer + values.time.ai + values.time.other)} note={laterShare("ms")} />
+      <Axis name={t("task.time")} value={duration(lead ?? analysisTimeMs(values.time))} note={laterShare("ms")} />
       <Axis name={t("task.tokens")} value={format("tokens", tokens)} note={laterShare("tokens")} />
       <Axis name={t("task.reviews")} value={reviews} />
     </dl>

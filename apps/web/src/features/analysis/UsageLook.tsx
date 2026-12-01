@@ -8,8 +8,8 @@ import { BreakdownTable } from "./BreakdownTable";
 import { cell, head, useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
 import { ReadPart, useReadSet, ChartHead, Compare, Num, Rule, RuleCard, Rules, rowName, Section, Seg, Value, useChoices, type UsageGroup } from "./parts";
-import { analysisRecordStart } from "@alpacawork/contract/analysis";
-import { tokenTotal, type TasksView, type UsageCounts, type UsageView } from "./contract";
+import { analysisRecordStart, analysisTokenTotal } from "@alpacawork/contract/analysis";
+import type { TasksView, UsageCounts, UsageView } from "./contract";
 import type { Span } from "./place";
 import { useBreakdown, useNear } from "./data";
 import { useViewStore } from "@/state/view-store";
@@ -19,7 +19,7 @@ import { LaunchControls, launchesParts, launchesSay, useLaunches, type LaunchAns
 type Days = { from: string; to: string };
 const HOUR = 3_600_000;
 
-const tokens = tokenTotal;
+const tokens = (counts: UsageCounts) => analysisTokenTotal(counts.tokens);
 /** Each value of the AI's use: how it is read from the counts, how it is written, and its list. */
 const VALUES = {
   output: { read: (c: UsageCounts) => c.tokens.output, kind: "tokens" },

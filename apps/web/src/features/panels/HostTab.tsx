@@ -3,7 +3,7 @@ import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { heaviestText, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
+import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -93,7 +93,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
     <Tile key="cpu" label={t("host.cpu")} value={formatPercent(sample.cpu, locale)} tight={tight.has("cpu")}
       chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.cpu }))} window={window}
         line={limits.cpu} tightBelow={false} step={SAMPLE} live tight={tight.has("cpu")} />} />,
-    <Tile key="memory" label={t("host.memory")} value={formatPercent(100 * sample.memory.availableBytes / sample.memory.totalBytes, locale)}
+    <Tile key="memory" label={t("host.memory")} value={formatPercent(memoryFreePercent(sample.memory), locale)}
       side={formatGigabytes(sample.memory.availableBytes, locale)} tight={tight.has("memory")}
       chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.memoryFreePercent }))} window={window}
         line={limits.memoryFreePercent} tightBelow step={SAMPLE} live tight={tight.has("memory")} />} />,

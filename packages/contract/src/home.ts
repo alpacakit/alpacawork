@@ -17,6 +17,12 @@ export const homeRowSchema = z.object({
   /** Children finished of all children. */
   summary: z.object({ done: countSchema, total: countSchema }).strict(),
 }).strict();
+/** Progress among direct children, with stopped children excluded from the total. */
+export function childWorkProgress(counts?: { live: number; states: { done: number } }): z.infer<typeof homeRowSchema>['summary'] {
+  const done = counts?.states.done ?? 0;
+  return { done, total: (counts?.live ?? 0) + done };
+}
+
 /**
  * How many rows each section lists in one scope, counted from the rows. Done is not among them: its rows come in
  * closed pages, which the index counts with those pages.
