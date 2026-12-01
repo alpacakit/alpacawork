@@ -23,7 +23,18 @@ const pwaColors = {
 const appVersion = JSON.parse(readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8")).version as string;
 
 export function webConfig(optimized = true): UserConfig {
-  const thirdParty = thirdPartyRecord({ app: new URL('.', import.meta.url), packages: ['tailwindcss'] });
+  const thirdParty = thirdPartyRecord({
+    app: new URL('.', import.meta.url),
+    packages: ['tailwindcss'],
+    assets: [{
+      name: 'Pi agent marks',
+      version: '7a534dd19c631df1e8788f807d61423406e9aa50',
+      license: 'MIT',
+      author: 'Earendil Inc.',
+      repository: 'https://github.com/earendil-works/pi',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/pi.txt', import.meta.url), 'utf8').trim() }],
+    }],
+  });
   return {
   // Force React's optimized conditions even when invoked from a development shell.
   define: { __APP_VERSION__: JSON.stringify(appVersion), ...optimized ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {} },

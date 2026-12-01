@@ -11,21 +11,10 @@
  *   copilot   an aeroplane         GitHub retired the goggled face; its current logo is GitHub's name with Copilot's
  *   opencode  a terminal's prompt  where OpenCode's logo does not fit (AGENT_LOGOS); one colour, the text's
  *
- * pi's small mark is its badge (https://pi.dev/favicon.svg, offered in https://pi.dev/press-kit for compact badges): its
- * two inks for a light and a dark ground, its 560-unit paths set into 18 of the 24 units so that its cells land on whole
- * pixels at 16px. pi's badge and logo are by Earendil Inc., whose site and repository (https://github.com/earendil-works/pi)
- * are under the MIT License:
- *
- *   Copyright (c) 2026 Earendil Inc.
- *   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
- *   documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
- *   rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
- *   persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice
- *   and this permission notice shall be included in all copies or substantial portions of the Software.
- *   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
- *   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
- *   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
- *   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ * Pi's compact badge uses the shape of apps/p2/public/icons/favicon.svg from the Pi repository,
+ * with the light and dark inks from https://pi.dev/favicon.svg. Its cells land on whole pixels
+ * at 16px. The MIT notice for both Pi marks is in apps/web/licenses/pi.txt and the release's
+ * THIRD-PARTY-NOTICES.
  */
 import type { BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
 
@@ -48,15 +37,15 @@ export const AGENT_MARKS: Readonly<Record<BuiltinAdapterId, readonly Path[]>> = 
 /**
  * The logos a place with room shows instead (AgentMark's `roomy`), as published, each at a fixed size and in its own inks.
  *
- * - pi's primary logo (https://pi.dev/logo.svg), one set of inks for either ground, without its file's empty margin.
+ * - Pi's mark from apps/p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg in the Pi repository, in its original inks.
  * - OpenCode's (https://opencode.ai/brand, the transparent variants: one ink for a light and one for a dark ground, the
  *   inner shade a part of it). Its maker asks for at least 16 × 20px with 8px clear on every side. A trademark of Anomaly.
  */
 export const AGENT_LOGOS: Readonly<Partial<Record<BuiltinAdapterId, { viewBox: string; size: string; paths: readonly Path[] }>>> = {
-  pi: { viewBox: "165.29 165.29 469.43 469.43", size: "size-4", paths: [
-    { d: "M165.29 165.29H517.36V400H400V282.65H165.29Z", fill: "#F09082" },
-    { d: "M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z", fill: "#4D9ABF" },
-    { d: "M517.36 400H634.72V634.72H517.36Z", fill: "#F1BE58" },
+  pi: { viewBox: "0 0 560 560", size: "size-4", paths: [
+    { d: "M560 560H420V280H560V560Z", fill: "#f1be58" },
+    { d: "M420 0V280H280V140H0V0H420Z", fill: "#f08f88" },
+    { d: "M140 560H0V140H140V280H280V420H140V560Z", fill: "#4d9abf" },
   ] },
   opencode: { viewBox: "0 0 240 300", size: "h-5 w-4", paths: [
     { d: "M180 240H60V120H180V240Z", fill: "light-dark(rgb(31 31 31 / 0.2), rgb(238 238 238 / 0.28))" },

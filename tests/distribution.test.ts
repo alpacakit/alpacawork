@@ -58,10 +58,11 @@ test('assembly, target-owned validation, copy/reseal and cache preserve the sour
   assert.deepEqual(snapshot(f.image), before);
   assert.deepEqual(readdirSync(f.releases), [f.expected.source]);
 });
-test('the package carries one notices file with every bundled package and its license text, or assembly fails', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, t => {
+test('the package carries one notices file for bundled packages and assets, or assembly fails', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, t => {
   const f = fixture(t), record = (packages: unknown[]) => writeFileSync(join(f.built, 'apps/backend/public/third-party.json'), JSON.stringify(packages));
   const pkg = { license: 'MIT', author: null, repository: null };
-  record([{ name: 'bundled-a', version: '1.2.3', ...pkg, texts: [{ file: 'LICENSE', text: 'Copyright (c) Fixture A' }] }]);
+  const web = JSON.parse(readFileSync('apps/backend/public/third-party.json', 'utf8')) as unknown[];
+  record([...web, { name: 'bundled-a', version: '1.2.3', ...pkg, texts: [{ file: 'LICENSE', text: 'Copyright (c) Fixture A' }] }]);
   rmSync(join(f.built, 'apps/cli/dist/third-party.json'));
   assert.throws(() => assembleDistribution(f.built, f.image, f.expected), /third-party\.json/);
   rmSync(f.image, { recursive: true, force: true });
@@ -72,6 +73,7 @@ test('the package carries one notices file with every bundled package and its li
   for (const found of [...backend, { name: 'bundled-a', version: '1.2.3' }])
     assert.ok(notices.split('\n').includes(`${found.name} ${found.version}`), `${found.name} is in the notices`);
   assert.match(notices, /Copyright \(c\) Fixture A/);
+  assert.ok(notices.includes(readFileSync('apps/web/licenses/pi.txt', 'utf8').trim()), 'the Pi marks carry the full MIT notice');
   assert.equal(existsSync(join(f.image, 'apps/backend/public/third-party.json')), false);
   rmSync(f.image, { recursive: true, force: true });
   record([{ name: 'bundled-c', version: '1.0.0', ...pkg, license: 'Apache-2.0', texts: [] }]);
