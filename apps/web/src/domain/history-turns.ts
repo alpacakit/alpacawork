@@ -1,5 +1,5 @@
 import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
-import { runPhaseKey } from "@alpacawork/contract";
+import { noteSpeaks, runPhaseKey } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
 
 /**
@@ -119,8 +119,7 @@ export function listedSeats(work: TurnWork): TurnSeat[] {
 export type WorkItem = { key: string; at: string; seat: string | null }
   & ({ kind: "job"; job: TurnJob } | { kind: "note"; note: TurnNote } | { kind: "record"; row: HistoryRow; to: string | null });
 /** A reason is a row of its own when it is off the usual way or says something. */
-const speaks = (note: TurnNote) => note.kind === "conversation" || (note.kind === "placed" ? note.code === "lighter" || note.code === "exception"
-  : note.code === "found" || note.code === "misjudged" || !!note.note);
+const speaks = (note: TurnNote) => note.kind === "conversation" || noteSpeaks(note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
   const seatFor = (party: string | undefined, task?: string): string | null => {

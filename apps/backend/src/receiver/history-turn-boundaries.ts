@@ -9,6 +9,8 @@ export type Boundary = {
   beforeFirstAsk: boolean;
   asks: HistoryEvent[];
   result: HistoryEvent | null;
+  /** Its place among the turns. */
+  order: number;
 };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
@@ -26,12 +28,14 @@ const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.rec
 const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
 
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
-export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf'>) {
+export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf' | 'givenTo'>) {
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
   const answers = new Map<string, Boundary>();
   const requests = new Map<string, Boundary>();
+  /** The requests and answers the Task was given, oldest first. */
+  const given: { at: number; turn: Boundary }[] = [];
   const referenced = (event: HistoryEvent) => (event.message ? messages.get(event.message) : undefined) ??
     (event.kind === 'request' && event.answers ? answers.get(event.answers) : undefined);
   const atTime = (at: string): Boundary | undefined => {
@@ -44,11 +48,25 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
     }
     return boundaries[Math.max(0, low - 1)];
   };
+  const lastAt = (time: number): Boundary | undefined => {
+    let at = given.length - 1;
+    while (at >= 0 && given[at]!.at > time) at--;
+    return given[at]?.turn;
+  };
+  /** The turn the Task's own owner is in: the newest of what its Run was given, an answer that came back as a return included. */
+  const ownerAt = (run: RunId, at?: string): Boundary | undefined => causes?.givenTo(run, at)
+    ?.map(each => each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request))
+    .reduce((newest, turn) => turn && (!newest || turn.order > newest.order) ? turn : newest, undefined);
   /** Up the requests, each to the Run that sent it, until one of them is asked here; else when the first of them was made. */
   const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Boundary | undefined => {
     const seen = new Set<string>();
-    let key = request ?? (run && causes?.requestOf(run, at)), sender = run, time = at;
+    let key = request, sender = run, time = at;
     for (;;) {
+      if (!key && sender) {
+        const own = ownerAt(sender, time);
+        if (own) return own;
+        key = causes?.requestOf(sender, time);
+      }
       const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;
       if (own) return own;
       const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
@@ -57,11 +75,11 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
       if (!from || seen.has(from) || !causes?.runs.has(from)) return time === undefined ? undefined : atTime(time);
       seen.add(from);
       sender = from;
-      key = causes.requestOf(from, time);
+      key = undefined;
     }
   };
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
-    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null };
+    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, order: boundaries.length };
     boundaries.push(boundary);
     return boundary;
   };
@@ -92,6 +110,7 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
       replied = false;
       turn.asks.push(event);
       if (event.kind === 'request') requests.set(event.id, turn);
+      if (event.kind !== 'dialogue') given.push({ at: Date.parse(event.at), turn });
       if (event.message) messages.set(event.message, turn);
       if (event.kind === 'dialogue') messages.set(event.id, turn);
       if (event.kind === 'answer' && event.answers) answers.set(event.answers, turn);

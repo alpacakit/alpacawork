@@ -44,8 +44,7 @@ export function turnCauses(records: RecordsReader, id: string) {
   }
   const creator = new Map<string, ReadRunRecord>();
   for (const list of byPlacement.values()) for (const run of list.sort(byCreated)) if (!creator.has(run.requestId)) creator.set(run.requestId, run);
-  // A Run that only goes on (woken by a return, say) goes on with what its placement was last asked: what it says then is of
-  // everything asked so far, so it stands with the newest of it.
+  // A Run that only goes on (woken by a return, say) goes on with the request its placement was last given.
   const instruction = new Map<RunId, string>();
   for (const list of byPlacement.values()) {
     let prior: string | undefined;
@@ -54,24 +53,40 @@ export function turnCauses(records: RecordsReader, id: string) {
       if (prior) instruction.set(run.id, prior);
     }
   }
-  /** The requests a Run took in after its own, newest first. */
-  const joined = new Map<RunId, StoredRequest[]>();
+  /** What a Run took in after its own request, newest first: other requests, and the returns that woke it while it ran. */
+  const took = new Map<RunId, StoredRequest[]>();
   for (const request of requests.values()) {
-    if (request.purpose === 'return_continuation' || !request.runId) continue;
-    const run = runs.get(request.runId);
+    const run = request.runId ? runs.get(request.runId) : undefined;
     if (run?.state !== 'joined') continue;
-    const actual = carrierOf(run, key => runs.get(key));
-    const own = actual && requests.get(actual.requestId);
-    if (!actual || own && sameInstant(request.submittedAt, own.submittedAt) < 0) continue;
-    const list = joined.get(actual.id) ?? [];
-    list.push(request);
-    joined.set(actual.id, list);
+    // It is the work of the Run it joined, and of whichever took that Run's work on.
+    const seen = new Set<RunId>([run.id]);
+    for (let next = run.into; next && !seen.has(next);) {
+      const actual: ReadRunRecord | undefined = runs.get(next);
+      if (!actual) break;
+      seen.add(next);
+      const own = requests.get(actual.requestId);
+      if (actual.state !== 'joined' && !(own && sameInstant(request.submittedAt, own.submittedAt) < 0)) {
+        const list = took.get(actual.id) ?? [];
+        list.push(request);
+        took.set(actual.id, list);
+      }
+      next = actual.supersededBy ?? (actual.state === 'joined' ? actual.into : null);
+    }
   }
-  for (const list of joined.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
+  for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
+  const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
   /** What a Run was working on: the newest request it had taken in, by a time or in the end. */
   const requestOf = (run: RunId, at?: string): string | undefined =>
-    joined.get(run)?.find(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)?.id ?? instruction.get(run);
+    took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
   return { family, requests, runs, creator, requestOf,
+    /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
+    givenTo(run: RunId, at?: string): { request: string | null; at: string }[] | undefined {
+      const held = runs.get(run);
+      if (!held || held.task !== id || held.role === 'worker') return undefined;
+      return [...took.get(run) ?? []].filter(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)
+        .map(request => ({ request: continues(request) ? null : request.id, at: request.submittedAt }))
+        .concat({ request: continues(requests.get(held.requestId)) ? null : held.requestId, at: held.created_at });
+    },
     /** The Run that takes a request's work to its end. */
     carrier(request: string): RunId | undefined {
       const run = requests.get(request)?.runId, held = run ? runs.get(run) : undefined;

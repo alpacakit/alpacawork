@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
+import { noteSpeaks, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, type TokenCounters } from '@alpacawork/contract/run';
 import { runUsageSource, sumUsage, type UsageTotal } from '@alpacawork/contract';
@@ -9,9 +9,11 @@ import { concreteAim, reportWords, requestWords } from './history-turn-words.js'
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
 import type { RunTallyCache, Uses } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
+import type { TaskLog } from '@alpacawork/raw';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child', 'childMember'];
-type Seat = { row: TurnSeat; placements: Set<string>; runs: TurnRun[] };
+/** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
+type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat> };
 type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean> };
 
@@ -97,7 +99,7 @@ function failureOf(index: HistoryTurnRecords, run: TurnRun): NonNullable<TurnJob
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;
 const emptyUses = () => ({ skills: [], mcp: [] });
-const seatKey = (role: TurnSeatRole, task: string | null, model: string | null, effort: string | null) => JSON.stringify([role, task, model, effort]);
+const seatKey = (role: TurnSeatRole, task: string | null, run: TurnRun | undefined, profile?: string) => JSON.stringify([role, task, run?.agent ?? profile ?? null, runModel(run), runEffort(run)]);
 
 const workerRole = (home: string, task: string, member: boolean): TurnSeatRole =>
   task === home ? member ? 'member' : 'owner' : member ? 'childMember' : 'child';
@@ -144,22 +146,30 @@ function previousAim(index: HistoryTurnRecords, placements: ReadonlySet<string>,
   return null;
 }
 
+/** The turn's work, what somebody ran first: a request nobody ran (another's Run took it in, or it still waits) stands on a line already there. */
+const ranFirst = (jobs: readonly TurnJobRecords[]) => [...jobs].sort((a, b) => Number(!a.runs.length) - Number(!b.runs.length));
+const noteOf = ({ reason }: Pick<TaskLog, 'reason'>) =>
+  !!reason && (!!reason.trigger && noteSpeaks({ kind: 'trigger', code: reason.trigger.code, note: reason.trigger.note ?? null }) ||
+    !!reason.placed && noteSpeaks({ kind: 'placed', code: reason.placed.code, note: reason.placed.note ?? null }));
+
 /** Heads reserve the work rows and version their sources, without extracting text or reading tallies. */
 export function turnSummary(index: HistoryTurnRecords, id: string, key: string, generation: string): Summary | undefined {
   const turn = index.turns.get(key);
   if (!turn) return undefined;
   const { boundary } = turn, dependencies = new Set<string>(), versionInputs: unknown[] = [];
   const readiness = new Map<RunId, boolean>(), reasons = new Set<TurnHead['reasons'][number]>();
-  const seats = new Map<string, { role: TurnSeatRole; task: string }>();
+  const seats = new Map<string, { role: TurnSeatRole; task: string; placements: Set<string> }>();
   const mark = (value: unknown) => versionInputs.push(value);
   const addReason = (reason: TurnHead['reasons'][number] | null) => { if (reason) reasons.add(reason); };
-  const addSeat = (role: TurnSeatRole, task: string, run?: TurnRun) => {
-    const key = seatKey(role, task, runModel(run), runEffort(run));
+  const addSeat = (role: TurnSeatRole, task: string, run?: TurnRun, placement = run && run.task !== null ? run.placementId : undefined, profile?: string) => {
+    const key = seatKey(role, task, run, profile);
     if (!seats.has(key)) {
-      seats.set(key, { role, task });
+      seats.set(key, { role, task, placements: new Set() });
       mark(index.bundles.get(task)?.task.meta.title ?? null);
     }
+    if (placement) seats.get(key)!.placements.add(placement);
   };
+  const seated = (role: TurnSeatRole, task: string) => [...seats.values()].filter(seat => seat.role === role && seat.task === task);
   let live = false;
   const observe = (run: TurnRun) => {
     mark(runMark(run));
@@ -180,15 +190,24 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.bundle(event.author.taskId)?.task.meta.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
-  for (const job of turn.jobs) {
+  for (const job of ranFirst(turn.jobs)) {
     dependencies.add(job.id);
     const request = job.request, report = reportRun(index, job), first = job.runs[0];
     const placement = placementOf(index, job);
     if (!first && !placement) continue;
     const role = laneOf(id, job, placement, report ?? first);
-    addSeat(role, job.task, report ?? first);
+    const placed = request?.reason?.placed;
+    if (!first && role === 'owner') {
+      if (placed) {
+        addReason(`placed:${placed.code}`);
+        mark([request.id, placed]);
+        if (noteSpeaks({ kind: 'placed', code: placed.code, note: placed.note ?? null }) && !seated(role, job.task).length) addSeat(role, job.task, undefined, placement?.id, placement?.profileKey);
+      }
+      continue;
+    }
+    if (first || !seated(role, job.task).some(seat => seat.placements.has(placement!.id))) addSeat(role, job.task, report ?? first, placement?.id, placement?.profileKey);
     mark([request?.id ?? null, placement?.profileKey ?? null, placement?.endedAt ?? null]);
-    if (request?.reason?.placed) addReason(`placed:${request.reason.placed.code}`);
+    if (placed) addReason(`placed:${placed.code}`);
     if (request?.reason?.taken?.of) {
       const prior = subjectJob(index, request.reason.taken.of), run = prior && reportRun(index, prior);
       if (prior) dependencies.add(prior.id);
@@ -212,7 +231,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     } else {
       const parent = placementTask(index, request);
       const role = parent && workerRole(id, parent, false);
-      if (parent && role && index.bundles.has(parent)) { if (![...seats.values()].some(seat => seat.role === role && seat.task === parent)) addSeat(role, parent); }
+      if (parent && role && index.bundles.has(parent)) { if (!seated(role, parent).length) addSeat(role, parent); }
       else if (parent) mark(index.records.bundle(parent)?.task.meta.title ?? null);
     }
   }
@@ -221,8 +240,11 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const acting = actingJob?.runs.find(run => run.id === log.runId);
     const role = workerRole(id, task, log.placementEffect === 'member');
     if (actingJob) dependencies.add(actingJob.id);
-    if (acting) addSeat(workerRole(id, acting.task, acting.role === 'worker'), acting.task, acting);
-    else if (![...seats.values()].some(seat => seat.role === role && seat.task === task)) addSeat(role, task);
+    // A reason that says nothing of its own adds no line for somebody who did nothing here.
+    if (noteOf(log)) {
+      if (acting) addSeat(workerRole(id, acting.task, acting.role === 'worker'), acting.task, acting);
+      else if (!seated(role, task).length) addSeat(role, task);
+    }
     mark([log.id, log.at, log.reason, log.launchValues, log.placementEffect]);
     if (log.reason?.trigger) addReason(`trigger:${log.reason.trigger.code}`);
     if (log.reason?.placed) addReason(`placed:${log.reason.placed.code}`);
@@ -248,19 +270,23 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const mark = (at: string) => { last = latest(last, at); };
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
   const seat = (role: TurnSeatRole, task: string | null, run?: TurnRun, profile?: string): Seat => {
-    const modelId = runModel(run), effort = runEffort(run), key = seatKey(role, task, modelId, effort);
+    const modelId = runModel(run), effort = runEffort(run), key = seatKey(role, task, run, profile);
     let value = seats.get(key);
     if (!value) {
       value = { row: { key, role, task, title: task ? titleOf(task) : null, agent: run?.agent ?? profile ?? null,
         modelId, effort, agents: 0, ms: 0, tokens: null, aim: role === 'child' && task ? titleOf(task) : null,
-        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set() };
+        ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set(), here: new Set() };
       seats.set(key, value);
     }
+    if (run && run.task !== null) value.here.add(run.placementId);
     return value;
   };
   const roleOf = (task: string, member: boolean) => workerRole(id, task, member);
+  /** A line the turn already has, of that placement where one is named. */
+  const laneAt = (role: TurnSeatRole, task: string, placement?: string): Seat | undefined =>
+    [...seats.values()].find(({ row, placements, here }) => row.role === role && row.task === task && (!placement || placements.has(placement) || here.has(placement)));
   /** Whose Run it was is not recorded (one still waits to start): the line of that Task's owner which the turn already has. */
-  const ownerSeat = (task: string) => [...seats.values()].find(({ row }) => row.role === roleOf(task, false) && row.task === task) ?? seat(roleOf(task, false), task);
+  const ownerSeat = (task: string) => laneAt(roleOf(task, false), task) ?? seat(roleOf(task, false), task);
   const forRun = (run: TurnRun) => run.task === null ? seat('coordinator', null, run) : seat(roleOf(run.task, run.role === 'worker'), run.task, run);
   const coordinator = () => turn.coordinator[0] ? forRun(turn.coordinator[0]) : seat('coordinator', null);
   const bareAsker = (kind: string | undefined, parent?: string) => kind === 'human' ? seat('user', null)
@@ -299,12 +325,17 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       ...emptyUses(), conversation: [], placed: null });
     jobRuns.set(id, runs);
   }
-  for (const job of turn.jobs) {
+  for (const job of ranFirst(turn.jobs)) {
     const request = job.request, report = reportRun(index, job), first = job.runs[0];
     const placement = placementOf(index, job);
     const role = laneOf(id, job, placement, report ?? first);
-    if (!first && !placement) continue;
-    const lane = seat(role, job.task, report ?? first, placement?.profileKey);
+    if (!first && role === 'owner' && placement) {
+      const placed = request?.reason?.placed, value = placed && { kind: 'placed' as const, code: placed.code, note: placed.note ?? null };
+      const held = value && (laneAt(role, job.task) ?? (noteSpeaks(value) ? seat(role, job.task, undefined, placement.profileKey) : undefined));
+      if (held) notes.push({ ...value, id: `${request!.id}:placed`, at: request!.submittedAt, seat: held.row.key, modelId: held.row.modelId, effort: held.row.effort });
+    }
+    if (!first && (!placement || role === 'owner')) continue;
+    const lane = (first ? undefined : laneAt(role, job.task, request?.placementId)) ?? seat(role, job.task, report ?? first, placement?.profileKey);
     if (request) mark(request.submittedAt);
     const own = job.task === id && role === 'owner';
     const raw = request && requestWords(request.body);
@@ -369,8 +400,10 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   for (const { task, log } of turn.notes) {
     const acting = log.runId ? index.jobOfRun.get(log.runId)?.runs.find(run => run.id === log.runId) : undefined;
     const member = log.placementEffect === 'member';
-    const lane = acting ? forRun(acting) : [...seats.values()].find(value => value.row.role === roleOf(task, member) && value.row.task === task)
-      ?? seat(roleOf(task, member), task);
+    const held = acting ? seats.get(seatKey(roleOf(acting.task, acting.role === 'worker'), acting.task, acting)) : laneAt(roleOf(task, member), task);
+    const says = noteOf(log);
+    if (!held && !says) continue;
+    const lane = held ?? (acting ? forRun(acting) : seat(roleOf(task, member), task));
     if (log.reason?.trigger) {
       const { code, fields, note } = log.reason.trigger;
       notes.push({ kind: 'trigger', id: log.id, at: log.at, seat: lane.row.key, code, fields, note: note ?? null });
@@ -380,7 +413,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       notes.push({ kind: 'placed', id: log.id, at: log.at, seat: lane.row.key, code, note: note ?? null,
         modelId: log.launchValues?.model ?? null, effort: log.launchValues?.effort ?? null });
     }
-    mark(log.at);
+    if (says) mark(log.at);
   }
   const ownerResult = boundary.result?.runId;
   const ownJob = ownerResult ? index.jobOfRun.get(ownerResult) : undefined;

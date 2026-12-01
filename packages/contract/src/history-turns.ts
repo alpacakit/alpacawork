@@ -154,3 +154,7 @@ export type TurnNote = z.infer<typeof turnNoteSchema>;
 export type TurnWork = z.infer<typeof turnWorkSchema>;
 export type TaskTurns = z.infer<typeof taskTurnsSchema>;
 export type TaskRunStats = z.infer<typeof taskRunStatsSchema>;
+
+/** A recorded reason says something of its own when it is off the usual way, or has words; another only stands on a line already there. */
+export const noteSpeaks = (note: Pick<Extract<TurnNote, { kind: 'trigger' | 'placed' }>, 'kind' | 'code' | 'note'>) => note.kind === 'placed'
+  ? note.code === 'lighter' || note.code === 'exception' : note.code === 'found' || note.code === 'misjudged' || !!note.note;
