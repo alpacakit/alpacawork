@@ -1,0 +1,110 @@
+import { spawnSync } from 'node:child_process';
+import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
+import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
+import { RUN_FILES } from '@alpacawork/contract/run';
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnBridge } from './helpers/bridge-process.ts';
+import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
+
+const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
+const peer = new URL('./fixtures/fake-agy.mjs', import.meta.url).href;
+
+function provider(t: TestContext) {
+  const area = mkdtempSync(join(tmpdir(), 'alpacawork-agy-'));
+  const binary = join(area, 'agy');
+  writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
+  t.after(() => rmSync(area, { recursive: true, force: true }));
+  return { area, binary };
+}
+
+function setup(t: TestContext, session?: string) {
+  const { area, binary } = provider(t);
+  const h = spawnBridge(t, [entry, 'agy', '--command', binary, '-o', join(area, RUN_FILES.resultTemp),
+    '--model', 'gemini-4-hydrogen', '--effort', 'low', ...session ? ['--conversation', session] : []], { cwd: area });
+  const log = join(area, 'agy-calls.jsonl');
+  return { ...h, area, calls: () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [] };
+}
+
+test('Antigravity finishes a turn before taking the next instruction in the same conversation', async t => {
+  const h = setup(t);
+  h.send('one', 'first');
+  await h.until(events => events.some(event => event.type === 'thread.started'));
+  h.send('two', 'second\nline');
+  await h.until(events => events.some(event => event.type === 'input.accepted' && event.id === 'two'));
+  assert.equal(h.calls().length, 1);
+  assert.equal(h.events().some(event => event.type === 'input.taken'), false);
+  writeFileSync(join(h.area, 'release-turn'), '');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const events = h.events();
+  assertInputOutcomes(events, { one: 'taken', two: 'taken' });
+  assert.deepEqual(h.calls(), [false, true].map(resumed => ({
+    text: resumed ? 'second\nline' : 'first', session: 'fixture-conversation', resumed,
+    model: 'gemini-4-hydrogen', effort: 'low',
+  })));
+  assert.ok(events.findIndex(event => event.type === 'input.taken' && event.id === 'two') >
+    events.findIndex(event => event.type === 'turn.completed'));
+  writeFileSync(join(h.area, RUN_FILES.stdout), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+  const adapter = AGENT_RUNTIME_ADAPTERS.agy;
+  const read = adapter.read({ mode: 'start', session: null, compaction: null }, h.area, { code: 0, signal: null });
+  assert.deepEqual(read.outcome, { state: 'succeeded', session: 'fixture-conversation', result: 'answer second\nline' });
+  assert.deepEqual(read.usage, { scope: 'conversation', counters: { input: 100, cacheRead: 25, cacheWrite: 0, output: 6 } });
+  const readings = events.filter(event => event.type === 'context.updated').map(event => event.context);
+  assert.deepEqual(readings, [34, 34].map(usedTokens => ({ usedTokens, compacted: false })));
+  assert.equal(events.find(event => event.type === 'model.output').tokens, 4);
+  const tally = new TallyParser('agy', 'agy', 'fixture-conversation');
+  for (const event of events) tally.observe(event);
+  assert.equal(tally.finish('complete').tools.command_execution, 1);
+  const tool = events.flatMap(event => adapter.activity(event, '2026-12-01T10:00:01Z')).find(event => event.kind === 'tool_end');
+  assert.match(tool?.outcome?.output?.text ?? '', /Command exited with code 1/);
+  assert.equal(tool?.outcome?.failed, true);
+});
+
+test('Antigravity checks for a checkpoint before reporting compaction success', async t => {
+  for (const checkpoint of [true, false]) {
+    const h = setup(t, 'fixture-conversation');
+    if (!checkpoint) writeFileSync(join(h.area, 'missing-checkpoint'), '');
+    h.child.stdin.end(JSON.stringify({ id: 'after', text: 'follow-up', compact: { instructions: null } }) + '\n');
+    assert.equal(await h.exited, 0, h.stderr());
+    const events = h.events();
+    assert.equal(events.find(event => event.type.startsWith('compaction.'))?.type,
+      checkpoint ? 'compaction.completed' : 'compaction.failed');
+    assertInputOutcomes(events, { after: 'taken' });
+    assert.deepEqual(h.calls().map(call => [call.session, call.text]), [
+      ['fixture-conversation', null], ['fixture-conversation', 'follow-up'],
+    ]);
+  }
+});
+
+test('Antigravity keeps failed exits, foreign conversations and signed-out starts from succeeding', async t => {
+  for (const prompt of ['foreign', 'auth', 'bad-exit']) {
+    const h = setup(t, 'fixture-conversation');
+    h.send('one', prompt);
+    h.child.stdin.end();
+    assert.equal(await h.exited, 1);
+    assertInputOutcomes(h.events(), { one: prompt === 'bad-exit' ? 'taken' : 'uncertain' });
+    assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
+    assert.equal(h.events().some(event => event.type === 'thread.started'), prompt === 'bad-exit');
+    assert.equal(existsSync(join(h.area, RUN_FILES.resultTemp)), false);
+  }
+});
+
+test('Antigravity reads shared quota without a turn and does not substitute a model group for the whole account', t => {
+  const { area, binary } = provider(t);
+  const read = () => spawnSync(process.execPath, [entry, 'agy', '--command', binary, '--limits'], {
+    cwd: area, encoding: 'utf8', timeout: 5000,
+  });
+  const result = read();
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { account: null, windows: [
+    { kind: 'weekly', usedPercent: 25, resetsAt: '2026-12-08T10:00:00.000Z', minutes: null, model: null },
+  ] });
+  writeFileSync(join(area, 'multiple-quotas'), '');
+  assert.equal(read().status, 2);
+  assert.equal(existsSync(join(area, 'agy-calls.jsonl')), false);
+});

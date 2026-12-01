@@ -8,20 +8,16 @@ import { hasCode } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
-/** Where each kind reads personal skills, relative to HOME. null: no link, because the kind reads ~/.agents/skills
- * itself. Sources as read on 2026-11-11. */
-const PERSONAL_SKILLS: Readonly<Record<BuiltinAdapterId, string | null>> = {
-  claude: '.claude/skills', // its own folder only; a linked skill is read: https://code.claude.com/docs/en/skills
-  codex: null, // https://learn.chatgpt.com/docs/build-skills
-  grok: null, // https://docs.x.ai/build/features/skills-plugins-marketplaces
-  copilot: null, // https://docs.github.com/en/copilot/concepts/agents/about-agent-skills
-  pi: null, // https://pi.dev/docs/latest/skills
+/** Personal skill locations that differ from the shared folder. Link only where discovery follows links. */
+const PERSONAL_SKILLS: Readonly<Partial<Record<BuiltinAdapterId, { folder: string; link: boolean }>>> = {
+  claude: { folder: '.claude/skills', link: true }, // https://code.claude.com/docs/en/skills
+  agy: { folder: '.gemini/config/skills', link: false }, // https://antigravity.google/docs/customization-discovery?tab=cli
 };
 
-/** The folder an agent of `kind` reads personal skills from, in `home`: its own, else the shared ~/.agents/skills. */
+/** The primary personal skills folder an agent reads, else the shared ~/.agents/skills. */
 export const personalSkillsFolder = (kind: string, home: string): string => {
-  const own = Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : null;
-  return own ? join(home, own) : managedSkillsRoot(home);
+  const own = Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : undefined;
+  return own ? join(home, own.folder) : managedSkillsRoot(home);
 };
 
 export type AgentSkillLink = { path: string; target: string; action: 'create-folder' | 'create' | 'keep' | 'conflict' };
@@ -30,7 +26,7 @@ export type AgentSkillLink = { path: string; target: string; action: 'create-fol
 function linkFolders(root: string, detected: readonly string[]): string[] {
   const home = dirname(dirname(root));
   if (managedSkillsRoot(home) !== root) return [];
-  return Object.entries(PERSONAL_SKILLS).flatMap(([kind, folder]) => folder
+  return Object.entries(PERSONAL_SKILLS).flatMap(([kind, { folder, link }]) => link
     && (detected.includes(kind) || statSync(join(home, dirname(folder)), { throwIfNoEntry: false })?.isDirectory()) ? [join(home, folder)] : []);
 }
 const ours = (path: string, target: string) =>

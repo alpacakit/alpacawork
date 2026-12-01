@@ -55,6 +55,8 @@ Go through the screen's four steps in order.
 3. In the next step, keep the selections as they are and press "Install (number) skills".
 4. Name the project, choose your repository's folder as the "Working folder" if you use an existing one (find it with "Choose", or type the path in the field), and press "Finish setup".
 
+Before turning on Antigravity, follow the [Antigravity setup](projects.md#ais-to-use) for sign-in and skills.
+
 <img src="images/setup-project.png" alt="The last step of setup, with the “Name” and “Working folder” fields and a “Choose” button beside the working folder" width="480">
 
 A project is one folder for the AI to work in, together with the ground rules for working there (the project policy). To use an existing repository, make its folder the working folder. If you are only trying it out, leave the working folder empty (the AI works in the data folder, `~/alpacawork`). You can start without writing a project policy. Write what you don't want the AI to do in the project policy ([how to write it](projects.md#project-policy)).

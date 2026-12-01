@@ -247,7 +247,7 @@ const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
 /** Where each kind stands, so an AI keeps its order from row to row; agents of no known kind come after them. */
-const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "copilot", "pi"];
+const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilot", "pi"];
 
 /**
  * Which AIs run and how many: each AI's logo with how many of it beside, at the speed's size, past one ("✳2 ◎2 In"),

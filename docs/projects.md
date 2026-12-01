@@ -38,7 +38,12 @@ The policy is an agreement with the AI, not something a mechanism enforces. To l
 | --- | --- |
 | Claude Code, Codex | A sign-in through each one's CLI |
 | GitHub Copilot | A GitHub CLI sign-in (`gh auth login`). The agent itself is bundled |
+| Antigravity (`agy`) | Sign in once by running `agy` in a terminal |
 | Grok Build, pi | A sign-in or an API key |
+
+alpacawork runs the official Antigravity CLI in headless mode, which Google allows under the [Antigravity terms](https://antigravity.google/terms/). Gemini 4 Hydrogen works on the free plan. Check [Google’s model list](https://antigravity.google/docs/models) for plans that include Gemini 4 Neon.
+
+To let Antigravity discover the alpacawork skill, add the absolute path to `~/.agents/skills` to the `entries` in `~/.gemini/config/skills.json`. See [Google’s skill discovery example](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Turn on the AIs to use under "Settings for each agent" in "Settings (the gear) → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
 

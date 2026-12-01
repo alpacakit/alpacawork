@@ -25,9 +25,9 @@ function fixture(t: TestContext) {
   return { root, bin, script, environment: { cwd: root, env: { PATH: bin, HOME: root }, bridge: syntheticStatusBridge(root) } };
 }
 test('creation lists only confirmed sign-in; signed-out and uncheckable executables are left to the setup screen', async t => {
-  const f = fixture(t); f.script('claude', 0); f.script('codex', 1); f.script('grok', 0);
+  const f = fixture(t); f.script('claude', 0); f.script('codex', 1); f.script('grok', 0); f.script('agy', 0);
   const agents = await inspectSetupAgents(f.environment);
-  assert.deepEqual(agents.map(a => [a.id, a.status]), [['claude', 'ready'], ['codex', 'signed_out'], ['grok', 'unknown']]);
+  assert.deepEqual(agents.map(a => [a.id, a.status]), [['claude', 'ready'], ['codex', 'signed_out'], ['grok', 'unknown'], ['agy', 'unknown']]);
   const settings = parseAgentsSettings(initialAgentsTemplate(agents));
   assert.deepEqual((Object.entries(settings.agents) as [string, AgentSetting][]).map(([name, agent]) => [name, agent.enabled !== false]), [['claude', true]]);
   f.script('codex', 42);
@@ -74,7 +74,8 @@ test('the real bridge entry starts the supplied executable and rejects a missing
 test('one deadline bounds all hung targets, shares probes across profiles and reaps every child', async t => {
   const f = fixture(t), log = join(f.root, 'checks.jsonl');
   const source = `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify({pid:process.pid,argv:process.argv.slice(1)})+'\\n');setInterval(()=>{},1000);\n`;
-  for (const name of ['claude', 'codex', 'grok', 'pi']) writeFileSync(join(f.bin, name), source, { mode: 0o700 });
+  for (const { command } of Object.values(AGENT_ADAPTERS))
+    if (command) writeFileSync(join(f.bin, command), source, { mode: 0o700 });
   const bridge = join(f.root, 'hung-bridge.cjs'); writeFileSync(bridge, source);
   f.environment.bridge = [process.execPath, bridge];
   const started = performance.now();
