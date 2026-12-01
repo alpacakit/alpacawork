@@ -31,7 +31,7 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
   const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
   const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version), enabled: ready && open && below });
-  if (own.isError && !own.data) return <div className={HEAD}><ReadFailure error={own.error} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
+  if (own.isError && !own.data) return <div className={`${HEAD} flex items-center narrow:py-1.5`}><ReadFailure className="flex-1" error={own.error} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
   const line = own.data;
   if (!line || !line.runs) return line ? null : <div className={HEAD}>{ready && <RegionSkeleton shape="figures" />}</div>;
   // The other choice's figures stand, faded, until its own are read: the box keeps its height.
@@ -45,7 +45,7 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
         <DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open} swap={waiting ? "wait" : below ? "subtree" : "self"}><div className="border-b border-rule py-3 text-xs">
       <div className="flex gap-1">{[false, true].map(each => <button key={String(each)} type="button" aria-pressed={below === each} onClick={() => setBelow(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${below === each ? "bg-hover font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(each ? "turns.stats.subtree" : "turns.stats.self")}</button>)}</div>
-      {waiting && all.isError ? <ReadFailure error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} /> : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><Figures stats={shown} taskId={taskId} below={below && !waiting} /></div>}
+      {waiting && all.isError ? <ReadFailure className="mt-3" error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} /> : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><Figures stats={shown} taskId={taskId} below={below && !waiting} /></div>}
     </div></DisclosureBody></div>;
 });
 
