@@ -141,7 +141,7 @@ is `null` when fewer than 10 Tasks were accepted. Time values are in millisecond
 the user was. The user's actions on every Task (their own, and the coordinator's for them) and their messages to the
 coordinator are laid in one line. A gap of 30 minutes or more without an action is treated as `away`. A shorter gap
 counts toward the Task of the next action: `thisTask` when that Task is this one or under it, `otherTasks` otherwise (a
-message that names no Task included). After the last action, the time until now is `thisTask` while under 30 minutes;
+message shown under no Task included). After the last action, the time until now is `thisTask` while under 30 minutes;
 once 30 minutes pass, all of it is `away`. Reading a screen leaves no action, so a long read counts as away. In `analysis tasks` the period totals cover
 accepted Tasks; `unfinished` gives, as of the read and whatever the period, the requested Tasks open now: with no acceptance,
 stop or owner's done yet (`doneUnaccepted` ones are not among them), or reopened after one, counted from that end; with

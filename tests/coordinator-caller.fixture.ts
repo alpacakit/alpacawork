@@ -240,7 +240,7 @@ export function callerWorkspace(t: TestContext) {
     /**
      * The screen's message `words` and the coordinator Run answering it, started as the scheduler starts it (its start is imported by `startScreenRun`). Before serve starts, which would launch it.
      */
-    screenRun(input: { words: string; submittedAt?: string; session: string | null; agent?: 'claude' | 'codex'; replyTo?: string; running?: boolean; tasks?: string[] }) {
+    screenRun(input: { words: string; submittedAt?: string; session: string | null; agent?: 'claude' | 'codex'; replyTo?: string; running?: boolean }) {
       assert.equal(server, undefined, 'serve would launch a queued coordinator Run');
       const agent = input.agent ?? 'claude';
       const settings = readAgentsSettings(root);
@@ -255,7 +255,7 @@ export function callerWorkspace(t: TestContext) {
           submittedAt: input.submittedAt ?? now(), deliveryState: 'queued' });
         return tx.createCoordinatorRun({ conversationId: conversation, requestId, agent, resumes: null,
           session: input.session === null ? null : { provider: agent, id: input.session }, cwd: coordinatorCwd(root),
-          launch: snapshot.launch, message: { context: null, attachments: [], intent: null, ...(input.tasks ? { tasks: input.tasks } : {}) } }, input.words);
+          launch: snapshot.launch, message: { context: null, attachments: [], intent: null } }, input.words);
       }), { running: input.running ?? true, attempt: input.running ?? true });
       return { ...held, conversation };
     },

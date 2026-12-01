@@ -24,7 +24,7 @@ import { TestWorkspace } from './fixtures';
 
 const root = '/fixture', cid = 'migration-delivery', key = draftKey(root, 'coordinator', cid);
 const snapshot = (turns: any[] = [], busy = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy, admitted: {}, cancelled: [], turns });
-const turn = (input: any, extra = {}) => ({ ...input.tasks?.length ? { tasks: input.tasks } : {}, ...input.skills?.length ? { skills: input.skills } : {}, id: input.id, at: '2026-10-16T00:00:00Z', ask: input.text, attachments: [],
+const turn = (input: any, extra = {}) => ({ ...input.skills?.length ? { skills: input.skills } : {}, id: input.id, at: '2026-10-16T00:00:00Z', ask: input.text, attachments: [],
   status: 'succeeded', waiting: false, answer: 'Done', seen: true, answeredAt: '2026-10-16T00:00:01Z', error: null, result: { writes: [], refused: [] }, ...extra });
 const reply = (value: unknown, status = 200) => new Response(snapshotJson(value), { status });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
@@ -278,7 +278,7 @@ for (const labelled of [false, true]) test(`fix5 position: refused head and acce
   await waitFor(() => expect(bodies).toHaveLength(2));
   await waitFor(() => expect(field().textContent?.trim()).toBe('First.'));
   expect(bodies[1].text).not.toContain('First.'); expect(bodies[1].text).toContain('Second.');
-  if (labelled) expect(bodies[1].tasks).toEqual(['T1']);
+  if (labelled) expect(bodies[1].text).toContain('T1');
   fireEvent.click(send()); await waitFor(() => expect(bodies).toHaveLength(3));
   expect(bodies[2].text).toContain('First.'); expect(bodies[2].text).not.toContain('Second.');
   await waitFor(() => expect(field().textContent).toBe('')); expect(rows()).toHaveLength(0);

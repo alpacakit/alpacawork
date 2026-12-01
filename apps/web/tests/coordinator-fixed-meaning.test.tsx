@@ -16,11 +16,11 @@ import type { CoordinatorConversation } from '../src/data/coordinator';
 const root = '/fixed-meaning', cid = 'same-conversation', id = 'same-request';
 const key = draftKey(root, 'coordinator', cid);
 const words = (requestId = id) => ({ doc: JSON.stringify(textDocument('same words')), requestId });
-const base: Fixed = { conversationId: cid, text: 'same words', tasks: ['T1'], attachments: [] };
+const base: Fixed = { conversationId: cid, text: 'same words', attachments: [] };
 const answer = (question: string) => ({ answers: [{ task: 'T1', question }] });
 const intent = (action: 'continue' | 'retry') => ({ intent: { task: 'T1', action } });
 const snapshot = (meaning: Partial<FixtureTurn>): CoordinatorConversation => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [],
-  turns: [{ id, at: '2026-10-23T08:00:00Z', ask: base.text, tasks: base.tasks, attachments: [], status: 'queued', waiting: true,
+  turns: [{ id, at: '2026-10-23T08:00:00Z', ask: base.text, attachments: [], status: 'queued', waiting: true,
     answer: null, seen: false, answeredAt: null, error: null, result: null, ...meaning }] });
 beforeEach(() => {
   queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree({ root })));

@@ -20,7 +20,7 @@ const root = '/fixture', cid = 'admission-callers', id = 'unknown-request';
 const conversation = (turns: any[] = []) => servedConversation({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns });
 const response = (value: unknown, status = 200) => new Response(snapshotJson(value), { status });
 const fixedTurn = (input: any) => ({ id: input.id, at: '2026-10-23T09:00:00Z', ask: input.text,
-  tasks: input.tasks, answers: input.answers, intent: input.intent, attachments: input.attachments,
+  answers: input.answers, intent: input.intent, attachments: input.attachments,
   status: 'queued', waiting: true, answer: null, seen: false, answeredAt: null, error: null, result: null });
 const served = () => tree({ tasks: [dto({ id: 'T1' })] });
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
@@ -36,7 +36,7 @@ afterEach(({ task }) => {
 
   test('Card.retry intent: revoke detail after rendering, final adapter blocks; real GET restores retry', async ({ task }) => {
     const fixture = served(), data = screenData(fixture), detail = viewsOf(fixture)[0]!;
-    const input = { id: 'failed-request', text: 'same words', tasks: ['T1'], attachments: [],
+    const input = { id: 'failed-request', text: 'same words', attachments: [],
       intent: { task: 'T1', action: 'continue' } };
     const failed = { ...fixedTurn(input), status: 'failed', waiting: false, error: 'conversation_busy', answeredAt: '2026-10-23T09:01:00Z', seen: true };
     setConversationState({ root, conversation: conversation([failed]), open: true, expanded: true, read: true });
@@ -71,10 +71,10 @@ afterEach(({ task }) => {
 for (const meaning of ['answers', 'intent'] as const) for (const matches of [true, false])
   test(`Card unknown recovery ${meaning}: snapshot matching=${matches}, receipt GET precedes any resend`, async ({ task }) => {
     const fixture = served(), data = screenData(fixture);
-    const fixed = { conversationId: cid, text: 'fixed words 1-Yes', tasks: ['T1'], attachments: [],
+    const fixed = { conversationId: cid, text: 'fixed words 1-Yes', attachments: [],
       ...(meaning === 'answers' ? { answers: [{ task: 'T1', question: 'Q1' }] } : { intent: { task: 'T1', action: 'continue' as const } }) };
     // An unrelated earlier turn: the conversation is not empty, so only this request is checked.
-    const other = fixedTurn({ id: 'unrelated-request', text: 'earlier words', tasks: [], attachments: [] });
+    const other = fixedTurn({ id: 'unrelated-request', text: 'earlier words', attachments: [] });
     setConversationState({ root, conversation: conversation([other]), open: true, expanded: true, read: true });
     const doc = { type: 'doc' as const, content: [{ type: 'paragraph' as const, content: [
       { type: 'text' as const, text: 'fixed words ' },

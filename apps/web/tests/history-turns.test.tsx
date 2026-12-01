@@ -16,10 +16,18 @@ test("a turn's records are its end, its work and what was asked; what waits on s
   expect(alone).toMatchObject({ key: "alone", head: null });
 });
 
-test("the Coordinator's reply ends a turn only where nothing else was asked or came back", () => {
+test("your words and the Coordinator's reply stand outside the work, and what was only passed on stands under your words", () => {
   const words = row("w", 1, "dialogue", { key: "w", part: "ask" }), reply = row("w:reply", 1, "dialogue", { key: "w", part: "ask" }, { replyTo: "w" });
-  expect(feedTurns([reply, words], new Map())[0]!.above.map(each => each.key)).toEqual(["w:reply"]);
-  expect(feedTurns([row("r", 2, "request", { key: "w", part: "covered" }), reply, words], new Map([["w", head("1")]]))[0]!.work.map(each => each.key)).toEqual(["r", "w:reply"]);
+  expect(feedTurns([reply, words], new Map())[0]).toMatchObject({ above: [], work: [], asks: [{ key: "w:reply" }, { key: "w" }] });
+  const byCoordinator = { from: { party: "coordinator" }, to: { party: "self" } };
+  const passedOn = { ...row("r", 4, "request", { key: "w", part: "covered" }, { answers: "q" }), flow: byCoordinator } as unknown as HistoryRow, other = row("o", 3, "request", { key: "w", part: "covered" }, { message: "unread" });
+  const answer = { ...row("a", 2, "answer", { key: "w", part: "ask" }, { message: "w", answers: "q" }), flow: byCoordinator } as unknown as HistoryRow;
+  const [turn] = feedTurns([passedOn, other, answer, reply, words], new Map([["w", head("1")]]));
+  expect(turn!.asks.map(each => each.key)).toEqual(["w:reply", "w"]);
+  // What passes on an answer that only passes them on stands under the words too.
+  expect(turn!.passed.get("w")!.map(each => each.key)).toEqual(["r", "a"]);
+  // One whose words are not held here stays with the work.
+  expect(turn!.work.map(each => each.key)).toEqual(["o"]);
 });
 
 test("a History read again keeps the turns it did not change", () => {

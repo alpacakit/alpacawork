@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { WriteGrant } from './control/file-journal.js';
 import { removeTaskAttachment, moveTaskAttachments } from './control/task-files.js';
 import type { CommandInput, CommandName } from '@alpacawork/contract/commands';
+import { setMessageTasks } from './coordinator/message-tasks.js';
 import { readCoordinatorMemo, setCoordinatorMemo } from './coordinator/memo.js';
 import { replySource, replyPage } from './coordinator/reply.js';
 import { mayReadReply } from './coordinator/messages.js';
@@ -613,6 +614,10 @@ export const taskCommands = {
   'coordinator/memo/set': {
     act: () => ({ action: { name: 'coordinator.memo' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => setCoordinatorMemo(db, requireCaller(context), input.text)),
+  },
+  'coordinator/message/set': {
+    act: () => ({ action: { name: 'coordinator.message' }, task: null }),
+    run: (root, input) => withControlWrite(root, (_tx, db) => setMessageTasks(db, input)),
   },
   'coordinator/reply/get': {
     run: async (root, input, context) => readControl(root, db => {

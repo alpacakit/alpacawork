@@ -19,7 +19,7 @@ import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
-const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?", tasks: ["T13"],
+const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
   attachments: [], status: "running", waiting: false, answer: null, seen: false, answeredAt: null, error: null, result: null };
 /** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to, the snippets as none. */
 function stubFetch(fetcher: (...args: any[]) => any) {
@@ -151,7 +151,7 @@ test("a busy turn can be sent again from the card", async () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, tasks: turn.tasks, attachments: [] });
+  expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, attachments: [] });
 });
 
 test("a turn sent again goes with the reply reference as well as the questions its draft answered", async () => {
@@ -177,9 +177,9 @@ test("a server accepted message appears and a later read supplies its answer", a
   stubFetch(fetcher);
   await useConversation.getState().refresh();
   screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }));
-  await useConversation.getState().ask({ conversationId: useConversation.getState().conversation!.id, id: "turn-1", text: "T13 ?", tasks: ["T13"], attachments: [] });
+  await useConversation.getState().ask({ conversationId: useConversation.getState().conversation!.id, id: "turn-1", text: "T13 ?", attachments: [] });
   expect(useConversation.getState().conversation?.turns[0]?.status).toBe("running");
-  expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toEqual({ conversationId: "conversation-1", id: "turn-1", text: "T13 ?", tasks: ["T13"],
+  expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toEqual({ conversationId: "conversation-1", id: "turn-1", text: "T13 ?",
     attachments: [] });
   await useConversation.getState().refresh();
   expect(useConversation.getState().conversation?.turns[0]?.answer).toBe("Checked");

@@ -509,6 +509,10 @@
       "failed_other": "<b>実行が失敗 {{count}}回</b>",
       "jobs_other": "（仕事 {{count}}件）"
     },
+    "live": {
+      "flow": "{{at}} の依頼からの流れ",
+      "reported": "{{at}} に報告"
+    },
     "memberOf": "{{task}} の作業者",
     "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当 {{count}}行を表示",
@@ -530,6 +534,7 @@
       "toNew": "古い順に並んでいます。新しい順にする",
       "toOld": "新しい順に並んでいます。古い順にする"
     },
+    "passed": "責任者へ伝えました",
     "people_other": "（{{count}}人）",
     "placed": {
       "default": "設定どおり",

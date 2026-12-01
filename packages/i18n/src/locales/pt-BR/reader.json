@@ -576,6 +576,10 @@
       "jobs_one": " ({{count}} trabalho)",
       "jobs_other": " ({{count}} trabalhos)"
     },
+    "live": {
+      "flow": "Tudo desde o pedido de {{at}}",
+      "reported": "Relatou às {{at}}"
+    },
     "memberOf": "Membro de {{task}}",
     "moreRequests_many": " (e mais {{count}} solicitações)",
     "moreRequests_one": " (e mais {{count}} solicitação)",
@@ -601,6 +605,7 @@
       "toNew": "Primeiro os mais antigos. Mostrar primeiro os mais recentes",
       "toOld": "Primeiro os mais recentes. Mostrar primeiro os mais antigos"
     },
+    "passed": "Repassado ao responsável",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",

@@ -108,7 +108,7 @@ export async function readAnalysisTurn(index: HistoryTurnRecords, input: Analysi
       usage: turnUsage(inputs.seats.get(seat.key)!.runs.map(turnLaunch), now) };
     for (const row of splitRow(detail, ['skills', 'mcp'])) entries.push({ section: 'seats', row });
   }
-  for (const { runs, request, report, placed, ...job } of work.jobs) {
+  for (const { runs, request, report, placed, placement: _placement, ...job } of work.jobs) {
     const detail = { ...job, ...uses.job(job.id), verdict: verdictWords(job.verdict),
       assignments: runs.map(run => ({ run, link: index.links.get(run) ?? null, modelId: runModels.get(run) ?? null })),
       request: request && { ...request, ...excerpt(request.words, maxWords, request.more) },

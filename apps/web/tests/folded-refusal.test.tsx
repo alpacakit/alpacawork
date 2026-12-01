@@ -55,6 +55,6 @@ test('an admitted send from the folded real card keeps the successful fold and t
   fireEvent.click(document.querySelector('[data-coordinator-capsule] [data-ask-send]')!);
   await waitFor(()=>expect(posts).toHaveLength(1));
   expect(useConversation.getState().open).toBe(false);expect(document.querySelector('[data-coordinator-capsule]')).not.toBeNull();
-  expect(posts[0].intent).toEqual(intent);expect(posts[0].tasks).toEqual(['T3']);expect(posts[0].answers).toBeUndefined();
+  expect(posts[0].intent).toEqual(intent);expect(posts[0].answers).toBeUndefined();
  }finally{narrow.restore();}
 });

@@ -9,7 +9,7 @@ import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText,
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
-/** A visual projection only: recipients, choices and skills precede the person's words. */
+/** A visual projection only: Task labels, choices and skills precede the person's words. */
 export function previewContent(doc: Document) {
   const labels: Label[] = [];
   const text = doc.content.map(block => (block.content ?? []).map(node => {

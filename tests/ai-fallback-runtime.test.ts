@@ -12,6 +12,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { sourceMessage } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -358,16 +359,17 @@ test('a queued coordinator message follows the replacement conversation using th
   const conversation = new CoordinatorConversation(h.root);
   const conversationId = conversation.read().id;
   const first = randomUUID(), joined = randomUUID(), pending = randomUUID();
-  const send = (id: string, plan: object, tasks?: string[]) => conversation.ask({
-    id, conversationId, text: JSON.stringify(plan), attachments: [], tasks,
+  const send = (id: string, plan: object) => conversation.ask({
+    id, conversationId, text: JSON.stringify(plan), attachments: [],
   });
   const app = await startServer(h.root, 0);
   try {
     send(first, { gate: h.gate('first'), receiveJoined: true, sessionLimit: true, fallbackGate: h.gate('answer'), output: 'Replacement reply' });
     await until(() => h.store.read().some(run => run.requestId === first && run.pids.agent), 'first turn starts');
-    send(joined, { output: 'An extra instruction' }, [h.taskId]);
+    send(joined, { output: 'An extra instruction' });
     conversation.sendNow(conversationId, joined);
     await until(() => conversation.read().turns.find(turn => turn.id === joined)?.status === 'joined', 'the earlier AI takes the extra instruction');
+    h.store.write(() => setMessageTasks(h.store.connection, { message: joined, tasks: [h.taskId] }));
     send(pending, { output: 'Follow-up reply' });
     h.release('first');
     await until(() => conversation.read().turns.some(turn => turn.id === first && turn.attempts?.length === 2), 'replacement trial is visible');

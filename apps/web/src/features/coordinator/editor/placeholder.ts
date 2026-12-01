@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import type { Document } from './document';
 
 /**
- * Both input surfaces say the recipients in the draft, independently of the task being viewed. One project says so:
+ * Both input surfaces say the Task labels in the draft, independently of the task being viewed. One project says so:
  * its label already names it.
  */
 export function inputPlaceholder(doc: Document, t: TFunction<'ui'>, isProject: (id: string) => boolean, folded = false): string {

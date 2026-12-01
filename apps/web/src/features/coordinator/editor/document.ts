@@ -1,4 +1,4 @@
-/** The editor document owns its recipients (Task labels) and answer selections. Wire text is a projection. */
+/** The editor document owns its Task labels and answer selections. Wire text is a projection. */
 import { formatTask, taskTokens } from './wire';
 import { z } from 'zod';
 import { parseTaskId, taskIdSchema } from '@alpacawork/contract';
@@ -83,7 +83,7 @@ export function taskReferencesIn(doc: Document, tasks: readonly Task[]) {
     if (node.type === 'text') return node.text;
     if (node.type === 'hardBreak') return '\n';
     const id = node.type === 'taskLabel' ? node.attrs.id : node.type === 'answerLabel' ? node.attrs.task : null;
-    // A formal label is already a chosen recipient; prose references use the same ID-format rule.
+    // A formal label is already a chosen Task; prose references use the same ID-format rule.
     if (id) references.add(id);
     return '\uFFFC';
   }).join('')).join('\n');
@@ -101,9 +101,9 @@ export function answersIn(doc: Document, task?: string): Answer[] {
 }
 /** The person's own words: text that is not blank, or a skill. */
 const isWords = (type: string, text?: string) => type === 'text' ? !!text?.trim() : type === 'skillLabel';
-/** Content shared by retained JSON and live editor nodes; recipient/reply labels and breaks are empty. */
+/** Content shared by retained JSON and live editor nodes; Task and reply labels and breaks are empty. */
 export const hasInlineContent = (type: string, text?: string) => isWords(type, text) || type === 'answerLabel';
-/** Something to send besides its recipients: words, an answer, a skill or attachments. Task labels alone say nothing. */
+/** Something to send besides its Task labels: words, an answer, a skill or attachments. Task labels alone say nothing. */
 export const hasContent = (doc: Document, attachments: readonly unknown[] = []) => attachments.length > 0 || doc.content.some(block => block.content?.some(node => hasInlineContent(node.type, node.type === 'text' ? node.text : undefined)));
 export function filterDocument(doc: Document, keep: (node: Inline) => boolean): Document {
   return { type: 'doc', content: doc.content.map(block => ({ ...block, content: (block.content ?? []).filter(keep) })) };

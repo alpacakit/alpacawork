@@ -92,6 +92,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'config.set': [{ label: 'Change configuration', action: { name: 'config.set' } }],
   'settings.get': [{ label: 'Read the person\'s settings', action: { name: 'settings.read' } }],
   'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } }],
+  'coordinator message.set': [{ label: 'Set the Tasks of a message', action: { name: 'coordinator.message' } }],
   'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.read' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
   'snippet.set': [{ label: 'Add or change a snippet', action: { name: 'snippet.set' } }],
