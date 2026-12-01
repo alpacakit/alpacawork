@@ -45,7 +45,7 @@ const frames = (row: Locator) => row.evaluate(item => new Promise<{ heights: num
     const box = note.getBoundingClientRect(), clip = note.closest('[data-disclosure-body]')?.getBoundingClientRect();
     return box.height >= 1 && (!clip || clip.height >= Math.min(box.height, 1));
   });
-  const copies = () => item.querySelector('[data-working-person]')!.querySelectorAll('[data-working-note]').length;
+  const copies = () => item.querySelectorAll('[data-working-note]').length;
   // What the lead's body shows under the end of its words: nothing, on any frame.
   const band = () => {
     const body = item.querySelector<HTMLElement>('[data-working-person] [data-disclosure-body]')!;
