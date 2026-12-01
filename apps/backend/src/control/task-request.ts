@@ -45,10 +45,10 @@ export class TaskRequestService {
         const closing = question.closing;
         const isAnswer = closing === null || closing.id === input.opId && closing.kind === 'answered';
         if (!isAnswer) assertQuestionReplyApplicable(task.id, question, questionSnapshot(tasks.related(task.id).tasks));
-        const reason = answerDecision(input, actor, question.asked);
+        const taken = answerDecision(input, actor, question.asked);
         // The same answer replay stays an answer, even though its first commit closed the question.
         if (isAnswer) {
-          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, reason },
+          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, taken },
             screenAnswer(db, actor, task.id, questionId));
           return { task: controlTaskHead(tasks.get(input.task)), outcome: { kind: 'answered' as const, opId: input.opId } };
         }
@@ -61,7 +61,7 @@ export class TaskRequestService {
           expectedTaskHash: previous?.taskHash ?? task.hash,
           expectedPlacementRevision: previous?.placementRevision ?? placement.revision },
         { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-          answersQuestion: { id: questionId, title: question.asked.title!, reason,
+          answersQuestion: { id: questionId, title: question.asked.title!, taken,
             state: closing.kind === 'answered' ? 'answered' : 'withdrawn' } }, db);
         } catch (error) {
           if (!(error instanceof Problem)) throw error;

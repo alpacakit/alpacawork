@@ -481,7 +481,7 @@ const definitions = {
     ...causeOptions, ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
-    'In task get --task <task> --question <ID>, check that the question has a Run and decideKinds includes accept. Then AI actors must give --taken. In a mixed question, choose based on the accept items. Use later to discuss or ask before deciding.',
+    'AI actors must give --taken if decideKinds in task get --task <task> --question <ID> includes accept. In a mixed question, choose based on the accept items. Use later to discuss or ask before deciding.',
     'If acceptance items have different outcomes, give the more consequential one (send back over adopt) and explain each item in the answer.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
     'A late answer becomes an ordinary instruction and names the original question in its outcome. Expired questions refuse answers.',

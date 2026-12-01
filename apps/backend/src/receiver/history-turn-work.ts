@@ -132,7 +132,7 @@ const placementTask = (index: HistoryTurnRecords, request: TurnJobRecords['reque
 
 function subjectRun(index: HistoryTurnRecords, request: string, subject: string) {
   const answer = index.answers.get(request)?.answer;
-  const id = answer?.run ?? index.returned.get(subject);
+  const id = answer?.run ?? index.returned.get(subject) ?? index.carrier(subject);
   const job = id ? index.jobOfRun.get(id) : index.jobs.get(subject);
   return { job, run: job && (id ? job.runs.find(run => run.id === id) : reportRun(index, job)) };
 }

@@ -211,8 +211,6 @@ counts the period's Runs that have them. A placement's agent, model and effort a
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
 
-For a rework finding from an answer, `relatedAnswers` gives other judgments on the same Run.
-
 A History turn belongs to the local day it began. Use the same project, time zone and dates as
 `analysis usage`. Across all time each task Run is counted once under its top-level Task.
 Shorter periods can give different totals because `usage` selects Runs by their start date.

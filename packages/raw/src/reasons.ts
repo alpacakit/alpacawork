@@ -67,16 +67,14 @@ export const placedReasonSchema = z.strictObject({ code: z.enum(PLACED_AS), note
   .refine(placed => (placed.code === 'exception') === (placed.note !== undefined), 'Only a placement exception needs a note');
 export const triggerReasonSchema = z.strictObject({ code: z.enum(TRIGGERS), fields: z.array(z.string()).min(1), note: reasonNoteSchema.optional() });
 
-const decisionReasonFields = { taken: takenReasonSchema.optional(), placed: placedReasonSchema.optional(),
-  // An explicit --taken later starts work on a new result without recording a verdict.
-  answerDeferred: z.literal(true).optional() };
+const decisionReasonFields = { taken: takenReasonSchema.optional(), placed: placedReasonSchema.optional() };
 export const requestActionReasonSchema = z.strictObject(decisionReasonFields)
-  .refine(reason => reason.taken !== undefined || reason.placed !== undefined || reason.answerDeferred === true, 'A request reason needs a decision or placement');
+  .refine(reason => reason.taken !== undefined || reason.placed !== undefined, 'A request reason needs taken or placed');
 export type RequestActionReason = z.infer<typeof requestActionReasonSchema>;
 
 export const actionReasonSchema = z.strictObject({
   ...decisionReasonFields, trigger: triggerReasonSchema.optional(),
-}).refine(reason => reason.taken !== undefined || reason.placed !== undefined || reason.trigger !== undefined || reason.answerDeferred === true, 'A reason needs a decision, placement or trigger');
+}).refine(reason => reason.taken !== undefined || reason.placed !== undefined || reason.trigger !== undefined, 'A reason needs taken, placed or trigger');
 
 export type ActionReason = z.infer<typeof actionReasonSchema>;
 export type TakenReason = z.infer<typeof takenReasonSchema>;

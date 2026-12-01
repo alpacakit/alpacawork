@@ -1,4 +1,4 @@
-import type { ActionReason, RequestActionReason } from '@alpacawork/raw';
+import type { ActionReason, TakenReason } from '@alpacawork/raw';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 /**
  * Questions and the records that go to a requester at once: a question to its chosen destination, its
@@ -96,7 +96,7 @@ export function ask(tx: ControlTx, input: { actor: TaskActor; runId: RunId; task
  * Run. TaskRequestService calls it for task request --answers.
  */
 export function answer(tx: ControlTx, input: { actor: TaskActor; taskId: string; questionId: string; body: string;
-  opId: string; reason?: RequestActionReason }, userWords: string | null = null): void {
+  opId: string; taken?: TakenReason }, userWords: string | null = null): void {
   const tasks = tasksIn(tx), task = tasks.get(input.taskId), fingerprint = operationFingerprint(input);
   if (replayed(tx, task, input.opId, 'answered', fingerprint)) return;
   assertWritable(task);
@@ -105,7 +105,7 @@ export function answer(tx: ControlTx, input: { actor: TaskActor; taskId: string;
   new TaskTransition().appendRecord(tx, task.id, { id: input.opId, kind: 'answered', at: now(), title: null,
     description: null, actor: input.actor, fromState: null, toState: null, questionId: input.questionId,
     answerParts: answerParts(asked.decide!, input.actor.kind === 'human' ? input.body : userWords, input.body),
-    ...(input.reason && { reason: input.reason }),
+    ...(input.taken && { reason: { taken: input.taken } }),
     operationFingerprint: fingerprint }, input.body);
   notify(tx, tasks.projectFor(task.id), 'answer', task.id, input.opId);
 }

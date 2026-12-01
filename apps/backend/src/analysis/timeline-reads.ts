@@ -303,26 +303,18 @@ export async function readFindings(root: string, input: AnalysisFindingsInput): 
   const scope = input.scope ?? 'self', records = await readTimelineRecords(root, input.task, scope), window = windowOf(records, {});
   const thresholds = thresholdsOf(input.threshold), chosen = input.rules ?? allRules;
   const stepless = !records.runs.some(run => run.steps !== null && run.started !== null && run.state !== 'joined');
-  const found = findFindings(records, window, chosen, thresholds), page = found.slice(0, input.limit ?? FINDINGS);
-  const findings = page.map(item => {
+  const found = findFindings(records, window, chosen, thresholds);
+  const findings = found.slice(0, input.limit ?? FINDINGS).map(item => {
     const id = `${item.rule}:${item.anchor}`;
     return { id, rule: item.rule, at: iso(item.at), durationMs: item.durationMs, lane: item.lane, count: item.count,
       threshold: thresholds[item.rule], source: item.source, evidence: item.evidence, ...(item.taken && { taken: item.taken }), line: evidenceLine(records, item.evidence[0]!),
       url: sceneUrl(records.root, scope, { at: item.at, finding: id }) };
   });
-  const logIds = new Set(page.flatMap(item => item.rule === 'rework' ? [item.anchor] : []));
-  const relatedAnswers = logIds.size ? records.tasks.flatMap(task => {
-    const answers = [...resultAnswers(task.log).values()];
-    const subjects = new Set(answers.filter(({ entry }) => logIds.has(entry.id)).map(answer => answer.run));
-    return answers.flatMap(({ entry, question, run }) => entry.reason?.taken && subjects.has(run) && !logIds.has(entry.id)
-      ? [{ log: entry.id, task: task.id, at: entry.at, run, question, taken: entry.reason.taken }] : []);
-  }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : [];
   return {
     head: { ...headOf(records, input.timeZone), from: iso(window.from), to: iso(window.to) },
     rules: { set: 'experimental', used: chosen.map(rule => ({ rule, threshold: thresholds[rule] })),
       skipped: stepless ? chosen.filter(rule => STEP_RULES.has(rule)).map(rule => ({ rule, reason: 'no-step-times' as const })) : [] },
     findings, total: found.length, url: sceneUrl(records.root, scope),
-    ...(relatedAnswers.length && { relatedAnswers }),
   };
 }
 

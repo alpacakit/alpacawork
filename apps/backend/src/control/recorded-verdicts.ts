@@ -15,7 +15,7 @@ export function resultAnswers(log: readonly TaskLog[]) {
   const questions = new Map<string, TaskLog>(), answers = new Map<string, Answer>();
   for (const entry of log) {
     if (entry.kind === 'asked') questions.set(entry.id, entry);
-    if (!entry.reason?.taken && !entry.reason?.answerDeferred) continue;
+    if (!entry.reason?.taken) continue;
     const id = entry.kind === 'answered' ? entry.questionId : isRequestLog(entry.kind) ? entry.answers : undefined;
     const asked = id ? questions.get(id) : undefined;
     if (asked?.runId && asked.askedTo !== undefined)

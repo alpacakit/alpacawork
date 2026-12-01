@@ -6,7 +6,7 @@ import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './f
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, TAKEN, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { turnJobSchema, turnKeySchema, turnReasonSchema, turnSeatSchema, turnVerdictSchema, turnWorkSchema, verdictQuestionSchema } from './history-turns.js';
+import { turnJobSchema, turnKeySchema, turnReasonSchema, turnSeatSchema, turnVerdictSchema, turnWorkSchema } from './history-turns.js';
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
 
@@ -562,9 +562,6 @@ export const analysisFindingsViewSchema = z.strictObject({
     skipped: z.array(z.strictObject({ rule: z.enum(analysisFindingRules), reason: z.literal('no-step-times') })),
   }),
   findings: z.array(analysisFindingSchema), total: count, url: z.string(),
-  /** Other judgments about the Runs named by the returned answer rework findings. */
-  relatedAnswers: z.array(z.strictObject({ log: z.string(), task: taskIdSchema, at: instant, run: runId,
-    question: verdictQuestionSchema, taken: takenReasonSchema })).optional(),
 });
 const stepAt = z.strictObject({ step: count, tool: z.string(), line: z.string(), from: instant.nullable(), to: instant.nullable() });
 export const analysisAtViewSchema = z.strictObject({

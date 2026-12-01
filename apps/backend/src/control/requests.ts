@@ -31,7 +31,7 @@ import { canResumeInDirectory, launchDirectory } from './launch-directory.js';
 import { launchCwd } from './project-settings.js';
 import { freezeAiStack } from '../ai-stack.js';
 import { givesLaunchValues, placementReason, priorResult, resultDecision, type DecisionOptions, type PlacementOptions } from './action-reasons.js';
-import type { RequestActionReason } from '@alpacawork/raw';
+import type { TakenReason } from '@alpacawork/raw';
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
@@ -48,7 +48,7 @@ export type RequestContext = {
     request: NewRequest, run: RunRecord) => void;
 } & (
   | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: {
-      id: string; title: string; state: 'answered' | 'withdrawn'; reason?: RequestActionReason };
+      id: string; title: string; state: 'answered' | 'withdrawn'; taken?: TakenReason };
     reasons?: DecisionOptions & PlacementOptions }
   | { purpose: 'return_continuation'; returnIds: readonly string[] });
 function reject(code: ProblemCode, message: string, reason: ProblemReason,
@@ -99,7 +99,7 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   const asked = context.purpose === 'instruction' ? context.reasons : undefined;
   const answer = context.purpose === 'instruction' ? context.answersQuestion : undefined;
   // A decision without a result was ignored at admission. A retry compares only the decision that was kept.
-  const differentTaken = answer ? !isDeepStrictEqual(saved.reason, answer.reason) :
+  const differentTaken = answer ? !isDeepStrictEqual(taken, answer.taken) :
     taken && (taken.code !== asked?.taken || (taken.cause ?? undefined) !== asked?.cause ||
       !isDeepStrictEqual(taken.aspects, asked?.aspects ?? []) || taken.note !== asked?.causeNote);
   if (differentTaken || placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote)
@@ -296,13 +296,12 @@ export class RequestService {
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const given = givesLaunchValues(input);
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
-          const taken = reasons && resultDecision(reasons, author, priorResult(tx, task, placement.id, author, callerRun?.task ?? null, aboutRun));
-          const reason = context.purpose === 'instruction' && context.answersQuestion ? context.answersQuestion.reason :
-            taken || placed ? { ...(taken && { taken }), ...(placed && { placed }) } : undefined;
+          const taken = context.purpose === 'instruction' && context.answersQuestion ? context.answersQuestion.taken :
+            reasons && resultDecision(reasons, author, priorResult(tx, task, placement.id, author, callerRun?.task ?? null, aboutRun));
           const request: NewRequest = { id: input.requestId, taskId: task.id, placementId: placement.id,
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,
-            ...(reason && { reason }),
+            ...(taken || placed ? { reason: { ...(taken && { taken }), ...(placed && { placed }) } } : {}),
             mode, body: input.body, purpose: review ? 'review_send_back' : context.purpose, author,
             submittedAt: new Date().toISOString(), deliveryState,
             aiExplicit: input.aiStack !== undefined || Object.keys(input.selected ?? {}).length > 0,

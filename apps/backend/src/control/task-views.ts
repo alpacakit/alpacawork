@@ -223,7 +223,7 @@ function questionDetail(source: ControlSource, task: SourceTask, questionId: str
  * and the instruction whose arrival withdrew it in place of an answer (`replacedBy`).
  */
 function questionRecords(log: readonly TaskLog[], { asked, closing }: ReturnType<typeof questionsOf>[number]) {
-  return { runId: asked.runId ?? null, decideKinds: asked.decide.map(item => typeof item.decide_kind === 'string' ? item.decide_kind : null),
+  return { decideKinds: asked.decide.map(item => typeof item.decide_kind === 'string' ? item.decide_kind : null),
     ...(closing?.kind === 'answered' ? { answerParts: closing.answerParts ?? null } : {}),
     ...(closing?.kind === 'question_withdrawn' ? { replacedBy: replacing(log, closing.originCauseId) } : {}) };
 }
