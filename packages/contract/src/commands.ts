@@ -336,6 +336,7 @@ const definitions = {
       boolean('effortMissing', 'First owner Runs without a recorded effort, or turns without an owner Run'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
       text('taken', 'Recorded outcome (adopted, fix, redo, dropped, none)'),
+      text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
       text('by', 'Breakdown (model, effort, agent, project, taken, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
       text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),

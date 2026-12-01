@@ -172,7 +172,7 @@ export class AnalysisTurnReader {
 
     const today = date(now), head = makeHead(project, zone, today, Number.isFinite(first) ? date(Math.min(now, first)) : null, input);
     const selection = ['turns', project, ownProject, zone, head.period, input.task, input.task && scope, input.by, input.key, input.value,
-      input.model, input.effort, input.effortMissing === true, input.skill, input.mcp, input.taken];
+      input.model, input.effort, input.effortMissing === true, input.skill, input.mcp, input.taken, input.reason];
     const breakdown = !!input.by && !input.key;
     const missingTallies = breakdown && (input.by === 'skill' || input.by === 'mcp') ? new Set<string>() : undefined;
     const grouped = new Map<string, { key: string; label: string; turns: number; tokens: number | null; fix: number }>();
@@ -184,6 +184,7 @@ export class AnalysisTurnReader {
       if (slices.due) await slices.pause();
       const codes = outcomes(item.row);
       if (!inDays(date(item.from), head.period) || input.taken && !codes.includes(input.taken)) continue;
+      if (input.reason && !item.row.reasons.includes(input.reason)) continue;
       const identity = item.owner && usageIdentity(item.owner, models);
       if (!matchesUsage(identity ?? { name: '', effort: null }, input)) continue;
       if (input.skill && !tools(item, 'skill', tallies).has(input.skill)) continue;
