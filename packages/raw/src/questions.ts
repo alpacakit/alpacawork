@@ -7,6 +7,14 @@ export type AskedLog = TaskLog & { kind: 'asked'; askedTo: string | null; decide
 /** A question and the first log that closed it: its answer, its withdrawal, or the stop that expired it. */
 export type Question = { asked: AskedLog; closing: TaskLog | null };
 
+/** One acceptance item is enough for the answer to carry a judgment of the result. */
+export const asksToAccept = (items: readonly Readonly<Record<string, unknown>>[]) =>
+  items.some(item => item.decide_kind === 'accept');
+
+/** A question can record a verdict only when it asks for acceptance of a Run's result. */
+export const canJudgeAnswer = (runId: string | undefined, items: readonly Readonly<Record<string, unknown>>[]) =>
+  !!runId && asksToAccept(items);
+
 const isAsked = (entry: TaskLog): entry is AskedLog => entry.kind === 'asked' && entry.askedTo !== undefined && entry.decide !== undefined;
 /** An answer or a withdrawal closes the question it names; a stop expires every question asked before it. */
 const closes = (entry: TaskLog, asked: AskedLog) =>

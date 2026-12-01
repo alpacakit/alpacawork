@@ -1,10 +1,10 @@
-import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
+import { adoptedReview, resultAnswers, reviewAdoptions } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import { questionsOf } from '@alpacawork/raw/questions';
+import { asksToAccept, questionsOf } from '@alpacawork/raw/questions';
 import type { AnswerParts, TakenReason } from '@alpacawork/raw';
 
 export type Interval = { from: number; to: number };
@@ -72,7 +72,7 @@ export type UserQuestion = {
 };
 /** Whether a question asks to take a result as it is: any item the asker marked `accept`. */
 export function questionKind(decide: readonly Readonly<Record<string, unknown>>[]) {
-  return { accept: decide.some(item => item.decide_kind === 'accept') };
+  return { accept: asksToAccept(decide) };
 }
 
 /**
@@ -190,6 +190,7 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
   const classified = new Set<string>();
   for (const history of logs) {
     const approvals = reviewAdoptions(history);
+    const answers = resultAnswers(history);
     for (const entry of history) {
       if (Date.parse(entry.at) < since) continue;
       if ((instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
@@ -197,8 +198,9 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
       const by = speaksForUser(entry.actor) ? 'user' : 'ai';
       if (approvals.has(entry.id)) decisions.push({ by, taken: adoptedReview(null) });
       if (reason?.taken && entry.id !== initial?.id) {
-        decisions.push({ by, taken: reason.taken });
         if (isRequestLog(entry.kind)) classified.add(entry.id);
+        const answer = answers.get(entry.id);
+        decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
       }
     }
   }

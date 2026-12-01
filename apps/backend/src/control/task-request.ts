@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Caller } from './authorize.js';
 import { RequestService } from './requests.js';
+import { answerDecision } from './action-reasons.js';
 import { answer } from './task-questions.js';
 import { ControlTaskStore, TaskRepository } from './task-store.js';
 import { withControlWrite } from './task-transition.js';
@@ -41,13 +42,16 @@ export class TaskRequestService {
       return withControlWrite(this.root, (tx, db) => {
         const { runs } = tx, tasks = new TaskRepository(this.root, db), task = tasks.get(input.task);
         const question = replyQuestion(task.id, task.meta.log, questionId);
+        const closing = question.closing;
+        const isAnswer = closing === null || closing.id === input.opId && closing.kind === 'answered';
+        if (!isAnswer) assertQuestionReplyApplicable(task.id, question, questionSnapshot(tasks.related(task.id).tasks));
+        const taken = answerDecision(input, actor, question.asked);
         // The same answer replay stays an answer, even though its first commit closed the question.
-        if (question.closing === null || question.closing.id === input.opId && question.closing.kind === 'answered') {
-          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId },
+        if (isAnswer) {
+          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, taken },
             screenAnswer(db, actor, task.id, questionId));
           return { task: controlTaskHead(tasks.get(input.task)), outcome: { kind: 'answered' as const, opId: input.opId } };
         }
-        assertQuestionReplyApplicable(task.id, question, questionSnapshot(tasks.related(task.id).tasks));
         const previous = runs.getRequest(input.opId), placement = runs.responsiblePlacement(task.id);
         if (!placement) throw new Problem(PROBLEM_CODE.responsibleMissing, 'Task needs a responsible placement',
           { task: task.id, questions: questionsOf(task.meta.log).filter(q => q.closing === null).map(q => q.asked.id) },
@@ -57,8 +61,8 @@ export class TaskRequestService {
           expectedTaskHash: previous?.taskHash ?? task.hash,
           expectedPlacementRevision: previous?.placementRevision ?? placement.revision },
         { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-          answersQuestion: { id: questionId, title: question.asked.title!,
-            state: question.closing.kind === 'answered' ? 'answered' : 'withdrawn' } }, db);
+          answersQuestion: { id: questionId, title: question.asked.title!, taken,
+            state: closing.kind === 'answered' ? 'answered' : 'withdrawn' } }, db);
         } catch (error) {
           if (!(error instanceof Problem)) throw error;
           throw new Problem(error.code, error.message, {
@@ -79,7 +83,7 @@ export class TaskRequestService {
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
       selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-      reasons: { taken: input.taken, cause: input.cause, aspects: input.aspects, causeNote: input.causeNote,
+      reasons: { taken: input.taken === 'later' ? undefined : input.taken, cause: input.cause, aspects: input.aspects, causeNote: input.causeNote,
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
     return { task: controlTaskHead(task), ...(ignoredTaken && { ignoredTaken: true }),

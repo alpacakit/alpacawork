@@ -110,8 +110,8 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
     </span>}>
     <div data-coordinator-surface className="pt-2 text-sm">
       <section className="flex flex-col gap-4 pb-4">
-        {label ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><AgentMark name={next.agent} className="size-4" /><span className="cap-box">{agentShortName(next.agent)}</span></h3>
+        {label ? <div className="flex flex-wrap items-center gap-2">
+          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><AgentMark name={next.agent} roomy className="size-4" /><span className="cap-box">{agentShortName(next.agent)}</span></h3>
           {/* Whole, wrapped where it is long. With no model chosen there is nothing to say beside the agent. */}
           {next.values.model && <span className="min-w-0 text-xs wrap-anywhere text-muted">{label.full}</span>}
         </div>

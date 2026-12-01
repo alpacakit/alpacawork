@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { FeedTask } from "../WaitingReportActions";
 import type { TurnFollow, TurnVerdict } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { notUsed, sentBack } from "@/domain/history-turns";
@@ -7,11 +9,15 @@ import { EndWord, Said, SENT_BACK_INK, useTurnWords, verdictIcon, verdictTone } 
  * Who took what came back, and how, as a row of its own beside whoever decided it: never on the line of the one whose
  * result it was. A result not used says why, and what became of it. `mark`: its mark in the words, where no line carries it.
  */
-export function Verdict({ verdict, by, of, next, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; next: TurnFollow | null; jump?: () => void; mark: boolean }) {
+export function Verdict({ verdict, by, of, result, taskId, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; /** The address of what its turn ended on, shown right above. */ result?: string; taskId: string; jump?: () => void; mark: boolean }) {
   const { t, clock, reason, spaced } = useTurnWords();
+  const { question, next } = verdict;
   const tone = verdictTone(verdict), ink = sentBack(verdict) ? SENT_BACK_INK : tone, back = notUsed(verdict);
-  const what = t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
-  const who = by ? spaced(by) : "", at = verdict.at ? clock(verdict.at) : "";
+  const parent = useContext(FeedTask)?.parent;
+  const what = question?.title && !result?.endsWith(`:${question.id}`) ? t("turns.judge.question", { title: question.title }) : t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
+  const asked = question?.askedTo;
+  const judge = !question ? by : asked === null ? t("reportFeed.row.party.you") : asked === taskId ? t("reportFeed.row.party.self") : asked === parent ? t("reportFeed.row.party.parent") : asked!;
+  const who = judge ? spaced(judge) : "", at = verdict.at ? clock(verdict.at) : "";
   const says = <span className="min-w-0 text-ink [word-break:auto-phrase]">{mark && <span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>}
     <Said k={`turns.judge.${who ? at ? "byAt" : "by" : at ? "at" : "none"}`} values={{ who, at, what, took }} tone={ink} /></span>;
   if (!back) return <span data-verdict={verdict.code}>{says}</span>;

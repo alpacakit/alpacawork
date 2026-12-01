@@ -24,7 +24,7 @@ import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
-import { TONE, stateWord } from "@/components/ui/tone";
+import { TONE, stateWord, type Tone } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -577,11 +577,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
-  const item = (row: HistoryRow) => <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
+  const item = (row: HistoryRow, joined: Tone | null = null) => <HistoryItem key={row.key} row={row} joined={joined} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
   const passedRow = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
-  const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
+  const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
   const feed = <WaitFrom.Provider value={opening ? waitFrom : undefined}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
@@ -595,8 +595,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
-          <ol className="m-0 flex list-none flex-col p-0">{turn.above.map(item)}
-            {turn.head && <TurnPlace live={turn.key === liveTurn?.key} {...workOf(turn)!} />}
+          <ol className="m-0 flex list-none flex-col p-0">{turn.above.map((row, at) => item(row, at > waitAt(turn) ? waitTone(turn) : null))}
+            {turn.head && <TurnPlace live={turn.key === liveTurn?.key} waits={waitTone(turn)} {...workOf(turn)!} />}
             {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.get(row.key)?.map(passedRow)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
@@ -613,10 +613,19 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
 
 const NO_ROWS: readonly HistoryRow[] = [];
 
+/** Where in a turn stands the record that waits, and its line's colour. */
+const waitAt = (turn: FeedTurn) => turn.above.findIndex(row => row.report.currentWait);
+const waitTone = (turn: FeedTurn) => { const row = turn.above[waitAt(turn)]; return row ? reportTone(row.report) : null; };
+
 /** A turn's work in its turn, unless the card of the work going on holds it. */
-function TurnPlace({ live, ...turn }: TurnWorkProps & { live: boolean }) {
+function TurnPlace({ live, waits, ...turn }: TurnWorkProps & { live: boolean; waits: Tone | null }) {
   const { runs, work } = useContext(WorkingView)!;
-  return live && (runs.length > 0 || work.length > 0) ? null : <li data-motion-key={`work:${turn.turnKey}`}><TurnWork {...turn} /></li>;
+  return live && (runs.length > 0 || work.length > 0) ? null : <li data-motion-key={`work:${turn.turnKey}`} className="relative">{waits && <JoinLine tone={waits} end="bottom-2" />}<TurnWork {...turn} /></li>;
+}
+
+/** The line of the turn that waits on you, carried down from the record that waits over what stands between it and the turn's work, so it is read as that record's. */
+function JoinLine({ tone, inside = false, end = "bottom-0" }: { tone: Tone; inside?: boolean; end?: string }) {
+  return <span aria-hidden data-turn-line className={`${ON_RAIL} ${inside ? "-ml-(--gutter)" : ""} top-0 ${end} w-0.5 bg-current ${TONE[tone]}`} />;
 }
 
 /** What the Coordinator passed on of your words, under them: that it did, and a press for what it said. */
@@ -634,7 +643,7 @@ const PassedOn = memo(function PassedOn({ row, open, onToggle, task, gallery, on
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
  * the feed, so moving along a long History draws the two rows it moves between and no others.
  */
-const HistoryItem = memo(function HistoryItem({ row, pressed, flash, ...props }: RowProps & { pressed: boolean; flash: boolean }) {
+const HistoryItem = memo(function HistoryItem({ row, joined, pressed, flash, ...props }: RowProps & { joined: Tone | null; pressed: boolean; flash: boolean }) {
   const report = row.report, taskId = props.task.id;
   const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
   // A row is pointed at or jumped to, and darkens; one that is the current wait keeps its line and its own colours.
@@ -642,16 +651,18 @@ const HistoryItem = memo(function HistoryItem({ row, pressed, flash, ...props }:
   const point = (key: string | null) => useTimeView.getState().hover(taskId, key);
   // The existing lit/hover line follows the whole record, including its body while open.
   const tone = reportTone(report);
-  const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
+  // Between the record that waits and its turn's work the line is the turn's whatever is pointed at; the words darken.
+  const carried = joined !== null && !report.currentWait;
+  const line = carried ? <JoinLine tone={joined} inside /> : lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
     : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
   const yours = row.flow.from.party === "you" && report.kind === "dialogue";
   return <li data-report-key={row.key} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
     className="group/row relative pl-(--gutter)">
-    {yours && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
+    {yours && !carried && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
     <RecordRow row={row} line={line} {...props} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
+}, (a, b) => sameRow(a.row, b.row) && a.joined === b.joined && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void };

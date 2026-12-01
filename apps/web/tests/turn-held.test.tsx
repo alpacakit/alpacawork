@@ -13,7 +13,7 @@ import { indexOf, tree } from './fixtures';
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); useConnection.setState({ offline: false }); });
 const listed = indexOf(tree()), index = { ...listed, person: { ...listed.person, settings: 'stored-settings', notices: 'stored-notices' } };
-const work: TurnWork = { version: 'v1', ms: 0, toResult: true, tokens: null, seats: [], jobs: [], notes: [], working: [], verdict: null, next: null };
+const work: TurnWork = { version: 'v1', ms: 0, toResult: true, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] };
 const stats: TaskRunStats = { ms: 1, runs: 1, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 }, tokensUnknown: 0, usesUnknown: 0, models: [], skills: [], mcp: [] };
 const client = () => { const made = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); cleanup.push(() => made.clear()); return made; };
 

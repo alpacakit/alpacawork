@@ -168,6 +168,7 @@ export class RunStore {
     });
   }
   sessionOwner(sessionIds: readonly string[]) { return this.at(() => this.storeReads.sessionOwner(sessionIds)); }
+  getReturns(ids: readonly string[]) { return this.at(() => this.reads.getReturns(ids)); }
   getReturn(id: string) { return this.at(() => this.reads.getReturn(id)); }
   readReturns(project?: string): StoredReturn[] { return this.at(() => this.reads.returns(project)); }
   readReturnsForTask(taskId: string, project?: string): StoredReturn[] { return this.at(() => this.storeReads.returnsForTask(taskId, project)); }

@@ -5,9 +5,11 @@
  * carried returns are drawn here; the caller reads every fact a line needs at its read point.
  */
 import { isNotice, questionText, requestHeading } from '@alpacawork/contract';
+import { ANSWER_TAKEN, ANSWER_TAKEN_GUIDE } from '@alpacawork/contract/inputs';
 import type { RunId } from '@alpacawork/contract/fields';
 import { runNumber } from '@alpacawork/contract/run';
 import type { FieldItem, TaskState } from '@alpacawork/raw';
+import { canJudgeAnswer } from '@alpacawork/raw/questions';
 import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { Obligations, ReturnLifecycle } from './return-lifecycle.js';
 import type { ReturnClosure, ReturnNotice } from './return-rules.js';
@@ -18,7 +20,7 @@ export type ReturnLine = { id: string } & (
   | { outcome: ReturnClosure; request: Pick<StoredRequest, 'id' | 'body'>;
     from: { by: 'worker'; placementId: string; runId: RunId | null; reason?: string | null } | { by: 'child'; taskId: string; reason: string | null } }
   /** A question a Task asked, with its full text (contract questionText of what it fixed). */
-  | { outcome: 'question'; taskId: string; questionId: string; title: string; text: string }
+  | { outcome: 'question'; taskId: string; questionId: string; title: string; text: string; accept: boolean }
   | { outcome: 'urgent'; taskId: string; reason: string }
   /** The answer to a question the Task asked, with its fixed text. */
   | { outcome: 'answer'; taskId: string; questionId: string; text: string; closureReason?: 'destination_invalid' }
@@ -77,7 +79,8 @@ function forms(line: ReturnLine): { full: string; short: string } {
   switch (line.outcome) {
     case 'question': {
       const head = `- Task ${line.taskId}: ${words} ${line.questionId} "${line.title}"`;
-      const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -`;
+      const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -` +
+        (line.accept ? ` --taken <${ANSWER_TAKEN.join('|')}>\n  ${ANSWER_TAKEN_GUIDE}` : '');
       return { full: [`${head}:`, line.text, answer].join('\n'),
         short: [`${head} — full text: ${questionCommand(line.taskId, line.questionId)}`, answer].join('\n') };
     }
@@ -181,8 +184,11 @@ export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredR
     }
     const { log, task } = required(cause, 'cause log');
     switch (row.outcome) {
-      case 'question': return { id: row.id, outcome: 'question', taskId: task.id, questionId: log.id,
-        title: required(log.title, 'question title'), text: questionText(required(log.decide, 'question') as FieldItem[]) };
+      case 'question': {
+        const items = required(log.decide, 'question') as FieldItem[];
+        return { id: row.id, outcome: 'question', taskId: task.id, questionId: log.id,
+          title: required(log.title, 'question title'), text: questionText(items), accept: canJudgeAnswer(log.runId, items) };
+      }
       case 'urgent': return { id: row.id, outcome: 'urgent', taskId: task.id,
         reason: required(log.urgentReason, 'urgent reason') };
       case 'answer': return { id: row.id, outcome: 'answer', taskId: task.id,

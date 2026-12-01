@@ -7,6 +7,8 @@ import { breakdown, changeMarks, segments, situationAt, spans, thinkingIntervals
 import { lastEndedAt, taskOutcome, userQuestions } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { evidenceDigest, shellDirectory } from '@alpacawork/backend/test-dist/runs/shell-evidence.js';
 import { DEFAULT_THRESHOLDS, findFindings, thresholdsOf } from '@alpacawork/backend/test-dist/analysis/findings.js';
+import { taskReasons } from '@alpacawork/backend/test-dist/control/action-reasons.js';
+import { record } from './runs-fixtures.ts';
 import { changeEvents, scopeChangeEvents } from '@alpacawork/backend/test-dist/analysis/changes.js';
 
 const MIN = 60_000;
@@ -354,6 +356,21 @@ test('large output counts each tool result at or above the character threshold',
     steps: [step(0, 0, 1, { outputChars: 39_999 }), step(1, 1, 2, { outputChars: 40_000 })],
   })]);
   assert.deepEqual(find(data, 'large-output').map(item => [item.count, item.evidence]), [[40_000, [{ run: 'R1', step: 1 }]]]);
+});
+
+test('answer and instruction verdicts do not confuse a Run ID with a request ID', () => {
+  const taken = { code: 'fix', cause: 'shortfall', aspects: [], of: 'R1' } as const;
+  const log = [{ ...asked('question', 1), runId: 'R1' },
+    entry('answer', 'answered', 2, { questionId: 'question', reason: { taken: { ...taken, aspects: [] } } }),
+    entry('instruction', 'request_accepted', 3, { reason: { taken: { ...taken, aspects: [] } } })];
+  const original = run('R1', { request: 'earlier' }), other = run('R2', { request: 'R1' });
+  const data = records([task('T1', log)], [original, other]);
+  const judged = (id: string) => find(data, 'rework').find(finding => finding.evidence[0]?.log === id)?.evidence.at(-1);
+  assert.deepEqual([judged('answer'), judged('instruction')], [{ run: 'R1' }, { run: 'R2' }]);
+  const reasons = taskReasons(log, [record('R1', { requestId: original.request }), record('R2', { requestId: other.request })]);
+  assert.deepEqual(reasons.map(reason => [reason.on, reason.taken?.of]), [
+    ['answer', { run: 'R1', request: 'earlier' }], ['request', { run: 'R2', request: 'R1' }],
+  ]);
 });
 
 test('an unrecorded decision stays undetermined after the requester moves on', () => {

@@ -6,7 +6,7 @@ import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './f
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, TAKEN, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { turnJobSchema, turnKeySchema, turnReasonSchema, turnSeatSchema, turnWorkSchema } from './history-turns.js';
+import { turnJobSchema, turnKeySchema, turnReasonSchema, turnSeatSchema, turnVerdictSchema, turnWorkSchema } from './history-turns.js';
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
 
@@ -146,7 +146,7 @@ const analysisTurnRowSchema = z.strictObject({
   from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, asks: count, ...turnExcerpt.shape,
   owner: z.strictObject({ agent: z.string(), model: z.string(), effort: z.string().nullable() }).nullable(),
   launches: count, runMs: count, wall: count, tokens: count.nullable(), tokensUnknown: count, live: count, agents: count,
-  taken: analysisTurnTakenSchema, cause: z.enum(CAUSES).nullable(), reasons: z.array(turnReasonSchema),
+  verdicts: z.array(turnVerdictSchema.pick({ code: true, cause: true })), reasons: z.array(turnReasonSchema),
   merged: turnKeySchema.nullable(), value: count.nullable(),
 });
 const analysisTurnCountsSchema = z.strictObject({
@@ -495,9 +495,9 @@ const changeSchema = z.strictObject({
 });
 export const analysisMarkSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...markBase, kind: z.literal('instruction'), task: taskIdSchema, request: z.string(), by: instructionBy,
-    purpose: instructionPurpose, taken: takenReasonSchema.nullable(), placed: placedReasonSchema.nullable(),
+    purpose: instructionPurpose, taken: takenReasonSchema.nullable(), answeredBy: recipient.optional(), placed: placedReasonSchema.nullable(),
     answers: z.string().nullable(), firstLine: z.string().nullable() }),
-  z.strictObject({ ...markBase, kind: z.literal('answer'), task: taskIdSchema, question: z.string(), by: recipient }),
+  z.strictObject({ ...markBase, kind: z.literal('answer'), task: taskIdSchema, question: z.string(), by: recipient, taken: takenReasonSchema.optional() }),
   z.strictObject({ ...markBase, kind: z.literal('question-withdrawn'), task: taskIdSchema, question: z.string(), log: z.string() }),
   z.strictObject({ ...markBase, kind: z.literal('report'), task: taskIdSchema, log: z.string(), state: z.string().nullable(), title: z.string().nullable(), taken: takenReasonSchema.nullable() }),
   z.strictObject({ ...markBase, kind: z.literal('moved'), task: taskIdSchema, log: z.string() }),

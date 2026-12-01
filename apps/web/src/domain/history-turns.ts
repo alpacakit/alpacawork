@@ -64,10 +64,11 @@ export const sentBack = (verdict: TurnVerdict | null | undefined) => verdict?.co
 export const setAside = (verdict: TurnVerdict | null | undefined) => verdict?.code === "dropped";
 export const notUsed = (verdict: TurnVerdict | null | undefined) => sentBack(verdict) || setAside(verdict);
 /** A verdict counts on a result that came back; a Run that failed says only that. */
-export const verdictOf = (job: TurnJob) => job.report && !job.report.failure ? job.verdict : null;
+export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
+export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
-type Ends = { end: NonNullable<TurnJob["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
+type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
 /** What became of one seat's reports, counted from its jobs. */
 export type SeatOutcome = {
   /** Whoever took them, when one did; null when several did or the record does not say. */
@@ -79,32 +80,38 @@ export type SeatOutcome = {
   afterFailure: string | null;
 };
 const tally = <T>(list: readonly T[]): [T, number][] => [...list.reduce((sum, each) => sum.set(each, (sum.get(each) ?? 0) + 1), new Map<T, number>())].sort((a, b) => b[1] - a[1]);
-const reasons = (jobs: readonly TurnJob[]) => {
-  const verdicts = jobs.map(job => job.verdict!);
+const reasons = (verdicts: readonly TurnVerdict[]) => {
   return { causes: tally(verdicts.flatMap(verdict => verdict.cause ?? [])), aspects: tally(verdicts.flatMap(verdict => verdict.aspects)),
     notes: verdicts.flatMap(verdict => verdict.note ?? []) };
 };
 export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
   const jobs = work.jobs.filter(job => job.seat === seat), byId = new Map(work.jobs.map(job => [job.id, job]));
   const reported = jobs.filter(job => job.report && !job.report.failure), failed = jobs.filter(job => job.report?.failure);
-  const backs = reported.filter(job => sentBack(job.verdict)), dropped = reported.filter(job => setAside(job.verdict));
-  // A job sent back that itself answered an earlier send-back is that one's history, not another piece of work.
-  const followed = new Set(backs.flatMap(job => job.next?.job ?? [])), roots = backs.filter(job => !followed.has(job.id));
-  // The last of each chain is said by its end, so it is not counted again among the rest.
+  const decisions = jobs.flatMap(job => verdictsOf(job).map(verdict => ({ job, verdict })));
+  const backs = decisions.filter(({ verdict }) => sentBack(verdict)), dropped = decisions.filter(({ verdict }) => setAside(verdict));
+  const followed = new Set(backs.flatMap(({ job, verdict }) => verdict.next?.job && verdict.next.job !== job.id ? [verdict.next.job] : []));
+  const roots = new Map(backs.filter(({ job }) => !followed.has(job.id)).map(({ job, verdict }) => [job.id, verdict]));
   const told = new Set<string>();
-  for (const root of roots) for (let at: TurnJob | undefined = root, seen = 0; at && seen < 50; at = at.next?.job ? byId.get(at.next.job) : undefined, seen++) told.add(at.id);
+  for (const [id] of roots) for (let at = byId.get(id); at && !told.has(at.id);) {
+    told.add(at.id);
+    const next = verdictsOf(at).filter(sentBack).at(-1)?.next?.job;
+    at = next ? byId.get(next) : undefined;
+  }
   const ends: Ends[] = [];
-  for (const root of roots) {
+  for (const root of roots.values()) {
     const last = root.next?.last ?? { end: "sentBack" as const, at: null }, same = ends.find(each => each.end === last.end);
     if (same) { same.count++; same.at = last.at; } else ends.push({ end: last.end, count: 1, at: root.next ? last.at : null });
   }
-  const adopted = reported.filter(job => job.verdict && !notUsed(job.verdict) && !told.has(job.id)).length;
+  const adopted = reported.filter(job => {
+    const verdict = verdictOf(job);
+    return verdict && !notUsed(verdict) && !told.has(job.id);
+  }).length;
   if (!backs.length && !dropped.length && !adopted && !failed.length) return null;
-  const judges = tally(reported.flatMap(job => job.verdict ? [job.verdict.by] : []));
+  const judges = tally(decisions.map(({ verdict }) => verdict.question?.askedTo ? null : verdict.by));
   const lastFailure = failed.at(-1)?.report?.at;
   return { by: judges.length === 1 ? judges[0]![0] : null,
-    back: backs.length ? { times: backs.length, jobs: roots.length, ...reasons(backs), ends } : null,
-    dropped: dropped.length ? { count: dropped.length, ...reasons(dropped) } : null,
+    back: backs.length ? { times: backs.length, jobs: roots.size, ...reasons(backs.map(({ verdict }) => verdict)), ends } : null,
+    dropped: dropped.length ? { count: dropped.length, ...reasons(dropped.map(({ verdict }) => verdict)) } : null,
     adopted, reports: reported.length, failed: failed.length,
     afterFailure: lastFailure ? reported.filter(job => job.report!.at > lastFailure).at(-1)?.report?.at ?? null : null };
 }

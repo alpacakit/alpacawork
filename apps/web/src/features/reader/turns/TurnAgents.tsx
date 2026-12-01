@@ -44,7 +44,7 @@ export function rowsOf(work: TurnWork): Row[] {
   return listedSeats(work).map(seat => {
     const outcome = isAsker(seat) || seat.role === "owner" ? null : seatOutcome(work, seat.key);
     const of = (is: (job: TurnWork["jobs"][number]) => unknown) => work.jobs.filter(job => job.seat === seat.key && job.report && is(job)).length;
-    return { seat, outcome, counts: outcome && { back: outcome.back?.times ?? 0, failed: outcome.failed, dropped: outcome.dropped?.count ?? 0, adopted: of(job => !job.report!.failure && job.verdict && !notUsed(job.verdict)) } };
+    return { seat, outcome, counts: outcome && { back: outcome.back?.times ?? 0, failed: outcome.failed, dropped: outcome.dropped?.count ?? 0, adopted: of(job => !job.report!.failure && job.verdicts.some(verdict => !notUsed(verdict))) } };
   });
 }
 const summed = (rows: readonly Row[]) => rows.reduce<Counts>((sum, { counts }) => counts ? { back: sum.back + counts.back, failed: sum.failed + counts.failed, dropped: sum.dropped + counts.dropped, adopted: sum.adopted + counts.adopted } : sum, { back: 0, failed: 0, dropped: 0, adopted: 0 });

@@ -1,4 +1,4 @@
-/** Records the third-party packages whose code a Vite build puts into its output, with their license texts.
+/** Records the third-party packages and assets a Vite build bundles, with their license texts.
  * Release assembly joins these records into the package's THIRD-PARTY-NOTICES; the bundle is the only source. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -52,9 +52,11 @@ export function describe(directory: string): ThirdPartyPackage {
 
 /** One record per build output. `worker` collects from worker builds, whose module ids the main bundle does not see.
  * `compiledIn` names packages a plugin compiles into the output outside the module graph, resolved from `app`
- * (Tailwind resolves the CSS `@import "tailwindcss"` inside its own compiler).
+ * (Tailwind resolves the CSS `@import "tailwindcss"` inside its own compiler). `assets` records copied third-party
+ * assets that have no package metadata in the module graph.
  * Code the bundler itself adds (Vite's preload helper, the Rolldown runtime) is not a package dependency and is not recorded. */
-export function thirdPartyRecord(compiledIn: { app: URL; packages: readonly string[] } = { app: new URL(import.meta.url), packages: [] }):
+export function thirdPartyRecord(compiledIn: { app: URL; packages: readonly string[]; assets?: readonly ThirdPartyPackage[] }
+  = { app: new URL(import.meta.url), packages: [] }):
   { plugin: Plugin; worker: Plugin } {
   const directories = new Set<string>(), records = new Set<string>();
   const require = createRequire(compiledIn.app);
@@ -75,6 +77,7 @@ export function thirdPartyRecord(compiledIn: { app: URL; packages: readonly stri
     generateBundle(_, bundle) {
       collect(bundle as never);
       const packages = new Map<string, ThirdPartyPackage>();
+      for (const asset of compiledIn.assets ?? []) packages.set(asset.name + '@' + asset.version, asset);
       for (const record of records)
         for (const found of JSON.parse(readFileSync(record, 'utf8')) as ThirdPartyPackage[]) packages.set(found.name + '@' + found.version, found);
       for (const directory of directories) {
