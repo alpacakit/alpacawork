@@ -93,7 +93,12 @@ test("a long list folds to its first rows, keeps whole what stands open in the r
   fireEvent.click(more());
   expect(set).toHaveBeenCalledWith("t", null);
   rerender(ui("m1"));
+  fireEvent.click(more());
   expect(shown()).toBe(3);
+  // Closed by its own row, a row of the rest leaves the list as whole as it was read.
+  rerender(ui("m5"));
+  rerender(ui(null));
+  expect(shown()).toBe(6);
 });
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {

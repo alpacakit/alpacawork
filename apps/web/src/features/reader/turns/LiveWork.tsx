@@ -88,7 +88,7 @@ export function LivePerson({ run, live, name, time, context, words, children }: 
         {context}<span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
       {aim && <span data-turn-aim className={`line-clamp-1 min-w-0 text-sm text-ink ${UNDER}`}>{aim}</span>}
       {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
-      {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} flush /></span>}</button>
+      {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} /></span>}</button>
     <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
       {part && live.flowOf(part)}</DisclosureBody>
   </div>;
@@ -97,7 +97,7 @@ export function LivePerson({ run, live, name, time, context, words, children }: 
 /** What was sent back of a person's reports: said with them wherever they stand in the card. */
 export function LiveOutcome({ work, part }: { work: Work; part: Part }) {
   const outcome = useMemo(() => seatOutcome(partWork(work, part), part.seat.key), [work, part]);
-  return outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={part.seat} flush /></span> : null;
+  return outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={part.seat} /></span> : null;
 }
 
 /** Those who are done in this turn, and the way to everything that was done in it: whatever of it is not going on now. */
@@ -116,7 +116,7 @@ export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; wor
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
           <span className={CHEVRON}><DisclosureChevron open={people.has(key)} /></span></span>
         <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>
-        {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} flush /></span>}</button>
+        {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
       <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul>
     {any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}

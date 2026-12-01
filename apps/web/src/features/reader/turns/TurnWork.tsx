@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -12,7 +12,7 @@ import type { HistoryRow } from "@/domain/history-rows";
 import { duration, reducedMotion } from "@/lib/motion";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
-import { FIGURES, LiveAgents, roomOf, Tallies, tallyOf } from "./TurnAgents";
+import { FIGURES, folds, LiveAgents, roomOf, rowsOf, Tallies, tallyOf } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
 import { useTurnWords } from "./turn-words";
 import { Verdict } from "./TurnVerdict";
@@ -81,8 +81,10 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   const { turnKey, head, records, open } = turn;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
+  /** Said once it is read: a list that grows long while it is read stays whole. */
+  const [wide, setWide] = useState<boolean | null>(null);
   const { read, work, worked, near, pick, pickAll, flow } = useTurnWork(turn, box);
+  const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
   const starting = head.live && head.seats === 1;
@@ -90,17 +92,18 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={frame}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : read.data === null ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? <div style={{ "--rows": roomOf(head.seats) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(63px*var(--rows)+85px)] narrow:h-[calc(63px*var(--rows)+111px)]"} />
+      : !near ? <div style={{ "--rows": roomOf(head.seats) + (folds(head.seats) ? 0.6 : 0) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(63px*var(--rows)+85px)] narrow:h-[calc(63px*var(--rows)+111px)]"} />
       : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={roomOf(head.seats)} />}</div>;
   const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
   const quiet = head.live && !verdict && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.
   if (quiet && !workItems(work, records).length) return <div ref={box} data-turn-work={turnKey} />;
-  const tally = tallyOf(work), seats = listedSeats(work), listed = seats.slice(0, roomOf(seats.length)).some(seat => seat.key === open);
-  // What stands open in the part of a long list that folds keeps it whole; folding it lets that go.
-  const whole = wide || open !== null && !listed;
-  const setWhole = (next: boolean) => { if (!next && open !== null && !listed) turn.setOpen(turnKey, null); setWide(next); };
+  const tally = tallyOf(rows), listed = rows.slice(0, roomOf(rows.length)).some(row => row.seat.key === open);
+  // What stands open in the part of a long list that folds keeps it whole, and it stays so when that closes; folding it lets that go.
+  const inRest = open !== null && !listed, whole = !folds(rows.length) || wide === true;
+  if (wide === null && !head.live || inRest && !wide) setWide(whole || inRest);
+  const setWhole = (next: boolean) => { if (!next && inRest) turn.setOpen(turnKey, null); setWide(next); };
   const everyone = <><button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)}
       className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
       <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
@@ -115,6 +118,6 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <LiveAgents live={head.live} work={work} open={all ? null : open} wide={whole} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></>}
+    <LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></>}
     {quiet && everyone}</div>;
 });
