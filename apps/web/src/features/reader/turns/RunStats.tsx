@@ -32,7 +32,7 @@ export const RunStats = memo(function RunStats({ taskId, version, ready }: { tas
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
   const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version), enabled: ready && open && below });
   // Asked again it stays, its press turning: what is under it does not move.
-  if (own.errorUpdateCount && !own.data) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
+  if (own.errorUpdateCount && (!own.data || own.isPlaceholderData)) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
   const line = own.data;
   if (!line || !line.runs) return line ? null : <div className={HEAD}>{ready && <RegionSkeleton shape="figures" />}</div>;
   // The other choice's figures stand, faded, until its own are read: the box keeps its height.
