@@ -41,7 +41,7 @@ type FlowFilter = string | null;
  * everyone's, narrowed by the choice in the head. Too many lines for a phone, each piece keeps its own bar and the words
  * say who.
  */
-export const TurnFlow = memo(function TurnFlow({ work, records, named, only, close, task, taskId, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; close?: () => void; task: MarkdownTask; taskId: string; onFollow: (id: string) => void }) {
+export const TurnFlow = memo(function TurnFlow({ work, records, named, only, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; close?: () => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
@@ -56,7 +56,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, clo
     const order = listedSeats(work).map(seat => seat.key), at = (seat: TurnSeat) => order.indexOf(seat.key);
     return columnsOf(work.seats.filter(seat => here.has(seat.key)).sort((a, b) => Number(isAsker(b)) - Number(isAsker(a)) || at(a) - at(b)), t("reportFeed.row.party.self"), t("turns.askedFrom"));
   }, [list, work, t]);
-  const reading = useMemo(() => ({ task, taskId, onFollow }), [task, taskId, onFollow]);
+  const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
   const rails = narrow && columns.length > 3;
   const column = (seat: string | null | undefined) => seat ? columns.findIndex(each => each.seats.includes(seat)) : -1;
   const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;

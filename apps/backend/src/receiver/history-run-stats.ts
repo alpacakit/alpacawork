@@ -3,9 +3,9 @@ import { isRunEnded } from '@alpacawork/contract/run';
 import type { RecordsReader } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
-import { addSkills, addUses, mcpServer, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
+import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { reportWords, requestWords } from './history-turn-words.js';
-import { runModel, runEffort, sumRuns, tokenTotal } from './history-turn-work.js';
+import { runEffort, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
 
 export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
@@ -36,7 +36,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   for (const run of ended) {
     const tally = uses.get(run.id);
     if (!tally) usesUnknown++;
-    else { addSkills(skills, tally.skills); addUses(mcp, tally.mcp, mcpServer); }
+    else countUses(tally, skills, mcp, true);
   }
   const total = sumRuns(ended);
   return { runs: total.runs, ms: total.runMs, tokens: total.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

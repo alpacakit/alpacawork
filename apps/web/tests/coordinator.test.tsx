@@ -25,7 +25,7 @@ const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?", tasks: 
 function stubFetch(fetcher: (...args: any[]) => any) {
   vi.stubGlobal("fetch", (url: string, ...args: any[]) => {
     if (url.startsWith("/api/coordinator/skills")) return Promise.resolve(reply({ status: "unavailable", profile: "claude", skills: [], reason: "test profile" }));
-    if (url.startsWith("/api/commands/snippet/list")) return Promise.resolve(reply({ snippets: [], revision: "unsaved" }));
+    if (url.startsWith("/api/commands/snippet/get")) return Promise.resolve(reply({ snippets: [], revision: "unsaved" }));
     return fetcher(url, ...args);
   });
 }

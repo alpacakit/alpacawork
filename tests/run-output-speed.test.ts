@@ -58,8 +58,9 @@ test('Claude measures model delta usage from message start and keeps only recent
   reader.poll(folder);
   assert.equal(statSync(activityFile, { bigint: true }).ino, beforeIdle.ino);
   assert.equal(statSync(activityFile, { bigint: true }).mtimeNs, beforeIdle.mtimeNs);
-  append(175, delta('after-idle', 60));
-  assert.deepEqual(output()?.buckets, Array.from({ length: 60 }, (_, index) => [116 + index, 1]));
+  append(175, delta('after-idle', 130));
+  // 65 seconds at 2 a second: the minute kept holds its share, not the whole call.
+  assert.deepEqual(output()?.buckets, Array.from({ length: 60 }, (_, index) => [116 + index, 2]));
 
   reader.finish(folder, 'done');
   assert.equal(output(), undefined);
@@ -117,22 +118,27 @@ test('bridge live output reaches the screen payload independently of the termina
   assert.deepEqual(activity.output, { buckets: [[100, 5]], lastActivityAt: 100 });
 });
 
-test('display sums Runs, ages out seconds on the clock, and distinguishes unknown and measured zero', () => {
+test('display sums Runs, holds the latest 5 seconds of output, steps bars with the clock, and ages out a minute', () => {
+  const speed = (buckets: [number, number][], now: number, lastActivityAt = buckets.at(-1)![0]) =>
+    runOutputSpeed([{ buckets, lastActivityAt }], now);
+  const bars = (at: Record<number, number>) => Array.from({ length: 12 }, (_, index) => at[index] ?? 0);
+  assert.equal(runOutputSpeed([undefined, null], 100), null);
+  // Runs add up; output older than the minute and, in a reader's clock ahead, future output do not count.
   const first = { buckets: [[40, 1000], [41, 10], [95, 10], [96, 3], [100, 12], [101, 1000]] as [number, number][], lastActivityAt: 100 };
   const second = { buckets: [[98, 5]] as [number, number][], lastActivityAt: 99 };
-  assert.equal(runOutputSpeed([undefined, null], 100), null);
   assert.deepEqual(runOutputSpeed([first, undefined, second], 100), {
-    rate: 4, bars: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4], idleSeconds: 0,
+    rate: (10 + 3 + 12) / 3 + 5, bars: bars({ 10: 3.6, 11: 2.4 }), live: true,
   });
-  assert.deepEqual(runOutputSpeed([{ buckets: [[100, 5]], lastActivityAt: 100 }], 160), {
-    rate: 0, bars: Array(12).fill(0), idleSeconds: 60,
-  });
-  // The latest measured 5 seconds hold while the next call runs, rather than reading 0 until it ends.
-  assert.deepEqual(runOutputSpeed([{ buckets: [[86, 25], [90, 25]], lastActivityAt: 92 }], 100), {
-    rate: 10, bars: [...Array(9).fill(0), 10, 0, 0], idleSeconds: 8,
-  });
+  // A short call reads at its own speed, and the waits between calls do not slow it down.
+  assert.equal(speed([[80, 74]], 80)?.rate, 74);
+  assert.equal(speed([[70, 60], [80, 100], [85, 80]], 86)?.rate, 80);
+  // It holds, not live, while the next call runs, until its output leaves the bars.
+  assert.deepEqual(speed([[86, 25], [90, 25]], 100), { rate: 25, bars: bars({ 8: 5, 9: 5 }), live: false });
+  assert.deepEqual(speed([[96, 5]], 154), { rate: 5, bars: bars({ 0: 1 }), live: false });
+  assert.deepEqual(speed([[96, 5]], 155), { rate: 0, bars: bars({}), live: false });
+  assert.deepEqual(speed([[100, 5]], 160), { rate: 0, bars: bars({}), live: false });
+  // A bar keeps its counts between the clock's 5-second steps.
+  for (const now of [105, 106, 107, 108, 109]) assert.deepEqual(speed([[96, 5], [104, 10]], now)?.bars, bars({ 9: 1, 10: 2 }));
   // A reader whose clock is behind the server's still counts the newest seconds.
-  assert.deepEqual(runOutputSpeed([{ buckets: [[105, 10]], lastActivityAt: 105 }], 100), {
-    rate: 2, bars: [...Array(11).fill(0), 2], idleSeconds: 0,
-  });
+  assert.deepEqual(speed([[105, 10]], 100), { rate: 10, bars: bars({ 11: 2 }), live: true });
 });

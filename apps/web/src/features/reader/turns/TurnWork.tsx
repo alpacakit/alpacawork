@@ -68,7 +68,7 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
     if (!row) return;
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
   }, [setOpen, turnKey]);
-  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} onFollow={onFollow} />, [work, records, named, close, task, onFollow]);
+  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
   const starting = head.live && head.seats === 1;
@@ -96,5 +96,5 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
     <button type="button" data-turn-everyone aria-expanded={all} onClick={event => { if (!all) reveal(event.currentTarget); setOpen(turnKey, all ? null : EVERYONE); }}
       className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
       <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
-    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0"><TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} onFollow={onFollow} /></DisclosureBody></div>;
+    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0"><TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} /></DisclosureBody></div>;
 });

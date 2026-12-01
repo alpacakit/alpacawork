@@ -1,4 +1,6 @@
-import { TURNS_READ_MAX, taskRunStatsSchema, taskTurnsSchema, turnRequestSchema, type TurnWork } from '@alpacawork/contract';
+import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
+import { commandRoute } from '@alpacawork/contract/command-path';
+import { TURNS_READ_MAX, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { ApiError } from './client';
 import { api } from './resources';
@@ -39,9 +41,9 @@ export const turnResources = {
     staleTime: Infinity, retry: (count, error) => count < 2 && error instanceof ApiError && error.retry === 'later',
   }),
   /** A request's whole words, read when it is opened: an accepted request never changes. */
-  request: (root: string, task: string, request: string) => queryOptions({
-    queryKey: ['turn-request', root, task, request] as const,
-    queryFn: ({ signal }) => api.request(`task/turn-request?${new URLSearchParams({ task, request })}`, turnRequestSchema, signal),
+  request: (root: string, task: string, turn: string, job: string) => queryOptions({
+    queryKey: ['analysis-turn-job', root, task, turn, job] as const,
+    queryFn: ({ signal }) => api.request(`${commandRoute('analysis/turn')}?${new URLSearchParams({ task, turn, job })}`, analysisTurnTextSchema, signal),
     staleTime: Infinity, retry: false,
   }),
   /** The Task's figures over its ended Runs, read again when its History has new records. */

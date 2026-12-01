@@ -77,12 +77,12 @@
   "speed": {
     "help": "How to read the output speed",
     "helpBars": "The bars show the last minute in 5-second steps.",
-    "helpSpeed": "How fast the working agents output tokens (last 5 seconds' average).",
+    "helpSpeed": "How fast the working agents output tokens (the average of the latest 5 seconds they were outputting). Counts arrive as each reply ends, so the last speed stays, faded, for up to a minute until the next.",
     "helpZero": "A 0 that stays may mean the agent is waiting for a command or the like to finish (a screen recording, a GitHub run). Open the task to see what it waits on.",
     "perSecond": "/s",
-    "rowTip": "Output speed {{rate}} tok/s (last 5 seconds' average)\nLast minute: average {{mean}}, peak {{peak}}",
-    "totalTip_one": "Total output speed of {{count}} task in progress (last 5 seconds' average)",
-    "totalTip_other": "Total output speed of {{count}} tasks in progress (last 5 seconds' average)",
+    "rowTip": "Output speed {{rate}} tok/s (average of the latest 5 seconds of output)\nLast minute's average, waits included: {{mean}}",
+    "totalTip_one": "Total output speed of {{count}} task in progress (average of the latest 5 seconds of output)",
+    "totalTip_other": "Total output speed of {{count}} tasks in progress (average of the latest 5 seconds of output)",
     "unit": "tok/s"
   },
   "status": {

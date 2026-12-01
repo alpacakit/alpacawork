@@ -46,7 +46,7 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
   return new Set(Array.from(first.values(), run => run.id));
 }
 
-export function modelRun(run: RunEvidence): ModelRun {
+export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
   const { model, effort } = run.launch.values;
   return { id: run.id, agent: run.agent,
     model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
