@@ -1,10 +1,11 @@
+import { summarizeDiffFiles } from "@alpacawork/contract/report-diff";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
-import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide, summarizeFiles } from "../src/features/reader/diff/diff-files";
+import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
 import { excerpt, wordChanges } from "../src/features/reader/diff/word-changes";
@@ -185,7 +186,7 @@ test("a patch put in the Task folder by hand lists its files as the patch says, 
 });
 
 test("a summary counts files and lines", () => {
-  expect(summarizeFiles([{ added: 2, deleted: 1 }, { added: null, deleted: null }, { added: 3, deleted: 0 }])).toEqual({ files: 3, added: 5, deleted: 1 });
+  expect(summarizeDiffFiles([{ added: 2, deleted: 1 }, { added: null, deleted: null }, { added: 3, deleted: 0 }])).toEqual({ files: 3, added: 5, deleted: 1 });
 });
 
 test("the list is by folder, in name order; a name in two folders stands under each; a filter keeps matching paths", () => {

@@ -69,8 +69,8 @@ test('delayed queue actions acknowledge the press without duplicate HTTP (320px)
     gates.get('messages')!.release();
     await expect.poll(() => gates.get('messages/withdraw')!.calls).toBe(2);
 
-    // Clearing is in the usage ring's menu: pressed twice, the menu closes and the conversation holds still meanwhile.
-    await page.locator('[data-coordinator-context]').click();
+    // Clearing is in the coordinator's surface: pressed twice, the menu closes and the conversation holds still meanwhile.
+    await page.locator('[data-coordinator-status]').click();
     const clear = page.locator('[data-coordinator-clear]'); await clear.click();
     await clear.evaluate((element: HTMLButtonElement) => { element.click(); element.click(); });
     await expect(clear).toHaveCount(0);
@@ -170,7 +170,7 @@ for (const occupied of [true]) test(`a clear during send admission recovers word
     const original = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.id;
     await field.fill('Recover these words after clearing'); await page.locator('[data-ask-send]').click();
     await expect.poll(() => calls).toBe(1);
-    await page.locator('[data-coordinator-context]').click();
+    await page.locator('[data-coordinator-status]').click();
     const clear = page.locator('[data-coordinator-clear]'); await clear.click(); await clear.focus(); await clear.press('Enter');
     await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.id).not.toBe(original);
     // Clear's server reply precedes the new input's rendered conversation/read basis.

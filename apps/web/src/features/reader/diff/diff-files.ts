@@ -134,10 +134,6 @@ export function proseRows(diff: StructuredDiffDocument): EntryRow[] {
 export const readsAsProse = (path: string) => /\.(?:md|markdown|mdx|txt)$/i.test(path);
 
 /** What a diff's summary says before any of its rows is read: how many files, and lines added and removed. */
-export type DiffSummary = { files: number; added: number; deleted: number };
-export function summarizeFiles(files: readonly { added: number | null; deleted: number | null }[]): DiffSummary {
-  return { files: files.length, added: files.reduce((sum, file) => sum + (file.added ?? 0), 0), deleted: files.reduce((sum, file) => sum + (file.deleted ?? 0), 0) };
-}
 
 /** A folder's files, in the viewer's list. */
 export type FileGroup<T> = { folder: string; files: T[] };

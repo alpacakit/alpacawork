@@ -9,3 +9,6 @@ export const AGENT_NAMES: Record<BuiltinAdapterId, { product: string; short: str
   pi: { product: "pi", short: "pi" },
   copilot: { product: "GitHub Copilot", short: "Copilot" },
 };
+
+/** An agent's short name as the screen says it: the service's for one named after its kind, else the name as configured. */
+export const agentShortName = (name: string) => Object.hasOwn(AGENT_NAMES, name) ? AGENT_NAMES[name as BuiltinAdapterId].short : name;

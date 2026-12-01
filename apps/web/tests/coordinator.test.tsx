@@ -247,7 +247,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-ai]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
+  const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-status]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
   writeEditor("Continued");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(true));
@@ -255,6 +255,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   expect(sent).not.toHaveProperty("agent");
   expect(sent).not.toHaveProperty("selected");
   fireEvent.click(shown);
+  fireEvent.click(document.querySelector("[data-coordinator-settings]")!);
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
 });
 
@@ -264,7 +265,7 @@ test("the input shows the values its next launch is given as they are, and the a
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  await waitFor(() => expect(document.querySelector("[data-coordinator-ai]")?.textContent).toBe("copilot"));
+  await waitFor(() => expect(document.querySelector("[data-coordinator-status]")?.textContent).toBe("copilot"));
 });
 
 test("with no coordinator AI that can run, the input says so where the AI stands, sends nothing and leads to the settings", async () => {
@@ -274,11 +275,12 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-ai="none"]'); expect(chip).not.toBeNull(); return chip!; });
+  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
   writeEditor("Continue please");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(none);
+  fireEvent.click(screen.getByRole("button", { name: /^Set up AI/ }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
 });
 
