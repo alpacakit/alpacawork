@@ -35,7 +35,7 @@ coordinatorAiStack:
 
 Each stack starts with its configured rows for enabled agents. alpacawork then adds the other enabled agents in the same order as the agent cards in Settings. The standard profiles come first, in this order: Claude, Codex, Antigravity, Grok, Copilot, and Pi Agent. Other profiles follow the order of the `agents` block. The first row is the default. The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends. For tasks, an explicit `stop` in a request or placement's own AI order ends the list at that point.
 
-Automatically added rows use the agent's starting values. For the coordinator they prefer `low` when the profile has a starting effort and offers `low`. A profile that leaves effort unset uses the agent's own settings in either role. With no enabled configured row in `coordinatorAiStack`, its order starts with the task stack's first agent.
+Automatically added rows use the agent's starting values. For the coordinator they prefer `low` when the starting model supports it. When a launch omits model or effort, the agent resolves that choice itself. With no enabled configured row in `coordinatorAiStack`, its order starts with the task stack's first agent.
 
 Coordinator stack changes apply when the next message is accepted. The coordinator checks the rows in order, skips duplicate launches, and skips rows whose latest run in this conversation hit a usage or capacity limit. If every row hit a limit, it checks again from the top. Only rows below the chosen row can take over.
 

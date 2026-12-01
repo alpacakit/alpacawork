@@ -62,7 +62,7 @@ coordinatorAiStack: []
   assert.deepEqual(defaultCoordinatorAiStack(custom).map(row => row.agent), ['codex', 'claude', 'agy', 'pi', 'claude-chrome']);
 });
 
-test('both roles launch all six enabled standard agents in product order with provider defaults', () => {
+test('both roles launch all six enabled standard agents in product order with role defaults', () => {
   const configured = parseAgentsSettings(`
 agents:
   pi: {}
@@ -73,9 +73,9 @@ agents:
   claude: {}
 `);
   const expectedOrder = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'];
-  for (const [rows, prepare] of [
-    [aiRows(configured), prepareAgentLaunch],
-    [defaultCoordinatorAiStack(configured), prepareCoordinatorLaunch],
+  for (const [rows, prepare, grokEffort, piEffort] of [
+    [aiRows(configured), prepareAgentLaunch, [], []],
+    [defaultCoordinatorAiStack(configured), prepareCoordinatorLaunch, ['--effort', 'low'], ['--thinking', 'low']],
   ] as const) {
     assert.deepEqual(rows.map(row => row.agent), expectedOrder);
     const launches = rows.slice(3).map(row => {
@@ -84,9 +84,9 @@ agents:
       return resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1);
     });
     assert.deepEqual(launches, [
-      ['grok', '--model', 'grok-4.7', '-o', 'result.json'],
+      ['grok', '--model', 'grok-4.7', ...grokEffort, '-o', 'result.json'],
       ['copilot', '-o', 'result.json'],
-      ['pi', '-o', 'result.json'],
+      ['pi', ...piEffort, '-o', 'result.json'],
     ]);
   }
 });

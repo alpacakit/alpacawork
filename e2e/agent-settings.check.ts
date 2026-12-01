@@ -48,6 +48,10 @@ test('a model added in the settings is kept, offered when asking, and given to t
     await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
       .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi']);
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
+    for (const name of ['grok', 'pi']) {
+      await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))
+        .toHaveValue(kind === 'coordinator' ? 'low' : '-');
+    }
   }
   await save(page).click();
   await saved(page);
