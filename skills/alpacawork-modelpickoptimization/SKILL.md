@@ -1,6 +1,6 @@
 ---
 name: alpacawork-modelpickoptimization
-description: An alpacawork add-on that optimizes the choice of model and effort over time. Use it when requesting work under a trial-marked model rule, when placing or reviewing an agent for a lighter trial whose result will be reviewed before use, and when proposing changes to model rules. Skip lighter trials when the user names the model or effort or when the result is used without review.
+description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators working in alpacawork use it when they place an agent or choose the model or effort for a request and the result will be reviewed before anyone uses it, when such a trial on a lighter model or effort comes back reviewed, and when proposing to add or change a model rule in the project policy. Skip it when the user named the model or the effort for this work, and when the result is used without a review (outside effects, deletion, urgent work). Also use it when requesting work under a trial-marked model rule.
 ---
 
 # alpacawork-modelpickoptimization (optimize the choice of model and effort)
@@ -33,7 +33,7 @@ If the applicable policy rule ends in a trial mark such as `[trial 261205]` or `
 
 ## 3. Rewrite the model rules
 
-- **Propose, do not write.** After a passing trial, the owner proposes in the report the rule to add or change, with its new wording. The coordinator writes the project policy when the user agrees. A trial that needed a large fix leaves the rules as they are.
+- **Propose, do not write.** After a passing trial, the owner proposes in the report the rule to add or change, with its new wording. When the user agrees, the coordinator writes the rule and appends a trial mark in the policy's language, such as `[trial YYMMDD]` or `[試 YYMMDD]`, using the date of agreement. A trial that needed a large fix leaves the rules as they are.
 - **Describe the work by its nature.** Write a rule by the work's scope, the weight of its judgment and how much it reads, not by a task's title or topic, so it fits the next task of the same kind. Widen an existing rule before adding a new one.
 - **Keep the first match right.** Place a rule above any broader rule it overlaps.
 - **Stay within the limit.** Keep the rules within the limit the policy states (15 bullets and 1500 characters if it states none). When an addition would exceed it, merge rules of similar nature into one, then drop supporting notes such as why a rule was chosen.

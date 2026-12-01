@@ -221,8 +221,9 @@ its own Runs. Add `--scope subtree` to include its descendants' Runs.
 Use `--model`, `--effort` or `--effort-missing` to select by the first owner Run.
 `--skill` takes an exact skill name. `--mcp` takes the JSON pair `[provider, name]` from
 `--by mcp`. `--taken` accepts `adopted`, `fix`, `redo`, `dropped` or `none` (no recorded decision).
-Use `--reason placed:lighter` to select turns whose `reasons` contain that exact value. The filter applies to counts,
-breakdowns and lists. Reasons can come from different jobs in the same turn. Read the turn detail to identify the job.
+Use `--reason placed:lighter` to select turns whose `reasons` contain that exact value. Other examples are
+`taken:shortfall` (a recorded cause) and `trigger:found` (a reason for a direction change). The filter applies to
+counts, breakdowns and lists. Reasons can come from different jobs in the same turn. Read the turn detail to identify the job.
 Breakdowns support `model`, `effort`, `agent`, `project`, `taken`, `skill` and `mcp`.
 A turn can appear in more than one skill or MCP group. Choose `--value tokens|output|runMs|wall|launches`
 to list the largest first. For a running turn, `wall` measures time through the latest recorded event.
