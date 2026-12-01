@@ -149,7 +149,7 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
     <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 mb-2" onClick={leave} />
     <h2 className="mt-0 mb-4 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
     <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
-      <Field label={t('settings.snippets.text')} htmlFor="snippet-text">
+      <Field label={t('settings.snippets.text')} htmlFor="snippet-text" hint={t('settings.snippets.textHint', { open: '{{', close: '}}' })}>
         <Textarea id="snippet-text" className="min-h-32 [field-sizing:content] max-h-[45dvh]" autoFocus={!before && !now.text} aria-invalid={problem?.at === 'text'} maxLength={SNIPPET_LIMITS.text} value={now.text} onChange={event => change({ text: event.target.value })} />
         {fieldProblem('text')}
       </Field>

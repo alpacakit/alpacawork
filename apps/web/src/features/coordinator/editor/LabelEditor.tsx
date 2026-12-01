@@ -48,6 +48,7 @@ import { SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace'
 import { useConversation } from '../coordinator';
 import { useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
+import { beginPlaceholders, snippetPlaceholderKeys } from './snippet-placeholders';
 import { choose, sideways } from './insert-choice';
 import { useProjects } from '@/data/queries';
 import { ProjectTile } from '@/components/ui/project-tile';
@@ -286,9 +287,12 @@ const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor
 /** A script written without spaces: one before the mark, between two such characters, only set it off. */
 const UNSPACED = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60] [\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3001-\u303f\uff01-\uff60]/u;
 /** A snippet goes in as its own words, its lines kept, to be read and changed before it is sent. */
-const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => editor.chain().focus().insertContentAt(
-  { from: UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc') + text) ? from - 1 : from, to },
-  text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []])).run();
+const insertSnippet = ({ text }: Snippet) => (editor: Editor, { from, to }: { from: number; to: number }) => {
+  const start = UNSPACED.test(editor.state.doc.textBetween(Math.max(0, from - 2), from, '\n', '\ufffc') + text) ? from - 1 : from;
+  editor.chain().focus().insertContentAt({ from: start, to },
+    text.split('\n').flatMap((line, at): JSONContent[] => [...at ? [{ type: 'hardBreak' }] : [], ...line ? [{ type: 'text', text: line }] : []]))
+    .command(({ tr }) => { beginPlaceholders(tr, { from: start, to: tr.selection.to }); return true; }).run();
+};
 
 export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall, placeholder, onLong, editorRef, partial }: {
   draft: ReturnType<typeof useInputDraft>; catalog: SkillCatalog; onSend: () => void; disabled: boolean; attaching: boolean; tall: boolean; placeholder: string;
@@ -387,6 +391,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
       ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
       ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
+      snippetPlaceholderKeys(() => !!menuRef.current && (menuRef.current.called || menuRef.current.index >= 0)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
         const partial = latest.current.partial;
         if (!partial?.text) return null;

@@ -555,3 +555,16 @@ test.each(['clear before cancelling', 'keep until manual recovery', 'send newer 
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', id)]!.values.submitted).toBe(fixed);
   expect(canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)).toBe(false);
 });
+
+test('Tab goes between the placeholders written in the input, then leaves it', () => {
+  mount();
+  const tab = (shiftKey = false) => { let kept = true; act(() => { kept = fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab', shiftKey }); }); return kept; };
+  const selected = () => { const { from, to } = current().state.selection; return current().state.doc.textBetween(from, to); };
+  act(() => { current().commands.setContent(textDocument('Check {{what}}\nand ｛｛誰｝｝ then {{}} end')); current().commands.setTextSelection(1); });
+  expect(document.querySelectorAll('[data-snippet-placeholder]')).toHaveLength(2);
+  expect(tab()).toBe(false); expect(selected()).toBe('{{what}}');
+  act(() => { current().commands.insertContent('it'); });
+  expect(tab()).toBe(false); expect(selected()).toBe('｛｛誰｝｝');
+  expect(tab(true)).toBe(true);
+  expect(tab()).toBe(true); expect(current().getText()).toContain('Check it');
+});

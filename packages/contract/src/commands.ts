@@ -16,7 +16,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
-import { SNIPPET_LIMITS, SNIPPET_MARK, snippetDeleteInput, snippetSetInput, snippetsResponseSchema } from './snippets.js';
+import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
 import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
@@ -117,6 +117,7 @@ const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}).
 
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
+  `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab selects the next one, for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
 
 type CommandKind = 'read' | 'write' | 'run';

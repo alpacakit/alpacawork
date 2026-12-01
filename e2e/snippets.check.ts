@@ -39,4 +39,25 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await expect(page.getByRole('listbox').locator('[aria-selected=true]')).toContainText('review');
   await page.keyboard.press('Enter');
   await expect(field).toHaveText(/Reply in three lines。 ;\)Check it\.\s*Then merge\./);
+
+  // A placeholder is selected as the snippet goes in and typed over; past the last one, Tab goes to the snippet's end.
+  await page.keyboard.type(' ;');
+  await page.locator('[data-manage-snippets]').click();
+  await page.locator('[data-add-snippet]').click();
+  await page.locator('#snippet-text').fill('Compare {{A}} with {{B}} now');
+  await page.locator('#snippet-key').fill('cmp');
+  await page.locator('#snippet-key').press('Enter');
+  await expect(page.locator('[data-snippet]')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await field.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(';cmp');
+  await expect(page.getByRole('listbox').locator('[aria-selected=true]')).toContainText('cmp');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('y');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('!');
+  await expect(field).toHaveText('Compare x with y now!');
 });

@@ -575,6 +575,7 @@
       "noMatches": "没有匹配的快捷短语",
       "search": "搜索键、文本和分类",
       "text": "填入输入框的文本",
+      "textHint": "每次都要改写的部分，写成 {{open}}对象{{close}} 的形式。填入输入框后，按 Tab 可依次选中并改写",
       "textNeeded": "请输入文本",
       "uncategorized": "无分类",
       "undo": "撤销"

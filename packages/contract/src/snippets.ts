@@ -9,6 +9,11 @@ export const SNIPPET_LIMITS = { key: 40, text: 8000, category: 40 } as const;
 /** Width and letter case do not tell two keys, or two categories, apart. */
 export const foldSnippet = (text: string) => text.normalize('NFKC').toLowerCase();
 
+/** A part of a text left to fill in each time, by its name: `{{name}}`, full width too. One line, and short: what is longer is not a name. */
+export const SNIPPET_PLACEHOLDER = '{{name}}';
+const PLACEHOLDER = /(?:\{\{|｛｛)[^{}｛｝\r\n]{1,40}(?:\}\}|｝｝)/gu;
+export const snippetPlaceholders = (text: string) => [...text.matchAll(PLACEHOLDER)].map(({ 0: { length }, index }) => ({ index, length }));
+
 /** A key as it is typed after the mark: one word. The mark itself is not part of it. A snippet without one is called by the start of its text. */
 export const snippetKeySchema = z.string().min(1).max(SNIPPET_LIMITS.key)
   .regex(/^\S+$/u, 'A key has no spaces')

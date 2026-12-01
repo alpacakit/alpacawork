@@ -589,6 +589,7 @@
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
       "text": "Texto que se inserta",
+      "textHint": "Escribe {{open}}tema{{close}} donde haya una parte que cambia cada vez. Con el texto ya insertado, Tab selecciona esas partes una tras otra",
       "textNeeded": "Escribe el texto",
       "uncategorized": "Sin categoría",
       "undo": "Deshacer"

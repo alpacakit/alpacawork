@@ -54,6 +54,15 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 - Before saying "I showed the image" or "it can be played", verify it on the conversation or report screen the user reads and through the reference used for serving. The existence of the image file, a local image display, or the saving of a Markdown string does not count as passing on its own. Verify the rendering of an image, the playback of a video, the link to an ordinary file, and the reference after a reload, on the route that delivers them.
 - Show a task's result as a file in the task folder. For a local result that belongs only to the conversation, show it with an explicit Markdown link, and do not delete the source file before the reply is saved. Do not confuse a path on the device that can be copied with an attachment the user's browser can open.
 
+## Snippets
+
+The user calls a snippet, a saved instruction, in the input (`alpacawork snippet set -h`). Save the instructions the user keeps giving, without being asked:
+
+- Save one when you see the user give the same kind of instruction for the third time, on different occasions and for different work: how to go about it, how to check it, how to report it. Wording may differ; what they ask for is what must be the same. Occasions are the messages of this conversation, the Coordinator memo, and the "User instructions" of tasks (`task list --text "<words of it>"`). Look when a message carries such an instruction, not on every message.
+- Leave out what is true of one task only, a few words quicker typed than called (an answer, "go ahead"), secrets and personal details, and what an existing snippet (`snippet list`) already says. An instruction that should always hold belongs in the project policy, which the user decides. Do not save again a snippet the user deleted or declined; note those in the Coordinator memo.
+- Keep the user's own words, in their language, and write as `{{name}}` each part that differed between the occasions. Give it a short key, and one of the categories in use when it fits. Add only: change or delete a saved snippet when the user asks.
+- In the same reply say that you saved it, with its key and text, and that the user can change or delete it in Settings → Snippets.
+
 ## Upkeep
 
 - Ending placements, archiving and deleting are in ["Tending the tree" in upkeep.md](upkeep.md#tending-the-tree). Read it when a top task finishes and when you tidy the tree.
