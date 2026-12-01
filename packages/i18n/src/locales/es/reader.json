@@ -659,6 +659,20 @@
       "usesUnknown_one": "{{count}} ejecución sin registro de skills y MCP.",
       "usesUnknown_other": "{{count}} ejecuciones sin registro de skills y MCP."
     },
+    "tally": {
+      "adopted_one": "{{count}} adoptado",
+      "adopted_many": "{{count}} adoptados",
+      "adopted_other": "{{count}} adoptados",
+      "back_one": "{{count}} devuelto",
+      "back_many": "{{count}} devueltos",
+      "back_other": "{{count}} devueltos",
+      "dropped_one": "{{count}} descartado",
+      "dropped_many": "{{count}} descartados",
+      "dropped_other": "{{count}} descartados",
+      "failed_one": "{{count}} fallo",
+      "failed_many": "{{count}} fallos",
+      "failed_other": "{{count}} fallos"
+    },
     "took": {
       "addition": "adoptó (y pidió más)",
       "adopted": "adoptó",

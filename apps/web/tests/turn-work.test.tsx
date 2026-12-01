@@ -70,6 +70,37 @@ test("while its owner has only begun, a turn's work says who and for how long no
   expect(container.querySelector("[data-turn-seat]")).toBeNull();
 });
 
+test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, by: "asker" as const }, adopted = { ...back, code: "adopted" as const, cause: null };
+  const done = (id: string, of: string, verdict: TurnJob["verdict"], next: TurnJob["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdict, next });
+  const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
+  // One sent back and taken in the end, and one taken at once.
+  read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
+    seats: [seat("o", "owner"), ...members.map(key => seat(key, "member"))] }));
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={open} named={null} setOpen={set} task={task} onFollow={none} />);
+  const { container, rerender } = render(ui(null));
+  await waitFor(() => expect(container.querySelector("[data-turn-more]")).not.toBeNull());
+  const more = () => container.querySelector("[data-turn-more]")!, shown = () => [...container.querySelectorAll("[data-turn-seat]")].filter(each => !each.closest("[inert]")).length;
+  expect(shown()).toBe(3);
+  expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
+  fireEvent.click(more());
+  expect(shown()).toBe(6);
+  fireEvent.click(more());
+  expect(shown()).toBe(3);
+  // One of the folded rows, open: the list is whole, and folding it lets that row go. One of the first keeps it folded.
+  rerender(ui("m5"));
+  expect(shown()).toBe(6);
+  fireEvent.click(more());
+  expect(set).toHaveBeenCalledWith("t", null);
+  rerender(ui("m1"));
+  fireEvent.click(more());
+  expect(shown()).toBe(3);
+  // Closed by its own row, a row of the rest leaves the list as whole as it was read.
+  rerender(ui("m5"));
+  rerender(ui(null));
+  expect(shown()).toBe(6);
+});
+
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });

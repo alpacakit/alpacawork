@@ -574,6 +574,12 @@
       "unread": "无法读取统计",
       "usesUnknown_other": "{{count}} 次运行没有技能和 MCP 的记录。"
     },
+    "tally": {
+      "adopted_other": "采用 {{count}} 份",
+      "back_other": "退回 {{count}} 次",
+      "dropped_other": "不采用 {{count}} 份",
+      "failed_other": "失败 {{count}} 次"
+    },
     "took": {
       "addition": "采用并请求追加",
       "adopted": "采用",

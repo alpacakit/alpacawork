@@ -51,7 +51,7 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
     <div className="flex h-11 items-end gap-3 px-4 pb-3 narrow:h-16.5 narrow:px-3"><div className="flex flex-1 items-center gap-3 narrow:flex-col narrow:items-start narrow:gap-2"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
     {Array.from({ length: rows }, (_, row) => <div key={row} className="flex flex-col gap-2.5 border-t border-rule px-4 py-3.5 narrow:px-3">
       <div className="flex items-center gap-2"><Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>
-      <Bar className={cn("ml-4.5 h-3", length(row + 1))} /><Bar className={cn("ml-4.5 h-3", length(row + 3))} /></div>)}
+      <Bar className={cn("ml-4.5 h-3", length(row + 1))} /></div>)}
     <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
   </div>;
 }

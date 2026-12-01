@@ -574,6 +574,12 @@
       "unread": "統計を読み込めませんでした",
       "usesUnknown_other": "スキルと MCP の記録がない実行が {{count}}回あります。"
     },
+    "tally": {
+      "adopted_other": "採用 {{count}}件",
+      "back_other": "差し戻し {{count}}回",
+      "dropped_other": "不採用 {{count}}件",
+      "failed_other": "失敗 {{count}}回"
+    },
     "took": {
       "addition": "採用し、追加を依頼",
       "adopted": "採用",
