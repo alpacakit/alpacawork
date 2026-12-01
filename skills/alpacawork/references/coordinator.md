@@ -56,18 +56,18 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-A snippet is a saved instruction the user calls in the input instead of typing it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, save it as a snippet without asking, and say so in the same reply. Change or delete a saved snippet only when the user asks. In an outside conversation, which cannot write the Coordinator memo, save a snippet only when asked.
+A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, save it as a snippet without asking, by updating an existing one where that serves better, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked.
 
 - **What to save**: how to do, check or report work. Leave out:
   - what holds for one task only
   - a few words as quick to type as to call (an answer, "go ahead")
   - secrets and personal details
-  - what a snippet in `snippet list` already says
   - what should always hold: that belongs in the project policy, which the user decides
 - **How to count**: once per piece of work, by what is asked, however it is worded. Look in this conversation, the Coordinator memo and the "User instructions" you have read. If an instruction seems familiar and these do not settle it, search once with `task list --text "<distinctive words>"`.
-- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. Give it a short key, and a category already in use if one fits.
-- **What to say**: that you saved it, its key and text, and that the user can change or delete it in Settings → Snippets.
-- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you saved, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`: the user deleted or renamed it.
+- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text and keep its key. Otherwise add a new one. Delete a snippet only when the user asks.
+- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
+- **What to say**: whether you added or updated it, its key and text, for an update also the text before, and that the user can change or delete it in Settings → Snippets.
+- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you saved, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`.
 
 ## Upkeep
 
