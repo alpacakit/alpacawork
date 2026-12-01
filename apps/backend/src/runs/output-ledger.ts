@@ -30,7 +30,9 @@ export class OutputLedger {
     if (previous?.tokens === event.tokens) return false;
     const to = Math.max(second, previous?.to ?? second);
     const start = event.startedSecond ?? Math.max(this.turnStarted ?? -1, this.lastCallEnded, this.lastToolEnded);
-    const from = previous?.from ?? Math.min(to, Math.max(0, oldestSecond(to), start));
+    // A call longer than the window keeps its whole span, so its recent seconds hold only their own share. A bridge's
+    // span is inferred, so a wait that no event ends counts in it.
+    const from = previous?.from ?? Math.max(0, Math.min(to, start < 0 ? oldestSecond(to) : start));
     const next = { from, to, tokens: event.tokens };
 
     this.prune(to);
