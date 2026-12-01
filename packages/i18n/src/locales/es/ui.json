@@ -199,6 +199,7 @@
     "title": "Coordinador",
     "unconfirmed": "No se pudo confirmar si llegó.",
     "unconfirmedToast": "No se pudo confirmar si llegó. Reenvíalo o cancélalo en la conversación.",
+    "undoSend": "Deshacer envío",
     "unknown": "Causa desconocida",
     "viewImage": "Ampliar {{name}}",
     "waitingCount_one": "{{count}} en espera",
