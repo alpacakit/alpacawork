@@ -79,8 +79,11 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   });
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { codex: fixtureAgentSetting('codex') } }));
-  const { tasks: [task] } = await new ControlTaskCommands(root, { kind: 'human' })
-    .create({ parentId: project, userRequested: false, tasks: [{ title: 'MCP fixture' }] });
+  const tasks = new ControlTaskCommands(root, { kind: 'human' });
+  const { tasks: [task] } = await tasks.create({ parentId: project, userRequested: false, tasks: [{ title: 'MCP fixture' }] });
+  const { tasks: [foreign] } = await tasks.create({ kind: 'project', color: '#39659b', parentId: project,
+    userRequested: null, tasks: [{ title: 'Another project' }] });
+  const { tasks: [foreignTask] } = await tasks.create({ parentId: foreign!.id, userRequested: false, tasks: [{ title: 'Another project’s task' }] });
   const people = new PlacementStore(root);
   const placement = (() => {
     try { return people.createAndPlace({ taskId: task!.id, profileKey: 'codex', responsible: true }).placement; }
@@ -148,6 +151,14 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal(help.commands[3].inputs.commands.type, 'array');
   assert.equal(help.commands[4].inputs.name.type, 'string');
   assert.match(text(await call(read('guide', { name: 'SKILL.md' }))).text, /# alpacawork/);
+  const turns = text(await call(read('analysis turns', { period: 'all' }), runHeaders));
+  assert.equal(turns.head.project, project);
+  assert.ok(turns.rows.every((row: { project: string }) => row.project === project));
+  assert.equal(text(await call(read('analysis turns', { period: 'all', project: foreign!.id }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(read('analysis turn', { task: foreignTask!.id, turn: 'ask' }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
+  const ownTurn = turns.rows.find((row: { task: string }) => row.task === task!.id);
+  assert.ok(ownTurn);
+  assert.equal(text(await call(read('analysis turn', { task: task!.id, turn: ownTurn.turn }), runHeaders)).turn, ownTurn.turn);
   const malformed = await call(read('guide', { name: '../package.json' }));
   assert.equal(text(malformed).error.code, PROBLEM_CODE.invalidInput);
 

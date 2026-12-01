@@ -4,34 +4,28 @@ import { readRunTally } from '../analysis/tally-file.js';
 import type { Tally } from '../agents/adapters/tally.js';
 import type { TurnRun } from './history-turn-records.js';
 import type { RecordsReader } from './projection-contract.js';
+import { tallyGroups } from '../analysis/usage-axes.js';
 
-type UseCounts = { skills: Tally['skills']; mcp: Tally['mcp'] };
-type Cached = { ready: boolean; value: Promise<UseCounts | null> };
-export type Uses = { skills: string[]; mcp: { name: string; calls: number }[] };
+type Cached = { ready: boolean; value: Promise<Tally | null> };
 
-export function addUses(sum: Map<string, number>, counts: Record<string, number>, nameOf = (name: string) => name) {
-  for (const [key, calls] of Object.entries(counts)) {
-    const name = nameOf(key);
-    sum.set(name, (sum.get(name) ?? 0) + calls);
+export function countUses(tally: Tally, skills: Map<string, number>, mcp: Map<string, number>, screen: boolean) {
+  for (const { key, calls } of tallyGroups(tally, 'skill')) skills.set(key, (skills.get(key) ?? 0) + calls);
+  for (const { key, name, calls } of tallyGroups(tally, 'mcp')) {
+    const group = screen ? name.split(':', 1)[0]! : key;
+    mcp.set(group, (mcp.get(group) ?? 0) + calls);
   }
 }
-/** A skill counts once for each Run that used it, as the analysis counts it, however many times it was read. */
-export function addSkills(sum: Map<string, number>, skills: Tally['skills']) {
-  for (const name of Object.keys(skills)) sum.set(name, (sum.get(name) ?? 0) + 1);
-}
-export const mcpServer = (name: string) => name.split(':', 1)[0]!;
 export const rankedUses = (counts: Map<string, number>) =>
   [...counts].map(([name, calls]) => ({ name, calls })).sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name));
 
-const usesOf = (tally: Tally | null): UseCounts | null =>
-  tally && tally.state !== 'unsupported' ? { skills: tally.skills, mcp: tally.mcp } : null;
+const usesOf = (tally: Tally | null): Tally | null => tally?.state === 'unsupported' ? null : tally;
 
 /** Only ended Runs are tallied. A miss is cached until the worker publishes a new file for that Run. */
 export class RunTallyCache {
   private readonly entries = new Map<RunId, Cached>();
   constructor(private readonly root: string, private readonly readFile = readRunTally) {}
 
-  private one(id: RunId, ready: boolean): Promise<UseCounts | null> {
+  private one(id: RunId, ready: boolean): Promise<Tally | null> {
     const entry = this.entries.get(id);
     if (entry && (entry.ready || !ready)) return entry.value;
     const value = (entry?.value ?? Promise.resolve(null)).then(previous =>
@@ -43,7 +37,7 @@ export class RunTallyCache {
   }
 
   async read(runs: Iterable<TurnRun>, records: RecordsReader) {
-    const found = new Map<RunId, UseCounts | null>(), batch: Promise<unknown>[] = [];
+    const found = new Map<RunId, Tally | null>(), batch: Promise<unknown>[] = [];
     for (const run of runs) {
       if (run.pids.agent === null || !isRunEnded(run.state) || run.state === 'joined') continue;
       batch.push(this.one(run.id, records.tallyReady?.(run.id) ?? false).then(uses => found.set(run.id, uses)));
@@ -53,12 +47,12 @@ export class RunTallyCache {
     return found;
   }
 
-  combine(runs: Iterable<TurnRun>, uses: ReadonlyMap<RunId, UseCounts | null>): Uses {
+  combine(runs: Iterable<TurnRun>, uses: ReadonlyMap<RunId, Tally | null>, screen: boolean) {
     const skills = new Map<string, number>(), mcp = new Map<string, number>();
     for (const run of runs) {
       const tally = uses.get(run.id);
-      if (tally) { addSkills(skills, tally.skills); addUses(mcp, tally.mcp, mcpServer); }
+      if (tally) countUses(tally, skills, mcp, screen);
     }
-    return { skills: rankedUses(skills).map(row => row.name), mcp: rankedUses(mcp) };
+    return { skills: rankedUses(skills), mcp: rankedUses(mcp) };
   }
 }

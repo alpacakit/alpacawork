@@ -46,7 +46,7 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
   return new Set(Array.from(first.values(), run => run.id));
 }
 
-export function modelRun(run: RunEvidence): ModelRun {
+export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
   const { model, effort } = run.launch.values;
   return { id: run.id, agent: run.agent,
     model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
@@ -305,4 +305,11 @@ export function reviewRounds(log: readonly TaskLog[], questions: readonly UserQu
     round.tokens += run.tokens.input + run.tokens.cacheRead + run.tokens.cacheWrite + run.tokens.output;
   }
   return rounds;
+}
+
+export function median(values: number[]) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  const index = Math.floor(values.length / 2);
+  return values.length % 2 ? values[index]! : (values[index - 1]! + values[index]!) / 2;
 }

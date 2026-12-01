@@ -3,11 +3,12 @@ import { isRunEnded } from '@alpacawork/contract/run';
 import type { RecordsReader } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
-import { addSkills, addUses, mcpServer, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
+import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { reportWords, requestWords } from './history-turn-words.js';
-import { runModel, runEffort, sumRuns, tokenTotal } from './history-turn-work.js';
+import { noModels, sumRuns, tokenTotal, turnIdentity } from './history-turn-work.js';
 
-export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
+export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache,
+  models = noModels): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
   const family = scope === 'subtree' ? turnFamily(records, task) : own ? [own] : [];
   type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words'>;
@@ -19,7 +20,8 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       if (!isRunEnded(run.state) || !runUsage(runUsageSource(run))) continue;
       ended.push(run);
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
-      const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;
+      const { name, effort } = turnIdentity(run, models);
+      const model = { role, agent: run.agent, modelId: name, effort } as const;
       const key = JSON.stringify(model);
       const group: Group = groups.get(key) ?? { model, runs: [], words: [] };
       group.runs.push(run);
@@ -36,7 +38,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   for (const run of ended) {
     const tally = uses.get(run.id);
     if (!tally) usesUnknown++;
-    else { addSkills(skills, tally.skills); addUses(mcp, tally.mcp, mcpServer); }
+    else countUses(tally, skills, mcp, true);
   }
   const total = sumRuns(ended);
   return { runs: total.runs, ms: total.runMs, tokens: total.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

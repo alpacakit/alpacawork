@@ -29,7 +29,7 @@ const client = () => new QueryClient();
 const page = (queries: QueryClient, of: ReactNode) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader: t, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
 
 test("a row opened stays open and the same when work arrives above it", () => {
-  const queries = client(), ui = (value: Work) => page(queries, <TurnFlow work={value} records={records} named={null} only={null} task={task} taskId="T1" onFollow={none} />);
+  const queries = client(), ui = (value: Work) => page(queries, <TurnFlow work={value} records={records} named={null} only={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   const one = job("1", 1), { container, rerender } = render(ui(work([one])));
   const row = container.querySelector('[data-turn-job="1"]')!;
   fireEvent.click(row.querySelector('[data-turn-open="request"]')!);

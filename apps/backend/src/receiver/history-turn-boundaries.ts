@@ -1,7 +1,9 @@
 import type { EventTurn } from '@alpacawork/contract';
 import type { RunId } from '@alpacawork/contract';
+import type { TurnLink } from '@alpacawork/contract/analysis';
 import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
+import { finishRecords } from './record-work.js';
 
 export type Boundary = {
   key: string;
@@ -12,6 +14,7 @@ export type Boundary = {
   /** Its place among the turns. */
   order: number;
 };
+type Assignment = { turn: Boundary; link: TurnLink };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
 const external = (event: HistoryEvent) => event.author?.kind === 'human' || event.author?.kind === 'main' || event.author?.kind === 'parent';
@@ -28,7 +31,12 @@ const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.rec
 const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
 
 /** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
-export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf' | 'givenTo'>) {
+type Causes = Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf' | 'givenTo'>;
+export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Causes) {
+  return finishRecords(turnBoundarySteps(events, causes));
+}
+
+export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Causes) {
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
@@ -49,30 +57,43 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
     return boundaries[Math.max(0, low - 1)];
   };
   const lastAt = (time: number): Boundary | undefined => {
-    let at = given.length - 1;
-    while (at >= 0 && given[at]!.at > time) at--;
-    return given[at]?.turn;
+    let low = 0, high = given.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (given[mid]!.at <= time) low = mid + 1;
+      else high = mid;
+    }
+    return given[low - 1]?.turn;
   };
   /** The turn the Task's own owner is in: the newest of what its Run was given, an answer that came back as a return included. */
-  const ownerAt = (run: RunId, at?: string): Boundary | undefined => causes?.givenTo(run, at)
-    ?.map(each => each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request))
-    .reduce((newest, turn) => turn && (!newest || turn.order > newest.order) ? turn : newest, undefined);
+  const ownerAt = (run: RunId, at?: string): Assignment | undefined => {
+    let newest: Assignment | undefined;
+    for (const each of causes?.givenTo(run, at) ?? []) {
+      const turn = each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request);
+      if (turn && (!newest || turn.order > newest.turn.order))
+        newest = { turn, link: each.request === null ? 'return' : 'request' };
+    }
+    return newest;
+  };
   /** Up the requests, each to the Run that sent it, until one of them is asked here; else when the first of them was made. */
-  const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Boundary | undefined => {
+  const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Assignment | undefined => {
     const seen = new Set<string>();
     let key = request, sender = run, time = at;
     for (;;) {
       if (!key && sender) {
         const own = ownerAt(sender, time);
-        if (own) return own;
+        if (own) return seen.size && own.link !== 'return' ? { ...own, link: 'caller' } : own;
         key = causes?.requestOf(sender, time);
       }
       const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;
-      if (own) return own;
+      if (own) return { turn: own, link: seen.size ? 'caller' : 'request' };
       const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
       time = held?.submittedAt ?? first?.created_at ?? time;
       const from: RunId | undefined = first?.caller?.run;
-      if (!from || seen.has(from) || !causes?.runs.has(from)) return time === undefined ? undefined : atTime(time);
+      if (!from || seen.has(from) || !causes?.runs.has(from)) {
+        const turn = time === undefined ? undefined : atTime(time);
+        return turn && { turn, link: 'time' };
+      }
       seen.add(from);
       sender = from;
       key = undefined;
@@ -120,8 +141,8 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
     } else {
       const run = runOf(event);
       // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.
-      if (event.kind === 'request') turn = turnOf(event.id, undefined, event.at) ?? turn;
-      else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at) ?? turn;
+      if (event.kind === 'request') turn = turnOf(event.id, undefined, event.at)?.turn ?? turn;
+      else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
       turn ??= open(event, true);
       // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
       if (event.kind === 'error' && event.author?.kind === 'member') part = 'work';
@@ -141,11 +162,19 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
     }
     if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
+    yield;
   }
-  return { boundaries, parts,
-    /** The turn of the work a request started, and of what a Run wrote (by a time) or did (in the end). */
-    ofRequest: (request: string, run?: RunId) => turnOf(request, run)?.key,
-    ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.key,
+  // An execution can survive without any visible event (for example, a continuation whose request is not shown).
+  if (!boundaries.length && causes) {
+    let first: { id: string; at: string } | undefined;
+    for (const run of causes.runs.values())
+      if (run.state !== 'joined' && (!first || Date.parse(run.created_at) < Date.parse(first.at)))
+        first = { id: run.id, at: run.created_at };
+    if (first) boundaries.push({ key: first.id, from: first.at, beforeFirstAsk: true, asks: [], result: null, order: 0 });
+  }
+  return { boundaries, parts, turnOf,
+    /** The turn of what a Run wrote (by a time) or did (in the end). */
+    ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.turn.key,
     atTime: (at: string) => atTime(at)?.key };
 }
 export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;

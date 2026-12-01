@@ -5,6 +5,7 @@ import { analysisTasksInput, analysisUsageInput, analysisUsageSeriesInput, analy
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
+import { analysisTurnInput, analysisTurnsInput, analysisTurnViewSchema, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -329,6 +330,31 @@ const definitions = {
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
+  'analysis/turns': command('read', 'Count and list History turns, or show a breakdown by who worked on them, what they used, or how the result was taken',
+    analysisTurnsInput, [
+      ...analysisScope, ...analysisPeriodOptions, text('task', 'Show this task’s turns; omitting the period then selects all time'),
+      text('scope', 'With --task: count its own Runs (self, default) or include descendants (subtree)'),
+      text('model', 'Exact model of the first owner Run in the turn'), text('effort', 'Exact effort of that Run'),
+      boolean('effortMissing', 'First owner Runs without a recorded effort, or turns without an owner Run'),
+      text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
+      text('taken', 'Recorded outcome (adopted, fix, redo, dropped, none)'),
+      text('by', 'Breakdown (model, effort, agent, project, taken, skill, mcp)'),
+      text('key', 'Show the turns in this breakdown row; copy its key'),
+      text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
+      text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (default 20, maximum 100)'),
+    ], { output: analysisTurnsViewSchema, help: help(
+      'A turn falls on the local day it began (the request or answer). Analysis usage dates each Run by its start. ' +
+      'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
+      'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
+      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.') }),
+  'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
+    analysisTurnInput, [
+      text('task', 'Task ID (T<number>) from analysis turns'), text('turn', 'Turn key from analysis turns'),
+      text('job', 'Return the original words for this job or the turn’s request ID'),
+      text('cursor', 'Cursor from the previous page of jobs'), number('limit', 'Jobs per page (default 50, maximum 200)'),
+    ], { output: analysisTurnViewSchema, help: help(
+      'Job previews are limited to 200 characters. Use --job for the entire request and its source, or run get for a Run’s result.',
+      'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),
