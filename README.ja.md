@@ -94,7 +94,7 @@ alpacawork setup
 
 - **無料です（MIT License）。** AI の利用料は、お使いの Claude Code や Codex などの契約のとおりです。
 - **あなたの PC で動きます。** 使っている間は PC を起動したまま、スリープしない設定にします。
-- **AI エージェントは、Claude Code の `bypassPermissions` や Codex の `danger-full-access` と同じ、確認を求めない設定で起動します。** やってほしくないことや、確認してほしいことは、[プロジェクト方針](docs/ja/projects.md#プロジェクト方針) に書けます。
+- **AI エージェントは実行中に止まってツールの許可を求めません。** Claude Code は `bypassPermissions`、Codex は `danger-full-access` で起動します。OpenCode は自身のツールの許可設定に従います。既定では多くの操作を確認なしで行い、実行中に確認が必要な操作は断ります。やってほしくないことや、確認してほしいことは、[プロジェクト方針](docs/ja/projects.md#プロジェクト方針) に書けます。
 - **タスクや会話、成果のファイルは PC に保存されます。** alpacawork の開発元が、これらを外部サーバーに送信することはありません。AI への指示や AI が読んだ内容は、各 AI エージェントを直接使う場合と同じように、AI の提供元へ送られます（[詳しいデータの扱い](docs/ja/manage.md#データの置き場と外へ送られるもの)）。
 
 ## ドキュメント

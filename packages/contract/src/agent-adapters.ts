@@ -7,7 +7,7 @@ import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
 import type { ModelContext } from './agent-context.js';
 
-export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi'] as const;
+export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'] as const;
 
 /** Keep the standard profiles first; aliases and other profiles follow their configured order. */
 export function defaultAgentOrder<T>(items: readonly T[], name: (item: T) => string): T[] {
@@ -107,6 +107,11 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
     '[--model {model}] [--thinking {effort}] -o {result}',
     '[--model {model}] [--thinking {effort}] -o {result} --session {session}',
     'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']),
+  // OpenCode resolves the model and its variants from its providers and project configuration.
+  opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
+    'https://opencode.ai/docs/cli/commands/#run', [],
+    ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'],
+    { compaction: null }),
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 for (const adapter of Object.values(AGENT_ADAPTERS)) {

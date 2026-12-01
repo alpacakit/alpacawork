@@ -40,12 +40,15 @@ AI に任せること、先に聞いてほしいこと、してほしくない�
 | GitHub Copilot | GitHub CLI のサインイン（`gh auth login`）。本体は同梱 |
 | Antigravity (`agy`) | 端末で `agy` を起動してサインイン |
 | Grok Build、pi | サインインか API キー |
+| OpenCode (`opencode`) | サーバーの PC で [OpenCode 2](https://opencode.ai/docs/) のモデル提供元を設定 |
 
 alpacawork は、[Google Antigravity の利用規約](https://antigravity.google/terms/)で認められている公式 CLI のヘッドレスモードで実行します。Gemini 4 Hydrogen は無料枠で使えます。Gemini 4 Neon が使えるプランは [Google のモデル一覧](https://antigravity.google/docs/models)を確認してください。
 
 Antigravity で alpacawork スキルを使えるように、`~/.gemini/config/skills.json` の `entries` に `~/.agents/skills` の絶対パスを追加してください。[Google の設定例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)
 
 使う AI は「設定（歯車）→ AI」の「エージェントごとの設定」で有効にして「保存」を押します。仕事で使い分けたいときは、方針に書きます（「実装は Codex、確認は Claude Code」）。
+
+提供元へのサインインが必要な場合は、サーバーの PC で OpenCode 2 を起動し、`/connect` を使ってください。alpacawork で `provider/model` を指定するまでは、OpenCode に設定したモデルで動きます。モデルの推論設定を指定するときは、末尾に `#バリアント名` を付けます。実行中に確認が必要な操作は断られます。[OpenCode のツールの許可設定](https://opencode.ai/docs/permissions/)
 
 pi を使うと、ローカルモデルで動くエージェントも作れます。モデルやエージェントを足したいときは、入力欄で頼めばコーディネーターが設定します（「Codex に新しいモデルを足して」）。
 

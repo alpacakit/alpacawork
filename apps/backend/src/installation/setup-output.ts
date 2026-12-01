@@ -37,7 +37,7 @@ export async function readSetupAgentReadiness(url: string): Promise<SetupAgentRe
   }
 }
 
-export const setupAgentName = (name: string): string => ({ claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', agy: 'Antigravity', pi: 'pi', copilot: 'GitHub Copilot' }[name] ?? name);
+export const setupAgentName = (name: string): string => ({ claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', agy: 'Antigravity', pi: 'pi', copilot: 'GitHub Copilot', opencode: 'OpenCode' }[name] ?? name);
 /** A lazy logger: inspection and cancellation before Enter create nothing. */
 export function setupLog(env: Readonly<NodeJS.ProcessEnv>) {
   const directory = join(env.XDG_STATE_HOME ?? join(env.HOME!, '.local/state'), 'alpacawork');

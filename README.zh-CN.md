@@ -94,7 +94,7 @@ alpacawork setup
 
 - **免费（MIT License）。** AI 的使用按你现有的 Claude Code、Codex 等套餐计费。
 - **在你的电脑上运行。** 使用 alpacawork 期间请保持电脑开机，并设置为不休眠。
-- **AI 智能体以与 Claude Code 的 `bypassPermissions`、Codex 的 `danger-full-access` 相同的免确认模式启动，运行中不会停下来询问。** 不希望 AI 做的事，或希望它先问你的事，可以写进[项目准则](docs/zh-CN/projects.md#项目准则)。
+- **AI 智能体在运行时不会停下来请求工具授权。** Claude Code 使用 `bypassPermissions`，Codex 使用 `danger-full-access`。OpenCode 遵循自身的工具权限设置。默认情况下，许多操作无需确认。运行时需要确认的操作会被拒绝。你可以在[项目准则](docs/zh-CN/projects.md#项目准则)中说明哪些事应当避免，哪些事应当先问你。
 - **任务、对话和结果文件保存在你的电脑上。** alpacawork 不会把它们发送到开发者运营的任何外部服务器。给 AI 的指示，以及 AI 读取的内容，会发送给 AI 的提供商，与你直接使用各个 AI 智能体时相同（[数据处理的详细说明](docs/zh-CN/manage.md#数据存放位置与向外发送的内容)）。
 
 ## 文档
