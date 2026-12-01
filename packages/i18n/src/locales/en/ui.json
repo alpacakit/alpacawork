@@ -5,7 +5,7 @@
     "undo": "Undo"
   },
   "beta": "Beta",
-  "betaShort": "β",
+  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "AI you talk to in the input: {{ai}}.",

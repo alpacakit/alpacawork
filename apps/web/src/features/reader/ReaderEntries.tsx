@@ -125,6 +125,6 @@ function EntryFace({ icon, iconClassName, label, count, beta }: { icon: IconName
     <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
     <TabLabel>{label}</TabLabel>
     {count && <span className={TAB_COUNT}>{count}</span>}
-    {beta && <BetaMark short />}
+    {beta && <BetaMark letter />}
   </>;
 }
