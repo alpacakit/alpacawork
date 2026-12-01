@@ -170,8 +170,8 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(work.q2?.version, collected.q2?.version);
   assert.equal(work['not-a-turn'], undefined);
   const job = work.q2?.jobs.find(job => job.id === 'q4');
-  assert.equal(job?.request?.words, 'Done?');
-  assert.equal(work.q2?.seats.find(seat => seat.key === job?.seat)?.aim, 'Done?');
+  assert.equal(job?.request?.words, 'Done? Check the grandchild first.');
+  assert.equal(work.q2?.seats.find(seat => seat.key === job?.seat)?.aim, 'Done? Check the grandchild first.');
   assert.equal(work.q2?.seats.find(seat => seat.role === 'child')?.aim, child.task.meta.title);
   assert.deepEqual(job?.skills, ['inspect']);
   assert.deepEqual(job?.mcp, [{ name: 'docs', calls: 4 }]);
@@ -186,7 +186,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(subtree.usesUnknown, 3);
   assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 1 }]);
   assert.deepEqual(subtree.mcp, [{ name: 'docs', calls: 4 }]);
-  assert.deepEqual(subtree.models.find(row => row.role === 'childMember')?.words, ['Done?']);
+  assert.deepEqual(subtree.models.find(row => row.role === 'childMember')?.words, ['Done? Check the grandchild first.']);
   const marked = { ...child, task: { ...child.task, meta: { ...child.task.meta, log: [decision('recorded-later', 28, 'R4', 'adopted')] } } };
   const v5 = new Records(true, 5, v3.run('R4') as RunRecord);
   v5.bundles.set('T3', marked);
@@ -227,28 +227,33 @@ test('the coordinator’s execution is read directly from the linked message and
   assert.equal(taskTurnsInput.safeParse({ task: 'T2', turns: Array.from({ length: 13 }, (_, index) => `key-${index}`).join(',') }).success, false);
 });
 
-test('request headings keep the first sentence across the supported languages', () => {
+test('a request heading is its first line across the supported languages', () => {
   const examples = [
-    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です'],
+    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です。履歴のサイズを計測してください。'],
     ['Thank you!\nMeasure the response time. Keep the data.', 'Thank you!'],
     ['Please do the following:\n- Verify the run tally.', 'Please do the following:'],
     ['\n> 1. ### **Measure** [History](/history) ###', 'Measure History'],
     ['- **Measure _History_ and check `[a](b)`**', 'Measure History and check [a](b)'],
-    ['## Goal — ###\nT42（History）\n- Clean up the export. Keep the log.', 'Clean up the export.'],
+    ['## Goal — ###\nT42（History）\n- Clean up the export. Keep the log.', 'Clean up the export. Keep the log.'],
     ['[alpacawork] Request for task\nT42（History） P1（App） Fix the export.', 'Fix the export.'],
-    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录'],
-    ['## 简介\n## 委托：\n备份记录。', '备份记录'],
-    ['**Solicitud:**\n- _Revisa_ los [registros](/logs). Después, resume.', 'Revisa los registros.'],
-    ['## Solicitação —\n1) **Reduza** a espera. Preserve o histórico.', 'Reduza a espera.'],
+    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录。保留原始数据。'],
+    ['## 简介\n## 委托：\n备份记录。', '备份记录。'],
+    ['**Solicitud:**\n- _Revisa_ los [registros](/logs).', 'Revisa los registros.'],
+    ['## Solicitação —\n1) **Reduza** a espera.', 'Reduza a espera.'],
     ['## Goal: Fix the export', 'Goal: Fix the export'],
-    ['Repair C++ and keep file_name. Run the tests.', 'Repair C++ and keep file_name.'],
-    ['前回の点検（13件）を受けて直しました。改めて確認してください。', '前回の点検（13件）を受けて直しました'],
-    ['次の2つを直してください。\n1. 行が崩れる\n2. 色', '次の2つを直してください'],
+    ['Ask Mr. Smith to keep file_name.', 'Ask Mr. Smith to keep file_name.'],
+    ['1. 中、2. 外', '中、2. 外'],
+    ['```ts\nconst size = 1;\n```', 'const size = 1;'],
+    [`Ask Mr. Smith to measure it. ${'Keep the log. '.repeat(20)}`, 'Ask Mr. Smith to measure it.'],
     ['背景：\nRequest —', ''],
   ];
   for (const [body, words] of examples) assert.equal(requestHeading(body!).words, words, body);
   assert.deepEqual(requestHeading('  Fix the export.  \n'), { words: 'Fix the export.', more: false });
-  assert.deepEqual(requestHeading('Fix the export. Keep the log.'), { words: 'Fix the export.', more: true });
+  assert.deepEqual(requestHeading('Fix the export.\nKeep the log.'), { words: 'Fix the export.', more: true });
+  // A pasted line as long as a request may be is read in no time.
+  const started = performance.now();
+  for (const line of [`# a${' '.repeat(150_000)}b`, `依頼 ${': '.repeat(75_000)}x`, '['.repeat(150_000), '`'.repeat(150_000), '*a'.repeat(75_000)]) requestHeading(line);
+  assert.ok(performance.now() - started < 1000);
 });
 
 test('reply headings still distinguish verification from the result', () => {
@@ -353,7 +358,7 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
   assert.ok('asks' in detail);
   assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
-  assert.equal(detail.asks[0]?.words, 'Revisa los registros.');
+  assert.equal(detail.asks[0]?.words, 'Revisa los registros. Conserva los datos.');
   assert.equal(page.events.find(event => event.id === 'joined')?.title, detail.asks[0]?.words);
   assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
     { source: 'user', text: current.requests[1]!.body });
