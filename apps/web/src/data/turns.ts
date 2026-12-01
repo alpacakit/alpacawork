@@ -46,7 +46,7 @@ export const turnResources = {
     queryFn: ({ signal }) => api.request(`${commandRoute('analysis/turn')}?${new URLSearchParams({ task, turn, job })}`, analysisTurnTextSchema, signal),
     staleTime: Infinity, retry: false,
   }),
-  /** The Task's figures over its ended Runs, read again when its History has new records. */
+  /** The Task's figures over its ended Runs, read again for each `version` of what they used. */
   stats: (root: string, task: string, scope: 'self' | 'subtree', version: string) => queryOptions({
     queryKey: ['task-run-stats', root, task, scope, version] as const,
     queryFn: ({ signal }) => api.request(`task/run-stats?${new URLSearchParams({ task, scope })}`, taskRunStatsSchema, signal),

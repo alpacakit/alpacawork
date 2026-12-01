@@ -61,12 +61,12 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
       readControl(root, db => {
         const ids = JSON.stringify(tasks.map(task => task.id));
         if (places.includes('history')) {
-          // Read the canonical fields, rather than parsing/projecting whole histories or Run prompts.
+          // Search each recorded request with its History row, then search requests with no such row.
           for (const row of db.prepare(`SELECT t.external_id AS task, COALESCE(l.at,q.submitted_at) AS at,
             COALESCE(l.kind,CASE WHEN q.purpose='review_send_back' THEN 'review_sent_back' ELSE 'request_accepted' END) AS kind,
             COALESCE(json_extract(l.entry,'$.title'),l.note_title) AS title,
             COALESCE(json_extract(l.entry,'$.description'),l.note_description) AS description,
-            x.text AS fixed_text, json_extract(l.entry,'$.decide') AS decide, NULL AS request_body, l.ordinal AS ordinal,
+            x.text AS fixed_text, json_extract(l.entry,'$.decide') AS decide, q.body AS request_body, l.ordinal AS ordinal,
             CASE WHEN l.kind='dependencies_changed' THEN
               (SELECT group_concat(value,', ' ORDER BY key) FROM json_each(l.entry,'$.dependencies.after')) END AS dependencies_after,
             CASE WHEN l.kind='dependencies_changed' THEN
@@ -76,8 +76,9 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
             WHERE t.external_id IN (SELECT value FROM json_each(?))
             UNION ALL SELECT q.task_id,q.submitted_at,
               CASE WHEN q.purpose='review_send_back' THEN 'review_sent_back' ELSE 'request_accepted' END,
-              NULL,NULL,NULL,NULL,q.body,COALESCE(l.ordinal,-1),NULL,NULL
+              NULL,NULL,NULL,NULL,q.body,-1,NULL,NULL
             FROM requests q LEFT JOIN task_log l ON l.request_id=q.id WHERE q.task_id IN (SELECT value FROM json_each(?))
+              AND l.id IS NULL
             `).iterate(ids, ids)) {
             const source: MatchSource = { kind: 'history', at: String(row.at), type: String(row.kind) };
             for (const field of ['title', 'description', 'fixed_text', 'request_body', 'dependencies_after', 'dependencies_previous'])

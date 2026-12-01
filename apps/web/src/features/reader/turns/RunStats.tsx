@@ -25,12 +25,12 @@ const HEAD = "-mt-2 min-h-11 border-b border-rule";
  * The Task's figures at the head of its History: one line, read after the messages in the room kept for it, and opened,
  * by model, by skill and by MCP. The Tasks under it are read only when asked for.
  */
-export const RunStats = memo(function RunStats({ taskId, version, ready }: { taskId: string; version: string; ready: boolean }) {
+export const RunStats = memo(function RunStats({ taskId, version, below: versionBelow, ready }: { taskId: string; version: string; below: string; ready: boolean }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", version), enabled: ready });
-  const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version), enabled: ready && open && below });
+  const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", version + versionBelow), enabled: ready && open && below });
   // Asked again it stays, its press turning: what is under it does not move.
   if (own.errorUpdateCount && (!own.data || own.isPlaceholderData)) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
   const line = own.data;

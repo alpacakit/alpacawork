@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, turnWorkRoom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
@@ -89,11 +89,11 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
   const starting = head.live && head.seats === 1;
   const frame = "my-2 ml-(--gutter) overflow-clip rounded-md bg-well text-xs";
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={frame}>
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : read.data === null ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? <div style={{ "--rows": roomOf(head.seats) + (folds(head.seats) ? 0.6 : 0) } as CSSProperties} className={starting ? "h-10 narrow:h-11" : "h-[calc(63px*var(--rows)+85px)] narrow:h-[calc(63px*var(--rows)+111px)]"} />
-      : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={roomOf(head.seats)} />}</div>;
+      : !near ? <div {...starting ? { className: "h-10 narrow:h-11" } : turnWorkRoom(roomOf(head.seats), folds(head.seats))} />
+      : starting ? <RegionSkeleton shape="turnWorkLine" /> : <RegionSkeleton shape="turnWork" rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
   const { verdict, next } = work, all = open === EVERYONE, total = work.tokens !== null && t("turns.total", { tokens: tokenText(work.tokens) });
   const judge = verdict && (verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null);
   const quiet = head.live && !verdict && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");

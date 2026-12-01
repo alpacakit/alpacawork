@@ -456,16 +456,16 @@
   },
   {
     "file": "apps/backend/src/coordinator/message-tasks.ts",
-    "sql": "DELETE FROM task_dialogues WHERE task_uuid=? AND request_id=?",
+    "sql": "DELETE FROM task_dialogues WHERE request_id=? AND task_uuid IN (SELECT value FROM json_each(?))",
     "table": "task_dialogues",
-    "line": 38,
+    "line": 40,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/coordinator/message-tasks.ts",
-    "sql": "INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,?)",
+    "sql": "INSERT INTO task_dialogues(task_uuid,request_id) SELECT value,? FROM json_each(?)",
     "table": "task_dialogues",
-    "line": 42,
+    "line": 45,
     "status": "touch"
   },
   {

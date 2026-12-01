@@ -52,6 +52,7 @@ import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
+import { countsEnded } from "@/domain/usage";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
 import { duration, easing, reducedMotion, useListMotion } from "@/lib/motion";
 import { useTimeView } from "@/state/time-view";
@@ -187,6 +188,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
   }, [whole, held]);
   // A failed page's row leaves with the rows that replace it, or a reader at the end is moved up as the column shrinks between them.
   const failure = useDeferredValue(history.isError ? history.error : null);
+  // So does the shape of an older page: it stands until the rows read take its place.
+  const readingOlder = useDeferredValue(history.isFetchingNextPage);
   const folder = taskFileUrl(task.id, "");
   // The server's History, one row per record and newest first (the task's own and what it sees of its children): this
   // only says how each looks. A page read again after a write brings a record once more; it is drawn once.
@@ -555,8 +558,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
     const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
-  // The figures are read again only when a Run that counts in them may have ended: a turn's version says so.
-  const statsVersion = everyTurn.filter((turn, at) => turn.head && (at === 0 || turn.head.live)).map(turn => turn.head!.version).join(" ");
+  // The figures are of Runs that ended: read again when what those used changes, not with every record.
+  const statsVersion = JSON.stringify(task.usage ?? null), statsBelow = JSON.stringify(task.usageBelow ?? null);
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow) => <HistoryItem key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
@@ -569,7 +572,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && <RunStats taskId={task.id} version={statsVersion} ready={historyReady && !partial} />}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{heads.size > 0 && (!task.usage || countsEnded(task.usage)) && <RunStats taskId={task.id} version={statsVersion} below={statsBelow} ready={historyReady && !partial} />}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
       <QuestionsBar task={task} />
       <TurnFilter filter={filter} />
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
@@ -583,7 +586,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom }: FeedProps)
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
-    <PendingRegion pending={history.isPending || history.isFetchingNextPage} shape="reportLines" waitFrom={history.isPending ? waitFrom : undefined} />
+    <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder} shape="reportLines" waitFrom={history.isPending ? waitFrom : undefined} />
     {/* Out of reach, reports this device does not hold say so (they are read once serve is back); what is held says its
         time in the bar's one offline mark. */}
     {failure && (historyRead.assessment.state === 'refused' ? <ReadFailure error={failure} retry={historyRead.retry} /> : offline ? (!history.data || history.isFetchNextPageError) && <ReadNote kind="absent" />
@@ -1075,7 +1078,7 @@ function WorkingLead({ run, live, task, onFollow }: { run: ControlRunDTO; live: 
     </div>
     <TookOver run={run} />
     {aim && <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>}
-    {part && live.work && <LiveOutcome work={live.work} part={part} />}
+    {part && <LiveOutcome part={part} />}
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
   </div></div>

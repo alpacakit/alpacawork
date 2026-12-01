@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnNote, TurnSeat } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
@@ -40,8 +40,8 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
   // What is read of it stands in its place from the press on: its words, or their shape until they are read.
   const panel = (from: Part, below: boolean) => <JobWords open={opened === from} reach={!below && !bare} words={say => <Whole job={job} home={seat.task ?? reading.taskId} part={views[from]} parts={parts} reading={reading} turn={part => setViews(now => ({ ...now, [from]: part }))} close={() => open(null)} below={below} say={say} />} />;
   const press = (part: Part, body: ReactNode) => full[part] ? <button type="button" data-turn-open={part} aria-expanded={opened === part} onClick={() => open(opened === part ? null : part)}
-    className={`group relative -mx-1.5 flex min-w-0 flex-col rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover narrow:after:-inset-y-3" : ""}`}>
-    <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 flex-none text-muted transition-transform ${opened === part ? "rotate-180" : ""}`} /></span></button>
+    className={`group/row relative -mx-1.5 flex min-w-0 flex-col rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover narrow:after:-inset-y-3" : ""}`}>
+    <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={opened === part} /></span></button>
     : <span className="flex min-w-0 flex-col gap-0.5">{body}</span>;
   const reported = report && <span className="flex min-w-0 flex-col gap-1 rounded-sm">
     {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.failed")}</span> : place.own && !bare
@@ -132,6 +132,6 @@ export const RecordRow = memo(function RecordRow({ row, to, named, track, readin
   const inside = <><Lead at={clock(report.at)}><span className="text-soft">{request ? t(to ? "turns.askedTo" : "turns.asked.none", { who: spaced(to ?? "") }).replace(/<\/?b>/g, "") : to ? t("turns.saidTo", { who: spaced(to), what: kind }) : kind}</span></Lead>
     <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
   return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
-    {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center opacity-70 group-hover:opacity-100"><Icon name="down" className={`size-3.5 text-muted transition-transform ${open ? "rotate-180" : ""}`} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
+    {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group/row relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={open} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
     {more && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="pb-3"><div className="max-h-[70vh] overflow-y-auto rounded-md bg-lit px-4 py-2 text-sm narrow:max-h-none"><ReportBody text={body} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div></div></DisclosureBody>}</li>;
 });

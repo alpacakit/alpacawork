@@ -44,7 +44,7 @@ const offerBack = (id: string, kind: 'info' | 'success', text: string, label: st
 export function SnippetsTab() {
   const snippets = useSnippets(), draft = useDraft(state => state.draft);
   return <div data-settings-snippets>
-    <Loadable query={snippets} skeleton={<RegionSkeleton shape="rows" rows={4} />} empty={null} unwrapped>
+    <Loadable query={snippets} skeleton={<RegionSkeleton shape="settingRows" rows={4} />} empty={null} unwrapped>
       {({ snippets: list }) => draft ? <SnippetPage draft={draft} list={list} /> : <SnippetList list={list} />}
     </Loadable>
   </div>;

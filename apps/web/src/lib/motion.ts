@@ -711,6 +711,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * (`watchesDrawing`) watches what is drawn into it: one whose items change without its `deps` saying so (parts that
  * read and draw their own facts, a row above the others appearing, words growing). Watching costs a read of the list
  * on every redraw, so a list whose `deps` say every change of its places does not ask, and moves on `deps` alone.
+ * A change made at another width than the list was measured at moves nothing: its words may have wrapped anew. A list
+ * wider than it is read in, its width changing with what it holds (the time strip), is read `within` its column.
  * A change is shown moving when it brings news, or once the list has settled; `news` says which arriving items are
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
  * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade); while the
@@ -722,7 +724,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false }: { watchesDrawing?: boolean } = {}) {
+  reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0);
   const drawnAt = useRef(0);
@@ -775,9 +777,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!reflow.current(root)) { spots.current = null; return; }
     let { items, offsets, underWay, now, base } = measure(root, true);
     const was = spots.current;
-    const sameWidth = width.current === root.clientWidth;
+    const room = (within.current ?? root).clientWidth, sameWidth = width.current === room;
     spots.current = now;
-    width.current = root.clientWidth;
+    width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.
     if (!was) drawnAt.current = performance.now();
     if (!was || !sameWidth || !canAnimate(root)) return;
@@ -913,7 +915,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         heights.set(entry.target, entry.contentRect.height);
       }
       if (taller && spots.current) spots.current = measure(root, false).now;
-      width.current = root.clientWidth;
+      width.current = (within.current ?? root).clientWidth;
     });
     observer.observe(root);
     if (root.firstElementChild) observer.observe(root.firstElementChild);
