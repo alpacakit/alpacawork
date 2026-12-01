@@ -2,11 +2,11 @@
 import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { agentLaunchSchema, compileAgentSetting, prepareAgentLaunch, defaultAgentSetting, type AgentLaunch, type Selection, type AgentSetting } from '@alpacawork/contract';
-import { BUILTIN_ADAPTER_IDS, optionsBase, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, optionsBase, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
 // Adapter IDs plus executable aliases used by the installed bridges/private provider guard.
 export const FIXTURE_PROVIDER_COMMANDS = [...BUILTIN_ADAPTER_IDS, 'gemini', 'alpacawork-agent'];
-const stubCommands = ['claude', 'alpacawork-agent', 'codex', 'grok', 'pi'] as const;
+const stubCommands = ['alpacawork-agent', ...Object.values(AGENT_ADAPTERS).flatMap(({ command }) => command ? [command] : [])];
 const quote = (word: string) => "'" + word.replaceAll("'", "'\\''") + "'";
 // A real provider command is not a shell script. Where /bin/sh is bash (macOS), its exec exports SHLVL=0, which the
 // launch never gave; drop it so the agent sees the launch's environment. Test (l) checks that environment without a stub.

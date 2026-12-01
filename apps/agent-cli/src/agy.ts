@@ -1,0 +1,202 @@
+/** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { callTokens } from '@alpacawork/contract/agent-context';
+import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
+import { parseFlags, withUsage } from './options.js';
+import type { CompactionResult, RuntimeIO } from './run.js';
+import { measuredUsage, usageRecord } from './usage.js';
+
+type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null };
+type Active = Turn & {
+  initialized: boolean;
+  compactCommand: boolean;
+  checkpoint: boolean;
+  result: Record<string, unknown> | null;
+  startedTools: Set<number>;
+  completedSteps: Set<number>;
+};
+const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT]';
+
+function parseOptions(args: string[]): Options {
+  const options: Options = { output: null, conversation: null, model: null, effort: null };
+  parseFlags(args, new Map([
+    ['-o', value => { options.output = value; }],
+    ['--conversation', value => { options.conversation = value; }],
+    ['--model', value => { options.model = value; }],
+    ['--effort', value => { options.effort = value; }],
+  ]));
+  return options;
+}
+
+function conversationUsage(value: unknown) {
+  const usage = usageRecord(value);
+  // These totals include earlier invocations of --conversation. The CLI counts thinking in output
+  // and classifies input as uncached or cache read; it reports no separate cache-write counter.
+  return measuredUsage('conversation', { input: usage.input_tokens, cacheRead: usage.cache_read_tokens,
+    cacheWrite: 0, output: usage.output_tokens });
+}
+
+export class AgyRuntime extends OneProcessRuntime<Active> {
+  private readonly options: Options;
+  private conversation: string | null;
+
+  constructor(args: string[], io: RuntimeIO, private readonly command: string) {
+    const options = withUsage(USAGE, () => parseOptions(args));
+    super(io, { name: 'Antigravity CLI', output: options.output, lines: 'Antigravity CLI' });
+    this.options = options;
+    this.conversation = options.conversation;
+  }
+
+  override compact(instructions: string | null): Promise<CompactionResult> {
+    if (!this.conversation) return Promise.resolve({ compacted: false, message: 'Antigravity compaction needs an existing conversation' });
+    return super.compact(instructions);
+  }
+
+  protected spawnTurn(purpose: Purpose): Active {
+    // Bare /compact in print mode produces a checkpoint without a follow-up instruction.
+    // Instructions after /compact would also run as a prompt.
+    const args = purpose.kind === 'compaction' ? ['--print', '/compact'] :
+      ['--input-format', 'stream-json', '--dangerously-skip-permissions'];
+    args.push('--output-format', 'stream-json');
+    if (this.options.model) args.push('--model', this.options.model);
+    if (this.options.effort) args.push('--effort', this.options.effort);
+    if (this.conversation) args.push('--conversation', this.conversation);
+    const child = spawn(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+    if (purpose.kind === 'compaction') child.stdin.end();
+    return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
+      startedTools: new Set(), completedSteps: new Set() };
+  }
+
+  protected override stdinLine(purpose: Purpose): string | null {
+    return purpose.kind === 'instruction'
+      ? `${JSON.stringify({ event: 'user', message: { content: purpose.input.text } })}\n` : null;
+  }
+
+  protected receive(active: Active, value: unknown): void {
+    const event = usageRecord(value);
+    if (typeof event.event !== 'string') throw new Error('Antigravity CLI returned an invalid event');
+    if (active.result) throw new Error('Antigravity CLI sent an event after its result');
+    if (event.event === 'init') {
+      const id = event.conversation_id;
+      if (active.initialized || typeof id !== 'string' || !id) throw new Error('Antigravity CLI returned an invalid conversation');
+      if (this.conversation && id !== this.conversation) throw new Error('Antigravity CLI returned a different conversation');
+      this.conversation = id;
+      active.initialized = true;
+      this.announce(id);
+      const init = usageRecord(event.init);
+      const commands = init.expanded_commands;
+      active.compactCommand = Array.isArray(commands) && commands.some(value => {
+        const { name, type } = usageRecord(value);
+        return name === 'compact' && type === 'system';
+      });
+      const { model } = init;
+      if (typeof model === 'string' && model)
+        this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model } });
+    } else if (event.event === 'step_update') {
+      this.step(active, usageRecord(event.step_update));
+    } else if (event.event === 'result') {
+      const result = usageRecord(event.result);
+      if (typeof result.status !== 'string' || !result.status ||
+          result.error !== undefined && typeof result.error !== 'string')
+        throw new Error('Antigravity CLI returned an invalid result');
+      if (active.initialized || result.conversation_id) this.sameConversation(result.conversation_id);
+      if (result.status === 'SUCCESS' && (!active.initialized || typeof result.response !== 'string'))
+        throw new Error('Antigravity CLI completed without its conversation or response');
+      active.result = result;
+      if (result.status === 'SUCCESS' && !result.error) this.started(active);
+    }
+  }
+
+  private sameConversation(id: unknown): void {
+    if (typeof id !== 'string' || !id || id !== this.conversation) throw new Error('Antigravity CLI returned a different conversation');
+  }
+
+  private step(active: Active, step: Record<string, unknown>): void {
+    if (!active.initialized) throw new Error('Antigravity CLI sent a step before its init');
+    this.sameConversation(step.conversation_id);
+    const { step_index: index, state, step_type: type } = step;
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 ||
+        (state !== 'ACTIVE' && state !== 'DONE') || typeof type !== 'string')
+      throw new Error('Antigravity CLI returned an invalid step update');
+    if (type === 'user_input' || type === 'agent_response' || type === 'tool') this.started(active);
+    if (active.completedSteps.has(index)) return;
+    if (state === 'DONE') active.completedSteps.add(index);
+    if (type === 'tool') this.tool(active, index, state, step);
+    if (state !== 'DONE') return;
+    // A checkpoint in a regular turn does not establish that the conversation compacted.
+    if (type === 'checkpoint' && active.purpose.kind === 'compaction') active.checkpoint = true;
+    if (type === 'agent_response') {
+      const usage = usageRecord(step.usage);
+      const output = callTokens(usage.output_tokens);
+      if (output !== null) this.emit(active, { type: 'model.output', tokens: output });
+      const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
+      if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });
+    }
+  }
+
+  private tool(active: Active, index: number, state: 'ACTIVE' | 'DONE', step: Record<string, unknown>): void {
+    const info = usageRecord(step.tool_info), parameters = usageRecord(info.parameters);
+    const name = info.name ?? step.tool_name;
+    if (typeof name !== 'string') return;
+    const command = name === 'run_command';
+    const item = command ? { type: 'command_execution', command: parameters.CommandLine, cwd: parameters.Cwd } :
+      { type: 'dynamic_tool_call', arguments: info.parameters };
+    const identity = { ...item, id: `agy-${index}`, name };
+    if (!active.startedTools.has(index)) {
+      active.startedTools.add(index);
+      this.emit(active, { type: 'item.started', item: identity });
+    }
+    if (state === 'DONE') {
+      const output = info.output;
+      // run_command may report a shell failure in its status header with no tool_info.error.
+      const exit = command && typeof output === 'string' &&
+        /^Created At: [^\r\n]+\r?\nCompleted At: [^\r\n]+\r?\nCommand exited with code (-?\d+)\./.exec(output)?.[1];
+      const exitCode = typeof exit === 'string' ? Number(exit) : undefined;
+      const failed = Boolean(info.error) || (exitCode !== undefined && exitCode !== 0);
+      this.emit(active, { type: 'item.completed', item: { ...identity,
+        ...command ? { aggregatedOutput: output, exitCode } : { result: output },
+        status: failed ? 'failed' : 'completed', error: usageRecord(info.error).message } });
+    }
+  }
+
+  protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
+    const result = active.result;
+    const failure = diagnosticFailure(result?.error)?.message;
+    if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return { failed: failure ??
+      `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})` };
+    if (active.purpose.kind === 'compaction') return active.compactCommand && active.checkpoint ? { output: '', events: [] } :
+      { failed: 'Antigravity CLI did not report a compaction checkpoint' };
+    const response = result.response as string;
+    return { output: response, events: [
+      ...(response ? [{ type: 'item.completed' as const, item: { type: 'agent_message', text: response } }] : []),
+      { type: 'turn.completed', usage: conversationUsage(result.usage) }] };
+  }
+}
+
+/** Ask the official CLI for quota without running a turn or reading its credentials. */
+export async function agyLimits(command: string): Promise<LimitsReport> {
+  const { stdout } = await promisify(execFile)(command, [
+    '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
+  ], { timeout: 8000, maxBuffer: 256 * 1024 });
+  const result = usageRecord(JSON.parse(stdout));
+  const report = usageRecord(result.command);
+  const groups = usageRecord(report.data).groups;
+  if (result.status !== 'SUCCESS' || report.name !== 'usage' || !Array.isArray(groups) || groups.length !== 1)
+    throw new Error('Antigravity did not report a single shared quota');
+  // The common limits contract can represent an account or a model. Several native model groups
+  // have different quotas and do not carry structured model IDs, so none can stand for the account.
+  const buckets = usageRecord(groups[0]).buckets;
+  const windows = (Array.isArray(buckets) ? buckets : []).flatMap(value => {
+    const bucket = usageRecord(value);
+    const fraction = bucket.remaining_fraction;
+    if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0 || fraction > 1) return [];
+    const kind = bucket.window === 'weekly' ? 'weekly' : bucket.window === 'session' ? 'session' : 'other';
+    const window = limitWindow({ kind, usedPercent: (1 - fraction) * 100, resetsAt: bucket.reset_time });
+    return window ? [window] : [];
+  });
+  if (!windows.length) throw new Error('Antigravity did not report quota windows');
+  return { windows, account: null };
+}

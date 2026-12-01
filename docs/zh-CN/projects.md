@@ -38,7 +38,12 @@ AI 改写文件时不会征求确认。开始之前先用 Git 提交（commit）
 | --- | --- |
 | Claude Code、Codex | 在各自的 CLI 中登录 |
 | GitHub Copilot | 登录 GitHub CLI（`gh auth login`）。本体已附带 |
+| Antigravity (`agy`) | 在终端运行 `agy` 并登录 |
 | Grok Build、pi | 登录或 API 密钥 |
+
+alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antigravity 使用条款](https://antigravity.google/terms/)。免费套餐可以使用 Gemini 4 Hydrogen。请查看 [Google 模型列表](https://antigravity.google/docs/models)，了解哪些套餐提供 Gemini 4 Neon。
+
+要让 Antigravity 找到 alpacawork 技能，请将 `~/.agents/skills` 的绝对路径添加到 `~/.gemini/config/skills.json` 的 `entries` 中。参见 [Google 配置示例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)。
 
 在“设置（齿轮）→ AI”的“各智能体的设置”中启用要使用的 AI，然后按“保存”。想按工作区分使用时，写进项目准则（“实现用 Codex，检查用 Claude Code”）。
 

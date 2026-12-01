@@ -7,7 +7,7 @@ import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
 import type { ModelContext } from './agent-context.js';
 
-export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'grok', 'pi', 'copilot'] as const;
+export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'grok', 'agy', 'pi', 'copilot'] as const;
 export const unavailableAgentKind = (id: unknown) => `Agent kind "${String(id)}" is unavailable in this version; select a supported adapter or remove this profile from config.yaml`;
 export const builtinAdapterIdSchema = z.enum(BUILTIN_ADAPTER_IDS, { error: issue => unavailableAgentKind(issue.input) });
 export type BuiltinAdapterId = z.infer<typeof builtinAdapterIdSchema>;
@@ -81,6 +81,11 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   grok: bridge('grok', { model: ['grok-4.7'], effort: ['high', 'low', 'medium', 'xhigh'] },
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
     { compaction: { instructions: false, needsModel: false } }),
+  agy: bridge('agy', {
+    model: ['gemini-4-hydrogen', 'gemini-4-neon'], effort: ['medium', 'low', 'high', 'xhigh'],
+  }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
+  { limits: true, compaction: { instructions: false, needsModel: false },
+    contextDefaults: { 'gemini-4-neon': { window: 512_000 } } }),
   copilot: bridge('copilot', { model: [] }, `[-m {model}] ${result}`, `[-m {model}] ${result} resume {session}`,
     'https://docs.github.com/en/copilot/reference/copilot-cli-reference', [], [],
     // On Auto, Copilot has no model to compact with until a turn of the process picks one, and compaction comes first.
