@@ -333,6 +333,21 @@ test('a result reported in a continuation is judged in its own turn', async t =>
   assert.deepEqual(laterInstructions(revised.meta.log, [revised.meta.log]).decisions, [{ by: 'user', taken: verdict }]);
 });
 
+test('a second result one Run reports is judged apart from the first', async t => {
+  const h = await fixture(t), task = await h.f.task('Refine twice', { userRequested: true });
+  const owner = await h.f.work(task);
+  await h.f.report(owner, 'done');
+  const second = await call(h.server.url, [...await h.requestArgs(task.id), '--taken', 'adopted']);
+  h.f.store(store => store.write(tx => tx.finish({ ...tx.get(second.outcome.request.runId)!, state: 'joined', into: owner.runId,
+    ended_at: new Date().toISOString() }, { state: 'missing', text: null })));
+  h.f.reconcile();
+  await h.f.report(owner, 'done');
+  h.f.end(owner);
+  const sent = await call(h.server.url, [...await h.requestArgs(task.id), '--taken', 'fix', '--cause', 'shortfall']);
+  const verdict = (await h.f.get(task.id)).meta.log.find(entry => entry.id === sent.outcome.opId)?.reason?.taken;
+  assert.deepEqual([verdict?.code, verdict?.of], ['fix', h.f.run(owner).requestId]);
+});
+
 test('a late send-back taken into a running conversation follows the receiving Run', async t => {
   const h = await fixture(t);
   const task = await h.f.task('Refine a result', { userRequested: true, values: {

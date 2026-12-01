@@ -37,7 +37,7 @@ const reveal = (row: HTMLElement) => setTimeout(() => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 }, duration("base") + 40);
 
-export type TurnWorkProps = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /** One turn's work as it is read and opened, wherever it stands: in its turn, or in the card of the work going on. Absent, nothing is read. */
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false) {
@@ -108,7 +108,7 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
       <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
     <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody></>;
   return <div ref={box} data-turn-work={turnKey} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
-    {verdicts.map((verdict, i) => <div key={i} data-turn-verdict className="px-4 pt-3 narrow:px-3"><Verdict verdict={verdict} taskId={turn.task.id} only={verdicts.length === 1} of="turn"
+    {verdicts.map((verdict, i) => <div key={i} data-turn-verdict className="px-4 pt-3 narrow:px-3"><Verdict verdict={verdict} taskId={turn.task.id} result={turn.result} of="turn"
       by={verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null} mark /></div>)}
     {!quiet && <><div className={`flex items-end gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
       <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 narrow:basis-full ${tally ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>

@@ -132,9 +132,12 @@ const placementTask = (index: HistoryTurnRecords, request: TurnJobRecords['reque
 
 function subjectRun(index: HistoryTurnRecords, request: string, subject: string) {
   const answer = index.answers.get(request)?.answer;
-  const id = answer?.run ?? index.returned.get(subject) ?? index.carrier(subject);
-  const job = id ? index.jobOfRun.get(id) : index.jobs.get(subject);
-  return { job, run: job && (id ? job.runs.find(run => run.id === id) : reportRun(index, job)) };
+  const returned = answer ? undefined : index.returned.get(subject);
+  const held = answer ? undefined : returned ? index.jobOfRun.get(returned) : index.jobs.get(subject);
+  // A verdict on a request is of its job's report; one on a continuation, which is no job of its own, is of that Run.
+  if (held?.runs.length) return { job: held, run: reportRun(index, held) };
+  const id = answer?.run ?? index.carrier(subject), job = id ? index.jobOfRun.get(id) : undefined;
+  return { job, run: job?.runs.find(run => run.id === id) };
 }
 
 function jobCaller(index: HistoryTurnRecords, job: TurnJobRecords) {

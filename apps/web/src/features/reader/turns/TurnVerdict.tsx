@@ -9,12 +9,12 @@ import { EndWord, Said, SENT_BACK_INK, useTurnWords, verdictIcon, verdictTone } 
  * Who took what came back, and how, as a row of its own beside whoever decided it: never on the line of the one whose
  * result it was. A result not used says why, and what became of it. `mark`: its mark in the words, where no line carries it.
  */
-export function Verdict({ verdict, by, of, only = false, taskId, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; /** It is the one its turn has, so its turn's result is what it was of. */ only?: boolean; taskId: string; jump?: () => void; mark: boolean }) {
+export function Verdict({ verdict, by, of, result, taskId, jump, mark }: { verdict: TurnVerdict; by: string | null; of: "report" | "turn"; /** The address of what its turn ended on, shown right above. */ result?: string; taskId: string; jump?: () => void; mark: boolean }) {
   const { t, clock, reason, spaced } = useTurnWords();
   const { question, next } = verdict;
   const tone = verdictTone(verdict), ink = sentBack(verdict) ? SENT_BACK_INK : tone, back = notUsed(verdict);
   const parent = useContext(FeedTask)?.parent;
-  const what = question?.title && !(only && question.askedTo === null) ? t("turns.judge.question", { title: question.title }) : t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
+  const what = question?.title && !result?.endsWith(`:${question.id}`) ? t("turns.judge.question", { title: question.title }) : t(of === "turn" ? "turns.judge.turn" : back ? "turns.judge.report" : "turns.judge.contents"), took = t(`turns.took.${verdict.code}`);
   const asked = question?.askedTo;
   const judge = !question ? by : asked === null ? t("reportFeed.row.party.you") : asked === taskId ? t("reportFeed.row.party.self") : asked === parent ? t("reportFeed.row.party.parent") : asked!;
   const who = judge ? spaced(judge) : "", at = verdict.at ? clock(verdict.at) : "";

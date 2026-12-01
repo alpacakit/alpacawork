@@ -74,7 +74,7 @@ export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'g
     compareRunIds({ id: b.firstRunId ?? b.id }, { id: a.firstRunId ?? a.id }) || compareRunIds(b, a));
   const facts = returnFacts([{ ...task.meta, responsible: true }], history);
   const log = task.meta.log, answers = resultAnswers(log);
-  const judged = new Set(log.flatMap(entry => !answers.has(entry.id) && entry.reason?.taken?.of ? [entry.reason.taken.of] : []));
+  const judged = log.flatMap(entry => !answers.has(entry.id) && entry.reason?.taken?.of ? [{ of: entry.reason.taken.of, at: Date.parse(entry.at) }] : []);
   const reviewed = reviewRun ? runs.get(reviewRun) : null;
   const seen = new Set<string>();
   for (const run of history) {
@@ -93,7 +93,9 @@ export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'g
     if (!outcome || isNotice(outcome)) return undefined;
     const report = log.find(entry => entry.id === (stored?.causeLogId ?? closed?.causeLogId))?.runId;
     const reporter = reviewed ?? runs.get(stored?.boundaryRunId ?? closed?.runId ?? report ?? run.id) ?? run;
-    return judged.has(request.id) || judged.has(reporter.requestId) ? undefined
+    // One Run may report for several requests (they joined it): a verdict on its request before this result is of an earlier one.
+    const since = Date.parse(stored?.createdAt ?? log.find(entry => entry.id === closed?.causeLogId)?.at ?? '');
+    return judged.some(each => each.of === request.id || each.of === reporter.requestId && !(each.at < since)) ? undefined
       : { request: reporter.requestId, run: reporter.id, outcome };
   }
   return undefined;
