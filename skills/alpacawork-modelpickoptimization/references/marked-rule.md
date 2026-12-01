@@ -22,7 +22,7 @@ Carry any such line from your children's reports into your own report so it reac
 2. Count only jobs that meet all four checks. The job itself has `placed.code: lighter`, its seat's `modelId` and `effort` match the rule, its request fits the work the rule names, and its turn began on or after the mark date. Exclude follow-ups, work after a handover, jobs whose settings changed during the work, and jobs you cannot verify. Use `analysis turn --job` with the same task and turn to read the complete request when needed.
 3. Sort eligible jobs by `request.at` from oldest to newest and take the first ten. Use the latest recorded verdict. Leave jobs without a verdict undecided within those ten. For `fix`, `redo` or `dropped` with cause `shortfall` or `misread`, read the verdict note when present and the next request. Count major rework only when those records show a change of approach, a large part redone, or a missed requirement. Exclude small fixes and new requests.
 4. Compare tokens from `seats[].usage.tokens` only when the seat's usage belongs entirely to that job and the total is known. If the seat covers other jobs or usage is missing, report that the job's cost cannot be compared.
-5. After assessing the first ten eligible jobs, if the evidence supports keeping the rule, propose ending observation by removing `trial` or `試` while keeping AI provenance. Apply the mark change after the user agrees.
+5. After assessing the first ten eligible jobs, if the evidence supports keeping the rule, propose ending observation by removing `trial` or `試` while keeping AI provenance. Apply the mark change after the user agrees. Keep observation open while fewer than ten eligible jobs are available or the evidence is inconclusive.
 
 ## Record an agreed change
 
