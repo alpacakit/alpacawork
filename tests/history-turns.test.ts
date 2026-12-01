@@ -277,8 +277,9 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   };
   // A Run that took in the answer to its own question reports on the answer.
   const answered = await read({ ...bundle('T2', 'P1', [
-    entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
-    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked' }), says('done', 20, 'R1', 'done')]),
+    entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Use it?', runId: 'R1', decide: [{ decide_kind: 'accept', decide_question: 'Use it?' }] }),
+    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
+    says('done', 20, 'R1', 'done')]),
   placements: [place('T2', 'owner'), place('T2', 'worker')],
   requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w', 'T2', 'worker', 4, owner, 'R3'),
     request('more', 'T2', 'owner', 9, human, 'R2'), request('wB', 'T2', 'worker', 12, owner, 'R4')],
@@ -286,6 +287,8 @@ test('a record stands in the turn of the work its Run was at, as the work itself
     run('R3', 'T2', 'worker', 'w', 4, 5, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'wB', 12, 15, { caller: { run: 'R1' } })] });
   assert.equal(answered.part.asked, 'start result');
   assert.equal(answered.part.done, 'answer result');
+  assert.equal(answered.turns.start!.verdict?.code, 'fix');
+  assert.equal(answered.turns.answer!.verdict, null, 'a further reply from the same Run has not itself been judged');
   assert.deepEqual(answered.turns.start!.jobs.map(job => job.id), ['w']);
   assert.deepEqual(answered.turns.answer!.jobs.map(job => job.id), ['wB']);
 

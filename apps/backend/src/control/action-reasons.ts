@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { directionWording, isNotice, reviewInvalidatedBy, isReviewMark } from '@alpacawork/contract';
 import { carrierOf, compareRunIds, type ReadRunRecord } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { ANSWER_TAKEN } from '@alpacawork/contract/inputs';
+import { asksToAccept, type AskedLog } from '@alpacawork/raw/questions';
 import { PLACED_AS, TAKEN, TRIGGERS, isRequestLog, type ActionReason, type ControlTask, type PlacedReason,
   type TakenReason, type TaskActor, type TaskLog, type TaskValues, type TriggerReason } from '@alpacawork/raw';
 import type { RunTransaction } from '@alpacawork/runs';
@@ -11,6 +13,7 @@ import { readFieldCatalog } from './task-values-store.js';
 
 export type DecisionOptions = { taken?: TakenReason['code']; cause?: NonNullable<TakenReason['cause']>;
   aspects?: TakenReason['aspects']; causeNote?: string };
+type AnswerDecisionOptions = Omit<DecisionOptions, 'taken'> & { taken?: typeof ANSWER_TAKEN[number] };
 export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string };
 export type DirectionOptions = { trigger?: TriggerReason['code']; triggerNote?: string };
 
@@ -94,8 +97,26 @@ export function resultDecision(input: DecisionOptions, actor: TaskActor, result?
     return undefined;
   }
   if (!result) return undefined;
-  return { code: input.taken, cause: input.cause ?? null, aspects: input.aspects ?? [],
-    of: result.request, ...(input.causeNote === undefined ? {} : { note: input.causeNote }) };
+  return takenReason(input.taken, input, result.request);
+}
+
+function takenReason(code: TakenReason['code'], input: Omit<DecisionOptions, 'taken'>, of: string): TakenReason {
+  return { code, cause: input.cause ?? null, aspects: input.aspects ?? [],
+    of, ...(input.causeNote === undefined ? {} : { note: input.causeNote }) };
+}
+
+export function answerDecision(input: AnswerDecisionOptions, actor: TaskActor, asked: AskedLog): TakenReason | undefined {
+  const { taken } = input;
+  if (!asksToAccept(asked.decide)) {
+    if (taken !== undefined)
+      throw new Problem(PROBLEM_CODE.invalidInput, '--taken requires an answer to a question asking whether to accept a result',
+        { question: asked.id }, { reason: { kind: 'answer_taken_needs_accept_question' } });
+    return undefined;
+  }
+  if (taken === undefined && requiresActionReason(actor)) required('taken', ANSWER_TAKEN);
+  if (taken === undefined || taken === 'later') return undefined;
+  if (!asked.runId) throw new Error(`Question ${asked.id} has no asking Run`);
+  return takenReason(taken, input, asked.runId);
 }
 
 /** Approvals and their subject Runs, as recorded or identified by the submission they confirm. */
@@ -117,7 +138,7 @@ export const adoptedReview = (request: string | null): TakenReason =>
   ({ code: 'adopted', cause: null, aspects: [], of: request });
 
 export function taskReasons(log: readonly TaskLog[], runs: readonly ReadRunRecord[]) {
-  const byId = new Map(runs.map(run => [run.id, run]));
+  const byId = new Map<string, ReadRunRecord>(runs.map(run => [run.id, run]));
   const requestRun = new Map(runs.map(run => [run.requestId, carrierOf(run, id => byId.get(id))?.id ?? null]));
   const approvals = reviewAdoptions(log);
   return log.flatMap(entry => {
@@ -127,10 +148,12 @@ export function taskReasons(log: readonly TaskLog[], runs: readonly ReadRunRecor
     if (reason === undefined) return [];
     const { taken, ...rest } = reason;
     const request = isRequestLog(entry.kind);
+    const judged = taken?.of ? byId.get(taken.of) : undefined;
     return [{ log: entry.id, at: entry.at, by: entry.actor.kind,
-      on: entry.kind === 'review_approved' ? 'review' : request ? 'request' : entry.placementEffect ? 'placement'
+      on: entry.kind === 'review_approved' ? 'review' : entry.kind === 'answered' || entry.answers ? 'answer'
+        : request ? 'request' : entry.placementEffect ? 'placement'
         : entry.stage?.action === 'stop' ? 'stop' : 'values',
       ...rest, ...(request && { request: entry.id }), ...(taken && { taken: { ...taken, of: taken.of === null ? null :
-        { request: taken.of, run: requestRun.get(taken.of) ?? null } } }) }];
+        { request: judged?.requestId ?? taken.of, run: judged?.id ?? requestRun.get(taken.of) ?? null } } }) }];
   });
 }

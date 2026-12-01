@@ -87,6 +87,7 @@
       "answer_file_changed_while_reading": "O arquivo de resposta foi alterado durante a leitura",
       "answer_file_exceeds_attachment_limit": "O arquivo de resposta excede o limite de tamanho de anexos",
       "answer_file_not_conversation": "O arquivo de resposta não está nesta conversa",
+      "answer_taken_needs_accept_question": "Use --taken ao responder a uma pergunta sobre aceitar um resultado.",
       "answer_text_was_not_read": "O texto da resposta não foi lido",
       "assign_responsible_first_task_with_children_or_work_under_way_has_one": "Atribua primeiro um responsável a {{tasks}}. Uma tarefa com subtarefas ou trabalho em andamento precisa de um responsável",
       "attached_file_missing": "Arquivo anexado não encontrado",

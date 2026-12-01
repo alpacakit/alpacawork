@@ -87,6 +87,7 @@
       "answer_file_changed_while_reading": "読み取り中に回答ファイルが変更されました",
       "answer_file_exceeds_attachment_limit": "回答ファイルが添付の上限を超えています",
       "answer_file_not_conversation": "回答ファイルはこの会話にありません",
+      "answer_taken_needs_accept_question": "成果を受け取るかどうかを尋ねる質問に答えるときに、--taken を使えます。",
       "answer_text_was_not_read": "答えの本文が読み取られていません",
       "assign_responsible_first_task_with_children_or_work_under_way_has_one": "先に{{tasks}}に責任者を置いてください。子があるか作業中のタスクには責任者が必要です",
       "attached_file_missing": "添付ファイルがありません",

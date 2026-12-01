@@ -353,8 +353,9 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const later = event('later', 'request_accepted', 30, { fromState: 'doing' });
   const decidedInitial: TaskLog = { ...initial, reason: { taken: { code: 'new_request', cause: null, aspects: [], of: null } } };
   const decidedLater: TaskLog = { ...later, reason: { taken: { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null } } };
-  assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
-  assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
+  assert.deepEqual(laterInstructions([decidedInitial, later], [{ id: 'T1', log: [decidedInitial, later] }], () => undefined),
+    { count: 1, unclassifiedInstructions: 1, decisions: [] });
+  assert.equal(laterInstructions([initial, decidedLater], [{ id: 'T1', log: [initial, decidedLater] }], () => undefined).decisions.length, 1);
   // Done by its owner without acceptance: dated when it was done.
   const done = event('done', 'reported', 40, { fromState: 'doing', toState: 'done', actor: asker });
   assert.deepEqual(Object.values((({ outcome, doneAt, finishedAt }) => ({ outcome, doneAt, finishedAt }))(taskOutcome([initial, start, done], 'done', initial.at))),
@@ -376,5 +377,19 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
   const sendBack = event('back', 'review_sent_back', 50,
     { reason: { taken: { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null } } });
-  assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.reason?.taken }] });
+  assert.deepEqual(laterInstructions([initial], [{ id: 'T1', log: [initial, sendBack] }, { id: 'T2', log: [before] }], () => undefined),
+    { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.reason?.taken }] });
+});
+
+test('analysis counts only the latest decision when an answer and an instruction judge the same Run', () => {
+  const initial = event('initial', 'request_accepted', 1);
+  const question = event('question', 'asked', 10, { askedTo: null, runId: 'R1' });
+  const answer = event('answer', 'answered', 20, { questionId: question.id,
+    reason: { taken: { code: 'fix', cause: 'shortfall', aspects: ['look_feel'], of: 'R1' } } });
+  const closed = event('done', 'reported', 30, { runId: 'R1', toState: 'done' });
+  const later = event('later', 'request_accepted', 40, { reason: { taken: { code: 'adopted', cause: null, aspects: [], of: initial.id } } });
+  const log = [initial, question, answer, closed, later];
+  assert.deepEqual(laterInstructions(log, [{ id: 'T1', log }], id => id === initial.id
+    ? { authorTask: null, task: 'T1', at: Date.parse(initial.at) } : undefined).decisions,
+  [{ by: 'user', taken: later.reason!.taken }]);
 });

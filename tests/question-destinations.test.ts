@@ -3,14 +3,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { taskFlow, type Seat } from './task-flow.fixture.ts';
-import { call, textFile } from './helpers/cli-session.ts';
+import { call, run, textFile } from './helpers/cli-session.ts';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
+import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { deriveEvents } from '@alpacawork/backend/test-dist/receiver/push.js';
 import { taskProjectedViewSchema } from '@alpacawork/contract/control';
-import { defaultSettings } from '@alpacawork/contract';
+import { defaultSettings, taskTurnsSchema } from '@alpacawork/contract';
+import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsViewSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 
 async function fixture(t: Parameters<typeof taskFlow>[0]) {
@@ -51,13 +54,20 @@ async function fixture(t: Parameters<typeof taskFlow>[0]) {
     assert.equal(response.status, 200);
     return taskProjectedViewSchema.parse(await response.json());
   };
+  const turns = async (task: string, ...keys: string[]) => {
+    const url = new URL('/api/task/turns', server.url);
+    url.search = new URLSearchParams({ task, turns: keys.join(',') }).toString();
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    return taskTurnsSchema.parse(await response.json()).turns;
+  };
   let projection: Awaited<ReturnType<typeof readWorkspaceProjection>>;
   const feed = { history: (id: string) => projection.history(id) };
   const refresh = async () => {
     projection = await readWorkspaceProjection(f.root);
     return readControlTree(f.root, { project: f.project });
   };
-  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, view, feed, refresh };
+  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, view, turns, feed, refresh };
 }
 
 test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separate answer authority and W3', async t => {
@@ -82,6 +92,106 @@ test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separa
     assert.ok(returns.some(item => item.toTaskId === id && item.outcome === 'answer' && item.causeLogId === answer.id),
       'W3 notice is addressed to the original asking Task');
   }
+});
+
+test('a coordinator’s CLI answer records a send-back in History, follows its next Run and counts its cause once', async t => {
+  const h = await fixture(t);
+  const task = await h.f.task('Ready for feedback', { userRequested: true, values: {
+    decide: [{ decide_kind: 'choose', decide_question: 'Choose a name' },
+      { decide_kind: 'accept', decide_question: 'Use this layout?' }],
+  } });
+  const owner = await h.f.work(task), initial = h.f.run(owner).requestId;
+  const question = await h.ask(owner, 'user'), answerId = randomUUID();
+  const before = (await h.turns(task.id, initial))[initial]!;
+  assert.equal(before.verdict, null);
+  const body = textFile('Keep working on the layout.');
+  const args = ['task', 'request', '--task', task.id, '--answers', question, '--instruction-file', body, '--op-id', answerId];
+  const coordinator = { CODEX_THREAD_ID: 'synthetic-coordinator' };
+  const missing = await run(h.server.url, [...args.slice(0, -1), randomUUID()], coordinator);
+  assert.equal(missing.code, 2);
+  assert.deepEqual(JSON.parse(missing.stderr).error.reason,
+    { kind: 'reason_required', flag: '--taken', choices: 'adopted|fix|redo|addition|new_request|dropped|later' });
+  const note = 'The toolbar covers the title.';
+  const flags = ['--taken', 'fix', '--cause', 'shortfall', '--aspects', 'look_feel', '--cause-note'];
+  const saved = await call(h.server.url, [...args, ...flags, note], coordinator);
+  assert.equal(saved.outcome.kind, 'answered');
+  assert.deepEqual((await call(h.server.url, [...args, ...flags, note], coordinator)).outcome, saved.outcome);
+  await assert.rejects(call(h.server.url, [...args, ...flags, 'A different problem.'], coordinator), { code: 'idempotency_conflict' });
+  h.f.end(owner);
+  await new ReturnRouter(h.f.root).pass(undefined, { project: h.f.project });
+  const resumed = h.f.store(store => {
+    const notice = store.readReturns().find(row => row.causeLogId === answerId);
+    const request = notice?.deliveries.find(delivery => delivery.releasedAt === null)?.wakeRequestId;
+    const runId = request && store.getRequest(request)?.runId;
+    assert.ok(runId, 'The router admits a continuation carrying the answer');
+    store.write(tx => tx.update({ ...tx.get(runId)!, pids: { manager: 1, agent: 2 } }));
+    return { ...owner, runId };
+  });
+  h.f.start(resumed);
+  await h.f.report(resumed, 'done');
+  h.f.end(resumed);
+  const read = await h.current(task.id, '--include', 'reasons', '--log', '100');
+  assert.equal(read.task.log.find((entry: { id: string }) => entry.id === answerId)?.actor.kind, 'main');
+  assert.deepEqual(read.reasons.find((entry: { log: string }) => entry.log === answerId)?.taken,
+    { code: 'fix', cause: 'shortfall', aspects: ['look_feel'], note, of: { request: initial, run: owner.runId } });
+  assert.equal(read.reasons.find((entry: { log: string }) => entry.log === answerId)?.on, 'answer');
+  const turns = await h.turns(task.id, initial, answerId);
+  const previous = turns[initial]!, next = turns[answerId]!;
+  assert.notEqual(previous.version, before.version);
+  assert.deepEqual(previous.verdict, { code: 'fix', cause: 'shortfall', aspects: ['look_feel'], note,
+    at: read.task.log.find((entry: { id: string }) => entry.id === answerId).at, by: 'user' });
+  assert.deepEqual([previous.next?.later, previous.next?.last.end, next.verdict], [true, 'reported', null]);
+  const followUp = read.task.log.find((entry: { runId?: string; title?: string }) => entry.runId === resumed.runId && entry.title === 'done report');
+  assert.equal(previous.next?.at, followUp.at);
+  const grouped = analysisTurnsViewSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
+  assert.equal(grouped.breakdown?.rows.find(row => row.key === 'fix')?.turns, 1);
+  const unit = analysisUnitValuesSchema.parse(await call(h.server.url, ['analysis', 'task', '--task', task.id]));
+  assert.equal(unit.decisions.total, 1);
+  assert.deepEqual(unit.decisions.by.user.causes, [{ kind: 'shortfall', count: 1 }]);
+  const trace = analysisTraceViewSchema.parse(await call(h.server.url, ['analysis', 'trace', '--task', task.id]));
+  const judged = trace.spans.find(span => span.kind === 'run' && span.run === owner.runId);
+  assert.ok(judged?.kind === 'run');
+  assert.equal(judged.taken?.note, note);
+  const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
+  assert.equal(findings.total, 1);
+  assert.equal(findings.findings[0]?.taken?.note, note);
+  assert.ok(findings.findings[0]!.durationMs > 0, 'the finding follows the continuation that carried the answer');
+  assert.deepEqual(findings.findings[0]?.evidence.at(-1), { run: owner.runId });
+});
+
+test('late answers use the same acceptance rules and check the verdict when replayed', async t => {
+  const h = await fixture(t);
+  const consult = await h.ask(h.owner, h.top.id);
+  const answerArgs = (task: string, question: string) =>
+    ['task', 'request', '--task', task, '--answers', question, '--instruction-file', textFile('Keep the layout.'), '--op-id', randomUUID()];
+  const invalid = await run(h.server.url, [...answerArgs(h.child.id, consult), '--taken', 'later'], h.env(h.parent));
+  assert.equal(JSON.parse(invalid.stderr).error.reason.kind, 'answer_taken_needs_accept_question');
+  const task = await h.f.task('Accept a result', { parentId: h.top.id, values: {
+    decide: [{ decide_kind: 'accept', decide_question: 'Keep the layout?' }],
+  } });
+  const owner = await h.f.work(task, h.parent), question = await h.ask(owner, h.top.id);
+  const inDiscussion = await call(h.server.url, [...answerArgs(task.id, question), '--taken', 'later'], h.env(h.parent));
+  assert.equal(inDiscussion.outcome.kind, 'answered');
+  assert.equal((await h.f.get(task.id)).meta.log.find(entry => entry.id === inDiscussion.outcome.opId)?.reason, undefined);
+  const withdrawn = await h.f.ask(owner, h.top.id);
+  await h.f.withdraw(owner, withdrawn);
+  h.f.end(owner);
+  const late = answerArgs(task.id, withdrawn), env = h.env(h.parent);
+  await assert.rejects(call(h.server.url, [...late.slice(0, -1), randomUUID()], env), { code: 'invalid_input' });
+  const accepted = await call(h.server.url, [...late, '--taken', 'adopted'], env);
+  assert.equal(accepted.outcome.answers, withdrawn);
+  assert.deepEqual((await call(h.server.url, [...late, '--taken', 'adopted'], env)).outcome, accepted.outcome);
+  await assert.rejects(call(h.server.url, [...late, '--taken', 'later'], env), { code: 'idempotency_conflict' });
+  await assert.rejects(new TaskRequestService(h.f.root).request({ task: task.id, body: 'Keep the layout.', opId: accepted.outcome.opId,
+    answers: withdrawn, taken: 'later' }, { kind: 'placement', placementId: h.parent.placementId },
+  { kind: 'run', runId: h.parent.runId, placementId: h.parent.placementId, taskId: h.top.id, role: 'owner', responsible: true }),
+  { code: 'idempotency_conflict', reason: { kind: 'request_reasons_differ' } });
+  const reasons = (await h.current(task.id, '--include', 'reasons')).reasons;
+  assert.deepEqual(reasons.map(({ on, taken }: { on: string; taken: unknown }) => [on, taken]),
+    [['answer', { code: 'adopted', cause: null, aspects: [], of: { run: owner.runId, request: h.f.run(owner).requestId } }]]);
+  const initial = h.f.run(owner).requestId;
+  const verdict = (await h.turns(task.id, initial))[initial]?.verdict;
+  assert.deepEqual([verdict?.code, verdict?.by], ['adopted', 'asker']);
 });
 
 test('human questions stay on their own Task; a child finishes without review and project-level reviews stay local', async t => {
@@ -186,7 +296,6 @@ test('Core: a replacement owner receives an unanswered ancestor question after i
   const q = await h.ask(h.worker, h.top.id);
   const received = await h.f.receive(h.parent);
   h.f.end(received);
-  const { ReturnRouter } = await import('@alpacawork/backend/test-dist/control/return-router.js');
   await new ReturnRouter(h.f.root).pass(undefined, { project: h.f.project });
   const notice = h.f.store(s => s.readReturns()).find(r => r.outcome === 'question' && r.causeLogId === q)!;
   assert.ok(notice.deliveries.some(d => d.consumedAt), 'the first owner already consumed the notification');

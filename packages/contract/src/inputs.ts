@@ -8,7 +8,7 @@ import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS, aspectsSchema, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
 import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, instructionSchema,
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
@@ -126,7 +126,7 @@ const causeFields = { cause: z.enum(CAUSES).optional(), aspects: aspectsSchema.o
 const decisionFields = { taken: z.enum(TAKEN).optional(), ...causeFields };
 const directionFields = { trigger: z.enum(TRIGGERS).optional(), triggerNote: reasonNoteSchema.optional() };
 const placementFields = { placedAs: z.enum(PLACED_AS).optional(), placedNote: reasonNoteSchema.optional() };
-type ReasonOptions = { taken?: typeof TAKEN[number]; cause?: typeof CAUSES[number]; aspects?: Array<typeof ASPECTS[number]>;
+type ReasonOptions = { taken?: string; cause?: typeof CAUSES[number]; aspects?: Array<typeof ASPECTS[number]>;
   causeNote?: string; placedAs?: typeof PLACED_AS[number]; placedNote?: string; trigger?: typeof TRIGGERS[number]; triggerNote?: string };
 function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): void {
   const cause = needsCause(value.taken);
@@ -134,8 +134,8 @@ function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): voi
     issue(context, 'cause', 'invalid_combination', cause ? '--cause is required for fix, redo or dropped' : '--cause needs --taken fix, redo or dropped');
   if (!cause && value.aspects?.length)
     issue(context, 'aspects', 'invalid_combination', '--aspects needs --taken fix, redo or dropped');
-  if ((value.cause === 'other') !== (value.causeNote !== undefined))
-    issue(context, 'causeNote', 'invalid_combination', '--cause-note is required with --cause other and allowed only there');
+  const noteProblem = causeNoteProblem(value.cause, value.causeNote);
+  if (noteProblem) issue(context, 'causeNote', 'invalid_combination', noteProblem);
   if ((value.placedAs === 'exception') !== (value.placedNote !== undefined))
     issue(context, 'placedNote', 'invalid_combination', '--placed-note is required with --placed-as exception and allowed only there');
   if (value.triggerNote !== undefined && value.trigger === undefined)
@@ -216,19 +216,21 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
  * task request: an instruction to the Task's responsible (or, with `agent`, a member), or an answer to its
  * question (`answers`), all in `instruction`. Revisions are shared with the answer path, never an alias.
  */
+export const ANSWER_TAKEN = [...TAKEN, 'later'] as const;
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema, answers: logIdSchema.optional(),
   agent: nonempty.optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
   expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: revision.optional(),
-  expectedHeadRun: runIdSchema.optional(), ...decisionFields, ...placementFields });
+  expectedHeadRun: runIdSchema.optional(), taken: z.enum(ANSWER_TAKEN).optional(), ...causeFields, ...placementFields });
 type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiStack'> & { selected?: unknown; aiStack?: unknown };
 /** What a request's input alone decides; the question's asker, the review and who may request are the server's. */
 export const taskRequestRules: readonly InputRule<RequestChecks>[] = [
   { kind: 'forbidden', scope: 'With {answers}', applies: value => value.answers !== undefined,
     keys: ['agent', 'newConversation', 'compact', 'compactFocus',
       'cwd', 'selected', 'aiStack', 'expectedHeadRun',
-      'expectedTaskHash', 'expectedPlacementRevision', 'taken', 'cause', 'aspects', 'causeNote', 'placedAs', 'placedNote'] },
+      'expectedTaskHash', 'expectedPlacementRevision', 'placedAs', 'placedNote'] },
+  { kind: 'required', scope: 'With {taken} later', applies: value => value.taken === 'later', keys: ['answers'] },
   { kind: 'required', scope: 'Without {answers}', applies: value => value.answers === undefined, keys: ['expectedTaskHash'] },
   { kind: 'forbidden', scope: 'With {newConversation}', applies: value => value.newConversation === true, keys: ['compact'] },
   { kind: 'forbidden', scope: 'Without {compact}', applies: value => value.compact !== true, keys: ['compactFocus'] },
