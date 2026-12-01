@@ -4,39 +4,45 @@ import { sameRow, type HistoryRow } from "./history-rows";
 
 /**
  * One turn of the feed, newest first inside: what it ended with and whatever may not be missed (`above`), the records of
- * the work between (`work`, drawn inside the turn's work), and what was asked (`asks`). Which part a record is, the
- * server says; a record it gave no turn stands alone.
+ * the work between (`work`, drawn inside the turn's work), and what was asked (`asks`), your words to the Coordinator and
+ * its replies always among them: the work is the agents' own. What the Coordinator passed on of your words stands under
+ * them. Which part a record is, the server says; a record it gave no turn stands alone.
  */
-export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: HistoryRow[]; work: HistoryRow[]; asks: HistoryRow[]; /** The addresses its work tells as jobs. */ told: string[] };
+export type FeedTurn = { key: string; at: number; head: TurnHead | null; above: HistoryRow[]; work: HistoryRow[]; asks: HistoryRow[]; /** What was passed on of one of the asks, by the ask's row. */ passed: ReadonlyMap<string, readonly HistoryRow[]>; /** The addresses its work tells as jobs. */ told: string[] };
 
 /** A record a turn's work says as a job: a place in the turn a link can name, never a row of its own. */
 export type Told = { key: string; at: string; turn: string; /** Its job, by the request it is or the Run that wrote it. */ request?: string; run?: string };
 
-const isReply = (row: HistoryRow) => row.report.kind === "dialogue" && !!row.report.replyTo;
 const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
+const samePassed = (a: FeedTurn["passed"], b: FeedTurn["passed"]) => a.size === b.size && [...a].every(([key, rows]) => sameRows(rows, b.get(key) ?? []));
 const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
 /** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
 export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, told: readonly Told[] = [], drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
-  const ended = new Set<string>(), sent = new Set<string>();
-  for (const row of rows) {
-    const turn = row.report.turn;
-    if (!turn || isReply(row)) continue;
-    if (turn.part === "result") ended.add(turn.key);
-    else if (turn.part === "covered" || turn.part === "ask" && row.report.kind !== "dialogue") sent.add(turn.key);
+  const words = new Map<string, string>();
+  for (const { key, report } of rows) if (report.turn) {
+    const name = (id: string) => `${report.turn!.key}\n${id}`;
+    if (report.kind === "dialogue" && !report.replyTo) { words.set(name(report.id), key); if (report.message) words.set(name(report.message), key); }
+    else if (report.kind === "answer" && report.answers) words.set(name(report.answers), key);
   }
+  /** The row of your words, held here, that a request or an answer of the Coordinator's only passes on. */
+  const passes = ({ report, flow }: HistoryRow) => {
+    const of = (id: string | undefined) => id && report.turn ? words.get(`${report.turn.key}\n${id}`) : undefined;
+    return report.turn?.part === "covered" ? of(report.message) ?? of(report.answers) : report.kind === "answer" && flow.from.party === "coordinator" ? of(report.message) : undefined;
+  };
   for (const row of rows) {
     const said = row.report.turn, key = said?.key ?? row.key;
     let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(said && heads.get(key)?.from || row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], told: [] });
-    // A reply of the Coordinator's is the turn's end only where nothing was asked of the Task and nothing came of it.
-    const part = !said ? "notice" : isReply(row) ? ended.has(key) || sent.has(key) ? "work" : "result" : said.part;
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(said && heads.get(key)?.from || row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], passed: new Map(), told: [] });
+    const of = passes(row);
+    if (of) { const passed = turn.passed as Map<string, HistoryRow[]>; passed.set(of, [...passed.get(of) ?? [], row]); continue; }
+    const part = !said ? "notice" : row.report.kind === "dialogue" ? "ask" : said.part;
     // What waits on somebody, or what a person can act on, is never folded into the work; nor is anything where nobody worked.
     (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !!turn.head?.seats && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
   }
   for (const { key: record, at, turn: key } of told) {
     let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(heads.get(key)?.from ?? at), head: heads.get(key) ?? null, above: [], work: [], asks: [], told: [] });
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(heads.get(key)?.from ?? at), head: heads.get(key) ?? null, above: [], work: [], asks: [], passed: new Map(), told: [] });
     turn.told.push(record);
   }
   const before = new Map(drawn.map(turn => [turn.key, turn]));
@@ -44,8 +50,8 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
     const was = before.get(turn.key);
     if (!was) return turn;
     const parts = { head: sameHead(was.head, turn.head) ? was.head : turn.head, above: sameRows(was.above, turn.above) ? was.above : turn.above,
-      told: was.told.join() === turn.told.join() ? was.told : turn.told, work: sameRows(was.work, turn.work) ? was.work : turn.work, asks: sameRows(was.asks, turn.asks) ? was.asks : turn.asks };
-    return was.at === turn.at && parts.head === was.head && parts.above === was.above && parts.work === was.work && parts.asks === was.asks && parts.told === was.told ? was : { ...turn, ...parts };
+      told: was.told.join() === turn.told.join() ? was.told : turn.told, passed: samePassed(was.passed, turn.passed) ? was.passed : turn.passed, work: sameRows(was.work, turn.work) ? was.work : turn.work, asks: sameRows(was.asks, turn.asks) ? was.asks : turn.asks };
+    return was.at === turn.at && parts.head === was.head && parts.above === was.above && parts.work === was.work && parts.asks === was.asks && parts.passed === was.passed && parts.told === was.told ? was : { ...turn, ...parts };
   });
 }
 

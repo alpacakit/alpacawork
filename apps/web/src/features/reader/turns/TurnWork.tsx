@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -22,7 +22,7 @@ export type WorkOpen = string | null;
 export const EVERYONE = "@all";
 
 /** What was pressed in the work stays where it was pressed; a part that takes its own button away is held by its row. */
-const held = (event: MouseEvent<HTMLElement>) => {
+export const held = (event: MouseEvent<HTMLElement>) => {
   const at = event.target as HTMLElement;
   if (at.closest("[data-lane-head]")) return;
   const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
@@ -36,16 +36,14 @@ const reveal = (row: HTMLElement) => setTimeout(() => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 }, duration("base") + 40);
 
-type Props = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
-/**
- * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
- * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
- */
-export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, named, setOpen, task, onFollow }: Props) {
-  const { t, length } = useTurnWords();
+export type TurnWorkProps = { turnKey: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+
+/** One turn's work as it is read and opened, wherever it stands: in its turn, or in the card of the work going on. Absent, nothing is read. */
+export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false) {
   const root = useWorkspaceInfo(info => info.root);
-  const [near, setNear] = useState(false), [every, setEvery] = useState(false);
-  const box = useRef<HTMLDivElement>(null), worked = head.seats > 0;
+  const [near, setNear] = useState(inView), [every, setEvery] = useState(false);
+  const { turnKey = "", head, records = NONE, open = null, named = null, setOpen, task, onFollow } = turn ?? {};
+  const worked = !!head && head.seats > 0;
   useEffect(() => {
     const el = box.current;
     if (!el || near) return;
@@ -53,22 +51,36 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
     const seen = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); }, { root: el.closest("[data-reader-content]"), rootMargin: "600px 0px" });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [near, worked]);
+  }, [near, worked, box]);
   const wanted = worked && (near || open !== null);
-  const read = useQuery({ ...turnResources.work(root, task.id, turnKey), enabled: wanted });
-  const work = read.data;
+  const read = useQuery({ ...turnResources.work(root, task?.id ?? "", turnKey), enabled: wanted });
+  const work = worked ? read.data : undefined;
   // Its version says what was read may have changed: read again once for each, the last standing until then.
-  const { refetch } = read, behind = wanted && work !== undefined && work?.version !== head.version;
-  useEffect(() => { if (behind) void refetch(); }, [behind, head.version, refetch]);
-  const pick = useCallback((seat: string, row: HTMLElement) => { if (open !== seat) reveal(row); setOpen(turnKey, open === seat ? null : seat); }, [open, setOpen, turnKey]);
+  const { refetch } = read, version = head?.version, behind = wanted && work !== undefined && work?.version !== version;
+  useEffect(() => { if (behind) void refetch(); }, [behind, version, refetch]);
+  const pick = useCallback((seat: string, row: HTMLElement) => { if (open !== seat) reveal(row); setOpen?.(turnKey, open === seat ? null : seat); }, [open, setOpen, turnKey]);
+  const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const showEvery = useCallback(() => setEvery(true), []);
   const close = useCallback(() => {
     const row = box.current?.querySelector<HTMLElement>("[data-turn-seat][aria-expanded=true]");
-    setOpen(turnKey, null);
+    setOpen?.(turnKey, null);
     if (!row) return;
     keepPressedRow(row); row.scrollIntoView({ block: "nearest" });
-  }, [setOpen, turnKey]);
-  const under = useCallback((seat: string) => work && <TurnFlow work={work} records={records} named={named} only={seat} close={close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
+  }, [setOpen, turnKey, box]);
+  const flow = useCallback((seat: string | null) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} close={seat === null ? undefined : close} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, close, task, turnKey, onFollow]);
+  return { read, work, worked, near, every, showEvery, pick, pickAll, flow };
+}
+const NONE: readonly HistoryRow[] = [];
+
+/**
+ * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
+ * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
+ */
+export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
+  const { turnKey, head, records, open } = turn;
+  const { t, length } = useTurnWords();
+  const box = useRef<HTMLDivElement>(null);
+  const { read, work, worked, near, every, showEvery, pick, pickAll, flow } = useTurnWork(turn, box);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
   const starting = head.live && head.seats === 1;
@@ -92,9 +104,9 @@ export const TurnWork = memo(function TurnWork({ turnKey, head, records, open, n
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={under} /></>}
-    <button type="button" data-turn-everyone aria-expanded={all} onClick={event => { if (!all) reveal(event.currentTarget); setOpen(turnKey, all ? null : EVERYONE); }}
+    <TurnAgents work={work} open={all ? null : open} every={every} showEvery={showEvery} pick={pick} under={flow} /></>}
+    <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)}
       className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
       <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
-    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0"><TurnFlow work={work} records={records} named={named} only={null} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} /></DisclosureBody></div>;
+    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody></div>;
 });
