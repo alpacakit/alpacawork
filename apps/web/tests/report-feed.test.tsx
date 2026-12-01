@@ -972,7 +972,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.textContent)).toEqual(["History", "Context", "Files2", "Analysis"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Analysis Beta"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");

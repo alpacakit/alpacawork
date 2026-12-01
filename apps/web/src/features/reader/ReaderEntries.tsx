@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BetaMark } from "@/components/ui/beta-mark";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { TAB, TAB_COUNT, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
@@ -9,6 +10,9 @@ import { panelEntry, toggleReaderPanel, useReaderPanel, type ReaderPanelKind } f
 import { useFileShelves } from "./files/file-shelves";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { useReaderIndex } from "@/data/queries";
+
+/** How far, in pixels, an edge of the row with more beyond it fades. */
+const FADE = 32;
 
 /**
  * The task's one row of tabs, under its title on every pane, so the title and the way between panes never leave.
@@ -31,10 +35,28 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     const start = box.scrollLeft > 1, end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
     setBeyond(was => was.start === start && was.end === end ? was : { start, end });
   };
+  // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
+  const bringShown = () => {
+    const box = row.current, shown = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !shown) return;
+    const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
+    if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
+    else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+  };
+  // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
+  // then: a row scrolled by hand stays where it was left.
+  const fitted = useRef("");
   useLayoutEffect(() => {
     const box = row.current;
     if (!box) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      const size = `${box.clientWidth}/${box.scrollWidth}`;
+      if (fitted.current !== size) {
+        fitted.current = size;
+        bringShown();
+      }
+      measure();
+    });
     observer.observe(box);
     for (const child of box.children) observer.observe(child);
     return () => observer.disconnect();
@@ -42,14 +64,10 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
   // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
   const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
   useLayoutEffect(() => {
-    const shown = row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (!row.current || !shown) return;
-    const bounds = row.current.getBoundingClientRect(), place = shown.getBoundingClientRect();
-    if (place.left < bounds.left) row.current.scrollLeft -= bounds.left - place.left;
-    else if (place.right > bounds.right) row.current.scrollLeft += place.right - bounds.right;
+    bringShown();
     measure();
   }, [pane, task.id]);
-  const fade = `linear-gradient(to right, ${beyond.start ? "transparent, #000 2rem" : "#000"}, ${beyond.end ? "#000 calc(100% - 2rem), transparent" : "#000"})`;
+  const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
   return <div ref={row} data-reader-entries onScroll={measure} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
@@ -57,7 +75,7 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
     <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverables ? t("entries.count", { count: deliverables }) : undefined} />
-    <PaneEntry pane="analysis" shown={pane} icon="activity" label={t("entries.analysis")} />
+    <PaneEntry pane="analysis" shown={pane} icon="activity" label={t("entries.analysis")} beta />
     <RelatedEntries task={task} />
   </div>;
 }
@@ -90,21 +108,23 @@ function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; ico
   </button>;
 }
 
-function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
-  const current = pane === shown;
+function PaneEntry({ pane, shown, icon, iconClassName, label, count, beta }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
+  const { t } = useTranslation("ui");
+  const current = pane === shown, said = [label, count, beta && t("beta")].filter(Boolean).join(" ");
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
-    aria-label={count ? `${label} ${count}` : undefined}
+    aria-label={said === label ? undefined : said}
     onClick={() => { if (!current) useViewStore.getState().setReaderPane(pane); }}
     className={cn(TAB, "group")}>
-    <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} />
+    <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} beta={beta} />
   </button>;
 }
 
-/** A count is a number on a chip; the tab's name read out says it in words (its aria-label). */
-function EntryFace({ icon, iconClassName, label, count }: { icon: IconName; iconClassName?: string; label: string; count?: string }) {
+/** A count is a number on a chip, beta a mark; the tab's name read out says either in words (its aria-label). */
+function EntryFace({ icon, iconClassName, label, count, beta }: { icon: IconName; iconClassName?: string; label: string; count?: string; beta?: boolean }) {
   return <>
     <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
     <TabLabel>{label}</TabLabel>
     {count && <span className={TAB_COUNT}>{count}</span>}
+    {beta && <BetaMark letter />}
   </>;
 }
