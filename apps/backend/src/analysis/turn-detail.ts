@@ -5,10 +5,10 @@ import { compareHistoryEvents, type TurnVerdict } from '@alpacawork/contract';
 import type { HistoryTurnRecords, TurnRun } from '../receiver/history-turn-records.js';
 import type { RunTallyCache } from '../receiver/history-turn-tallies.js';
 import { readTurnUses, runModel, turnInputs, turnLaunch, turnSummary } from '../receiver/history-turn-work.js';
-import { reportWords } from '../receiver/history-turn-words.js';
+import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import { jsonBytes, PAGE_ROWS_BYTES, pageBytes, pageOf } from './paging.js';
 import { turnUsage } from './turn-reads.js';
-import { askText, askWords, excerpt, requestText, turnAsk, turnAsker } from './turn-words.js';
+import { askText, askWords, requestText, turnAsk, turnAsker } from './turn-words.js';
 
 const maxWords = 200;
 const cut = (text: string | null) => text === null ? null : excerpt(text, maxWords).words;

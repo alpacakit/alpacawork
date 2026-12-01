@@ -60,7 +60,7 @@ test('a handover carries state and retrieval commands; the common open-work draw
   assert.ok(notice.body.includes('alpacawork task get --task T2 --include closedQuestions, '));
   assert.ok(notice.body.includes('alpacawork task returns --task T2'));
   assert.doesNotMatch(notice.body, /Open requests|[Rr]eturns and notices not yet handled/);
-  const requests = [sent('work', 'T2', 'W1', 'Fix the build\nwith the new flags'), sent('ask', 'T3', 'P3', 'Write the docs')];
+  const requests = [sent('work', 'T2', 'W1', '## Request:\n- **Fix** the build\nwith the new flags'), sent('ask', 'T3', 'P3', 'Write the docs')];
   requests[1]!.runId = 'R7';
   const { full, short } = openWorkLines('T2', { requests, returns: [waiting('RET1'), waiting('RET2')] });
   assert.match(full, /Open requests: 2\n- Member W1 \(request work "Fix the build"\)\n- Child task T3 \(request ask "Write the docs", Run R7\)\n/);
@@ -83,7 +83,7 @@ test("a worker's end and a child's are told in their own words, with the command
     assert.ok(outcomeWords(child) && outcomeWords(byWorker(child)), outcome);
   }
   assert.notEqual(outcomeWords(closing('RET1')), outcomeWords(byWorker(closing('RET1'))), 'a worker succeeds, a child completes');
-  const worker = returnLines([byWorker(closing('RET1'))], 4096).body;
+  const worker = returnLines([byWorker(closing('RET1', '## Request:\n- **Inspect** part RET1'))], 4096).body;
   assert.match(worker, /Member W1: .* \(request "Inspect part RET1"\) — alpacawork run get --run R4$/);
   const unread = returnLines([byWorker({ ...closing('RET1'), outcome: 'failed' }, null)], 4096).body;
   assert.doesNotMatch(unread, /run get/, 'a worker Request closed without a Run names none');

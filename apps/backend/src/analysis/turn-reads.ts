@@ -3,6 +3,7 @@ import { addTokenCounters, sumRunUsage, type RunContribution } from '@alpacawork
 import type { AnalysisTurnCounts, AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
 import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal, turnFacts, turnLaunch } from '../receiver/history-turn-work.js';
+import { excerpt } from '../receiver/history-turn-words.js';
 import type { HistoryTurnRecords } from '../receiver/history-turn-records.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
 import { recordedTurnSteps } from '../receiver/task-reads.js';
@@ -12,7 +13,7 @@ import { type ModelRun, modelRun, median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
-import { askWords, turnAsk, turnAsker, excerpt } from './turn-words.js';
+import { askWords, turnAsk, turnAsker } from './turn-words.js';
 
 type Usage = { total: AnalysisTurnUsage; liveFrom: readonly number[] };
 type Coordinator = { id: string; usage: RunContribution };

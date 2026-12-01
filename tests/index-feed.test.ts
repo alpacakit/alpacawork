@@ -253,18 +253,19 @@ test('a request heading stays small and its full text is read with History', asy
   const at = '2026-10-07T00:00:00.000Z';
   const request = { id: 'Q123', taskId: h.child.id, placementId: 'P1', runId: null, aboutRunId: null,
     purpose: 'instruction', author: { kind: 'human' }, recipientRole: null, mode: 'new',
-    body: 'Heading\nFull text', submittedAt: at, deliveryState: 'queued' } as const;
+    body: '## Goal —\n> **Heading**. Another sentence.\nFull text', submittedAt: at, deliveryState: 'queued' } as const;
   await h.project({ ...tree, requests: [request] });
   const feed = await readWorkspaceProjection(h.root);
   const child = h.child.id;
   const head = feed.view(child).requestHeads[0]!;
-  assert.equal(head.headline, 'Heading');
+  assert.equal(head.headline, 'Heading.');
   assert.equal(head.bodyBytes, Buffer.byteLength(request.body));
   assert.equal('body' in head, false);
   const app = await h.start();
   const history = await fetch(new URL(`/api/task/history?task=${encodeURIComponent(child)}&mode=latest`, app.url));
   assert.equal(history.status, 200);
   const event = taskHistoryWindowSchema.parse(await history.json()).events.find(event => event.kind === 'request' && event.id === request.id);
+  assert.equal(event?.title, head.headline);
   assert.equal(event?.summary, request.body);
   assert.equal((await fetch(new URL('/api/task/request-body', app.url))).status, 404);
 });

@@ -470,6 +470,6 @@ export function situationAt(records: TraceRecords, at: number): Omit<AnalysisAtV
   const history = records.tasks.flatMap(task => task.log.filter(entry => Date.parse(entry.at) <= at).map(entry => ({ task: task.id, entry })))
     .sort((a, b) => Date.parse(a.entry.at) - Date.parse(b.entry.at)).slice(-HISTORY_LINES)
     .map(({ task, entry }) => ({ log: entry.id, task, kind: entry.kind, at: iso(Date.parse(entry.at)),
-      title: entry.title ?? records.requests.get(entry.id)?.firstLine ?? null }));
+      title: records.requests.get(entry.id)?.firstLine ?? entry.title ?? null }));
   return { tasks, runs, queued, questions, history };
 }

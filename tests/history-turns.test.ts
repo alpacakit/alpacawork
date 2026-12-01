@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareHistoryEvents, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema } from '@alpacawork/contract';
+import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema } from '@alpacawork/contract';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
@@ -13,7 +13,7 @@ import { readAnalysisTurn } from '@alpacawork/backend/test-dist/analysis/turn-de
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
-import { reportWords, requestWords } from '@alpacawork/backend/test-dist/receiver/history-turn-words.js';
+import { reportWords } from '@alpacawork/backend/test-dist/receiver/history-turn-words.js';
 import { affected } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { ProjectedHistory, type HistoryEvent } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { at, bundle, entry, FakeRecords, frame, pv } from './helpers/projection-read-fixture.ts';
@@ -125,7 +125,8 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
     runs: [run('R1', 'T2', 'owner', 'q1', 1, 8), run('R2', 'T2', 'owner', 'q2', 10, 20)] };
   const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child')],
     requests: [request('q3', 'T3', 'child', 11, owner, 'R3')], runs: [run('R3', 'T3', 'child', 'q3', 11, 18, { caller: { run: 'R2' } })] };
-  const req = request('q4', 'T4', 'grand-worker', 12, { kind: 'placement', placementId: 'child' }, 'R4');
+  const req = request('q4', 'T4', 'grand-worker', 12, { kind: 'placement', placementId: 'child' }, 'R4',
+    { body: '## Goal —\n- **Done?** Check the grandchild first.' });
   const grandchild = { ...bundle('T4', 'T3'), placements: [place('T4', 'grand-worker')], requests: [req] };
   const queued = run('R4', 'T4', 'grand-worker', 'q4', 12, 16, { state: 'queued', started_at: null, ended_at: null, caller: { run: 'R3' },
     pids: { manager: null, agent: null } });
@@ -169,6 +170,9 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(work.q2?.version, collected.q2?.version);
   assert.equal(work['not-a-turn'], undefined);
   const job = work.q2?.jobs.find(job => job.id === 'q4');
+  assert.equal(job?.request?.words, 'Done?');
+  assert.equal(work.q2?.seats.find(seat => seat.key === job?.seat)?.aim, 'Done?');
+  assert.equal(work.q2?.seats.find(seat => seat.role === 'child')?.aim, child.task.meta.title);
   assert.deepEqual(job?.skills, ['inspect']);
   assert.deepEqual(job?.mcp, [{ name: 'docs', calls: 4 }]);
   assert.equal(job?.conversation[0]?.change.change, 'compacted');
@@ -182,6 +186,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.equal(subtree.usesUnknown, 3);
   assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 1 }]);
   assert.deepEqual(subtree.mcp, [{ name: 'docs', calls: 4 }]);
+  assert.deepEqual(subtree.models.find(row => row.role === 'childMember')?.words, ['Done?']);
   const marked = { ...child, task: { ...child.task, meta: { ...child.task.meta, log: [decision('recorded-later', 28, 'R4', 'adopted')] } } };
   const v5 = new Records(true, 5, v3.run('R4') as RunRecord);
   v5.bundles.set('T3', marked);
@@ -222,13 +227,31 @@ test('the coordinator’s execution is read directly from the linked message and
   assert.equal(taskTurnsInput.safeParse({ task: 'T2', turns: Array.from({ length: 13 }, (_, index) => `key-${index}`).join(',') }).success, false);
 });
 
-test('History extracts a concrete Japanese or English instruction and uses the first bullet when needed', () => {
-  assert.equal(requestWords('## 依頼\n確認は不要です。履歴のサイズを計測してください。').words, '履歴のサイズを計測してください');
-  assert.equal(requestWords('Thank you!\nMeasure the response time. Keep the data.').words, 'Measure the response time.');
-  assert.equal(requestWords('Please do the following:\n- Verify the run tally.\n- Review the notes.').words, 'Verify the run tally.');
-  assert.equal(requestWords('- 履歴を計測する\n- 結果を返す').words, '履歴を計測する');
-  assert.equal(requestWords('前回の点検（13件）を受けて直しました。同じ見本で、直しで崩れた所が無いかだけを確かめてください。実装はしないでください。').words, '同じ見本で、直しで崩れた所が無いかだけを確かめてください');
-  assert.equal(requestWords('次の2つを直してください。\n1. 行が崩れる\n2. 色').words, '次の2つを直してください：行が崩れる');
+test('request headings keep the first sentence across the supported languages', () => {
+  const examples = [
+    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です。'],
+    ['Thank you!\nMeasure the response time. Keep the data.', 'Thank you!'],
+    ['Please do the following:\n- Verify the run tally.', 'Please do the following:'],
+    ['\n> 1. ### **Measure** [History](/history) ###', 'Measure History'],
+    ['- **Measure _History_ and check `[a](b)`**', 'Measure History and check [a](b)'],
+    ['## Goal — ###\nT42（History）\n- Clean up the export. Keep the log.', 'Clean up the export.'],
+    ['[alpacawork] Request for task\nT42（History） P1（App） Fix the export.', 'Fix the export.'],
+    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录。'],
+    ['## 简介\n## 委托：\n备份记录。', '备份记录。'],
+    ['**Solicitud:**\n- _Revisa_ los [registros](/logs). Después, resume.', 'Revisa los registros.'],
+    ['## Solicitação —\n1) **Reduza** a espera. Preserve o histórico.', 'Reduza a espera.'],
+    ['## Goal: Fix the export', 'Goal: Fix the export'],
+    ['Repair C++ and keep file_name. Run the tests.', 'Repair C++ and keep file_name.'],
+    ['前回の点検（13件）を受けて直しました。改めて確認してください。', '前回の点検（13件）を受けて直しました。'],
+    ['次の2つを直してください。\n1. 行が崩れる\n2. 色', '次の2つを直してください。'],
+    ['背景：\nRequest —', ''],
+  ];
+  for (const [body, words] of examples) assert.equal(requestHeading(body!).words, words, body);
+  assert.deepEqual(requestHeading('  Fix the export.  \n'), { words: 'Fix the export.', more: false });
+  assert.deepEqual(requestHeading('Fix the export. Keep the log.'), { words: 'Fix the export.', more: true });
+});
+
+test('reply headings still distinguish verification from the result', () => {
   assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）：一から作ろうとしている');
   assert.equal(reportWords('## Summary\nI verified the fixture.\nThe history opens in one read.').words, 'The history opens in one read.');
 });
@@ -295,7 +318,8 @@ test('a project has no turns: its History is what was asked of the Tasks under i
 
 test('words are taken from a line however long and odd in time that grows with it', () => {
   const began = performance.now();
-  requestWords('['.repeat(200_000));
+  requestHeading('['.repeat(200_000));
+  requestHeading('[a]('.repeat(50_000));
   reportWords('[a]('.repeat(50_000));
   assert.ok(performance.now() - began < 1_000);
 });
@@ -307,7 +331,9 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), asks('next?', 18, 'R3'),
     entry('placed', 12, { kind: 'placement_changed', actor: human, placementEffect: 'member', reason: { placed: { code: 'policy' } } })]),
   placements: [place('T2', 'owner'), place('T2', 'worker')],
-  requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('joined', 'T2', 'owner', 3, human, 'R2'), request('w1', 'T2', 'worker', 4, owner, 'R4'),
+  requests: [request('start', 'T2', 'owner', 1, human, 'R1'),
+    request('joined', 'T2', 'owner', 3, human, 'R2', { body: '## Tarea:\n- **Revisa** los registros. Conserva los datos.' }),
+    request('w1', 'T2', 'worker', 4, owner, 'R4'),
     request('wake', 'T2', 'owner', 9, owner, 'R3', { purpose: 'return_continuation' }), request('w2', 'T2', 'worker', 10, owner, 'R5')],
   runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'owner', 'joined', 3, 3, { state: 'joined', into: 'R1' }), run('R3', 'T2', 'owner', 'wake', 9, 20),
     run('R4', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R5', 'T2', 'worker', 'w2', 10, 15, { caller: { run: 'R3' } })],
@@ -327,6 +353,8 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
   assert.ok('asks' in detail);
   assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
+  assert.equal(detail.asks[0]?.words, 'Revisa los registros.');
+  assert.equal(page.events.find(event => event.id === 'joined')?.title, detail.asks[0]?.words);
   assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
     { source: 'user', text: current.requests[1]!.body });
 });

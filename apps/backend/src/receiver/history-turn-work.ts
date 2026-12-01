@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { noteSpeaks, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
+import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { resultHeadOf } from './workspace-records.js';
-import { concreteAim, reportWords, requestWords } from './history-turn-words.js';
+import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
@@ -134,17 +134,6 @@ function runMark(run: TurnRun) {
     marks.set(run, mark);
   }
   return mark;
-}
-
-function previousAim(index: HistoryTurnRecords, placements: ReadonlySet<string>, task: string, before: string) {
-  const requests = index.bundles.get(task)?.requests ?? [];
-  for (let i = requests.length - 1; i >= 0; i--) {
-    const request = requests[i]!;
-    if (request.submittedAt >= before || request.purpose === 'return_continuation' || !placements.has(request.placementId)) continue;
-    const aim = concreteAim(requestWords(request.body).words);
-    if (aim) return aim;
-  }
-  return null;
 }
 
 /** The turn's work, what somebody ran first: a request nobody ran (another's Run took it in, or it still waits) stands on a line already there. */
@@ -372,8 +361,9 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     if (!first && (!placement || screen && role === 'owner')) continue;
     const lane = (first ? undefined : laneAt(role, job.task, request?.placementId)) ?? seat(role, job.task, report ?? first, placement?.profileKey);
     const own = job.task === id && role === 'owner';
-    const raw = request && requestWords(request.body);
-    if ((role === 'member' || role === 'childMember') && raw && !lane.row.aim) lane.row.aim = concreteAim(raw.words);
+    const raw = request && requestHeading(request.body);
+    const heading = raw && excerpt(raw.words, historyRequestLength, raw.more);
+    if ((role === 'member' || role === 'childMember') && heading?.words && lane.row.aim === null) lane.row.aim = heading.words;
     if (request) lane.placements.add(request.placementId);
     const conversation: TurnJob['conversation'] = [];
     const runsOfSeat = new Map<string, TurnRun[]>();
@@ -417,7 +407,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const prior = how?.of ? subjectJob(index, how.of) : undefined;
     const earlier = prior ? reportRun(index, prior) : undefined;
     jobs.push({ id: job.id, seat: lane.row.key, asker: asker?.row.key ?? null,
-      request: request && raw ? { id: request.id, at: request.submittedAt, ...raw,
+      request: request && heading ? { id: request.id, at: request.submittedAt, ...heading,
         again: how && (how.code === 'fix' || how.code === 'redo') ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null } : null,
       report: hasReply ? { run: report.id, at: log?.at ?? report.ended_at!, failure: failureOf(index, report),
         ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || logReport && !!log?.description) } : null,
@@ -426,9 +416,6 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     jobRuns.set(job.id, screen ? runsOfSeat.get(lane.row.key) ?? [] : job.runs);
     if (screen) for (const [key, runs] of runsOfSeat) if (key !== lane.row.key) usageJob(key, runs);
   }
-  for (const seat of seats.values())
-    if (seat.row.aim === null && (seat.row.role === 'member' || seat.row.role === 'childMember'))
-      seat.row.aim = previousAim(index, seat.placements, seat.row.task!, boundary.from);
   for (const { task, log } of turn.notes) {
     const acting = log.runId ? index.jobOfRun.get(log.runId)?.runs.find(run => run.id === log.runId) : undefined;
     const member = log.placementEffect === 'member';

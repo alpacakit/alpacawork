@@ -31,6 +31,12 @@ const JAPANESE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/;
  */
 const ALLOWED: { file: string; why: string; texts: string[] }[] = [
   { file: 'packages/contract/src/task-tokens.ts', why: 'Task target punctuation and full-width IDs are shared input grammar.', texts: ['「', '」', '『', '』', '（', '）', '/[TtＴｔPpＰｐ][0-9０-９]+/'] },
+  {
+    file: 'packages/contract/src/request-heading.ts',
+    why: 'Request headings recognize section labels and list markers in the language of the saved input.',
+    texts: ['目的', '頼みたいこと', '依頼', '概要', '背景', '目标', '目標', '请求', '請求', '委托', '委託', '摘要', '简介', '簡介', '任务', '任務',
+      String.raw`/^(?:#{1,6}(?:\s+|$)|>\s*|[-*+](?:\s+|$)|[・•]\s*|\p{Nd}{1,9}[.．)）](?:\s+|$)|[①-⑳]\s*)+/u`],
+  },
   { file: 'apps/web/src/features/coordinator/editor/wire.ts', why: 'Wire delimiters and full-width input recognition are protocol syntax; screen labels use i18n.', texts: ["（","＃","／","|[/$][p{L}p{N}_][p{L}p{N}_:.-]*|[1-9]d*-[^s]+)(?=（|s|$)"] },
   { file: 'apps/web/src/features/coordinator/editor/LabelEditor.tsx', why: 'Full-width Task IDs are shared input grammar, like task-tokens.ts; this regular expression is not display copy.', texts: ["/[TtＴｔPpＰｐ][0-9０-９]+[\\s\\S]$/"] },
   { file: 'packages/contract/src/report-diff.ts', why: 'commitTitle strips task IDs in half- or full-width brackets from commit subjects; the brackets are input syntax, not display copy.', texts: ['s*[(（]', '[)）]', '([(（])'] },
