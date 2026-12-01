@@ -60,7 +60,8 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
   const rails = narrow && columns.length > 3;
   const column = (seat: string | null | undefined) => seat ? columns.findIndex(each => each.seats.includes(seat)) : -1;
   const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;
-  const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : role(seat)) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
+  /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. */
+  const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : seat.role === "child" && seat.task || role(seat)) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
   const naming = (key: string | null | undefined) => { const seat = key ? bySeat.get(key) : undefined; return seat ? nameOf(seat) : null; };
   /** The head stays where it is while the list under it changes: what was scrolled past is let go, never the place of the hand. */
   const hold = () => {

@@ -280,7 +280,7 @@
   "reportFeed": {
     "childWorking": {
       "fold": "たたむ",
-      "grandchild": "孫",
+      "grandchild": "孫タスク",
       "others_other": "ほか{{count}}件"
     },
     "copy": "コピー",
@@ -296,16 +296,16 @@
     "jumpToLatest": "最新へ移る",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
     "questions_other": "あなたへの質問 {{count}}件",
-    "questionsUnavailable": "質問を読み取れませんでした。",
+    "questionsUnavailable": "質問を読み込めませんでした",
     "received": "このタスクが受け取り済み",
-    "reviewsUnavailable": "成果の確認待ちを読み取れませんでした",
+    "reviewsUnavailable": "確認待ちの成果を読み込めませんでした",
     "row": {
       "answerTo": "質問: {{question}}",
       "between": "{{from}}から{{to}}へ",
       "carriedOn": {
         "limit": "上限",
-        "next": "{{reason}}で止まり、並びの次の AI に引き継ぎました",
-        "to": "{{reason}}で止まり、{{next}} に引き継ぎました"
+        "next": "{{reason}}で止まったため、並び順で次の AI に引き継ぎました",
+        "to": "{{reason}}で止まったため、{{next}} に引き継ぎました"
       },
       "cause": "{{at}} に受け取った「{{title}}」",
       "changedTo": "{{state}}にしました",
@@ -316,9 +316,9 @@
         },
         "answered": "{{who}}が {{at}} に回答しました",
         "closed": {
-          "expired": "宛先が変わり、失効しました",
+          "expired": "宛先が変わったため失効しました",
           "invalidated": "作業に戻りました",
-          "stopped": "タスクの中止で閉じました",
+          "stopped": "タスクの中止により閉じました",
           "withdrawn": "回答を待たずに取り下げました"
         },
         "confirmed": "{{who}}が {{at}} に確認しました",
@@ -353,19 +353,19 @@
         "urgent": "緊急",
         "withdrawn": "取り下げ"
       },
-      "older": "前の{{n}}回を読む",
+      "older": "前の{{n}}回を表示",
       "openTask": "「{{task}}」を開く",
       "own": "{{who}}の",
       "party": {
-        "child": "子",
+        "child": "子タスク",
         "coordinator": "コーディネーター",
         "member": "作業者",
         "other": "別のタスク",
-        "parent": "親",
+        "parent": "親タスク",
         "self": "責任者",
         "you": "あなた"
       },
-      "sameTitle": "上と同じ題で、中身が違います",
+      "sameTitle": "上と同じタイトルですが、内容は異なります",
       "tag": {
         "child": "子タスク",
         "coordinator": "コーディネーター",
@@ -381,7 +381,7 @@
     "sendBack": "差し戻しを書く",
     "sentBody": "エージェントに送った本文",
     "working": {
-      "others_other": "ほか{{count}}体",
+      "others_other": "ほか{{count}}人",
       "tookOver": "{{agent}} が{{reason}}で止まったため引き継ぎ"
     }
   },
@@ -408,12 +408,13 @@
   },
   "turns": {
     "after": {
-      "asked": "直しの依頼",
+      "asked": "手直しの依頼",
       "label": "その後",
-      "laterReport": "次のターンの {{at}} に直した報告",
-      "report": "{{at}} に直した報告",
-      "reported": "直した報告あり",
-      "result": "{{at}} に直した結果"
+      "later": "次のターンの {{at}}",
+      "laterReport": "次のターンの {{at}} に再報告",
+      "report": "{{at}} に再報告",
+      "reported": "再報告あり",
+      "result": "{{at}} に手直し後の結果を報告"
     },
     "and": "、",
     "anew": "新しい会話で開始",
@@ -423,28 +424,28 @@
       "none": "依頼"
     },
     "askedAgain": {
-      "by": "{{who}}が<b>直しを依頼</b>",
-      "none": "<b>直しを依頼</b>",
+      "by": "{{who}}が<b>手直しを依頼</b>",
+      "none": "<b>手直しを依頼</b>",
       "of": "（{{at}} の報告）"
     },
     "askedFrom": "依頼元",
     "askedTo": "{{who}}へ依頼",
     "because": {
-      "another_ai": "（別の AI へ交代）",
+      "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
       "askedBy": "（{{who}}が指定）",
       "handoff": "（作業の区切り）",
-      "unresumable": "（前の会話を続けられなかった）"
+      "unresumable": "（前の会話を続けられなかったため）"
     },
     "close": "閉じる",
-    "closeSeat": "この担当の仕事を閉じる",
+    "closeSeat": "この担当の作業を閉じる",
     "columns": {
       "time": "作業時間",
       "tokens": "トークン"
     },
     "compacted": "会話の圧縮",
     "compactedBy": {
-      "agent": "（AI が自動で）",
+      "agent": "（自動）",
       "asked": "（依頼で指定）"
     },
     "compactedTimes_other": "会話の圧縮 {{count}}回",
@@ -452,12 +453,12 @@
       "adopted": "採用",
       "dropped": "不採用",
       "failed": "失敗",
-      "leftSentBack": "差し戻しのまま終わり",
-      "sentBack": "また差し戻し",
-      "working": "直している途中"
+      "leftSentBack": "差し戻しのまま終了",
+      "sentBack": "再度差し戻し",
+      "working": "手直し中"
     },
-    "everyone": "全員の仕事をまとめて見る",
-    "failed": "実行が失敗",
+    "everyone": "全員の作業をまとめて見る",
+    "failed": "実行に失敗",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -466,10 +467,10 @@
     },
     "fill": "{{fill}} トークン",
     "filter": {
-      "all": "すべての行",
-      "clear": "すべての行に戻す",
+      "all": "すべて表示",
+      "clear": "すべて表示に戻す",
       "jobs": "依頼と結果だけ",
-      "label": "表示する行",
+      "label": "表示する内容",
       "only": "{{who}} だけを表示"
     },
     "judge": {
@@ -498,36 +499,36 @@
       },
       "afterFailure": "その後 {{at}} に報告あり",
       "back": {
-        "by_other": "{{who}}が報告を<b>差し戻し {{count}}回</b>",
-        "none_other": "報告を<b>差し戻し {{count}}回</b>"
+        "by_other": "{{who}}が報告を<b>{{count}}回差し戻し</b>",
+        "none_other": "報告を<b>{{count}}回差し戻し</b>"
       },
       "count_other": "{{count}}件",
       "dropped": {
         "by_other": "{{who}}が報告 {{count}}件を<b>不採用</b>",
         "none_other": "報告 {{count}}件を<b>不採用</b>"
       },
-      "failed_other": "<b>実行が失敗 {{count}}回</b>",
-      "jobs_other": "（仕事 {{count}}件）"
+      "failed_other": "<b>実行に {{count}}回失敗</b>",
+      "jobs_other": "（依頼 {{count}}件分）"
     },
     "live": {
-      "flow": "{{at}} の依頼からの流れ",
+      "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },
     "memberOf": "{{task}} の作業者",
     "moreRequests_other": "（ほかに依頼 {{count}}件）",
-    "moreSeats_other": "ほかの担当 {{count}}行を表示",
+    "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "narrow": {
       "all": "すべてのターン",
       "back": "差し戻しのあったターン",
-      "clear": "絞り込みをやめる",
-      "label": "ターンを絞る",
+      "clear": "絞り込みを解除",
+      "label": "ターンの絞り込み",
       "placed": "モデルを選んだ理由",
       "taken": "差し戻しの理由",
       "trigger": "目的や方針を変えた理由"
     },
-    "noMore": "その後、この担当への直しの依頼はなし",
+    "noMore": "その後、この担当への手直しの依頼はありません",
     "noted": "：{{note}}",
-    "nothing": "途中の記録はありません",
+    "nothing": "作業の記録はありません",
     "order": {
       "new": "新しい順",
       "old": "古い順",
@@ -538,12 +539,12 @@
     "people_other": "（{{count}}人）",
     "placed": {
       "default": "設定どおり",
-      "exception": "いつもの選び方の例外",
+      "exception": "通常の選び方の例外",
       "lighter": "軽いモデルを試すため",
       "policy": "指定か方針どおり"
     },
-    "placedFor": "{{model}} にした理由",
-    "placedWhy": "このモデルにした理由",
+    "placedFor": "{{model}} を選んだ理由",
+    "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
     "reported": {
       "by": "{{who}}が結果を報告",
@@ -552,11 +553,11 @@
     "saidTo": "{{who}}へ{{what}}",
     "skills": "スキル",
     "stats": {
-      "cacheRead": "キャッシュ 読み",
-      "cacheWrite": "キャッシュ 書き",
-      "ended": "作業時間は動いている実行も含みます。ほかは終わった実行の分です。",
+      "cacheRead": "キャッシュ読み取り",
+      "cacheWrite": "キャッシュ書き込み",
+      "ended": "作業時間は実行中の分も含みます。ほかの数値は終了した実行の合計です。",
       "input": "入力",
-      "models": "モデルと使いみち",
+      "models": "使用したモデル",
       "more_other": "ほか{{count}}件",
       "output": "出力",
       "outputOf": "出力 {{tokens}}",
@@ -564,14 +565,14 @@
       "runs": "実行",
       "runsTimes_other": "{{count}}回",
       "self": "このタスクだけ",
-      "subtree": "配下のタスクも含めて",
+      "subtree": "配下のタスクも含む",
       "time": "作業時間",
       "times_other": "{{count}}回",
       "title": "統計",
       "tokens": "{{tokens}} トークン",
-      "tokensUnknown_other": "トークンの記録が無い実行 {{count}}回。",
+      "tokensUnknown_other": "トークンの記録がない実行が {{count}}回あります。",
       "unread": "統計を読み込めませんでした",
-      "usesUnknown_other": "スキルと MCP の記録が無い実行 {{count}}回。"
+      "usesUnknown_other": "スキルと MCP の記録がない実行が {{count}}回あります。"
     },
     "took": {
       "addition": "採用し、追加を依頼",
@@ -583,10 +584,10 @@
     },
     "total": "合計 {{tokens}} トークン",
     "trigger": {
-      "found": "調べて分かって",
-      "instruction": "指示を受けて",
-      "misjudged": "失敗か見込み違いで",
-      "refine": "言い方を整えた"
+      "found": "調査で分かったため",
+      "instruction": "指示を受けたため",
+      "misjudged": "失敗や見込み違いのため",
+      "refine": "表現を整えるため"
     },
     "triggerOf": "{{fields}}を変えた理由",
     "unread": "全文を読み込めませんでした",
@@ -597,8 +598,8 @@
       "request": "依頼の全文"
     },
     "within": "（{{what}}）",
-    "work": "途中の作業",
-    "workUnread": "途中の作業を読み込めませんでした"
+    "work": "作業の詳細",
+    "workUnread": "作業の詳細を読み込めませんでした"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

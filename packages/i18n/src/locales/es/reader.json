@@ -331,7 +331,7 @@
     "questions_one": "Pregunta para ti · {{count}}",
     "questions_many": "Preguntas para ti · {{count}}",
     "questions_other": "Preguntas para ti · {{count}}",
-    "questionsUnavailable": "No se pudieron leer las preguntas.",
+    "questionsUnavailable": "No se pudieron leer las preguntas",
     "received": "Recibido por esta tarea",
     "reviewsUnavailable": "No se pudieron leer los elementos por revisar",
     "row": {
@@ -447,6 +447,7 @@
     "after": {
       "asked": "se pidió corregirlo",
       "label": "Después",
+      "later": "en el turno siguiente a las {{at}}",
       "laterReport": "informe corregido en el turno siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
       "reported": "informe corregido recibido",
@@ -507,10 +508,10 @@
     },
     "fill": "{{fill}} tokens",
     "filter": {
-      "all": "Todas las filas",
-      "clear": "Mostrar todas las filas",
+      "all": "Todo",
+      "clear": "Mostrar todo",
       "jobs": "Solo solicitudes y resultados",
-      "label": "Filas mostradas",
+      "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
     },
     "judge": {
@@ -572,12 +573,12 @@
       "failed_many": "<b>Fallaron {{count}} ejecuciones</b>",
       "failed_one": "<b>Falló {{count}} ejecución</b>",
       "failed_other": "<b>Fallaron {{count}} ejecuciones</b>",
-      "jobs_many": " ({{count}} trabajos)",
-      "jobs_one": " ({{count}} trabajo)",
-      "jobs_other": " ({{count}} trabajos)"
+      "jobs_many": " (en {{count}} solicitudes)",
+      "jobs_one": " (en {{count}} solicitud)",
+      "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
-      "flow": "Todo desde la petición de las {{at}}",
+      "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },
     "memberOf": "Miembro de {{task}}",
@@ -629,7 +630,7 @@
       "cacheWrite": "Escritura de caché",
       "ended": "El tiempo de trabajo incluye las ejecuciones en curso. Lo demás cuenta las terminadas.",
       "input": "Entrada",
-      "models": "Modelos y para qué",
+      "models": "Modelos utilizados",
       "more_many": "y {{count}} más",
       "more_one": "y {{count}} más",
       "more_other": "y {{count}} más",
@@ -682,8 +683,8 @@
       "request": "Solicitud completa"
     },
     "within": " ({{what}})",
-    "work": "Trabajo intermedio",
-    "workUnread": "No se pudo leer el trabajo"
+    "work": "Detalles del trabajo",
+    "workUnread": "No se pudieron leer los detalles del trabajo"
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

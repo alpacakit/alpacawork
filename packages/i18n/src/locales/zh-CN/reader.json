@@ -296,7 +296,7 @@
     "jumpToLatest": "跳到最新",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
-    "questionsUnavailable": "无法读取提问。",
+    "questionsUnavailable": "无法读取提问",
     "received": "此任务已收到",
     "reviewsUnavailable": "无法读取待验收的内容",
     "row": {
@@ -410,6 +410,7 @@
     "after": {
       "asked": "已请求修改",
       "label": "之后",
+      "later": "下一轮 {{at}}",
       "laterReport": "下一轮 {{at}} 修改后的报告",
       "report": "{{at}} 修改后的报告",
       "reported": "已收到修改后的报告",
@@ -466,10 +467,10 @@
     },
     "fill": "{{fill}} 令牌",
     "filter": {
-      "all": "所有行",
-      "clear": "恢复所有行",
+      "all": "全部显示",
+      "clear": "恢复全部显示",
       "jobs": "仅请求和结果",
-      "label": "显示的行",
+      "label": "显示内容",
       "only": "仅显示 {{who}}"
     },
     "judge": {
@@ -507,15 +508,15 @@
         "none_other": "<b>不采用</b> {{count}} 份报告"
       },
       "failed_other": "<b>运行失败 {{count}} 次</b>",
-      "jobs_other": "（{{count}} 项工作）"
+      "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
-      "flow": "{{at}} 的请求以来的全部过程",
+      "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },
     "memberOf": "{{task}} 的成员",
     "moreRequests_other": "（另有 {{count}} 项请求）",
-    "moreSeats_other": "显示另外 {{count}} 行",
+    "moreSeats_other": "显示其他负责者（{{count}}）",
     "narrow": {
       "all": "所有轮次",
       "back": "有退回的轮次",
@@ -527,7 +528,7 @@
     },
     "noMore": "之后没有再请该成员修改",
     "noted": "：{{note}}",
-    "nothing": "没有中间的记录",
+    "nothing": "没有工作记录",
     "order": {
       "new": "最新在前",
       "old": "最早在前",
@@ -556,7 +557,7 @@
       "cacheWrite": "缓存写入",
       "ended": "工作时间包含正在进行的运行。其余仅统计已结束的运行。",
       "input": "输入",
-      "models": "模型与用途",
+      "models": "使用的模型",
       "more_other": "另有 {{count}} 项",
       "output": "输出",
       "outputOf": "输出 {{tokens}}",
@@ -597,8 +598,8 @@
       "request": "请求全文"
     },
     "within": "（{{what}}）",
-    "work": "中间的工作",
-    "workUnread": "无法读取中间的工作"
+    "work": "工作详情",
+    "workUnread": "无法读取工作详情"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",
