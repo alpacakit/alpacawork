@@ -9,6 +9,7 @@ import type { CoordinatorResult } from '@alpacawork/contract/coordinator';
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
+import { visible } from './requests.js';
 import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
 
 type Screen = { source: string; conversation: string; runId?: string };
@@ -134,7 +135,7 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
   const ids = JSON.stringify(tasks.map(task => task.id));
   const screen = db.prepare(`SELECT k.external_id AS task_id,q.id AS message_id,q.submitted_at AS at,q.body AS words,
       a.result AS answer,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
-    FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id
+    FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND ${visible}
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
       AND a.state='succeeded' AND a.result_state='present'
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id

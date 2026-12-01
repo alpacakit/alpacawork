@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ControlStore } from '@alpacawork/db';
-import { linkRecord, setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
+import { linkRecord } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { call, callerWorkspace, claudeConversation, run } from './coordinator-caller.fixture.ts';
 
 function workspace(t: Parameters<typeof callerWorkspace>[0], words: string, session: string) {
@@ -30,13 +30,6 @@ test('a message is shown under the Tasks its writes left a record on, and an URL
   w.control(db => linkRecord(db, String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(w.project)!.id),
     { actor: { kind: 'main', provider: 'claude', conversationId: 'written', message: w.head.requestId }, originCauseId: 'L1' }));
   assert.deepEqual(w.shown(), [created], 'a record another record caused says nothing of the message');
-});
-
-test('a message still in the queue, which can be withdrawn, goes under no Task', t => {
-  const w = callerWorkspace(t), queued = w.screenRun({ words: 'Waiting', session: null, running: false });
-  const store = new ControlStore(w.root, { busyTimeoutMs: 1000 });
-  try { assert.throws(() => store.write(db => setMessageTasks(db, { message: queued.requestId, tasks: [w.project] })), { code: 'not_found' }); }
-  finally { store.close(); }
 });
 
 test('the set Tasks stand over the writes, are replaced by setting again after the reply, and name only what exists', async t => {

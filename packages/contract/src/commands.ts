@@ -693,7 +693,7 @@ const definitions = {
     text('message', 'Request ID of the message'), list('tasks', 'Every Task to show it under (a project: in its own History only)'),
     boolean('none', 'Show it under no Task'),
   ], { output: coordinatorMessageSetResultSchema, help: help(
-    'Supply exactly one of --tasks or --none. It replaces what the message had, so a wrong one is corrected by setting it again, also after the reply. A message still waiting to be taken up cannot be set.',
+    'Supply exactly one of --tasks or --none. It replaces what the message had, so a wrong one is corrected by setting it again, also after the reply.',
     'Until it is set, the message is shown under the Tasks its own writes (--source-request) left a record on.') }),
   'coordinator/reply/get': command('read', 'Read an answer referenced by a message delivered to the current screen Run (1,200 characters)', coordinatorReplyGetInput,
     [text('message', 'Reply source Request ID'), number('from', 'First character, starting at 1')], { output: replyPageSchema }),

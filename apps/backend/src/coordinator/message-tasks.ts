@@ -1,7 +1,7 @@
 /**
  * The Tasks whose History shows a screen message and its answer (task_dialogues): those the coordinator set for the
  * message, or, until it sets any, those the message's own work wrote a record on. Labels and IDs in the words decide
- * nothing here.
+ * nothing here. A message withdrawn since is shown under none (`visible`, where the links are read).
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
@@ -23,8 +23,7 @@ export function linkRecord(db: DatabaseSync, taskUuid: string, record: Pick<Task
 
 /** Replaces the message's Tasks, before or after its answer, as often as needed. Its later records no longer add any. */
 export function setMessageTasks(db: DatabaseSync, input: CoordinatorMessageSetInput): { message: string; tasks: string[] } {
-  // A message still waiting in the queue can be withdrawn, so it goes under no Task yet.
-  if (!db.prepare(`SELECT 1 FROM requests q JOIN runs r ON r.request_id=q.id WHERE q.id=? AND ${visible} AND r.state<>'queued'`).get(input.message))
+  if (!db.prepare(`SELECT 1 FROM requests q WHERE q.id=? AND ${visible}`).get(input.message))
     throw new Problem(PROBLEM_CODE.notFound, 'Coordinator message does not exist', undefined, { reason: { kind: 'coordinator_message_does_not_exist' } });
   const wanted = new Map<string, string>();
   for (const task of [...new Set(input.tasks ?? [])].sort()) {

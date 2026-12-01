@@ -102,7 +102,7 @@ test('a screen message acts on existing Tasks only, and its words, choices and p
   assert.equal(pressed.status, 404); assert.equal((await pressed.json()).error.reason.kind, 'task_does_not_exist');
 });
 
-test('a withdrawn message replies cancelled even for changed input', async t => {
+test('a withdrawn message leaves the Tasks set for it, and replies cancelled even for changed input', async t => {
   const h = await fixture(t), conversation = await h.get(), head = crypto.randomUUID(), id = crypto.randomUUID();
   const gate = join(h.root, 'review-withdraw-gate');
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: head,
@@ -111,7 +111,15 @@ test('a withdrawn message replies cancelled even for changed input', async t => 
   try {
     const input = { conversationId: conversation.id, id, text: 'Explain selected', attachments: [] };
     assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
+    const set = () => commandFetch(new URL('/api/commands/coordinator/message/set', h.url()), { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: id, tasks: [h.project] }) });
+    const shown = async () => taskHistoryWindowSchema.parse(await (await fetch(new URL(`/api/task/history?task=${h.project}&mode=latest`, h.url()))).json())
+      .events.some(event => event.kind === 'dialogue');
+    assert.equal((await set()).status, 200);
+    await eventually(shown, 'the set message is shown', 3000);
     assert.equal((await h.post('/api/coordinator/messages/withdraw', { conversationId: conversation.id, id })).status, 200);
+    await eventually(async () => !await shown(), 'a withdrawn message leaves the History', 3000);
+    assert.equal((await set()).status, 404);
     assert.equal((await h.post('/api/coordinator/messages', input)).status, 200);
     assert.equal((await h.post('/api/coordinator/messages', { ...input, text: 'Other words' })).status, 200,
       'cancellation wins over any later payload; the original Request and Run stay unchanged');
