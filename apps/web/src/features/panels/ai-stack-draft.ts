@@ -32,9 +32,12 @@ function savedValues(agents: readonly AgentDraft[], row: StackRowDraft): Values 
   const keys = new Set(offer.choices.map(choice => choice.key));
   return Object.fromEntries(Object.entries(row.values).filter(([key]) => keys.has(key)));
 }
+/** Rows written to config.yaml, indexed by the server's validation errors. */
+export const savedStackRows = (rows: readonly StackRowDraft[]): StackRowDraft[] => rows.filter(row => !row.automatic);
+
 /** The stack as config/set receives it, and the one form its rows are checked in: each row's saved values. */
 export const writeStack = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): AiRow[] =>
-  rows.filter(row => !row.automatic).map(row => ({ agent: row.agent, values: savedValues(agents, row) }));
+  savedStackRows(rows).map(row => ({ agent: row.agent, values: savedValues(agents, row) }));
 /** The contract's refusal of a value, or nothing: the one check serve makes of a row's values. */
 const refuses = (offer: SelectionOffer, values: Readonly<Values>): boolean => {
   try { resolveOfferedSelection(offer, values); return false; }
@@ -77,9 +80,14 @@ export function coordinatorStart(agent: AgentDraft): Values {
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
   start: (agent: AgentDraft) => Values, first?: string): StackRowDraft[] {
-  const configured = rows.filter(row => !row.automatic);
-  const automatic = completeAiStack(configured, agents.map(agent => [agent.name, agent] as const),
-    (name, agent) => ({ id: `stack-auto-${agent.id}`, agent: name, values: start(agent), automatic: true as const }), first);
+  const configured = savedStackRows(rows);
+  const configuredIds = new Set(configured.map(row => row.id));
+  const automatic = completeAiStack(configured, agents.map(agent => [agent.name, agent] as const), (name, agent): StackRowDraft => {
+    let id = `stack-auto-${agent.id}`;
+    while (configuredIds.has(id)) id += '-';
+    configuredIds.add(id);
+    return { id, agent: name, values: start(agent), automatic: true };
+  }, first);
   return [...configured, ...automatic.filter(row => row.automatic)];
 }
 
@@ -102,11 +110,11 @@ export function syncAiStacks(stacks: { aiStack: StackRowDraft[]; coordinatorAiSt
 export function pinStackOrder(rows: StackRowDraft[], before: StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
   const disabled = disabledNames(agents);
   const pinned = rows.map(({ automatic: _automatic, ...row }) => row);
+  const retained = new Set(pinned.map(row => row.id));
   let index = 0;
   const merged = before.flatMap(row => {
     if (disabled.has(row.agent)) return [row];
-    const edited = pinned[index++];
-    return edited ? [edited] : [];
+    return retained.has(row.id) ? [pinned[index++]!] : [];
   });
   return [...merged, ...pinned.slice(index)];
 }

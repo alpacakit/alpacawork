@@ -9,8 +9,8 @@ import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { serverAgentDraftSchema, serverAgentsYaml } from '../src/features/panels/server-agent-draft';
 import { configYaml, serverDraft } from '../src/features/panels/settings-draft';
-import { activeStackRows, moveRow, rowChoices, syncAiStacks, withRowValue } from '../src/features/panels/ai-stack-draft';
-import { beginDraftOptionsEdit, updateDraftOptions, type AgentDraft } from '../src/features/panels/agent-settings-draft';
+import { activeStackRows, moveRow, pinStackOrder, rowChoices, syncAiStacks, withRowValue } from '../src/features/panels/ai-stack-draft';
+import { beginDraftOptionsEdit, newAgentDraft, updateDraftOptions, type AgentDraft } from '../src/features/panels/agent-settings-draft';
 import { optionsBase } from '@alpacawork/contract/agent-adapters';
 
 const roots: string[] = [];
@@ -110,6 +110,31 @@ test('switching off a profile keeps its chosen rows for both roles, including th
   for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
     expect(restored[key].map(({ agent, values }) => ({ agent, values }))).toEqual(read[key]);
   }
+});
+
+test('removing a visible row preserves the disabled profile’s position among the remaining choices', () => {
+  const agents = [
+    { ...newAgentDraft('claude', 'claude', 'claude'), enabled: false },
+    newAgentDraft('codex', 'codex', 'codex'),
+    newAgentDraft('agy', 'agy', 'agy'),
+  ];
+  const before = [
+    { id: 'first', agent: 'codex', values: { model: 'gpt-6.2-sol' } },
+    { id: 'second', agent: 'codex', values: { model: 'gpt-6.1-terra' } },
+    { id: 'disabled', agent: 'claude', values: { model: 'opus' } },
+    { id: 'generated', agent: 'agy', values: { model: 'gemini-4-hydrogen' }, automatic: true as const },
+  ];
+  const active = activeStackRows(before, agents).filter(row => row.id !== 'first');
+  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled', 'generated']);
+});
+
+test('changing the agent in a generated row leaves the original agent with a distinct row', () => {
+  const agents = [newAgentDraft('claude', 'claude', 'claude'), newAgentDraft('codex', 'codex', 'codex')];
+  const before = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents);
+  const edited = before.aiStack.map(row => row.agent === 'claude' ? { ...row, agent: 'codex', values: {} } : row);
+  const after = syncAiStacks({ ...before, aiStack: pinStackOrder(edited, before.aiStack, agents) }, agents);
+  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'codex', 'claude']);
+  expect(new Set(after.aiStack.map(row => row.id)).size).toBe(3);
 });
 
 test('both settings lists follow enabled agents and keep their automatic rows out of the saved file', async () => {

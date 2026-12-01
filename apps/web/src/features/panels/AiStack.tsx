@@ -25,10 +25,10 @@ export const stackTitleKey = (kind: StackKind) => kind === 'tasks' ? 'agentSetti
  * agent may stand on several rows with other models. A row the agents' settings no longer run says so here, as the
  * settings change, and keeps the save back. Both stacks are this one list; only their words differ.
  */
-/** `refusedRows`, `refused`: what a save refused, by row (its index) or for the list as a whole, beside what the list finds itself. */
+/** `refusedRows`, `refused`: what a save refused, by row ID or for the list as a whole, beside what the list finds itself. */
 export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: {
   kind: StackKind; rows: StackRowDraft[]; agents: AgentDraft[]; onChange: (rows: StackRowDraft[]) => void;
-  refusedRows?: readonly (string | undefined)[]; refused?: string;
+  refusedRows?: ReadonlyMap<string, string | undefined>; refused?: string;
 }) {
   const { t } = useTranslation('panels');
   const issues = stackIssues(rows, agents);
@@ -63,7 +63,7 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
         {rows.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length}
           canRemove={!enabled.some(agent => agent.name === row.agent) || rows.some(other => other !== row && other.agent === row.agent)}
           agents={agents} enabled={enabled} start={start}
-          issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.[index]} repeats={repeatedRow(rows, index, agents)}
+          issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.get(row.id)} repeats={repeatedRow(rows, index, agents)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
           onMove={by => { onChange(moveRow(rows, index, by)); setFocus({ row: row.id, part: 'control' }); }}
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'control' }); }} />)}

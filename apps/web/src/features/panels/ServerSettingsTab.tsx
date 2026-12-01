@@ -13,7 +13,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { AgentSettings } from './AgentSettings';
 import { AiStack, stackHeadingId, stackTitleKey, type StackKind } from './AiStack';
-import { activeStackRows, followAgentCards, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, followAgentCards, pinStackOrder, savedStackRows, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
 import { validateAgentsDraft, type AgentsDraft } from './agent-settings-draft';
@@ -331,7 +331,12 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
   };
   // What serve refused in a stack (draftFieldOf): by row when it named one, else the stack as a whole.
   const refusal = (name: StackField) => errors[name] as { message?: string; type?: string } | (({ message?: string } | undefined)[]) | undefined;
-  const refusedRows = (name: StackField) => { const refused = refusal(name); return Array.isArray(refused) ? refused.map(row => row?.message) : undefined; };
+  const refusedRows = (name: StackField, rows: StackRowDraft[]) => {
+    const refused = refusal(name);
+    return Array.isArray(refused)
+      ? new Map(savedStackRows(rows).map((row, index) => [row.id, refused[index]?.message] as const))
+      : undefined;
+  };
   const refusedStack = (name: StackField) => { const refused = refusal(name); return refused && !Array.isArray(refused) && refused.type === 'server' ? refused.message : undefined; };
   return <div id="server-agents">
     {/* Initial release: keep the Decision API fields for later (with SettingSection, register and DEFAULT_JEV_SETTINGS).
@@ -360,7 +365,7 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
           const agents = draft.agents.value;
           updateStacks(agents, key => key === name ? pinStackOrder(rows, field.value, agents.agents) : getValues(key));
         }}
-        refusedRows={refusedRows(name)} refused={refusedStack(name)} />} /></fieldset>)}
+        refusedRows={refusedRows(name, field.value)} refused={refusedStack(name)} />} /></fieldset>)}
     {/* Under the stacks, the agents get their own heading, so their cards do not read as more rows of them. */}
     {draft.agents.ok && <div className="mb-3">
       <h3 className="text-base font-semibold">{t('agentSettings.aiStack.agentsTitle')}</h3>
