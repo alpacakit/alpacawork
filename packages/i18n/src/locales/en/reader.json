@@ -500,8 +500,7 @@
       "contents": "what this report says",
       "none": "<b>{{took}}</b> {{what}}",
       "question": "the result of “{{title}}”",
-      "report": "this report",
-      "turn": "this turn's result"
+      "report": "this report"
     },
     "list": {
       "adopted": {
@@ -647,6 +646,9 @@
     "unread": "Could not read the full text",
     "untilLast": "Request to last work: {{time}}",
     "untilResult": "Request to result: {{time}}",
+    "verdict": {
+      "question": "Question “{{title}}”"
+    },
     "whole": {
       "report": "Full report",
       "request": "Full request"

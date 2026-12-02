@@ -57,12 +57,15 @@ export function Said({ k, values, tone, children }: { k: string; values: Record<
 }
 
 /** How a result sent back ended: in its mark and its word, so never by colour alone. Nothing recorded, nothing said. */
-export function EndWord({ end, chained }: { end: End; chained?: boolean }) {
+export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; quiet?: boolean }) {
   const { reader: t } = useFeedWords();
   if (end === "reported") return null;
   const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
   if (end === "working") return <span className="text-soft">{word}</span>;
-  return <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold" style={{ color: end === "sentBack" ? SENT_BACK_INK : END_TONE[end] }}><Icon name={END_ICON[end]} className="size-3.5" />{word}</span>;
+  // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.
+  const tone = end === "sentBack" ? SENT_BACK_INK : END_TONE[end];
+  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap ${quiet ? "text-row-words" : "font-semibold"}`} style={quiet ? undefined : { color: tone }}>
+    <span className="inline-flex" style={{ color: tone }}><Icon name={END_ICON[end]} className="size-3.5" /></span>{word}</span>;
 }
 
 /** Skills and MCP, named: the mark, what they are, and their names. */

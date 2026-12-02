@@ -521,8 +521,7 @@
       "contents": "lo que dice este informe",
       "none": "Se <b>{{took}}</b> {{what}}",
       "question": "el resultado de «{{title}}»",
-      "report": "este informe",
-      "turn": "el resultado de este turno"
+      "report": "este informe"
     },
     "list": {
       "adopted": {
@@ -694,6 +693,9 @@
     "unread": "No se pudo leer el texto completo",
     "untilLast": "De la solicitud al último trabajo: {{time}}",
     "untilResult": "De la solicitud al resultado: {{time}}",
+    "verdict": {
+      "question": "Pregunta «{{title}}»"
+    },
     "whole": {
       "report": "Informe completo",
       "request": "Solicitud completa"
