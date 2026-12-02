@@ -128,12 +128,12 @@ test('seeded real operations cover writers and every committed row change has it
   const actor = { kind: 'placement', placementId: owner.id } as const;
   const question = randomUUID();
   await step('restore question value', () => control.write(db => writeTaskValues(db, first.id,
-    { decide: [{ decide_kind: 'choose', decide_question: 'Which direction?' }] })));
+    { decide: [{ decide_kind: 'accept', decide_question: 'Use this result?' }] })));
   await step('ask question', async () => new TaskReportService(root).report({ task: first.id, state: 'waiting', askTo: 'user',
-    title: 'Choose a direction', description: 'Synthetic question', opId: question, expectedTaskHash: (await tasks.get(first.id)).hash },
+    title: 'Review the result', description: 'Synthetic question', opId: question, expectedTaskHash: (await tasks.get(first.id)).hash },
   actor, caller), ['wait_cycle', 'return', 'delivery', 'resolution']);
-  await step('answer question with full text', () => new TaskRequestService(root).answer({ task: first.id,
-    body: 'A synthetic answer with its full text', question: question, opId: randomUUID() }, human, human),
+  await step('answer with full text and defer the result decision', () => new TaskRequestService(root).answer({ task: first.id,
+    body: 'Decide after checking another result.', decision: 'later', question, opId: randomUUID() }, human, human),
   ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('stop Task', async () => new TaskReportService(root).report({ task: first.id, state: 'stopped',
     title: 'Stop synthetic work', opId: randomUUID(), expectedTaskHash: (await tasks.get(first.id)).hash }, human, human),

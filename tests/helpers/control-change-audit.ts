@@ -12,6 +12,7 @@ const keyOf: Record<string, (row: Row) => ChangeKey> = {
   log_texts: r => ({ kind: 'log', id: String(r.log_id) }),
   task_values: r => ({ kind: 'task_value', id: JSON.stringify([r.task_id, r.field_id]) }),
   task_dependencies: r => ({ kind: 'dependency', id: JSON.stringify([r.task_id, r.after_task_id]) }),
+  result_decisions: r => ({ kind: 'decision', id: String(r.id) }),
   placements: r => ({ kind: 'placement', id: String(r.id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),
