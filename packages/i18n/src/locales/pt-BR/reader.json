@@ -374,7 +374,7 @@
         "changed": "Mudança",
         "comment": "Nota",
         "confirm": "Revisão",
-        "dialogue": "Mensagem",
+        "dialogue": "Conversa",
         "done": "Concluída",
         "error": "Parada",
         "expired": "Expirada",
@@ -647,8 +647,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pedido ao responsável por {{task}}",
-      "work": "Ver no trabalho"
+      "to": "Passado para {{task}}",
+      "work": "Ver o trabalho que se seguiu"
     },
     "stats": {
       "cacheRead": "Leitura de cache",

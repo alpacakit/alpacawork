@@ -339,7 +339,7 @@
         "changed": "変更",
         "comment": "記録",
         "confirm": "確認",
-        "dialogue": "発言",
+        "dialogue": "会話",
         "done": "完了",
         "error": "停止",
         "expired": "失効",
@@ -574,8 +574,8 @@
     },
     "skills": "スキル",
     "slip": {
-      "to": "{{task}} の責任者へ依頼",
-      "work": "作業の流れで見る"
+      "to": "{{task}} に指示が渡りました",
+      "work": "その後の作業を見る"
     },
     "stats": {
       "cacheRead": "キャッシュ読み取り",

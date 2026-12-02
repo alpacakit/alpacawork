@@ -655,8 +655,11 @@ function TurnLine({ reach, inside = false, end = "bottom-0" }: { reach: TurnReac
 const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, gallery, onFollow, onWork }: { rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void; onWork?: () => void }) {
   const { reader: t } = useFeedWords();
-  // They hang from the reply: their edge is where its words start, past its mark, and they follow it closely.
-  return <li data-request-slips className="relative -mt-1.5 pb-3 pl-[calc(var(--gutter)+--spacing(5))]"><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
+  // They hang from the reply: their edge is where its words start, past its mark, and they stand clear of the row's
+  // focus ring above them, with the row's own room below. Your words' line runs on down beside them, as it runs beside
+  // what a record's turn holds (TurnLine): they are part of what you said.
+  return <li data-request-slips className="relative pt-0.5 pb-2.5 pl-[calc(var(--gutter)+--spacing(5))]">
+    <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} /><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
     {rows.map(row => {
       const open = chosen.get(row.key) ?? false, name = rowEnds(row), to = "ends" in name ? name.ends[1] : name.own;
       const asked = row.report.taskId, elsewhere = asked !== task.id ? asked : null;
@@ -752,11 +755,14 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     <RailTime yours={row.flow.from.party === "you"} mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
     <RowName row={row} kindWord={kindWord} open={open} />
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
-    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 ${dialogue ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-      heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
-    {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
-    {dialogue && report.description && (!bodySaysIt || leaving) && <span data-row-reply aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
-      <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}
+    {/* What the row says, closed: its words, and a dialogue's reply under them. Handed over to the body, they leave as one,
+        so the row never stands taller on the way than at either end. */}
+    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
+      <span data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+        heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>
+      {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
+      {dialogue && report.description && <span data-row-reply className="mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
+        <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}</span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}

@@ -132,6 +132,8 @@ test("a dialogue with the Coordinator is one row: your words, then its reply, wh
   expect(disclosure.getAttribute("data-open")).toBe("false");
   await waitFor(() => expect(row.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
   expect(row.querySelector("[data-row-reply]")?.textContent).toBe("Check results");
+  // Your words and the reply leave as one as the row opens: the reply staying on to the end made the row jump back.
+  expect(row.querySelector("[data-row-said-lines] [data-row-reply]")).not.toBeNull();
 });
 
 test("what the Coordinator asked of each Task for your words is a slip under them that opens what it asked", async () => {
@@ -147,6 +149,8 @@ test("what the Coordinator asked of each Task for your words is a slip under the
   const slips = await waitFor(() => document.querySelector<HTMLElement>("[data-request-slips]")!);
   // Under your words, a slip for each Task asked, its first line closed; no separate rows for what was passed on.
   expect(slips.closest("li")?.previousElementSibling?.getAttribute("data-report-key")).toBe("dialogue:T1:D1");
+  // Your words' line runs on down beside them.
+  expect(slips.querySelector(":scope > [data-yours]")).not.toBeNull();
   const slip = (id: string) => slips.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   expect(slip("R1").textContent).toContain("Show nothing for an empty search");
   expect(slip("R2").textContent).toContain("T2");
@@ -340,8 +344,8 @@ test("each instruction opens its complete Markdown in the report column without 
   expect(longHead.className).toContain("line-clamp-1");
   fireEvent.click(long.querySelector("button[aria-expanded]")!);
   // The first line is the body's: open, it is said once. Its words fold away as the body opens, hidden from reading.
-  expect(long.querySelector("[data-row-words]:not([aria-hidden=true])")).toBeNull();
-  await waitFor(() => expect(long.querySelector("[data-row-words]")).toBeNull());
+  expect(long.querySelector("[data-row-said-lines]:not([aria-hidden=true])")).toBeNull();
+  await waitFor(() => expect(long.querySelector("[data-row-said-lines]")).toBeNull());
   expect(said(long)).toBe("From You to Owner · Request");
   expect(within(long).getByText(paragraph)).toBeTruthy();
   for (const [id, line, text] of [["Q1", "First instruction", "Full first text"], ["Q2", "Later instruction", "Full later text"],

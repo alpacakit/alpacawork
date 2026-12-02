@@ -339,7 +339,7 @@
         "changed": "更改",
         "comment": "记录",
         "confirm": "验收",
-        "dialogue": "消息",
+        "dialogue": "对话",
         "done": "已完成",
         "error": "已停止",
         "expired": "已失效",
@@ -574,8 +574,8 @@
     },
     "skills": "技能",
     "slip": {
-      "to": "已请 {{task}} 的负责人",
-      "work": "在工作流程中查看"
+      "to": "已转交给 {{task}}",
+      "work": "查看之后的工作"
     },
     "stats": {
       "cacheRead": "缓存读取",
