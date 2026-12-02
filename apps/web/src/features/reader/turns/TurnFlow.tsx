@@ -3,7 +3,7 @@ import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contr
 import { Icon } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
-import { isAsker, listedSeats, notUsed, verdictOf, workItems, type WorkItem } from "@/domain/history-turns";
+import { isAsker, listedSeats, notUsed, verdictOf, workingOver, workItems, type WorkItem } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
@@ -17,7 +17,8 @@ type Column = { key: string; seats: string[]; role: TurnSeat["role"]; label: str
 /** Where a row's lines meet its words: the middle of its first line, and of its last, request's. */
 const TOP = 20, LOW = 42;
 
-function columnsOf(seats: readonly TurnSeat[], owner: string, from: string): Column[] {
+/** `from`: the name of the column of those who asked, said as the one party it is when it is one. */
+function columnsOf(seats: readonly TurnSeat[], owner: string, from: (askers: readonly TurnSeat[]) => string): Column[] {
   const askers = seats.filter(isAsker), rest = seats.filter(seat => !isAsker(seat));
   const label = (seat: TurnSeat) => seat.role === "owner" && rest.filter(each => each.role === "owner").length === 1 ? owner
     : seat.role === "child" ? seat.task ?? "" : shortModel(seat.modelId ?? seat.agent ?? "");
@@ -28,7 +29,7 @@ function columnsOf(seats: readonly TurnSeat[], owner: string, from: string): Col
     const told = !same.length ? label : seat.role === "childMember" ? `↳${label}` : same.some(each => each.seat.role === seat.role) ? seat.effort ?? label : label;
     return { key: seat.key, seats: [seat.key], role: seat.role, label: told };
   });
-  return askers.length ? [{ key: "from", seats: askers.map(seat => seat.key), role: (askers.find(seat => seat.role === "coordinator") ?? askers[0]!).role, label: from }, ...named] : named;
+  return askers.length ? [{ key: "from", seats: askers.map(seat => seat.key), role: (askers.find(seat => seat.role === "coordinator") ?? askers[0]!).role, label: from(askers) }, ...named] : named;
 }
 /** The line width a column takes, by how many stand beside each other: on a phone, in the reader's column, and in a wide one. */
 const columnSizes = (count: number) => ({ narrow: count <= 2 ? 42 : Math.max(22, Math.min(30, 92 / count)), column: count <= 3 ? 46 : count > 5 ? 24 : Math.max(26, Math.min(36, 120 / count)), wide: Math.max(40, Math.min(56, 300 / count)) });
@@ -54,7 +55,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
   const columns = useMemo(() => {
     const here = new Set(list.flatMap(item => [item.seat, ...item.kind === "job" ? [item.job.asker] : item.kind === "record" ? [item.to] : []]));
     const order = listedSeats(work).map(seat => seat.key), at = (seat: TurnSeat) => order.indexOf(seat.key);
-    return columnsOf(work.seats.filter(seat => here.has(seat.key)).sort((a, b) => Number(isAsker(b)) - Number(isAsker(a)) || at(a) - at(b)), t("reportFeed.row.party.self"), t("turns.askedFrom"));
+    return columnsOf(work.seats.filter(seat => here.has(seat.key)).sort((a, b) => Number(isAsker(b)) - Number(isAsker(a)) || at(a) - at(b)), t("reportFeed.row.party.self"), askers => askers.length === 1 ? t(`reportFeed.row.party.${askers[0]!.role === "user" ? "you" : askers[0]!.role as "coordinator"}`) : t("turns.askedFrom"));
   }, [list, work, t]);
   const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
   const rails = narrow && columns.length > 3;
@@ -90,12 +91,8 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
     if (last && last.seat === seat) last.rows.push(item); else groups.push({ seat, rows: [item] });
   }
   const later = new Map(list.map((item, at) => [item, list[at + 1]]));
-  /** The Runs going on from a row to the next one in time, so each seat's line is drawn where it worked, and only there. */
-  const working = (item: WorkItem) => {
-    const from = item.at, to = later.get(item)?.at ?? from;
-    // One that starts at the next row is that row's: it begins there.
-    return work.working.filter(span => (span.from < to || span.from <= from) && (span.to === null || span.to >= from));
-  };
+  /** Each seat's line is drawn where it worked, and only there. */
+  const working = (item: WorkItem) => workingOver(work.working, item.at, later.get(item)?.at);
   const lines = { columns, column, rails, oldFirst };
   const size = columnSizes(columns.length);
   return <div ref={root} data-turn-flow className="@container px-4 pb-3 narrow:px-3" style={{ "--col-narrow": `${size.narrow}px`, "--col-column": `${size.column}px`, "--col-wide": `${size.wide}px` } as CSSProperties}>

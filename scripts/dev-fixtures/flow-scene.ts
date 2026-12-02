@@ -130,8 +130,8 @@ try {
   // T303: asks you, and works on since the answer.
   const d1 = run(303, asks[303]!, 67, 60, { caller: a1 });
   const q303 = question(303, 60, d1, 'Which way to show the link');
-  answer(303, 20, q303);
-  run(303, ask({ task: 303, at: 20, body: 'Returns and notices that arrived.', author: placed(owner(303)), purpose: 'return_continuation', head: d1 }), 20, null, { caller: d1, resumes: d1 });
+  answer(303, 20.2, q303);
+  run(303, ask({ task: 303, at: 20.2, body: 'Returns and notices that arrived.', author: placed(owner(303)), purpose: 'return_continuation', head: d1 }), 20, null, { caller: d1, resumes: d1 });
 
   // T304: fails, is asked again, and reports.
   run(304, asks[304]!, 67, 63, { caller: a1, state: 'failed' });

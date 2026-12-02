@@ -153,3 +153,10 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
       seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }
+
+/**
+ * The Runs going on from a row's moment to the next row's, so each moment of a Run is drawn on one row: one that starts
+ * at the next row begins there, and the newest row stands for everything since it.
+ */
+export const workingOver = (working: TurnWork["working"], from: string, to: string | undefined) =>
+  working.filter(span => (to === undefined || span.from < to || span.from <= from) && (span.to === null || span.to >= from));

@@ -1207,7 +1207,7 @@ function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: 
   const run = item.runs[0]!;
   const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
   const others = item.runs.length - 1;
-  const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = seat?.key ?? `@task:${item.id}`, open = live.people.has(key);
+  const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = `@task:${item.id}`, open = live.people.has(key);
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
     className={`${RECORD_HEAD} group/row w-full items-baseline !py-1.5 focus-visible:outline-2 focus-visible:outline-ink`}>
     <RailTime mark={mark ? WORKING_MARK : undefined} live>{duration(run.startedAt)}</RailTime>
@@ -1223,7 +1223,7 @@ function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: 
     <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <span className="col-start-3 row-start-1 row-span-2 flex self-center"><DisclosureChevron open={open} /></span>
   </button>
-  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />{seat && live.flow(seat.key, undefined, live.shut)}</DisclosureBody></div>;
+  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />{seat && live.flow(seat.key, undefined, live.shut)}</DisclosureBody></div>;
 }
 
 /**
