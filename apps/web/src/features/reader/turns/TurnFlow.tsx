@@ -121,7 +121,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
             <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
             {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</Narrowing>}
       </div>
-      {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
+      {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`relative flex gap-2 ${at ? "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
         <div className="flex min-w-0 flex-1 flex-col">
           {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{role(group.seat)}</span>

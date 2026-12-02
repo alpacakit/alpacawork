@@ -144,7 +144,7 @@
       "no_report": "The work ended without a report, question or request.",
       "output": "The agent output could not be read.",
       "scope_invalidated": "The task scope changed after the request was accepted, so this work ended without starting.",
-      "stopped": "A stop request ended the work.",
+      "stopped": "Stopped partway through the work.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
     },
@@ -358,7 +358,7 @@
         "confirm": "Review",
         "dialogue": "Conversation",
         "done": "Done",
-        "error": "Stopped",
+        "error": "Error",
         "expired": "Expired",
         "question": "Question",
         "report": "Report",
@@ -427,10 +427,35 @@
     "continueHint": "Add {{id}} to the input box. Write and send instructions, and this task continues from where it left off"
   },
   "turns": {
+    "requestAnswer": "Answered the question “{{title}}”",
+    "requestAt": "Request at {{at}}",
+    "answerNotReceived": "Not received yet",
+    "runEnding": {
+      "failed": "An error occurred while it ran",
+      "cancelled": "Cancelled before it started",
+      "timeout": "Stopped at the set run time",
+      "launch": "The agent could not start",
+      "busy": "Could not start: the same conversation was in use",
+      "unconfirmed": "Could not confirm the agent received it",
+      "replaced": "handed to another owner",
+      "stopped": {
+        "child": "The child task's owner stopped it",
+        "coordinator": "The Coordinator stopped it",
+        "other": "Stopped from another task",
+        "self": "This task's owner stopped it",
+        "unknown": "Stopped partway",
+        "you": "You stopped it"
+      }
+    },
+    "responsible": {
+      "assigned": "An owner was assigned",
+      "replaced": "The owner was changed",
+      "released": "The owner was released"
+    },
     "after": {
       "asked": "asked to fix it",
       "label": "Then",
-      "later": "in the next turn at {{at}}",
+      "later": "in the next request at {{at}}",
       "report": "report fixed at {{at}}",
       "reported": "fixed report received",
       "result": "result fixed at {{at}}"
@@ -470,13 +495,12 @@
     "end": {
       "adopted": "Adopted",
       "dropped": "Set aside",
-      "failed": "Failed",
+      "failed": "Ended with an error",
       "leftSentBack": "Left sent back",
       "sentBack": "Sent back again",
       "working": "Being fixed"
     },
     "everyone": "See everyone's work together",
-    "failed": "Run failed",
     "field": {
       "conditions": "the done conditions",
       "forbidden": "what is forbidden",
@@ -527,8 +551,8 @@
         "none_one": "{{count}} report <b>set aside</b>",
         "none_other": "{{count}} reports <b>set aside</b>"
       },
-      "failed_one": "<b>{{count}} Run failed</b>",
-      "failed_other": "<b>{{count}} Runs failed</b>",
+      "failed_one": "<b>{{count}} error while running</b>",
+      "failed_other": "<b>{{count}} errors while running</b>",
       "jobs_one": " (for {{count}} request)",
       "jobs_other": " (across {{count}} requests)"
     },
@@ -577,6 +601,11 @@
         "between": "{{from}} answered {{who}}",
         "in": "Answer from {{who}}",
         "out": "Answered {{who}}"
+      },
+      "onward": {
+        "between": "{{from}} <b>{{took}}</b> of {{who}}",
+        "in": "{{who}} <b>{{took}}</b>",
+        "out": "To {{who}}: <b>{{took}}</b>"
       },
       "record": {
         "between": "{{what}} from {{from}} to {{who}}",
@@ -640,16 +669,16 @@
       "back_other": "{{count}} sent back",
       "dropped_one": "{{count}} set aside",
       "dropped_other": "{{count}} set aside",
-      "failed_one": "{{count}} failed",
-      "failed_other": "{{count}} failed"
+      "failed_one": "{{count}} error",
+      "failed_other": "{{count}} errors"
     },
     "took": {
-      "continue": "Follow-up request",
+      "continue": "asked to go on",
       "adopted": "adopted",
       "dropped": "set aside",
       "fix": "sent back",
       "redo": "sent back (to be redone)",
-      "later": "Decision deferred"
+      "later": "held the decision"
     },
     "total": "{{tokens}} tokens in all",
     "trigger": {
@@ -673,10 +702,7 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not read the work details",
-    "you": "you",
-    "followup": {
-      "next_request": "adopted and sent another request"
-    }
+    "you": "you"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

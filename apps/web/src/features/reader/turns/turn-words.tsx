@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Trans } from "react-i18next";
-import type { TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { agentModelName } from "@/domain/agent-label";
+import { causeReason } from "@/domain/run-labels";
 import { isAsker, sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
 
@@ -28,7 +29,7 @@ export function endsOf(from: TurnSeat | undefined, to: TurnSeat | undefined, nam
 /** A row's words by its way: `fallback` where it has nobody at its other end. */
 export function useRowWords() {
   const { t, spaced } = useTurnWords();
-  return (kind: "request" | "again" | "report" | "verdict" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") => {
+  return (kind: "request" | "again" | "report" | "verdict" | "onward" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") => {
     if (!ends?.who) return { k: fallback, values };
     const k = `turns.row.${kind}.${ends.side}`;
     // Japanese and Chinese set a space beside Latin letters: before a name too, where the sentence runs into it.
@@ -42,19 +43,19 @@ export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
   return name.split("-").filter(part => /^[a-z]{2,}$/i.test(part)).at(-1) ?? name;
 }
-export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
+export const seatModel = (seat: TurnSeat) => !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
 
-/** What a verdict is to the eye: sent back, set aside, or used. */
-export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--muted)"
+/** What a verdict is to the eye: sent back, set aside, used, or neither (asked to go on, held). */
+export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--ink)"
   : sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
-export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => !settlesResult(verdict.code) ? "dot"
+export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => verdict.code === "later" ? "dot" : !settlesResult(verdict.code) ? "arrowRight"
   : sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 
 const END_TONE = { adopted: "var(--done)", sentBack: "var(--sent-back)", dropped: "var(--stopped)", failed: "var(--error)" } as const;
 const END_ICON = { adopted: "check", sentBack: "reply", dropped: "close", failed: "error" } as const satisfies Record<string, IconName>;
-type End = "working" | "reported" | keyof typeof END_TONE;
+type End = "working" | "reported" | "interrupted" | keyof typeof END_TONE;
 
 export function useTurnWords() {
   const { reader: t, ui, people, locale } = useFeedWords();
@@ -86,7 +87,7 @@ export function Said({ k, values, tone, children }: { k: string; values: Record<
 /** How a result sent back ended: in its mark and its word, so never by colour alone. Nothing recorded, nothing said. */
 export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; quiet?: boolean }) {
   const { reader: t } = useFeedWords();
-  if (end === "reported") return null;
+  if (end === "reported" || end === "interrupted") return null;
   const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
   if (end === "working") return <span className="text-soft">{word}</span>;
   // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.
@@ -103,3 +104,15 @@ export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly
 }
 export const UseMark = ({ kind }: { kind: "skill" | "mcp" }) => <span className="inline-flex h-4.5 flex-none items-center text-option-param"><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
 const Use = ({ kind, word, names }: { kind: "skill" | "mcp"; word: string; names: string }) => <span className="inline-flex min-w-0 items-start gap-1 text-soft"><UseMark kind={kind} /><span className="min-w-0">{word} <span className="text-row-words">{names}</span></span></span>;
+
+/** How a Run ended without a result, as its record says: who stopped it, or what went wrong. */
+export type Ending = NonNullable<TurnJob["ending"]>["outcome"];
+/** Stopped on purpose or cancelled before it began: said calmly. Anything else went wrong, and is said as an error is. */
+export const meantEnding = (ending: Ending) => ending.kind === "stopped" || ending.kind === "cancelled";
+export function useEndingWords() {
+  const { t, ui } = useTurnWords();
+  return (ending: Ending) => ending.kind === "stopped" ? t(`turns.runEnding.stopped.${ending.by ?? "unknown"}`)
+    + (ending.replaced ? ` · ${t("turns.runEnding.replaced")}` : "")
+    : ending.kind === "needs_review" ? t(`history.reasons.${ending.reason ?? "unknown"}`, { defaultValue: t("history.reasons.unknown") })
+    : "cause" in ending ? causeReason(ending.cause, ui) : t(`turns.runEnding.${ending.kind}`);
+}

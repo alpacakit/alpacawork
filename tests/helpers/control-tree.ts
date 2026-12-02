@@ -141,7 +141,7 @@ export async function readControlTree(root: string,
     runRoles: Object.fromEntries([...runById].map(([id, run]) => [id, run.role === 'owner' ? 'owner' : 'member'])),
     deliveries: snapshot.returns.flatMap(row => row.causeLogId === null ? [] : row.deliveries
       .map(delivery => ({ logId: row.causeLogId!, toTaskId: row.toTaskId, requestId: delivery.wakeRequestId, outcome: row.outcome,
-        consumed: delivery.consumedAt !== null }))),
+        received: delivery.receivedAt !== null, consumed: delivery.consumedAt !== null }))),
     coordinatorRuns,
   };
   const tree: ControlTreeDTO = { root: tasks.root, tasks: fileTasks,

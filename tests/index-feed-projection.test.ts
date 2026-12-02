@@ -85,7 +85,7 @@ test('History: one row per record, the event it is and who wrote it, none made u
   assert.deepEqual(crew?.runs.filter(run => run.placementId === 'P1').map(run => [run.id, run.agent, run.at]), [['R10', 'codex', at(7)], ['R11', 'codex', at(7)]]);
   // The parent's history with its children: their records a parent sees, and none of a grandchild's.
   const seen = feed.events(h.parent.id).filter(event => event.fromChild);
-  assert.deepEqual(seen.map(event => event.id), ['R10', 'Ldone', 'Lanswer']);
+  assert.deepEqual(seen.map(event => event.id), ['R10', 'Ldone', 'Lanswer', 'Lasked']);
   assert.ok(seen.every(event => event.taskId === child.id && PARENT_VISIBLE_EVENTS.has(event.kind)));
 });
 
@@ -140,7 +140,7 @@ test('instructions have one Request row, including review send-backs, across pag
   assert.equal(notes.filter(note => note.id === requests[0]!.id).length, 1, 'time view uses the same single instruction');
 });
 
-test('a failure is one row: a Run in trouble its own, an entry into error that none explains with its reason', async t => {
+test('History shows an intentional stop once as a Run end even when the Task entered error', async t => {
   const h = await setup(t);
   const tree = await readControlTree(h.root);
   const child = tree.tasks.find(task => task.id === h.child.id)!;
@@ -157,15 +157,15 @@ test('a failure is one row: a Run in trouble its own, an entry into error that n
     runs: [controlRunSchema.parse({ ...runOf('R1', child.id, 'failed', at(0), at(1)), reason: null }), runOf('R2', child.id, 'succeeded', at(1), at(2)),
       runOf('R3', child.id, 'cancelled', at(2), at(3))] }));
   const rows = (events: { kind: string; id: string; title: string }[]) =>
-    events.filter(event => event.kind === 'error').map(event => [event.kind, event.id, event.title]);
+    events.filter(event => event.kind === 'error' || event.kind === 'run_end').map(event => [event.kind, event.id, event.title]);
   assert.deepEqual(rows(feed.events(child.id)),
-    [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
+    [['run_end', 'R3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
   // Its parent sees each failure in its history, and its own strip shows each, from the same events.
   assert.deepEqual(rows(feed.events(h.parent.id)
-    .filter(event => event.fromChild)), [['error', 'LENDR3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
+    .filter(event => event.fromChild)), [['run_end', 'R3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
   assert.deepEqual(stripOf(feed, child.id, at(0), at(9)).events.flatMap(event =>
-    event.kind === 'note' && event.event.kind === 'error' ? [[event.event.kind, event.event.id]] : []),
-    [['error', 'R1'], ['error', 'LENDR2'], ['error', 'LENDR3']]);
+    event.kind === 'note' && ['error', 'run_end'].includes(event.event.kind) ? [[event.event.kind, event.event.id]] : []),
+    [['error', 'R1'], ['error', 'LENDR2'], ['run_end', 'R3']]);
 });
 
 test('the time view\'s notes are the history events: Requests and dialogues too, as History shows them', async t => {
@@ -410,9 +410,9 @@ test('History projects authors, recipients, answer words and causal delivery lin
   const facts = { ...tree.historyFacts, answerTexts: { Lanswer: 'Full fixed answer\nWith details' },
     placementRoles: { Powner: 'owner' as const, Pmember: 'member' as const, Pchild: 'owner' as const },
     runRoles: { R10: 'owner' as const, R11: 'owner' as const, R12: 'member' as const, R20: 'owner' as const },
-    deliveries: [{ logId: 'Lask', toTaskId: parent.id, requestId: 'Q11', outcome: 'question' as const, consumed: true },
-      { logId: 'Lgrand', toTaskId: child.id, requestId: 'Q20', outcome: 'question' as const, consumed: true },
-      { logId: 'Lgrand-created', toTaskId: child.id, requestId: 'Q20', outcome: 'child_added' as const, consumed: true }] };
+    deliveries: [{ logId: 'Lask', toTaskId: parent.id, requestId: 'Q11', outcome: 'question' as const, received: true, consumed: true },
+      { logId: 'Lgrand', toTaskId: child.id, requestId: 'Q20', outcome: 'question' as const, received: true, consumed: true },
+      { logId: 'Lgrand-created', toTaskId: child.id, requestId: 'Q20', outcome: 'child_added' as const, received: true, consumed: true }] };
   const feed = snapshotReads();
   feed.update(h.screen({ ...tree, tasks: [...tree.tasks.map(task => task.id === parent.id ? { ...task, log: parentLog }
     : task.id === child.id ? { ...task, log: childLog } : task), grand], runs, requests, placements: [own, member, childOwner], historyFacts: facts,
@@ -488,21 +488,21 @@ test('History and timeline take human question membership from the same certifie
   const working = { ...tree, runs: [...tree.runs, run], tasks: tree.tasks.map(task => task.id === child.id
     ? { ...task, log: [...task.log, question] } : task.id === h.parent.id ? { ...task, log: [...task.log, action] } : task),
     historyFacts: { ...tree.historyFacts, runRoles: { ...tree.historyFacts.runRoles, [run.id]: 'owner' as const },
-      deliveries: [...tree.historyFacts.deliveries, { logId: question.id, toTaskId: h.parent.id, requestId: run.requestId!, outcome: 'question' as const, consumed: true }] } };
+      deliveries: [...tree.historyFacts.deliveries, { logId: question.id, toTaskId: h.parent.id, requestId: run.requestId!, outcome: 'question' as const, received: true, consumed: true }] } };
   const feed = snapshotReads();
   // A partial read certifies no complete set of human decisions; a whole one does.
   for (const certified of [false, true, false]) {
     feed.update(h.screen({ ...working, errors: certified ? [] : [{ code: 'read_failed', message: 'Unread', path: 'tasks/T9999' }] }));
     const membership = feed.view(child.id).userQuestions?.some(asked => asked.id === question.id) ?? false;
     assert.equal(membership, certified);
-    assert.ok(!feed.events(h.parent.id).some(event=>event.id===question.id), 'a child human question never enters parent History');
+    assert.ok(!feed.events(h.parent.id).some(event=>event.id===question.id), 'an unanswered child human question stays on the child');
     const event = feed.events(child.id).find(event => event.id === question.id)!;
     assert.equal(event.open, true);
     assert.equal(event.askedTo, 'user');
     assert.equal(event.userQuestion, membership, 'an open human recipient does not certify membership when the read was partial');
     const parentNote=stripOf(feed,h.parent.id,'2026-10-24T11:59:00Z','2026-10-24T12:01:00Z').events
       .find(item=>item.kind==='note'&&item.event.id===question.id);
-    assert.equal(parentNote,undefined,'child human questions are absent from parent notes too');
+    assert.equal(parentNote,undefined,'the unanswered child human question is absent from the parent notes too');
     const note=stripOf(feed,child.id,'2026-10-24T11:59:00Z','2026-10-24T12:01:00Z').events
       .find(item=>item.kind==='note'&&item.event.id===question.id);
     assert.ok(note?.kind==='note');
@@ -527,7 +527,7 @@ test('History names each end by its own Run: the Run that took a record in, the 
   const working = { ...tree, runs: [...tree.runs, took, stopped], requests: [...tree.requests, named], tasks: tree.tasks.map(task => task.id === child.id
     ? { ...task, log: [...task.log, report] } : task.id === h.parent.id ? { ...task, log: [...task.log, coordinator, outside] } : task),
     historyFacts: { ...tree.historyFacts, runRoles: { ...tree.historyFacts.runRoles, [took.id]: 'owner' as const, [stopped.id]: 'owner' as const },
-      deliveries: [...tree.historyFacts.deliveries, { logId: report.id, toTaskId: h.parent.id, requestId: took.requestId!, outcome: 'succeeded' as const, consumed: true }],
+      deliveries: [...tree.historyFacts.deliveries, { logId: report.id, toTaskId: h.parent.id, requestId: took.requestId!, outcome: 'succeeded' as const, received: true, consumed: true }],
       coordinatorRuns: { M1: { agent: 'claude', modelId: 'opus', effort: 'max' } } } };
   const feed = snapshotReads();
   feed.update(h.screen(working));
@@ -542,7 +542,7 @@ test('History names each end by its own Run: the Run that took a record in, the 
     'the request names the AI from its launch even without fallback');
 });
 
-test('a record\'s receiving end is the Run that consumed it, not a wake that never reached its agent', async t => {
+test('an answer names the Run that received it before the return is consumed', async t => {
   const { ControlStore } = await import('@alpacawork/db');
   const { record } = await import('./runs-fixtures.ts');
   const h = await setup(t);
@@ -560,9 +560,9 @@ test('a record\'s receiving end is the Run that consumed it, not a wake that nev
       db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('Lreceipt', 'A');
       db.prepare(`INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES (?,?,'answer',?,?)`).run('RETreceipt', h.parent.id, 'Lreceipt', '2026-10-24T12:00:00Z');
       // Two wakes of the parent's seat: the first was never delivered and its Run (sonnet, low) was cancelled before it
-      // started; the second's Run (opus, high) took the answer in and finished its turn.
+      // started; the second's Run (opus, high) took the answer in and the router has yet to mark it consumed.
       for (const [n, wake, state, values, at] of [[9101, 'Qnot-delivered', 'cancelled', { model: 'sonnet', effort: 'low' }, '2026-10-24T12:01:00Z'],
-        [9102, 'Qconsumed', 'succeeded', { model: 'opus', effort: 'high' }, '2026-10-24T12:02:00Z']] as const) {
+        [9102, 'Qreceived', 'succeeded', { model: 'opus', effort: 'high' }, '2026-10-24T12:02:00Z']] as const) {
         db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
           VALUES(?,?,?,?,?,'new','Returns','return_continuation',?,?,?)`).run(wake, h.parent.id, String(seat.id), Number(seat.revision), '0'.repeat(64),
           JSON.stringify({ kind: 'placement', placementId: String(seat.id) }), at, state === 'cancelled' ? 'aborted' : 'queued');
@@ -574,20 +574,20 @@ test('a record\'s receiving end is the Run that consumed it, not a wake that nev
       db.prepare(`INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,released_at,release_reason) VALUES(?,?,?,?,'not_delivered')`)
         .run('RETreceipt', 'Qnot-delivered', '2026-10-24T12:01:00Z', '2026-10-24T12:01:00Z');
       db.prepare(`INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at,consumed_at) VALUES(?,?,?,?,?)`)
-        .run('RETreceipt', 'Qconsumed', '2026-10-24T12:02:00Z', '2026-10-24T12:02:00Z', '2026-10-24T12:03:00Z');
+        .run('RETreceipt', 'Qreceived', '2026-10-24T12:02:00Z', '2026-10-24T12:02:00Z');
     });
   } finally { store.close(); }
   const tree = await readControlTree(h.root);
-  assert.deepEqual(tree.historyFacts.deliveries.filter(delivery => delivery.logId === 'Lreceipt').map(delivery => [delivery.requestId, delivery.consumed]),
-    [['Qnot-delivered', false], ['Qconsumed', true]]);
+  assert.deepEqual(tree.historyFacts.deliveries.filter(delivery => delivery.logId === 'Lreceipt').map(delivery => [delivery.requestId, delivery.received, delivery.consumed]),
+    [['Qnot-delivered', false, false], ['Qreceived', true, false]]);
   const feed = snapshotReads();
   feed.update(h.screen(tree));
   const event = feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!;
-  assert.deepEqual(event.recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high' }, 'the Run that consumed it, not the undelivered wake');
-  // With only the undelivered wake, no Run received it: the end is named by its word alone.
-  const unreceived = { ...tree, historyFacts: { ...tree.historyFacts, deliveries: tree.historyFacts.deliveries.filter(delivery => delivery.requestId !== 'Qconsumed') } };
+  assert.deepEqual(event.recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high' }, 'the Run that received it before consumption');
+  // With only the undelivered wake, the answer explicitly has no receiving Run.
+  const unreceived = { ...tree, historyFacts: { ...tree.historyFacts, deliveries: tree.historyFacts.deliveries.filter(delivery => delivery.requestId !== 'Qreceived') } };
   feed.update(h.screen(unreceived));
-  assert.equal(feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!.recipient, undefined);
+  assert.equal(feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!.recipient, null);
 });
 
 test('History learns the Run that consumed a record after the record was written', async t => {
@@ -601,7 +601,7 @@ test('History learns the Run that consumed a record after the record was written
   const at = (consumed: boolean) => h.screen({ ...tree, runs: [...tree.runs, took],
     tasks: tree.tasks.map(task => task.id === child.id ? { ...task, log: [...task.log, report] } : task),
     historyFacts: { ...tree.historyFacts, runRoles: { ...tree.historyFacts.runRoles, [took.id]: 'owner' as const },
-      deliveries: [...tree.historyFacts.deliveries, { logId: report.id, toTaskId: h.parent.id, requestId: took.requestId!, outcome: 'succeeded' as const, consumed }] } });
+      deliveries: [...tree.historyFacts.deliveries, { logId: report.id, toTaskId: h.parent.id, requestId: took.requestId!, outcome: 'succeeded' as const, received: true, consumed }] } });
   const recipient = () => feed.events(h.parent.id).find(event => event.id === report.id)!.recipient;
   const feed = snapshotReads();
   feed.update(at(false));

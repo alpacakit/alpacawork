@@ -4,9 +4,9 @@ import { useViewStore } from "@/state/view-store";
 import { FeedTask } from "../WaitingReportActions";
 import type { TurnFollow, TurnVerdict } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
-import { notUsed, sentBack } from "@/domain/history-turns";
+import { continued, notUsed, sentBack } from "@/domain/history-turns";
 import { choiceWord, logKey } from "@alpacawork/contract";
-import { EndWord, Said, SENT_BACK_INK, useRowWords, useTurnWords, verdictIcon, verdictTone, type Ends } from "./turn-words";
+import { EndWord, meantEnding, Said, SENT_BACK_INK, useEndingWords, useRowWords, useTurnWords, verdictIcon, verdictTone, type Ends } from "./turn-words";
 
 /** Who decided: whoever a question was put to, or else the one the caller names. */
 function useJudge(verdict: TurnVerdict, by: string | null, taskId: string) {
@@ -27,17 +27,18 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
 export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
   const { t, clock } = useTurnWords();
-  const fallback = verdict.code === "adopted" && verdict.origin === "request" ? "turns.followup.next_request" : `turns.took.${verdict.code}` as const;
-  const rowWords = useRowWords(), took = t(fallback);
-  const said = verdict.code === "continue" ? rowWords("record", ends, { what: took }, fallback)
-    : rowWords("verdict", ends, { took }, fallback);
-  // The mark stays at the head of its words, which wrap beside it.
+  // A result's own word when it was judged; else what was asked of it, said apart (to go on, or held).
+  const said = useRowWords()(continued(verdict) ? "onward" : "verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
+  // The mark stays at the head of its words, which wrap beside it; what follows them (when, and a way to the record) wraps
+  // whole, never one mark of it alone on a line. Only the verdict word is bold, wherever it is shown.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
-    <span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} />{verdict.origin === "own_done" && verdict.source && verdict.actorTask && <> · <button type="button"
-      className="rounded-sm text-soft underline decoration-muted underline-offset-4 hover:text-ink"
-      onClick={event => useViewStore.getState().openTask(verdict.actorTask!, {
-        reader: true, pane: "task", event: logKey(verdict.actorTask!, verdict.source!), returnTo: event.currentTarget,
-      })}>{t("turns.verdict.onCompletion")}</button></>}{at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span></span>;
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
+      {verdict.origin === "own_done" && verdict.source && verdict.actorTask && <button type="button"
+        className="whitespace-nowrap rounded-sm text-soft underline decoration-muted underline-offset-4 hover:text-ink"
+        onClick={event => useViewStore.getState().openTask(verdict.actorTask!, {
+          reader: true, pane: "task", event: logKey(verdict.actorTask!, verdict.source!), returnTo: event.currentTarget,
+        })}>{t("turns.verdict.onCompletion")}</button>}
+      {at && <span className="whitespace-nowrap tabular-nums text-soft">{clock(at)}</span>}</span></span>;
 }
 /** Under a verdict: why a result was not used, and what came of a result sent back. */
 export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {
@@ -80,7 +81,7 @@ function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict
   // Told from this Task's side as the work is: whoever judged its result, and how.
   const ends: Ends | null = judge ? { side: "in", who: judge, from: "" } : null;
   return <div data-verdict={verdict.code} className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1">
-    <span className={`col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-3 ${other ? "opacity-75" : ""}`}><span className={other ? "" : "font-semibold"}><VerdictHead verdict={verdict} ends={ends} /></span>
+    <span className={`col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-3 ${other ? "opacity-75" : ""}`}><VerdictHead verdict={verdict} ends={ends} />
       {about && <span className="min-w-0 tabular-nums text-soft [word-break:auto-phrase]">{about}</span>}</span>
     {why && <><span className="text-soft">{t("turns.reason")}</span><span className="min-w-0 text-ink [word-break:auto-phrase]">{why}</span></>}
     {sentBack(verdict) && next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} quiet /></span></>}</div>;
@@ -93,6 +94,9 @@ function After({ next, jump, quiet }: { next: TurnFollow; jump?: () => void; qui
   const at = next.at && next.end !== "working" ? clock(next.at) : null;
   const words = !at ? t("turns.after.asked") : next.end !== "reported" ? next.later ? t("turns.after.later", { at }) : at
     : t("turns.after.result", { at });
+  const endingWords = useEndingWords();
+  // The fix stopped or went wrong before its result: said as its Run's end is said, never as set aside.
+  const ended = next.end === "interrupted" && next.interruption ? <span className={meantEnding(next.interruption) ? "text-soft" : "text-error"}>{endingWords(next.interruption)}</span> : null;
   return <>{jump ? <button type="button" data-turn-jump onClick={jump} className="-mx-1 min-h-6 rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button>
-    : <span className="tabular-nums">{words}</span>}<EndWord end={next.end} quiet={quiet} /></>;
+    : <span className="tabular-nums">{words}</span>}{ended ?? <EndWord end={next.end} quiet={quiet} />}</>;
 }

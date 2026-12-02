@@ -30,9 +30,9 @@ export const historyLinksSchema = z.object({
   author: historyAuthorSchema.optional(),
   /**
    * Who received the record: a Request's recipient by the Run that accepted it, or for a log entry the Run that took it
-   * in (a return delivered to it). Omitted when no Run received it.
+   * in (a return delivered to it). An answer with no recorded receiving Run uses null.
    */
-  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields }).strict().optional(),
+  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields }).strict().nullable().optional(),
   /** The Coordinator's Run at the record's Coordinator end (what answered a screen message); omitted when none is linked. */
   coordinator: z.object(historyAgentFields).strict().optional(),
   /** Equal dialogue words have the same key; lets the text-free time line use the same grouping rule. */
@@ -99,7 +99,7 @@ export const historyEventSchema = z.object({
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
   event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event => event.picks === undefined || event.kind === 'answer',
   { path: ['picks'], message: 'Only an answer names choices' }).refine(event =>
-  event.carriedOn === undefined || event.kind === 'error' && event.recipient !== undefined,
+  event.carriedOn === undefined || event.kind === 'error' && event.recipient != null,
   { path: ['carriedOn'], message: 'A carried-on Run names the next agent' });
 export type HistoryEventKind = z.infer<typeof historyEventSchema>['kind'];
 type HistoryEvent = z.infer<typeof historyEventSchema>;

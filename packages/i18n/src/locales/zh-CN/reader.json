@@ -132,7 +132,7 @@
       "no_report": "工作结束时没有留下报告、提问或委托。",
       "output": "无法读取智能体的输出。",
       "scope_invalidated": "委托被接受后任务范围发生了变化，因此这项工作未开始就结束了。",
-      "stopped": "工作因停止操作而结束。",
+      "stopped": "工作中途被停止。",
       "timeout": "已达到时间上限。工作尚未完成。",
       "unknown": "没有记录停止原因。"
     },
@@ -341,7 +341,7 @@
         "confirm": "验收",
         "dialogue": "对话",
         "done": "已完成",
-        "error": "已停止",
+        "error": "错误",
         "expired": "已失效",
         "question": "提问",
         "report": "报告",
@@ -409,10 +409,35 @@
     "continueHint": "把 {{id}} 放入输入框。写下指示并发送后，这个任务会接着之前的进度继续"
   },
   "turns": {
+    "requestAnswer": "回答了问题“{{title}}”",
+    "requestAt": "{{at}} 的请求",
+    "answerNotReceived": "尚未收到",
+    "runEnding": {
+      "failed": "运行中发生错误",
+      "cancelled": "开始前已取消",
+      "timeout": "到达设定的运行时间后停止",
+      "launch": "无法启动智能体",
+      "busy": "无法开始：同一对话正在使用中",
+      "unconfirmed": "无法确认智能体是否收到",
+      "replaced": "已更换负责人",
+      "stopped": {
+        "child": "子任务的负责人停止了它",
+        "coordinator": "协调者停止了它",
+        "other": "从其他任务停止",
+        "self": "本任务的负责人停止了它",
+        "unknown": "中途停止",
+        "you": "你停止了它"
+      }
+    },
+    "responsible": {
+      "assigned": "已指派负责人",
+      "replaced": "负责人已更换",
+      "released": "负责人已解除"
+    },
     "after": {
       "asked": "已请求修改",
       "label": "之后",
-      "later": "下一轮 {{at}}",
+      "later": "下一次请求的 {{at}}",
       "report": "{{at}} 修改后的报告",
       "reported": "已收到修改后的报告",
       "result": "{{at}} 修改后的结果"
@@ -450,13 +475,12 @@
     "end": {
       "adopted": "采用",
       "dropped": "不采用",
-      "failed": "失败",
+      "failed": "因错误结束",
       "leftSentBack": "退回后未再修改",
       "sentBack": "再次退回",
       "working": "正在修改"
     },
     "everyone": "一起查看所有人的工作",
-    "failed": "运行失败",
     "field": {
       "conditions": "完成条件",
       "forbidden": "禁止事项",
@@ -496,7 +520,7 @@
         "by_other": "{{who}}<b>不采用</b> {{count}} 份报告",
         "none_other": "<b>不采用</b> {{count}} 份报告"
       },
-      "failed_other": "<b>运行失败 {{count}} 次</b>",
+      "failed_other": "<b>运行中出错 {{count}} 次</b>",
       "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
@@ -541,6 +565,11 @@
         "between": "{{from}}回答{{who}}",
         "in": "来自{{who}}的回答",
         "out": "回答{{who}}"
+      },
+      "onward": {
+        "between": "{{from}}向{{who}}<b>{{took}}</b>",
+        "in": "{{who}}<b>{{took}}</b>",
+        "out": "向{{who}}<b>{{took}}</b>"
       },
       "record": {
         "between": "{{from}}向{{who}}：{{what}}",
@@ -595,10 +624,10 @@
       "adopted_other": "采用 {{count}} 份",
       "back_other": "退回 {{count}} 次",
       "dropped_other": "不采用 {{count}} 份",
-      "failed_other": "失败 {{count}} 次"
+      "failed_other": "错误 {{count}} 次"
     },
     "took": {
-      "continue": "后续请求",
+      "continue": "请求继续",
       "adopted": "采用",
       "dropped": "不采用",
       "fix": "退回",
@@ -627,10 +656,7 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你",
-    "followup": {
-      "next_request": "采纳并发出下一项请求"
-    }
+    "you": "你"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

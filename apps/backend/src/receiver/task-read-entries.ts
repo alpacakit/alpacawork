@@ -99,8 +99,9 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     if (requested === undefined) return historyReads.work(frame, task, keys, tallyCache(context, frame.generation));
     if (keys.length !== 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Select one History turn to read a request');
     const job = parseInput(historyJob, requested), turn = keys[0]!;
-    const index = historyReads.turnRecords(frame, task), work = index.jobs.get(job);
-    if (work?.turn === turn && work.request) return requestText(work.request.author.kind, work.request.body);
+    const index = historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
+    const instruction = work?.requests.find(request => request.id === job);
+    if (work?.turn === turn && instruction) return requestText(instruction.author.kind, instruction.body);
     const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
     if (ask) return askText(ask);
     throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn');

@@ -5,13 +5,16 @@ import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
+import { historyRows } from "@/domain/history-rows";
+import type { ReportEvent } from "@/domain/report-events";
 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
 vi.mock("@/state/view-store", async original => ({ ...await original<object>(), useNarrow: () => false }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
+vi.mock("@/features/reader/ReportBody", () => ({ ReportBody: ({ text }: { text: string }) => <span>{text}</span> }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
   work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
-  request: () => ({ queryKey: ["request"], queryFn: async () => ({ text: "whole" }) }),
+  request: (_root: string, _task: string, _turn: string, id: string) => ({ queryKey: ["request", id], queryFn: async () => ({ text: `Whole instruction ${id}` }) }),
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
@@ -22,8 +25,10 @@ import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 vi.stubGlobal("IntersectionObserver", undefined);
 afterEach(() => { cleanup(); read.work.mockReset(); });
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
-const job = (id: string, minute: number): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: `do ${id}`, more: true, again: null },
-  report: null, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null });
+const job = (id: string, minute: number): TurnJob => {
+  const request = { id, at: at(minute), words: `do ${id}`, more: true, again: null, answers: null, asker: "o" };
+  return { id, seat: "m", asker: "o", request, requests: [request], ending: null, report: null, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null };
+};
 const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, task: "T1", title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
 const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, version, live: false, reasons: [] });
@@ -53,6 +58,38 @@ test("a row opened stays open and the same when work arrives above it", () => {
   rerender(ui(work([one, job("2", 3)])));
   expect(container.querySelector('[data-turn-job="1"]')).toBe(row);
   expect(row.querySelector("[data-turn-whole]")).not.toBeNull();
+});
+
+test("each instruction in the same job opens its own words, including a reply to a question", async () => {
+  const piece = job("1", 1);
+  piece.requests.push({ ...piece.requests[0]!, id: "joined", at: at(2), words: "Check the returned work",
+    answers: { id: "question", title: "Check again?" } });
+  const { container, findByText } = render(page(client(), <TurnFlow work={work([piece])} records={records} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const row = container.querySelector('[data-turn-job="1"]')!;
+  const instructions = row.querySelectorAll<HTMLButtonElement>('[data-turn-open="request"]');
+  expect(instructions).toHaveLength(2);
+  fireEvent.click(instructions[0]!);
+  expect(await findByText("Whole instruction joined")).toBeTruthy();
+  fireEvent.click(instructions[1]!);
+  expect(await findByText("Whole instruction 1")).toBeTruthy();
+});
+
+test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
+  const child = { id: "T2", parentId: "T1", title: "Child work" };
+  const event = (id: string, minute: number, kind: ReportEvent["kind"], values: Partial<ReportEvent> = {}): ReportEvent =>
+    ({ key: id, id, at: at(minute), kind, taskId: child.id, text: id, description: null, mark: null, ...values });
+  const rows = historyRows([
+    event("response", 6, "answer", { answers: "question", recipient: null, by: "human" }),
+    event("question", 5, "question", { askedTo: "user" }),
+    event("closed", 2, "withdrawn"),
+    event("withdrawn", 1, "question", { askedTo: "user", released: "withdrawn" }),
+  ], { id: "T1", parentId: null }, () => child);
+  const { getByText } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect(getByText("reportFeed.row.end.answered")).toBeTruthy();
+  expect(getByText("reportFeed.row.end.closed.withdrawn")).toBeTruthy();
+  expect(getByText("turns.answerNotReceived")).toBeTruthy();
 });
 
 test("a turn somebody starts to work in after it was drawn is read, and read again once for another version", async () => {

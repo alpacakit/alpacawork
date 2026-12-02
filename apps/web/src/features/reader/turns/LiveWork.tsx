@@ -50,8 +50,9 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
       const jobs = inOrder(job => job.request?.at ?? job.at ?? job.report?.at, all), of = { key, seat: seats.get(jobs.at(-1)!.seat)!, jobs, ids: new Set(jobs.map(job => job.id)) };
       const part: Part = { ...of, outcome: seatOutcome(partWork(work, of), of.seat.key) }, run = runOf.get(key);
       if (run) { now.set(run, part); continue; }
-      const report = inOrder(job => job.report?.at, jobs).at(-1)?.report;
-      if (report) done.push({ ...part, at: report.at, words: report.words });
+      // Done is said at the last report that came in: a Run that then ended in an error says that in its tally, not as a report.
+      const report = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1)?.report;
+      if (report) done.push({ ...part, at: report.receivedAt!, words: report.words });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };

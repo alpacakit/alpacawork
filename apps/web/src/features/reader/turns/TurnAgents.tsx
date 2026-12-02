@@ -3,7 +3,7 @@ import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
-import { askedOf, isAsker, listedSeats, notUsed, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
+import { adopted, askedOf, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import { useRowsMove } from "@/lib/motion";
@@ -44,7 +44,7 @@ export function rowsOf(work: TurnWork): Row[] {
   return listedSeats(work).map(seat => {
     const outcome = isAsker(seat) || seat.role === "owner" ? null : seatOutcome(work, seat.key);
     const of = (is: (job: TurnWork["jobs"][number]) => unknown) => work.jobs.filter(job => job.seat === seat.key && job.report && is(job)).length;
-    return { seat, outcome, counts: outcome && { back: outcome.back?.times ?? 0, failed: outcome.failed, dropped: outcome.dropped?.count ?? 0, adopted: of(job => !job.report!.failure && job.verdicts.some(verdict => !notUsed(verdict))) } };
+    return { seat, outcome, counts: outcome && { back: outcome.back?.times ?? 0, failed: outcome.failed, dropped: outcome.dropped?.count ?? 0, adopted: of(job => !job.report!.failure && job.verdicts.some(adopted)) } };
   });
 }
 const summed = (rows: readonly Row[]) => rows.reduce<Counts>((sum, { counts }) => counts ? { back: sum.back + counts.back, failed: sum.failed + counts.failed, dropped: sum.dropped + counts.dropped, adopted: sum.adopted + counts.adopted } : sum, { back: 0, failed: 0, dropped: 0, adopted: 0 });

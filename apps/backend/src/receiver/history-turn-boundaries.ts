@@ -40,12 +40,14 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
-  const answers = new Map<string, Boundary>();
+  const questions = new Map<string, Boundary>();
+  const questionTurn = (task: string, question: string | null | undefined) =>
+    question ? questions.get(`${task}:${question}`) : undefined;
   const requests = new Map<string, Boundary>();
   /** The requests and answers the Task was given, oldest first. */
   const given: { at: number; turn: Boundary }[] = [];
-  const referenced = (event: HistoryEvent) => (event.message ? messages.get(event.message) : undefined) ??
-    (event.kind === 'request' && event.answers ? answers.get(event.answers) : undefined);
+  const referenced = (event: HistoryEvent) => questionTurn(event.taskId, event.answers) ??
+    (event.message ? messages.get(event.message) : undefined);
   const atTime = (at: string): Boundary | undefined => {
     const time = Date.parse(at);
     let low = 0, high = boundaries.length;
@@ -86,7 +88,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
         if (own) return seen.size && own.link !== 'return' ? { ...own, link: 'caller' } : own;
         key = causes?.requestOf(sender, time);
       }
-      const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;
+      const held = key ? causes?.requests.get(key) : undefined;
+      const own = (held && questionTurn(held.taskId, held.answersQuestion)) ?? (key ? requests.get(key) : undefined);
       if (own) return { turn: own, link: seen.size ? 'caller' : 'request' };
       const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
       time = held?.submittedAt ?? first?.created_at ?? time;
@@ -105,8 +108,10 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     boundaries.push(boundary);
     return boundary;
   };
-  // In one timestamp bucket, put the original words and answer before the requests they can be linked to.
-  const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 : event.kind === 'answer' ? 1 : event.kind === 'request' ? 2 : 3;
+  // Within a timestamp, register the cause before a record that points to it.
+  const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 :
+    event.kind === 'request' && !event.answers ? 1 : event.kind === 'question' ? 2 :
+      event.kind === 'answer' ? 3 : event.kind === 'request' ? 4 : 5;
   function* chronological() {
     let end = events.length;
     while (end) {
@@ -131,22 +136,23 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       part = linked && event.kind === 'request' ? 'covered' : 'ask';
       replied = false;
       turn.asks.push(event);
-      if (event.kind === 'request') requests.set(event.id, turn);
       if (event.kind !== 'dialogue') given.push({ at: Date.parse(event.at), turn });
-      if (event.message) messages.set(event.message, turn);
+      if (event.message && !messages.has(event.message)) messages.set(event.message, turn);
       if (event.kind === 'dialogue') messages.set(event.id, turn);
-      if (event.kind === 'answer' && event.answers) answers.set(event.answers, turn);
       // The dialogue's response lives on the same projected event as the user's words.
       if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
       if (linked && turn.result?.kind === 'dialogue' && event.kind === 'request') turn.result = null;
-    } else if (event.fromChild && event.kind === 'request' && event.message && messages.has(event.message)) {
+    } else if (event.fromChild && event.kind === 'request' && referenced(event)) {
       // What the Coordinator passed on to a child of words said here is covered by those words, as what it passed on here is.
-      turn = messages.get(event.message)!;
+      turn = referenced(event)!;
       part = 'covered';
     } else {
       const run = runOf(event);
       // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.
-      if (event.kind === 'request') turn = turnOf(event.id, undefined, event.at)?.turn ?? turn;
+      if (event.kind === 'request' || event.kind === 'answer') {
+        turn = questionTurn(event.taskId, event.answers) ??
+          (event.kind === 'request' ? turnOf(event.id, undefined, event.at)?.turn : undefined) ?? turn;
+      }
       else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
       turn ??= open(event, true);
       // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
@@ -165,6 +171,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || (event.kind === 'comment' || event.kind === 'request') && event.author?.kind === 'human')) part = 'after';
       else part = 'work';
     }
+    if (event.kind === 'question') questions.set(`${event.taskId}:${event.id}`, turn);
+    if (event.kind === 'request') requests.set(event.id, turn);
     if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
     yield;

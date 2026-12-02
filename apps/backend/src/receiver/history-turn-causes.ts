@@ -63,46 +63,42 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
       yield;
     }
   }
-  /** What a Run took in after its own request, newest first: other requests, and the returns that woke it while it ran. */
+  /** Requests and returns admitted to an execution, newest first. A joined Run is only an admission record. */
   const took = new Map<RunId, StoredRequest[]>();
+  const carrier = (request: StoredRequest) => {
+    const run = request.runId ? runs.get(request.runId) : undefined;
+    return run && carrierOf(run, key => runs.get(key));
+  };
   for (const request of requests.values()) {
     yield;
-    const run = request.runId ? runs.get(request.runId) : undefined;
-    if (run?.state !== 'joined') continue;
-    // It is the work of the Run it joined, and of whichever took that Run's work on.
-    const seen = new Set<RunId>([run.id]);
-    for (let next = run.into; next && !seen.has(next);) {
-      const actual: ReadRunRecord | undefined = runs.get(next);
-      if (!actual) break;
-      seen.add(next);
-      const own = requests.get(actual.requestId);
-      if (actual.state !== 'joined' && !(own && sameInstant(request.submittedAt, own.submittedAt) < 0)) {
-        const list = took.get(actual.id) ?? [];
-        list.push(request);
-        took.set(actual.id, list);
-      }
-      yield;
-      next = actual.supersededBy ?? (actual.state === 'joined' ? actual.into : null);
-    }
+    if (request.deliveryState === 'aborted') continue;
+    const admitted = carrier(request);
+    if (!admitted || admitted.state === 'joined') continue;
+    const list = took.get(admitted.id) ?? [];
+    list.push(request);
+    took.set(admitted.id, list);
   }
   for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
   const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
-  /** What a Run was working on: the newest request it had taken in, by a time or in the end. */
+  /** Causal context when a Run wrote a record, independent of the list of instructions its work displays. */
   const requestOf = (run: RunId, at?: string): string | undefined =>
     took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
   return { family, requests, runs, creator, requestOf,
+    instructions(run: RunId): StoredRequest[] {
+      return (took.get(run) ?? []).filter(request => !continues(request)).reverse();
+    },
     /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
     givenTo(run: RunId, at?: string): { request: string | null; at: string }[] | undefined {
       const held = runs.get(run);
       if (!held || held.task !== id || held.role === 'worker') return undefined;
-      return [...took.get(run) ?? []].filter(request => at === undefined || sameInstant(request.submittedAt, at) <= 0)
+      return [...took.get(run) ?? []].filter(request => request.id !== held.requestId && (at === undefined || sameInstant(request.submittedAt, at) <= 0))
         .map(request => ({ request: continues(request) ? null : request.id, at: request.submittedAt }))
         .concat({ request: continues(requests.get(held.requestId)) ? null : held.requestId, at: held.created_at });
     },
     /** The Run that takes a request's work to its end. */
     carrier(request: string): RunId | undefined {
-      const run = requests.get(request)?.runId, held = run ? runs.get(run) : undefined;
-      return held && carrierOf(held, key => runs.get(key))?.id;
+      const held = requests.get(request);
+      return held && carrier(held)?.id;
     },
   };
 }
@@ -113,6 +109,7 @@ function sameTurnRequests(before: readonly StoredRequest[], after: readonly Stor
     const old = before[i]!;
     return old === request || request.id === old.id && request.taskId === old.taskId && request.runId === old.runId &&
       request.placementId === old.placementId && request.submittedAt === old.submittedAt && request.purpose === old.purpose &&
+      request.answersQuestion === old.answersQuestion &&
       (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') && request.body === old.body &&
       isDeepStrictEqual(request.author, old.author) && isDeepStrictEqual(request.reason, old.reason);
   });
@@ -129,6 +126,7 @@ export function turnRunChanges(held: ReadonlyMap<string, TaskBundle>, records: R
     if (bundle === previous) continue;
     if (!previous || previous.task !== bundle.task || !sameTurnRequests(previous.requests, bundle.requests) ||
       previous.placements !== bundle.placements || previous.returns !== bundle.returns ||
+      !isDeepStrictEqual(previous.inputs.uncertain, bundle.inputs.uncertain) ||
       previous.runs.length !== bundle.runs.length) return null;
     const runs: ReadRunRecord[] = [];
     for (const [i, run] of bundle.runs.entries()) {

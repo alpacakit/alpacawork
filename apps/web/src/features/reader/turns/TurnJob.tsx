@@ -17,7 +17,7 @@ import { verdictsOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
-import { Said, SENT_BACK_INK, Uses, useRowWords, useTurnWords, type Ends } from "./turn-words";
+import { meantEnding, Said, SENT_BACK_INK, Uses, useEndingWords, useRowWords, useTurnWords, type Ends } from "./turn-words";
 import { AnswerPicks, VerdictHead, VerdictRest } from "./TurnVerdict";
 
 export type JobPlace = { asker: string | null; bare: boolean; rails: boolean; oldFirst: boolean; jump?: (id: string) => (() => void) | undefined;
@@ -26,7 +26,8 @@ export type JobPlace = { asker: string | null; bare: boolean; rails: boolean; ol
   /** Its verdicts said by answers that stand as rows of their own beside it. */
   told: ReadonlySet<TurnVerdict> };
 type Reading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
-type Part = "report" | "request";
+type Part = "report" | `request:${string}`;
+const requestPart = (request: TurnJob["requests"][number]): Part => `request:${request.id}`;
 
 /**
  * One piece of work, newest on top: how it was taken, what came back, what happened to its conversation, what was asked.
@@ -35,46 +36,50 @@ type Part = "report" | "request";
  */
 export const JobRow = memo(function JobRow({ job, seat, place, track, judged, reading }: { job: TurnJob; seat: TurnSeat; place: JobPlace; /** What its lines are drawn from: while it and the job are the same, so are they. */ lines: string; track: ReactNode; judged: ReactNode; reading: Reading }) {
   const { t, ui, clock } = useTurnWords();
-  const words = useRowWords();
-  const { report, request } = job, { oldFirst, bare } = place, verdicts = verdictsOf(job).filter(verdict => !place.told.has(verdict));
+  const words = useRowWords(), endingWords = useEndingWords();
+  const { report, requests, ending } = job, { oldFirst, bare } = place, verdicts = verdictsOf(job).filter(verdict => !place.told.has(verdict));
   // Which part's words are open whole, and under which part they opened (a press between the two parts turns them in place).
-  const [views, setViews] = useState<Record<Part, Part>>({ report: "report", request: "request" }), [opened, setOpened] = useState<Part | null>(null);
+  const [views, setViews] = useState<Partial<Record<Part, Part>>>({}), [opened, setOpened] = useState<Part | null>(null);
   const open = (part: Part | null) => { if (part) setViews(now => ({ ...now, [part]: part })); setOpened(part); };
-  const full = { report: !!report && !report.failure && report.more, request: !!request?.more };
-  const parts = (["report", "request"] as const).filter(part => full[part]);
-  const last: Part = oldFirst ? report ? "report" : "request" : request ? "request" : "report";
+  const parts: Part[] = [...report && !report.failure && report.more ? ["report" as const] : [],
+    ...requests.filter(request => request.more).map(requestPart)];
+  const lastRequest = oldFirst ? requests.at(-1) : requests[0];
+  const last = lastRequest && !(oldFirst && (report || ending)) ? requestPart(lastRequest) : "report";
   // What is read of it stands in its place from the press on: its words, or their shape until they are read.
-  const panel = (from: Part, below: boolean) => <JobWords open={opened === from} reach={!below && !bare} words={say => <Whole job={job} home={seat.task ?? reading.taskId} part={views[from]} parts={parts} reading={reading} turn={part => setViews(now => ({ ...now, [from]: part }))} close={() => open(null)} below={below} say={say} />} />;
-  const press = (part: Part, body: ReactNode) => full[part] ? <button type="button" data-turn-open={part} aria-expanded={opened === part} onClick={() => open(opened === part ? null : part)}
+  const panel = (from: Part, below: boolean) => <JobWords open={opened === from} reach={!below && !bare} words={say => <Whole job={job} home={seat.task ?? reading.taskId} part={views[from] ?? from} parts={parts} reading={reading} turn={part => setViews(now => ({ ...now, [from]: part }))} close={() => open(null)} below={below} say={say} />} />;
+  const press = (part: Part, body: ReactNode) => parts.includes(part) ? <button type="button" data-turn-open={part === "report" ? "report" : "request"} aria-expanded={opened === part} onClick={() => open(opened === part ? null : part)}
     className={`group/row relative -mx-1.5 flex min-w-0 flex-col rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-0.5 narrow:after:content-[''] ${opened === part ? "bg-hover narrow:after:-inset-y-3" : ""}`}>
     <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={opened === part} /></span></button>
     : <span className="flex min-w-0 flex-col gap-0.5">{body}</span>;
   const reported = report && <span className="flex min-w-0 flex-col gap-1 rounded-sm">
-    {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.failed")}</span> : <Said {...words("report", place.ends.report, {}, "turns.reported.none")} />}</span></Lead>
+    {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.runEnding.failed")}</span> : <Said {...words("report", place.ends.report, {}, "turns.reported.none")} />}</span></Lead>
       {report.failure && <span className="text-sm text-ink">{report.failure.cause ? causeReason(report.failure.cause, ui) : t(`history.reasons.${report.failure.reason}`, { defaultValue: t("history.reasons.unknown") })}</span>}
       {report.words && <span className="line-clamp-4 text-sm text-ink">{taskStatement(report.words, reading.taskId)}</span>}</>)}
-    {full.report && last !== "report" && panel("report", false)}
+    {parts.includes("report") && last !== "report" && panel("report", false)}
     {(job.skills.length > 0 || job.mcp.length > 0) && <span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span>}</span>;
   // Work with neither: its Runs used something, and said nothing of it here.
-  const used = !report && !request && <span className="flex gap-1.5"><Clock at={clock(job.at ?? "")} /><span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span></span>;
-  const asked = request && <span className="flex min-w-0 flex-col">
-    {press("request", <><Lead at={clock(request.at)}><span className="min-w-0 flex-1 tabular-nums text-soft">
-      <span className="whitespace-nowrap"><Said {...words(request.again ? "again" : "request", place.ends.request, {}, request.again ? "turns.askedAgain.none" : "turns.asked.none")} tone={request.again ? SENT_BACK_INK : undefined} /></span>
+  const ended = ending && <Lead at={clock(ending.at)}><span className={meantEnding(ending.outcome) ? "text-soft" : "font-semibold text-error"}>{endingWords(ending.outcome)}</span></Lead>;
+  const used = !report && !ending && !requests.length && <span className="flex gap-1.5">{job.at && <Clock at={clock(job.at)} />}<span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span></span>;
+  const asked = (oldFirst ? requests : [...requests].reverse()).map(request => <span key={request.id}
+    data-turn-job={request.id === job.id ? undefined : request.id} className="flex min-w-0 flex-col">
+    {press(requestPart(request), <><Lead at={clock(request.at)}><span className="min-w-0 flex-1 tabular-nums text-soft">
+      {request.answers ? t("turns.requestAnswer", { title: request.answers.title }) :
+        <span className="whitespace-nowrap"><Said {...words(request.again ? "again" : "request", request.asker === job.asker ? place.ends.request : null, {}, request.again ? "turns.askedAgain.none" : "turns.asked.none")} tone={request.again ? SENT_BACK_INK : undefined} /></span>}
       {request.again?.at && <span className="whitespace-nowrap">{t("turns.askedAgain.of", { at: clock(request.again.at) })}</span>}</span></Lead>
       <span className="line-clamp-3 min-h-5 text-sm text-row-words">{request.words}</span></>)}
-    {full.request && last !== "request" && panel("request", false)}</span>;
+    {request.more && last !== requestPart(request) && panel(requestPart(request), false)}</span>);
   const placed = job.placed && (job.placed.code === "lighter" || job.placed.code === "exception") && <span className="rounded-sm bg-hover px-2 py-0.5"><span className="text-soft">{t("turns.placedWhy")} </span><span className="text-ink">{t(`turns.placed.${job.placed.code}`)}</span>{job.placed.note && <span className="text-row-words">{t("turns.noted", { note: job.placed.note })}</span>}</span>;
   const changes = job.conversation.map((each, at) => <span key={at} className="flex gap-1.5"><Clock at={clock(each.at)} /><Conversation change={each.change} by={place.asker} /></span>);
-  const rows: [string, ReactNode][] = [["report", reported], ["used", used || null], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
+  const rows: [string, ReactNode][] = [["ended", ended], ["report", reported], ["used", used || null], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
   const judge = verdicts.length > 0 && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-2.5 text-sm ${oldFirst ? "" : "pt-1.5"}`}>
     {verdicts.map((verdict, i) => <span key={i} className="flex min-w-0 flex-col gap-1"><VerdictHead verdict={verdict} ends={place.ends.verdict(verdict)} at={verdict.at ?? undefined} />
       <VerdictRest verdict={verdict} jump={verdict.next?.job ? place.jump?.(verdict.next.job) : undefined} /></span>)}</div></div>;
-  return <li data-turn-job={job.id} data-turn-run={report?.run} className="turn-row flex flex-col">
+  return <li data-turn-job={job.id} data-turn-run={report?.run ?? ending?.run} className="turn-row flex flex-col">
     {!oldFirst && judge}
     <div className="flex w-full flex-1 gap-2">{track}<div data-turn-said={verdicts.length && !oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 ${verdicts.length && oldFirst ? "pb-1" : ""}`}>
       {(oldFirst ? [...rows].reverse() : rows).map(([key, row]) => row && <span key={key} className="contents">{row}</span>)}</div></div>
     {oldFirst && judge}
-    {full[last] && panel(last, true)}</li>;
+    {parts.includes(last) && panel(last, true)}</li>;
 }, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place));
 /** Its place, but its jump only by whether there is one, and the ends it is told by, which its lines carry. */
 const sameFields = (a: JobPlace, b: JobPlace) => (Object.keys({ ...a, ...b }) as (keyof JobPlace)[]).every(key => key === "ends" || (key === "jump" ? !a[key] === !b[key] : a[key] === b[key]));
@@ -98,10 +103,11 @@ function JobWords({ open, reach, words }: { open: boolean; reach: boolean; words
 
 /** A job's words whole, read when opened; the report's and the request's are one press apart in the same place. */
 function Whole({ job, home, part, parts, reading, turn, close, below, say }: { job: TurnJob; home: string; part: Part; parts: readonly Part[]; reading: Reading; turn: (part: Part) => void; close: () => void; below: boolean; say: (state: string) => void }) {
-  const { t } = useTurnWords();
+  const { t, clock } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const reply = useQuery({ ...resources.runResult(root, job.report?.run ?? ""), enabled: part === "report" && !!job.report });
-  const words = useQuery({ ...turnResources.request(root, reading.taskId, reading.turnKey, job.id), enabled: part === "request" && !!job.request });
+  const requestId = part === "report" ? "" : part.slice("request:".length);
+  const words = useQuery({ ...turnResources.request(root, reading.taskId, reading.turnKey, requestId), enabled: !!requestId });
   const file = reply.data?.files.find(each => each.kind === "result");
   // A child's words are drawn with its Task: the two are one wait.
   const source = useQuery({ ...resources.taskView(root, home), enabled: home !== reading.taskId });
@@ -112,7 +118,8 @@ function Whole({ job, home, part, parts, reading, turn, close, below, say }: { j
   useLayoutEffect(() => { if (text !== null) last.current = text; say(`${part} ${waiting ? "wait" : "read"}`); }, [say, part, waiting, text]);
   const shown = waiting ? last.current : text;
   return <div className={below ? "pb-3" : "py-1"}><div data-turn-whole className="relative z-1 flex flex-col overflow-clip rounded-md bg-lit text-sm">
-    <div className="flex items-center gap-1 border-b border-rule px-2 py-1 text-xs">{parts.map(each => <button key={each} type="button" aria-pressed={part === each} onClick={() => turn(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${part === each ? "font-semibold text-ink" : "text-soft hover:text-ink"}`}>{t(`turns.whole.${each}`)}</button>)}
+    <div className="flex flex-wrap items-center gap-1 border-b border-rule px-2 py-1 text-xs">{parts.map(each => <button key={each} type="button" aria-pressed={part === each} onClick={() => turn(each)} className={`min-h-7 rounded-sm px-2 narrow:min-h-11 ${part === each ? "font-semibold text-ink" : "text-soft hover:text-ink"}`}>{each === "report" ? t("turns.whole.report")
+      : job.requests.length === 1 ? t("turns.whole.request") : t("turns.requestAt", { at: clock(job.requests.find(request => requestPart(request) === each)!.at) })}</button>)}
       <button type="button" aria-label={t("turns.close")} onClick={close} className="ml-auto inline-flex size-7 items-center justify-center rounded-sm text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button></div>
     <div className="max-h-[70vh] overflow-y-auto px-4 py-2 narrow:max-h-none">{shown !== null ? <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><ReportBody text={shown} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div>
       : !waiting ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} /> : <RegionSkeleton shape="text" />}</div>
@@ -124,6 +131,8 @@ export const NoteRow = memo(function NoteRow({ note, track }: { note: TurnNote; 
   const { t, clock } = useTurnWords();
   return <li className="turn-row flex gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 gap-1.5 py-2.5"><Clock at={clock(note.at)} />
     {note.kind === "conversation" ? <Conversation change={note.change} by={null} />
+      : note.kind === "responsible" ? <span className="text-ink">{t(`turns.responsible.${note.action}`)}
+        {note.placed && <span className="text-soft"> · {t(`turns.placed.${note.placed.code}`)}{note.placed.note && t("turns.noted", { note: note.placed.note })}</span>}</span>
       : <span className="line-clamp-2 min-w-0 flex-1"><span className="text-soft">{note.kind === "placed" ? t("turns.placedFor", { model: note.modelId ?? "" }) : t("turns.triggerOf", { fields: note.fields.map(field => t(`turns.field.${field}`, { defaultValue: field })).join(t("turns.and")) })} </span>
         <span className="text-ink">{t(note.kind === "placed" ? `turns.placed.${note.code}` : `turns.trigger.${note.code}`)}</span>{note.note && <span className="text-row-words">{t("turns.noted", { note: note.note })}</span>}</span>}</div></li>;
 });
@@ -144,10 +153,16 @@ export const RecordRow = memo(function RecordRow({ row, ends, verdict, jump, nam
   const text = taskStatement(withoutPicks((report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text)), report.picks).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text, repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
   const head = verdict ? <VerdictHead verdict={verdict} ends={ends} /> : <span className="text-soft"><Said {...answer ? words("answer", ends, {}, `reportFeed.row.kind.answer`) : words("record", ends, { what: kind }, `reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`)} /></span>;
+  const outcome = report.kind === "question" ? row.outcome : null;
+  const closure = outcome?.kind === "answered" ? t("reportFeed.row.end.answered", { who: t(`reportFeed.row.party.${outcome.who}`), at: clock(outcome.at) })
+    : outcome?.kind === "closed" ? t(`reportFeed.row.end.closed.${outcome.why}`)
+    : outcome?.kind === "again" || outcome?.kind === "replaced" || outcome?.kind === "resumed" ? t(`reportFeed.row.end.${outcome.kind}.question`) : null;
   const inside = <><Lead at={clock(report.at)}>{head}</Lead>{report.picks && <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm"><AnswerPicks picks={report.picks} /></span>}
     {verdict && <VerdictRest verdict={verdict} jump={jump} />}
-    <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
-  return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
+    <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody>
+    {closure && <span className="text-xs text-soft">{closure}</span>}
+    {answer && report.recipient === null && <span className="text-xs text-soft">{t("turns.answerNotReceived")}</span>}</>;
+  return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full flex-1 gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
     {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group/row relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={open} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>
     {more && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="pb-3"><div className="max-h-[70vh] overflow-y-auto rounded-md bg-lit px-4 py-2 text-sm narrow:max-h-none"><ReportBody text={body} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div></div></DisclosureBody>}</li>;
 });

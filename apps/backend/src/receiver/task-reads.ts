@@ -2,13 +2,13 @@ import { questionApplicable, questionSnapshot } from '../control/question-rules.
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
+import { carrierOf, compareRunIds, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { errorRunReason } from './row-facts.js';
+import { errorRunReason, historyRunKind } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
@@ -94,8 +94,8 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
     carrierOf(run, key => allRuns.get(key)) ?? run;
   const consumers = new Map<string, Map<string, Set<string>>>();
   /**
-   * The one rule for a record's receiving end: the Run that consumed it (took it in and finished its turn), wherever it
-   * was delivered. A wake that was never received, was released or is still unsettled names no Run.
+   * An answer names its most recent recorded recipient as soon as it was received. Other records name the Run
+   * that consumed them.
    */
   const receivedBy = new Map<string, ControlRunDTO>();
   const causesByRun = new Map<string, Map<string, NonNullable<HistoryEvent['causes']>[number]>>();
@@ -103,7 +103,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
     const receiving = firstByRequest.get(delivery.requestId);
     if (!receiving) continue;
     const run = actualRun(receiving).id;
-    if (delivery.consumed && !receivedBy.has(delivery.logId)) {
+    if (delivery.outcome === 'answer' ? delivery.received : delivery.consumed && !receivedBy.has(delivery.logId)) {
       receivedBy.set(delivery.logId, actualRun(receiving));
     }
     const task = consumers.get(delivery.toTaskId) ?? new Map<string, Set<string>>();
@@ -175,7 +175,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       by: actor === null || actor.kind === 'placement' ? null : actor.kind, ...(actor ? { author: authorOf(actor, runId) } : {}), title, summary,
       ...(actor && actor.kind !== 'placement' && 'message' in actor && actor.message ? { message: actor.message } : {}),
       ...(actor?.kind === 'main' ? { quote: actor.quote, ...coordinatorOf(actor.message) } : {}),
-      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received) } } : {}),
+      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received) } }
+        : kind === 'answer' ? { recipient: null } : {}),
       ...(runId ? { runId } : {}), ...(fromChild && consumedBy.length ? { consumedBy } : {}), ...(fromChild && causes.length ? { causes } : {}) };
   };
   const asked = new Map(task.log.flatMap(entry => entry.kind === 'asked' ? [[entry.id, entry] as const] : []));
@@ -185,7 +186,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     const kind = dependencies ? 'changed' : eventOf(entry);
     if (kind === 'error') {
       const run = entry.runId === undefined ? undefined : runs.get(entry.runId);
-      if (!run || !isRunInTrouble(run.state)) events.push(event(entry.id, kind, entry.at, errorRunReason(run), '', entry.toState, entry.actor, entry.runId));
+      if (!historyRunKind(run)) events.push(event(entry.id, kind, entry.at, errorRunReason(run), '', entry.toState, entry.actor, entry.runId));
     } else if (kind) events.push({ ...event(entry.id, kind, entry.at, entry.title ?? '', entry.description ?? '', entry.toState,
       entry.actor, entry.kind === 'review_approved' ? undefined : entry.runId),
       ...(dependencies ? { dependencies } : {}),
@@ -219,8 +220,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   for (const run of runs.values()) {
     yield;
     // Reading why accepted work ended is independent of whether it is a business error needing intervention.
-    const kind = isRunInTrouble(run.state) ? 'error'
-      : run.state === 'cancelled' && run.reason === 'scope_invalidated' ? 'run_end' : null;
+    const kind = historyRunKind(run);
     // The Run that stopped is the row's writer.
     const successor = run.supersededBy ? allRuns.get(run.supersededBy) : undefined;
     if (kind) events.push({ ...event(run.id, kind, run.endedAt ?? run.startedAt ?? run.createdAt, run.reason ?? run.state, ''),
@@ -238,8 +238,11 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   // a Task's instructions to its own members are its work, read in its own History. What the Coordinator passed on to a
   // child of words you said on the viewing Task is shown with those words, as what was passed on to the viewing Task is.
   const passesOnViewWords = (item: HistoryEvent) => item.kind === 'request' && !!item.message && viewWords.has(item.message);
-  return fromChild ? events.filter(item => passesOnViewWords(item) || withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
-    !(item.kind === 'question' && item.askedTo === 'user')) : events;
+  if (!fromChild) return events;
+  const repliedTo = new Set(events.flatMap(item => item.answers && (item.kind === 'answer' || item.kind === 'request') ? [item.answers] : []));
+  return events.filter(item => passesOnViewWords(item) || withRequests && item.kind === 'request' && item.recipient?.role !== 'member' ||
+    PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
+    (item.kind !== 'question' || item.askedTo !== 'user' || repliedTo.has(item.id)));
 }
 
 /** These questions of a Task, oldest first, each with what it asks as its record fixed it. */
@@ -445,7 +448,7 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
       }
       for (const delivery of row.deliveries) {
         deliveries.push({ logId: row.causeLogId, toTaskId: row.toTaskId, requestId: delivery.wakeRequestId,
-          outcome: row.outcome, consumed: delivery.consumedAt !== null });
+          outcome: row.outcome, received: delivery.receivedAt !== null, consumed: delivery.consumedAt !== null });
         const run = records.runByRequest(delivery.wakeRequestId);
         if (run) addRun(run);
       }

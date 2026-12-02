@@ -16,6 +16,18 @@
 /* The image viewer's video row too narrow for the time, its length and a seek one can drag (under 320px: a 320px phone).
    Asked of the row itself, so the video's size never changes it. */
 @custom-variant tightrow (@container media-row (width < 320px));
+/* What hangs from a row (the slips under your words): its line takes the row's lit colour while the row is pointed at,
+   jumped to or under the pointer, down to its own end. The row and what hangs from it are siblings (ReportFeed). */
+@custom-variant row-lit {
+  [data-report-key][data-lit] + [data-hangs] & {
+    @slot;
+  }
+  @media (hover: hover) {
+    [data-report-key]:hover + [data-hangs] & {
+      @slot;
+    }
+  }
+}
 /* A turn's line below the record it is of, while that record's own line shows: it is pointed at, jumped to or under the
    pointer (ReportFeed's TurnLine). The record and what its line passes are siblings in the turn. */
 @custom-variant turn-lit {
