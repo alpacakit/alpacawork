@@ -1,13 +1,13 @@
 # Optimization run
 
-A run the user starts: survey past turns, state hypotheses, replay only the turns they need, report, and propose rules as the skill's section 4 says. Ordinary work is never the trial.
+A run the user starts: survey past turns, state hypotheses, replay only the turns they need, report, and propose rules as the skill's section 4 says. Its trials are replays only; work in progress is placed as sections 1 and 2 of the skill say.
 
 ## Survey: where the effect is
 
 Read the records first; trials are paid for after. If the records alone settle a question, do not replay.
 
-- **Review marked rules first** as [Review the recorded work](marked-rule.md#review-the-recorded-work) says, for every rule under observation.
-- **Start from the ledger.** Each project keeps what runs found at `addons/alpacawork-modelpickoptimizer/ledger.md` in its folder (`task file get --task <project ID> --path … --output <file>`). Read it before any other record: the period already surveyed, and each hypothesis with its state (open, dropped, tried, adopted, taken back), the reason in one line and the task holding the grounds. Pick up open hypotheses first, then survey only the time after the period. With no ledger, this is the first run: survey the last 28 days. Do not raise a dropped hypothesis again unless what dropped it has changed (the models offered, the policy line, the volume of the kind); say which.
+- **Start from the ledger.** Each project keeps what runs found at `addons/alpacawork-modelpickoptimizer/ledger.md` in its folder (`task file get --task <project ID> --path … --output <file>`). Read it first: the period already surveyed, and each hypothesis with its state (open, dropped, tried, adopted, taken back), the reason in one line and the task holding the grounds. Pick up open hypotheses first, then survey only the time after the period. With no ledger, this is the first run: survey the last 28 days. Do not raise a dropped hypothesis again unless what dropped it has changed (the models offered, the policy line, the volume of the kind); say which.
+- **Then review marked rules** as [Review the recorded work](marked-rule.md#review-the-recorded-work) says, for every rule under observation.
 - **Current setting: the project policy.** The model and effort the rules give today for that kind of work, not what the old Run happened to use. Where no rule fits the kind, it is what most Runs of the kind used, and a pass proposes a new rule. The rules are also where an already adopted trial shows: do not try a kind whose rule already names a lighter builder and its reviewer.
 - **Choose by where the tokens are and what could be saved.** Start from `analysis turns` totals (`--by model`, `effort`, `role`, `taken`), then the rows behind the largest. Read tokens as a spread, not every turn. Turns whose result has no recorded verdict count as neither good nor bad; say how many there are.
   - **Few corrections are a hint of excess, not the proof.** Most tasks have none, easy or not, and such work is often small already. Add: how much it uses in total, whether it ended in one Run, and whether a review's findings were later acted on.
