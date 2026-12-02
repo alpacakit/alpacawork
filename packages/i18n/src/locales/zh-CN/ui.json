@@ -309,6 +309,7 @@
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "管理任务、委托工作，都在这里",
+    "placeholderContinue": "补充指示后，会接着之前的进度继续",
     "placeholderFolded": "有什么需求都写在这里",
     "placeholderProject": "关于此项目的指示或问题",
     "placeholderTask": "关于 {{id}} 的指示或问题",

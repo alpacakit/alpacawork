@@ -309,6 +309,7 @@
     "openProject": "一覧で見る",
     "openTask": "開く",
     "placeholder": "タスクの管理も作業の依頼も、すべてここで",
+    "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
     "placeholderProject": "このプロジェクト関連の指示・質問",
     "placeholderTask": "{{id}} 関連の指示・質問",

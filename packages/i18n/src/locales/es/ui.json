@@ -333,6 +333,7 @@
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
     "placeholder": "Gestiona tareas y pide trabajo, todo desde aquí",
+    "placeholderContinue": "Envía más para continuar desde donde quedó",
     "placeholderFolded": "Pide aquí lo que necesites",
     "placeholderProject": "Instrucciones o preguntas sobre este proyecto",
     "placeholderTask": "Instrucciones o preguntas sobre {{id}}",

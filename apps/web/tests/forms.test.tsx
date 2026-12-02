@@ -165,12 +165,12 @@ test("on a computer the actions stand in the conversation's row with their words
   const row = () => [...document.querySelectorAll("[data-task-action-slot] button")].map(shown);
   // Auto-swipe stands first while the task waits on you.
   expect(row()).toEqual(["Auto-swipe", "Change state", "Done"]);
-  // At work: Change state alone. Finished: none, the state form still mounted unseen (R opens it).
+  // At work: Change state alone. Finished: Continue alone, the state form still mounted unseen (R opens it).
   const working = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: null })] }));
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
   expect(row()).toEqual(["Change state"]);
   view.rerender(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={{ ...child(data), state: "done" }} phone={false} /></TestWorkspace>);
-  expect(row()).toEqual([]);
+  expect(row()).toEqual(["Ask for more"]);
   expect(document.querySelector("[data-state-host] [data-state-anchor]")).not.toBeNull();
 });
 

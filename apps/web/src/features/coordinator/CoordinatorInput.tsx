@@ -41,8 +41,7 @@ import { SurfaceDocument } from '@/lib/surface';
 import { useNarrow } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
-import { inputPlaceholder } from './editor/placeholder';
-import { useProjectMarks } from '@/data/project-marks';
+import { useInputPlaceholder } from './editor/placeholder';
 import { editableIntent } from './editor/editable-intent';
 import { goesDownByItself } from './foot';
 import { useSteadyControl } from '@/lib/steady-control';
@@ -286,8 +285,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, [canSend, answerTasks, missingKey, revision]);
   const content = hasContent(draft.doc, files.attachments.attached);
   const narrow = useNarrow();
-  const marks = useProjectMarks();
-  const placeholder = inputPlaceholder(draft.doc, t, (id) => marks.has(id));
+  const placeholder = useInputPlaceholder(draft.doc);
   // One height for the whole row (inputTool): its marks, the model and the round action stand on one centre line, 4px
   // apart under a pointer; a finger's 44px faces already keep their room. Too narrow for them all (large text on a
   // phone), what is at the end goes onto a line of its own, on the right, rather than the model narrowing to nothing.

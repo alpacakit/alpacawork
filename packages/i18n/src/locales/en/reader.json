@@ -424,6 +424,10 @@
     "write": "Write an answer to send",
     "writeAfterOther": "Write an instruction after Other"
   },
+  "taskActions": {
+    "continue": "Ask for more",
+    "continueHint": "Add {{id}} to the input box. Write and send instructions, and this task continues from where it left off"
+  },
   "turns": {
     "after": {
       "asked": "asked to fix it",

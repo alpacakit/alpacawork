@@ -15,8 +15,7 @@ import { messageTime } from './message-time';
 import { DraftPreview, previewContent } from './DraftPreview';
 // import { voiceAvailable } from './foot';
 // import { inputSpeak } from './task-action-slot';
-import { inputPlaceholder } from './editor/placeholder';
-import { useProjectMarks } from '@/data/project-marks';
+import { useInputPlaceholder } from './editor/placeholder';
 import { useSteadyControl } from '@/lib/steady-control';
 
 /* Hallmark · component: the coordinator's input, folded to one line · genre: modern-minimal · theme: the app's own tokens
@@ -34,8 +33,8 @@ const SAY_LOADING_MS = 400;
 // The line owns its draft and connection subscriptions; the frame following an animation changes neither.
 export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const { t, i18n } = useTranslation('ui');
-  const marks = useProjectMarks();
   const draft = useInputDraft();
+  const placeholder = useInputPlaceholder(draft.doc, true);
   // Writing is the device's own: serve out of reach, the line still brings the input up (only sending waits). Before the
   // conversation is read, or with a workspace that takes no writes at all, there is nothing to write toward.
   const read = useConversation(state => state.conversation !== null), writable = useWorkspaceWritable();
@@ -87,7 +86,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
         : populated ? <DraftPreview doc={draft.doc} preview={preview} />
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
-        : <span className="min-w-0 flex-1 truncate text-muted">{inputPlaceholder(draft.doc, t, (id) => marks.has(id), true)}</span>}
+        : <span className="min-w-0 flex-1 truncate text-muted">{placeholder}</span>}
     </button>
     {/* What the line says while it waits is also put in a status region beside the button, for a screen reader (a button's name changing is not announced). */}
     <span role="status" className="sr-only">{said || ''}</span>

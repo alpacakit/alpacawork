@@ -16,7 +16,7 @@ vi.mock('../src/features/coordinator/editor/draft', async () => {
   }, () => source.value), focusCoordinator: vi.fn() };
 });
 const index = { byId: new Map() };
-vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, useProjects: () => [] }));
+vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => [] }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
 const answer: Inline = { type: 'answerLabel', attrs: { task: 'T111', question: 'Q1', n: '1', name: 'Continue with it', answer: '1-Continue' } };
 const doc = (...content: Inline[]): Document => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
