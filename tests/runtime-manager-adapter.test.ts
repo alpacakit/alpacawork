@@ -24,6 +24,7 @@ for (const resultCase of ['present', 'missing'] as const) test(`manager journals
   const launch = { protocol: 1 as const, workspaceId: randomUUID(), runId: id, attemptId: attempt, cwd: root,
     invocation: { mode: 'start' as const, session: null, launch: { adapter: 'codex' as const,
       argv: [process.execPath, agent, '{result}', resultCase], path: process.env.PATH!, values: {}, env: ['ADAPTER_FIXTURE', 'ADAPTER_FIXTURE_ROOT'] } },
+    autoCompaction: { tokens: 237_500, windowTokens: 475_000 },
     prompt: 'synthetic instruction', initialInputId: inputId, format: protocolFingerprint(), runMinutes: 0,
     commandSeconds: null, credential: 'a'.repeat(64), entry, version: 'synthetic', server: null, ancestors: [], release: null };
   publishLaunch(root, launch);
@@ -59,7 +60,7 @@ for (const resultCase of ['present', 'missing'] as const) test(`manager journals
     } else {
       assert.equal(completion.outcome.state, 'succeeded');
       const result = JSON.parse(readFileSync(join(spool, 'results', `${completion.result.digest}.bin`), 'utf8'));
-      assert.deepEqual(result, { allowed: 'allowed', run: id, argv: [] });
+      assert.deepEqual(result, { allowed: 'allowed', run: id, argv: ['-c', 'model_auto_compact_token_limit=237500'] });
     }
   } finally {
     clearTimeout(watchdog);

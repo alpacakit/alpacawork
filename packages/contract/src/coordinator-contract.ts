@@ -10,7 +10,7 @@ import { recordedProblemSchema } from './problem.js';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 import { answerFileSchema } from './coordinator-files.js';
-import { contextViewSchema } from './agent-context.js';
+import { contextViewSchema, conversationBoundaryPolicySchema } from './agent-context.js';
 import { sha256Utf8 } from './options-base.js';
 
 const COORDINATOR_ATTACHMENT_LIMIT = 20;
@@ -204,7 +204,7 @@ export const coordinatorConversationSchema = z.object({
   turns: z.array(coordinatorTurnSchema),
   earlier: z.object({ count: z.number().int().positive(), before: coordinatorMessageId }).strict().nullable(),
   resets: z.array(coordinatorResetSchema), context: contextViewSchema.nullable(),
-  autoReset: z.object({ tokens: z.number().int().nonnegative(), percent: z.number().int().min(0).max(100) }).strict(),
+  autoReset: conversationBoundaryPolicySchema,
 });
 /** One server snapshot, with the scope and digest of that exact conversation object. */
 export const coordinatorSnapshotSchema = z.object({ root: z.string().min(1), generation: z.string().min(1),

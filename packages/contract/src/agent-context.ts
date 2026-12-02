@@ -87,6 +87,20 @@ export function contextPercent(context: Pick<ContextView, 'usedTokens' | 'window
   return usedTokens === null || windowTokens === null ? null : Math.min(100, usedTokens / windowTokens * 100);
 }
 
+export const conversationBoundaryPolicySchema = z.strictObject({
+  tokens, percent: z.number().int().min(0).max(100),
+});
+export type ConversationBoundaryPolicy = z.infer<typeof conversationBoundaryPolicySchema>;
+
+/** The first whole token at either enabled limit, or no boundary when neither can be measured. */
+export function conversationBoundary(policy: ConversationBoundaryPolicy, windowTokens: number | null, usedTokens: number | null = null) {
+  const cap = policy.tokens || Infinity;
+  const share = windowTokens !== null && policy.percent > 0 ? Math.ceil(windowTokens * policy.percent / 100) : Infinity;
+  const tokens = Math.min(cap, share);
+  return tokens === Infinity ? null : { tokens, source: cap <= share ? 'tokens' as const : 'percent' as const,
+    reached: usedTokens === null ? null : usedTokens >= tokens };
+}
+
 /** The disjoint counters of one model call summed; null when one is missing. */
 export function callTokens(...counts: unknown[]): number | null {
   return counts.every(count => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)

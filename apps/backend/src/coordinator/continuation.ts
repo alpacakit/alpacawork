@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
-import { contextPercent, type ContextView } from '@alpacawork/contract/agent-context';
+import { contextPercent, conversationBoundary, type ContextView, type ConversationBoundaryPolicy } from '@alpacawork/contract/agent-context';
 import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
 import { compareRunIds, coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
@@ -11,7 +11,7 @@ import { aiLaunchIdentity, defaultCoordinatorAiStack, distinctAiRows, sameAiLaun
 import { z } from 'zod';
 import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
 import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, startCoordinatorReset } from './resets.js';
-import { readRunActivityView } from '../agents/context-limits.js';
+import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 import { assertSkillInvocations } from './skill-invocations.js';
 import { visible } from './requests.js';
 
@@ -179,13 +179,12 @@ export function prepareCoordinatorStart(db: DatabaseSync, conversation: string, 
   return [intro, history, current].filter(Boolean).join('\n\n');
 }
 
-export function automaticCoordinatorReset(context: ContextView | null, limits: Pick<AgentsSettings['limits'],
-  'coordinator_reset_tokens' | 'coordinator_reset_percent'>): CoordinatorResetReason | null {
+export function automaticCoordinatorReset(context: ContextView | null, policy: ConversationBoundaryPolicy): CoordinatorResetReason | null {
   if (!context || context.usedTokens === null) return null;
-  const { coordinator_reset_tokens: tokens, coordinator_reset_percent: percent } = limits;
-  if (tokens > 0 && context.usedTokens >= tokens) return { kind: 'context', over: { tokens: context.usedTokens } };
-  const used = contextPercent(context);
-  return percent > 0 && used !== null && used >= percent ? { kind: 'context', over: { percent: used } } : null;
+  const boundary = conversationBoundary(policy, context.windowTokens, context.usedTokens);
+  if (!boundary?.reached) return null;
+  const percent = boundary.source === 'percent' ? contextPercent(context) : null;
+  return { kind: 'context', over: percent === null ? { tokens: context.usedTokens } : { percent } };
 }
 
 
@@ -221,6 +220,6 @@ export function reserveAutomaticCoordinatorReset(db: DatabaseSync, root: string,
   if (!db.prepare('SELECT 1 FROM coordinator_conversations WHERE id=? AND cleared_at IS NULL').get(run.conversationId)) return;
   const settings = readAgentsSettings(root);
   if (!settings.ok) return;
-  const reason = automaticCoordinatorReset(readRunActivityView(root, run)?.context ?? null, settings.config.limits);
+  const reason = automaticCoordinatorReset(readRunActivityView(root, run, settings)?.context ?? null, conversationBoundaryPolicy(settings));
   if (reason) reserveCoordinatorReset(db, run.conversationId, reason, at);
 }

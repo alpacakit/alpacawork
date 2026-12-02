@@ -1,6 +1,8 @@
 import { coordinatorInputSession } from '../coordinator/continuation.js';
 import { activeCoordinatorRuns } from '../coordinator/requests.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { contextLimitsFor, conversationBoundaryPolicy } from '../agents/context-limits.js';
+import { conversationBoundary } from '@alpacawork/contract/agent-context';
 import { taskInputSession } from './session-continuation.js';
 import { existsSync } from 'node:fs';
 import { controlSchemaState, inspectDatabaseHistory, inTransaction, touch } from '@alpacawork/db';
@@ -57,8 +59,16 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   const runMinutes = coordinator ? limits.coordinator_run_minutes : limits.run_minutes;
   const attemptId = randomUUID();
   const compaction = coordinator ? null : claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString());
+  // The coordinator resets at the end of a turn. An early provider compaction could hide the fill that triggers it.
+  let autoCompaction: LaunchSnapshot['autoCompaction'];
+  if (!coordinator) {
+    const settings = readAgentsSettings(store.root);
+    const { windowTokens } = contextLimitsFor(store.root, run, { settings });
+    const boundary = conversationBoundary(conversationBoundaryPolicy(settings), windowTokens);
+    if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
+  }
   const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,
-    attemptId, compaction, cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
+    attemptId, compaction, ...(autoCompaction && { autoCompaction }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) });
   const { prompt: _prompt, ...storedLaunch } = launch;

@@ -11,18 +11,22 @@ import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/co
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null };
-const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [resume SESSION]';
+type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null };
+const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [resume SESSION]';
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { model: null, output: null, resume: null, serverUrl: null };
+  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     const value = () => requiredValue(args, ++i, arg);
     if (arg === '-m' || arg === '--model') options.model = value();
     else if (arg === '-o' || arg === '--output-last-message') options.output = value();
     else if (arg === '--server-url') options.serverUrl = value();
-    else if (arg === 'resume' && options.resume === null) options.resume = value();
+    else if (arg === '--auto-compact-ratio') {
+      const ratio = Number(value());
+      if (!(ratio > 0 && ratio <= 1)) throw new Error('--auto-compact-ratio must be greater than 0 and at most 1');
+      options.autoCompactRatio = ratio;
+    } else if (arg === 'resume' && options.resume === null) options.resume = value();
     else unknownOption(arg);
   }
   return options;
@@ -79,7 +83,10 @@ export class CopilotRuntime implements Runtime {
     // The SDK finds no personal skills by itself: it is given the folder alpacawork installs them in for every kind that
     // reads it (and nothing else of the person's configuration). Without it a coordinator told to load its skill searches the disk for it.
     const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll,
-      skillDirectories: [managedSkillsRoot(homedir())] };
+      skillDirectories: [managedSkillsRoot(homedir())],
+      ...(this.options.autoCompactRatio === null ? {} : {
+        infiniteSessions: { backgroundCompactionThreshold: this.options.autoCompactRatio },
+      }) };
     const session = await this.opening(this.options.resume
       ? client.resumeSession(this.options.resume, config)
       : client.createSession(config));

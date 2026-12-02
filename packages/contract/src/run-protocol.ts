@@ -29,6 +29,8 @@ export const launchSchema = identitySchema.extend({ cwd: z.string().startsWith('
   /** The conversation is compacted before the initial input (runs/compactions); `instructions` is the focus, only for an agent that takes one.
    * Absent or null: no compaction. */
   compaction: compactionLaunchSchema.nullable().optional(),
+  /** The boundary resolved when this attempt was reserved, before the agent process starts. */
+  autoCompaction: z.strictObject({ tokens: z.number().int().positive(), windowTokens: z.number().int().positive().nullable() }).optional(),
 }).strict().refine(value => value.commandSeconds === undefined || (value.credential === null) === (value.commandSeconds !== null),
   'Only a coordinator launch has command seconds');
 export type LaunchSnapshot = z.infer<typeof launchSchema>;

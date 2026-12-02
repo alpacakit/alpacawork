@@ -37,7 +37,7 @@ import { admittedMessageDigest, completedAnswer, coordinatorBusy, failedRun, han
 import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
-import { readRunActivityView } from '../agents/context-limits.js';
+import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 import { runFolder, tookSteps } from '@alpacawork/contract/run';
 import type { ControlIndexDTO } from '@alpacawork/contract/control';
 
@@ -102,7 +102,6 @@ export class CoordinatorConversation {
     this.running = active.find(run => run.state === 'running') ?? null;
     const history = view(db, store, conversation, this.seen(conversation.id), active);
     const next = settings.ok ? coordinatorLaunchFor(db, settings.config, conversation.id) : null;
-    const limits = settings.ok ? settings.config.limits : DEFAULT_LIMITS;
     const ended = pendingCoordinatorReset(db, conversation.id) ? null : db.prepare(`SELECT r.record FROM requests q
       JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.conversation_id=?
       AND ${visible} AND q.coordinator_turn_no>=?
@@ -110,8 +109,8 @@ export class CoordinatorConversation {
       .get(conversation.id, coordinatorBoundary(db, conversation.id));
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues } : null,
-      context: run ? readRunActivityView(this.root, run)?.context ?? null : null,
-      autoReset: { tokens: limits.coordinator_reset_tokens, percent: limits.coordinator_reset_percent } };
+      context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
+      autoReset: conversationBoundaryPolicy(settings) };
   }
   /** Only this small projection is sampled for stdout changes. */
   work(): ControlIndexDTO['coordinatorWork'] {

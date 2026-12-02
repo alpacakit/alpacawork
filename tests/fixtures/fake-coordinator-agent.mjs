@@ -41,10 +41,16 @@ if (!failureRepaired && ['fail-weekly', 'fail-general'].includes(message)) {
 if (message === 'fail-exit') process.exit(2);
 if (message === 'fail-output') process.exit(0);
 const usage = /^usage:(\d+)$/.exec(message);
-if (usage && !bridge) emit({ type: 'assistant', parent_tool_use_id: null, message: {
-  content: [{ type: 'text', text: 'Working' }],
-  usage: { input_tokens: Number(usage[1]), cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 },
-} });
+if (usage && !bridge) {
+  const tokens = Number(usage[1]);
+  const window = Number(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
+  // Model the provider using part of a supplied window as response headroom.
+  const fill = window > 0 && tokens >= Math.max(100_000, window) - 33_000 ? 500 : tokens;
+  emit({ type: 'assistant', parent_tool_use_id: null, message: {
+    content: [{ type: 'text', text: 'Working' }],
+    usage: { input_tokens: fill, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 },
+  } });
+}
 const busyOnce = join(marks, '.busy-once');
 if (mode === 'resume' && message === 'busy-once' && !existsSync(busyOnce)) {
   writeFileSync(busyOnce, 'busy');

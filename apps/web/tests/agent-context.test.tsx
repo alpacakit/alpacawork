@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ContextView } from "@alpacawork/contract/agent-context";
-import { autoResetAt, contextFigure } from "../src/domain/context";
+import { contextFigure } from "../src/domain/context";
 
 const at = "2026-11-24T00:00:00.000Z";
 const context = (usedTokens: number | null, windowTokens: number | null): ContextView =>
@@ -11,14 +11,6 @@ test("a conversation's ring reads its share of the window, open without one and 
   expect(contextFigure(context(394_250, 475_000)).percent).toBeCloseTo(83, 0);
   expect(contextFigure(context(48_000, null))).toEqual({ percent: null, tone: "normal", open: true, waiting: false });
   expect(contextFigure(context(null, 272_000))).toEqual({ percent: null, tone: "normal", open: false, waiting: true });
-});
-
-test("the coordinator resets at the nearer of its two settings, whichever are on and can be measured", () => {
-  expect(autoResetAt({ tokens: 200_000, percent: 50 }, 1_000_000)).toBe(200_000);
-  expect(autoResetAt({ tokens: 200_000, percent: 50 }, 200_000)).toBe(100_000);
-  expect(autoResetAt({ tokens: 0, percent: 50 }, 200_000)).toBe(100_000);
-  expect(autoResetAt({ tokens: 0, percent: 50 }, null)).toBeNull();
-  expect(autoResetAt({ tokens: 0, percent: 0 }, 200_000)).toBeNull();
 });
 
 test("a typed window keeps its digits, an emptied field falls back, and a model no longer listed stays to be cleared", async () => {

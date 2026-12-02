@@ -11,6 +11,9 @@ test('launch resolves frozen selections once and forwards only admitted environm
     path: '/frozen/bin', values: { model: 'literal-{session}' }, env: ['EXTRA_KEY'] };
   assert.deepEqual(launchArgv({ launch, session: { provider: 'codex', id: 'session-1' } }, '/run'),
     ['agent', '--model', 'literal-{session}', '--session', 'session-1', '-o', '/run/result.tmp']);
+  assert.deepEqual(launchArgv({ launch: { ...launch, argv: ['agent', 'resume', '--', '{session}'] },
+    session: { provider: 'codex', id: 'session-1' } }, '/run', { tokens: 237_500, windowTokens: 475_000 }),
+  ['agent', 'resume', '-c', 'model_auto_compact_token_limit=237500', '--', 'session-1']);
   const env = agentEnvironment({ HOME: '/home/synthetic', EXTRA_KEY: 'current', SECRET: 'hidden' }, launch.path, undefined, launch.env);
   assert.equal(env.EXTRA_KEY, 'current');
   assert.equal(env.SECRET, undefined);
@@ -46,4 +49,19 @@ test('a synthetic child receives the frozen launch environment and produces an a
     if (previous === undefined) delete process.env[key]; else process.env[key] = previous;
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('launch passes the shared token boundary to Claude as a process environment override', async () => {
+  const { launchAgent } = await import('@alpacawork/backend/test-dist/runs/launch-agent.js');
+  const { readFileSync } = await import('node:fs');
+  const folder = mkdtempSync(join(tmpdir(), 'claude-compaction-launch-'));
+  try {
+    const { exited } = await launchAgent({ folder, root: folder, cwd: folder, release: null,
+      autoCompaction: { tokens: 300_000, windowTokens: 1_000_000 },
+      invocation: { mode: 'start', session: null, launch: { adapter: 'claude',
+        argv: [process.execPath, '-e', 'console.log(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW)'],
+        values: {}, path: process.env.PATH!, env: [] } } });
+    assert.deepEqual(await exited, { code: 0, signal: null });
+    assert.equal(readFileSync(join(folder, 'stdout.log'), 'utf8').trim(), '300000');
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

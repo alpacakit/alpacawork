@@ -413,7 +413,7 @@ const definitions = {
     text('question', 'A question\'s ID: its full text as asked, whether it is open, answered, withdrawn or expired, ' +
       'and its answer\'s full text once answered'),
   ], { output: taskGetResultSchema, help: help(
-    'Each placement in agents has its latest conversation context when available. context.usedPercent is the percent of its context window used (for example, 84), present when both token counts are known.') }),
+    'Each placement in agents has its latest conversation context when available. context.compactionThresholdTokens gives the shared boundary in tokens, and context.compactionThresholdReached says whether the last measured fill reached it. context.usedPercent is present when both token counts are known.') }),
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [
       text('title', 'Task title'),
@@ -486,7 +486,7 @@ const definitions = {
     'A fresh conversation starts with its configured row or first candidates. An implicit first request can also use the placement’s initial choices.',
     'With --compact the agent summarizes this conversation with its own model before the instruction and goes on from the summary; --compact-focus names what the summary must keep. As with --new-conversation, it is refused for an unfinished Run; a first request has no conversation to compact.',
     COMPACTION_COST, COMPACTION_REFUSALS,
-    'Check agents[].context.usedPercent in task get and use it to decide whether to compact. Each agent also compacts by itself near its limit.') }),
+    'Check agents[].context.compactionThresholdReached in task get to decide whether to compact.') }),
   'task/report': command('write', 'Report Task state, ask the user or an ancestor Task, or withdraw a question',
     taskReportInput, [
       text('task', 'Task ID; a Run reports on its own Task when left out'),

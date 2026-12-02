@@ -16,7 +16,8 @@ import { taskReasons } from './action-reasons.js';
 import { Problem, PROBLEM_CODE, hasCode, type ProblemReason } from '@alpacawork/core';
 import { PROJECT_SUMMARY, questionText, reviewTarget, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
 import { taskGetRunOf } from '@alpacawork/contract/control';
-import { contextPercent } from '@alpacawork/contract/agent-context';
+import { contextPercent, conversationBoundary } from '@alpacawork/contract/agent-context';
+import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { isRunEnded, compareRunIds, hasContinuableSession } from '@alpacawork/contract/run';
@@ -35,7 +36,7 @@ import { FileWriter } from '../raw/storage.js';
 import { ownerHeadsOf } from './wake.js';
 import { returnFacts } from './return-rules.js';
 import { openObligationsOf, type Obligations } from './return-lifecycle.js';
-import { readRunActivityView } from '../agents/context-limits.js';
+import { contextLimitsFor, conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 
 type ReadError = { code: string; message: string; path: string; reason?: ProblemReason };
 type SourceTask = ReturnType<typeof controlSnapshotView>['tasks'][number];
@@ -70,13 +71,13 @@ export type ControlSource = {
  * asking neither opens nothing.
  */
 /** How full the conversation last was on this model. Wait for a fresh reading on a model switch. */
-function lastContext(source: Pick<ControlSource, 'root' | 'runRecords'>, head: ControlSource['runRecords'][number]) {
+function lastContext(source: Pick<ControlSource, 'root' | 'runRecords'>, head: ReadRunRecord, settings: AgentsSettingsResult) {
   const seen = new Set<string>();
   for (let run: typeof head | undefined = head; run && !seen.has(run.id);
     run = run.resumes ? source.runRecords.find(each => each.id === run!.resumes) : undefined) {
     if (run.launch.values.model !== head.launch.values.model) break;
     seen.add(run.id);
-    const context = readRunActivityView(source.root, run)?.context;
+    const context = readRunActivityView(source.root, run, settings)?.context;
     if (context) return context;
   }
   return null;
@@ -252,12 +253,18 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
   const questionTasks = source.questions;
   const head = responsible ? source.heads.get(responsible.id) ?? null : null;
   const candidates = source.placements.filter(item => item.taskId === task.id && (item.active || include.has('agents')));
+  const settings = readAgentsSettings(source.root);
+  const policy = conversationBoundaryPolicy(settings);
   const agents = candidates.map(item => {
     const headRunId = source.conversationHeads.get(item.id) ?? null;
     const head = headRunId ? source.runRecords.find(run => run.id === headRunId) : undefined;
-    const context = head ? lastContext(source, head) : null;
+    const context = head && (lastContext(source, head, settings) ?? {
+      usedTokens: null, compacted: false, observedAt: null, ...contextLimitsFor(source.root, head, { settings }),
+    });
     const usedPercent = context ? contextPercent(context) : null;
-    return { ...item, headRunId, context: context && usedPercent !== null ? { ...context, usedPercent } : context,
+    const boundary = context ? conversationBoundary(policy, context.windowTokens, context.usedTokens) : null;
+    return { ...item, headRunId, context: context ? { ...context, ...(usedPercent === null ? {} : { usedPercent }),
+      compactionThresholdTokens: boundary?.tokens ?? null, compactionThresholdReached: boundary?.reached ?? null } : null,
       ...(source.errors.some(error => error.code === PROBLEM_CODE.runsUnavailable) || headRunId && !head
         ? {} : { previousValues: head && hasContinuableSession(head) ? { ...head.launch.values } : null }) };
   });
