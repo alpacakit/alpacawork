@@ -8,7 +8,12 @@ import { SAMPLE_PROJECT } from './sample.ts';
 
 export const SCROLL_IDS = Array.from({ length: 64 }, (_, n) => `T${2000 + n}`);
 
-export function seedTimelineScroll(root: string) {
+type ScrollTimes = { created: string; working: string; reported: string };
+/** By default the rows are made and start on one fixed day and report a minute apart. */
+const fixedDay = (n: number): ScrollTimes => ({ created: '2026-09-25T01:00:00.000Z', working: '2026-09-25T02:00:00.000Z',
+  reported: new Date(Date.parse('2026-09-25T04:00:00.000Z') + n * 60_000).toISOString() });
+
+export function seedTimelineScroll(root: string, timesOf: (n: number) => ScrollTimes = fixedDay) {
   const store = new ControlStore(root);
   try {
     store.write(db => {
@@ -26,8 +31,7 @@ export function seedTimelineScroll(root: string) {
         VALUES (?,?,?,1,?,NULL,'new',?,'instruction',?,?,'queued')`);
       for (let n = 0; n < 64; n++) {
         const id = `timeline-scroll-${n}`, number = 2000 + n;
-        const created = '2026-09-25T01:00:00.000Z', working = '2026-09-25T02:00:00.000Z';
-        const reported = new Date(Date.parse('2026-09-25T04:00:00.000Z') + n * 60_000).toISOString();
+        const { created, working, reported } = timesOf(n);
         // The Run ends just before its last report, so its end is already on record: the server has nothing to settle
         // in the background, which would otherwise move these rows to the top of their section while a test runs.
         const ended = new Date(Date.parse(reported) - 1000).toISOString();

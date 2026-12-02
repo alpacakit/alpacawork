@@ -260,6 +260,22 @@ The removed select is replaced with an empty element of the same dimensions, and
 it opens a new Task's scope each time before adding a report. A run is valid only if the scale was actually observed once.
 The move in the normal list measures the whole row move, and is distinct from a guarantee that the new-arrival mark appears in every repetition.
 
+### Opening and closing the day folds
+
+`day-fold-motion.ts` seeds 64 review rows through `seedTimelineScroll` (4 today, 12 yesterday, 48 over the 9 days before; the browser reads them in UTC)
+and presses Your turn's Today, Yesterday and Earlier folds in turn: Today closes and opens, Yesterday closes and opens, Earlier opens and closes.
+Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900 with strips shown, 3 rounds each.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t1.json --throttle 1
+node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t4.json --throttle 4
+# 変更後のworktreeへ移ってから同じコマンド（出力をafterへ）
+```
+
+`--counts` adds per-component renders in each window, read from a React DevTools hook of its own. Component names need a `vite build --mode profiling` build,
+and the hook adds load, so run it apart from timing comparisons. `--trace`, `--film` and `--profile` (the hottest functions; read them on a `--minify false` build) are those of `list-motion-probe.ts`.
+The run expires after 18 minutes, and its runtimes are under `.local/day-fold-runtime/`.
+
 ### The full span of pull to refresh
 
 `pull-loading.ts` uses the existing isolated synthetic `seedTimelineScroll` (64 rows) and measures, with touch at 390×900,

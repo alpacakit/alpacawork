@@ -9,7 +9,7 @@ import { useViewStore } from "@/state/view-store";
 import { focusCoordinator as focusComposer } from "@/features/coordinator/editor/draft";
 import { onScreen, useSitting, type ReaderCard } from "@/features/reader/next-question";
 import { placesResponsible } from "./ResponsibleInputs";
-import { useReportOpeningDisabled } from '@/features/reader/use-task-report';
+import { useReportOpeningDisabledNow } from '@/features/reader/use-task-report';
 
 type FormAction = "report" | "responsible" | "move";
 
@@ -51,7 +51,7 @@ function opensResponsible(task: Task, people: PeopleIndex) {
  */
 export function useTitleKeys(task: Task) {
   const writeDisabled = useWriteDisabled();
-  const reportDisabled = useReportOpeningDisabled(task.id);
+  const reportDisabled = useReportOpeningDisabledNow();
   const store = useWorkspaceStore();
   return (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
@@ -66,7 +66,7 @@ export function useTitleKeys(task: Task) {
     const form = ({ r: "report", a: "responsible", m: "move" } as const)
       [event.key.toLowerCase() as "r" | "a" | "m"];
     if (!form) return;
-    if (form === 'report' ? reportDisabled : writeDisabled) return;
+    if (form === 'report' ? reportDisabled(task.id) : writeDisabled) return;
     if (form === "responsible" && !opensResponsible(task, store.getState().people)) return;
     event.preventDefault();
     openTaskAction(task, form);

@@ -32,11 +32,17 @@ type ReportOpening = ReturnType<typeof captureReportOpening>;
 
 /** Opening prepares a local report. Only sending needs a reachable server and qualified detail. */
 export function useReportOpeningDisabled(taskId: string) {
+  const client = useQueryClient(), disabled = useReportOpeningDisabledNow();
+  return useSyncExternalStore(useCallback(changed => subscribeReads(client, changed), [client]), () => disabled(taskId));
+}
+/**
+ * The same, read when asked rather than kept drawn: for a key on a list row, so that a list of rows does not read every
+ * row's detail again on each read that arrives.
+ */
+export function useReportOpeningDisabledNow() {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
   const writable = useWorkspaceWritable();
-  const present = useSyncExternalStore(useCallback(changed => subscribeReads(client, changed), [client]),
-    () => !!readerTaskRow(client, root, taskId));
-  return !writable || !present;
+  return (taskId: string) => !writable || !readerTaskRow(client, root, taskId);
 }
 
 /** The version of the Task whose contents are drawn now (null before its first read): what a press on them was made on. */

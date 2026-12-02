@@ -232,7 +232,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
   // The days turn at the reader's midnight, not with every tick.
   const today = new Date(now).setHours(23, 59, 59, 999);
-  const { tree, sections, selectedAt } = useMemo(() => {
+  const { tree, sections, selectedAt, held } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
     const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
     for (const row of home.rows) {
@@ -279,7 +279,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       });
       return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, folds };
     });
-    return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt };
+    // The rows the list holds, folded away or not: what its strips' time is laid out for.
+    const held = HOME_SECTIONS.flatMap((section) => listed[section].map(({ task }) => task.id)).join();
+    return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt, held };
   }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedRows, finishedDated, openedDone, today]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
@@ -359,7 +361,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // build or project histories for clock ticks and chronology changes while Time is hidden.
   const bases = useMemo(() => projected ? timeHistoryBases(projected.timePeople, projected.notes, below, heldBases.current) : null, [projected, below]);
   const histories = useMemo(() => bases ? timeHistories(bases, now, heldHistories.current) : null, [bases, now]);
-  const laneIds = useMemo(() => rowNodes.map(node => node.task.id), [rowNodes]);
+  // The axis is of every row the list holds, drawn or folded away: opening or closing a section or a day moves rows up
+  // and down, not the time beside them.
+  const laneIds = useMemo(() => held ? held.split(",") : [], [held]);
   const axis = useTimelineAxis(info.root, laneIds, strips);
   const axisReady = axis.busy !== undefined;
   // Hold newly published activity while reading back in time or manipulating the strip. Window reads never feed this.

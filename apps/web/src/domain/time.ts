@@ -1,14 +1,16 @@
 /** ISO timestamps are displayed in the browser's time zone. */
 const two = (value: number) => String(value).padStart(2, "0");
 const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
-const dayOf = (date: Date, locale: string) =>
-  new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(date);
+const dayOf = (date: Date, locale: string) => dates(locale).long.format(localCalendarTime(date));
 // Format the same local calendar day as clockOf, even after the browser's time zone changes.
 const localCalendarTime = (date: Date) => date.getTime() - date.getTimezoneOffset() * 60_000;
+/** One set of formats per language: making one costs far more than using it, and lists say a date on every row. */
 const dateFormats = new Map<string, {
   short: Intl.DateTimeFormat;
   withYear: Intl.DateTimeFormat;
   padded: Intl.DateTimeFormat;
+  long: Intl.DateTimeFormat;
+  weekday: Intl.DateTimeFormat;
   zero: string;
 }>();
 function dates(locale: string) {
@@ -18,6 +20,8 @@ function dates(locale: string) {
     short: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", timeZone: "UTC" }),
     withYear: new Intl.DateTimeFormat(locale, { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }),
     padded: new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", timeZone: "UTC" }),
+    long: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }),
+    weekday: new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }),
     zero: new Intl.NumberFormat(locale).format(0),
   };
   dateFormats.set(locale, formats);
@@ -55,6 +59,9 @@ export function calendarDays<R>(rows: readonly R[], at: (row: R) => number): { k
   }
   return days;
 }
+
+/** "Mon": the weekday of `at`'s local calendar day. */
+export const formatWeekday = (at: number, locale: string): string => dates(locale).weekday.format(localCalendarTime(new Date(at)));
 
 /** A date says its year only when it differs from the reference year's. */
 export function formatCalendarDate(at: number, reference: number, locale: string): string {

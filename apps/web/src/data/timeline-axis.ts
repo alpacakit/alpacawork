@@ -17,7 +17,7 @@ function combine(results: UseQueryResult<TaskProjectedTimelineAxisDTO>[]) {
     earliest, error: results.find(result => result.isError)?.error ?? null };
 }
 
-/** All rendered lanes, including those below the vertical viewport. Never publish a partly read union. */
+/** All the lanes a list holds, those below the vertical viewport or folded away included. Never publish a partly read union. */
 export function useTimelineAxis(root: string, lanes: string[], enabled: boolean) {
   const queries = useMemo(() => {
     if (!enabled) return [];
