@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema } from '@alpacawork/contract';
+import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnsViewSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -501,7 +501,7 @@ test('work a child went on with after an answer is asked by whoever sent the req
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), parent as never, child as never]));
   const keys = [...new Set(history.read(point, 'T1').events.map(event => event.turn!.key))];
   const { turns } = await history.work(point, 'T1', keys, new RunTallyCache('/none', (async () => null) as never));
-  const work = Object.values(turns).find(each => each.jobs.some(job => job.id === 'more'))!;
+  const work = Object.values(turns as Record<string, TurnWork>).find(each => each.jobs.some(job => job.id === 'more'))!;
   const seatOf = (key: string | null) => work.seats.find(seat => seat.key === key);
   const more = work.jobs.find(job => job.id === 'more')!;
   // Asked by the parent's owner, not by the child's own earlier Run, so its report goes back to the parent.
