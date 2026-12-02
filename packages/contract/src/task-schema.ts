@@ -486,9 +486,12 @@ export function readAnswerParts(decide: readonly FieldItem[], text: string): { i
     const exact = choices.findIndex(each => choiceWord(String(each.decide_choice ?? '')) === label.word);
     if (exact === -1 && said === OTHER_WORD) return { n, kind: 'other', words };
     if (exact === -1 && said === STOP_WORD) return { n, kind: 'stop', words };
-    const choice = exact !== -1 ? exact : word(choices, label.word);
+    const found = exact !== -1 ? exact : word(choices, label.word);
+    // Japanese and Chinese set no space after a full stop or comma: a word that names no choice may run on into the words after it.
+    const cut = label.word.split(/[。、，．]/)[0]!, runOn = found === -1 && cut && cut !== label.word ? word(choices, cut) : -1;
+    const choice = found !== -1 ? found : runOn;
     return choice === -1 ? { n, kind: 'unmatched', words }
-      : { n, kind: 'choice', choice: choice + 1, recommended: !!String(choices[choice]!.decide_choice_recommended ?? '').trim(), words };
+      : { n, kind: 'choice', choice: choice + 1, recommended: !!String(choices[choice]!.decide_choice_recommended ?? '').trim(), words: words || runOn !== -1 };
   });
   return { items, words: rest };
 }

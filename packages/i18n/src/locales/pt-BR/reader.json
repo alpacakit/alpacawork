@@ -380,7 +380,6 @@
         "error": "Parada",
         "expired": "Expirada",
         "question": "Pergunta",
-        "reply": "Resposta",
         "report": "Relatório",
         "request": "Solicitação",
         "review": "Relatório",
@@ -452,7 +451,6 @@
       "asked": "correção solicitada",
       "label": "Depois",
       "later": "no turno seguinte às {{at}}",
-      "laterReport": "relatório corrigido no turno seguinte às {{at}}",
       "report": "relatório corrigido às {{at}}",
       "reported": "relatório corrigido recebido",
       "result": "resultado corrigido às {{at}}"
@@ -463,16 +461,13 @@
     "anewTimes_one": "{{count}} conversa nova",
     "anewTimes_other": "{{count}} conversas novas",
     "asked": {
-      "by": "{{who}} pediu",
       "none": "Solicitação"
     },
     "askedAgain": {
-      "by": "{{who}} <b>pediu a correção</b>",
       "none": "<b>Correção solicitada</b>",
       "of": " (o relatório das {{at}})"
     },
     "askedFrom": "Origem",
-    "askedTo": "Solicitação a {{who}}",
     "because": {
       "another_ai": " (outra IA assumiu)",
       "asked": " (a pedido)",
@@ -517,16 +512,6 @@
       "jobs": "Só solicitações e resultados",
       "label": "O que mostrar",
       "only": "Mostrar só {{who}}"
-    },
-    "judge": {
-      "at": "<b>{{took}}</b> {{what}} às {{at}}",
-      "by": "{{who}} <b>{{took}}</b> {{what}}",
-      "byAt": "{{who}} <b>{{took}}</b> {{what}} às {{at}}",
-      "contents": "o que este relatório diz",
-      "none": "<b>{{took}}</b> {{what}}",
-      "question": "o resultado de “{{title}}”",
-      "report": "este relatório",
-      "turn": "o resultado deste turno"
     },
     "list": {
       "adopted": {
@@ -602,7 +587,6 @@
       "taken": "Por que foi devolvido",
       "trigger": "Por que o objetivo ou a política mudou"
     },
-    "noMore": "Depois, nenhum pedido de correção a este agente",
     "noted": ": {{note}}",
     "nothing": "Nenhum trabalho registrado",
     "order": {
@@ -611,10 +595,14 @@
       "toNew": "Primeiro os mais antigos. Mostrar primeiro os mais recentes",
       "toOld": "Primeiro os mais recentes. Mostrar primeiro os mais antigos"
     },
-    "passed": "Repassado ao responsável",
+    "parentOf": "Tarefa pai {{task}}",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
+    "pick": {
+      "other": "não é a opção recomendada",
+      "recommended": "opção recomendada"
+    },
     "placed": {
       "default": "Conforme a configuração",
       "exception": "Exceção à escolha habitual",
@@ -625,11 +613,45 @@
     "placedWhy": "Por que este modelo:",
     "reason": "Motivo:",
     "reported": {
-      "by": "{{who}} informou o resultado",
       "none": "Informou o resultado"
     },
-    "saidTo": "{{what}} a {{who}}",
+    "row": {
+      "again": {
+        "between": "<b>Correção pedida</b> por {{from}} a {{who}}",
+        "in": "<b>Correção pedida</b> por {{who}}",
+        "out": "<b>Correção pedida</b> a {{who}}"
+      },
+      "answer": {
+        "between": "Resposta de {{from}} a {{who}}",
+        "in": "Resposta de {{who}}",
+        "out": "Resposta a {{who}}"
+      },
+      "record": {
+        "between": "{{what}} de {{from}} a {{who}}",
+        "in": "{{what}} de {{who}}",
+        "out": "{{what}} a {{who}}"
+      },
+      "report": {
+        "between": "Relatório de {{from}} para {{who}}",
+        "in": "Relatório de {{who}}",
+        "out": "Relatório para {{who}}"
+      },
+      "request": {
+        "between": "Solicitação de {{from}} a {{who}}",
+        "in": "Solicitação de {{who}}",
+        "out": "Solicitação a {{who}}"
+      },
+      "verdict": {
+        "between": "Resultado de {{who}} <b>{{took}}</b> por {{from}}",
+        "in": "Resultado <b>{{took}}</b> por {{who}}",
+        "out": "Resultado de {{who}} <b>{{took}}</b>"
+      }
+    },
     "skills": "Skills",
+    "slip": {
+      "to": "Pedido ao responsável por {{task}}",
+      "work": "Ver no trabalho"
+    },
     "stats": {
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
@@ -680,12 +702,12 @@
       "failed_other": "{{count}} falhas"
     },
     "took": {
-      "addition": "adotou (e pediu mais)",
-      "adopted": "adotou",
-      "dropped": "descartou",
-      "fix": "devolveu",
-      "new_request": "adotou (e pediu outro trabalho)",
-      "redo": "devolveu (para refazer)"
+      "addition": "adotado (com pedido de mais)",
+      "adopted": "adotado",
+      "dropped": "descartado",
+      "fix": "devolvido",
+      "new_request": "adotado (com pedido de outro trabalho)",
+      "redo": "devolvido (para refazer)"
     },
     "total": "{{tokens}} tokens no total",
     "trigger": {
@@ -698,13 +720,17 @@
     "unread": "Não foi possível ler o texto completo",
     "untilLast": "Da solicitação ao último trabalho: {{time}}",
     "untilResult": "Da solicitação ao resultado: {{time}}",
+    "verdict": {
+      "question": "Pergunta “{{title}}”"
+    },
     "whole": {
       "report": "Relatório completo",
       "request": "Solicitação completa"
     },
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
-    "workUnread": "Não foi possível ler os detalhes do trabalho"
+    "workUnread": "Não foi possível ler os detalhes do trabalho",
+    "you": "você"
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

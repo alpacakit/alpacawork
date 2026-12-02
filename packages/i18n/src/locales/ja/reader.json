@@ -345,7 +345,6 @@
         "error": "停止",
         "expired": "失効",
         "question": "質問",
-        "reply": "返事",
         "report": "報告",
         "request": "依頼",
         "review": "報告",
@@ -415,7 +414,6 @@
       "asked": "手直しの依頼",
       "label": "その後",
       "later": "次のターンの {{at}}",
-      "laterReport": "次のターンの {{at}} に再報告",
       "report": "{{at}} に再報告",
       "reported": "再報告あり",
       "result": "{{at}} に手直し後の結果を報告"
@@ -424,16 +422,13 @@
     "anew": "新しい会話で開始",
     "anewTimes_other": "新しい会話で開始 {{count}}回",
     "asked": {
-      "by": "{{who}}が依頼",
       "none": "依頼"
     },
     "askedAgain": {
-      "by": "{{who}}が<b>手直しを依頼</b>",
       "none": "<b>手直しを依頼</b>",
       "of": "（{{at}} の報告）"
     },
     "askedFrom": "依頼元",
-    "askedTo": "{{who}}へ依頼",
     "because": {
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
@@ -476,16 +471,6 @@
       "jobs": "依頼と結果だけ",
       "label": "表示する内容",
       "only": "{{who}} だけを表示"
-    },
-    "judge": {
-      "at": "{{at}} に {{what}}を<b>{{took}}</b>",
-      "by": "{{who}}が{{what}}を<b>{{took}}</b>",
-      "byAt": "{{who}}が {{at}} に {{what}}を<b>{{took}}</b>",
-      "contents": "この報告の内容",
-      "none": "{{what}}を<b>{{took}}</b>",
-      "question": "質問「{{title}}」の成果",
-      "report": "この報告",
-      "turn": "このターンの結果"
     },
     "list": {
       "adopted": {
@@ -531,7 +516,6 @@
       "taken": "差し戻しの理由",
       "trigger": "目的や方針を変えた理由"
     },
-    "noMore": "その後、この担当への手直しの依頼はありません",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {
@@ -540,8 +524,12 @@
       "toNew": "古い順に並んでいます。新しい順にする",
       "toOld": "新しい順に並んでいます。古い順にする"
     },
-    "passed": "責任者へ伝えました",
+    "parentOf": "親タスク {{task}}",
     "people_other": "（{{count}}人）",
+    "pick": {
+      "other": "おすすめと別の案",
+      "recommended": "おすすめどおり"
+    },
     "placed": {
       "default": "設定どおり",
       "exception": "通常の選び方の例外",
@@ -552,11 +540,45 @@
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
     "reported": {
-      "by": "{{who}}が結果を報告",
       "none": "結果を報告"
     },
-    "saidTo": "{{who}}へ{{what}}",
+    "row": {
+      "again": {
+        "between": "{{from}}から{{who}}に<b>手直しの依頼</b>",
+        "in": "{{who}}から<b>手直しの依頼</b>",
+        "out": "{{who}}に<b>手直しを依頼</b>"
+      },
+      "answer": {
+        "between": "{{from}}から{{who}}に回答",
+        "in": "{{who}}から回答",
+        "out": "{{who}}に回答"
+      },
+      "record": {
+        "between": "{{from}}から{{who}}に{{what}}",
+        "in": "{{who}}から{{what}}",
+        "out": "{{who}}に{{what}}"
+      },
+      "report": {
+        "between": "{{from}}から{{who}}に報告",
+        "in": "{{who}}から報告",
+        "out": "{{who}}に報告"
+      },
+      "request": {
+        "between": "{{from}}から{{who}}に依頼",
+        "in": "{{who}}から依頼",
+        "out": "{{who}}に依頼"
+      },
+      "verdict": {
+        "between": "{{from}}が{{who}}の結果を<b>{{took}}</b>",
+        "in": "{{who}}が<b>{{took}}</b>",
+        "out": "{{who}}の結果を<b>{{took}}</b>"
+      }
+    },
     "skills": "スキル",
+    "slip": {
+      "to": "{{task}} の責任者へ依頼",
+      "work": "作業の流れで見る"
+    },
     "stats": {
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
@@ -605,13 +627,17 @@
     "unread": "全文を読み込めませんでした",
     "untilLast": "依頼から最後の作業まで {{time}}",
     "untilResult": "依頼から結果まで {{time}}",
+    "verdict": {
+      "question": "質問「{{title}}」"
+    },
     "whole": {
       "report": "報告の全文",
       "request": "依頼の全文"
     },
     "within": "（{{what}}）",
     "work": "作業の詳細",
-    "workUnread": "作業の詳細を読み込めませんでした"
+    "workUnread": "作業の詳細を読み込めませんでした",
+    "you": "あなた"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

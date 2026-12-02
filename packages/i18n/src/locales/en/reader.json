@@ -362,7 +362,6 @@
         "error": "Stopped",
         "expired": "Expired",
         "question": "Question",
-        "reply": "Reply",
         "report": "Report",
         "request": "Request",
         "review": "Report",
@@ -433,7 +432,6 @@
       "asked": "asked to fix it",
       "label": "Then",
       "later": "in the next turn at {{at}}",
-      "laterReport": "report fixed in the next turn at {{at}}",
       "report": "report fixed at {{at}}",
       "reported": "fixed report received",
       "result": "result fixed at {{at}}"
@@ -443,16 +441,13 @@
     "anewTimes_one": "{{count}} new conversation",
     "anewTimes_other": "{{count}} new conversations",
     "asked": {
-      "by": "{{who}} asked",
       "none": "Asked"
     },
     "askedAgain": {
-      "by": "{{who}} <b>asked to fix it</b>",
       "none": "<b>Asked to fix it</b>",
       "of": " (the report at {{at}})"
     },
     "askedFrom": "From",
-    "askedTo": "Asked {{who}}",
     "because": {
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
@@ -496,16 +491,6 @@
       "jobs": "Requests and results only",
       "label": "What to show",
       "only": "Show only {{who}}"
-    },
-    "judge": {
-      "at": "<b>{{took}}</b> {{what}} at {{at}}",
-      "by": "{{who}} <b>{{took}}</b> {{what}}",
-      "byAt": "{{who}} <b>{{took}}</b> {{what}} at {{at}}",
-      "contents": "what this report says",
-      "none": "<b>{{took}}</b> {{what}}",
-      "question": "the result of “{{title}}”",
-      "report": "this report",
-      "turn": "this turn's result"
     },
     "list": {
       "adopted": {
@@ -566,7 +551,6 @@
       "taken": "Why a result was sent back",
       "trigger": "Why the goal or policy changed"
     },
-    "noMore": "Afterwards, no request to this agent to fix it",
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {
@@ -575,9 +559,13 @@
       "toNew": "Oldest first. Show newest first",
       "toOld": "Newest first. Show oldest first"
     },
-    "passed": "Passed on to the owner",
+    "parentOf": "Parent {{task}}",
     "people_one": " ({{count}} agent)",
     "people_other": " ({{count}} agents)",
+    "pick": {
+      "other": "not the recommended choice",
+      "recommended": "as recommended"
+    },
     "placed": {
       "default": "As configured",
       "exception": "An exception to the usual choice",
@@ -588,11 +576,45 @@
     "placedWhy": "Why this model:",
     "reason": "Reason:",
     "reported": {
-      "by": "{{who}} reported the result",
       "none": "Reported the result"
     },
-    "saidTo": "{{what}} to {{who}}",
+    "row": {
+      "again": {
+        "between": "{{from}} <b>asked {{who}} to fix it</b>",
+        "in": "<b>Fix requested</b> by {{who}}",
+        "out": "<b>Asked {{who}} to fix it</b>"
+      },
+      "answer": {
+        "between": "{{from}} answered {{who}}",
+        "in": "Answer from {{who}}",
+        "out": "Answered {{who}}"
+      },
+      "record": {
+        "between": "{{what}} from {{from}} to {{who}}",
+        "in": "{{what}} from {{who}}",
+        "out": "{{what}} to {{who}}"
+      },
+      "report": {
+        "between": "{{from}} reported to {{who}}",
+        "in": "Report from {{who}}",
+        "out": "Reported to {{who}}"
+      },
+      "request": {
+        "between": "{{from}} asked {{who}}",
+        "in": "Request from {{who}}",
+        "out": "Asked {{who}}"
+      },
+      "verdict": {
+        "between": "{{who}}'s result <b>{{took}}</b> by {{from}}",
+        "in": "Result <b>{{took}}</b> by {{who}}",
+        "out": "{{who}}'s result <b>{{took}}</b>"
+      }
+    },
     "skills": "Skills",
+    "slip": {
+      "to": "Asked {{task}}'s owner",
+      "work": "See it in the work"
+    },
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
@@ -651,13 +673,17 @@
     "unread": "Could not read the full text",
     "untilLast": "Request to last work: {{time}}",
     "untilResult": "Request to result: {{time}}",
+    "verdict": {
+      "question": "Question “{{title}}”"
+    },
     "whole": {
       "report": "Full report",
       "request": "Full request"
     },
     "within": " ({{what}})",
     "work": "Work details",
-    "workUnread": "Could not read the work details"
+    "workUnread": "Could not read the work details",
+    "you": "you"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { i18n, startI18n } from '@alpacawork/i18n';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 import type { OpenTask } from '../src/domain/flow';
-import { answerLine, historyRows, recordKey, rowTargets } from '../src/domain/history-rows';
+import { answerLine, historyRows, rowTargets } from '../src/domain/history-rows';
 import type { ReportEvent } from '../src/domain/report-events';
 
 const tasks: Record<string, { parentId: string | null; title: string }> = {
@@ -17,37 +17,32 @@ const owner = { kind: 'owner', profileKey: 'claude' } as const;
 const by = (taskId: string) => ({ kind: 'parent', taskId, profileKey: 'claude' }) as const;
 const child = { taskId: 'T3', sourceTaskId: 'T3' };
 
-test('every record names both ends from left to right, and its mark says whether it went up or down the chain of command', () => {
-  const said = (fields: Partial<ReportEvent>) => { const [r] = rows(row(fields)); return [r!.name, r!.way]; };
+test('every record names both ends from left to right', () => {
+  const said = (fields: Partial<ReportEvent>) => { const [r] = rows(row(fields)); return r!.name; };
   const self = { party: 'self' };
-  const between = (from: object, to: object, way: string) => [{ ends: [from, to] }, way];
+  const between = (from: object, to: object) => ({ ends: [from, to] });
   const parent = { party: 'parent', taskId: 'T1', title: '親の題' }, kid = { party: 'child', taskId: 'T3', title: '子の題' };
-  // Down: a request or an answer to someone under whom it came from.
-  expect(said({ kind: 'request', author: { kind: 'human' }, by: 'human' })).toEqual(between({ party: 'you' }, self, 'down'));
-  expect(said({ kind: 'request', author: { kind: 'main' }, by: 'main' })).toEqual(between({ party: 'coordinator' }, self, 'down'));
-  expect(said({ kind: 'request', author: by('T1'), recipient: { role: 'owner', profileKey: 'claude' } })).toEqual(between(parent, self, 'down'));
-  expect(said({ kind: 'request', ...child, author: by('T2') })).toEqual(between(self, kid, 'down'));
-  expect(said({ kind: 'request', author: owner, recipient: { role: 'member', profileKey: 'codex' } })).toEqual(between(self, { party: 'member' }, 'down'));
-  expect(said({ kind: 'request', ...child, author: { kind: 'human' }, by: 'human' })).toEqual(between({ party: 'you' }, kid, 'down'));
-  expect(said({ kind: 'answer', ...child, author: { kind: 'main' }, by: 'main', answers: 'q', text: '' })).toEqual(between({ party: 'coordinator' }, kid, 'down'));
-  // Up: a report, a question or a record to someone above whom it came from, an ancestor further up too.
-  expect(said({ kind: 'report', author: owner })).toEqual(between(self, parent, 'up'));
-  expect(said({ kind: 'report', ...child, author: owner })).toEqual(between(kid, self, 'up'));
-  expect(said({ kind: 'question', author: owner, askedTo: 'T0' })).toEqual(between(self, { party: 'other', taskId: 'T0', title: '上' }, 'up'));
-  expect(said({ kind: 'question', author: owner, askedTo: 'user' })).toEqual(between(self, { party: 'you' }, 'up'));
-  expect(said({ kind: 'comment', author: { kind: 'member', profileKey: 'codex' } })).toEqual(between({ party: 'member' }, self, 'up'));
-  // Neither: between two that are not one above the other, or a record of the open Task alone.
-  expect(said({ kind: 'comment', author: by('T4') })).toEqual(between({ party: 'other', taskId: 'T4', title: '兄弟の題' }, self, 'by'));
-  expect(said({ kind: 'comment', author: owner })).toEqual([{ own: self }, 'by']);
-  // Further down the tree: a grandchild asks the open Task (up), and is answered (down).
+  // A request or an answer.
+  expect(said({ kind: 'request', author: { kind: 'human' }, by: 'human' })).toEqual(between({ party: 'you' }, self));
+  expect(said({ kind: 'request', author: { kind: 'main' }, by: 'main' })).toEqual(between({ party: 'coordinator' }, self));
+  expect(said({ kind: 'request', author: by('T1'), recipient: { role: 'owner', profileKey: 'claude' } })).toEqual(between(parent, self));
+  expect(said({ kind: 'request', ...child, author: by('T2') })).toEqual(between(self, kid));
+  expect(said({ kind: 'request', author: owner, recipient: { role: 'member', profileKey: 'codex' } })).toEqual(between(self, { party: 'member' }));
+  expect(said({ kind: 'request', ...child, author: { kind: 'human' }, by: 'human' })).toEqual(between({ party: 'you' }, kid));
+  expect(said({ kind: 'answer', ...child, author: { kind: 'main' }, by: 'main', answers: 'q', text: '' })).toEqual(between({ party: 'coordinator' }, kid));
+  // A report, a question or a record, to an ancestor further up too.
+  expect(said({ kind: 'report', author: owner })).toEqual(between(self, parent));
+  expect(said({ kind: 'report', ...child, author: owner })).toEqual(between(kid, self));
+  expect(said({ kind: 'question', author: owner, askedTo: 'T0' })).toEqual(between(self, { party: 'other', taskId: 'T0', title: '上' }));
+  expect(said({ kind: 'question', author: owner, askedTo: 'user' })).toEqual(between(self, { party: 'you' }));
+  expect(said({ kind: 'comment', author: { kind: 'member', profileKey: 'codex' } })).toEqual(between({ party: 'member' }, self));
+  // A sibling's record, or a record of the open Task alone.
+  expect(said({ kind: 'comment', author: by('T4') })).toEqual(between({ party: 'other', taskId: 'T4', title: '兄弟の題' }, self));
+  expect(said({ kind: 'comment', author: owner })).toEqual({ own: self });
+  // Further down the tree: a grandchild asks the open Task, and is answered.
   const grandchild = { party: 'other', taskId: 'T5', title: '孫の題' };
-  expect(said({ kind: 'question', taskId: 'T5', sourceTaskId: 'T5', author: owner, askedTo: 'T2' })).toEqual(between(grandchild, self, 'up'));
-  expect(said({ kind: 'answer', taskId: 'T5', sourceTaskId: 'T5', author: by('T2'), answers: 'q', text: '' })).toEqual(between(self, grandchild, 'down'));
-  // A Task the tree does not know is neither above nor under.
-  expect(said({ kind: 'comment', author: by('T9') })[1]).toBe('by');
-  // The open Task missing from the index still has its own parent, so a question past it goes up.
-  const [unindexed] = historyRows([row({ kind: 'question', author: owner, askedTo: 'T0' })], open, id => id === 'T2' ? undefined : tasks[id]);
-  expect(unindexed!.way).toBe('up');
+  expect(said({ kind: 'question', taskId: 'T5', sourceTaskId: 'T5', author: owner, askedTo: 'T2' })).toEqual(between(grandchild, self));
+  expect(said({ kind: 'answer', taskId: 'T5', sourceTaskId: 'T5', author: by('T2'), answers: 'q', text: '' })).toEqual(between(self, grandchild));
 });
 
 test('a row stands for each record: a member\'s words, a child\'s request and an answer are not folded under another', () => {
@@ -125,18 +120,13 @@ test('closed waits use the nearest later record of their own Task and kind, skip
   expect(rows(latest, member, elsewhere, review).at(-1)!.outcome).toEqual({ kind: 'closed', why: 'invalidated' });
 });
 
-test('a dialogue stands as your words and the Coordinator\'s reply, each with its own name', () => {
+test('a dialogue is one row: your words to the Coordinator, its reply the body', () => {
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '**答え**です\n続き', mark: null });
-  const [reply, words] = rows(said);
-  expect([reply!.name, reply!.way]).toEqual([{ ends: [{ party: 'coordinator' }, { party: 'you' }] }, 'up']);
-  expect(reply!.report).toMatchObject({ replyTo: said.key, text: '答えです', description: said.description });
-  // Your words go to the Coordinator, who answers in the row above: neither end is the open Task.
-  expect([words!.name, words!.way]).toEqual([{ ends: [{ party: 'you' }, { party: 'coordinator' }] }, 'down']);
-  // Your words are the record's own row and its body; each row is its own address.
-  expect(words!.report).toMatchObject({ key: said.key, description: '聞きます' });
-  expect([reply!.key, words!.key]).toEqual([`${said.key}:reply`, said.key]);
-  expect(rowTargets([reply!, words!]).get(said.key)).toBe(said.key);
-  expect([recordKey(reply!.key), recordKey(words!.key)]).toEqual([said.key, said.key]);
+  const [words, ...more] = rows(said);
+  expect(more).toEqual([]);
+  expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator' }] });
+  expect(words!.report).toMatchObject({ key: said.key, text: '聞きます', description: said.description });
+  expect(rowTargets([words!]).get(said.key)).toBe(said.key);
 });
 
 // A record that says anything else than the one above it keeps its row.
@@ -196,9 +186,7 @@ test('every end but yours is named by the Run at that end: the writer, the Run t
     .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
   // The Coordinator by the Run that took the screen message, at either end; without one, by its word alone.
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '答えです', mark: null, coordinator: opus });
-  const [reply, words] = rows(said);
-  expect(reply!.name).toEqual({ ends: [{ party: 'coordinator', agent: 'opus(high)' }, { party: 'you' }] });
-  expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
+  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)' });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main' })[0]).toEqual({ party: 'coordinator' });
   // A record of the open Task alone, by the Run that wrote it.

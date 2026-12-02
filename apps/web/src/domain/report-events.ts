@@ -14,7 +14,7 @@ export type ReportEvent = {
   /** Record links projected by the backend, never guessed from wording or nearby times. */
   id: string; taskId: string; author?: HistoryEvent["author"]; recipient?: HistoryEvent["recipient"]; coordinator?: HistoryEvent["coordinator"];
   answers?: string; message?: string; wordsKey?: string; askedTo?: HistoryEvent["askedTo"];
-  answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
+  answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; picks?: HistoryEvent["picks"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
   /** Membership in the server's userQuestions projection, including held questions. */
   userQuestion?: boolean;
   /** A card's mark: what a placement reported, asked or commented (reportMark). Null on a quiet row. */
@@ -41,8 +41,6 @@ export type ReportEvent = {
   question?: string;
   /** A wait (question or review) closed by something other than its answer or confirmation (released): drawn quiet, saying why. */
   released?: Released;
-  /** A dialogue's reply as a row of its own: the dialogue's key, which its gallery and its address stay on. */
-  replyTo?: string;
   /** Who wrote it when not a placement, as the backend recorded it: you on the screen, or the Coordinator. */
   by?: "human" | "main";
   /** The state a person's or the Coordinator's act alone set (a hold, its return, a confirmation, a stop). */
@@ -70,7 +68,7 @@ export const FINISH_MARK = { kind: "approve", tone: "done" } as const satisfies 
 export const STOP_MARK = { kind: "error", tone: "error" } as const satisfies NonNullable<ReportEvent["mark"]>;
 
 /**
- * A record's one colour in the column, said by what it did to the work and never by which way it went: its rail
+ * A record's one colour in the column, said by what it did to the work: its rail
  * mark and the line drawn beside it when it is pointed at or jumped to agree. In the state colours (tone.ts):
  * stopped by a failure (error), finished (done), waiting on you (turn, only while your turn waits on it; once
  * answered it is quiet), or set to work: an instruction or an answer, which wake the one they go to, or a record that
@@ -119,6 +117,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
     answerText: event.answerText, quote: event.quote, wroteIn: event.runId, consumedBy: event.consumedBy, causes: event.causes,
     ...(event.note ? { note: event.note } : {}),
     ...(event.answerFiles ? { answerFiles: event.answerFiles } : {}),
+    ...(event.picks ? { picks: event.picks } : {}),
     ...(event.cause ? { cause: event.cause } : {}),
     ...(event.carriedOn ? { carriedOn: true } : {}),
     ...(event.turn ? { turn: event.turn } : {}),

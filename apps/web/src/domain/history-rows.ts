@@ -12,11 +12,6 @@ export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string
  */
 export type RowName = { own: NameEnd } | { ends: readonly [NameEnd, NameEnd] };
 /**
- * The rail's mark: up when a record went to someone above whom it came from (a report, a question, a member's result),
- * down when it went to someone under them (a request, an answer), and neither between two that are not one above the other.
- */
-export type RowWay = 'up' | 'down' | 'by';
-/**
  * How a question or a review ended, or that it still waits: `closed` when no later record says more than the closure,
  * and `again`, `replaced` or `resumed` when the next record of that Task says why it closed.
  */
@@ -29,7 +24,7 @@ export type RowOutcome =
  * One row. `older`: the records right below it with the same words and the same body, newest first, which it stands for.
  * `sameTitle`: the row above has the same words over a different body, so what this one says is that they differ.
  */
-export type HistoryRow = { key: string; report: ReportEvent; flow: Flow; name: RowName; way: RowWay;
+export type HistoryRow = { key: string; report: ReportEvent; flow: Flow; name: RowName;
   older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string };
 
 type Said = { report: ReportEvent; flow: Flow };
@@ -51,34 +46,6 @@ export function rowName({ from, to }: Flow, agent?: (end: FlowEnd, side: 'from' 
   return !to || sameEnd(from, to) ? { own: named(from, 'from') } : { ends: [named(from, 'from'), named(to, 'to')] };
 }
 
-/**
- * The one rule for which way a record went, read from the chain of command and never from its kind: you are above the
- * Coordinator, the Coordinator above every Task, a Task above the Tasks under it, and a Task's responsible above its members.
- */
-export function rowWay({ from, to }: Flow, taskOf: TaskLookup): RowWay {
-  if (!to || sameEnd(from, to)) return 'by';
-  return above(to, from, taskOf) ? 'up' : above(from, to, taskOf) ? 'down' : 'by';
-}
-const LINE: Partial<Record<Party, number>> = { parent: 0, self: 1, child: 2 };
-function above(high: FlowEnd, low: FlowEnd, taskOf: TaskLookup): boolean {
-  if (high.party === 'you') return low.party !== 'you';
-  if (high.party === 'coordinator') return low.party !== 'you' && low.party !== 'coordinator';
-  if (!high.taskId || high.role === 'member' || !low.taskId) return false;
-  if (low.role === 'member' && low.taskId === high.taskId) return true;
-  // The open Task's parent, the open Task and its children stand in one line whatever the tree index has read yet.
-  const line = LINE[high.party], under = LINE[low.party];
-  if (line !== undefined && under !== undefined) return line < under;
-  // The Tasks above the lower end, nearest first, until the tree no longer says (a lap stops it).
-  const seen = new Set<string>();
-  for (let id = taskOf(low.taskId)?.parentId; id && !seen.has(id); id = taskOf(id)?.parentId) {
-    if (id === high.taskId) return true;
-    seen.add(id);
-  }
-  return false;
-}
-
-/** The record a row's address stands for, as History reads and acquires it: a dialogue's reply is part of its dialogue. */
-export const recordKey = (address: string) => address.endsWith(':reply') ? address.slice(0, -':reply'.length) : address;
 
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
@@ -87,7 +54,7 @@ function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
     && (a.profileKey ?? '') === (b.profileKey ?? '') && (a.modelId ?? null) === (b.modelId ?? null) && (a.effort ?? null) === (b.effort ?? null);
 }
 /** Two rows say the same words: the same kind from and to the same people, about the same Task, in the same words. */
-const sameWords = (a: Said, b: Said) => !!a.report.text && !a.report.replyTo && a.report.kind !== 'dialogue'
+const sameWords = (a: Said, b: Said) => !!a.report.text && a.report.kind !== 'dialogue'
   && a.report.kind === b.report.kind && a.report.taskId === b.report.taskId && a.report.text === b.report.text
   && sameWordEnd(a.flow.from, b.flow.from) && sameWordEnd(a.flow.to, b.flow.to);
 /**
@@ -149,24 +116,11 @@ function closedBy(report: ReportEvent, why: Released, next: ReportEvent | undefi
  * What a row cannot say by itself (how a wait ended) is read from the records after it, here and nowhere else.
  */
 export function historyRows(reports: readonly ReportEvent[], open: OpenTask, taskOf: TaskLookup, agentAt?: EndAgent): HistoryRow[] {
-  // The open Task's own parent is known whether or not the tree index has it yet, so a way up from it is too.
-  const treeOf: TaskLookup = id => taskOf(id) ?? (id === open.id ? { parentId: open.parentId, title: '' } : undefined);
   const flowOf = (report: ReportEvent) => reportFlow(report, open, taskOf);
   const shown: Said[] = [];
   const show = (report: ReportEvent) => shown.push({ report, flow: flowOf(report) });
-  /**
-   * A dialogue is one record of two people's words: the reply stands as the Coordinator's own row, above what it answers,
-   * and your words are the record's own row, whose body they are, read whole when it opens as any row whose words are its
-   * body. Each row is its own address (its key): the record's for your words, `:reply` added for the reply.
-   */
-  for (const report of reports) {
-    if (displayKind(report) === 'record') continue;
-    if (report.kind !== 'dialogue') show(report);
-    else {
-      if (report.description) show({ ...report, key: `${report.key}:reply`, replyTo: report.key, text: firstReportLine(report.description) });
-      show({ ...report, description: report.text || null });
-    }
-  }
+  // A dialogue is one row: your words, and the Coordinator's reply under them (its body).
+  for (const report of reports) if (displayKind(report) !== 'record') show(report);
   const answers = new Map<string, Said>();
   const questions = new Map<string, string>();
   // Oldest last: a later answer to a closed question is a Request, so the first answer that closed it is the oldest here.
@@ -208,7 +162,7 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   };
   return foldRepeats(shown).map(row => {
     const asks = row.report.kind === 'answer' && row.report.answers ? questions.get(`${row.report.taskId}:${row.report.answers}`) : undefined;
-    return { key: row.report.key, report: row.report, flow: row.flow, name: rowName(row.flow, agentAt && ((end, side) => agentAt(end, row.report.at, side))), way: rowWay(row.flow, treeOf), older: row.older, sameTitle: row.sameTitle,
+    return { key: row.report.key, report: row.report, flow: row.flow, name: rowName(row.flow, agentAt && ((end, side) => agentAt(end, row.report.at, side))), older: row.older, sameTitle: row.sameTitle,
       outcome: outcomeOf(row), ...(asks ? { asks } : {}) };
   });
 }
@@ -231,7 +185,7 @@ export function sameRow(a: HistoryRow, b: HistoryRow): boolean {
     const keys = Object.keys(left);
     return keys.length === Object.keys(right).length && keys.every(key => same(left[key], right[key]));
   };
-  return a === b || a.sameTitle === b.sameTitle && a.way === b.way && a.asks === b.asks && same(a.name, b.name) && same(a.outcome, b.outcome)
+  return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.name, b.name) && same(a.outcome, b.outcome)
     && a.older.length === b.older.length && a.older.every((each, at) => fields(each, b.older[at]!)) && fields(a.report, b.report) && same(a.flow, b.flow);
 }
 

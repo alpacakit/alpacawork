@@ -109,7 +109,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   const below: never[] = [];
   function Card() {
     const live = useLiveTurn(turn, runs, below);
-    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} ask={null} /></>;
+    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} /></>;
   }
   const { container } = render(page(client(), <Card />));
   await waitFor(() => expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]));
@@ -131,7 +131,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
   function Card({ done }: { done: boolean }) {
     const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
     const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs as never, none_);
-    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} ask={null} /></>;
+    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} /></>;
   }
   read.work.mockImplementation(async () => value(false));
   const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
@@ -156,7 +156,7 @@ test("in the card, work with nothing said of it yet is held, and a Task below sh
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   function Card() {
     const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs, below);
-    return <LiveRest live={live} ask={null} />;
+    return <LiveRest live={live} />;
   }
   const { container } = render(page(client(), <Card />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));

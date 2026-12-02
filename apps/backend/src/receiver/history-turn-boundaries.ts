@@ -139,6 +139,10 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       // The dialogue's response lives on the same projected event as the user's words.
       if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
       if (linked && turn.result?.kind === 'dialogue' && event.kind === 'request') turn.result = null;
+    } else if (event.fromChild && event.kind === 'request' && event.message && messages.has(event.message)) {
+      // What the Coordinator passed on to a child of words said here is covered by those words, as what it passed on here is.
+      turn = messages.get(event.message)!;
+      part = 'covered';
     } else {
       const run = runOf(event);
       // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.

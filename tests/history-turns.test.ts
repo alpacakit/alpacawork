@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -113,7 +113,7 @@ test('a Run woken by a return goes on with what was asked last, and the work it 
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
   const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
   const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
-  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1)]);
+  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1), at(4)]);
   assert.deepEqual(turns.start?.jobs.map(job => job.id), ['w1']);
   assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9), at(13)]);
 });
@@ -378,6 +378,21 @@ test('two questions from one Run are counted separately and name their original 
   assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
 });
 
+test('what the Coordinator passed on of your words to a child stands in the parent\'s History with those words; other requests to it do not', () => {
+  const said = (message: string): TaskActor => ({ kind: 'main', provider: 'claude', conversationId: 'space', message });
+  const parent = { ...bundle('T2'), dialogues: [{ taskId: 'T2', messageId: 'here', at: at(1), words: 'Hide empty results.', answer: 'I asked both.' }],
+    placements: [place('T2', 'owner')], requests: [request('mine', 'T2', 'owner', 2, said('here'), null)] };
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child-owner')],
+    requests: [request('passed', 'T3', 'child-owner', 2, said('here'), null), request('other', 'T3', 'child-owner', 3, said('elsewhere'), null)] };
+  const history = new ProjectedHistory();
+  // Before the words are recorded here, the child's request is the child's own; once they are, the same History shows it.
+  const before = history.read(frame(new FakeRecords([bundle('P1'), { ...parent, dialogues: [] }, child])), 'T2');
+  assert.equal(before.events.some(event => event.id === 'passed'), false);
+  const page = history.read(frame(new FakeRecords([bundle('P1'), parent, child], pv(2))), 'T2');
+  const requests = page.events.filter(event => event.kind === 'request');
+  assert.deepEqual(requests.map(event => [event.taskId, event.id, event.turn?.part]).sort(), [['T2', 'mine', 'covered'], ['T3', 'passed', 'covered']]);
+});
+
 test('a project has no turns: its History is what was asked of the Tasks under it and what they said', () => {
   const page = new ProjectedHistory().read(frame(new FakeRecords([bundle('P1'), { ...bundle('T2', 'P1', [report('done', 4, 'R1')]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 5)] }])), 'P1');
@@ -414,7 +429,7 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   const { turns } = await history.work(point, 'T2', ['start', 'answer'], new RunTallyCache('/none', (async () => null) as never));
   assert.deepEqual(turns.start!.jobs.filter(job => job.request).map(job => job.id), ['w1']);
   assert.deepEqual(turns.answer!.jobs.filter(job => job.request).map(job => job.id), ['w2']);
-  assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9)]);
+  assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9), at(10)]);
   for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
   assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
   assert.equal(page.events.find(event => event.id === 'joined')?.title, 'Revisa los registros. Conserva los datos.');
@@ -459,6 +474,44 @@ test('an answer taken in by the owner still running, a request nobody ran yet an
   assert.deepEqual(turns.start!.notes.map(note => note.kind === 'placed' && note.note), ['limited']);
   assert.deepEqual(page.turns!.start!.reasons, ['placed:exception']);
   assert.deepEqual(turns.answer!.seats.filter(seat => seat.role === 'member').map(seat => seat.agent), ['claude', 'codex']);
+});
+
+test('work a child went on with after an answer is asked by whoever sent the request, and its line runs while its Runs do', async () => {
+  // The parent asks; the child asks back and goes on once answered; the parent's next request joins the Run still going.
+  const parent = { ...bundle('T1', 'P1'), placements: [place('T1', 'owner')], requests: [request('start', 'T1', 'owner', 1, human, 'R1')],
+    runs: [run('R1', 'T1', 'owner', 'start', 1, 30)] };
+  const child = { ...bundle('T2', 'T1', [entry('asked', 5, { kind: 'asked', actor: { kind: 'placement', placementId: 'child' }, askedTo: 'T1', title: 'Which?', runId: 'R2',
+    decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }), entry('done', 19, { actor: { kind: 'placement', placementId: 'child' }, runId: 'R3', fromState: 'doing', toState: 'done' })]),
+  placements: [place('T2', 'child')],
+  requests: [request('ask', 'T2', 'child', 2, owner, 'R2'), request('wake', 'T2', 'child', 7, { kind: 'placement', placementId: 'child' }, 'R3', { purpose: 'return_continuation' }),
+    request('more', 'T2', 'child', 9, owner, 'R4')],
+  runs: [run('R2', 'T2', 'child', 'ask', 2, 5, { caller: { run: 'R1' } }), run('R3', 'T2', 'child', 'wake', 7, 20, { caller: { run: 'R2' }, resumes: 'R2' }),
+    run('R4', 'T2', 'child', 'more', 9, 9, { caller: { run: 'R1' }, state: 'joined', into: 'R3', started_at: null })] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), parent as never, child as never]));
+  const keys = [...new Set(history.read(point, 'T1').events.map(event => event.turn!.key))];
+  const { turns } = await history.work(point, 'T1', keys, new RunTallyCache('/none', (async () => null) as never));
+  const work = Object.values(turns as Record<string, TurnWork>).find(each => each.jobs.some(job => job.id === 'more'))!;
+  const seatOf = (key: string | null) => work.seats.find(seat => seat.key === key);
+  const more = work.jobs.find(job => job.id === 'more')!;
+  // Asked by the parent's owner, not by the child's own earlier Run, so its report goes back to the parent.
+  assert.deepEqual([seatOf(more.asker)?.role, seatOf(more.asker)?.task], ['owner', 'T1']);
+  assert.equal(more.report?.at, at(19));
+  // The child's line is drawn for each of its Runs, from when each started.
+  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to]), [[at(2), at(5)], [at(7), at(20)]]);
+});
+
+test('an answer names the choices it was read as naming when it came, by their names as asked', () => {
+  const at = '2026-12-02T03:00:00.000Z', actor: TaskActor = { kind: 'placement', placementId: 'p1' };
+  const asked = { id: 'q1', kind: 'asked', at, title: 'May I ask the user?', description: null, actor, fromState: null, toState: null, askedTo: 'T1',
+    decide: [{ decide_question: 'Ask', decide_choices: [{ decide_choice: '問う この案のまま', decide_choice_recommended: 'clear' }, { decide_choice: '直す 先に' }] },
+      { decide_question: 'Name', decide_choices: [{ decide_choice: 'Atlas' }] }] } as TaskLog;
+  const answer = (items: NonNullable<TaskLog['answerParts']>['items']) => ({ id: 'a1', kind: 'answered', at, title: null, description: null, actor, fromState: null, toState: null,
+    questionId: 'q1', answerParts: { source: 'relay', words: true, items } }) as TaskLog;
+  // A choice not the recommended one, and a choice where nothing was recommended.
+  assert.deepEqual(answerPicks(answer([{ n: 1, kind: 'choice', choice: 2, recommended: false, words: true }, { n: 2, kind: 'choice', choice: 1, recommended: false, words: false }]), asked),
+    [{ n: 1, choice: '直す 先に', recommended: false }, { n: 2, choice: 'Atlas', recommended: null }]);
+  // Words it was not read as naming a choice name none.
+  assert.equal(answerPicks(answer([{ n: 1, kind: 'unmatched', words: true }]), asked), undefined);
 });
 
 test('analysis links a child return to the original words and accounts for shared and unlinked launches once', async () => {

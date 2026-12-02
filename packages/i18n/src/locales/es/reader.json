@@ -380,7 +380,6 @@
         "error": "Detención",
         "expired": "Caducada",
         "question": "Pregunta",
-        "reply": "Contestación",
         "report": "Informe",
         "request": "Solicitud",
         "review": "Informe",
@@ -452,7 +451,6 @@
       "asked": "se pidió corregirlo",
       "label": "Después",
       "later": "en el turno siguiente a las {{at}}",
-      "laterReport": "informe corregido en el turno siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
       "reported": "informe corregido recibido",
       "result": "resultado corregido a las {{at}}"
@@ -463,16 +461,13 @@
     "anewTimes_one": "{{count}} conversación nueva",
     "anewTimes_other": "{{count}} conversaciones nuevas",
     "asked": {
-      "by": "{{who}} lo pidió",
       "none": "Solicitud"
     },
     "askedAgain": {
-      "by": "{{who}} <b>pidió corregirlo</b>",
       "none": "<b>Se pidió corregirlo</b>",
       "of": " (el informe de las {{at}})"
     },
     "askedFrom": "Origen",
-    "askedTo": "Solicitud a {{who}}",
     "because": {
       "another_ai": " (siguió otra IA)",
       "asked": " (a petición)",
@@ -517,16 +512,6 @@
       "jobs": "Solo solicitudes y resultados",
       "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
-    },
-    "judge": {
-      "at": "Se <b>{{took}}</b> {{what}} a las {{at}}",
-      "by": "{{who}} <b>{{took}}</b> {{what}}",
-      "byAt": "{{who}} <b>{{took}}</b> {{what}} a las {{at}}",
-      "contents": "lo que dice este informe",
-      "none": "Se <b>{{took}}</b> {{what}}",
-      "question": "el resultado de «{{title}}»",
-      "report": "este informe",
-      "turn": "el resultado de este turno"
     },
     "list": {
       "adopted": {
@@ -602,7 +587,6 @@
       "taken": "Por qué se devolvió",
       "trigger": "Por qué cambió el objetivo o la política"
     },
-    "noMore": "Después, no se le pidió a este agente que lo corrigiera",
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {
@@ -611,10 +595,14 @@
       "toNew": "Primero los más antiguos. Mostrar primero los más recientes",
       "toOld": "Primero los más recientes. Mostrar primero los más antiguos"
     },
-    "passed": "Transmitido al responsable",
+    "parentOf": "Tarea superior {{task}}",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
+    "pick": {
+      "other": "no es la opción recomendada",
+      "recommended": "opción recomendada"
+    },
     "placed": {
       "default": "Según la configuración",
       "exception": "Excepción a la elección habitual",
@@ -625,11 +613,45 @@
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
     "reported": {
-      "by": "{{who}} informó el resultado",
       "none": "Informó el resultado"
     },
-    "saidTo": "{{what}} a {{who}}",
+    "row": {
+      "again": {
+        "between": "<b>Corrección pedida</b> por {{from}} a {{who}}",
+        "in": "<b>Corrección pedida</b> por {{who}}",
+        "out": "<b>Corrección pedida</b> a {{who}}"
+      },
+      "answer": {
+        "between": "Respuesta de {{from}} a {{who}}",
+        "in": "Respuesta de {{who}}",
+        "out": "Respuesta a {{who}}"
+      },
+      "record": {
+        "between": "{{what}} de {{from}} a {{who}}",
+        "in": "{{what}} de {{who}}",
+        "out": "{{what}} a {{who}}"
+      },
+      "report": {
+        "between": "Informe de {{from}} a {{who}}",
+        "in": "Informe de {{who}}",
+        "out": "Informe a {{who}}"
+      },
+      "request": {
+        "between": "Solicitud de {{from}} a {{who}}",
+        "in": "Solicitud de {{who}}",
+        "out": "Solicitud a {{who}}"
+      },
+      "verdict": {
+        "between": "Resultado de {{who}} <b>{{took}}</b> por {{from}}",
+        "in": "Resultado <b>{{took}}</b> por {{who}}",
+        "out": "Resultado de {{who}} <b>{{took}}</b>"
+      }
+    },
     "skills": "Skills",
+    "slip": {
+      "to": "Pedido al responsable de {{task}}",
+      "work": "Verlo en el trabajo"
+    },
     "stats": {
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
@@ -680,12 +702,12 @@
       "failed_other": "{{count}} fallos"
     },
     "took": {
-      "addition": "adoptó (y pidió más)",
-      "adopted": "adoptó",
-      "dropped": "descartó",
-      "fix": "devolvió",
-      "new_request": "adoptó (y pidió otro trabajo)",
-      "redo": "devolvió (para rehacer)"
+      "addition": "adoptado (y se pidió más)",
+      "adopted": "adoptado",
+      "dropped": "descartado",
+      "fix": "devuelto",
+      "new_request": "adoptado (y se pidió otro trabajo)",
+      "redo": "devuelto (para rehacer)"
     },
     "total": "{{tokens}} tokens en total",
     "trigger": {
@@ -698,13 +720,17 @@
     "unread": "No se pudo leer el texto completo",
     "untilLast": "De la solicitud al último trabajo: {{time}}",
     "untilResult": "De la solicitud al resultado: {{time}}",
+    "verdict": {
+      "question": "Pregunta «{{title}}»"
+    },
     "whole": {
       "report": "Informe completo",
       "request": "Solicitud completa"
     },
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
-    "workUnread": "No se pudieron leer los detalles del trabajo"
+    "workUnread": "No se pudieron leer los detalles del trabajo",
+    "you": "ti"
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

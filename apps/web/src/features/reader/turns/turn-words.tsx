@@ -12,6 +12,30 @@ const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", 
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
 export const seatTint = (seat: TurnSeat) => isAsker(seat) ? SEAT_TINT[seat.role] : undefined;
 
+/**
+ * Which way a row of the work goes, told from the open Task's responsible: what it sends goes `out` to `who`, what it
+ * takes comes `in` from `who`, and what passes between others goes from `from` to `who`. Its words follow this alone.
+ */
+export type Ends = { side: "out" | "in" | "between"; who: string; from: string };
+export function endsOf(from: TurnSeat | undefined, to: TurnSeat | undefined, name: (seat: TurnSeat) => string): Ends | null {
+  if (!from && !to) return null;
+  if (from?.role === "owner") return { side: "out", who: to ? name(to) : "", from: "" };
+  if (to?.role === "owner") return { side: "in", who: from ? name(from) : "", from: "" };
+  // Between others, both ends are named, or the row keeps its short word.
+  return from && to ? { side: "between", who: name(to), from: name(from) } : null;
+}
+/** A row's words by its way: `fallback` where it has nobody at its other end. */
+export function useRowWords() {
+  const { t, spaced } = useTurnWords();
+  return (kind: "request" | "again" | "report" | "verdict" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") => {
+    if (!ends?.who) return { k: fallback, values };
+    const k = `turns.row.${kind}.${ends.side}`;
+    // Japanese and Chinese set a space beside Latin letters: before a name too, where the sentence runs into it.
+    const form = t(k as "turns.work", { who: "\u0001", from: "\u0002", took: "", what: "" }), spacing = spaced("A") !== "A";
+    const set = (name: string, slot: string) => spacing && form.indexOf(slot) > 0 && /^[\x21-\x7e]/.test(name) ? ` ${spaced(name)}` : spaced(name);
+    return { k, values: { ...values, who: set(ends.who, "\u0001"), from: set(ends.from, "\u0002") } };
+  };
+}
 /** A model's one word for a narrow place: its family, without its maker and version. */
 export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
@@ -20,8 +44,8 @@ export function shortModel(model: string): string {
 export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
 
 /** What a verdict is to the eye: sent back, set aside, or used. */
-export const verdictTone = (verdict: TurnVerdict) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
-export const verdictIcon = (verdict: TurnVerdict): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
+export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 
@@ -57,12 +81,15 @@ export function Said({ k, values, tone, children }: { k: string; values: Record<
 }
 
 /** How a result sent back ended: in its mark and its word, so never by colour alone. Nothing recorded, nothing said. */
-export function EndWord({ end, chained }: { end: End; chained?: boolean }) {
+export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; quiet?: boolean }) {
   const { reader: t } = useFeedWords();
   if (end === "reported") return null;
   const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
   if (end === "working") return <span className="text-soft">{word}</span>;
-  return <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold" style={{ color: end === "sentBack" ? SENT_BACK_INK : END_TONE[end] }}><Icon name={END_ICON[end]} className="size-3.5" />{word}</span>;
+  // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.
+  const tone = end === "sentBack" ? SENT_BACK_INK : END_TONE[end];
+  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap ${quiet ? "text-row-words" : "font-semibold"}`} style={quiet ? undefined : { color: tone }}>
+    <span className="inline-flex" style={{ color: tone }}><Icon name={END_ICON[end]} className="size-3.5" /></span>{word}</span>;
 }
 
 /** Skills and MCP, named: the mark, what they are, and their names. */

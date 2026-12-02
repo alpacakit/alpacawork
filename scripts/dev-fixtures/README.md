@@ -30,6 +30,11 @@ node scripts/dev-fixtures/list-scene.ts --dest /tmp/my-list-scene --hold-seconds
 # no active Runs; parent only. Use it like list-scene.
 node scripts/dev-fixtures/child-working-scene.ts --dest /tmp/my-child-scene --hold-seconds 1800
 
+# One turn of a parent's work in the working card: a child reports as asked after asking its member, one goes on after
+# your answer and takes in the parent's next request while it runs, one works on since your answer, one fails and reports
+# when asked again. Open T300 and its card's flow row. Use it like list-scene.
+node scripts/dev-fixtures/flow-scene.ts --dest /tmp/my-flow-scene --hold-seconds 1800
+
 # Reports with diffs: this repository's previous commit vs HEAD (override with --base/--head);
 # two document-only branches; no changed files; absolute code paths; and added/removed code and documents.
 # The code-path sample registers git and worktree directories in config.yaml beside the fixture at <dest>-code,

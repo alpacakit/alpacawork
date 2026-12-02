@@ -1,11 +1,11 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { feedTurns, listedSeats, seatOutcome, workItems } from "../src/domain/history-turns";
+import { feedTurns, listedSeats, seatOutcome, seatsOfWork, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const row = (key: string, minute: number, kind: string, turn?: { key: string; part: string }, more: object = {}) => ({ key, report: { key, id: key, kind, at: at(minute), text: key, taskId: "T1", ...(turn ? { turn } : {}), ...more },
-  flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, way: "by", older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
+  flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
 const head = (version: string): TurnHead => ({ from: at(0), to: null, seats: 1, version, live: false, reasons: [] });
 
 test("a turn's records are its end, its work and what was asked; what waits on somebody is never folded into the work", () => {
@@ -64,4 +64,26 @@ test("a child's members stand under it, and what the jobs say is not said again 
   // The failure the job says is said once; a Run another took over from says its own.
   expect(items.map(item => item.key).sort()).toEqual(["1", "note", "run:R8:finished"]);
   expect(feedTurns([], new Map([["t", head("1")]]), [{ key: "q1", at: at(3), turn: "t" }])[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
+});
+
+test("each moment of a Run is drawn on one row, and the newest row shows a Run that started after it", () => {
+  const span = (seat: string, from: number, to: number | null) => ({ seat, from: at(from), to: to === null ? null : at(to), back: false });
+  const working = [span("ran", 1, 3), span("waits", 5, 6), span("going", 9, null)];
+  const over = (from: number, to?: number) => workingOver(working, at(from), to === undefined ? undefined : at(to)).map(each => each.seat);
+  // A Run that starts at the next row begins there, not on the row before.
+  expect(over(0, 1)).toEqual([]);
+  expect(over(1, 4)).toEqual(["ran"]);
+  expect(over(4, 7)).toEqual(["waits"]);
+  // Asked at 8, the Run started a moment later, with nothing newer: still drawn on the newest row.
+  expect(over(8)).toEqual(["going"]);
+});
+
+test("the Coordinator that answered a child in the work has a line and its arrow, though nothing it asked opened the turn", () => {
+  const answered = { ...row("answer", 5, "answer"), flow: { from: { party: "coordinator" }, to: { party: "child", taskId: "T2" } } } as unknown as HistoryRow;
+  const drawn = seatsOfWork(work([], [seat("o", "owner"), { ...seat("c", "child"), task: "T2" }]), [answered]);
+  const item = workItems(drawn, [answered])[0]!;
+  expect(drawn.seats.find(each => each.key === item.seat)?.role).toBe("coordinator");
+  expect(item.kind === "record" && drawn.seats.find(each => each.key === item.to)?.task).toBe("T2");
+  // A turn that already has the Coordinator's line keeps it as it is.
+  expect(seatsOfWork(drawn, [answered])).toBe(drawn);
 });

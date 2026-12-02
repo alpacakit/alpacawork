@@ -1,16 +1,16 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
-import { isAsker, listedSeats, notUsed, verdictOf, workItems, type WorkItem } from "@/domain/history-turns";
+import { isAsker, listedSeats, notUsed, seatsOfWork, verdictOf, workingOver, workItems, type WorkItem } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { JobRow, NoteRow, RecordRow, type JobPlace } from "./TurnJob";
 import { Narrowing } from "./Narrowing";
-import { SeatMark, seatModel, seatTint, shortModel, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
+import { endsOf, SeatMark, seatModel, seatTint, shortModel, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 
 /** One line of the head: a seat, or whoever asked (a turn has one side that asks). */
 type Column = { key: string; seats: string[]; role: TurnSeat["role"]; label: string };
@@ -41,15 +41,26 @@ type FlowFilter = string | null;
  * everyone's, narrowed by the choice in the head. Too many lines for a phone, each piece keeps its own bar and the words
  * say who.
  */
-export const TurnFlow = memo(function TurnFlow({ work, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; /** One person's, whatever seats they were on. */ jobs?: ReadonlySet<string>; close?: (from: HTMLElement) => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; /** One person's, whatever seats they were on. */ jobs?: ReadonlySet<string>; close?: (from: HTMLElement) => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
   const root = useRef<HTMLDivElement>(null);
+  const work = useMemo(() => seatsOfWork(told, records), [told, records]);
   const items = useMemo(() => workItems(work, records), [work, records]);
+  /** Questions whose answers here say how they took a result: the work they judged does not say it again. */
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
   const pick = only ?? (filter === "@jobs" ? null : filter);
   const list = useMemo(() => items.filter(item => filter !== "@jobs" || only || item.kind === "job").filter(item => jobs && item.kind === "job" ? jobs.has(item.job.id) : !pick || touches(item, pick)), [items, filter, pick, only, jobs]);
+  /** The verdict each answer shown here gave: said on the answer's row, and not again on the work it judged. */
+  const verdictAt = useMemo(() => {
+    const all = work.jobs.flatMap(job => job.verdicts);
+    return new Map(list.flatMap(item => {
+      const answer = item.kind === "record" ? item.row.report : null, verdict = answer?.answers && all.find(each => each.question?.id === answer.answers && each.at === answer.at);
+      return verdict ? [[item.key, verdict] as const] : [];
+    }));
+  }, [list, work]);
+  const toldHere = useMemo(() => new Set(verdictAt.values()), [verdictAt]);
   const rows = useMemo(() => oldFirst ? list : [...list].reverse(), [list, oldFirst]);
   const columns = useMemo(() => {
     const here = new Set(list.flatMap(item => [item.seat, ...item.kind === "job" ? [item.job.asker] : item.kind === "record" ? [item.to] : []]));
@@ -61,7 +72,10 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
   const column = (seat: string | null | undefined) => seat ? columns.findIndex(each => each.seats.includes(seat)) : -1;
   const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;
   /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. */
-  const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : seat.role === "child" && seat.task || role(seat)) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
+  const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : seat.role === "child" && seat.task
+    || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : seat.role === "user" ? t("turns.you") : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
+  /** Which way a row goes between two seats, told from the responsible's side. */
+  const ends = (from: string | null | undefined, to: string | null | undefined) => endsOf(from ? bySeat.get(from) : undefined, to ? bySeat.get(to) : undefined, nameOf);
   const naming = (key: string | null | undefined) => { const seat = key ? bySeat.get(key) : undefined; return seat ? nameOf(seat) : null; };
   /** The head stays where it is while the list under it changes: what was scrolled past is let go, never the place of the hand. */
   const hold = () => {
@@ -89,13 +103,9 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
     const last = groups.at(-1), seat = item.seat ? bySeat.get(item.seat) : undefined;
     if (last && last.seat === seat) last.rows.push(item); else groups.push({ seat, rows: [item] });
   }
-  const next = new Map(rows.map((item, at) => [item, rows[at + 1]]));
-  /** The owner's Run going on over a row, so its line is drawn while it worked. */
-  const working = (item: WorkItem) => {
-    const started = item.kind === "job" ? item.job.request?.at ?? item.at : item.at, other = next.get(item)?.at ?? started;
-    const from = started < other ? started : other, to = item.at > other ? item.at : other;
-    return work.working.filter(span => span.from <= to && (span.to === null || span.to >= from));
-  };
+  const later = new Map(list.map((item, at) => [item, list[at + 1]]));
+  /** Each seat's line is drawn where it worked, and only there. */
+  const working = (item: WorkItem) => workingOver(work.working, item.at, later.get(item)?.at);
   const lines = { columns, column, rails, oldFirst };
   const size = columnSizes(columns.length);
   return <div ref={root} data-turn-flow className="@container px-4 pb-3 narrow:px-3" style={{ "--col-narrow": `${size.narrow}px`, "--col-column": `${size.column}px`, "--col-wide": `${size.wide}px` } as CSSProperties}>
@@ -117,15 +127,17 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
           {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{group.seat.role === "childMember" ? t("reportFeed.row.party.member") : role(group.seat)}</span>
             {!isAsker(group.seat) && <span className="text-soft">{[shortModel(group.seat.modelId ?? ""), group.seat.role === "childMember" && group.seat.task].filter(Boolean).join(" · ")}</span>}</span>}
           <ol className="m-0 flex min-w-0 flex-1 list-none flex-col p-0 [&>li:last-child]:flex-1">{group.rows.map(item => {
-            const track = rails ? <Rail item={item} oldFirst={oldFirst} /> : <Track item={item} working={working(item)} {...lines} />;
+            const said = item.kind === "record" ? markOf(verdictAt.get(item.key), item.row.report.picks) : null;
+            const track = rails ? <Rail item={item} said={said} oldFirst={oldFirst} /> : <Track item={item} said={said} working={working(item)} {...lines} />;
             if (item.kind === "note") return <NoteRow key={item.key} note={item.note} track={track} />;
-            if (item.kind === "record") return <RecordRow key={item.key} row={item.row} to={naming(item.to)} named={named === item.row.key} track={track} reading={reading} />;
+            if (item.kind === "record") { const verdict = verdictAt.get(item.key), next = verdict?.next?.job;
+              return <RecordRow key={item.key} row={item.row} ends={ends(item.seat, item.to)} verdict={verdict} jump={next && items.some(each => each.key === next) ? () => jump(next) : undefined} named={named === item.row.key} track={track} reading={reading} />; }
             const { job } = item, verdict = verdictOf(job), judge = verdict ? judgeSeat(job, verdict, work) : null, seat = bySeat.get(job.seat)!;
             const targets = job.verdicts.flatMap(({ next }) => next?.job && items.some(item => item.key === next.job) ? [next.job] : []);
-            const place: JobPlace = { asker: naming(job.asker),
-              own: columns.find(each => each.seats.includes(job.seat))?.label ?? "", bare: rails, rails, oldFirst,
+            const place: JobPlace = { asker: naming(job.asker), told: toldHere, bare: rails, rails, oldFirst,
+              ends: { request: ends(job.asker, job.seat), report: ends(job.seat, job.asker), verdict: each => ends(judgeSeat(job, each, work), job.seat) },
               jump: targets.length ? id => targets.includes(id) ? () => jump(id) : undefined : undefined };
-            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()} ${JSON.stringify(targets)}`} track={track} reading={reading}
+            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${JSON.stringify([place.ends.request, place.ends.report, job.verdicts.map(place.ends.verdict)])} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()} ${JSON.stringify(targets)}`} track={track} reading={reading}
               judged={verdict && (rails ? <RailMark verdict={verdict} oldFirst={oldFirst} /> : column(judge) >= 0 ? <JudgeMark verdict={verdict} at={column(judge)} working={working(item)} {...lines} /> : <Track item={null} working={working(item)} {...lines} />)}
 />;
           })}</ol></div></section>)}
@@ -136,7 +148,8 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
 const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kind === "job" && item.job.asker === seat || item.kind === "record" && item.to === seat;
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
 const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.question?.askedTo
-  ? work.seats.find(seat => seat.task === verdict.question?.askedTo)?.key ?? null : verdict.by === "asker" ? job.asker
+  // The Task a question was put to answers it by its responsible: never by a member of that Task.
+  ? work.seats.find(seat => seat.task === verdict.question?.askedTo && seat.role !== "member" && seat.role !== "childMember")?.key ?? null : verdict.by === "asker" ? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;
 
 function Heads({ columns }: { columns: readonly Column[] }) {
@@ -169,8 +182,15 @@ function Base({ columns, column, working, children }: Pick<Lines, "columns" | "c
 }
 
 /** A row's lines: its bar, and the arrows of what was asked and what came back. */
-function Track({ item, working, columns, column, oldFirst }: Lines & { item: WorkItem | null; working: TurnWork["working"] }) {
+/** What an answer decided, to the eye: as its verdict, or in ink with a dot for the choices it named. */
+type Said = { tone: string; icon: IconName } | null;
+const markOf = (verdict: TurnVerdict | undefined, picks: unknown): Said => verdict ? { tone: verdictTone(verdict), icon: verdictIcon(verdict) } : picks ? { tone: "var(--ink)", icon: "dot" } : null;
+
+function Track({ item, said, working, columns, column, oldFirst }: Lines & { item: WorkItem | null; said?: Said; working: TurnWork["working"] }) {
   if (!item) return <Base columns={columns} column={column} working={working} />;
+  // An answer that decided something: its arrow in the decision's colour, and the decision's mark on the line of whoever made it.
+  if (said && item.kind === "record") return <Base columns={columns} column={column} working={working}><Arrow from={column(item.seat)} to={column(item.to)} style={{ top: TOP }} strong tone={said.tone} />
+    {column(item.seat) >= 0 && <Badge at={column(item.seat)} style={{ top: TOP }} color={said.tone}><Icon name={said.icon} className="size-3" /></Badge>}</Base>;
   if (item.kind !== "job") return <Base columns={columns} column={column} working={working}><Arrow from={column(item.seat)} to={item.kind === "record" ? column(item.to) : -1} style={{ top: TOP }} /></Base>;
   const { job } = item, verdict = verdictOf(job), failed = !!job.report?.failure, at = column(job.seat), asker = column(job.asker);
   const tone = failed ? "var(--error)" : verdict ? verdictTone(verdict) : "var(--muted)", strong = failed || notUsed(verdict);
@@ -205,9 +225,9 @@ function JudgeMark({ verdict, at, working, columns, column, oldFirst }: Lines & 
     <Badge at={at} style={{ top }} color={tone}><Icon name={verdictIcon(verdict)} className="size-3" /></Badge></Base>;
 }
 /** Too many lines for a phone: a piece of work keeps its own bar and marks, and the words say who. */
-function Rail({ item, oldFirst }: { item: WorkItem; oldFirst: boolean }) {
+function Rail({ item, said, oldFirst }: { item: WorkItem; said?: Said; oldFirst: boolean }) {
   const job = item.kind === "job" ? item.job : null, verdict = job ? verdictOf(job) : null, failed = !!job?.report?.failure;
-  const tone = failed ? "var(--error)" : verdict ? verdictTone(verdict) : "var(--muted)", plain = !failed && !verdict;
+  const tone = failed ? "var(--error)" : verdict ? verdictTone(verdict) : said ? said.tone : "var(--muted)", plain = !failed && !verdict;
   const bar = !!job?.request && !!job.report, report: CSSProperties = oldFirst && bar ? { bottom: LOW } : { top: TOP }, ask: CSSProperties = oldFirst ? { top: TOP } : { bottom: LOW };
   return <span aria-hidden className="relative w-4 flex-none self-stretch">
     {bar && <span className="absolute left-[7px] w-0.5" style={{ top: TOP, bottom: LOW, background: tone, opacity: plain ? 0.6 : 1 }} />}

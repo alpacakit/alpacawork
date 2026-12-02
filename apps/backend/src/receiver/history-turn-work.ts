@@ -140,8 +140,12 @@ function subjectRun(index: HistoryTurnRecords, request: string, subject: string)
   return { job, run: job?.runs.find(run => run.id === id) };
 }
 
+/**
+ * Who asked for a job: the Run that sent its request. A Run that went on with the work (woken by an answer, say) was
+ * called by the seat's own earlier Run, so only work without a request is told by its first Run's caller.
+ */
 function jobCaller(index: HistoryTurnRecords, job: TurnJobRecords) {
-  const id = job.runs[0]?.caller?.run, caller = id ? index.jobOfRun.get(id) : undefined;
+  const id = job.request ? index.sender(job.request.id) : job.runs[0]?.caller?.run, caller = id ? index.jobOfRun.get(id) : undefined;
   return { job: caller, run: caller?.runs.find(run => run.id === id) };
 }
 
@@ -408,7 +412,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         if (own) notes.push({ kind: 'conversation', id: `${run.id}:conversation:${at}`, at, seat: running.row.key, change });
         else conversation.push({ at, change });
       }
-      if (own && run.started_at && run.pids.agent !== null) {
+      // Every seat's line is drawn while one of its Runs works, whichever request that Run was on.
+      if (run.started_at && run.pids.agent !== null) {
         const verdict = recorded(index, run)?.taken;
         working.push({ seat: running.row.key, from: run.started_at, to: run.ended_at, back: sentBack(verdict) || verdict?.code === 'dropped' });
       }

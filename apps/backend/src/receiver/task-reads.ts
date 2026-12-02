@@ -1,6 +1,6 @@
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
@@ -136,7 +136,7 @@ export function recordEvents(...args: Parameters<typeof recordEventSteps>) {
 }
 
 function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
-  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false): RecordWork<HistoryEvent[]> {
+  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false, viewWords: ReadonlySet<string> = new Set()): RecordWork<HistoryEvent[]> {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
   const choices = (run: ControlRunDTO | undefined) => run ? { modelId: run.modelId, effort: run.effort } : {};
   const roleOf = (run: ControlRunDTO) => tree.historyFacts.runRoles[run.id] ?? tree.historyFacts.placementRoles[run.placementId] ?? 'owner';
@@ -162,6 +162,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     return role ? { kind: role, ...agent } : { kind: 'unknown' };
   };
   const events: HistoryEvent[] = [];
+  const picked = (picks: HistoryEvent['picks']) => picks ? { picks } : {};
   const event = (id: string, kind: HistoryEvent['kind'], at: string, title: string, summary: string,
     state: HistoryEvent['state'] = null, actor: TaskActor | null = null, runId?: string): HistoryEvent => {
     const consumedBy = [...consumers?.get(id) ?? []];
@@ -177,6 +178,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received) } } : {}),
       ...(runId ? { runId } : {}), ...(fromChild && consumedBy.length ? { consumedBy } : {}), ...(fromChild && causes.length ? { causes } : {}) };
   };
+  const asked = new Map(task.log.flatMap(entry => entry.kind === 'asked' ? [[entry.id, entry] as const] : []));
   for (const entry of task.log) {
     yield;
     const dependencies = entry.kind === 'dependencies_changed' ? entry.dependencies : undefined;
@@ -189,7 +191,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       ...(dependencies ? { dependencies } : {}),
       ...(kind === 'review' ? reviewClosure(task.log, entry.id) : {}),
       ...(entry.kind === 'asked' ? { askedTo: entry.askedTo ?? 'user' } : {}),
-      ...(entry.kind === 'answered' ? { answers: entry.questionId, ...(tree.historyFacts.answerTexts[entry.id] !== undefined ? { answerText: tree.historyFacts.answerTexts[entry.id] } : {}) } : {}) });
+      ...(entry.kind === 'answered' ? { answers: entry.questionId, ...(tree.historyFacts.answerTexts[entry.id] !== undefined ? { answerText: tree.historyFacts.answerTexts[entry.id] } : {}),
+        ...picked(answerPicks(entry, entry.questionId ? asked.get(entry.questionId) : undefined)) } : {}) });
   }
   const references = new Map(task.log.filter(entry => entry.kind === 'request_accepted' || entry.kind === 'review_sent_back')
     .map(entry => [entry.id, entry]));
@@ -232,8 +235,10 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   }
   // What was asked of a child is told by its parent's turn (its work), not by the child's record.
   // A project has no turns whose work says what was asked of the Tasks under it, so its History shows those requests;
-  // a Task's instructions to its own members are its work, read in its own History.
-  return fromChild ? events.filter(item => withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
+  // a Task's instructions to its own members are its work, read in its own History. What the Coordinator passed on to a
+  // child of words you said on the viewing Task is shown with those words, as what was passed on to the viewing Task is.
+  const passesOnViewWords = (item: HistoryEvent) => item.kind === 'request' && !!item.message && viewWords.has(item.message);
+  return fromChild ? events.filter(item => passesOnViewWords(item) || withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
     !(item.kind === 'question' && item.askedTo === 'user')) : events;
 }
 
@@ -476,15 +481,19 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
 }
 
 /** The one event-source builder, also used by timeline's folded lanes. */
-export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): HistoryEvent[] {
-  return finishRecords(recordedEventSteps(records, id, fromChild, viewId, withRequests));
+export function recordedEvents(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false, viewWords?: ReadonlySet<string>): HistoryEvent[] {
+  return finishRecords(recordedEventSteps(records, id, fromChild, viewId, withRequests, viewWords));
 }
 
-function* recordedEventSteps(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): RecordWork<HistoryEvent[]> {
+function* recordedEventSteps(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false,
+  viewWords: ReadonlySet<string> | undefined = fromChild ? wordsSaidOn(records, viewId) : undefined): RecordWork<HistoryEvent[]> {
   const context = yield* recordedHistorySteps(records, id);
-  const events = yield* recordEventSteps(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests);
+  const events = yield* recordEventSteps(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests, viewWords);
   return events.sort(compareHistoryEvents);
 }
+
+/** The words said on a Task, which a child's request may pass on. */
+const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(records.bundle(id)?.dialogues.map(dialogue => dialogue.messageId));
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };
 const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
@@ -558,7 +567,7 @@ type TurnOrder = {
   /** Of this version of the records. */
   figures?: FiguresVersions;
 };
-type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number };
+type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string };
 
 const isProject = (frame: PublishedFrame, id: string) => frame.records.bundle(id)?.task.meta.kind === 'project';
 
@@ -575,7 +584,11 @@ export class ProjectedHistory {
     if (order.checkedPv === frame.pv) return order.events;
     const keys = new Map([[id, false], ...frame.records.children(id).map(child => [child, true] as const)]);
     const removed = new Set<HistoryEvent>(), changed: EventPart[] = [];
-    for (const [key, part] of order.parts) if (!keys.has(key)) {
+    // A child's part reads the Task's words as an input, not as a read it depends on: words said here change only which of
+    // its requests pass them on, so only new words read the children again, not every record written here.
+    const words = wordsSaidOn(frame.records, id), wordsKey = [...words].join('\n'), newWords = order.words !== undefined && order.words !== wordsKey;
+    order.words = wordsKey;
+    for (const [key, part] of order.parts) if (!keys.has(key) || newWords && keys.get(key)) {
       for (const event of part.events) removed.add(event);
       order.parts.delete(key);
     }
@@ -583,7 +596,7 @@ export class ProjectedHistory {
       let part = order.parts.get(key);
       if (!part || part.checkedPv !== frame.pv && !readsUnchanged(frame.records, part.reads)) {
         const { reader, reads } = observeRecords(frame.records);
-        const events = recordedEvents(reader, key, child, id, child && isProject(frame, id));
+        const events = recordedEvents(reader, key, child, id, child && isProject(frame, id), child ? words : undefined);
         let added = events;
         if (part?.events.length) {
           const previous = new Map(part.events.map(event => [historyCursor(event), event]));

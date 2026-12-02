@@ -197,7 +197,9 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     if (key) turns.get(key)!.notes.push({ task, log });
     yield;
   }
-  return { turns, jobs, jobOfRun, links, carrier: causes.carrier, bundles, sources, reportOf, returned, answers, receipts, verdicts, records, placements: placedById, parent: upstream };
+  /** The Run that sent a request: the one that called the Run made for it, a Run that joined another's included. */
+  const sender = (request: string) => creator.get(request)?.caller?.run;
+  return { turns, jobs, jobOfRun, links, carrier: causes.carrier, sender, bundles, sources, reportOf, returned, answers, receipts, verdicts, records, placements: placedById, parent: upstream };
 }
 
 /** A turn has the coordinator's Runs of the messages its Task shows; a request alone does not bring its message's Run. */

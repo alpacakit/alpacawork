@@ -22,7 +22,7 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   const words = new Map<string, string>();
   for (const { key, report } of rows) if (report.turn) {
     const name = (id: string) => `${report.turn!.key}\n${id}`;
-    if (report.kind === "dialogue" && !report.replyTo) { words.set(name(report.id), key); if (report.message) words.set(name(report.message), key); }
+    if (report.kind === "dialogue") { words.set(name(report.id), key); if (report.message) words.set(name(report.message), key); }
     else if (report.kind === "answer" && report.answers) words.set(name(report.answers), key);
   }
   /** The row of your words, held here, that a request or an answer of the Coordinator's only passes on. */
@@ -60,9 +60,9 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   });
 }
 
-export const sentBack = (verdict: TurnVerdict | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
-export const setAside = (verdict: TurnVerdict | null | undefined) => verdict?.code === "dropped";
-export const notUsed = (verdict: TurnVerdict | null | undefined) => sentBack(verdict) || setAside(verdict);
+export const sentBack = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
+export const setAside = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "dropped";
+export const notUsed = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => sentBack(verdict) || setAside(verdict);
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
@@ -152,4 +152,25 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+}
+
+/**
+ * The Runs going on from a row's moment to the next row's, so each moment of a Run is drawn on one row: one that starts
+ * at the next row begins there, and the newest row stands for everything since it.
+ */
+export const workingOver = (working: TurnWork["working"], from: string, to: string | undefined) =>
+  working.filter(span => (to === undefined || span.from < to || span.from <= from) && (span.to === null || span.to >= from));
+
+/**
+ * The turn's seats with a line for you or the Coordinator wherever a record of its work comes from or goes to, or one of
+ * them took a result, though nothing they asked opened the turn: whoever did something in it is drawn where they did it.
+ */
+export function seatsOfWork(work: TurnWork, records: readonly HistoryRow[]): TurnWork {
+  const roles = new Set<"user" | "coordinator">();
+  const named = (party: string | undefined) => party === "you" ? "user" : party === "coordinator" ? "coordinator" : null;
+  for (const row of records) for (const end of [row.flow.from, row.flow.to]) { const role = named(end?.party); if (role) roles.add(role); }
+  for (const verdict of [...work.verdicts, ...work.jobs.flatMap(job => job.verdicts)]) if (verdict.by === "user" || verdict.by === "coordinator") roles.add(verdict.by);
+  const missing = [...roles].filter(role => !work.seats.some(seat => seat.role === role));
+  return missing.length ? { ...work, seats: [...work.seats, ...missing.map((role): TurnSeat => ({ key: `@${role}`, role, task: null, title: null, agent: null, modelId: null,
+    effort: null, agents: 0, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }))] } : work;
 }

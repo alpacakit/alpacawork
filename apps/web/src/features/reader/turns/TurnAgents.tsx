@@ -20,8 +20,8 @@ function liveStarts(work: TurnWork, people: PeopleIndex | null): ReadonlyMap<str
   const starts = new Map<string, number[]>(), add = (seat: string, at: string) => { starts.set(seat, [...starts.get(seat) ?? [], Date.parse(at)]); };
   const moving = new Map<string, string>();
   for (const runs of people.runsByTask.values()) for (const run of runs) if (run.startedAt && !run.endedAt && isRunMoving(run.state)) moving.set(run.id, run.startedAt);
-  // The owner's own line says when it runs; another's Runs are its jobs'.
-  const own = new Set(work.working.map(each => each.seat));
+  // A seat's open line says when its Run started; one not drawn yet (or the Coordinator's) is told by its jobs'.
+  const own = new Set(work.working.filter(each => each.to === null).map(each => each.seat));
   for (const each of work.working) if (each.to === null) add(each.seat, each.from);
   for (const job of work.jobs) if (!own.has(job.seat)) for (const id of job.runs) { const at = moving.get(id); if (at) add(job.seat, at); }
   return starts;

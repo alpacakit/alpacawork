@@ -165,4 +165,11 @@ test('an answer is read item by item against the question as asked: labels lead 
     { n: 1, kind: 'choice', choice: 1, recommended: false, words: false });
   assert.deepEqual(readAnswerParts([{ decide_question: 'Go', decide_choices: [{ decide_choice: 'stop!', decide_choice_recommended: 'safe' }] }], '1-stop!').items[0],
     { n: 1, kind: 'choice', choice: 1, recommended: true, words: false });
+  // Japanese puts no space after its full stop: the label still names its choice, and what follows is words.
+  const said = '1-問う。この2案のまま出してよい。';
+  assert.deepEqual(readAnswerParts([{ decide_question: 'Ask', decide_choices: [{ decide_choice: '問う この案のまま' }, { decide_choice: '直す' }] }], said).items[0],
+    { n: 1, kind: 'choice', choice: 1, recommended: false, words: true });
+  // A choice's own word that holds a comma is still read whole.
+  assert.deepEqual(readAnswerParts([{ decide_question: 'Ask', decide_choices: [{ decide_choice: '直す、先に 説明' }] }], '1-直す、先に').items[0],
+    { n: 1, kind: 'choice', choice: 1, recommended: false, words: false });
 });
