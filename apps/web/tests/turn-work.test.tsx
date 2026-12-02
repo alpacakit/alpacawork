@@ -3,15 +3,19 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
+import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
+import { historyRows } from "@/domain/history-rows";
+import type { ReportEvent } from "@/domain/report-events";
 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
 vi.mock("@/state/view-store", async original => ({ ...await original<object>(), useNarrow: () => false }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
+vi.mock("@/features/reader/ReportBody", () => ({ ReportBody: ({ text }: { text: string }) => <span>{text}</span> }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
   work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
-  request: () => ({ queryKey: ["request"], queryFn: async () => ({ text: "whole" }) }),
+  request: (_root: string, _task: string, _turn: string, id: string) => ({ queryKey: ["request", id], queryFn: async () => ({ text: `Whole instruction ${id}` }) }),
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
@@ -22,8 +26,10 @@ import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 vi.stubGlobal("IntersectionObserver", undefined);
 afterEach(() => { cleanup(); read.work.mockReset(); });
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
-const job = (id: string, minute: number): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: `do ${id}`, more: true, again: null },
-  report: null, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null });
+const job = (id: string, minute: number): TurnJob => {
+  const request = { id, at: at(minute), words: `do ${id}`, more: true, again: null, answers: null, asker: "o" };
+  return { id, seat: "m", asker: "o", request, requests: [request], ending: null, report: null, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null };
+};
 const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, task: "T1", title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
 const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, version, live: false, reasons: [] });
@@ -32,17 +38,19 @@ const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
 const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
 
-test("only adoption by request says the result was adopted and more work was requested", () => {
+test("adopting says only that, however more work was asked after it; asking to go on never says adopted", () => {
   if (!i18n.isInitialized) startI18n();
   const verdict = { code: "adopted", cause: null, aspects: [], note: null, at: null, next: null, by: "asker" } as const;
   const queries = client(), reader = i18n.getFixedT("en", "reader");
-  const ui = (origin: TurnVerdict["origin"]) => <I18nextProvider i18n={i18n}>
-    {page(queries, <VerdictHead verdict={{ ...verdict, aspects: [], origin }} ends={null} />, reader)}
+  const ui = (code: TurnVerdict["code"], origin: TurnVerdict["origin"]) => <I18nextProvider i18n={i18n}>
+    {page(queries, <VerdictHead verdict={{ ...verdict, code, aspects: [], origin }} ends={null} />, reader)}
   </I18nextProvider>;
-  const { container, rerender } = render(ui("request"));
-  expect(container.textContent).toBe("adopted and sent another request");
-  rerender(ui("review"));
+  const { container, rerender } = render(ui("adopted", "request"));
   expect(container.textContent).toBe("adopted");
+  rerender(ui("adopted", "review"));
+  expect(container.textContent).toBe("adopted");
+  rerender(ui("continue", "request"));
+  expect(container.textContent).not.toContain("adopted");
 });
 
 test("a row opened stays open and the same when work arrives above it", () => {
@@ -53,6 +61,50 @@ test("a row opened stays open and the same when work arrives above it", () => {
   rerender(ui(work([one, job("2", 3)])));
   expect(container.querySelector('[data-turn-job="1"]')).toBe(row);
   expect(row.querySelector("[data-turn-whole]")).not.toBeNull();
+});
+
+test("a member's stop is drawn once and its standalone record stays when no job shows it", () => {
+  const piece = job("1", 1);
+  piece.ending = { run: "R1", at: at(2), outcome: { kind: "stopped", started: false, by: null, replaced: false } };
+  const stopped = (id: string, minute: number): ReportEvent => ({ key: runPhaseKey(id, "finished"), id, at: at(minute),
+    kind: "run_end", taskId: task.id, text: "stopped", description: null, mark: null, author: { kind: "member", profileKey: "fake" } });
+  const rows = historyRows([stopped("R2", 3), stopped("R1", 2)], { id: task.id, parentId: null }, () => undefined);
+  const { container } = render(page(client(), <TurnFlow work={work([piece])} records={rows} named={null} only={null}
+    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
+  expect(container.querySelector('[data-turn-run="R1"]')).toBeTruthy();
+  expect([...container.querySelectorAll("[data-turn-record]")].map(row => row.getAttribute("data-turn-record"))).toEqual([runPhaseKey("R2", "finished")]);
+});
+
+test("each instruction in the same job opens its own words, including a reply to a question", async () => {
+  const piece = job("1", 1);
+  piece.requests.push({ ...piece.requests[0]!, id: "joined", at: at(2), words: "Check the returned work",
+    answers: { id: "question", title: "Check again?" } });
+  const { container, findByText } = render(page(client(), <TurnFlow work={work([piece])} records={records} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const row = container.querySelector('[data-turn-job="1"]')!;
+  const instructions = row.querySelectorAll<HTMLButtonElement>('[data-turn-open="request"]');
+  expect(instructions).toHaveLength(2);
+  fireEvent.click(instructions[0]!);
+  expect(await findByText("Whole instruction joined")).toBeTruthy();
+  fireEvent.click(instructions[1]!);
+  expect(await findByText("Whole instruction 1")).toBeTruthy();
+});
+
+test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
+  const child = { id: "T2", parentId: "T1", title: "Child work" };
+  const event = (id: string, minute: number, kind: ReportEvent["kind"], values: Partial<ReportEvent> = {}): ReportEvent =>
+    ({ key: id, id, at: at(minute), kind, taskId: child.id, text: id, description: null, mark: null, ...values });
+  const rows = historyRows([
+    event("response", 6, "answer", { answers: "question", recipient: null, by: "human" }),
+    event("question", 5, "question", { askedTo: "user" }),
+    event("closed", 2, "withdrawn"),
+    event("withdrawn", 1, "question", { askedTo: "user", released: "withdrawn" }),
+  ], { id: "T1", parentId: null }, () => child);
+  const { getByText } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect(getByText("reportFeed.row.end.answered")).toBeTruthy();
+  expect(getByText("reportFeed.row.end.closed.withdrawn")).toBeTruthy();
+  expect(getByText("turns.answerNotReceived")).toBeTruthy();
 });
 
 test("a turn somebody starts to work in after it was drawn is read, and read again once for another version", async () => {
@@ -89,7 +141,7 @@ test("while its owner has only begun, a turn's work says who and for how long no
 test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
-  const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
+  const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), receivedAt: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
   const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
@@ -120,7 +172,7 @@ test("a long list folds to its first rows, keeps whole what stands open in the r
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
+  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
   read.work.mockImplementation(async () => work([asked("1", 1, ["R1"], false), asked("2", 2, ["R2"], false), asked("3", 3, ["R3"], true)]));
   const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
   const below: never[] = [];
@@ -141,7 +193,7 @@ test("in the card, two people on one seat each say what they were asked, and one
 test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
-  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
+  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
   const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), words: "done 2", more: false, failure: null } : null });
   const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });
   const none_: never[] = [];
@@ -167,7 +219,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
 });
 
 test("in the card, work with nothing said of it yet is held, and a Task below shows its own work", async () => {
-  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), words: "done 2", more: false, failure: null } };
+  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), receivedAt: at(3), words: "done 2", more: false, failure: null } };
   read.work.mockImplementation(async () => ({ ...work([bare, child]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("c", "child"), task: "T2" }] }));
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   function Card() {

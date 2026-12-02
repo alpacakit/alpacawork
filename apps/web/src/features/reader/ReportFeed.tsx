@@ -63,7 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
+import { feedTurns, turnRows, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
@@ -574,7 +574,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
-  const item = (row: HistoryRow, reach: TurnReach | null = null, lead = false) => <HistoryItem key={row.key} row={row} reach={reach} lead={lead} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
+  const item = (row: HistoryRow, lead = false) => <HistoryItem key={row.key} row={row} lead={lead} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
   // What was asked for your words: open, a slip says where its work is read; this opens that work and brings it into view.
@@ -591,7 +591,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [openWork]);
   // This Task's slip first, then the others as they were sent.
   const slipOrder = (rows: readonly HistoryRow[]) => [...rows].sort((a, b) => Number(b.report.taskId === task.id) - Number(a.report.taskId === task.id) || (a.report.at < b.report.at ? -1 : a.report.at > b.report.at ? 1 : 0));
-  const slips = (turn: FeedTurn, rows: readonly HistoryRow[]) => <RequestSlips key={`slips:${rows[0]!.key}`} rows={slipOrder(rows)} chosen={chosen} onToggle={toggle} task={rowTask} gallery={gallery} onFollow={onFollow}
+  const slips = (turn: FeedTurn, rows: readonly HistoryRow[], under: HistoryRow) => <RequestSlips key={`slips:${rows[0]!.key}`} tone={reportTone(under.report)} rows={slipOrder(rows)} chosen={chosen} onToggle={toggle} task={rowTask} gallery={gallery} onFollow={onFollow}
     onWork={turn.head ? () => showWork(turn.key) : undefined} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -607,10 +607,12 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <AssignedRow task={task} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
-        <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
-          <ol className="m-0 flex list-none flex-col p-0">{turn.above.map((row, at) => item(row, at > leadAt(turn) ? reachOf(turn) : null, at === leadAt(turn)))}
-            {turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}
-            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.has(row.key) && slips(turn, turn.passed.get(row.key)!)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
+        <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} data-taken={turn.head?.takenLine} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
+          <ol className="m-0 flex list-none flex-col p-0">{!turn.above.length && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}
+            {/* A turn's records in time order; its verdict and work stand right under the record they are of. */}
+            {turnRows(turn).map(row => { const lead = row === turn.above[leadAt(turn)];
+              return <Fragment key={row.key}>{item(row, lead)}{turn.passed.has(row.key) && slips(turn, turn.passed.get(row.key)!, row)}
+                {lead && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}</Fragment>; })}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -644,22 +646,23 @@ function TurnPlace({ live, reach, ...turn }: TurnWorkProps & { live: boolean; re
 }
 
 /** The turn's line below its record: always while the record waits on you, else while the record's own line shows. */
-function TurnLine({ reach, inside = false, end = "bottom-0" }: { reach: TurnReach; inside?: boolean; end?: string }) {
-  return <span aria-hidden data-turn-line className={`${ON_RAIL} ${inside ? "-ml-(--gutter)" : ""} top-0 ${end} w-0.5 bg-current ${TONE[reach.tone]} ${reach.always ? "" : "invisible turn-lit:visible"}`} />;
+function TurnLine({ reach, end = "bottom-0" }: { reach: TurnReach; end?: string }) {
+  return <span aria-hidden data-turn-line className={`${ON_RAIL} top-0 ${end} w-0.5 bg-current ${TONE[reach.tone]} ${reach.always ? "" : "invisible turn-lit:visible"}`} />;
 }
 
 /**
  * What the Coordinator asked of each Task for your words, under them: a slip each, saying it was a request, to whom,
  * and its first line. Open, a slip reads all it asked, then the ways on: the turn's work, and the Task when it is another.
  */
-const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, gallery, onFollow, onWork }: { rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
+const RequestSlips = memo(function RequestSlips({ tone, rows, chosen, onToggle, task, gallery, onFollow, onWork }: { tone: Tone; rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void; onWork?: () => void }) {
   const { reader: t } = useFeedWords();
   // They hang from the reply: their edge is where its words start, past its mark, and they stand clear of the row's
   // focus ring above them, with the row's own room below. Your words' line runs on down beside them, as it runs beside
   // what a record's turn holds (TurnLine): they are part of what you said.
-  return <li data-request-slips className="relative pt-0.5 pb-2.5 pl-[calc(var(--gutter)+--spacing(5))]">
-    <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} /><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
+  // While your words are pointed at, the line beside their slips takes the same colour down to the slips' end.
+  return <li data-request-slips data-hangs className="relative pt-0.5 pb-2.5 pl-[calc(var(--gutter)+--spacing(5))]">
+    <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} /><span aria-hidden data-hover-line className={`${ON_RAIL} inset-y-0 w-0.5 bg-current invisible row-lit:visible ${TONE[tone]}`} /><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
     {rows.map(row => {
       const open = chosen.get(row.key) ?? false, name = rowEnds(row), to = "ends" in name ? name.ends[1] : name.own;
       const asked = row.report.taskId, elsewhere = asked !== task.id ? asked : null;
@@ -679,14 +682,14 @@ const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, 
           </div>} /></div></DisclosureBody></li>;
     })}</ul></li>;
 }, (a, b) => a.rows.length === b.rows.length && a.rows.every((row, at) => sameRow(row, b.rows[at]!)) && a.rows.every(row => a.chosen.get(row.key) === b.chosen.get(row.key))
-  && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && !a.onWork === !b.onWork);
+  && a.tone === b.tone && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && !a.onWork === !b.onWork);
 const SLIP_WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
  * the feed, so moving along a long History draws the two rows it moves between and no others.
  */
-const HistoryItem = memo(function HistoryItem({ row, reach, lead, pressed, flash, ...props }: RowProps & { reach: TurnReach | null; lead: boolean; pressed: boolean; flash: boolean }) {
+const HistoryItem = memo(function HistoryItem({ row, lead, pressed, flash, ...props }: RowProps & { lead: boolean; pressed: boolean; flash: boolean }) {
   const report = row.report, taskId = props.task.id;
   const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
   // A row is pointed at or jumped to, and darkens; one that is the current wait keeps its line and its own colours.
@@ -694,20 +697,16 @@ const HistoryItem = memo(function HistoryItem({ row, reach, lead, pressed, flash
   const point = (key: string | null) => useTimeView.getState().hover(taskId, key);
   // The existing lit/hover line follows the whole record, including its body while open.
   const tone = reportTone(report);
-  // Between the record that waits and its turn's work the line is the turn's whatever is pointed at; the words darken.
-  // Below any other turn's record its line passes over this row's own while that record's shows.
-  const carried = !!reach?.always && !report.currentWait;
-  const own = carried ? null : lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
+  const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
     : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
-  const line = <>{own}{reach && !report.currentWait && <TurnLine reach={reach} inside />}</>;
   const yours = row.flow.from.party === "you" && report.kind === "dialogue";
   return <li data-report-key={row.key} data-turn-lead={lead || undefined} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
     className="group/row relative pl-(--gutter)">
-    {yours && !carried && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
+    {yours && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
     <RecordRow row={row} line={line} {...props} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.reach?.tone === b.reach?.tone && a.reach?.always === b.reach?.always && a.lead === b.lead && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
+}, (a, b) => sameRow(a.row, b.row) && a.lead === b.lead && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void };
@@ -901,8 +900,8 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
 
 /**
  * One end of a row as a tag: its kind's mark, who it is, then the agent its Run ran (opus(high)), which is never cut.
- * Short (a closed row): the parent and a child are their one word (Parent, Child: which one is said by the tag's label and the
- * open row), any other Task its ID, a person their word, and the open Task, on nearly every row, only its mark
+ * Short (a closed row): the parent is its one word (there is one), a child or any other Task its ID (a Task has many
+ * children, and rows from several stand together), a person their word, and the open Task, on nearly every row, only its mark
  * and agent, so the other end is the one that stands out. Whole (an open row's top): the kind's word, the ID and the
  * agent, and no title (the title is the Task's own page, said only in the tag's label). A tag naming another Task
  * is the way to it (`onOpen`): the whole tag is the one button, and all its words are underlined as one link.
@@ -911,7 +910,7 @@ function PartyTag({ end, whole, onOpen }: { end: NameEnd; whole?: boolean; onOpe
   const { reader: t } = useFeedWords();
   const agentNames = useContext(AgentNames);
   const agent = end.agent && modelLabel(end.agent, agentNames);
-  const kin = end.party === "parent" || end.party === "child";
+  const kin = end.party === "parent";
   const task = !PERSON.has(end.party) && end.party !== "self";
   // Short, an end with an agent is its agent: its name says who (you have no agent, so your word stays).
   const word = whole ? t(`reportFeed.row.tag.${end.party}`) : kin ? t(`reportFeed.row.party.${end.party}`) : !end.agent && PERSON.has(end.party) ? t(`reportFeed.row.tag.${end.party}`) : null;

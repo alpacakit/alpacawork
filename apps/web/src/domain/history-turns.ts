@@ -1,4 +1,5 @@
 import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
+import { settlesResult } from "@alpacawork/raw/reasons";
 import { noteSpeaks, runPhaseKey } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
 
@@ -60,9 +61,25 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   });
 }
 
+/**
+ * A turn's records in time order, newest first: what it ended with and what was said or asked during it. Equal times
+ * keep what it ended with above what started it.
+ */
+export const turnRows = (turn: Pick<FeedTurn, "above" | "asks">): HistoryRow[] =>
+  [...turn.above, ...turn.asks].sort((a, b) => Date.parse(b.report.at) - Date.parse(a.report.at));
+
 export const sentBack = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
 export const setAside = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "dropped";
 export const notUsed = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => sentBack(verdict) || setAside(verdict);
+/** Asked to go on, or held: that says nothing of the result, so it is neither adopted nor set aside. */
+export const continued = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => !!verdict && !settlesResult(verdict.code);
+/** Taken as it is. */
+export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "adopted";
+/**
+ * The colour a turn's line keeps, from its result down past its work, by how the result was last taken: adopted or sent
+ * back. Asking for more, setting aside and no verdict keep no line of their own.
+ */
+export { turnTakenLine as takenLine } from "@alpacawork/contract";
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
@@ -116,7 +133,8 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
     afterFailure: lastFailure ? reported.filter(job => job.report!.at > lastFailure).at(-1)?.report?.at ?? null : null };
 }
 /** How many pieces of work a seat was asked for, a request to put one right not counted again. */
-export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filter(job => job.seat === seat && job.request && !job.request.again).map(job => job.request!.id)).size;
+export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filter(job => job.seat === seat)
+  .flatMap(job => job.requests.filter(request => !request.again).map(request => request.id))).size;
 
 /** The seats in the order their rows stand: a child's lines together. */
 export function listedSeats(work: TurnWork): TurnSeat[] {
@@ -137,7 +155,7 @@ export function listedSeats(work: TurnWork): TurnSeat[] {
 export type WorkItem = { key: string; at: string; seat: string | null }
   & ({ kind: "job"; job: TurnJob } | { kind: "note"; note: TurnNote } | { kind: "record"; row: HistoryRow; to: string | null });
 /** A reason is a row of its own when it is off the usual way or says something. */
-const speaks = (note: TurnNote) => note.kind === "conversation" || noteSpeaks(note);
+const speaks = (note: TurnNote) => noteSpeaks(note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
   const seatFor = (party: string | undefined, task?: string): string | null => {
@@ -146,7 +164,7 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
   };
   const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
   return [
-    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.request?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
+    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,

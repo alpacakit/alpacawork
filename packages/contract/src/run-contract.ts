@@ -125,6 +125,9 @@ export const compactionCut = (change: CompactionCutInput): number | null =>
     ? Math.max(0, change.beforeTokens - change.afterTokens) : null;
 export const isRunMoving = (state: RunState): boolean => state === RUN_STATE.queued || state === RUN_STATE.running;
 export const isRunInTrouble = (state: RunState): boolean => state === RUN_STATE.failed || state === RUN_STATE.needs_review;
+/** An execution ended by a stop. A Task may still need intervention after it lost its responsible Run. */
+export const isRunStopped = (run: Pick<RunRecord, 'state' | 'reason'> | undefined): boolean =>
+  run?.state === 'cancelled' && run.reason === 'stopped';
 /** A failure is current until a later Run in its resumed chain actually starts. */
 export function runFailureResolution<T extends { id: RunId; resumes?: RunId | null; supersededBy?: RunId; state: RunState; startedAt?: string | null }>(runs: readonly T[]): { run: T; resolvedBy: T | null }[] {
   const byId = new Map(runs.map((run) => [run.id, run]));

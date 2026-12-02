@@ -1175,7 +1175,7 @@ test("an answer whose question is not loaded opens its complete fixed text as Ma
   expect(row.textContent).not.toContain("Short summary");
 });
 
-test('a thin child row names its child 子 closed, by its ID and title in the tag\'s label, and by its ID open', async () => {
+test('a thin child row names its child by its ID closed, so rows from several children tell apart, and by its ID open', async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto(), dto({ id: 'T2', parentId: 'T1', title: 'The child' })], history: { T1: historyFixture([
     { id: 'Lthin', kind: 'changed', taskId: 'T2', fromChild: true, by: 'human', title: 'Renamed child' },
@@ -1183,9 +1183,8 @@ test('a thin child row names its child 子 closed, by its ID and title in the ta
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector('[data-report-key="log:T2:Lthin"]')!;
   const closed = row.querySelector<HTMLElement>('[data-row-ends] [data-row-end="child"]')!;
-  expect(closed.querySelector('[data-row-task]')).toBeNull();
-  expect(closed.querySelector('[data-row-party]')?.textContent).toBe("Subtask");
-  expect(closed.title).toBe('T2 The child');
+  expect(closed.querySelector('[data-row-task]')?.textContent).toBe('T2');
+  expect(closed.title).toBe('The child');
   expect(row.querySelector('[data-row-ends]')?.textContent).not.toContain('The child');
   expect(row.querySelector('[data-row-said]')?.textContent).toContain('The child');
   fireEvent.click(row.querySelector('button[aria-expanded]')!);

@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { feedTurns, listedSeats, seatOutcome, seatsOfWork, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, feedTurns, listedSeats, seatOutcome, seatsOfWork, takenLine, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -39,8 +39,10 @@ test("a History read again keeps the turns it did not change", () => {
 });
 
 const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, next: null, by: "asker", origin: "request" });
-const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: "", more: false, again: null },
-  report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
+const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => {
+  const request = { id: `q${id}`, at: at(minute), words: "", more: false, again: null, answers: null, asker: "o" };
+  return { id, seat: "m", asker: "o", request, requests: [request], ending: null, report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more };
+};
 const seat = (key: string, role: TurnSeat["role"], task = "T1"): TurnSeat => ({ key, role, task, title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], seats = [seat("o", "owner"), seat("m", "member")]): TurnWork => ({ version: "1", ms: 0, toResult: true, tokens: null, seats, jobs, notes: [], working: [], verdicts: [] });
 
@@ -55,6 +57,16 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
   expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
   expect(seatOutcome(work([job("2", 4, { verdicts: [verdict("continue")] })]), "m")).toBeNull();
+});
+
+test("joined instructions count individually, while a stopped execution adds no failure or report", () => {
+  const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "you", started: true, replaced: false } } });
+  stopped.requests.push({ ...stopped.requests[0]!, id: "joined", at: at(2) });
+  const adopted = job("2", 5, { verdicts: [verdict("adopted")] });
+  const result = work([stopped, adopted]);
+  expect(askedOf(result, "m")).toBe(3);
+  expect(seatOutcome(result, "m")).toMatchObject({ failed: 0, reports: 1, adopted: 1 });
+  expect(workItems(result, [])[0]).toMatchObject({ key: stopped.id, at: at(4) });
 });
 
 test("a child's lines stand together, and what the jobs say is not said again as records", () => {
@@ -87,4 +99,20 @@ test("the Coordinator that answered a child in the work has a line and its arrow
   expect(item.kind === "record" && drawn.seats.find(each => each.key === item.to)?.task).toBe("T2");
   // A turn that already has the Coordinator's line keeps it as it is.
   expect(seatsOfWork(drawn, [answered])).toBe(drawn);
+});
+
+test("a turn keeps the line of how its result was last settled: adopted green, sent back orange; asking to go on or holding says nothing", () => {
+  const v = (...codes: TurnVerdict["code"][]) => codes.map(code => ({ code }));
+  expect(takenLine(v("adopted"))).toBe("adopted");
+  expect(takenLine(v("fix", "continue"))).toBe("back");
+  expect(takenLine(v("redo", "adopted"))).toBe("adopted");
+  expect(takenLine(v("continue"))).toBeNull();
+  expect(takenLine(v("later"))).toBeNull();
+  expect(takenLine(v("dropped"))).toBeNull();
+});
+
+test("a turn's records stand in time order, newest first, whatever part of the turn each is", () => {
+  const rows = (keys: [string, number][]) => keys.map(([key, minute]) => row(key, minute, "report") as unknown as HistoryRow);
+  const turn = { above: rows([["done", 13], ["error", 5]]), asks: rows([["again", 8], ["asked", 1]]) };
+  expect(turnRows(turn).map(each => each.key)).toEqual(["done", "again", "error", "asked"]);
 });

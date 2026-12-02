@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
+import { runPhaseKey } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
@@ -47,7 +48,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
   const root = useRef<HTMLDivElement>(null);
   const work = useMemo(() => seatsOfWork(told, records), [told, records]);
-  const items = useMemo(() => workItems(work, records), [work, records]);
+  const items = useMemo(() => {
+    const endings = new Set(work.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
+    return workItems(work, records.filter(({ report }) =>
+      report.kind !== "run_end" || report.author?.kind !== "member" || !endings.has(report.key)));
+  }, [work, records]);
   /** Questions whose answers here say how they took a result: the work they judged does not say it again. */
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
   const pick = only ?? (filter === "@jobs" ? null : filter);
@@ -121,7 +126,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
             <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
             {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</Narrowing>}
       </div>
-      {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
+      {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`relative flex gap-2 ${at ? "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
         <div className="flex min-w-0 flex-1 flex-col">
           {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{role(group.seat)}</span>

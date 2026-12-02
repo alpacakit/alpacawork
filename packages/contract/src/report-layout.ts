@@ -4,7 +4,7 @@ import { compareHistoryEvents, type HistoryEventKind } from './history-events.js
 export type LayoutRecord = {
   key: string; at: string; id: string; taskId: string; kind: HistoryEventKind;
   text: string; description: string | null; mark: object | null;
-  author?: { kind: string }; recipient?: { role: string };
+  author?: { kind: string }; recipient?: { role: string } | null;
   sourceTaskId?: string; userQuestion?: boolean; pinned?: boolean; finish?: boolean;
   answers?: string; message?: string; wordsKey?: string; wroteIn?: string; consumedBy?: string[];
   runId?: string; changed?: string;

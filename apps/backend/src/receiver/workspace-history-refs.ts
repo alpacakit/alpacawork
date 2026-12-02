@@ -1,6 +1,6 @@
 /** History names are collected over all records, independently of the page or cursor currently open. */
 import { eventOf, PARENT_VISIBLE_EVENTS, type RunId } from '@alpacawork/contract';
-import { isRunInTrouble } from '@alpacawork/contract/run';
+import { historyRunKind } from './row-facts.js';
 import type { TaskLog } from '@alpacawork/raw';
 import type { RecordsReader, TaskBundle, TaskId } from './projection-contract.js';
 
@@ -20,7 +20,7 @@ export function historyReferrersOf(records: RecordsReader, named: TaskId, candid
   };
   const kindOf = (entry: TaskLog) => {
     const kind = entry.kind === 'dependencies_changed' ? 'changed' : eventOf(entry);
-    return kind === 'error' && entry.runId && records.runOwner(entry.runId) === records.logOwner(entry.id) && isRunInTrouble(records.run(entry.runId)?.state ?? 'queued') ? null : kind;
+    return kind === 'error' && entry.runId && records.runOwner(entry.runId) === records.logOwner(entry.id) && historyRunKind(records.run(entry.runId)) ? null : kind;
   };
   const parentSees = (entry: TaskLog) => {
     const kind = kindOf(entry);
@@ -53,7 +53,7 @@ export function historyReferrersOf(records: RecordsReader, named: TaskId, candid
     }
     if (named === id) {
       if (bundle.dialogues.length) found.add(id);
-      if (bundle.runs.some(run => isRunInTrouble(run.state) || run.state === 'cancelled' && run.reason === 'scope_invalidated')) add(id, true);
+      if (bundle.runs.some(historyRunKind)) add(id, true);
     }
   }
   // Causes appear on a child's log event in its parent's History. A joined wake can be on another Task.

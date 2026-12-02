@@ -317,7 +317,7 @@ export const controlTreeSchema = z.object({
     runRoles: z.record(runIdSchema, z.enum(['owner', 'member'])),
     /** Each return's wakes. `consumed`: the Run it woke took it in and finished its turn (return_deliveries.consumed_at). */
     deliveries: z.array(z.object({ logId: logIdSchema, toTaskId: taskIdSchema, requestId: z.string().min(1), outcome: z.enum(RETURN_OUTCOMES),
-      consumed: z.boolean() }).strict()),
+      received: z.boolean(), consumed: z.boolean() }).strict()),
     /** The Coordinator Run that took each screen message these records name, with what it ran with. */
     coordinatorRuns: z.record(z.string().min(1), z.object({ agent: z.string().min(1), modelId: z.string().min(1).nullable(),
       effort: z.string().min(1).nullable() }).strict()),

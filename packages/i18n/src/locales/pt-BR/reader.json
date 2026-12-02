@@ -156,7 +156,8 @@
       "no_report": "O trabalho terminou sem relatório, pergunta ou solicitação.",
       "output": "Não foi possível ler a saída do agente.",
       "scope_invalidated": "O escopo da tarefa mudou depois que a solicitação foi aceita, por isso este trabalho terminou sem começar.",
-      "stopped": "Uma solicitação de parada encerrou o trabalho.",
+      "stopped": "Foi parado no meio do trabalho.",
+      "stopped_before_start": "Foi parado antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
     },
@@ -376,7 +377,7 @@
         "confirm": "Revisão",
         "dialogue": "Conversa",
         "done": "Concluída",
-        "error": "Parada",
+        "error": "Erro",
         "expired": "Expirada",
         "question": "Pergunta",
         "report": "Relatório",
@@ -446,10 +447,37 @@
     "continueHint": "Adiciona {{id}} à caixa de entrada. Escreva e envie instruções, e esta tarefa continua de onde parou"
   },
   "turns": {
+    "requestAnswer": "Respondeu à pergunta “{{title}}”",
+    "requestAt": "Solicitação às {{at}}",
+    "answerNotReceived": "Ainda não recebido",
+    "runEnding": {
+      "failed": "Ocorreu um erro durante a execução",
+      "cancelled": "Cancelado antes de começar",
+      "timeout": "Parou ao atingir o tempo definido",
+      "launch": "Não foi possível iniciar o agente",
+      "busy": "Não pôde começar: a mesma conversa estava em uso",
+      "unconfirmed": "Não foi possível confirmar que o agente recebeu",
+      "replaced": "passado a outro responsável",
+      "stopped": {
+        "child": "O responsável da subtarefa parou",
+        "coordinator": "O Coordenador parou",
+        "member": "Um colaborador parou",
+        "other": "Foi parado a partir de outra tarefa",
+        "parent": "O responsável da tarefa pai parou",
+        "self": "O responsável desta tarefa parou",
+        "unknown": "Parou no meio",
+        "you": "Você parou"
+      },
+      "stoppedBeforeStart": "Parado antes de começar"
+    },
+    "responsible": {
+      "replaced": "O responsável mudou",
+      "released": "O responsável foi liberado"
+    },
     "after": {
       "asked": "correção solicitada",
       "label": "Depois",
-      "later": "no turno seguinte às {{at}}",
+      "later": "no pedido seguinte às {{at}}",
       "report": "relatório corrigido às {{at}}",
       "reported": "relatório corrigido recebido",
       "result": "resultado corrigido às {{at}}"
@@ -491,13 +519,13 @@
     "end": {
       "adopted": "Adotado",
       "dropped": "Descartado",
-      "failed": "Falhou",
+      "failed": "Terminou com um erro",
+      "interrupted": "Terminou no meio",
       "leftSentBack": "Ficou devolvido",
       "sentBack": "Devolvido de novo",
       "working": "Em correção"
     },
     "everyone": "Ver o trabalho de todos junto",
-    "failed": "A execução falhou",
     "field": {
       "conditions": "as condições de conclusão",
       "forbidden": "o que é proibido",
@@ -559,9 +587,9 @@
         "none_one": "{{count}} relatório <b>descartado</b>",
         "none_other": "{{count}} relatórios <b>descartados</b>"
       },
-      "failed_many": "<b>{{count}} execuções falharam</b>",
-      "failed_one": "<b>{{count}} execução falhou</b>",
-      "failed_other": "<b>{{count}} execuções falharam</b>",
+      "failed_many": "<b>{{count}} erros durante a execução</b>",
+      "failed_one": "<b>{{count}} erro durante a execução</b>",
+      "failed_other": "<b>{{count}} erros durante a execução</b>",
       "jobs_many": " (em {{count}} solicitações)",
       "jobs_one": " (em {{count}} solicitação)",
       "jobs_other": " (em {{count}} solicitações)"
@@ -614,6 +642,11 @@
         "between": "Resposta de {{from}} a {{who}}",
         "in": "Resposta de {{who}}",
         "out": "Resposta a {{who}}"
+      },
+      "onward": {
+        "between": "{{from}} <b>{{took}}</b> a {{who}}",
+        "in": "{{who}} <b>{{took}}</b>",
+        "out": "A {{who}}: <b>{{took}}</b>"
       },
       "record": {
         "between": "{{what}} de {{from}} a {{who}}",
@@ -686,17 +719,17 @@
       "dropped_one": "{{count}} descartado",
       "dropped_many": "{{count}} descartados",
       "dropped_other": "{{count}} descartados",
-      "failed_one": "{{count}} falha",
-      "failed_many": "{{count}} falhas",
-      "failed_other": "{{count}} falhas"
+      "failed_one": "{{count}} erro",
+      "failed_many": "{{count}} erros",
+      "failed_other": "{{count}} erros"
     },
     "took": {
-      "continue": "Pedido de continuidade",
+      "continue": "pediu para continuar",
       "adopted": "adotado",
       "dropped": "descartado",
       "fix": "devolvido",
       "redo": "devolvido (para refazer)",
-      "later": "Decisão adiada"
+      "later": "deixou a decisão pendente"
     },
     "total": "{{tokens}} tokens no total",
     "trigger": {
@@ -720,10 +753,7 @@
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você",
-    "followup": {
-      "next_request": "aceitou e enviou outro pedido"
-    }
+    "you": "você"
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

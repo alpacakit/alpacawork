@@ -141,7 +141,7 @@ test('History merges only a changed child source and refreshes existing events a
   assert.equal(window.sourcePv, 2);
 });
 
-test('a member\'s Request is its place alone in a History window; its turn\'s job says the rest, the result on the newest Request its Run took in', async () => {
+test('member requests name the work in History, and the execution reports once for all its inputs', async () => {
   const own = bundle('T1');
   const placed = { id: 'member', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: false,
     active: true, revision: 1, startedAt: at(1), endedAt: null };
@@ -161,7 +161,9 @@ test('a member\'s Request is its place alone in a History window; its turn\'s jo
     const key = reads.read(point, 'T1').events.find(event => event.id === id)!.turn!.key;
     return (await reads.work(point, 'T1', [key], cache)).turns[key]!.jobs.find(each => each.id === id);
   };
-  assert.deepEqual((await job(frame(records), 'q2'))?.report, { run: 'R2', at: at(4), failure: null, words: 'The result', more: true });
+  const execution = await job(frame(records), 'q2');
+  assert.deepEqual(execution?.requests.map(request => request.id), ['q1', 'q2']);
+  assert.deepEqual(execution?.report, { run: 'R2', at: at(4), receivedAt: at(4), failure: null, words: 'The result', more: true });
   const updated = { ...ended, resultHead: 'Updated result' };
   const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, updated] }], pv(2));
   const point = frame(next);

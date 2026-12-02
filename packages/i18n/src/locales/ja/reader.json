@@ -125,16 +125,17 @@
   "history": {
     "approved": "完了",
     "reasons": {
-      "conversation_busy": "同じ会話が別の作業で使われていたので始められませんでした。",
-      "exit": "エージェントのプログラムが途中で終わりました。作業の続きはまだです。",
+      "conversation_busy": "同じ会話が別の作業に使われていたため、始められませんでした。",
+      "exit": "エージェントのプログラムが途中で終了しました。作業は途中のままです。",
       "launch": "エージェントを起動できませんでした。",
-      "manager_lost": "作業を見守る処理が消え、作業がどうなったか分かりません。",
-      "no_report": "報告も質問も依頼も無いまま作業が終わりました。",
-      "output": "エージェントの出力を読めませんでした。",
-      "scope_invalidated": "依頼を受け付けた後で作業の範囲が変わったため、開始せずに終わりました。",
-      "stopped": "止める操作で終わりました。",
-      "timeout": "決めた時間を過ぎたので止めました。作業の続きはまだです。",
-      "unknown": "終わった理由の記録がありません。"
+      "manager_lost": "作業を見守る処理が止まったため、作業がどこまで進んだか分かりません。",
+      "no_report": "報告・質問・依頼のどれも無いまま終わりました。",
+      "output": "エージェントの出力を読み取れませんでした。",
+      "scope_invalidated": "依頼を受けた後に作業の範囲が変わったため、始めずに終わりました。",
+      "stopped": "作業の途中で止めました。",
+      "stopped_before_start": "始まる前に止めました。",
+      "timeout": "決めた時間を過ぎたため止まりました。作業は途中のままです。",
+      "unknown": "終わった理由が記録されていません。"
     },
     "runError": "エラー",
     "waiting": {
@@ -341,7 +342,7 @@
         "confirm": "確認",
         "dialogue": "会話",
         "done": "完了",
-        "error": "停止",
+        "error": "エラー",
         "expired": "失効",
         "question": "質問",
         "report": "報告",
@@ -409,10 +410,37 @@
     "continueHint": "{{id}} を入力欄に入れます。指示を書いて送ると、このタスクの続きから進みます"
   },
   "turns": {
+    "requestAnswer": "質問「{{title}}」に回答",
+    "requestAt": "{{at}} の依頼",
+    "answerNotReceived": "まだ受け取られていません",
+    "runEnding": {
+      "failed": "実行中にエラーが発生しました",
+      "cancelled": "始める前に取り消されました",
+      "timeout": "決めた実行時間を過ぎたため止まりました",
+      "launch": "エージェントを起動できませんでした",
+      "busy": "同じ会話が使われていたため、始められませんでした",
+      "unconfirmed": "エージェントに届いたか確かめられませんでした",
+      "replaced": "担当を替えました",
+      "stopped": {
+        "child": "子タスクの責任者が止めました",
+        "coordinator": "コーディネーターが止めました",
+        "member": "作業者が止めました",
+        "other": "別のタスクから止めました",
+        "parent": "親タスクの責任者が止めました",
+        "self": "このタスクの責任者が止めました",
+        "unknown": "途中で止まりました",
+        "you": "あなたが止めました"
+      },
+      "stoppedBeforeStart": "始まる前に止めました"
+    },
+    "responsible": {
+      "replaced": "責任者が替わりました",
+      "released": "責任者が外れました"
+    },
     "after": {
       "asked": "手直しの依頼",
       "label": "その後",
-      "later": "次のターンの {{at}}",
+      "later": "次の依頼の {{at}}",
       "report": "{{at}} に再報告",
       "reported": "再報告あり",
       "result": "{{at}} に手直し後の結果を報告"
@@ -450,13 +478,13 @@
     "end": {
       "adopted": "採用",
       "dropped": "不採用",
-      "failed": "失敗",
+      "failed": "エラーで終了",
+      "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
       "sentBack": "再度差し戻し",
       "working": "手直し中"
     },
     "everyone": "全員の作業をまとめて見る",
-    "failed": "実行に失敗",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -496,7 +524,7 @@
         "by_other": "{{who}}が報告 {{count}}件を<b>不採用</b>",
         "none_other": "報告 {{count}}件を<b>不採用</b>"
       },
-      "failed_other": "<b>実行に {{count}}回失敗</b>",
+      "failed_other": "<b>実行中のエラー {{count}}回</b>",
       "jobs_other": "（依頼 {{count}}件分）"
     },
     "live": {
@@ -541,6 +569,11 @@
         "between": "{{from}}から{{who}}に回答",
         "in": "{{who}}から回答",
         "out": "{{who}}に回答"
+      },
+      "onward": {
+        "between": "{{from}}が{{who}}に<b>{{took}}</b>",
+        "in": "{{who}}が<b>{{took}}</b>",
+        "out": "{{who}}に<b>{{took}}</b>"
       },
       "record": {
         "between": "{{from}}から{{who}}に{{what}}",
@@ -595,7 +628,7 @@
       "adopted_other": "採用 {{count}}件",
       "back_other": "差し戻し {{count}}回",
       "dropped_other": "不採用 {{count}}件",
-      "failed_other": "失敗 {{count}}回"
+      "failed_other": "エラー {{count}}回"
     },
     "took": {
       "continue": "続けて依頼",
@@ -627,10 +660,7 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた",
-    "followup": {
-      "next_request": "採用して次を依頼"
-    }
+    "you": "あなた"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

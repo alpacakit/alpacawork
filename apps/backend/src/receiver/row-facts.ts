@@ -3,6 +3,7 @@ import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
  * The index projects them for every row, including closed pages; the screen only words and clocks them. */
 import { userTurn } from '@alpacawork/contract';
 import { currentTransition, type ControlRunDTO, type PlacementDTO, type RowFacts, type TaskRowDTO } from '@alpacawork/contract/control';
+import { isRunInTrouble, isRunStopped } from '@alpacawork/contract/run';
 import type { ScreenAggregate, TaskDerived } from './projection-contract.js';
 
 type RowTask = Pick<TaskRowDTO, 'id' | 'state' | 'stateLog' | 'ball' | 'question'>;
@@ -56,7 +57,18 @@ function kindOf(task: RowTask, runs: readonly ControlRunDTO[], error: StateEntry
 
 /** The error record's Run is authoritative for both the row and its History event. */
 export const errorRunReason = (run: ControlRunDTO | undefined): string =>
-  run?.state === 'succeeded' ? 'no_report' : run?.state === 'cancelled' ? 'stopped' : run?.reason ?? 'unknown';
+  run?.state === 'succeeded' ? 'no_report' : run?.reason ?? 'unknown';
+
+/** An execution end owns its History row, including when it also caused a Task to enter error. */
+export function historyRunKind(run: Pick<ControlRunDTO, 'state' | 'reason'> | undefined): 'error' | 'run_end' | null {
+  if (!run) return null;
+  if (isRunInTrouble(run.state)) return 'error';
+  return isRunStopped(run) || run.state === 'cancelled' && run.reason === 'scope_invalidated' ? 'run_end' : null;
+}
+
+/** Why a Run's own History row says it ended: a stop before the Run began is said apart from one partway through. */
+export const historyRunReason = (run: Pick<ControlRunDTO, 'state' | 'reason' | 'startedAt'>): string =>
+  isRunStopped(run) && !run.startedAt ? 'stopped_before_start' : run.reason ?? run.state;
 
 /** A row's facts as the index sends them: its own (projectRowFacts) with what the aggregate decides, its descendants' work and its position. */
 export const aggregateRowFacts = ({ id, row, placements, runs }: TaskDerived, aggregate: ScreenAggregate): RowFacts =>

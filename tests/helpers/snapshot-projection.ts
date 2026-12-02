@@ -40,7 +40,8 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
       returns: tree.historyFacts.deliveries.filter(item => item.toTaskId === task.id).map((item, n) => ({ id: `return-${n}`,
         requestId: null, outcome: item.outcome, toTaskId: item.toTaskId, causeLogId: item.logId,
         boundaryRunId: null, holdReason: null, holdProblemReason: null, createdAt: '2026-01-01T00:00:00.000Z', resolution: null,
-        deliveries: [{ wakeRequestId: item.requestId, reservedAt: '2026-01-01T00:00:00.000Z', receivedAt: null, releasedAt: null, releaseReason: null,
+        deliveries: [{ wakeRequestId: item.requestId, reservedAt: '2026-01-01T00:00:00.000Z',
+          receivedAt: item.received ? '2026-01-01T00:00:00.000Z' : null, releasedAt: null, releaseReason: null,
           consumedAt: item.consumed ? '2026-01-01T00:00:00.000Z' : null }] })) };
   });
   for (const parent of new Set(items.map(item => item.task.meta.parentId)))

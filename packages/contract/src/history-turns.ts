@@ -5,13 +5,15 @@
  * apart from the events, for the turns on screen alone.
  */
 import { z } from 'zod';
-import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema, settlesResult } from '@alpacawork/raw/reasons';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
 import { runErrorCauseSchema } from './run-failure.js';
+import { runReasonSchema } from './run-contract.js';
 
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
+const takenLineSchema = z.enum(['adopted', 'back']);
 /** The ID of the event that opens the turn (the oldest event's, for what precedes the first request). */
 export const turnKeySchema = z.string().min(1).max(160);
 /**
@@ -38,6 +40,8 @@ export const turnHeadSchema = z.object({
   /** A Run of it is still going. */
   live: z.boolean(),
   reasons: z.array(turnReasonSchema),
+  /** The result's last settling decision, when it calls for a coloured line. */
+  takenLine: takenLineSchema.optional(),
 }).strict();
 
 const seatKey = z.string().min(1);
@@ -59,16 +63,27 @@ export const turnSeatSchema = z.object({
   aim: z.string().nullable(),
 }).strict();
 
+const turnInterruptionSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('stopped'), by: z.enum(['you', 'coordinator', 'self', 'parent', 'member', 'child', 'other']).nullable(),
+    started: z.boolean(), replaced: z.boolean() }),
+  z.strictObject({ kind: z.enum(['limit', 'unavailable']), cause: runErrorCauseSchema }),
+  z.strictObject({ kind: z.literal('needs_review'), reason: runReasonSchema.nullable() }),
+  z.strictObject({ kind: z.enum(['cancelled', 'timeout', 'launch', 'busy', 'unconfirmed']) }),
+]);
 /** What became of a result sent back: the last of the jobs that followed, one sent back after another, by the records' own links. */
-export const turnOutcomeSchema = z.object({
-  end: z.enum(['working', 'reported', 'adopted', 'sentBack', 'dropped', 'failed']), at: instant.nullable(),
-}).strict();
-export const turnFollowSchema = turnOutcomeSchema.extend({
+const outcomeFields = { at: instant.nullable() };
+const outcomes = [
+  z.strictObject({ end: z.enum(['working', 'reported', 'adopted', 'sentBack', 'dropped', 'failed']), ...outcomeFields }),
+  z.strictObject({ end: z.literal('interrupted'), ...outcomeFields, interruption: turnInterruptionSchema }),
+] as const;
+export const turnOutcomeSchema = z.discriminatedUnion('end', outcomes);
+const follow = {
   /** The job that answered it, when it is of the same turn; and whether it is of a later one. */
   job: z.string().nullable(), later: z.boolean(),
   /** How it ended in the end. */
   last: turnOutcomeSchema,
-}).strict();
+};
+export const turnFollowSchema = z.discriminatedUnion('end', [outcomes[0].extend(follow), outcomes[1].extend(follow)]);
 
 /** The question and its fixed destination. A null destination is the user. */
 export const verdictQuestionSchema = z.strictObject({ id: z.string(), title: z.string(), askedTo: taskIdSchema.nullable() });
@@ -82,6 +97,13 @@ export const turnVerdictSchema = z.object({
   next: turnFollowSchema.nullable(),
 }).strict();
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
+const turnJobRequestSchema = z.strictObject({
+  id: z.string().min(1), at: instant, asker: seatKey.nullable(),
+  words: z.string(), more: z.boolean(),
+  /** On a request that sends a result back: when that result was reported. */
+  again: z.strictObject({ at: instant.nullable() }).nullable(),
+  answers: z.strictObject({ id: z.string(), title: z.string() }).nullable(),
+});
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
   id: z.string().min(1),
@@ -90,17 +112,17 @@ export const turnJobSchema = z.object({
   seat: seatKey, asker: seatKey.nullable(),
   /** Whose work it is, of those on the seat; absent for a usage-only job. */
   placement: z.string().min(1).optional(),
-  request: z.object({
-    id: z.string().min(1), at: instant,
-    /** The sentence that asks, taken from the request word for word; and whether the request says more. */
-    words: z.string(), more: z.boolean(),
-    /** On a request that sends a result back: when that result was reported. */
-    again: z.object({ at: instant.nullable() }).strict().nullable(),
-  }).strict().nullable(),
+  /** The first request anchors the line drawn beside the job. All admitted instructions are listed in time order. */
+  request: turnJobRequestSchema.nullable(),
+  requests: z.array(turnJobRequestSchema),
   /** null while it is being worked on. `words`: the report's first sentence or heading that is not how it was looked into. */
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
+    /** The time of an actual reply, even if its Run subsequently failed. */
+    receivedAt: instant.optional(),
     /** Why its Run failed: the cause read in its words, and the reason its end recorded. */
     failure: z.object({ cause: runErrorCauseSchema.nullable(), reason: z.string() }).strict().nullable() }).strict().nullable(),
+  /** An interruption is separate from the report and does not count as a failed result. */
+  ending: z.strictObject({ run: runIdSchema, at: instant, outcome: turnInterruptionSchema }).nullable(),
   verdicts: z.array(turnVerdictSchema),
   /** Its Runs, oldest first: the way to their steps and words. */
   runs: z.array(runIdSchema),
@@ -114,6 +136,8 @@ export const turnNoteSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('placed'), id: z.string(), at: instant, seat: seatKey, code: z.enum(PLACED_AS), note: z.string().nullable(),
     modelId: z.string().nullable(), effort: z.string().nullable() }).strict(),
   z.object({ kind: z.literal('conversation'), id: z.string(), at: instant, seat: seatKey, change: conversationChangeSchema }).strict(),
+  z.strictObject({ kind: z.literal('responsible'), id: z.string(), at: instant, seat: seatKey,
+    action: z.enum(['replaced', 'released']), placement: z.string(), placed: placed.nullable() }),
 ]);
 /** Everything done in one turn, oldest first. */
 export const turnWorkSchema = z.object({
@@ -159,11 +183,18 @@ export type TurnVerdict = z.infer<typeof turnVerdictSchema>;
 export type TurnOutcome = z.infer<typeof turnOutcomeSchema>;
 export type TurnFollow = z.infer<typeof turnFollowSchema>;
 export type TurnJob = z.infer<typeof turnJobSchema>;
+export type TurnInterruption = z.infer<typeof turnInterruptionSchema>;
 export type TurnNote = z.infer<typeof turnNoteSchema>;
 export type TurnWork = z.infer<typeof turnWorkSchema>;
 export type TaskTurns = z.infer<typeof taskTurnsSchema>;
 export type TaskRunStats = z.infer<typeof taskRunStatsSchema>;
 
+export function turnTakenLine(verdicts: readonly Pick<TurnVerdict, 'code'>[]): z.infer<typeof takenLineSchema> | null {
+  const last = verdicts.filter(verdict => settlesResult(verdict.code)).at(-1)?.code;
+  return last === 'adopted' ? 'adopted' : last === 'fix' || last === 'redo' ? 'back' : null;
+}
+
 /** A recorded reason says something of its own when it is off the usual way, or has words; another only stands on a line already there. */
-export const noteSpeaks = (note: Pick<Extract<TurnNote, { kind: 'trigger' | 'placed' }>, 'kind' | 'code' | 'note'>) => note.kind === 'placed'
-  ? note.code === 'lighter' || note.code === 'exception' : note.code === 'found' || note.code === 'misjudged' || !!note.note;
+export const noteSpeaks = (note: Pick<Extract<TurnNote, { kind: 'trigger' | 'placed' }>, 'kind' | 'code' | 'note'> | Pick<TurnNote, 'kind'> & { kind: 'conversation' | 'responsible' }) =>
+  note.kind === 'conversation' || note.kind === 'responsible' || ('code' in note && (note.kind === 'placed'
+    ? note.code === 'lighter' || note.code === 'exception' : note.code === 'found' || note.code === 'misjudged' || !!note.note));

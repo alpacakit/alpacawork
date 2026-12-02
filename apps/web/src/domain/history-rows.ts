@@ -84,8 +84,9 @@ export function sameValue(a: unknown, b: unknown): boolean {
 const details = ({ report }: Said) => ([report.note ?? null, report.askedTo ?? null, report.released ?? null,
   report.userQuestion ?? false, report.changed ?? null, reportTone(report), report.by ?? null, report.answers ?? null, report.quote ?? null, report.answerText ?? null,
   !!report.consumedBy?.length, report.causes?.map(cause => [cause.taskId, cause.id]) ?? null]);
-/** A record that is still to be acted on keeps its own row: an open question, a review waiting, a Run to close. */
-const settled = (report: ReportEvent) => !report.pinned && !report.question && !report.runId && !report.finish;
+/** A wait keeps its own row, as does a member's Run end that can be shown by its job. */
+const settled = (report: ReportEvent) => !report.pinned && !report.question && !report.runId && !report.finish &&
+  !(report.kind === 'run_end' && report.author?.kind === 'member');
 
 /** The same record over again, one after another, is one row that says how many times. */
 function foldRepeats(rows: readonly Said[]): (Said & { older: ReportEvent[]; sameTitle: boolean })[] {
