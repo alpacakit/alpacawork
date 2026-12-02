@@ -105,8 +105,6 @@ const taskPlan = z.array(z.object({ title: titleSchema, values: valuesInputSchem
 const taskCreateFields = taskCreateShape.extend({ title: titleSchema.optional() });
 type CreateChecks = z.output<typeof taskCreateFields> & { plan?: unknown };
 export const taskCreateRules: readonly InputRule<CreateChecks>[] = [
-  { kind: 'required', scope: 'With {kind} project', applies: value => value.kind === 'project',
-    keys: ['color'] },
   { kind: 'one', keys: ['title', 'plan'] },
   { kind: 'forbidden', scope: 'With {plan}', applies: value => value.plan !== undefined,
     keys: ['values', 'analysisSubject'] },

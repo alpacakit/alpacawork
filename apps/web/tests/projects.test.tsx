@@ -1,5 +1,6 @@
 import { AppBar } from '../src/features/chrome/AppBar';
-import { newProjectColor } from '../src/domain/project-mark';
+import { TaskLabelText } from '../src/features/coordinator/LabelFace';
+import { newProjectColor } from '@alpacawork/contract';
 import { beforeAll, beforeEach, afterEach, test, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -12,7 +13,7 @@ import { useTimeView } from "../src/state/time-view";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { useWaiting } from "../src/features/reader/next-question";
-import { headOf, TestWorkspace, homeFixture, indexOf, logEntry, narrowScreen, project, screenData, taskFixture, tree, userBall, viewsOf,
+import { headOf, PROJECT_TASK, TestWorkspace, homeFixture, indexOf, logEntry, narrowScreen, project, screenData, taskFixture, tree, userBall, viewsOf,
   type TaskFixture, fieldList } from "./fixtures";
 import { QueryClientProvider, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
@@ -82,6 +83,18 @@ test("a task's project mark shows for a parent with a nested project, but not a 
   expect(mark()).toBeNull();
   act(() => useViewStore.getState().setProject("P404"));
   expect(mark()).toBeNull();
+});
+
+test("a task's label in the input carries its project's mark whichever project the list shows, and none with one project", () => {
+  const { container, unmount } = render(<TestWorkspace data={screenData(projectsTree())}>
+    <TaskLabelText id="T4" title="Web waits" project="P300" /></TestWorkspace>);
+  const mark = () => container.querySelector("[data-project-tile]");
+  act(() => useViewStore.getState().setProject("P300"));
+  expect(mark()?.getAttribute("aria-label")).toBe("Mobile web");
+  unmount();
+  const single = render(<TestWorkspace data={screenData(tree({ tasks: [alpWaits] }))}>
+    <TaskLabelText id="T1" title="Alp waits" project={PROJECT_TASK} /></TestWorkspace>);
+  expect(single.container.querySelector("[data-project-tile]")).toBeNull();
 });
 
 test("every project's tasks are one list, each named by its own ID alone", async () => {

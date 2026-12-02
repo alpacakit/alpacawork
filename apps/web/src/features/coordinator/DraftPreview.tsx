@@ -47,7 +47,7 @@ export function DraftPreview({ doc, preview }: { doc: Document; preview: { reado
       if (mark) return <LabelFace kind="project" style={projectFace(mark)}><ProjectLabelText mark={mark} /></LabelFace>;
       const task = index.byId.get(label.attrs.id);
       return <LabelFace kind="task"><TaskLabelText id={label.attrs.id} title={task?.title ?? label.attrs.title}
-        mark={task && <TaskIcon task={task} className="size-3 flex-none" />} /></LabelFace>;
+        mark={task && <TaskIcon task={task} className="size-3 flex-none" />} project={task?.projectId} /></LabelFace>;
     }
     // No × follows it here, so its right side takes the left's room.
     if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2"><AnswerLabelText n={label.attrs.n} name={label.attrs.name} /></LabelFace>;

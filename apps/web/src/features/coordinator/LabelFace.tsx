@@ -1,6 +1,6 @@
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { ProjectTile } from '@/components/ui/project-tile';
-import type { ProjectMark } from '@/data/project-marks';
+import { useMarksLabels, useProjectMarks, type ProjectMark } from '@/data/project-marks';
 import { cn } from '@/lib/utils';
 import { choiceWord } from '@alpacawork/contract';
 import { badgeClass, labelPlaceClass, taskTitleClass } from './label-style';
@@ -20,8 +20,14 @@ export function LabelFace({ kind, className, children, ...props }: ComponentProp
 }
 /** A skill's mark: the square with its slash, wherever a skill is named. */
 export const SkillMark = () => <span className="grid size-4 place-items-center rounded-xs bg-ink text-xs text-bg">/</span>;
-export function TaskLabelText({ id, title, mark }: { id: string; title: string; mark?: ReactNode }) {
-  return <>{mark}<span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className={cn(taskTitleClass, 'min-w-0')}>{title}</span></>;
+/** A task's label: its state mark, its project's square (as a list row draws it), its number and its title. */
+export function TaskLabelText({ id, title, mark, project }: { id: string; title: string; mark?: ReactNode; project?: string }) {
+  return <>{mark}{project && <LabelProjectTile project={project} />}<span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className={cn(taskTitleClass, 'min-w-0')}>{title}</span></>;
+}
+function LabelProjectTile({ project }: { project: string }) {
+  const shows = useMarksLabels();
+  const mark = useProjectMarks().get(project);
+  return shows && mark ? <ProjectTile name={mark.name} color={mark.color} size={16} label={mark.name} /> : null;
 }
 /** A project label's colour, for its face (kind `project`). */
 export const projectFace = (mark: ProjectMark) => ({ '--mark': mark.color }) as CSSProperties;

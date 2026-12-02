@@ -75,7 +75,7 @@ function TaskBadge({ node, editor, getPos }: LabelProps) {
   </span>;
   return <span className="inline" data-label="task">
     <LabelPopover kind="task" name={id}
-      face={<TaskLabelText id={id} title={card.task?.title ?? node.attrs.title} mark={card.mark('size-3')} />}
+      face={<TaskLabelText id={id} title={card.task?.title ?? node.attrs.title} mark={card.mark('size-3')} project={card.task?.projectId} />}
       tail={<LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />}
       header={card.header}
       actions={close => <>{card.openButton(close)}
