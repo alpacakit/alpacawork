@@ -55,6 +55,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   }, [work, records]);
   /** Questions whose answers here say how they took a result: the work they judged does not say it again. */
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
+  const itemKeys = useMemo(() => new Set(items.map(item => item.key)), [items]);
+  /** The seats some item touches (`touches`): the ones the filter offers. */
+  const touched = useMemo(() => new Set(items.flatMap(item => [item.seat, item.kind === "job" ? item.job.asker : item.kind === "record" ? item.to : null])), [items]);
   const pick = only ?? (filter === "@jobs" ? null : filter);
   const list = useMemo(() => items.filter(item => filter !== "@jobs" || only || item.kind === "job").filter(item => jobs && item.kind === "job" ? jobs.has(item.job.id) : !pick || touches(item, pick)), [items, filter, pick, only, jobs]);
   /** The verdict each answer shown here gave: said on the answer's row, and not again on the work it judged. */
@@ -75,10 +78,18 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
   const rails = narrow && columns.length > 3;
   const column = (seat: string | null | undefined) => seat ? columns.findIndex(each => each.seats.includes(seat)) : -1;
-  const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;
-  /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. */
-  const nameOf = (seat: TurnSeat) => (seat.role === "child" && seat.task
-    || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : seat.role === "user" ? t("turns.you") : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
+  // How many seats each role's name stands for, counted once a render: a name shared by several gets its model.
+  const sharing = new Map<string, number>();
+  for (const seat of work.seats) { const name = role(seat); sharing.set(name, (sharing.get(name) ?? 0) + 1); }
+  const many = (seat: TurnSeat) => (sharing.get(role(seat)) ?? 0) > 1;
+  /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. Each row asks for several names. */
+  const names = new Map<TurnSeat, string>();
+  const nameOf = (seat: TurnSeat) => {
+    let name = names.get(seat);
+    if (name === undefined) names.set(seat, name = (seat.role === "child" && seat.task
+      || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : seat.role === "user" ? t("turns.you") : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : ""));
+    return name;
+  };
   /** Which way a row goes between two seats, told from the responsible's side. */
   const ends = (from: string | null | undefined, to: string | null | undefined) => endsOf(from ? bySeat.get(from) : undefined, to ? bySeat.get(to) : undefined, nameOf);
   const naming = (key: string | null | undefined) => { const seat = key ? bySeat.get(key) : undefined; return seat ? nameOf(seat) : null; };
@@ -124,7 +135,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
         {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={event => close(event.currentTarget)} className="inline-flex size-7 flex-none items-center justify-center self-center rounded-sm text-soft hover:text-ink narrow:order-5 narrow:size-11"><Icon name="close" className="size-4" /></button>
           : <Narrowing aria-label={t("turns.filter.label")} value={filter ?? ""} onChange={event => choose(event.target.value || null)} clear={() => choose(null)} clearLabel={t("turns.filter.clear")} className="-mr-2 flex-initial self-center narrow:order-4">
             <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
-            {work.seats.filter(seat => seat.role !== "user" && items.some(item => touches(item, seat.key))).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</Narrowing>}
+            {work.seats.filter(seat => seat.role !== "user" && touched.has(seat.key)).map(seat => <option key={seat.key} value={seat.key}>{`${role(seat)} ${seatModel(seat)}`.trim()}</option>)}</Narrowing>}
       </div>
       {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`relative flex gap-2 ${at ? "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
@@ -136,9 +147,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
             const track = rails ? <Rail item={item} said={said} oldFirst={oldFirst} /> : <Track item={item} said={said} working={working(item)} {...lines} />;
             if (item.kind === "note") return <NoteRow key={item.key} note={item.note} track={track} />;
             if (item.kind === "record") { const verdict = verdictAt.get(item.key), next = verdict?.next?.job;
-              return <RecordRow key={item.key} row={item.row} ends={ends(item.seat, item.to)} verdict={verdict} jump={next && items.some(each => each.key === next) ? () => jump(next) : undefined} named={named === item.row.key} track={track} reading={reading} />; }
+              return <RecordRow key={item.key} row={item.row} ends={ends(item.seat, item.to)} verdict={verdict} jump={next && itemKeys.has(next) ? () => jump(next) : undefined} named={named === item.row.key} track={track} reading={reading} />; }
             const { job } = item, verdict = verdictOf(job), judge = verdict ? judgeSeat(job, verdict, work) : null, seat = bySeat.get(job.seat)!;
-            const targets = job.verdicts.flatMap(({ next }) => next?.job && items.some(item => item.key === next.job) ? [next.job] : []);
+            const targets = job.verdicts.flatMap(({ next }) => next?.job && itemKeys.has(next.job) ? [next.job] : []);
             const place: JobPlace = { asker: naming(job.asker), told: toldHere, bare: rails, rails, oldFirst,
               ends: { request: ends(job.asker, job.seat), report: ends(job.seat, job.asker), verdict: each => ends(judgeSeat(job, each, work), job.seat) },
               jump: targets.length ? id => targets.includes(id) ? () => jump(id) : undefined : undefined };
