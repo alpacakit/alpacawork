@@ -343,7 +343,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
   const acts = actsOf(action, facts.task, caller);
   for (const act of acts) {
     const row: Row = ACTIONS[act];
-    if (heldOut(act, caller, facts))
+    if (caller.kind === 'run' && heldOut(act, caller, facts))
       return new Problem(PROBLEM_CODE.forbidden, `${act} is not for this Run: its own Task ${caller.taskId} is held. The owner of ${caller.taskId}'s parent Task, the coordinator or a person can take that hold off (task report --task ${caller.taskId} --state <its baseState>); until then this Run can only report doing, ask a question or add a record`,
         { action: act, task: caller.taskId }, { reason: { kind: 'not_for_run_while_own_task_held', action: String(act), task: caller.taskId } });
     if (!granted(act, caller, actor, action, facts))
