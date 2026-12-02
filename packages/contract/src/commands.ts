@@ -526,7 +526,7 @@ const definitions = {
         'One question or review can be pending. Asking replaces it. An owner’s doing resumes work and closes it. Use task update to save values alone. Open questions to this Task block done. A successful done report closes its own question.',
         'To accept a review, use task decide --decision adopted. The user can close their open question and finish with --state done.',
         'Completing a question and unholding need neither title nor description.',
-        'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay.',
+        'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay. A hold does not change what a parent’s owner, a person or the coordinator may stop (see Access); the stop lifts the hold too.',
         'Stopped stops the Task, its subtree and their Runs. To set aside its result as part of the stop, supply --decision dropped and --cause.',
         ...directionGuide, ...causeMeanings,
         'With --next-conversation compact the next conversation goes on compacted first, the agent summarizing it with its own model; --compact-focus names what the summary must keep. An instruction that arrives after the save cancels it, as for new.',

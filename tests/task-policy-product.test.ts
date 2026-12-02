@@ -77,7 +77,7 @@ test('AI cannot resume a stopped path, a user grant binds all stop epochs, and a
   const child = await f.task('Child', { parentId: parent.id });
   await f.person(parent.id, 'stopped');
   const before = f.store(store => store.snapshot().requests.length);
-  await assert.rejects(f.request(child, caller), /explicit_resume_scope_required/);
+  await assert.rejects(f.request(child, caller), (error: { reason?: { kind: string } }) => error.reason?.kind === 'task_explicit_resume_scope_required');
   assert.equal(f.store(store => store.snapshot().requests.length), before);
   const permitted = await f.request(child);
   assert.equal(f.store(store => startDecision(store.connection, store.get(permitted.runId)!.requestId, child.id).code), 'resume_scope_authorized');

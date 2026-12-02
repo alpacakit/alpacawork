@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TASK_BASE_STATES } from '@alpacawork/raw';
-import { TASK_POLICY, evaluate, type Operation } from '@alpacawork/contract/task-policy';
+import { TASK_POLICY, evaluate, taskActionsOf, type Operation } from '@alpacawork/contract/task-policy';
 import * as approved from './fixtures/approved-policy.mjs';
 
 test('parent/child directions and explicit stopped scope match the fixed 216 pair cells', () => {
@@ -57,4 +57,10 @@ test('run failure transition detects deliberate rule removal', () => {
   assert.equal(evaluate(TASK_POLICY.runEnd, boundary).baseState, 'error');
   try { failure.out = () => ({ kind: 'keep', code: 'broken' }); assert.notEqual(evaluate(TASK_POLICY.runEnd, boundary).baseState, 'error'); }
   finally { failure.out = result; }
+});
+
+test('a held finished task offers taking the hold off, not a stop that would only do the same', () => {
+  for (const baseState of ['done', 'stopped'] as const)
+    assert.deepEqual(taskActionsOf({ baseState, hold: true, userRequested: false }).filter(a => a === 'stop' || a === 'unhold'), ['unhold']);
+  assert.ok(taskActionsOf({ baseState: 'doing', hold: true, userRequested: false }).includes('stop'));
 });

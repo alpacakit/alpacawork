@@ -27,25 +27,28 @@ import { TaskRepository, assertActive, taskWriter } from './task-store.js';
 import { startPath, startDecision } from './task-start-facts.js';
 import { requestEvent } from './task-history.js';
 
-/** Translate policy outcomes at the application boundary; policy rules contain no UI words. */
-const refusalReasons = {
-  resume_scope_unknown: { kind: 'task_resume_scope_unknown' },
-  request_invalidated_by_stop: { kind: 'task_request_invalidated_by_stop' },
-  explicit_resume_scope_required: { kind: 'task_explicit_resume_scope_required' },
-  resume_scope_stale_or_incomplete: { kind: 'task_resume_scope_stale_or_incomplete' },
-  explicit_user_decision_required: { kind: 'task_explicit_user_decision_required' },
-  stopped_requires_resume: { kind: 'stopped_task_requires_new_request' },
-  only_user_requested_done_can_submit: { kind: 'review_submission_requires_user_requested_task' },
-  not_current_review: { kind: 'task_not_waiting_for_review' },
-  stop_facts_unknown: { kind: 'task_policy_facts_unavailable' },
-  stop_operation_required: { kind: 'task_policy_facts_unavailable' },
-  observed_start_fact_required: { kind: 'owner_run_start_not_observed' },
-  run_end_facts_unknown: { kind: 'task_policy_facts_unavailable' },
-} as const satisfies Record<string, ProblemReason>;
+/** Translate policy outcomes at the application boundary; policy rules contain no UI words. The message tells a CLI
+ * caller what to do next; the reason is what the screen translates. */
+const refusals = {
+  resume_scope_unknown: ['task_resume_scope_unknown', "Couldn't confirm the stopped branch. Reread it before restarting."],
+  request_invalidated_by_stop: ['task_request_invalidated_by_stop', 'The branch was stopped after this request. Have the user send the request again.'],
+  explicit_resume_scope_required: ['task_explicit_resume_scope_required', 'Restart a stopped branch with a new request from the user.'],
+  resume_scope_stale_or_incomplete: ['task_resume_scope_stale_or_incomplete', 'The restart target no longer matches the stopped branch. Reread it and send the request again.'],
+  explicit_user_decision_required: ['task_explicit_user_decision_required',
+    "Only the user decides this: a person, or the coordinator quoting the user's words."],
+  stopped_requires_resume: ['stopped_task_requires_new_request', 'Restart a stopped task with a new request from the user.'],
+  only_user_requested_done_can_submit: ['review_submission_requires_user_requested_task', 'Only a task the user requested can be put back into review.'],
+  not_current_review: ['task_not_waiting_for_review', 'The task is not awaiting review.'],
+  stop_facts_unknown: ['task_policy_facts_unavailable', "Couldn't confirm what the state change needs. Reread the task."],
+  stop_operation_required: ['task_policy_facts_unavailable', "Couldn't confirm what the state change needs. Reread the task."],
+  observed_start_fact_required: ['owner_run_start_not_observed', "The owner's run has not started yet."],
+  run_end_facts_unknown: ['task_policy_facts_unavailable', "Couldn't confirm what the state change needs. Reread the task."],
+} as const satisfies Record<string, readonly [ProblemReason['kind'], string]>;
 function policyRefusal(taskId: string, decision: { code: string; rule: string; policyVersion: string }): Problem {
-  if (!(decision.code in refusalReasons)) throw new Error('Untranslated policy refusal: ' + decision.code);
-  return new Problem(PROBLEM_CODE.conflict, decision.code, { task: taskId, rule: decision.rule, policyVersion: decision.policyVersion },
-    { reason: refusalReasons[decision.code as keyof typeof refusalReasons] });
+  if (!(decision.code in refusals)) throw new Error('Untranslated policy refusal: ' + decision.code);
+  const [kind, message] = refusals[decision.code as keyof typeof refusals];
+  return new Problem(PROBLEM_CODE.conflict, message, { task: taskId, rule: decision.rule, policyVersion: decision.policyVersion },
+    { reason: { kind } as ProblemReason });
 }
 
 /**

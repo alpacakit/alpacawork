@@ -313,6 +313,20 @@ export const CONDITION_TEXT: Record<Condition, string> = {
 const describeGrant = ([seat, ...conditions]: Grant) =>
   [SEAT_TEXT[seat], ...conditions.map(condition => CONDITION_TEXT[condition])].join(' ');
 
+/** Whether the table lets the caller do `act` now: a Run whose own Task is held only does the whileHeld rows. */
+const heldOut = (act: Act, caller: Caller, facts: Facts) =>
+  caller.kind === 'run' && facts.runState === 'held' && !(ACTIONS[act] as Row).whileHeld;
+const granted = (act: Act, caller: Caller, actor: TaskActor, action: Action, facts: Facts) =>
+  (ACTIONS[act].grants as readonly Grant[]).some(([seat, ...conditions]) => seated(seat, caller, actor, action, facts.task) &&
+    conditions.every(condition => meets(condition, caller, action, facts)));
+
+/** On a held Task, a refused caller that may lift its hold now is told how, since lifting may be what it needs instead. */
+function liftHint(caller: Caller, actor: TaskActor, action: Action, facts: Facts): string {
+  const task = facts.task;
+  if (!task?.hold || heldOut('task.report.restore', caller, facts) || !granted('task.report.restore', caller, actor, action, facts)) return '';
+  return `. ${task.id} is held; you can take its hold off with task report --task ${task.id} --state ${task.baseState} --expected-task-hash <task.hash from task get --task ${task.id}>`;
+}
+
 /**
  * Whether the caller may do the action: the actor to record and a Run's read scope (its own project; null reads every project); else the refusal.
  */
@@ -329,12 +343,11 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
   const acts = actsOf(action, facts.task, caller);
   for (const act of acts) {
     const row: Row = ACTIONS[act];
-    if (caller.kind === 'run' && facts.runState === 'held' && !row.whileHeld)
-      return new Problem(PROBLEM_CODE.forbidden, `${act} is not for a Run while its own Task is held`, { action: act },
-        { reason: { kind: 'not_for_run_while_own_task_held', action: String(act) } });
-    if (!row.grants.some(([seat, ...conditions]) => seated(seat, caller, actor, action, facts.task) &&
-        conditions.every(condition => meets(condition, caller, action, facts))))
-      return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}`, { action: act },
+    if (caller.kind === 'run' && heldOut(act, caller, facts))
+      return new Problem(PROBLEM_CODE.forbidden, `${act} is not for this Run: its own Task ${caller.taskId} is held. The owner of ${caller.taskId}'s parent Task, the coordinator or a person can take that hold off (task report --task ${caller.taskId} --state <its baseState>); until then this Run can only report doing, ask a question or add a record`,
+        { action: act, task: caller.taskId }, { reason: { kind: 'not_for_run_while_own_task_held', action: String(act), task: caller.taskId } });
+    if (!granted(act, caller, actor, action, facts))
+      return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}${liftHint(caller, actor, action, facts)}`, { action: act },
         { reason: act === 'task.new.child' ? { kind: 'child_by_its_responsible' }
           : { kind: 'authorization_required', action: act, grants: row.grants } });
   }
