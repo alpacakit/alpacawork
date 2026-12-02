@@ -31,6 +31,8 @@ import { useActionFocus } from "./use-action-focus";
 import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
+import { handoffs, settled, unsent, type Handoff } from "./handoff";
+import { HandoffLines } from "./Handoff";
 
 /**
  * A message's head line: who and when, and what it was sent with. `mark` is its turn's mark on the rail: drawn here and
@@ -83,13 +85,14 @@ function Exchange({ turn, open, skills, joined, mark, fold, reply }: { turn: Sen
 }
 /** On its way or at work: said on the message's one delivery line, not an answer yet. */
 const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.status === "sending" || turn.status === "running";
-function Answer({ turn, retry }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void }) {
+function Answer({ turn, retry, handoff, quiet }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; handoff: Handoff; quiet: boolean }) {
   const { t, i18n } = useTranslation("ui");
   const disabled = useWriteDisabled();
   if (turn.status === "succeeded" && turn.answer !== null) {
     const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
     return <div>
       <AnswerBody turn={turn} />
+      <HandoffLines handoff={handoff} quiet={quiet} />
       <div data-coordinator-answer-meta className="mt-type-close flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
         <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
@@ -116,6 +119,9 @@ function Answer({ turn, retry }: { turn: CoordinatorTurn; retry: (turn: Coordina
  * A message held long is copied (`useMessageCopy`). On a touch screen its words are not selected by holding them (the
  * hold is the copy), and while held long enough it is drawn pressed in, to be let go.
  */
+/** A played-down exchange: your words, the answer and its first sentence in the quieter text colour; what a slip opens is read as it is. */
+const QUIET = "[&_[data-coordinator-said]_.text-ink]:text-soft [&_[data-sent-message]]:text-soft [&_[data-ask-answer]_[data-markdown-body]]:text-soft [&_[data-exchange-outcome]_.text-ink]:text-soft";
+const UNSENT = "[&_[data-sent-message]]:text-ink";
 const HELD = "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] transition-colors data-held:bg-hover";
 /** A folded exchange's message: its first two lines, held long to copy it whole as the open one is. */
 function FoldedMessage({ turn, skills }: { turn: SentTurn; skills: readonly { name: string }[] }) {
@@ -213,9 +219,11 @@ function ReadOlder({ held, full, reading, failed, read }: { held: number; full: 
  * conversation's usage does. One component for both, so a message sent from here keeps its row when serve takes it.
  */
 const NONE_TURNS: readonly CoordinatorTurn[] = [], NO_SKILLS: readonly { name: string }[] = [], NO_RESETS: readonly CoordinatorReset[] = [];
-const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined, skills, retry, toggle, viewer }: {
+const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined, skills, retry, toggle, viewer, handoff = null, latest = false }: {
   /** Serve's turn, or (`local`) a message sent from here that serve has not shown yet. */
   served?: CoordinatorTurn; local?: LocalTurn; waiting: boolean; open: boolean;
+  /** Where its words went (handoff.ts); `latest`, the newest exchange, never played down. */
+  handoff?: Handoff; latest?: boolean;
   joined: readonly CoordinatorTurn[]; skills: readonly { name: string }[]; retry: (turn: CoordinatorTurn) => void;
   toggle: (id: string, open: boolean) => void; viewer: OpenMessageImages; clock?: string }) {
   const { t, i18n } = useTranslation("ui");
@@ -237,10 +245,13 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
       aria-label={t(open ? "coordinatorCard.foldExchange" : "coordinatorCard.openExchange", { time: messageTime(turn.at, i18n.language) })}
       onClick={() => toggle(turn.id, !open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-sm px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
       {t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}</button>;
+    // Handed on and no longer the latest, it is history read past: its words step back. What reached no Task keeps its
+    // words at full strength, folded too, so it is what the eye finds going down the history.
+    const quiet = !latest && settled(handoff);
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
-      className="relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0">
+      data-handed-quiet={quiet || undefined} className={cn("relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0", quiet && QUIET, unsent(handoff) && UNSENT)}>
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
-        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} />}<Attempts turn={turn} /></>} />
+        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} quiet={quiet} />}<Attempts turn={turn} /></>} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it; a press on what it holds (a task's label), or a drag that selects its words, does not.
         if (!(event.target as Element).closest("button, a") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
@@ -254,6 +265,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
         <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center gap-1.5">
           <Icon name="right" className="size-3 flex-none text-muted" /><Outcome turn={turn} />
         </div>
+        <HandoffLines handoff={handoff} quiet={quiet} />
       </div>}
     </li>;
 });
@@ -290,6 +302,16 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     return [...earlier.turns.filter(turn => !here.has(turn.id)), ...recent];
   }, [earlier.turns, recent]);
   const grouped = useMemo(() => turns === recent ? null : partitionTurns(turns), [turns, recent]);
+  // Where each message's words went; one unchanged keeps its object, so its row is not drawn again for another's.
+  const kept = useRef<ReadonlyMap<string, Handoff>>(new Map());
+  const handed = useMemo(() => {
+    const next = new Map(handoffs(turns));
+    for (const [id, handoff] of next) {
+      const before = kept.current.get(id);
+      if (before !== undefined && JSON.stringify(before) === JSON.stringify(handoff)) next.set(id, before);
+    }
+    return kept.current = next;
+  }, [turns]);
   const work = grouped?.thread ?? shown.thread;
   const joinedTo = grouped?.joined ?? shown.joined;
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
@@ -358,7 +380,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     if (at < start && !earlierOpen) return null;
     const turn = row.turn;
     return <ThreadRow served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
-      skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} />;
+      skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} handoff={handed.get(turn.id) ?? null} latest={at === work.length - 1} />;
   }
   // The rail runs through each turn's gutter, its 1px line from 7px in (--rail, its left edge), so it stays on whole
   // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an

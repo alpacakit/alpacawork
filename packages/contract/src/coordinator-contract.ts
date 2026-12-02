@@ -105,11 +105,14 @@ export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
 /**
  * What the server did with a message once the turn it opened has ended: the records its writes left on Tasks (those
  * quoting its words), in order, each with the state it led to (null when it kept the state); an answer names the
- * question it closed, a review's OK the Run it approved. Then the writes it refused, with why.
+ * question it closed, a review's OK the Run it approved; a Request or an answer carries what the Task was told. Then the
+ * writes it refused, with why.
  */
 export const coordinatorResultSchema = z.object({
   writes: z.array(z.object({ task: taskIdSchema, record: logIdSchema, kind: taskLogSchema.shape.kind,
-    toState: taskLogSchema.shape.toState, question: logIdSchema.optional(), runId: runIdSchema.optional() }).strict()),
+    toState: taskLogSchema.shape.toState, question: logIdSchema.optional(), runId: runIdSchema.optional(),
+    /** What the Task was told by this record: a Request's body or an answer's words. Absent on any other record. */
+    words: z.string().min(1).optional() }).strict()),
   refused: z.array(recordedProblemSchema.extend({ task: taskIdSchema })),
 }).strict();
 export type CoordinatorResult = z.infer<typeof coordinatorResultSchema>;

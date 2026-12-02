@@ -75,13 +75,15 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
   if (!requestIds.length) return results;
   const ids = JSON.stringify(requestIds);
   // The two disjoint Task record forms both use their author's message index. A cross-table coalesce scans all history.
-  const records = db.prepare(`SELECT id,request_id,task FROM (
-    SELECT l.rowid AS sequence,l.id,json_extract(l.entry,'$.actor.message') AS request_id,k.external_id AS task
+  // What the Task was told comes with the record: a Request's body, an answer's words (log_texts); none for the rest.
+  const records = db.prepare(`SELECT id,request_id,task,words FROM (
+    SELECT l.rowid AS sequence,l.id,json_extract(l.entry,'$.actor.message') AS request_id,k.external_id AS task,
+      (SELECT text FROM log_texts WHERE log_id=l.id) AS words
       FROM task_log l JOIN tasks k ON k.id=l.task_id
       WHERE json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.entry,'$.actor.message') IS NOT NULL
         AND json_extract(l.entry,'$.actor.message') IN (SELECT value FROM json_each(?))
     UNION ALL
-    SELECT l.rowid AS sequence,l.id,json_extract(q.author,'$.message') AS request_id,k.external_id AS task
+    SELECT l.rowid AS sequence,l.id,json_extract(q.author,'$.message') AS request_id,k.external_id AS task,q.body AS words
       FROM requests q JOIN task_log l ON l.request_id=q.id JOIN tasks k ON k.id=l.task_id
       WHERE json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL
         AND json_extract(q.author,'$.message') IN (SELECT value FROM json_each(?))
@@ -90,7 +92,7 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
   for (const row of records) {
     const event = events.get(String(row.id))!;
     results.get(String(row.request_id))!.writes.push({ task: String(row.task), record: event.id,
-      kind: event.kind as Write['kind'], toState: event.toState,
+      kind: event.kind as Write['kind'], toState: event.toState, ...typeof row.words === 'string' && row.words.trim() ? { words: row.words } : {},
       ...(event.kind === 'answered' && event.questionId || event.answers) ? { question: event.questionId ?? event.answers } : {},
       ...event.kind === 'review_approved' && event.runId ? { runId: event.runId } : {} });
   }
