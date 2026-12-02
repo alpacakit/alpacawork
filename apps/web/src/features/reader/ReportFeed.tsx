@@ -869,6 +869,8 @@ function RowName({ row, kindWord, open }: { row: HistoryRow; kindWord: string; o
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row);
+  // Between two of the same role (an owner's AI and the one that took over), only their agents tell them apart.
+  const told = "ends" in name && name.ends[0].party === name.ends[1].party;
   const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent, end.title].filter(Boolean).join(" ");
   const said = "own" in name ? t("reportFeed.row.own", { who: words(name.own) })
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
@@ -882,9 +884,9 @@ function RowName({ row, kindWord, open }: { row: HistoryRow; kindWord: string; o
     {/* On a phone the tags are a step smaller than the words beside them, so two long agents stay whole on one line. */}
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
     {!open && <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5 narrow:text-micro">
-      <PartyTag end={"own" in name ? name.own : name.ends[0]} />
+      <PartyTag end={"own" in name ? name.own : name.ends[0]} told={told} />
       {"ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted group-hover/row:text-ink group-data-lit/row:text-ink" /></TextMark>
-        <PartyTag end={name.ends[1]} /></>}
+        <PartyTag end={name.ends[1]} told={told} /></>}
     </span>}
   </span>;
 }
@@ -901,23 +903,26 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
 /**
  * One end of a row as a tag: its kind's mark, who it is, then the agent its Run ran (opus(high)), which is never cut.
  * Short (a closed row): the parent is its one word (there is one), a child or any other Task its ID (a Task has many
- * children, and rows from several stand together), a person their word, and the open Task, on nearly every row, only its mark
- * and agent, so the other end is the one that stands out. Whole (an open row's top): the kind's word, the ID and the
+ * children, and rows from several stand together), a person their word, and the Coordinator and the open Task their role,
+ * as the work details name them, with their agent left to the open row unless both ends share that role (`told`). Whole (an open row's top): the kind's word, the ID and the
  * agent, and no title (the title is the Task's own page, said only in the tag's label). A tag naming another Task
  * is the way to it (`onOpen`): the whole tag is the one button, and all its words are underlined as one link.
  */
-function PartyTag({ end, whole, onOpen }: { end: NameEnd; whole?: boolean; onOpen?: (button: HTMLElement) => void }) {
+function PartyTag({ end, whole, told, onOpen }: { end: NameEnd; whole?: boolean; told?: boolean; onOpen?: (button: HTMLElement) => void }) {
   const { reader: t } = useFeedWords();
   const agentNames = useContext(AgentNames);
   const agent = end.agent && modelLabel(end.agent, agentNames);
   const kin = end.party === "parent";
   const task = !PERSON.has(end.party) && end.party !== "self";
-  // Short, an end with an agent is its agent: its name says who (you have no agent, so your word stays).
-  const word = whole ? t(`reportFeed.row.tag.${end.party}`) : kin ? t(`reportFeed.row.party.${end.party}`) : !end.agent && PERSON.has(end.party) ? t(`reportFeed.row.tag.${end.party}`) : null;
+  // Short, the Coordinator and the owner are their role, as the work details name them; their agent is said open. Any
+  // other end with an agent is its agent: its name says who (you have no agent, so your word stays).
+  const role = !whole && (end.party === "coordinator" || end.party === "self");
+  const named = !role || told;
+  const word = whole ? t(`reportFeed.row.tag.${end.party}`) : kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;
   const parts = [
     word && <span key="party" data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>,
     task && end.taskId && (whole || !kin) && <span key="task" data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>,
-    agent && (whole ? <span key="agent" data-row-agent title={agent.full} className="whitespace-nowrap">{agent.full}</span>
+    agent && named && (whole ? <span key="agent" data-row-agent title={agent.full} className="whitespace-nowrap">{agent.full}</span>
       : <AgentLabel key="agent" data-row-agent label={agent} mark={false} />),
   ].filter(Boolean);
   // The mark stands on the words' baseline, so whole it centres on their first line, even when they wrap below it; the

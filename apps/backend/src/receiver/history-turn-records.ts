@@ -162,7 +162,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     yield;
     if (run.state === 'joined') continue;
     const instructions = causes.instructions(run.id);
-    const assignment = turnOf(undefined, run.id);
+    const assignment = turnOf(undefined, run.id, run.created_at);
     if (!assignment) continue;
     const own = instructions.find(request => request.id === run.requestId);
     const job = assign(own?.id ?? run.id, run.task, assignment.turn.key, instructions, run)!;

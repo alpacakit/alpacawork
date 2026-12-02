@@ -46,8 +46,20 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   const requests = new Map<string, Boundary>();
   /** The requests and answers the Task was given, oldest first. */
   const given: { at: number; turn: Boundary }[] = [];
-  const referenced = (event: HistoryEvent) => questionTurn(event.taskId, event.answers) ??
-    (event.message ? messages.get(event.message) : undefined);
+  /** Your answers to this Task's questions, by the question: the turn each opened or joined. */
+  const answered = new Map<string, Boundary>();
+  /** The words said here a record passes on. */
+  const wordsOf = (event: HistoryEvent) => event.message ? messages.get(event.message) : undefined;
+  /**
+   * Where an ask stands besides a turn of its own: under the words it passes on, or, for a request that follows up
+   * an answer while that answer's turn is still the latest, with that answer. Never with the question it answers: an
+   * answer is a new ask, and the work it starts is its own turn's; a reply that comes after another turn has opened is one too.
+   */
+  const followed = (event: HistoryEvent) => {
+    const turn = event.kind === 'request' && event.answers ? answered.get(`${event.taskId}:${event.answers}`) : undefined;
+    return turn && turn === boundaries.at(-1) ? turn : undefined;
+  };
+  const referenced = (event: HistoryEvent) => wordsOf(event) ?? followed(event);
   const atTime = (at: string): Boundary | undefined => {
     const time = Date.parse(at);
     let low = 0, high = boundaries.length;
@@ -89,7 +101,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
         key = causes?.requestOf(sender, time);
       }
       const held = key ? causes?.requests.get(key) : undefined;
-      const own = (held && questionTurn(held.taskId, held.answersQuestion)) ?? (key ? requests.get(key) : undefined);
+      const own = (key ? requests.get(key) : undefined) ?? (held && questionTurn(held.taskId, held.answersQuestion));
       if (own) return { turn: own, link: seen.size ? 'caller' : 'request' };
       const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
       time = held?.submittedAt ?? first?.created_at ?? time;
@@ -139,12 +151,14 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       if (event.kind !== 'dialogue') given.push({ at: Date.parse(event.at), turn });
       if (event.message && !messages.has(event.message)) messages.set(event.message, turn);
       if (event.kind === 'dialogue') messages.set(event.id, turn);
+      if (event.kind === 'answer' && event.answers) answered.set(`${event.taskId}:${event.answers}`, turn);
       // The dialogue's response lives on the same projected event as the user's words.
       if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
-      if (linked && turn.result?.kind === 'dialogue' && event.kind === 'request') turn.result = null;
-    } else if (event.fromChild && event.kind === 'request' && referenced(event)) {
+      // Once the words are passed on, the turn waits for what the Task says back, not for the Coordinator's reply.
+      if (linked && turn.result?.kind === 'dialogue' && event.kind !== 'dialogue') turn.result = null;
+    } else if (event.fromChild && (event.kind === 'request' || event.kind === 'answer') && wordsOf(event)) {
       // What the Coordinator passed on to a child of words said here is covered by those words, as what it passed on here is.
-      turn = referenced(event)!;
+      turn = wordsOf(event)!;
       part = 'covered';
     } else {
       const run = runOf(event);
