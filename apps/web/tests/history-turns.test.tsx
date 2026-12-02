@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { feedTurns, listedSeats, seatOutcome, workingOver, workItems } from "../src/domain/history-turns";
+import { feedTurns, listedSeats, seatOutcome, seatsOfWork, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -76,4 +76,14 @@ test("each moment of a Run is drawn on one row, and the newest row shows a Run t
   expect(over(4, 7)).toEqual(["waits"]);
   // Asked at 8, the Run started a moment later, with nothing newer: still drawn on the newest row.
   expect(over(8)).toEqual(["going"]);
+});
+
+test("the Coordinator that answered a child in the work has a line and its arrow, though nothing it asked opened the turn", () => {
+  const answered = { ...row("answer", 5, "answer"), flow: { from: { party: "coordinator" }, to: { party: "child", taskId: "T2" } } } as unknown as HistoryRow;
+  const drawn = seatsOfWork(work([], [seat("o", "owner"), { ...seat("c", "child"), task: "T2" }]), [answered]);
+  const item = workItems(drawn, [answered])[0]!;
+  expect(drawn.seats.find(each => each.key === item.seat)?.role).toBe("coordinator");
+  expect(item.kind === "record" && drawn.seats.find(each => each.key === item.to)?.task).toBe("T2");
+  // A turn that already has the Coordinator's line keeps it as it is.
+  expect(seatsOfWork(drawn, [answered])).toBe(drawn);
 });

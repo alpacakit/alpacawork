@@ -160,3 +160,17 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
  */
 export const workingOver = (working: TurnWork["working"], from: string, to: string | undefined) =>
   working.filter(span => (to === undefined || span.from < to || span.from <= from) && (span.to === null || span.to >= from));
+
+/**
+ * The turn's seats with a line for you or the Coordinator wherever a record of its work comes from or goes to, or one of
+ * them took a result, though nothing they asked opened the turn: whoever did something in it is drawn where they did it.
+ */
+export function seatsOfWork(work: TurnWork, records: readonly HistoryRow[]): TurnWork {
+  const roles = new Set<"user" | "coordinator">();
+  const named = (party: string | undefined) => party === "you" ? "user" : party === "coordinator" ? "coordinator" : null;
+  for (const row of records) for (const end of [row.flow.from, row.flow.to]) { const role = named(end?.party); if (role) roles.add(role); }
+  for (const verdict of [...work.verdicts, ...work.jobs.flatMap(job => job.verdicts)]) if (verdict.by === "user" || verdict.by === "coordinator") roles.add(verdict.by);
+  const missing = [...roles].filter(role => !work.seats.some(seat => seat.role === role));
+  return missing.length ? { ...work, seats: [...work.seats, ...missing.map((role): TurnSeat => ({ key: `@${role}`, role, task: null, title: null, agent: null, modelId: null,
+    effort: null, agents: 0, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }))] } : work;
+}

@@ -3,7 +3,7 @@ import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contr
 import { Icon } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
-import { isAsker, listedSeats, notUsed, verdictOf, workingOver, workItems, type WorkItem } from "@/domain/history-turns";
+import { isAsker, listedSeats, notUsed, seatsOfWork, verdictOf, workingOver, workItems, type WorkItem } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
@@ -17,8 +17,7 @@ type Column = { key: string; seats: string[]; role: TurnSeat["role"]; label: str
 /** Where a row's lines meet its words: the middle of its first line, and of its last, request's. */
 const TOP = 20, LOW = 42;
 
-/** `from`: the name of the column of those who asked, said as the one party it is when it is one. */
-function columnsOf(seats: readonly TurnSeat[], owner: string, from: (askers: readonly TurnSeat[]) => string): Column[] {
+function columnsOf(seats: readonly TurnSeat[], owner: string, from: string): Column[] {
   const askers = seats.filter(isAsker), rest = seats.filter(seat => !isAsker(seat));
   const label = (seat: TurnSeat) => seat.role === "owner" && rest.filter(each => each.role === "owner").length === 1 ? owner
     : seat.role === "child" ? seat.task ?? "" : shortModel(seat.modelId ?? seat.agent ?? "");
@@ -29,7 +28,7 @@ function columnsOf(seats: readonly TurnSeat[], owner: string, from: (askers: rea
     const told = !same.length ? label : seat.role === "childMember" ? `↳${label}` : same.some(each => each.seat.role === seat.role) ? seat.effort ?? label : label;
     return { key: seat.key, seats: [seat.key], role: seat.role, label: told };
   });
-  return askers.length ? [{ key: "from", seats: askers.map(seat => seat.key), role: (askers.find(seat => seat.role === "coordinator") ?? askers[0]!).role, label: from(askers) }, ...named] : named;
+  return askers.length ? [{ key: "from", seats: askers.map(seat => seat.key), role: (askers.find(seat => seat.role === "coordinator") ?? askers[0]!).role, label: from }, ...named] : named;
 }
 /** The line width a column takes, by how many stand beside each other: on a phone, in the reader's column, and in a wide one. */
 const columnSizes = (count: number) => ({ narrow: count <= 2 ? 42 : Math.max(22, Math.min(30, 92 / count)), column: count <= 3 ? 46 : count > 5 ? 24 : Math.max(26, Math.min(36, 120 / count)), wide: Math.max(40, Math.min(56, 300 / count)) });
@@ -42,11 +41,12 @@ type FlowFilter = string | null;
  * everyone's, narrowed by the choice in the head. Too many lines for a phone, each piece keeps its own bar and the words
  * say who.
  */
-export const TurnFlow = memo(function TurnFlow({ work, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; /** One person's, whatever seats they were on. */ jobs?: ReadonlySet<string>; close?: (from: HTMLElement) => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: { work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; /** One person's, whatever seats they were on. */ jobs?: ReadonlySet<string>; close?: (from: HTMLElement) => void; task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
   const root = useRef<HTMLDivElement>(null);
+  const work = useMemo(() => seatsOfWork(told, records), [told, records]);
   const items = useMemo(() => workItems(work, records), [work, records]);
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
   const pick = only ?? (filter === "@jobs" ? null : filter);
@@ -55,7 +55,7 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
   const columns = useMemo(() => {
     const here = new Set(list.flatMap(item => [item.seat, ...item.kind === "job" ? [item.job.asker] : item.kind === "record" ? [item.to] : []]));
     const order = listedSeats(work).map(seat => seat.key), at = (seat: TurnSeat) => order.indexOf(seat.key);
-    return columnsOf(work.seats.filter(seat => here.has(seat.key)).sort((a, b) => Number(isAsker(b)) - Number(isAsker(a)) || at(a) - at(b)), t("reportFeed.row.party.self"), askers => askers.length === 1 ? t(`reportFeed.row.party.${askers[0]!.role === "user" ? "you" : askers[0]!.role as "coordinator"}`) : t("turns.askedFrom"));
+    return columnsOf(work.seats.filter(seat => here.has(seat.key)).sort((a, b) => Number(isAsker(b)) - Number(isAsker(a)) || at(a) - at(b)), t("reportFeed.row.party.self"), t("turns.askedFrom"));
   }, [list, work, t]);
   const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
   const rails = narrow && columns.length > 3;
