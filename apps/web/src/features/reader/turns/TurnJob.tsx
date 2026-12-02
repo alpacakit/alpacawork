@@ -9,7 +9,6 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import { taskStatement } from "@alpacawork/contract/coordinator";
-import { answerWords } from "@alpacawork/contract";
 import { causeReason } from "@/domain/run-labels";
 import { duration, reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
@@ -17,12 +16,14 @@ import { verdictsOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
-import { Said, SENT_BACK_INK, Uses, useTurnWords } from "./turn-words";
-import { AnswerHead, AnswerWhy, JobVerdicts } from "./TurnVerdict";
+import { Said, SENT_BACK_INK, Uses, useRowWords, useTurnWords, type Ends } from "./turn-words";
+import { AnswerPicks, VerdictHead, VerdictRest } from "./TurnVerdict";
 
-export type JobPlace = { asker: string | null; own: string; bare: boolean; rails: boolean; oldFirst: boolean; jump?: (id: string) => (() => void) | undefined;
-  /** Questions whose answers stand as rows of their own beside it, which say how they took its result. */
-  told?: ReadonlySet<string> };
+export type JobPlace = { asker: string | null; bare: boolean; rails: boolean; oldFirst: boolean; jump?: (id: string) => (() => void) | undefined;
+  /** Which way its request and its report went, and each verdict on it. */
+  ends: { request: Ends | null; report: Ends | null; verdict: (verdict: TurnVerdict) => Ends | null };
+  /** Its verdicts said by answers that stand as rows of their own beside it. */
+  told: ReadonlySet<TurnVerdict> };
 type Reading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
 type Part = "report" | "request";
 
@@ -32,8 +33,9 @@ type Part = "report" | "request";
  * `track` and `judged` are the lines beside it; the work's own words take the rest.
  */
 export const JobRow = memo(function JobRow({ job, seat, place, track, judged, reading }: { job: TurnJob; seat: TurnSeat; place: JobPlace; /** What its lines are drawn from: while it and the job are the same, so are they. */ lines: string; track: ReactNode; judged: ReactNode; reading: Reading }) {
-  const { t, ui, clock, spaced } = useTurnWords();
-  const { report, request } = job, { oldFirst, bare } = place, verdicts = verdictsOf(job).filter(verdict => !verdict.question || !place.told?.has(verdict.question.id));
+  const { t, ui, clock } = useTurnWords();
+  const words = useRowWords();
+  const { report, request } = job, { oldFirst, bare } = place, verdicts = verdictsOf(job).filter(verdict => !place.told.has(verdict));
   // Which part's words are open whole, and under which part they opened (a press between the two parts turns them in place).
   const [views, setViews] = useState<Record<Part, Part>>({ report: "report", request: "request" }), [opened, setOpened] = useState<Part | null>(null);
   const open = (part: Part | null) => { if (part) setViews(now => ({ ...now, [part]: part })); setOpened(part); };
@@ -47,8 +49,7 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
     <span className="flex min-w-0 flex-col gap-0.5">{body}</span><span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={opened === part} /></span></button>
     : <span className="flex min-w-0 flex-col gap-0.5">{body}</span>;
   const reported = report && <span className="flex min-w-0 flex-col gap-1 rounded-sm">
-    {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.failed")}</span> : place.own && !bare
-      ? <><span className="narrow:hidden">{t("turns.reported.none")}</span><span className="hidden narrow:inline">{t("turns.reported.by", { who: spaced(place.own) })}</span></> : t("turns.reported.none")}</span></Lead>
+    {press("report", <><Lead at={clock(report.at)}><span className="font-semibold text-ink">{report.failure ? <span className="text-error">{t("turns.failed")}</span> : <Said {...words("report", place.ends.report, {}, "turns.reported.none")} />}</span></Lead>
       {report.failure && <span className="text-sm text-ink">{report.failure.cause ? causeReason(report.failure.cause, ui) : t(`history.reasons.${report.failure.reason}`, { defaultValue: t("history.reasons.unknown") })}</span>}
       {report.words && <span className="line-clamp-4 text-sm text-ink">{taskStatement(report.words, reading.taskId)}</span>}</>)}
     {full.report && last !== "report" && panel("report", false)}
@@ -57,25 +58,25 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
   const used = !report && !request && <span className="flex gap-1.5"><Clock at={clock(job.at ?? "")} /><span className="flex min-w-0 flex-wrap gap-x-2"><Uses skills={job.skills} mcp={job.mcp} /></span></span>;
   const asked = request && <span className="flex min-w-0 flex-col">
     {press("request", <><Lead at={clock(request.at)}><span className="min-w-0 flex-1 tabular-nums text-soft">
-      <span className="whitespace-nowrap"><Said k={`turns.${request.again ? "askedAgain" : "asked"}.${place.asker ? "by" : "none"}`} values={{ who: spaced(place.asker ?? "") }} tone={request.again ? SENT_BACK_INK : undefined} /></span>
+      <span className="whitespace-nowrap"><Said {...words(request.again ? "again" : "request", place.ends.request, {}, request.again ? "turns.askedAgain.none" : "turns.asked.none")} tone={request.again ? SENT_BACK_INK : undefined} /></span>
       {request.again?.at && <span className="whitespace-nowrap">{t("turns.askedAgain.of", { at: clock(request.again.at) })}</span>}</span></Lead>
       <span className="line-clamp-3 min-h-5 text-sm text-row-words">{request.words}</span></>)}
     {full.request && last !== "request" && panel("request", false)}</span>;
   const placed = job.placed && (job.placed.code === "lighter" || job.placed.code === "exception") && <span className="rounded-sm bg-hover px-2 py-0.5"><span className="text-soft">{t("turns.placedWhy")} </span><span className="text-ink">{t(`turns.placed.${job.placed.code}`)}</span>{job.placed.note && <span className="text-row-words">{t("turns.noted", { note: job.placed.note })}</span>}</span>;
   const changes = job.conversation.map((each, at) => <span key={at} className="flex gap-1.5"><Clock at={clock(each.at)} /><Conversation change={each.change} by={place.asker} /></span>);
   const rows: [string, ReactNode][] = [["report", reported], ["used", used || null], ["changes", changes.length ? <span className="flex flex-col gap-1.5">{oldFirst ? changes : [...changes].reverse()}</span> : null], ["placed", placed], ["asked", asked]];
-  const byOf = (verdict: TurnVerdict) => verdict.by === "asker" ? place.asker : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator")
-    : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
-  const judge = verdicts.length > 0 && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`min-w-0 flex-1 ${oldFirst ? "" : "pt-1.5"}`}>
-    <JobVerdicts verdicts={verdicts} byOf={byOf} taskId={reading.taskId} jump={verdict => verdict.next?.job ? place.jump?.(verdict.next.job) : undefined} /></div></div>;
+  const judge = verdicts.length > 0 && <div className={`flex w-full gap-2 ${oldFirst ? "pb-2" : ""}`}>{judged}<div data-turn-said={oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-2.5 text-sm ${oldFirst ? "" : "pt-1.5"}`}>
+    {verdicts.map((verdict, i) => <span key={i} className="flex min-w-0 flex-col gap-1"><VerdictHead verdict={verdict} ends={place.ends.verdict(verdict)} at={verdict.at ?? undefined} />
+      <VerdictRest verdict={verdict} jump={verdict.next?.job ? place.jump?.(verdict.next.job) : undefined} /></span>)}</div></div>;
   return <li data-turn-job={job.id} data-turn-run={report?.run} className="turn-row flex flex-col">
     {!oldFirst && judge}
     <div className="flex w-full flex-1 gap-2">{track}<div data-turn-said={verdicts.length && !oldFirst ? undefined : ""} className={`flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 ${verdicts.length && oldFirst ? "pb-1" : ""}`}>
       {(oldFirst ? [...rows].reverse() : rows).map(([key, row]) => row && <span key={key} className="contents">{row}</span>)}</div></div>
     {oldFirst && judge}
     {full[last] && panel(last, true)}</li>;
-}, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place, "jump"));
-const sameFields = <T extends object>(a: T, b: T, but?: keyof T) => (Object.keys({ ...a, ...b }) as (keyof T)[]).every(key => key === but ? !a[key] === !b[key] : a[key] === b[key]);
+}, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place));
+/** Its place, but its jump only by whether there is one, and the ends it is told by, which follow from its job and lines. */
+const sameFields = (a: JobPlace, b: JobPlace) => (Object.keys({ ...a, ...b }) as (keyof JobPlace)[]).every(key => key === "ends" || (key === "jump" ? !a[key] === !b[key] : a[key] === b[key]));
 
 const Clock = ({ at }: { at: string }) => <span className="w-9 flex-none tabular-nums text-soft">{at}</span>;
 const Lead = ({ at, children }: { at: string; children: ReactNode }) => <span className="flex min-h-5 min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pr-5"><Clock at={at} />{children}</span>;
@@ -127,18 +128,17 @@ export const NoteRow = memo(function NoteRow({ note, track }: { note: TurnNote; 
 });
 
 /** A record of the Task between: a comment, a question to another Task, the Coordinator's words. Its whole words open under it. */
-export const RecordRow = memo(function RecordRow({ row, to, named, track, reading }: { row: HistoryRow; to: string | null; named: boolean; track: ReactNode; reading: Reading }) {
-  const { t, clock, spaced } = useTurnWords();
+export const RecordRow = memo(function RecordRow({ row, ends, verdict, jump, named, track, reading }: { row: HistoryRow; ends: Ends | null; /** How the answer it is took a result, said here and not on that work. */ verdict?: TurnVerdict; jump?: () => void; named: boolean; track: ReactNode; reading: Reading }) {
+  const { t, clock } = useTurnWords();
+  const words = useRowWords();
   const [open, setOpen] = useState(named);
   useEffect(() => { if (named) setOpen(true); }, [named]);
-  const { report } = row, request = report.kind === "request", kind = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
-  // An answer whose head names its choices says the rest of its words.
-  const said = report.kind === "answer" ? report.answerText ?? report.quote ?? report.text : report.text;
-  const text = taskStatement((report.note?.title ?? (report.judgment?.picks.length ? answerWords(said) : said)).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
-  const more = !!body && body.trim() !== text && body.trim() !== said.trim(), repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
-  const judgment = report.kind === "answer" ? report.judgment : undefined;
-  const inside = <><Lead at={clock(report.at)}>{judgment ? <AnswerHead judgment={judgment} to={to} /> : <span className="text-soft">{request ? t(to ? "turns.askedTo" : "turns.asked.none", { who: spaced(to ?? "") }).replace(/<\/?b>/g, "") : to ? t("turns.saidTo", { who: spaced(to), what: kind }) : kind}</span>}</Lead>
-    {judgment && <AnswerWhy judgment={judgment} at={report.at} />}
+  const { report } = row, answer = report.kind === "answer", kind = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  const text = taskStatement((report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text)).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
+  const more = !!body && body.trim() !== text, repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
+  const head = verdict ? <VerdictHead verdict={verdict} ends={ends} /> : <span className="text-soft"><Said {...answer ? words("answer", ends, {}, `reportFeed.row.kind.answer`) : words("record", ends, { what: kind }, `reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`)} /></span>;
+  const inside = <><Lead at={clock(report.at)}>{head}{report.picks && <AnswerPicks picks={report.picks} />}</Lead>
+    {verdict && <VerdictRest verdict={verdict} jump={jump} />}
     <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
   return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">
     {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group/row relative -mx-1.5 flex min-w-0 flex-col gap-0.5 rounded-sm px-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink">{inside}<span className="absolute top-0 right-1 flex h-5 items-center"><DisclosureChevron open={open} /></span></button> : <span className="flex min-w-0 flex-col gap-0.5">{inside}</span>}</div></div>

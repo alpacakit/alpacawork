@@ -455,21 +455,13 @@ export type TaskValuesAt = z.infer<typeof taskValuesAtSchema>;
  * names, are `unmatched`; an item's `words` says whether words follow its labels' line, or the lines after it until the
  * next labels. Labels inside the words (a quote, a mention) are words.
  */
-const LABEL = /^([1-9]\d{0,2})-([^\s。、，．]+)(?:[。、，．]\s*|\s+|$)/;
-/** An answer's words after the `<n>-<word>` labels it starts with, as readAnswerParts reads them. */
-export function answerWords(text: string): string {
-  let at = text.trimStart();
-  for (let found = LABEL.exec(at); found; found = LABEL.exec(at)) at = at.slice(found[0].length);
-  return at;
-}
 export function readAnswerParts(decide: readonly FieldItem[], text: string): { items: AnswerPart[]; words: boolean } {
   const labels = new Map<number, { word: string; words: boolean }>();
   let last: { word: string; words: boolean } | null = null, rest = false;
   for (const line of text.split(/\r?\n/)) {
     let at = line.replace(/^\s*(?:T\d+(?:（[^\n]*?）)?\s+)?/, '');
     const named: { word: string; words: boolean }[] = [];
-    // A label's word ends at a space, or at a full stop or comma of Japanese or Chinese, which takes no space after it.
-    for (let found = LABEL.exec(at); found; found = LABEL.exec(at)) {
+    for (let found = /^([1-9]\d{0,2})-(\S+)(?:\s+|$)/.exec(at); found; found = /^([1-9]\d{0,2})-(\S+)(?:\s+|$)/.exec(at)) {
       at = at.slice(found[0].length);
       const label = labels.get(Number(found[1])) ?? { word: found[2]!, words: false };
       labels.set(Number(found[1]), label); named.push(label);
@@ -494,9 +486,12 @@ export function readAnswerParts(decide: readonly FieldItem[], text: string): { i
     const exact = choices.findIndex(each => choiceWord(String(each.decide_choice ?? '')) === label.word);
     if (exact === -1 && said === OTHER_WORD) return { n, kind: 'other', words };
     if (exact === -1 && said === STOP_WORD) return { n, kind: 'stop', words };
-    const choice = exact !== -1 ? exact : word(choices, label.word);
+    const found = exact !== -1 ? exact : word(choices, label.word);
+    // Japanese and Chinese set no space after a full stop or comma: a word that names no choice may run on into the words after it.
+    const cut = label.word.split(/[。、，．]/)[0]!, runOn = found === -1 && cut && cut !== label.word ? word(choices, cut) : -1;
+    const choice = found !== -1 ? found : runOn;
     return choice === -1 ? { n, kind: 'unmatched', words }
-      : { n, kind: 'choice', choice: choice + 1, recommended: !!String(choices[choice]!.decide_choice_recommended ?? '').trim(), words };
+      : { n, kind: 'choice', choice: choice + 1, recommended: !!String(choices[choice]!.decide_choice_recommended ?? '').trim(), words: words || runOn !== -1 };
   });
   return { items, words: rest };
 }

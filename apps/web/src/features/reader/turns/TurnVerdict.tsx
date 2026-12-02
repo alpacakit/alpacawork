@@ -1,55 +1,51 @@
 import type { HistoryEvent } from "@/domain/history";
-import { useContext, type ReactNode } from "react";
+import { useContext } from "react";
 import { FeedTask } from "../WaitingReportActions";
 import type { TurnFollow, TurnVerdict } from "@alpacawork/contract";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { notUsed, sentBack } from "@/domain/history-turns";
-import { EndWord, SENT_BACK_INK, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
+import { choiceWord } from "@alpacawork/contract";
+import { EndWord, Said, SENT_BACK_INK, useRowWords, useTurnWords, verdictIcon, verdictTone, type Ends } from "./turn-words";
 
 /** Who decided: whoever a question was put to, or else the one the caller names. */
 function useJudge(verdict: TurnVerdict, by: string | null, taskId: string) {
   const { t } = useTurnWords();
   const parent = useContext(FeedTask)?.parent;
-  const asked = verdict.question?.askedTo;
-  return !verdict.question ? by : asked === null ? t("reportFeed.row.party.you") : asked === taskId ? t("reportFeed.row.party.self")
-    : asked === parent ? t("reportFeed.row.party.parent") : asked!;
+  const asked = verdict.question?.askedTo, parentName = parent ? t("turns.parentOf", { task: parent }) : t("reportFeed.row.party.parent");
+  return !verdict.question ? verdict.by === "asker" ? parentName : by : asked === null ? t("reportFeed.row.party.you") : asked === taskId ? t("reportFeed.row.party.self")
+    : asked === parent ? parentName : asked!;
 }
 const ink = (verdict: TurnVerdict) => sentBack(verdict) ? SENT_BACK_INK : verdictTone(verdict);
 const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["reason"]) => notUsed(verdict)
   ? reason(verdict.cause ? [[verdict.cause, 1]] : [], verdict.aspects.map(aspect => [aspect, 1] as const), verdict.note ? [verdict.note] : []) : "";
 
-/**
- * How a job's report was taken, above it, in the form of the turn's own verdicts: the verdict leads its row, then who
- * and when; its reason and what came of it follow. A verdict that answered a question shown as its own row is said there.
- */
-export function JobVerdicts({ verdicts, byOf, taskId, jump }: { verdicts: readonly TurnVerdict[]; byOf: (verdict: TurnVerdict) => string | null; taskId: string; jump: (verdict: TurnVerdict) => (() => void) | undefined }) {
-  return <div data-job-verdicts className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2.5 text-xs">
-    {verdicts.map((verdict, i) => <TurnVerdictRows key={i} verdict={verdict} by={byOf(verdict)} taskId={taskId} jump={jump(verdict)} />)}</div>;
+/** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
+export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
+  const { t, clock } = useTurnWords();
+  const said = useRowWords()("verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
+  return <span data-verdict={verdict.code} className="min-w-0 [word-break:auto-phrase]"><span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
+    <span className="inline-block first-letter:uppercase"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
+    {at && <span className="tabular-nums text-soft"> · {clock(at)}</span>}</span>;
+}
+/** Under a verdict: why a result was not used, and what came of a result sent back. */
+export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {
+  const { t, reason } = useTurnWords();
+  const why = whyOf(verdict, reason), next = sentBack(verdict) ? verdict.next : null;
+  return why || next ? <span className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
+    {why && <><span className="text-soft">{t("turns.reason")}</span><span className="min-w-0 text-ink [word-break:auto-phrase]">{why}</span></>}
+    {next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} jump={jump} quiet /></span></>}</span> : null;
 }
 
-/**
- * The head of an answer that decided something, in the verdicts' form, beside its time: how it took the asking Task's
- * result, or each choice it named and whether that was the one recommended; then whose question it answered.
- */
-export function AnswerHead({ judgment, to }: { judgment: NonNullable<HistoryEvent["judgment"]>; /** Whose question it answered, as its column is named. */ to: string | null }) {
-  const { t, spaced } = useTurnWords();
-  const many = judgment.picks.length > 1;
-  return <span data-answer-judgment={judgment.taken?.code ?? "choice"} className="contents">
-    {judgment.taken && <Word color={sentBack(judgment.taken) ? SENT_BACK_INK : verdictTone(judgment.taken)} icon={verdictIcon(judgment.taken)}>{t(`turns.took.${judgment.taken.code}`)}</Word>}
-    {judgment.picks.map(pick => { const [word, ...rest] = pick.choice.split(/\s+/);
-      return <span key={pick.n} className="contents"><Word color="var(--ink)" icon="dot">{many ? `${pick.n} ${word}` : word}</Word>
-        {rest.length > 0 && <span className="text-ink [word-break:auto-phrase]">{rest.join(" ")}</span>}
-        {pick.recommended !== null && <span className="text-soft">{t(pick.recommended ? "turns.pick.recommended" : "turns.pick.other")}</span>}</span>; })}
-    {to && <span className="text-soft">{t("turns.answered", { who: spaced(to) })}</span>}</span>;
+/** The choices an answer named, after its words: each choice's own word first, and whether it was the one recommended. */
+export function AnswerPicks({ picks }: { picks: NonNullable<HistoryEvent["picks"]> }) {
+  const { t } = useTurnWords();
+  const many = picks.length > 1;
+  return <>{picks.map(pick => { const word = choiceWord(pick.choice), rest = pick.choice.trim().slice(word.length).trim();
+    return <span key={pick.n} className="contents"><span aria-hidden className="text-soft">·</span>
+      <span className="whitespace-nowrap font-semibold text-ink"><span className="mr-1 inline-block align-[-0.15em]"><Icon name="dot" className="size-3.5" /></span>{many ? `${pick.n} ${word}` : word}</span>
+      {rest && <span className="text-ink [word-break:auto-phrase]">{rest}</span>}
+      {pick.recommended !== null && <><span aria-hidden className="text-soft">·</span><span className={pick.recommended ? "text-soft" : "text-ink"}>{t(pick.recommended ? "turns.pick.recommended" : "turns.pick.other")}</span></>}</span>; })}</>;
 }
-/** Why an answer sent a result back or set it aside, under its head, as the verdicts give their reasons. */
-export function AnswerWhy({ judgment, at }: { judgment: NonNullable<HistoryEvent["judgment"]>; at: string }) {
-  const { t, reason } = useTurnWords();
-  const why = judgment.taken ? whyOf({ ...judgment.taken, at, by: null, next: null }, reason) : "";
-  return why ? <span className="text-xs [word-break:auto-phrase]"><span className="text-soft">{t("turns.reason")} </span><span className="text-ink">{why}</span></span> : null;
-}
-const Word = ({ color, icon, children }: { color: string; icon: IconName; children: ReactNode }) => <span className="whitespace-nowrap font-semibold" style={{ color }}>
-  <span className="mr-1 inline-block align-[-0.15em]"><Icon name={icon} className="size-3.5" /></span>{children}</span>;
 
 /**
  * How a turn's result was answered, right under that result and apart from the work below it: the verdict leads its
@@ -61,22 +57,21 @@ export function TurnVerdicts({ verdicts, byOf, result, taskId }: { verdicts: rea
     {verdicts.map((verdict, i) => <TurnVerdictRows key={i} verdict={verdict} by={byOf(verdict)} result={result} taskId={taskId} />)}</div>;
 }
 
-function TurnVerdictRows({ verdict, by, result, taskId, jump }: { verdict: TurnVerdict; by: string | null; result?: string; taskId: string; jump?: () => void }) {
+function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict; by: string | null; result?: string; taskId: string }) {
   const { t, clock, reason } = useTurnWords();
   const { question, next } = verdict;
   const judge = useJudge(verdict, by, taskId);
   // Another question's: quieter than the turn's own, and named first. The turn's own question says who answered it and when.
   const own = !!question && !!result?.endsWith(`:${question.id}`), other = !!question && !own;
-  const about = [other && question.title ? t("turns.verdict.question", { title: question.title }) : null, own ? null : judge, own || !verdict.at ? null : clock(verdict.at)].filter(Boolean).join(" · ");
+  const about = [other && question.title ? t("turns.verdict.question", { title: question.title }) : null, own || !verdict.at ? null : clock(verdict.at)].filter(Boolean).join(" · ");
   const why = whyOf(verdict, reason);
+  // Told from this Task's side as the work is: whoever judged its result, and how.
+  const ends: Ends | null = judge ? { side: "in", who: judge, from: "" } : null;
   return <div data-verdict={verdict.code} className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1">
-    {/* On a phone the verdict's line spans both columns, so the names' column is only as wide as the names. */}
-    <span className="contents narrow:col-span-2 narrow:flex narrow:flex-wrap narrow:items-baseline narrow:gap-x-3">
-      <span className={`whitespace-nowrap ${other ? "text-soft" : "font-semibold"}`} style={other ? undefined : { color: ink(verdict) }}>
-        <span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>{t(`turns.took.${verdict.code}`)}</span>
-      <span className="min-w-0 tabular-nums text-soft [word-break:auto-phrase]">{about}</span></span>
+    <span className={`col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-3 ${other ? "opacity-75" : ""}`}><span className={other ? "" : "font-semibold"}><VerdictHead verdict={verdict} ends={ends} /></span>
+      {about && <span className="min-w-0 tabular-nums text-soft [word-break:auto-phrase]">{about}</span>}</span>
     {why && <><span className="text-soft">{t("turns.reason")}</span><span className="min-w-0 text-ink [word-break:auto-phrase]">{why}</span></>}
-    {sentBack(verdict) && next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} jump={jump} quiet /></span></>}</div>;
+    {sentBack(verdict) && next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} quiet /></span></>}</div>;
 }
 
 /** What came of a result sent back: the one put right, and how that was taken. `quiet`: beside the turn's own verdict, which it must not outweigh. */

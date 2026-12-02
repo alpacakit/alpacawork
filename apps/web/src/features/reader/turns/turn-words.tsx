@@ -1,4 +1,3 @@
-import type { HistoryEvent } from "@/domain/history";
 import type { ReactNode } from "react";
 import { Trans } from "react-i18next";
 import type { TurnSeat, TurnVerdict } from "@alpacawork/contract";
@@ -13,6 +12,23 @@ const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", 
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
 export const seatTint = (seat: TurnSeat) => isAsker(seat) ? SEAT_TINT[seat.role] : undefined;
 
+/**
+ * Which way a row of the work goes, told from the open Task's responsible: what it sends goes `out` to `who`, what it
+ * takes comes `in` from `who`, and what passes between others goes from `from` to `who`. Its words follow this alone.
+ */
+export type Ends = { side: "out" | "in" | "between"; who: string; from: string };
+export function endsOf(from: TurnSeat | undefined, to: TurnSeat | undefined, name: (seat: TurnSeat) => string): Ends | null {
+  if (!from && !to) return null;
+  if (from?.role === "owner") return { side: "out", who: to ? name(to) : "", from: "" };
+  if (to?.role === "owner") return { side: "in", who: from ? name(from) : "", from: "" };
+  return { side: "between", who: to ? name(to) : "", from: from ? name(from) : "" };
+}
+/** A row's words by its way: `fallback` where it has nobody at its other end. */
+export function useRowWords() {
+  const { t, spaced } = useTurnWords();
+  return (kind: "request" | "again" | "report" | "verdict" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") =>
+    ends && ends.who ? { k: `turns.row.${kind}.${ends.side === "between" && !ends.from ? "out" : ends.side}`, values: { ...values, who: spaced(ends.who), from: spaced(ends.from) } } : { k: fallback, values };
+}
 /** A model's one word for a narrow place: its family, without its maker and version. */
 export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
@@ -23,9 +39,6 @@ export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? ""
 /** What a verdict is to the eye: sent back, set aside, or used. */
 export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
 export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
-/** An answer that decided something, to the eye: as its verdict, or in ink with a dot for the choices it named. */
-export const judgmentTone = (judgment: NonNullable<HistoryEvent["judgment"]>) => judgment.taken ? verdictTone(judgment.taken) : "var(--ink)";
-export const judgmentIcon = (judgment: NonNullable<HistoryEvent["judgment"]>): IconName => judgment.taken ? verdictIcon(judgment.taken) : "dot";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 

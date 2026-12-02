@@ -1,6 +1,6 @@
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { answerJudgment, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, isRunEnded, isRunInTrouble, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
@@ -162,7 +162,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     return role ? { kind: role, ...agent } : { kind: 'unknown' };
   };
   const events: HistoryEvent[] = [];
-  const judged = (judgment: HistoryEvent['judgment']) => judgment ? { judgment } : {};
+  const picked = (picks: HistoryEvent['picks']) => picks ? { picks } : {};
   const event = (id: string, kind: HistoryEvent['kind'], at: string, title: string, summary: string,
     state: HistoryEvent['state'] = null, actor: TaskActor | null = null, runId?: string): HistoryEvent => {
     const consumedBy = [...consumers?.get(id) ?? []];
@@ -192,7 +192,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       ...(kind === 'review' ? reviewClosure(task.log, entry.id) : {}),
       ...(entry.kind === 'asked' ? { askedTo: entry.askedTo ?? 'user' } : {}),
       ...(entry.kind === 'answered' ? { answers: entry.questionId, ...(tree.historyFacts.answerTexts[entry.id] !== undefined ? { answerText: tree.historyFacts.answerTexts[entry.id] } : {}),
-        ...judged(answerJudgment(entry, entry.questionId ? asked.get(entry.questionId) : undefined)) } : {}) });
+        ...picked(answerPicks(entry, entry.questionId ? asked.get(entry.questionId) : undefined)) } : {}) });
   }
   const references = new Map(task.log.filter(entry => entry.kind === 'request_accepted' || entry.kind === 'review_sent_back')
     .map(entry => [entry.id, entry]));

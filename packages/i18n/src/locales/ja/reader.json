@@ -417,18 +417,14 @@
     "and": "、",
     "anew": "新しい会話で開始",
     "anewTimes_other": "新しい会話で開始 {{count}}回",
-    "answered": "{{who}}の問いへ",
     "asked": {
-      "by": "{{who}}が依頼",
       "none": "依頼"
     },
     "askedAgain": {
-      "by": "{{who}}が<b>手直しを依頼</b>",
       "none": "<b>手直しを依頼</b>",
       "of": "（{{at}} の報告）"
     },
     "askedFrom": "依頼元",
-    "askedTo": "{{who}}へ依頼",
     "because": {
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
@@ -524,6 +520,7 @@
       "toNew": "古い順に並んでいます。新しい順にする",
       "toOld": "新しい順に並んでいます。古い順にする"
     },
+    "parentOf": "親（{{task}}）",
     "people_other": "（{{count}}人）",
     "pick": {
       "other": "おすすめと別の案",
@@ -539,10 +536,40 @@
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
     "reported": {
-      "by": "{{who}}が結果を報告",
       "none": "結果を報告"
     },
-    "saidTo": "{{who}}へ{{what}}",
+    "row": {
+      "again": {
+        "between": "{{from}}から{{who}}に<b>手直しの依頼</b>",
+        "in": "{{who}}から<b>手直しの依頼</b>",
+        "out": "{{who}}に<b>手直しを依頼</b>"
+      },
+      "answer": {
+        "between": "{{from}}から{{who}}に回答",
+        "in": "{{who}}から回答",
+        "out": "{{who}}の問いに回答"
+      },
+      "record": {
+        "between": "{{from}}から{{who}}に{{what}}",
+        "in": "{{who}}から{{what}}",
+        "out": "{{who}}に{{what}}"
+      },
+      "report": {
+        "between": "{{from}}から{{who}}に報告",
+        "in": "{{who}}から報告",
+        "out": "{{who}}に報告"
+      },
+      "request": {
+        "between": "{{from}}から{{who}}に依頼",
+        "in": "{{who}}から依頼",
+        "out": "{{who}}に依頼"
+      },
+      "verdict": {
+        "between": "{{from}}が{{who}}を<b>{{took}}</b>",
+        "in": "{{who}}から<b>{{took}}</b>",
+        "out": "{{who}}を<b>{{took}}</b>"
+      }
+    },
     "skills": "スキル",
     "slip": {
       "to": "{{task}} の責任者へ依頼",

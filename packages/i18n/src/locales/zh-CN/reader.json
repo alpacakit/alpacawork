@@ -417,18 +417,14 @@
     "and": "、",
     "anew": "以新对话开始",
     "anewTimes_other": "以新对话开始 {{count}} 次",
-    "answered": "回答{{who}}的提问",
     "asked": {
-      "by": "{{who}}请求",
       "none": "请求"
     },
     "askedAgain": {
-      "by": "{{who}}<b>请求修改</b>",
       "none": "<b>请求修改</b>",
       "of": "（{{at}} 的报告）"
     },
     "askedFrom": "请求方",
-    "askedTo": "向{{who}}请求",
     "because": {
       "another_ai": "（换由另一个 AI）",
       "asked": "（按请求）",
@@ -524,9 +520,10 @@
       "toNew": "当前最早在前。改为最新在前",
       "toOld": "当前最新在前。改为最早在前"
     },
+    "parentOf": "父任务（{{task}}）",
     "people_other": "（{{count}} 人）",
     "pick": {
-      "other": "不是推荐的选项",
+      "other": "非推荐项",
       "recommended": "与推荐一致"
     },
     "placed": {
@@ -539,10 +536,40 @@
     "placedWhy": "选用此模型的理由",
     "reason": "理由",
     "reported": {
-      "by": "{{who}}报告结果",
       "none": "报告结果"
     },
-    "saidTo": "向{{who}}：{{what}}",
+    "row": {
+      "again": {
+        "between": "{{from}}<b>请{{who}}修改</b>",
+        "in": "{{who}}<b>要求修改</b>",
+        "out": "<b>请{{who}}修改</b>"
+      },
+      "answer": {
+        "between": "{{from}}回答{{who}}",
+        "in": "来自{{who}}的回答",
+        "out": "回答{{who}}的提问"
+      },
+      "record": {
+        "between": "{{from}}向{{who}}：{{what}}",
+        "in": "来自{{who}}：{{what}}",
+        "out": "向{{who}}：{{what}}"
+      },
+      "report": {
+        "between": "{{from}}向{{who}}报告",
+        "in": "来自{{who}}的报告",
+        "out": "向{{who}}报告"
+      },
+      "request": {
+        "between": "{{from}}向{{who}}请求",
+        "in": "来自{{who}}的请求",
+        "out": "向{{who}}请求"
+      },
+      "verdict": {
+        "between": "{{from}}<b>{{took}}</b>{{who}}的结果",
+        "in": "{{who}}：<b>{{took}}</b>",
+        "out": "<b>{{took}}</b>{{who}}的结果"
+      }
+    },
     "skills": "技能",
     "slip": {
       "to": "已请 {{task}} 的负责人",

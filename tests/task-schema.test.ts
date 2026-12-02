@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyValues, canonicalValues, catalogProblems, DEFAULT_SCHEMA, fieldCatalog, hardLimit, OTHER_WORD, questionText, renderContext, renderItems, schemaOf,
-  answerWords, readAnswerParts, schemaProblems, sizeNote, STOP_WORD, SYSTEM_FIELDS, PROJECT_SCHEMA, valuesJsonSchema, type FieldDef, type TaskValues,
+  readAnswerParts, schemaProblems, sizeNote, STOP_WORD, SYSTEM_FIELDS, PROJECT_SCHEMA, valuesJsonSchema, type FieldDef, type TaskValues,
 } from '@alpacawork/contract';
 import { toIssues } from '@alpacawork/core';
 
@@ -169,5 +169,7 @@ test('an answer is read item by item against the question as asked: labels lead 
   const said = '1-問う。この2案のまま出してよい。';
   assert.deepEqual(readAnswerParts([{ decide_question: 'Ask', decide_choices: [{ decide_choice: '問う この案のまま' }, { decide_choice: '直す' }] }], said).items[0],
     { n: 1, kind: 'choice', choice: 1, recommended: false, words: true });
-  assert.equal(answerWords(said), 'この2案のまま出してよい。');
+  // A choice's own word that holds a comma is still read whole.
+  assert.deepEqual(readAnswerParts([{ decide_question: 'Ask', decide_choices: [{ decide_choice: '直す、先に 説明' }] }], '1-直す、先に').items[0],
+    { n: 1, kind: 'choice', choice: 1, recommended: false, words: false });
 });

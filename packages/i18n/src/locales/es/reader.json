@@ -456,18 +456,14 @@
     "anewTimes_many": "{{count}} conversaciones nuevas",
     "anewTimes_one": "{{count}} conversación nueva",
     "anewTimes_other": "{{count}} conversaciones nuevas",
-    "answered": "a la pregunta de {{who}}",
     "asked": {
-      "by": "{{who}} lo pidió",
       "none": "Solicitud"
     },
     "askedAgain": {
-      "by": "{{who}} <b>pidió corregirlo</b>",
       "none": "<b>Se pidió corregirlo</b>",
       "of": " (el informe de las {{at}})"
     },
     "askedFrom": "Origen",
-    "askedTo": "Solicitud a {{who}}",
     "because": {
       "another_ai": " (siguió otra IA)",
       "asked": " (a petición)",
@@ -595,12 +591,13 @@
       "toNew": "Primero los más antiguos. Mostrar primero los más recientes",
       "toOld": "Primero los más recientes. Mostrar primero los más antiguos"
     },
+    "parentOf": "Tarea superior ({{task}})",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
     "pick": {
-      "other": "no la recomendada",
-      "recommended": "la recomendada"
+      "other": "no es la opción recomendada",
+      "recommended": "opción recomendada"
     },
     "placed": {
       "default": "Según la configuración",
@@ -612,10 +609,40 @@
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
     "reported": {
-      "by": "{{who}} informó el resultado",
       "none": "Informó el resultado"
     },
-    "saidTo": "{{what}} a {{who}}",
+    "row": {
+      "again": {
+        "between": "{{from}} <b>pidió a {{who}} corregirlo</b>",
+        "in": "<b>Corrección pedida</b> por {{who}}",
+        "out": "<b>Pidió a {{who}} corregirlo</b>"
+      },
+      "answer": {
+        "between": "Respuesta de {{from}} a {{who}}",
+        "in": "Respuesta de {{who}}",
+        "out": "Respuesta a la pregunta de {{who}}"
+      },
+      "record": {
+        "between": "{{what}} de {{from}} a {{who}}",
+        "in": "{{what}} de {{who}}",
+        "out": "{{what}} a {{who}}"
+      },
+      "report": {
+        "between": "Informe de {{from}} a {{who}}",
+        "in": "Informe de {{who}}",
+        "out": "Informe a {{who}}"
+      },
+      "request": {
+        "between": "Solicitud de {{from}} a {{who}}",
+        "in": "Solicitud de {{who}}",
+        "out": "Solicitud a {{who}}"
+      },
+      "verdict": {
+        "between": "{{from}} <b>{{took}}</b> el resultado de {{who}}",
+        "in": "De {{who}}: <b>{{took}}</b>",
+        "out": "<b>{{took}}</b> el resultado de {{who}}"
+      }
+    },
     "skills": "Skills",
     "slip": {
       "to": "Pedido al responsable de {{task}}",

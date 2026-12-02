@@ -436,18 +436,14 @@
     "anew": "Started a new conversation",
     "anewTimes_one": "{{count}} new conversation",
     "anewTimes_other": "{{count}} new conversations",
-    "answered": "to {{who}}'s question",
     "asked": {
-      "by": "{{who}} asked",
       "none": "Asked"
     },
     "askedAgain": {
-      "by": "{{who}} <b>asked to fix it</b>",
       "none": "<b>Asked to fix it</b>",
       "of": " (the report at {{at}})"
     },
     "askedFrom": "From",
-    "askedTo": "Asked {{who}}",
     "because": {
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
@@ -559,10 +555,11 @@
       "toNew": "Oldest first. Show newest first",
       "toOld": "Newest first. Show oldest first"
     },
+    "parentOf": "Parent ({{task}})",
     "people_one": " ({{count}} agent)",
     "people_other": " ({{count}} agents)",
     "pick": {
-      "other": "not the recommended one",
+      "other": "not the recommended choice",
       "recommended": "as recommended"
     },
     "placed": {
@@ -575,10 +572,40 @@
     "placedWhy": "Why this model:",
     "reason": "Reason:",
     "reported": {
-      "by": "{{who}} reported the result",
       "none": "Reported the result"
     },
-    "saidTo": "{{what}} to {{who}}",
+    "row": {
+      "again": {
+        "between": "{{from}} <b>asked {{who}} to fix it</b>",
+        "in": "<b>Fix requested</b> by {{who}}",
+        "out": "<b>Asked {{who}} to fix it</b>"
+      },
+      "answer": {
+        "between": "{{from}} answered {{who}}",
+        "in": "Answer from {{who}}",
+        "out": "Answered {{who}}'s question"
+      },
+      "record": {
+        "between": "{{what}} from {{from}} to {{who}}",
+        "in": "{{what}} from {{who}}",
+        "out": "{{what}} to {{who}}"
+      },
+      "report": {
+        "between": "{{from}} reported to {{who}}",
+        "in": "Report from {{who}}",
+        "out": "Reported to {{who}}"
+      },
+      "request": {
+        "between": "{{from}} asked {{who}}",
+        "in": "Request from {{who}}",
+        "out": "Asked {{who}}"
+      },
+      "verdict": {
+        "between": "{{from}} <b>{{took}}</b> {{who}}'s result",
+        "in": "{{who}} <b>{{took}}</b> the result",
+        "out": "{{who}}'s result <b>{{took}}</b>"
+      }
+    },
     "skills": "Skills",
     "slip": {
       "to": "Asked {{task}}'s owner",
