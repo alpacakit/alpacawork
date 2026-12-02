@@ -313,6 +313,14 @@ export const CONDITION_TEXT: Record<Condition, string> = {
 const describeGrant = ([seat, ...conditions]: Grant) =>
   [SEAT_TEXT[seat], ...conditions.map(condition => CONDITION_TEXT[condition])].join(' ');
 
+/** On a held Task, a refused caller that may lift its hold is told so, since lifting may be what it needs instead. */
+function liftHint(caller: Caller, actor: TaskActor, action: Action, facts: Facts): string {
+  const task = facts.task;
+  if (!task?.hold || !(ACTIONS['task.report.restore'].grants as readonly Grant[]).some(([seat, ...conditions]) =>
+    seated(seat, caller, actor, action, task) && conditions.every(condition => meets(condition, caller, action, facts)))) return '';
+  return `. ${task.id} is held; you can take its hold off with task report --task ${task.id} --state ${task.baseState}`;
+}
+
 /**
  * Whether the caller may do the action: the actor to record and a Run's read scope (its own project; null reads every project); else the refusal.
  */
@@ -334,7 +342,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
         { action: act, task: caller.taskId }, { reason: { kind: 'not_for_run_while_own_task_held', action: String(act), task: caller.taskId } });
     if (!row.grants.some(([seat, ...conditions]) => seated(seat, caller, actor, action, facts.task) &&
         conditions.every(condition => meets(condition, caller, action, facts))))
-      return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}`, { action: act },
+      return new Problem(PROBLEM_CODE.forbidden, `${act} is for ${row.grants.map(describeGrant).join('; or ')}${liftHint(caller, actor, action, facts)}`, { action: act },
         { reason: act === 'task.new.child' ? { kind: 'child_by_its_responsible' }
           : { kind: 'authorization_required', action: act, grants: row.grants } });
   }

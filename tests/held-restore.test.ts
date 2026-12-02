@@ -60,6 +60,10 @@ for (const [manager, base] of restores) test(`${manager} CLI explicitly restores
       const wrong = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', base,
         '--ask-to', 'user', '--expected-task-hash', before.hash], env);
       assert.notEqual(wrong.code, 0); assert.equal((await f.get(child.id)).hash, before.hash);
+      // Stopping a held review is the user's; the parent is told it can lift the hold instead.
+      const stop = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'stopped', '--expected-task-hash', before.hash], env);
+      assert.notEqual(stop.code, 0);
+      assert.match(JSON.parse(stop.stderr).error.message, new RegExp(`you can take its hold off with task report --task ${child.id} --state waiting`));
     }
     const args = ['task', 'report', '--task', child.id, '--state', base, '--expected-task-hash', before.hash, '--op-id', opId];
     const first = await cliRun(server.url, args, env), again = await cliRun(server.url, args, env);
