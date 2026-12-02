@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, type SkillJob, type SkillName, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
-import { BUNDLED_SKILL_NAMES, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
+import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
 import { installationSkillsRoot } from './setup.js';
 import { ManagedSkillsWriter } from './skills.js';
@@ -40,9 +40,12 @@ export class FirstRunSkills {
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
     this.installedVersions = new InstalledRepositorySkillVersions(this.root);
   }
-  private installed(name: SkillName) {
+  private installed(name: string) {
     try { return !!statSync(join(this.root, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile(); }
     catch (error) { if (hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
+  }
+  isInstalledAddon(name: string): boolean {
+    return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.installed(name);
   }
   private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(this.env.HOME!, this.env)); }
   private linkStatus(name: SkillName): SkillStatus['claudeLink'] {

@@ -432,6 +432,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('only_active_member_on_task_can_released') }).strict(),
   z.object({ kind: z.literal('invalid_managed_file_path') }).strict(),
   z.object({ kind: z.literal('file_write_authorized_for_another_task') }).strict(),
+  z.object({ kind: z.literal('delegated_file_write_symlink') }).strict(),
   z.object({ kind: z.literal('invalid_task_file_path_2') }).strict(),
   z.object({ kind: z.literal('file_publication_pending') }).strict(),
   z.object({ kind: z.literal('file_does_not_exist') }).strict(),

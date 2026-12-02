@@ -16,6 +16,9 @@ const readUp: Example[] = [...read, { label: 'Read a project above the Run\'s ow
   action: { name: 'task.read' }, task: { id: 'P0', kind: 'project', parentId: null, project: 'P0' }, above: true }];
 const readTree: Example[] = [{ label: 'Read', action: { name: 'task.list' } }];
 const file: Example[] = [{ label: 'Write files', action: { name: 'file.write' } }];
+const projectAddonFile: Example = { label: 'Write under addons/<installed add-on>/ in a project',
+  action: { name: 'file.write', path: 'addons/example-addon/record.md' },
+  task: { id: 'T1', kind: 'project', parentId: null, project: 'T1' } };
 const held = { state: 'held', hold: true } as const;
 const review = { state: 'waiting', baseState: 'waiting', userRequested: true } as const;
 const failure = { state: 'error', baseState: 'error', userRequested: true } as const;
@@ -35,7 +38,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
-  'task.file-put': file, 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
+  'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
     example('task.new', '--no-from-user (Task here means --parent)', { fromUser: false }),
     example('task.new', '--no-from-user --parent <project>', { fromUser: false }, {}, { kind: 'project', id: 'P1', parentId: null, project: 'P1' }),
@@ -116,7 +119,8 @@ const taskFor = (item: Example): TaskFacts => ({ id: 'T3', parentId: 'T2', proje
 function permits(item: Example, person: Person, ownHeld: boolean): boolean {
   const caller = callers[person], task = taskFor(item);
   const result = decide(caller, item.action, { task: item.action.name === 'task.list' ? null : task,
-    quote: null, runProject: caller.kind === 'run' ? (person === 'foreign' ? 'T10' : 'T1') : null,
+    quote: null, isInstalledAddon: name => name === 'example-addon',
+    runProject: caller.kind === 'run' ? (person === 'foreign' ? 'T10' : 'T1') : null,
     runProjectsAbove: caller.kind === 'run' && person !== 'foreign' ? ['P0'] : [],
     runState: caller.kind !== 'run' ? null : ownHeld || (caller.taskId === task.id && task.hold) ? 'held' : 'doing' });
   return !(result instanceof Problem);
@@ -194,7 +198,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['screen', 'coordinator.screen', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
+const nonCliActs: readonly Act[] = ['screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)
