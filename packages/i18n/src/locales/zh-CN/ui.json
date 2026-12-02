@@ -200,7 +200,12 @@
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
     "working": "{{words}} {{seconds}} 秒",
-    "you": "你"
+    "you": "你",
+    "handoff": {
+      "none": "没有向任务发出指示",
+      "refused": "{{task}} 未接受这条指示",
+      "resend": "请重新发送"
+    }
   },
   "copied": "已复制",
   "copyFailed": "无法复制。请选中显示的文本后手动复制。",

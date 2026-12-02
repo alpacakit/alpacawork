@@ -218,7 +218,12 @@
     "withdrawStarted": "Já tinha começado, por isso não foi possível cancelar.",
     "withdrawUnknown": "Não foi possível confirmar se foi cancelada.",
     "working": "{{words}} {{seconds}}s",
-    "you": "Você"
+    "you": "Você",
+    "handoff": {
+      "none": "Nenhuma instrução foi enviada a uma tarefa",
+      "refused": "{{task}} não aceitou a instrução",
+      "resend": "envie de novo"
+    }
   },
   "copied": "Copiado",
   "copyFailed": "Não foi possível copiar. Selecione o texto exibido e copie.",

@@ -200,7 +200,12 @@
     "withdrawStarted": "もう始まっていたので、取り消せませんでした。",
     "withdrawUnknown": "取り消せたか分かりません。",
     "working": "{{words}} {{seconds}}s",
-    "you": "あなた"
+    "you": "あなた",
+    "handoff": {
+      "none": "タスクへの指示はありません",
+      "refused": "{{task}} への指示は受け付けられませんでした",
+      "resend": "送り直してください"
+    }
   },
   "copied": "コピーしました",
   "copyFailed": "コピーできません。表示された本文を選択してコピーしてください。",

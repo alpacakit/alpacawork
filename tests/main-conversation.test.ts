@@ -321,7 +321,8 @@ test('a screen message\'s result is what its turn\'s writes recorded and what th
     actor: { message?: string } }[])
     .filter(entry => entry.actor.message === screen.requestId)
     .map(entry => ({ task: asked.task, record: entry.id, kind: entry.kind, toState: entry.toState,
-      ...entry.kind === 'answered' ? { question: entry.questionId } : {},
+      // An answer carries the words its Task was told.
+      ...entry.kind === 'answered' ? { question: entry.questionId, words: 'Option A' } : {},
       ...entry.kind === 'review_approved' ? { runId: entry.runId } : {} }));
   assert.ok(writes.some(write => write.kind === 'answered' && write.question === asked.question), JSON.stringify(writes));
   const serverError = JSON.parse(refusal.stderr).error;

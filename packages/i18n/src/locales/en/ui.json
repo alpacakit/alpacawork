@@ -209,7 +209,12 @@
     "withdrawStarted": "It had already started, so it could not be cancelled.",
     "withdrawUnknown": "Couldn't confirm whether it was cancelled.",
     "working": "{{words}} {{seconds}}s",
-    "you": "You"
+    "you": "You",
+    "handoff": {
+      "none": "No instruction went to a task",
+      "refused": "{{task}} did not accept the instruction",
+      "resend": "send it again"
+    }
   },
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",

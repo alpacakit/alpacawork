@@ -38,6 +38,8 @@ const paths = {
   ),
   /* Sends an answer: a paper plane, as a chat's send. */
   plane: <path d="M20.5 3.5 3.5 10.5l7 3 3 7zM20.5 3.5l-10 10" />,
+  /* Words that went to no Task (the conversation's handoff line): the paper plane, struck through. */
+  planeOff: <path d="M20.5 3.5 3.5 10.5l7 3 3 7zM20.5 3.5l-10 10M3.5 3.5l17 17" />,
   chat: <path d="M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />,
   /* The same bubble with something not yet read: its corner opens round a point in the not-yet-read colour, so the
      point belongs to the glyph, keeps its stroke's weight and box, and the bubble is not redrawn when it is read. */
