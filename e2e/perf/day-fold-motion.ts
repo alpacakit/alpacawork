@@ -1,6 +1,6 @@
 /**
  * Opening and closing the home list's day folds (Your turn's Today, Yesterday and Earlier), on fixed data: 64 review rows,
- * 4 of today, 12 of yesterday and 48 over the 9 days before. Each press is measured over a fixed window with the shared
+ * 4 of today, 12 of yesterday and 48 over the 8 days before that. Each press is measured over a fixed window with the shared
  * list probe (rAF frame gaps, Long Animation Frames, CDP layout/style/script, React commits, what Element.animate drew).
  * `--counts` adds per-component renders (names need a `--mode profiling` build); keep it apart from timing runs.
  * Run after a build; serve and browser are stopped in finally, and the whole run expires after 18 minutes.
@@ -8,7 +8,7 @@
  *   node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/out.json [--throttle 4] [--rounds 3] [--widths 1440,390] [--counts]
  */
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
@@ -25,7 +25,7 @@ const { values: args, positionals } = parseArgs({ allowPositionals: true, option
 const output = resolve(positionals[0] ?? '/tmp/day-fold-motion.json'); mkdirSync(dirname(output), { recursive: true });
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-/** The rows' reports, in UTC days (the browser reads them in UTC): 4 today, 12 yesterday, 48 over the 9 days before. */
+/** The rows' reports, in UTC days (the browser reads them in UTC): 4 today, 12 yesterday, 6 a day on the 8 days before that. */
 const now = Date.now(), midnight = Math.floor(now / DAY) * DAY;
 const reportedAt = (n: number) => n < 4 ? midnight + (now - midnight) * (n + 1) / 5
   : n < 16 ? midnight - (n - 3) * 1.5 * HOUR
@@ -72,7 +72,7 @@ try { for (const width of args.widths.split(',').map(Number)) {
   } finally { await context.close(); await runtime.stop(); }
 } } finally { clearTimeout(expiry); await browser.close(); }
 // The counts were added to the results after `run` wrote them: write them again.
-if (args.counts) { const { writeFileSync } = await import('node:fs'); writeFileSync(output, JSON.stringify({ version: 1, counts: true, results }, null, 2)); }
+if (args.counts) writeFileSync(output, JSON.stringify({ ...JSON.parse(readFileSync(output, 'utf8')), counts: true, results }, null, 2));
 
 declare global { interface Window { dayFoldCounts: Record<string, number> } }
 /** Per-component renders in each window, by name: a component drawn anew or again (not one React kept as it was). */
