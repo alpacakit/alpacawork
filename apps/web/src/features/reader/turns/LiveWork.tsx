@@ -10,6 +10,7 @@ import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { WorkMark } from "@/features/people/RunSteps";
 import { keepPressedRow } from "../reading-position";
+import { followReference } from "@/state/reader-position";
 import { OutcomeLines } from "./TurnAgents";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
 import { seatModel, useTurnWords } from "./turn-words";
@@ -62,7 +63,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
   // A Task below has the members under it in its part; a person's is theirs alone.
   const shut = useCallback((from: HTMLElement) => { const row = rowOf(from); toggle(row.dataset.turnSeat ?? "", row, from); }, [toggle]);
   const flowOf = (part: Part) => flow(part.seat.key, part.seat.role === "member" ? part.ids : undefined, shut);
-  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, flowOf, people, toggle, all: open === EVERYONE };
+  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, flowOf, shut, people, toggle, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 const NOBODY: ReadonlySet<string> = new Set();
@@ -107,19 +108,44 @@ export function LiveOutcome({ part: { outcome, seat } }: { part: Part }) {
   return outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={seat} /></span> : null;
 }
 
-/** Those who are done in this turn, and the way to everything that was done in it: whatever of it is not going on now. */
-export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; words: string } | null }) {
+/** The way to a Task from its row opened in the card, said as a request's slip says it: only this press leaves the page. */
+export function OpenTask({ task, onFollow }: { task: string; onFollow: (id: string) => void }) {
+  const { t } = useTurnWords();
+  return <div className="px-4 pt-0.5 pb-1.5 pl-9.5 text-xs narrow:px-3 narrow:pl-8.5"><button type="button" data-open-task={task} data-task-reference={task}
+    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))}
+    className="inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
+    {t("reportFeed.row.openTask", { task })}<Icon name="right" className="size-3" /></button></div>;
+}
+
+/**
+ * The way to everything that was done for the turn, at the top of the card: what is read there most. Its last state is
+ * kept while it is read, so what comes after it stays where it is.
+ */
+export function LiveFlow({ live, ask }: { live: LiveTurn; ask: { at: string; words: string } | null }) {
+  const { t, clock } = useTurnWords();
+  const { turn, read, work, all, any, pickAll, flow } = live;
+  const end = useRef<HTMLDivElement>(null);
+  useFadeIn(end, live.waiting);
+  if (!turn || read.isError && !work) return null;
+  const foot = <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
+  return <div data-live-flow className="overflow-clip rounded-t-md text-xs">
+    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-b border-rule *:h-9.75 narrow:*:h-10.75" />
+      : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-b border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
+    <DisclosureBody release open={all} className="mr-0 overflow-clip border-b border-rule pr-0">{flow(null)}</DisclosureBody>
+  </div>;
+}
+
+/** Those who are done in this turn: whatever of it is not going on now. */
+export function LiveRest({ live }: { live: LiveTurn }) {
   const { t, role, clock } = useTurnWords();
   const [more, setMore] = useState(false);
-  const { turn, read, work, done, all, any, people, toggle, pickAll, flow, flowOf } = live;
+  const { turn, read, work, done, people, toggle, flowOf } = live, onFollow = turn?.onFollow;
   const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
-  const list = useRef<HTMLUListElement>(null), end = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const keys = listed.map(each => each.key).join("\n");
   useRowsMove(list, keys);
-  useFadeIn(end, live.waiting);
   if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
-  const foot = <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
   return <div className="overflow-clip rounded-b-md text-xs">
     <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} data-moving-row={key} data-live-person className="border-t border-rule">
       <button type="button" data-turn-seat={key} aria-expanded={people.has(key)} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
@@ -128,11 +154,7 @@ export function LiveRest({ live, ask }: { live: LiveTurn; ask: { at: string; wor
           <span className={CHEVRON}><DisclosureChevron open={people.has(key)} /></span></span>
         <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
-      <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{flowOf(part)}</DisclosureBody></li>; })}
+      <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{seat.role === "child" && seat.task && onFollow && <OpenTask task={seat.task} onFollow={onFollow} />}{flowOf(part)}</DisclosureBody></li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
-    {/* Its last line is kept while it is read: what comes after it stays where it is. */}
-    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />
-      : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
-    <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody>
   </div>;
 }

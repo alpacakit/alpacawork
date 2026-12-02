@@ -119,7 +119,7 @@ export const turnWorkSchema = z.object({
   /** From the turn's start to its result, or to the last work while it has none or work went on after it. */
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
-  /** When the owner's Runs of it ran, for the owner's line. `back`: that Run's result was sent back or set aside. */
+  /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
   working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
   /** Judgments of the turn's result and answers to its questions, oldest first. */
   verdicts: z.array(turnVerdictSchema),

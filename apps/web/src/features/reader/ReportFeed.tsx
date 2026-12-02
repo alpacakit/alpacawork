@@ -66,7 +66,7 @@ import { ReportBody } from "./ReportBody";
 import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
-import { LiveOutcome, LivePerson, LiveRest, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
@@ -1039,20 +1039,21 @@ function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: T
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
   return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
+    <LiveFlow live={live} ask={ask} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
       <PersonDetail run={run} task={task} onFollow={onFollow} /></LivePerson>)}
     {first && <ul data-working-below={work.length} className={`m-0 list-none px-4 py-1.5 narrow:px-3 ${lead ? "border-t border-rule" : ""}`}>
-      <li><ChildWorkLine item={first} mark={!lead} onFollow={onFollow} /></li>
+      <li><ChildWorkLine item={first} mark={!lead} live={live} onFollow={onFollow} /></li>
       {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
-        {more.map(item => <li key={item.id}><ChildWorkLine item={item} mark={false} onFollow={onFollow} /></li>)}
+        {more.map(item => <li key={item.id}><ChildWorkLine item={item} mark={false} live={live} onFollow={onFollow} /></li>)}
       </ul></DisclosureBody></li>}
       {more.length > 0 && <li><button type="button" data-working-more aria-expanded={unfolded} onClick={() => unfold(!unfolded)}
         className="flex min-h-7 items-center gap-1 text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
         <span className="flex min-h-lh items-center gap-1"><span className="cap-box">{unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</span>
         <Icon name="down" className={`size-3 transition-transform duration-(--motion-base) ${unfolded ? "rotate-180" : ""}`} /></span></button></li>}
     </ul>}
-    <LiveRest live={live} ask={ask} />
+    <LiveRest live={live} />
   </div></li>;
 }
 
@@ -1197,17 +1198,17 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
 /**
  * One Task below at work, read as this Task's own people are: how long, then which Task (a child, or Grandchild for any deeper
  * one, its path from here said in its label) and the model working on it, then what it is. The row it stands in already
- * says this is work going on: only its first line (the one with the mark, when this Task itself does not work) says so. The whole line opens it.
+ * says this is work going on: only its first line (the one with the mark, when this Task itself does not work) says so. A press
+ * opens it in place, as every other row of the card does: the way to the Task, then its part of the turn's work.
  */
-function ChildWorkLine({ item, mark, onFollow }: { item: ChildWork; mark: boolean; onFollow: (id: string) => void }) {
+function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: boolean; live: LiveTurn; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const duration = useDuration();
   const run = item.runs[0]!;
   const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
   const others = item.runs.length - 1;
-  const words = t("reportFeed.row.openTask", { task: `${item.path.join(" › ")} ${item.title} ${model.full}` });
-  return <button type="button" data-child-work={item.id} data-task-reference={item.id} title={words} aria-label={words}
-    onClick={event => { const button = event.currentTarget; followReference(button, item.id, () => onFollow(item.id)); }}
+  const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = seat?.key ?? `@task:${item.id}`, open = live.people.has(key);
+  return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
     className={`${RECORD_HEAD} group/row w-full items-baseline !py-1.5 focus-visible:outline-2 focus-visible:outline-ink`}>
     <RailTime mark={mark ? WORKING_MARK : undefined} live>{duration(run.startedAt)}</RailTime>
     <span className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-2 text-xs text-soft group-hover/row:text-ink">
@@ -1220,8 +1221,9 @@ function ChildWorkLine({ item, mark, onFollow }: { item: ChildWork; mark: boolea
       </span>
       {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press={false} /></CapCentred>}</span>
     <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
-    <Icon name="right" className="press-end col-start-3 row-start-1 row-span-2 size-4 self-center text-muted group-hover/row:text-ink [--edge-press:--spacing(4)]" />
-  </button>;
+    <span className="col-start-3 row-start-1 row-span-2 flex self-center"><DisclosureChevron open={open} /></span>
+  </button>
+  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />{seat && live.flow(seat.key, undefined, live.shut)}</DisclosureBody></div>;
 }
 
 /**

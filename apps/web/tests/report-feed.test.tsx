@@ -659,7 +659,12 @@ test("the working row goes on with the Tasks below at work, children before gran
   expect(lines()).toEqual(["T4", "T2", "T3"]);
   expect(row.querySelector('[data-child-work="T3"]')!.textContent).toContain("Nested subtask");
   expect(row.querySelector('[data-child-work="T4"] [data-child-work-model]')?.textContent).toBe("opus(high)");
-  fireEvent.click(row.querySelector<HTMLElement>('[data-child-work="T2"]')!);
+  // A press opens the line in place, as every other row of the card; only the way to the Task inside it leaves.
+  const line = row.querySelector<HTMLElement>('[data-child-work="T2"] > button')!;
+  fireEvent.click(line);
+  expect(line.getAttribute("aria-expanded")).toBe("true");
+  expect(followed).toEqual([]);
+  fireEvent.click(row.querySelector<HTMLElement>('[data-child-work="T2"] [data-open-task="T2"]')!);
   await waitFor(() => expect(followed).toEqual(["T2"]));
 });
 

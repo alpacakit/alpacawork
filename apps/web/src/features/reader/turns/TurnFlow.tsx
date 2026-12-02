@@ -89,12 +89,12 @@ export const TurnFlow = memo(function TurnFlow({ work, records, named, only, job
     const last = groups.at(-1), seat = item.seat ? bySeat.get(item.seat) : undefined;
     if (last && last.seat === seat) last.rows.push(item); else groups.push({ seat, rows: [item] });
   }
-  const next = new Map(rows.map((item, at) => [item, rows[at + 1]]));
-  /** The owner's Run going on over a row, so its line is drawn while it worked. */
+  const later = new Map(list.map((item, at) => [item, list[at + 1]]));
+  /** The Runs going on from a row to the next one in time, so each seat's line is drawn where it worked, and only there. */
   const working = (item: WorkItem) => {
-    const started = item.kind === "job" ? item.job.request?.at ?? item.at : item.at, other = next.get(item)?.at ?? started;
-    const from = started < other ? started : other, to = item.at > other ? item.at : other;
-    return work.working.filter(span => span.from <= to && (span.to === null || span.to >= from));
+    const from = item.at, to = later.get(item)?.at ?? from;
+    // One that starts at the next row is that row's: it begins there.
+    return work.working.filter(span => (span.from < to || span.from <= from) && (span.to === null || span.to >= from));
   };
   const lines = { columns, column, rails, oldFirst };
   const size = columnSizes(columns.length);
