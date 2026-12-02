@@ -119,7 +119,7 @@ test("a dialogue with the Coordinator is one row: your words, then its reply, wh
     title: "Have the fictional catalog cards been checked?", summary: "## Check results\n\n**Sample card** was read." }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
-  expect(said(row)).toBe("From You to Coordinator · Message");
+  expect(said(row)).toBe("From You to Coordinator · Conversation");
   expect(document.querySelectorAll("[data-report-key^='dialogue:']")).toHaveLength(1);
   const disclosure = row.querySelector("[data-disclosure-body]")!;
   // With no report yet, it is the newest thing written to the task, so it stands open: your words, then the reply whole.
@@ -360,8 +360,8 @@ test("each instruction opens its complete Markdown in the report column without 
     expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
     expect(within(row).getByText(text).tagName).toBe("STRONG");
     // Open, the body says it once: the row names only who sent it, its words hidden from reading as they fold away.
-    expect(row.querySelector("[data-row-words]:not([aria-hidden=true])")).toBeNull();
-    await waitFor(() => expect(row.querySelector("[data-row-words]")).toBeNull());
+    expect(row.querySelector("[data-row-said-lines]:not([aria-hidden=true])")).toBeNull();
+    await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
   // The dialogue is the newest thing written and no report has come, so it stands open; folded, it is one quiet line.
@@ -463,7 +463,7 @@ test("review instructions use the same row label as other instructions, with the
     // The newest instruction stands open: its body says its words.
     "request:L5": "From Coordinator to Owner · Request ",
     "log:T1:L6": "From Coordinator to Owner · Review Set to Done",
-    "dialogue:T1:D8": "From You to Coordinator · Message Review results for the fictional catalog",
+    "dialogue:T1:D8": "From You to Coordinator · Conversation Review results for the fictional catalog",
     "log:T1:L9": "From Coordinator to Owner · Answer Option1",
   });
 
