@@ -294,7 +294,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Collapse",
-      "grandchild": "Nested subtask",
       "others_one": "{{count}} more below",
       "others_other": "{{count}} more below"
     },
@@ -537,7 +536,6 @@
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },
-    "memberOf": "Member of {{task}}",
     "moreRequests_one": " (and {{count}} more request)",
     "moreRequests_other": " (and {{count}} more requests)",
     "moreSeats_one": "Show {{count}} more agent",

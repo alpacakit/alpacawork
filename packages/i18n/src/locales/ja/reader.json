@@ -280,7 +280,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "たたむ",
-      "grandchild": "孫タスク",
       "others_other": "ほか{{count}}件"
     },
     "copy": "コピー",
@@ -504,7 +503,6 @@
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },
-    "memberOf": "{{task}} の作業者",
     "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "narrow": {

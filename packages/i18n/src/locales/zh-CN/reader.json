@@ -280,7 +280,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "收起",
-      "grandchild": "下级子任务",
       "others_other": "下方还有 {{count}} 个"
     },
     "copy": "复制",
@@ -504,7 +503,6 @@
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },
-    "memberOf": "{{task}} 的成员",
     "moreRequests_other": "（另有 {{count}} 项请求）",
     "moreSeats_other": "显示其他负责者（{{count}}）",
     "narrow": {

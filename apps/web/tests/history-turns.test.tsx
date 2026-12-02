@@ -56,9 +56,9 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
 });
 
-test("a child's members stand under it, and what the jobs say is not said again as records", () => {
-  const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("cm", "childMember", "T2")];
-  expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "cm", "d"]);
+test("a child's lines stand together, and what the jobs say is not said again as records", () => {
+  const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("c2", "child", "T2")];
+  expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "c2", "d"]);
   const failure = (run: string) => row(`run:${run}:finished`, 4, "error", undefined, { author: { kind: "member", profileKey: "a" } });
   const items = workItems(work([job("1", 3, { report: { run: "R9", at: at(4), words: "", more: false, failure: { cause: "weekly_limit", reason: "limit" } } })]), [row("note", 5, "comment"), failure("R9"), failure("R8")]);
   // The failure the job says is said once; a Run another took over from says its own.

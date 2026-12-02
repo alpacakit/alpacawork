@@ -41,7 +41,8 @@ export const turnHeadSchema = z.object({
 }).strict();
 
 const seatKey = z.string().min(1);
-export const turnSeatRoleSchema = z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child', 'childMember']);
+/** A turn's lines: who asked, the Task's own owner and members, and each direct child as one (its members' work counted on it). */
+export const turnSeatRoleSchema = z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child']);
 const uses = { skills: z.array(z.string()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()) };
 /** One line of the work: the agents of one role, Task, model and effort; or who asked (no model, no Runs). */
 export const turnSeatSchema = z.object({
@@ -137,7 +138,7 @@ export const taskRunStatsSchema = z.object({
   ms: count, runs: count, tokens: tokenCounts, tokensUnknown: count,
   /** Runs whose use of skills and MCP is not recorded. */
   usesUnknown: count,
-  models: z.array(z.object({ role: turnSeatRoleSchema.extract(['owner', 'member', 'child', 'childMember']), agent: z.string(),
+  models: z.array(z.object({ role: z.enum(['owner', 'member', 'child', 'childMember']), agent: z.string(),
     modelId: z.string().nullable(), effort: z.string().nullable(), runs: count, ms: count, output: count, tokens: count,
     /** What it was used for: each request's (a member's) or report's (an owner's) first words, newest first for an owner. */
     words: z.array(z.string()) }).strict()),

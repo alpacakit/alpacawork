@@ -636,10 +636,10 @@ test("the working row keeps a selection of its words, opens on Space, and lists 
 const placedOn = (id: string, taskId: string) => ({ ...workingPlacement(id), taskId, responsible: true, headRunId: null });
 const minutesAgo = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
 
-test("the working row goes on with the Tasks below at work, children before grandchildren, folded or not", async () => {
+test("the working row goes on with the children at work, a grandchild's work on its child's line, folded or not", async () => {
   await inEnglish();
   const followed: string[] = [];
-  // A grandchild started last; at one depth the latest started comes first.
+  // A grandchild started last: its work is its child's, and the child started latest comes first.
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" }), dto({ id: "T3", parentId: "T2", title: "Grandchild three" }),
     dto({ id: "T4", parentId: "T1", title: "Child four" })],
   placements: [workingPlacement("P1"), placedOn("P2", "T2"), placedOn("P3", "T3"), placedOn("P4", "T4")], runs: [
@@ -654,10 +654,10 @@ test("the working row goes on with the Tasks below at work, children before gran
   expect(row.querySelector("[data-working-person]")).not.toBeNull();
   expect(lines()).toEqual(["T4"]);
   const more = row.querySelector<HTMLElement>("[data-working-more]")!;
-  expect(more.textContent).toBe("2 more below");
+  expect(more.textContent).toBe("1 more below");
   fireEvent.click(more);
-  expect(lines()).toEqual(["T4", "T2", "T3"]);
-  expect(row.querySelector('[data-child-work="T3"]')!.textContent).toContain("Nested subtask");
+  expect(lines()).toEqual(["T4", "T2"]);
+  expect(row.querySelector('[data-child-work="T2"] [data-child-work-others]')).not.toBeNull();
   expect(row.querySelector('[data-child-work="T4"] [data-child-work-model]')?.textContent).toBe("opus(high)");
   // A press opens the line in place, as every other row of the card; only the way to the Task inside it leaves.
   const line = row.querySelector<HTMLElement>('[data-child-work="T2"] > button')!;

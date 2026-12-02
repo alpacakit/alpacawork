@@ -118,15 +118,15 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
 /** How many pieces of work a seat was asked for, a request to put one right not counted again. */
 export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filter(job => job.seat === seat && job.request && !job.request.again).map(job => job.request!.id)).size;
 
-/** The seats in the order their rows stand: a child's members under it. */
+/** The seats in the order their rows stand: a child's lines together. */
 export function listedSeats(work: TurnWork): TurnSeat[] {
-  const rank = ["user", "coordinator", "parent", "owner", "member", "child", "childMember"];
+  const rank = ["user", "coordinator", "parent", "owner", "member", "child"];
   const seats = work.seats.filter(seat => !isAsker(seat) || seat.role === "coordinator" && (seat.skills.length > 0 || seat.mcp.length > 0))
     .sort((a, b) => rank.indexOf(a.role) - rank.indexOf(b.role) || b.ms - a.ms);
   const out: TurnSeat[] = [];
   for (const seat of seats) {
-    if (out.includes(seat) || seat.role === "childMember") continue;
-    if (seat.role === "child") out.push(...seats.filter(each => each.role === "child" && each.task === seat.task), ...seats.filter(each => each.role === "childMember" && each.task === seat.task));
+    if (out.includes(seat)) continue;
+    if (seat.role === "child") out.push(...seats.filter(each => each.role === "child" && each.task === seat.task));
     else out.push(seat);
   }
   out.push(...seats.filter(seat => !out.includes(seat)));

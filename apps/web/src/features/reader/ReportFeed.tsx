@@ -1015,7 +1015,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * responsible person (whom the input sends to; otherwise the first member) leads: how long they have worked, their latest
  * words in two lines, their model, and their latest step on one line (RunSteps); a press opens the words whole. Then each
  * other person at work, what they were asked for and what they last said (LivePerson); each Task below with someone at
- * work, one line each that opens it, children before grandchildren (childWork); those who are done in this turn, and the
+ * work in it or below it, one line each that opens it (childWork); those who are done in this turn, and the
  * way to all its work (LiveRest). Each working line ends with how full its agent's conversation is (ContextMeter).
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
@@ -1215,7 +1215,7 @@ function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: 
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
       <span data-row-end="child" className="party-tag inline-flex items-baseline gap-1 font-medium">
         <PartyMark party="child" />
-        <span>{t(item.path.length > 1 ? "reportFeed.childWorking.grandchild" : "reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
+        <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
       <AgentLabel data-child-work-model label={model} mark={false} />{mark && <span>{t("reportFeed.row.working")}</span>}
       {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
       </span>

@@ -309,7 +309,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Contraer",
-      "grandchild": "Subtarea anidada",
       "others_one": "{{count}} más abajo",
       "others_many": "{{count}} más abajo",
       "others_other": "{{count}} más abajo"
@@ -571,7 +570,6 @@
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },
-    "memberOf": "Miembro de {{task}}",
     "moreRequests_many": " (y {{count}} solicitudes más)",
     "moreRequests_one": " (y {{count}} solicitud más)",
     "moreRequests_other": " (y {{count}} solicitudes más)",
