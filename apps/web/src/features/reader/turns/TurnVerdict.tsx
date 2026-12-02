@@ -57,9 +57,11 @@ function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict
   const about = [other ? t("turns.verdict.question", { title: question!.title }) : null, own ? null : judge, own || !verdict.at ? null : clock(verdict.at)].filter(Boolean).join(" · ");
   const why = whyOf(verdict, reason);
   return <div data-verdict={verdict.code} className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1">
-    <span className={`whitespace-nowrap ${other ? "text-soft" : "font-semibold"}`} style={other ? undefined : { color: ink(verdict) }}>
-      <span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>{t(`turns.took.${verdict.code}`)}</span>
-    <span className="min-w-0 tabular-nums text-soft [word-break:auto-phrase]">{about}</span>
+    {/* On a phone the verdict's line spans both columns, so the names' column is only as wide as the names. */}
+    <span className="contents narrow:col-span-2 narrow:flex narrow:flex-wrap narrow:items-baseline narrow:gap-x-3">
+      <span className={`whitespace-nowrap ${other ? "text-soft" : "font-semibold"}`} style={other ? undefined : { color: ink(verdict) }}>
+        <span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>{t(`turns.took.${verdict.code}`)}</span>
+      <span className="min-w-0 tabular-nums text-soft [word-break:auto-phrase]">{about}</span></span>
     {why && <><span className="text-soft">{t("turns.reason")}</span><span className="min-w-0 text-ink [word-break:auto-phrase]">{why}</span></>}
     {sentBack(verdict) && next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} of="turn" quiet /></span></>}</div>;
 }
