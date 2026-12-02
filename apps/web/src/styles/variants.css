@@ -16,3 +16,22 @@
 /* The image viewer's video row too narrow for the time, its length and a seek one can drag (under 320px: a 320px phone).
    Asked of the row itself, so the video's size never changes it. */
 @custom-variant tightrow (@container media-row (width < 320px));
+/* What goes ink with the row round it (group/row): while that row is under the pointer or lit. A box that hangs in a row
+   and has rows of its own (data-row-cut: a turn's work under its report) is where the outer row stops; inside it, only
+   its own rows answer. */
+@custom-variant row-on {
+  @media (hover: hover) {
+    &:is(:where(.group\/row):hover *):not(:where([data-row-cut] *)) {
+      @slot;
+    }
+    &:is(:where([data-row-cut]) :where(.group\/row):hover *) {
+      @slot;
+    }
+  }
+  &:is(:where(.group\/row)[data-lit] *):not(:where([data-row-cut] *)) {
+    @slot;
+  }
+  &:is(:where([data-row-cut]) :where(.group\/row)[data-lit] *) {
+    @slot;
+  }
+}

@@ -325,6 +325,7 @@
     "goQuestion": "Responder: 1 pregunta para ti, {{title}}",
     "goQuestionAt": "Responder: {{at}} {{title}}",
     "jumpToLatest": "Ir a lo más reciente",
+    "legend": "Lo más nuevo arriba. ↑ marca dónde se pasó al siguiente (en el color de quien lo pasó)",
     "listQuestions_one": "Lista de {{count}} pregunta para ti",
     "listQuestions_many": "Lista de {{count}} preguntas para ti",
     "listQuestions_other": "Lista de {{count}} preguntas para ti",
@@ -379,14 +380,14 @@
         "done": "Completada",
         "error": "Error",
         "expired": "Caducada",
+        "instruction": "Instrucción",
         "question": "Pregunta",
         "report": "Informe",
         "request": "Solicitud",
         "review": "Informe",
         "run_end": "Detención",
         "urgent": "Urgente",
-        "withdrawn": "Retirada",
-        "instruction": "Instrucción"
+        "withdrawn": "Retirada"
       },
       "older": "Mostrar anteriores ({{n}})",
       "openTask": "Abrir “{{task}}”",
@@ -420,8 +421,7 @@
       "others_many": "+{{count}} más",
       "others_other": "+{{count}} más",
       "tookOver": "tomó el relevo de {{agent}}, detenido por {{reason}}"
-    },
-    "legend": "Lo más nuevo arriba. ↑ marca dónde se pasó al siguiente (en el color de quien lo pasó)"
+    }
   },
   "ruleTab": {
     "more": "Mostrar más ({{shown}}/{{total}})",
@@ -542,6 +542,14 @@
       "jobs": "Solo solicitudes y resultados",
       "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
+    },
+    "head": {
+      "and": " · ",
+      "asked": "Solicitud de las <v>{{at}}</v>",
+      "question": "Preguntó a las {{at}}",
+      "report": "Informó a las {{at}}",
+      "tokens": "<v>{{tokens}}</v> tokens",
+      "working": "Trabajando"
     },
     "list": {
       "adopted": {
@@ -756,15 +764,7 @@
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
     "workUnread": "No se pudieron leer los detalles del trabajo",
-    "you": "ti",
-    "head": {
-      "asked": "Solicitud de las <v>{{at}}</v>",
-      "report": "Informó a las {{at}}",
-      "question": "Preguntó a las {{at}}",
-      "working": "Trabajando",
-      "tokens": "<v>{{tokens}}</v> tokens",
-      "and": " · "
-    }
+    "you": "ti"
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

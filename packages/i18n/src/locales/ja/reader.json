@@ -294,6 +294,7 @@
     "goQuestion": "答える: あなたへの質問 1件、{{title}}",
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
+    "legend": "新しいものが上。↑ は次の人へ渡した所（色は渡した人）",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
     "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み込めませんでした",
@@ -344,14 +345,14 @@
         "done": "完了",
         "error": "エラー",
         "expired": "失効",
+        "instruction": "指示",
         "question": "質問",
         "report": "報告",
         "request": "依頼",
         "review": "報告",
         "run_end": "停止",
         "urgent": "緊急",
-        "withdrawn": "取り下げ",
-        "instruction": "指示"
+        "withdrawn": "取り下げ"
       },
       "older": "前の{{n}}回を表示",
       "openTask": "「{{task}}」を開く",
@@ -383,8 +384,7 @@
     "working": {
       "others_other": "ほか{{count}}人",
       "tookOver": "{{agent}} が{{reason}}で止まったため引き継ぎ"
-    },
-    "legend": "新しいものが上。↑ は次の人へ渡した所（色は渡した人）"
+    }
   },
   "ruleTab": {
     "more": "続きを読む（{{shown}}/{{total}}件）",
@@ -501,6 +501,14 @@
       "jobs": "依頼と結果だけ",
       "label": "表示する内容",
       "only": "{{who}} だけを表示"
+    },
+    "head": {
+      "and": "・",
+      "asked": "<v>{{at}}</v> の依頼",
+      "question": "{{at}} に質問",
+      "report": "{{at}} に報告",
+      "tokens": "トークン <v>{{tokens}}</v>",
+      "working": "作業中"
     },
     "list": {
       "adopted": {
@@ -663,15 +671,7 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた",
-    "head": {
-      "asked": "<v>{{at}}</v> の依頼",
-      "report": "{{at}} に報告",
-      "question": "{{at}} に質問",
-      "working": "作業中",
-      "tokens": "トークン <v>{{tokens}}</v>",
-      "and": "・"
-    }
+    "you": "あなた"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

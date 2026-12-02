@@ -13,9 +13,9 @@ import { errorText } from "@/data/client";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { compareHistoryEvents, inGallery, reportEmbed, toldByWork } from "@alpacawork/contract";
+import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
 import type { ControlRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -65,12 +65,10 @@ import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { feedTurns, handedUp, turnEnd, turnRows, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
-import { Trans } from "react-i18next";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
@@ -594,18 +592,17 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     // Once there, its edge lights for a moment, as a row a jump lands on does (lightRow), keeping its own ground.
     scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
   }, [openWork]);
-  // The work going on is in the card at the column's top: its turn holds no work of its own.
-  const carded = working(task.id, people).length > 0 || childWork(task.id, people).length > 0;
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
    * A turn on the rail, newest first: each record, what was passed on of your words right above them, and its work, hung
    * under the report or question it produced or, until one comes, standing on the rail where it stands. Each says whether
    * what is right under it handed it what it says (its line stops short there) and whether it handed on what it says to
-   * what is right above it (its line runs up to that with a head).
+   * what is right above it (its line runs up to that with a head). While the card of the work going on holds a turn's work
+   * (`carded`, CardHolds), the turn has none of its own: neither on the rail nor hung, nor its verdicts under its record.
    */
-  const railOf = (turn: FeedTurn) => {
+  const railOf = (turn: FeedTurn, carded: boolean) => {
     const end = turn.head && turnEnd(turn), lead = turn.above[leadAt(turn)];
-    const live = turn.key === liveTurn?.key && carded, work = turn.head && turn.head.seats > 0 && !live ? workOf(turn) : null;
+    const work = turn.head && turn.head.seats > 0 && !carded ? workOf(turn) : null;
     const items: ({ row: HistoryRow; passed: boolean } | null)[] = [];
     if (!turn.above.length && work && !end) items.push(null);
     for (const row of turnRows(turn)) {
@@ -619,7 +616,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       if (!each) return <TurnPlace key={`work:${turn.key}`} hands={hands} fed={fed} {...work!} />;
       const { row, passed } = each;
       return item(row, { hands, fed, passed, workTurn: passed && turn.head ? turn.key : null, work: row === end ? work : null,
-        verdicts: end && row === lead ? turn : null, confirmedAbove: items[at - 1]?.row.report.kind === "confirm" });
+        verdicts: end && work && row === lead ? turn : null, confirmedAbove: items[at - 1]?.row.report.kind === "confirm" });
     });
   };
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
@@ -639,7 +636,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className={`relative pb-3 [&_article]:border-b-0 ${turn.head ? "" : "border-line [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3"}`}>
           {turn.head && <TurnHeadLine taskId={task.id} turnKey={turn.key} head={turn.head} end={turnEnd(turn)?.report ?? null} />}
-          <ol className="m-0 flex list-none flex-col p-0">{railOf(turn)}</ol></li>)}</DayBase.Provider></ol></li>)}
+          <ol className="m-0 flex list-none flex-col p-0">{turn.key === liveTurn?.key ? <CardHolds>{carded => railOf(turn, carded)}</CardHolds> : railOf(turn, false)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -682,7 +679,16 @@ function RailLine({ hands, fed }: { hands: boolean; fed: boolean }) {
   </>;
 }
 
-/** A turn's work standing on the rail, unless the card of the work going on holds it: the owner's, with its mark at its head line. */
+/**
+ * Whether the card of the work going on holds the turn it is for, as the card itself decides it (WorkingRow): its turn then
+ * draws no work of its own.
+ */
+function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
+  const { runs, work } = useContext(WorkingView)!;
+  return children(runs.length > 0 || work.length > 0);
+}
+
+/** A turn's work standing on the rail until its report or question comes: the owner's, with its mark at its head line. */
 function TurnPlace({ hands, fed, ...turn }: TurnWorkProps & { hands: boolean; fed: boolean }) {
   return <li data-motion-key={`work:${turn.turnKey}`} className={`relative ${TINT.self} [--dot:--spacing(7)]`}><RailLine hands={hands} fed={fed} />
     <TimelineMark kind="said" tone="plain" className={`${ON_RAIL} top-(--dot) -translate-y-1/2`} /><TurnWork {...turn} /></li>;

@@ -1,8 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TurnHead } from "@alpacawork/contract";
+import type { TurnHead, TurnVerdict } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
-import type { TurnVerdict } from "@alpacawork/contract";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -102,8 +101,9 @@ const NONE: readonly HistoryRow[] = [];
 export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const { hang, setOpen } = props;
   // Hung under its result, it stands open (SHOWN) or folded (null); closing what was open in it leaves it standing open.
+  // Anywhere else it always stands open, so SHOWN left from where it hung opens nothing in it.
   const keepShown = useCallback((turn: string, what: WorkOpen) => setOpen(turn, what ?? SHOWN), [setOpen]);
-  const turn = useMemo(() => hang ? { ...props, open: props.open === SHOWN ? null : props.open, setOpen: keepShown } : props, [props, hang, keepShown]);
+  const turn = { ...props, open: props.open === SHOWN ? null : props.open, setOpen: hang ? keepShown : setOpen };
   const shown = !hang || props.open !== null;
   const { turnKey, head, records, open } = turn;
   const { t, length } = useTurnWords();
@@ -118,7 +118,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // under its result, it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
   const frame = `${hang ? "mt-2.5 mb-1 ml-5" : "my-2 ml-(--gutter)"} overflow-clip rounded-md bg-well text-xs`;
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`@container ${frame}`}>
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
@@ -141,7 +141,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // the result and the verdicts stay under the record they were given on (HeldVerdicts).
   const fold = () => setOpen(turnKey, shown ? null : SHOWN);
   const columns = shown && <span aria-hidden className={`${FIGURES} ${hang ? "" : "mr-5.5"}`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>;
-  const line = <div className={`flex gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${shown ? "items-end" : "items-center"} ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
+  const line = <span className={`flex gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${shown ? "items-end" : "items-center"} ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
       <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 narrow:basis-full ${tally ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>
         <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>
         {total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
@@ -149,9 +149,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
       {/* Hung, its ∨ stands where the rows' own do, past the columns' names. */}
-      {hang ? <span className="flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span> : columns}</div>;
+      {hang ? <span className="flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span> : columns}</span>;
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={turn.result} taskId={turn.task.id} />}
-    <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
+    <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     {!quiet && <>{hang ? <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="group/row block w-full text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button> : line}
     <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0"><LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></DisclosureBody></>}
     {quiet && everyone}</div></>;

@@ -294,6 +294,7 @@
     "goQuestion": "回答：给你的 1 个提问，{{title}}",
     "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
+    "legend": "最新的在上。↑ 表示交给下一位的地方（颜色为交出者）",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问",
@@ -344,14 +345,14 @@
         "done": "已完成",
         "error": "错误",
         "expired": "已失效",
+        "instruction": "指示",
         "question": "提问",
         "report": "报告",
         "request": "委托",
         "review": "报告",
         "run_end": "已停止",
         "urgent": "紧急",
-        "withdrawn": "已撤回",
-        "instruction": "指示"
+        "withdrawn": "已撤回"
       },
       "older": "显示更早的 {{n}} 条",
       "openTask": "打开“{{task}}”",
@@ -383,8 +384,7 @@
     "working": {
       "others_other": "还有 {{count}} 个",
       "tookOver": "因 {{agent}} 达到{{reason}}而接手"
-    },
-    "legend": "最新的在上。↑ 表示交给下一位的地方（颜色为交出者）"
+    }
   },
   "ruleTab": {
     "more": "显示更多（{{shown}}/{{total}}）",
@@ -501,6 +501,14 @@
       "jobs": "仅请求和结果",
       "label": "显示内容",
       "only": "仅显示 {{who}}"
+    },
+    "head": {
+      "and": "・",
+      "asked": "<v>{{at}}</v> 的请求",
+      "question": "{{at}} 已提问",
+      "report": "{{at}} 已报告",
+      "tokens": "令牌 <v>{{tokens}}</v>",
+      "working": "工作中"
     },
     "list": {
       "adopted": {
@@ -663,15 +671,7 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你",
-    "head": {
-      "asked": "<v>{{at}}</v> 的请求",
-      "report": "{{at}} 已报告",
-      "question": "{{at}} 已提问",
-      "working": "工作中",
-      "tokens": "令牌 <v>{{tokens}}</v>",
-      "and": "・"
-    }
+    "you": "你"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",
