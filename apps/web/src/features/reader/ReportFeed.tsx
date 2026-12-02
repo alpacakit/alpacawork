@@ -583,9 +583,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     openWork(turnKey, EVERYONE);
     const work = feedList.current?.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(turnKey)}"]`);
     if (!work) return;
-    // Focus goes with the eye, so the keys and a screen reader go on from the work, not from the slip left behind.
+    // Focus goes with the eye, so the keys and a screen reader go on from the work, not from the slip left behind; the light
+    // below shows where, so no ring stays round the card.
     if (!work.hasAttribute("tabindex")) work.setAttribute("tabindex", "-1");
-    work.focus({ preventScroll: true });
+    work.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     // Once there, its edge lights for a moment, as a row a jump lands on does (lightRow), keeping its own ground.
     scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
   }, [openWork]);
