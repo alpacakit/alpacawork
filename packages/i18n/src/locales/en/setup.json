@@ -91,9 +91,9 @@
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
       },
-      "alpacawork-modelpickoptimization": {
+      "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed is tried one step lighter, on a cheaper model or a lower effort. When the review needs no large fix, the report proposes moving the project policy's model rule to the lighter side."
+        "what": "Work that gets reviewed can run on a lighter model or a lower effort first. When you ask, it also surveys past turns for work whose setting looks wrong, replays a few in an isolated copy to check, and keeps what it found in the project for next time. When the lighter side holds up, the AI proposes the rule to change in the project policy."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",
