@@ -1,0 +1,36 @@
+# Cargo workspace for the Rust crates in this monorepo (today only the desktop app).
+# Shared settings live here so that each crate inherits them with `workspace = true`.
+[workspace]
+members = ["apps/desktop/src-tauri"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/alpacakit/alpacawork"
+
+[workspace.dependencies]
+tauri = "2.13.0"
+tauri-build = "2.8.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+# Smaller and faster release binaries, as recommended for Tauri apps.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

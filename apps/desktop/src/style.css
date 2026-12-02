@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+form {
+  width: min(560px, 90vw);
+}
+
+label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+input {
+  flex: 1;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+button {
+  padding: 8px 16px;
+  font: inherit;
+}
+
+#error {
+  min-height: 1.5em;
+  color: #c62828;
+}
