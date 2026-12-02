@@ -668,7 +668,7 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void };
 type RecordProps = RowProps & { line: ReactNode };
 /**
- * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with which way it went,
+ * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */

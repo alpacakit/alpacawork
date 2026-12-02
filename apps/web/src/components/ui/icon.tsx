@@ -186,6 +186,7 @@ const paths = {
   history: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /><path d="M12 8v4l3 2" /></>,
   /* History's arrow: from the one a record came from to the one it went to (ReportFeed's RowName). */
   arrowRight: <path d="M5 12h13M13 7l5 5-5 5" />,
+  /* Up to the folder above (FolderInput), and down to the latest (ToLatest, an update to fetch). */
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
   /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
@@ -224,7 +225,6 @@ const paths = {
   family: <><rect x="3.5" y="3.5" width="6" height="5" rx="1" /><rect x="14.5" y="10" width="6" height="5" rx="1" /><rect x="14.5" y="16.5" width="6" height="4" rx="1" /><path d="M6.5 8.5v10h8M6.5 12.5h8" /></>,
   /* When a task is expected to report, a flag on its pole, as at a race's end. */
   flag: <><path d="M6.5 20.5v-16" /><path d="M6.5 4.5h12l-3 4.25 3 4.25h-12z" fill="currentColor" /></>,
-  record: <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />,
   /* Change state: a state's ring with its point. */
   state: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></>,
   /* The coordinator's own window (picture-in-picture): out of the screen into it, and back. */

@@ -9,13 +9,13 @@ import { TONE, type Tone } from "./tone";
  * colour the list's line takes from there on. `said` is a History row's record, whatever it was: one plain dot, since the
  * row's own words say what it was and who it was between.
  */
-export type MarkKind = "request" | "report" | "approve" | "error" | "wait" | "estimate" | "start" | "record" | "held" | "said";
+export type MarkKind = "request" | "report" | "approve" | "error" | "wait" | "estimate" | "start" | "held" | "said";
 /** Whose turn it is after an event: an agent's (working), yours (turn), nobody's because it stopped (error), finished (done), or unchanged (quiet). */
 export type MarkTone = Tone;
 
 const ICON: Record<MarkKind, IconName> = {
   request: "request", report: "report", approve: "done", error: "error",
-  wait: "waiting", held: "held", estimate: "doing", start: "run", record: "record", said: "dot",
+  wait: "waiting", held: "held", estimate: "doing", start: "run", said: "dot",
 };
 /**
  * What stands on a timeline's rail (a mark, the dot of a write being sent, the line of the row in view) is centred on
