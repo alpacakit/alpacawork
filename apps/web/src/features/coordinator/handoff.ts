@@ -13,25 +13,29 @@ export type HandoffSlip = { task: string; handed: true; words?: string } | { tas
  */
 export type Handoff = { slips: HandoffSlip[] } | null;
 
-/** Each turn's handoff, in one pass over the conversation from its end, so a refusal knows what reached its Task later. */
-export function handoffs(turns: readonly CoordinatorTurn[]): ReadonlyMap<string, Handoff> {
+/**
+ * Each row's handoff, in one pass over the conversation from its end, so a refusal knows what reached its Task later.
+ * A message sent into another while it worked (`joined`) is that row's too: what its words reached is the row's.
+ */
+export function handoffs(turns: readonly CoordinatorTurn[], joined: ReadonlyMap<string, readonly CoordinatorTurn[]>): ReadonlyMap<string, Handoff> {
   const out = new Map<string, Handoff>();
   const reachedLater = new Set<string>();
   for (let at = turns.length - 1; at >= 0; at--) {
     const turn = turns[at]!;
-    out.set(turn.id, handoffOf(turn, reachedLater));
+    out.set(turn.id, handoffOf(turn, joined.get(turn.id) ?? [], reachedLater));
     for (const write of turn.result?.writes ?? []) reachedLater.add(write.task);
   }
   return out;
 }
 
-function handoffOf(turn: CoordinatorTurn, reachedLater: ReadonlySet<string>): Handoff {
-  const result = turn.result;
-  if (turn.status !== "succeeded" || !result) return null;
+function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
+  if (turn.status !== "succeeded" || !turn.result) return null;
+  const results = [turn, ...joined].flatMap(item => item.result ? [item.result] : []);
   const told = new Map<string, string[]>();
-  for (const write of result.writes) told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
+  for (const write of results.flatMap(result => result.writes))
+    told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
   const handed: HandoffSlip[] = [...told].map(([task, words]) => words.length ? { task, handed: true, words: words.join("\n\n") } : { task, handed: true });
-  const refused: HandoffSlip[] = [...new Set(result.refused.map(problem => problem.task))].filter(task => !told.has(task))
+  const refused: HandoffSlip[] = [...new Set(results.flatMap(result => result.refused).map(problem => problem.task))].filter(task => !told.has(task))
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
   return { slips: [...handed, ...refused] };
 }

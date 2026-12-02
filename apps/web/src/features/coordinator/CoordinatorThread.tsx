@@ -253,8 +253,9 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
         reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} quiet={quiet} />}<Attempts turn={turn} /></>} />
       : <div className="cursor-pointer" onClick={event => {
-        // A press opens it; a press on what it holds (a task's label), or a drag that selects its words, does not.
-        if (!(event.target as Element).closest("button, a") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
+        // A press opens it; a press on what it holds (a task's label, where its words went), or a drag that selects its
+        // words, does not.
+        if (!(event.target as Element).closest("button, a, [data-coordinator-handoff]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
       }}>
         <MessageHead turn={turn} mark={mark} more={<>
           {!!joined.length && <span>· {t("coordinatorCard.joinedCount", { count: joined.length })}</span>}
@@ -302,18 +303,18 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     return [...earlier.turns.filter(turn => !here.has(turn.id)), ...recent];
   }, [earlier.turns, recent]);
   const grouped = useMemo(() => turns === recent ? null : partitionTurns(turns), [turns, recent]);
+  const work = grouped?.thread ?? shown.thread;
+  const joinedTo = grouped?.joined ?? shown.joined;
   // Where each message's words went; one unchanged keeps its object, so its row is not drawn again for another's.
   const kept = useRef<ReadonlyMap<string, Handoff>>(new Map());
   const handed = useMemo(() => {
-    const next = new Map(handoffs(turns));
+    const next = new Map(handoffs(turns, joinedTo));
     for (const [id, handoff] of next) {
       const before = kept.current.get(id);
       if (before !== undefined && JSON.stringify(before) === JSON.stringify(handoff)) next.set(id, before);
     }
     return kept.current = next;
-  }, [turns]);
-  const work = grouped?.thread ?? shown.thread;
-  const joinedTo = grouped?.joined ?? shown.joined;
+  }, [turns, joinedTo]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
   // History folds at the opening's latest exchange; read facts never change this boundary.
