@@ -306,6 +306,9 @@
   --color-row-hover-solid: color-mix(in srgb, var(--ink) 5%, var(--bg));
   /* The wait on the reader, from its mark to now: the mark says it, so the line only carries it on. */
   --color-turn-line: color-mix(in oklab, var(--turn) 45%, transparent);
+  /* The edge of a slip saying a message's words were not taken (the conversation's): the turn's colour, quieter, solid
+     on the conversation's ground. */
+  --color-turn-edge: color-mix(in oklab, var(--turn) 45%, var(--raised));
   /* Where a task's line has no one at work and waits on no one: a trace that the task was there, the quietest stroke on
      the sheet, so the rows where something is so stand out. */
   --color-idle-line: color-mix(in oklab, var(--ink) 11%, transparent);

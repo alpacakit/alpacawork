@@ -22,19 +22,23 @@ import type { Handoff, HandoffSlip } from "./handoff";
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
 const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
-/** An outlined slip's words: boxed to their capitals, its mark centred on the first line's (TextMark), on one baseline. */
+/** On a phone a press keeps its face and reaches a finger's height (40px) past it; slips stand apart by those reaches. */
+const REACH = "relative narrow:before:absolute narrow:before:inset-x-0 narrow:before:-inset-y-1.5 narrow:before:content-['']";
+/** An outlined slip's words: boxed to their capitals, its mark centred on the first line's (TextMark), on one baseline. The
+ * words reach as far under their last baseline as the mark stands over their first capitals, so wrapped words sit midway
+ * too. */
 const Outlined = ({ mark, children }: { mark: ReactNode; children: ReactNode }) =>
-  <><TextMark>{mark}</TextMark><span className="min-w-0 cap-box">{children}</span></>;
+  <><TextMark>{mark}</TextMark><span className="min-w-0 cap-box pb-[calc((--spacing(3.5)-1cap)/2)]">{children}</span></>;
 
 /** `apart`: under a whole answer, a slip is a part, not a line of its words: it stands off them by the room round a part (more
  * than between paragraphs), nearer the answer's signature under it. */
 export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Handoff; quiet: boolean; apart?: boolean }) {
   const { t } = useTranslation("ui");
   if (!handoff) return null;
-  return <div data-coordinator-handoff className={cn(apart ? "mt-4" : "mt-type-close", "flex flex-col items-start gap-1.5")}>
+  return <div data-coordinator-handoff className={cn(apart ? "mt-4" : "mt-type-close", "flex flex-col items-start gap-1.5 narrow:gap-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} quiet={quiet} />
-        : <span key={slip.task} data-handoff="refused" className={cn(OUTLINED, slip.resent ? "border-lit-line text-muted" : "border-turn-line font-medium text-turn")}>
+        : <span key={slip.task} data-handoff="refused" className={cn(OUTLINED, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
           <Outlined mark={<Icon name="caution" className={MARK} />}>
             {t("coordinatorCard.handoff.refused", { task: slip.task })}{!slip.resent && <> · {t("coordinatorCard.handoff.resend")}</>}</Outlined></span>)
       : <span data-handoff="none" className={cn(OUTLINED, "border-lit-line text-ink")}>
@@ -49,10 +53,10 @@ function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true
   const words = <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t("turns.slip.to", { task: slip.task })}</span></>;
   const tone = quiet ? "text-soft" : "text-muted";
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
-    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5">
+    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
       {slip.words
         ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className={cn(SLIP, tone, "group/row relative hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:before:absolute narrow:before:inset-x-0 narrow:before:-inset-y-1.5 narrow:before:content-['']")}>
+          className={cn(SLIP, tone, REACH, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
           {words}<DisclosureChevron open={open} /></button>
         : <span className={cn(SLIP, tone)}>{words}</span>}
       <OpenTask task={slip.task} quiet={quiet} />
@@ -70,7 +74,7 @@ function OpenTask({ task, quiet }: { task: string; quiet: boolean }) {
   const { t } = useTranslation("ui");
   const name = t("coordinatorCard.handoff.openTaskNamed", { task });
   return <button type="button" data-handoff-open-task onClick={() => followTask(task)} aria-label={name} title={name}
-    className={cn("inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-10",
+    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink",
       quiet ? "text-soft" : "text-ink")}>
     {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
 }
