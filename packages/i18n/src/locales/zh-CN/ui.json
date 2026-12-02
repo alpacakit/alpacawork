@@ -203,6 +203,7 @@
     "you": "你",
     "handoff": {
       "none": "未向任务发出指示",
+      "openTask": "打开任务",
       "refused": "{{task}} 未接受这条指示",
       "resend": "请重新发送"
     }

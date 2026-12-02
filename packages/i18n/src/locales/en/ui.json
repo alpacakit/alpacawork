@@ -212,6 +212,7 @@
     "you": "You",
     "handoff": {
       "none": "No instruction to a task",
+      "openTask": "Open task",
       "refused": "{{task}} did not accept the instruction",
       "resend": "send it again"
     }

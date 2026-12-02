@@ -221,6 +221,7 @@
     "you": "Tú",
     "handoff": {
       "none": "Sin instrucción a una tarea",
+      "openTask": "Abrir tarea",
       "refused": "{{task}} no aceptó la instrucción",
       "resend": "envíala de nuevo"
     }

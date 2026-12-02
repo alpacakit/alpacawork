@@ -13,7 +13,8 @@ import type { Handoff, HandoffSlip } from "./handoff";
  * quiet once a later message reached that Task) · none (said at full strength, so it stands out among the quiet handed
  * ones). Every state is a slip, so none of them reads as one more line of the answer: a handed one is filled, one that
  * reached no Task is only outlined. Only a pressed slip grows to a finger's height on a phone; an outlined one's mark
- * stays level with its first line when its words wrap.
+ * stays level with its first line when its words wrap. Beside a handed slip, apart from it, a plain "open the Task" in ink
+ * (hover · focus ring · pressed); in a quiet row it steps back to muted with the slip.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
@@ -36,24 +37,35 @@ export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Hando
   </div>;
 }
 
-/** History's slip for one Task: pressed, what the Task was told opens under it, with the way to the Task. */
+/** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true }>; quiet: boolean }) {
   const { t } = useTranslation("reader");
   const [open, setOpen] = useState(false);
   const words = <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t("turns.slip.to", { task: slip.task })}</span></>;
   const tone = quiet ? "text-soft" : "text-muted";
-  if (!slip.words) return <span data-handoff="handed" className={cn(SLIP, tone)}>{words}</span>;
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className={cn(SLIP, tone, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-10")}>
-      {words}<DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open} className="w-full">
+    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+      {slip.words
+        ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className={cn(SLIP, tone, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-10")}>
+          {words}<DisclosureChevron open={open} /></button>
+        : <span className={cn(SLIP, tone)}>{words}</span>}
+      <OpenTask task={slip.task} quiet={quiet} />
+    </div>
+    {slip.words && <DisclosureBody open={open} className="w-full">
       <div className="mt-1 rounded-md bg-well px-3 py-2 text-sm text-ink">
         <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />
-        <button type="button" onClick={() => followTask(slip.task)}
-          className="mt-type-close inline-flex min-h-7 items-center gap-1 text-xs text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-10">
-          {t("reportFeed.row.openTask", { task: slip.task })}<Icon name="right" className="size-3" /></button>
       </div>
-    </DisclosureBody>
+    </DisclosureBody>}
   </div>;
+}
+
+/** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
+function OpenTask({ task, quiet }: { task: string; quiet: boolean }) {
+  const { t } = useTranslation(["ui", "reader"]);
+  const name = t("reader:reportFeed.row.openTask", { task });
+  return <button type="button" data-handoff-open-task onClick={() => followTask(task)} aria-label={name} title={name}
+    className={cn("inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2 pe-1.5 text-xs font-medium hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-10",
+      quiet ? "text-muted" : "text-ink")}>
+    {t("ui:coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
 }
