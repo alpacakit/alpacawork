@@ -37,17 +37,19 @@ const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
 const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
 
-test("only adoption by request says the result was adopted and more work was requested", () => {
+test("adopting says only that, however more work was asked after it; asking to go on never says adopted", () => {
   if (!i18n.isInitialized) startI18n();
   const verdict = { code: "adopted", cause: null, aspects: [], note: null, at: null, next: null, by: "asker" } as const;
   const queries = client(), reader = i18n.getFixedT("en", "reader");
-  const ui = (origin: TurnVerdict["origin"]) => <I18nextProvider i18n={i18n}>
-    {page(queries, <VerdictHead verdict={{ ...verdict, aspects: [], origin }} ends={null} />, reader)}
+  const ui = (code: TurnVerdict["code"], origin: TurnVerdict["origin"]) => <I18nextProvider i18n={i18n}>
+    {page(queries, <VerdictHead verdict={{ ...verdict, code, aspects: [], origin }} ends={null} />, reader)}
   </I18nextProvider>;
-  const { container, rerender } = render(ui("request"));
-  expect(container.textContent).toBe("adopted and sent another request");
-  rerender(ui("review"));
+  const { container, rerender } = render(ui("adopted", "request"));
   expect(container.textContent).toBe("adopted");
+  rerender(ui("adopted", "review"));
+  expect(container.textContent).toBe("adopted");
+  rerender(ui("continue", "request"));
+  expect(container.textContent).not.toContain("adopted");
 });
 
 test("a row opened stays open and the same when work arrives above it", () => {
@@ -126,7 +128,7 @@ test("while its owner has only begun, a turn's work says who and for how long no
 test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
-  const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
+  const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), receivedAt: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
   const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
@@ -157,7 +159,7 @@ test("a long list folds to its first rows, keeps whole what stands open in the r
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
+  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
   read.work.mockImplementation(async () => work([asked("1", 1, ["R1"], false), asked("2", 2, ["R2"], false), asked("3", 3, ["R3"], true)]));
   const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
   const below: never[] = [];
@@ -178,7 +180,7 @@ test("in the card, two people on one seat each say what they were asked, and one
 test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
-  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
+  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
   const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), words: "done 2", more: false, failure: null } : null });
   const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });
   const none_: never[] = [];
@@ -204,7 +206,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
 });
 
 test("in the card, work with nothing said of it yet is held, and a Task below shows its own work", async () => {
-  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), words: "done 2", more: false, failure: null } };
+  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), receivedAt: at(3), words: "done 2", more: false, failure: null } };
   read.work.mockImplementation(async () => ({ ...work([bare, child]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("c", "child"), task: "T2" }] }));
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   function Card() {
