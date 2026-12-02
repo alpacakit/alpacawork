@@ -120,10 +120,10 @@ export function blockedInvocations(store: RunStore, runIds: readonly string[]): 
     WHERE a.run_no IN (SELECT value FROM json_each(?)) AND ((a.diagnostic IS NOT NULL AND json_extract(a.diagnostic,'$.kind')<>'launch_aborted') OR i.state IN (${AWAITING_RECEIPT_SQL}) OR (a.completed_digest IS NOT NULL AND i.state='reserved'))`).all(JSON.stringify(runIds.map(runNumber))).map(r => Number(r.run_no)));
 }
 /**
- * A person's proxy dealt with the inputs to this placement's agents whose receipt is unknown: its Request carries
- * what they held (ReturnLifecycle.resendUnconfirmed). They are `resolved` and hold the placement no longer. A queued
- * Run whose instruction was one of them is never sent again (its input keeps the reservation), so it ends with its
- * Request. Called in the caller's control transaction on `db`.
+ * The placement has ended or a person's replacement Request takes over its uncertain inputs
+ * (ReturnLifecycle.resendUnconfirmed). Mark them `resolved`, keeping the receipt evidence. A queued Run
+ * for one of these instructions ends with its Request so it cannot be sent again. Called in the caller's
+ * control transaction on `db`.
  */
 export function resolveUncertainInputs(db: DatabaseSync, tx: RunTransaction, placementId: string): void {
   const inputs = db.prepare(`SELECT i.input_id,i.instruction_run_no FROM run_inputs i JOIN run_attempts a USING(attempt_id)
