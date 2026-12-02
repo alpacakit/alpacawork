@@ -294,7 +294,7 @@ export class RequestService {
           const unfinished = tx.unfinishedIn([task.id]).length !== 0;
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const reviewing = reasons && placement.responsible && speaksForUser(author) && currentReview(task.meta, unfinished) !== null;
-          const review = reviewing && (reasons.decision === 'fix' || reasons.decision === 'redo');
+          const review = reviewing && reasons.decision !== 'adopted' && reasons.decision !== 'continue';
           const aboutRun = review ? reviewTarget(task.meta, head, unfinished) : null;
           const given = givesLaunchValues(input);
           const placed = reasons && placementReason(reasons, author, { given, asked: given });

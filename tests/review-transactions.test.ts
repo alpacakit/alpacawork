@@ -36,7 +36,7 @@ const confirmation = (h: Review): { task: string; decision: 'adopted'; result: s
   opId: randomUUID(), expectedTaskHash: h.expectedTaskHash, expectedPlacementRevision: h.expectedPlacementRevision });
 const approve = (h: Review, { opId, ...input }: ReturnType<typeof confirmation> & { title?: string; description?: string }) =>
   decideTask(h.root, input, opId, human, human);
-/** Work after review is an ordinary request on the versions read, in a new conversation. */
+/** A send-back uses the versions shown for the review and starts a new conversation. */
 const sendBack = (h: Review, body: string) => ({ task: h.task.id, body, newConversation: true,
   opId: randomUUID(), expectedTaskHash: h.expectedTaskHash, expectedPlacementRevision: h.expectedPlacementRevision });
 
@@ -146,10 +146,10 @@ test('a send-back is one Request with its decision record, from the user', async
   assert.deepEqual([task.state, request.deliveryState], ['doing', 'queued']);
   const tree = await readControlTree(h.root), saved = tree.tasks.find(item => item.id === h.task.id)!;
   assert.deepEqual(saved.log.filter(entry => entry.id === input.opId).map(entry => [entry.kind, entry.actor, entry.runId]),
-    [['request_accepted', human, undefined]]);
+    [['review_sent_back', human, h.reviewRun]]);
   assert.deepEqual(tree.requests.filter(item => item.id === input.opId).map(item =>
     [item.purpose, item.author.kind, item.body, item.runId, item.deliveryState]),
-  [['instruction', 'human', input.body, request.runId, 'queued']]);
+  [['review_send_back', 'human', input.body, request.runId, 'queued']]);
   const server = await serve(h);
   const url = new URL(`/api/task/history?task=${h.task.id}&mode=latest`, server.url);
   const historyResponse = await fetch(url);
@@ -161,6 +161,20 @@ test('a send-back is one Request with its decision record, from the user', async
   assert.deepEqual(again.events, history.events, 'a fresh read has the same single instruction');
   assert.equal(again.oldestKey, history.oldestKey);
   assert.equal(again.hasOlder, history.hasOlder);
+});
+
+test('adopting a reviewed result or following up without a verdict stays an instruction', async t => {
+  for (const decision of ['adopted', 'continue'] as const) {
+    const h = await setupReview(t, { userRequested: true });
+    const input = { ...sendBack(h, 'Please look at another example'), decision };
+    const { task } = await new TaskRequestService(h.root).request(input, human, human);
+    assert.equal(task.state, 'doing');
+    const tree = await readControlTree(h.root);
+    assert.equal(tree.requests.find(request => request.id === input.opId)?.purpose, 'instruction');
+    const entry = tree.tasks.find(task => task.id === h.task.id)?.log.find(entry => entry.id === input.opId);
+    assert.equal(entry?.kind, 'request_accepted');
+    assert.equal(entry?.decisions?.[0]?.taken.code, decision);
+  }
 });
 
 test('a retried send-back returns the same Request; other input under its ID is refused', async t => {
@@ -352,7 +366,7 @@ for (const decision of ['confirmation', 'send-back'] as const) test(`a retitled 
   assert.equal(result.task.state, decision === 'confirmation' ? 'done' : 'doing');
   const last = (await new ControlTaskStore(h.root).get(titled.id)).meta.log.at(-1);
   assert.deepEqual([last?.kind, last?.title],
-    [decision === 'confirmation' ? 'review_approved' : 'request_accepted', null]);
+    [decision === 'confirmation' ? 'review_approved' : 'review_sent_back', null]);
 });
 
 test('another task’s responsible cannot instruct, confirm or stop a project-level review', async t => {
@@ -397,7 +411,7 @@ test('an accepted owner instruction supersedes a review even if its queued Run i
   const input = sendBack(h, 'Update the shared definition');
   const accepted = await new TaskRequestService(h.root).request(input, human, human);
   assert.equal(accepted.task.state, 'doing', 'acceptance invalidates review before execution');
-  assert.equal((await new ControlTaskStore(h.root).get(h.task.id)).meta.log.at(-1)?.kind, 'request_accepted');
+  assert.equal((await new ControlTaskStore(h.root).get(h.task.id)).meta.log.at(-1)?.kind, 'review_sent_back');
   assert.equal(accepted.task.allowedActions.includes('confirm'), false);
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: null, taskGet: null });
   const runs = new RunStore(h.root, { busyTimeoutMs: 0 });

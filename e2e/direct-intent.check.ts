@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { controlIndexSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { test, expect, open } from './fixtures.ts';
 import type { Runtime } from './server.ts';
 
@@ -8,7 +8,7 @@ const intents = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.ge
 /** A project is made as a Task of kind project: its write is a task/new. */
 const creating = (url: string) => new URL(url).pathname === '/api/commands/task/new';
 const projectTitles = async (page: Page, runtime: Runtime) =>
-  controlIndexSchema.parse(await (await page.request.get(runtime.origin + '/api/workspace/live')).json()).projects.map(project => project.title);
+  projectedIndexSchema.parse(await (await page.request.get(runtime.origin + '/api/workspace/live')).json()).projects.map(project => project.title);
 async function projectDialog(page: Page) {
   // A pending result can stand over this menu on a narrow screen; the native keyboard entrance stays usable.
   await page.locator('[data-project-trigger]').press('Enter');

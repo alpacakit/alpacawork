@@ -629,8 +629,6 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "followup": {
-      "same_goal": "采纳并要求补充",
-      "new_goal": "采纳并另发任务",
       "next_request": "采纳并发出下一项请求"
     }
   },

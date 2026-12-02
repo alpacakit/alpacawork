@@ -102,7 +102,7 @@ Before an action, read Access in the command's `-h`. Also when you relay the wit
 
 ## Relaying the user's words
 
-State reports made on the screen (accepting with Done, putting on hold, taking off hold, stopping) are written directly with `task report` as a person; they do not arrive in this conversation, and they stay in the task's History as a person's action. Requests, answers to questions, send-backs, Continue, Continue with the same AI and Continue with another AI go through the conversation. For an action received in words in the conversation, the coordinator writes it in the user's place, quoting the user's words.
+The screen records approval directly with `task decide` and records holds, restorations and stops with `task report`. These appear in History as the person's actions. Requests, answers to questions, send-backs, Continue, Continue with the same AI and Continue with another AI go through the conversation. For an action received in words in the conversation, the coordinator writes it in the user's place, quoting the user's words.
 
 - Before relaying new words, add to, replace or delete from the top task's "User instructions", following how `field get` says to write the field. The request text is the user's words for that task, verbatim, plus only what the owner cannot read from them or the records: which task or part they are about, how they bear on other tasks (what waits on what), and, as facts, what the words rely on from your conversation with the user (an option you showed, an attachment, something agreed there, what "it" or a short reply such as "merge it" points to). Mark your reading of unclear words as yours. Do not restate the words as a purpose, done conditions or a way of working, in the request text or in the task's values; the owner sets those.
 - You can quote only the user's current message and the scope of delegation written in the project policy. Put those words in `--quote` verbatim (if they are long, cut out the part that is the basis without changing a character). Which original words you quote, and how far an approval reaches, are governed by this skill's rules; keep to them yourself. Do not put an earlier message, your own judgment, or words from another conversation in `--quote`.
@@ -128,7 +128,7 @@ State reports made on the screen (accepting with Done, putting on hold, taking o
 
 ### Commands
 
-- For the user's words about a task awaiting review, use the approval command below with the versions shown for that submission. When they request a correction, send their instructions. Include `--decision fix --cause <reason>` when they decide the result needs a correction. If in doubt, check with the user.
+- For the user's words about a task awaiting review, use the approval command below with the versions shown for that submission. Send a correction with `task request`. The request is recorded as a send-back even if you omit `--decision`. Include `--decision fix --cause <reason>` when the user judges that the result needs correcting. Use `adopted` or `continue` for a follow-up request as described below.
 
 Use the CLI commands below for acceptance, putting on hold and stopping when you are asked in words. Take a task off hold by recording in `--quote` the user's words or the scope of delegation in the project policy (the "Take off hold" item below).
 

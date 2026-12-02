@@ -722,8 +722,6 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "followup": {
-      "same_goal": "aceitou e pediu mais",
-      "new_goal": "aceitou e pediu outro trabalho",
       "next_request": "aceitou e enviou outro pedido"
     }
   },

@@ -629,8 +629,6 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "followup": {
-      "same_goal": "採用して追加を依頼",
-      "new_goal": "採用して別の作業を依頼",
       "next_request": "採用して次を依頼"
     }
   },

@@ -675,8 +675,6 @@
     "workUnread": "Could not read the work details",
     "you": "you",
     "followup": {
-      "same_goal": "adopted and requested more",
-      "new_goal": "adopted and requested separate work",
       "next_request": "adopted and sent another request"
     }
   },

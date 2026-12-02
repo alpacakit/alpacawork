@@ -236,7 +236,7 @@ test("a choice only goes into the draft; sent, the card flies off to the server'
 test("a refused optimistic approval keeps the next card and its notice opens the failed card", async ({ page, runtime, project }) => {
   const [first, second] = await serverOrder(runtime, await questions(runtime, project, 2));
   await begin(page, runtime, project, first!);
-  await page.route(url => url.pathname === "/api/commands/task/report", route => route.fulfill({ status: 409,
+  await page.route(url => url.pathname === "/api/commands/task/decide", route => route.fulfill({ status: 409,
     json: { error: { code: "conflict", message: "Task changed", retry: "reread" } } }));
   await approve(page);
   const notice = page.locator("[data-toast]");
@@ -316,7 +316,6 @@ for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTe
     };
     const sendWords = async (words: string) => {
       if (await page.locator('[data-coordinator-expand]').first().isVisible()) await openCoordinator(page);
-      await page.locator('[data-one-input]').click();
       await page.locator('[data-one-input]').press('End');
       await page.keyboard.insertText(words);
       await expect(page.locator('[data-ask-send]')).toBeEnabled();

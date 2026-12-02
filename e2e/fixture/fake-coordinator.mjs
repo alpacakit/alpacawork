@@ -77,7 +77,6 @@ const answerQuestion = (question, words) => alpacawork(['task', 'answer', '--que
   `--quote=${words}`], { write: true, input: words });
 const request = (intent, words, more = []) => alpacawork(['task', 'request', '--task', intent.task, ...more,
   '--instruction-file', '-', `--quote=${words}`, ...versions(intent)], { write: true, input: words });
-const sendBack = ['--decision', 'fix', '--cause', 'shortfall'];
 
 /** A press, carried out with the versions it carries. */
 async function carryOut(intent, words) {
@@ -86,8 +85,7 @@ async function carryOut(intent, words) {
       const shown = await alpacawork(['task', 'get', '--task', intent.task]);
       if (!shown.ok) return shown;
       const responsible = shown.output.agents.find(each => each.active && each.responsible);
-      return request({ task: intent.task, expectedTaskHash: shown.output.task.hash, expectedPlacementRevision: responsible?.revision },
-        words, intent.action === 'sendback' ? sendBack : []);
+      return request({ task: intent.task, expectedTaskHash: shown.output.task.hash, expectedPlacementRevision: responsible?.revision }, words);
     }
   }
 }
@@ -108,7 +106,7 @@ async function answer(context, words) {
   if (shown.ok && words.startsWith('Revise this result') && awaitsReview(shown.output.task)) {
     const responsible = shown.output.agents.find(each => each.active && each.responsible);
     return request({ task, expectedTaskHash: shown.output.task.hash,
-      expectedPlacementRevision: responsible?.revision }, words, [...sendBack, '--new-conversation']);
+      expectedPlacementRevision: responsible?.revision }, words, ['--new-conversation']);
   }
   const question = shown.ok ? shown.output.questions.find(item => item.destination.kind === 'user' && item.state === 'open') : undefined;
   return question ? answerQuestion(question.id, words) : { command: null };

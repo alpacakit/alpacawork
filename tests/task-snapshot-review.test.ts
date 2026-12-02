@@ -131,7 +131,7 @@ test('placement changes invalidate the shown snapshot through the Task hash', as
   assert.equal((await call(url, reportArgs(task.id, 'done', latest.task.hash))).task.state, 'done');
 });
 
-test('a snapshot receives an ordinary instruction after a responsible is placed, with no invented target Run', async t => {
+test('a snapshot is sent back after a responsible is placed, with no invented target Run', async t => {
   const { w, task, url } = await opened(t);
   const waiting = await call(url, reportArgs(task.id, 'waiting', task.hash));
   const placement = await assignResponsible(w.root, { id: task.id, hash: waiting.task.hash }, 'codex');
@@ -143,7 +143,7 @@ test('a snapshot receives an ordinary instruction after a responsible is placed,
   const latest = await get(url, task.id);
   const accepted = latest.task.log.find((each: { id: string }) => each.id === sent.outcome.opId);
   assert.ok(accepted);
-  assert.equal(accepted.kind, 'request_accepted');
+  assert.equal(accepted.kind, 'review_sent_back');
   assert.equal(accepted.runId, undefined);
   assert.equal(accepted.actor.quote, words);
   assert.equal(sent.task.state, 'doing', 'request acceptance invalidates the snapshot review');
