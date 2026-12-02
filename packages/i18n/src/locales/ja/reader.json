@@ -405,6 +405,10 @@
     "write": "書いて答えると送れます",
     "writeAfterOther": "それ以外のあとに指示を書く"
   },
+  "taskActions": {
+    "continue": "続きを頼む",
+    "continueHint": "{{id}} を入力欄に入れます。指示を書いて送ると、このタスクの続きから進みます"
+  },
   "turns": {
     "after": {
       "asked": "手直しの依頼",

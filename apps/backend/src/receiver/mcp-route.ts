@@ -39,7 +39,7 @@ type Options = {
   version: string;
   readJson: (request: Request) => Promise<unknown>;
   forward: (request: Request, fileRead?: McpFileReadOptions) => Response | Promise<Response>;
-  authorizeUpload: (claim: CallerClaim, task: string) => void;
+  authorizeUpload: (claim: CallerClaim, task: string, path?: string) => void;
 };
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 const terminalInstructions = 'You are running as an alpacawork Task placement. Follow the launch request and the alpacawork owner or member skill. Read guide for skill files and help for command inputs.';
@@ -138,7 +138,8 @@ async function callTool(options: Options, request: Request, claim: CallerClaim, 
     if (spec.file.body === 'bytes') {
       const data = parseInput(inline, { file, content, contentBase64 });
       if ([offset, length, version, encoding, digest].some(value => value !== undefined)) invalid('input', 'Range keys apply only to file reads');
-      options.authorizeUpload(claim, String(base.task));
+      const path = spec.id === 'task/file/put' ? String(base.path) : undefined;
+      options.authorizeUpload(claim, String(base.task), path);
       if (data.file !== undefined) {
         if (!claim.run || request.headers.get(mcpRelayHeader) !== '1' || !isAbsolute(data.file))
           invalid('file', 'Use an absolute path with a Run stdio relay');

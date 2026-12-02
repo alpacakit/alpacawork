@@ -4,14 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerPicks, compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
-import { analysisTurnsViewSchema } from '@alpacawork/contract/analysis';
+import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
-import { readAnalysisTurn } from '@alpacawork/backend/test-dist/analysis/turn-detail.js';
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
@@ -373,9 +372,9 @@ test('two questions from one Run are counted separately and name their original 
   assert.deepEqual(work.verdicts.map(verdict => [verdict.code, verdict.question]),
     [['fix', { id: 'layout', title: 'layout', askedTo: 'T2' }], ['adopted', { id: 'wording', title: 'wording', askedTo: 'T2' }]]);
   const reader = new AnalysisTurnReader();
-  const grouped = analysisTurnsViewSchema.parse(await reader.read(point, { task: 'T4', by: 'taken' }, null, 'UTC', new Map(), new Map()));
+  const grouped = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', by: 'taken' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(grouped.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]), [['adopted', 1], ['fix', 1]]);
-  const filtered = await reader.read(point, { task: 'T4', taken: 'fix' }, null, 'UTC', new Map(), new Map());
+  const filtered = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', taken: 'fix' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
 });
 
@@ -433,15 +432,7 @@ test('an answer that comes back as a return opens the turn its owner goes on in,
   assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9), at(10)]);
   for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
   assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
-  const index = history.turnRecords(point, 'T2'), input = { task: 'T2', turn: 'start' };
-  const cache = new RunTallyCache('/none', (async () => null) as never);
-  const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
-  assert.ok('asks' in detail);
-  assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
-  assert.equal(detail.asks[0]?.words, 'Revisa los registros. Conserva los datos.');
-  assert.equal(page.events.find(event => event.id === 'joined')?.title, detail.asks[0]?.words);
-  assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
-    { source: 'user', text: current.requests[1]!.body });
+  assert.equal(page.events.find(event => event.id === 'joined')?.title, 'Revisa los registros. Conserva los datos.');
 });
 
 test('a reported model labels analysis without splitting a restarted owner’s History seat', async () => {
@@ -456,18 +447,16 @@ test('a reported model labels analysis without splitting a restarted owner’s H
   };
   const history = new ProjectedHistory(), cache = new RunTallyCache('/none', (async () => null) as never);
   const frameOfTurn = frame(new FakeRecords([bundle('P1'), current as never]));
-  const input = { task: 'T2', turn: 'start' }, index = history.turnRecords(frameOfTurn, 'T2');
-  const before = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map());
-  const after = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map([['R1', 'claude-opus-5-5']]));
-  const screen = await history.work(frameOfTurn, 'T2', ['start'], cache);
-
-  assert.ok('seats' in before && 'seats' in after);
-  assert.notEqual(after.version, before.version);
+  const input = { task: 'T2', turn: 'start' }, reader = new AnalysisTurnReader();
+  const read = async (models: ReadonlyMap<string, string>) => analysisTurnDetailSchema.parse(
+    await reader.read(frameOfTurn, input, null, 'UTC', models, new Map()));
+  const [before, after, screen] = await Promise.all([read(new Map()), read(new Map([['R1', 'claude-opus-5-5']])),
+    history.work(frameOfTurn, 'T2', ['start'], cache)]);
+  const model = (detail: typeof before) => detail.records.flatMap(item => item.type === 'run' && item.run.id === 'R1' ? [item.run.model] : [])[0];
+  assert.equal(model(before), 'opus');
+  assert.equal(model(after), 'claude-opus-5-5');
   const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
   assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
-  assert.deepEqual(after.seats.filter(seat => seat.role === 'owner').map(seat => [seat.key, seat.modelId]), [[ownerSeats[0]!.key, 'claude-opus-5-5']]);
-  assert.deepEqual(Object.fromEntries(after.jobs.flatMap(job => job.assignments).map(({ run, modelId }) => [run, modelId])),
-    { R1: 'claude-opus-5-5', R2: null, R3: 'opus' });
 });
 
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
@@ -523,4 +512,76 @@ test('an answer names the choices it was read as naming when it came, by their n
     [{ n: 1, choice: '直す 先に', recommended: false }, { n: 2, choice: 'Atlas', recommended: null }]);
   // Words it was not read as naming a choice name none.
   assert.equal(answerPicks(answer([{ n: 1, kind: 'unmatched', words: true }]), asked), undefined);
+});
+
+test('analysis links a child return to the original words and accounts for shared and unlinked launches once', async () => {
+  const screenActor = { kind: 'main', provider: 'codex', conversationId: 'screen', message: 'screen-words' } as const;
+  const measured = (n: number) => ({ includesEarlier: false, conversation: null, run: { input: n, output: 0, cacheRead: 0, cacheWrite: 0 } });
+  const used = (n: number, task: string, req: string, from: number, to: number, extra: Partial<RunRecord> = {}) =>
+    run('R' + n, task, 'owner', req, from, to, { usage: measured(n), ...extra });
+  const delivery = (id: string, wakeRequestId: string, fields: { requestId?: string; causeLogId?: string }) => ({
+    id, requestId: fields.requestId ?? null, outcome: fields.causeLogId ? 'answer' as const : 'succeeded' as const, toTaskId: 'T2',
+    boundaryRunId: fields.requestId ? 'R3' as const : null, causeLogId: fields.causeLogId ?? null,
+    holdReason: null, holdProblemReason: null, createdAt: at(14),
+    deliveries: [{ wakeRequestId, reservedAt: at(15), receivedAt: at(16), consumedAt: at(21), releasedAt: null, releaseReason: null }],
+    resolution: null,
+  });
+  const widget = { ...bundle('T2', 'P1', [report('reply-to-screen', 19, 'R6'), report('reply-to-answer', 24, 'R8'),
+    entry('answer', 20, { kind: 'answered', questionId: 'question', actor: human }),
+    entry('approved-shared', 21, { kind: 'review_approved', runId: 'R4', actor: human })]),
+    dialogues: [{ taskId: 'T2', messageId: 'screen-words', at: at(1), words: 'Do the original work.', answer: null }],
+    answerTexts: { answer: 'Use the first option.' },
+    requests: [request('start', 'T2', 'owner', 2, screenActor, 'R1'),
+      request('new-words', 'T2', 'owner', 7, human, 'R4'),
+      request('joined-words', 'T2', 'owner', 8, human, 'R5'),
+      request('shared-member', 'T2', 'worker', 11, owner, 'R9'),
+      request('wake', 'T2', 'owner', 15, owner, 'R6', { purpose: 'return_continuation' }),
+      request('lost', 'T2', 'owner', 17, owner, 'R7'),
+      request('wake-answer', 'T2', 'owner', 21, owner, 'R8', { purpose: 'return_continuation' })],
+    runs: [used(1, 'T2', 'start', 2, 6), used(4, 'T2', 'new-words', 7, 13),
+      used(5, 'T2', 'joined-words', 8, 10, { state: 'joined', into: 'R4' }),
+      used(6, 'T2', 'wake', 16, 20, { caller: { run: 'R4' } }),
+      used(7, 'T2', 'lost', 17, 18), used(8, 'T2', 'wake-answer', 21, 25, { caller: { run: 'R6' } }),
+      used(9, 'T2', 'shared-member', 11, 13, { role: 'worker', placementId: 'worker', caller: { run: 'R4' } })],
+    returns: [delivery('child-return', 'wake', { requestId: 'child' }), delivery('answer-return', 'wake-answer', { causeLogId: 'answer' })] };
+  const child = { ...bundle('T3', 'T2', [report('child-result', 13, 'R3')]),
+    requests: [request('child', 'T3', 'owner', 4, owner, 'R3')],
+    runs: [used(2, 'T3', 'child', 4, 7, { state: 'failed', supersededBy: 'R3', caller: { run: 'R1' } }),
+      used(3, 'T3', 'child', 8, 14, { caller: { run: 'R1' } })] };
+  const other = { ...bundle('T4', 'P2'), dialogues: [{ taskId: 'T4', messageId: 'screen-words', at: at(1),
+    words: 'Do the original work.', answer: null }] };
+  class SharedMessageRecords extends FakeRecords {
+    messageTasks(id?: string) { return id === 'screen-words' ? ['T2', 'T4'] : []; }
+  }
+  const point = frame(new SharedMessageRecords([bundle('P1'), bundle('P2', 'P1'), widget, child, other]));
+  const reader = new AnalysisTurnReader();
+  const read = (input: Parameters<typeof reader.read>[1]) => reader.read(point, input, null, 'UTC', new Map(), new Map());
+  const list = analysisTurnsListSchema.parse(await read({ period: 'all' }));
+  assert.deepEqual(list.rows?.map(row => [row.turn, row.tokens, row.resultAt]), [
+    ['answer', 8, at(24)], ['joined-words', null, null], ['new-words', null, null], ['screen-words', 12, at(19)],
+  ]);
+  assert.deepEqual([list.counts.usage, list.counts.merged, list.counts.unknown]
+    .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [2, 13], [1, 7]]);
+  const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read({ period: 'all', ...input })).counts;
+  const byTaken = await filtered({ taken: 'fix' });
+  assert.deepEqual([byTaken.turns, byTaken.merged, byTaken.unknown], [0, null, null]);
+  assert.equal(list.counts.taken.unknown, 2);
+  assert.equal(list.counts.taken.adopted, 0);
+  const byRoleKey = await filtered({ by: 'role', key: 'member' });
+  assert.deepEqual(await filtered({ role: 'member' }), byRoleKey);
+  assert.deepEqual([byRoleKey.turns, byRoleKey.merged?.launches, byRoleKey.unknown?.launches], [0, 1, 0]);
+  const detail = async (turn: string) => analysisTurnDetailSchema.parse(await read({ turn }));
+  const screen = await detail('screen-words');
+  assert.equal(screen.text, 'Do the original work.');
+  const own = analysisTurnDetailSchema.parse(await reader.read(point, { turn: 'screen-words' }, 'P1', 'UTC', new Map(), new Map()));
+  assert.equal(own.text, null);
+  assert.ok(own.records.every(item => item.type !== 'request' || item.request.task !== 'T4'));
+  const ownList = analysisTurnsListSchema.parse(await reader.read(point, { period: 'all' }, 'P1', 'UTC', new Map(), new Map()));
+  assert.equal(ownList.rows?.find(row => row.turn === 'screen-words')?.words, '');
+  assert.deepEqual(screen.records.flatMap(item => item.type === 'run' ? [[item.run.id, item.run.link, item.run.returns]] : []),
+    [['R1', 'request', []], ['R2', 'caller', []], ['R3', 'caller', []], ['R6', 'return', ['child-return']]]);
+  for (const turn of ['new-words', 'joined-words']) {
+    const runs = (await detail(turn)).records.flatMap(item => item.type === 'run' ? [item.run] : []);
+    assert.deepEqual(runs.map(run => [run.id, run.attribution]), [['R4', 'merged'], ['R9', 'merged']]);
+  }
 });

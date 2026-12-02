@@ -405,6 +405,10 @@
     "write": "写下回答即可发送",
     "writeAfterOther": "在“其他”后面写下指示"
   },
+  "taskActions": {
+    "continue": "追加指示",
+    "continueHint": "把 {{id}} 放入输入框。写下指示并发送后，这个任务会接着之前的进度继续"
+  },
   "turns": {
     "after": {
       "asked": "已请求修改",

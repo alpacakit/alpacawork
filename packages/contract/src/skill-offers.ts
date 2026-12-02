@@ -9,7 +9,7 @@ export const SKILL_OFFERS = [
   { name: 'askmeclearly', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, recommended: true, cost: false, beta: false },
   { name: 'doyourjob', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, recommended: true, cost: false, beta: false },
   { name: 'alpacawork-betterquality', from: { kind: 'bundled' }, recommended: false, cost: true, beta: true },
-  { name: 'alpacawork-modelpickoptimization', from: { kind: 'bundled' }, recommended: false, cost: false, beta: true },
+  { name: 'alpacawork-modelpickoptimizer', from: { kind: 'bundled' }, recommended: false, cost: false, beta: true },
 ] as const;
 type SkillOffer = typeof SKILL_OFFERS[number];
 export type SkillName = SkillOffer['name'];

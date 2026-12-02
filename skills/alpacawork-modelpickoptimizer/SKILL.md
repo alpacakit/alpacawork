@@ -1,13 +1,15 @@
 ---
-name: alpacawork-modelpickoptimization
-description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators use it to consider lighter settings for work reviewed before use, read trial reviews, and propose model rules. Consider a trial when the user has named neither the builder's model nor effort and the applicable rule has yet to adopt a lighter setting. For work under an AI-proposed rule, open it for the rule's trial mark only.
+name: alpacawork-modelpickoptimizer
+description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators use it when placing work that may run lighter before a review, when requesting work under a rule with a trial mark, when the user asks to survey past turns for settings that cost more than they need and to check a hypothesis by replaying them, and when proposing a model rule. Skip it when the user named the model or effort for this work.
 ---
 
-# alpacawork-modelpickoptimization (optimize the choice of model and effort)
+# alpacawork-modelpickoptimizer (optimize the choice of model and effort)
 
 These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper, in model and in effort, without growing. It does not change the alpacawork skill's guardrails, and the scope of approval follows "Approval defaults" there.
 
 For work under an applicable rule with a trial mark, follow [Requesting work under a marked rule (印の行で頼むとき)](references/marked-rule.md). After observation ends, use the approved rule as written.
+
+Sections 1 and 2 apply while placing ordinary work. Section 3 is a run the user asks for. Section 4 applies to both.
 
 ## 1. Start point
 
@@ -21,7 +23,7 @@ For work under an applicable rule with a trial mark, follow [Requesting work und
   - It can wait for a review and, if that fails, a second run.
   - The user named neither the model nor the effort, and "Which to lower" below finds a step to take.
   - The start point has no AI mark (standalone or inherited from a group) and does not already name a lighter builder and its reviewer. Use an adopted lighter rule as written.
-  - No earlier trial of the same kind of work failed on that step, unless the models offered have changed since. Undecided cases leave that step eligible for another case.
+  - No earlier trial of the same kind of work failed on that step (in the task records and, when present, the project's ledger, `addons/alpacawork-modelpickoptimizer/ledger.md`), unless the models offered have changed since. Undecided cases leave that step eligible for another case.
 - **Do not try** otherwise: use the start point as it is, and write nothing about it.
 - **One step, one change.** Lower either the effort or the model, never both at once, so a failed review shows which one was too light.
 - **Which to lower.** Take the first that fits; if neither fits, do not try.
@@ -37,9 +39,13 @@ For work under an applicable rule with a trial mark, follow [Requesting work und
 2. When neither names a reviewer, use the first available profile and settings in `references/trial-reviewers.md`, if present. Check the effective agents in `alpacawork config get`. Use the start point for review if the file is absent or no entry is available.
 3. If the selected reviewer would use the same model and effort as the lighter builder, use the start point for review.
 
-## 3. Rewrite the model rules
+## 3. Optimization run
 
-- **Propose, do not write.** After a passing trial, the owner proposes the exact wording of the rule in the report. When the user agrees, the coordinator [writes and marks the rule](references/marked-rule.md#record-an-agreed-change).
+When the user asks to survey past work for settings that cost more than they need, follow [references/run.md](references/run.md): it reads the project's ledger first, surveys turns with `analysis turns`, writes hypotheses and the turns each needs, replays them in isolation, reports, and updates the ledger.
+
+## 4. Rewrite the model rules
+
+- **Propose, do not write.** The project policy is the only place that says which model does what; trial records and reports are grounds. After a passing daily trial, the owner proposes the exact wording in one line of its task report. After an optimization run, the report shows the current and proposed wording and asks the user. When the user agrees, the coordinator [writes and marks the rule](references/marked-rule.md#record-an-agreed-change). A failed trial leaves the rules as they are.
 - **Describe the work by its nature.** Write a rule by the work's scope, the weight of its judgment and how much it reads, not by a task's title or topic, so it fits the next task of the same kind. Widen an existing rule before adding a new one.
 - **Keep the first match right.** Place a rule above any broader rule it overlaps.
 - **Stay within the limit.** Keep the rules within the limit the policy states (15 bullets and 1500 characters if it states none). When an addition would exceed it, merge rules of similar nature into one, then drop supporting notes such as why a rule was chosen.

@@ -221,22 +221,24 @@ test('README pictures and links open on GitHub, and the packaged README uses ver
   const packaged = (file: string) => /^(?:docs|skills)\//.test(file) || ['LICENSE', 'SECURITY.md'].includes(file);
   const npm = npmReadme(readFileSync('README.md', 'utf8'), 'alpacawork', '1.2.3', source,
     'git+https://github.com/alpacakit/alpacawork.git', packaged);
-  const unpkg = 'https://unpkg.com/alpacawork@1.2.3/';
   const github = `https://raw.githubusercontent.com/alpacakit/alpacawork/${source}/`;
   for (const { picture, target } of targets(npm).filter(({ target }) => !target.startsWith('#'))) {
     assert.match(target, /^https?:/, target);
-    if (picture && !target.startsWith('https://img.shields.io/'))
-      assert.ok(target.startsWith(unpkg) || target.startsWith(github), target);
+    if (picture && !target.startsWith('https://img.shields.io/')) assert.ok(target.startsWith(github), target);
   }
 });
-test('README responsive pictures use this package version and require a repository for unbundled images; a video line becomes a link', () => {
-  const rewrite = (text: string) => npmReadme(text, 'alpacawork', '1.2.3', 'a'.repeat(40), undefined,
-    file => ['docs/images/phone.gif', 'docs/images/wide.gif'].includes(file));
-  assert.equal(rewrite('<picture><source srcset="./docs/images/wide.gif?theme=dark 1x, docs/images/phone.gif 2x"><img src="docs/images/phone.gif"></picture>'),
-    '<picture><source srcset="https://unpkg.com/alpacawork@1.2.3/docs/images/wide.gif?theme=dark 1x, https://unpkg.com/alpacawork@1.2.3/docs/images/phone.gif 2x"><img src="https://unpkg.com/alpacawork@1.2.3/docs/images/phone.gif"></picture>');
+test('README pictures, packaged or not, come from the source commit on GitHub; a packaged link opens this version on unpkg; a video line becomes a link', () => {
+  // GitHub's image proxy, which npm uses, gives up before unpkg answers the first request for a new version.
+  const source = 'a'.repeat(40), github = `https://raw.githubusercontent.com/alpacakit/alpacawork/${source}`;
+  const rewrite = (text: string, repository: string | null = 'git+https://github.com/alpacakit/alpacawork.git') =>
+    npmReadme(text, 'alpacawork', '1.2.3', source, repository ?? undefined, file => file.startsWith('docs/') || file === 'LICENSE');
+  assert.equal(rewrite('<picture><source srcset="./docs/images/wide.png?theme=dark 1x, docs/images/phone.png 2x"><img src="docs/images/phone.png"></picture>'),
+    `<picture><source srcset="${github}/docs/images/wide.png?theme=dark 1x, ${github}/docs/images/phone.png 2x"><img src="${github}/docs/images/phone.png"></picture>`);
+  assert.equal(rewrite('[License](LICENSE) ![Logo](docs/images/logo.png)'),
+    `[License](https://unpkg.com/alpacawork@1.2.3/LICENSE) ![Logo](${github}/docs/images/logo.png)`);
   const external = '<source srcset="data:image/gif;base64,R0lGODlh 1x, https://example.com/wide.gif 2x">';
   assert.equal(rewrite(external), external);
-  assert.throws(() => rewrite('<source srcset="docs/images/missing.gif">'), /repository/);
+  assert.throws(() => rewrite('<source srcset="docs/images/phone.png">', null), /repository/);
   const video = 'https://github.com/user-attachments/assets/0a1b2c3d-video';
   assert.equal(rewrite(`Watch it.\n\n${video}\n\nNext.`), `Watch it.\n\n[${video}](${video})\n\nNext.`);
 });
@@ -267,5 +269,5 @@ test('assembly omits documentation animations and pins the packaged README to th
     assert.ok(readme.includes(`src="${github}/${gifs[0]}"`), readme);
     assert.ok(readme.includes(`srcset="${github}/${gifs[1]}"`), readme);
     assert.ok(readme.includes(`src="${github}/${gifs[2]}"`), readme);
-    assert.ok(readme.includes('https://unpkg.com/fixture@1.0.0/docs/images/example.png'), readme);
+    assert.ok(readme.includes(`${github}/docs/images/example.png`), readme);
 });

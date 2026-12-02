@@ -93,9 +93,9 @@
         "title": "Mejores resultados, del plan al acabado",
         "what": "Antes de construir, la IA fija el propósito y qué cuenta como terminado, y en las decisiones grandes compara versiones preliminares antes de pulir. Después otra IA, que solo recibe tus palabras, revisa el resultado y se corrige lo que encuentre. Esto lleva más tiempo y más tokens (el trabajo ligero solo lo revisa la propia IA)."
       },
-      "alpacawork-modelpickoptimization": {
+      "alpacawork-modelpickoptimizer": {
         "title": "Elección de modelo optimizada",
-        "what": "El trabajo que se revisa se prueba un paso más ligero, con un modelo más barato o con menos esfuerzo. Si la revisión no pide cambios grandes, el informe propone mover la regla de modelos de la política del proyecto al lado más ligero."
+        "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo. Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si el lado más ligero basta, la IA propone la regla que conviene cambiar en la política del proyecto."
       },
       "askmeclearly": {
         "title": "Preguntas e informes más breves y fáciles de leer",
