@@ -362,7 +362,6 @@
         "error": "Stopped",
         "expired": "Expired",
         "question": "Question",
-        "reply": "Reply",
         "report": "Report",
         "request": "Request",
         "review": "Report",
@@ -571,7 +570,6 @@
       "toNew": "Oldest first. Show newest first",
       "toOld": "Newest first. Show oldest first"
     },
-    "passed": "Passed on to the owner",
     "people_one": " ({{count}} agent)",
     "people_other": " ({{count}} agents)",
     "placed": {
@@ -589,6 +587,9 @@
     },
     "saidTo": "{{what}} to {{who}}",
     "skills": "Skills",
+    "slip": {
+      "work": "See it in the work"
+    },
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",

@@ -29,8 +29,6 @@ export function reportFlow(report: ReportEvent, open: OpenTask, taskOf: TaskLook
   const home = task(report.taskId);
   const author = report.author;
   const coordinator: FlowEnd = { party: 'coordinator', ...ran(report.coordinator) };
-  // A dialogue's reply is the Coordinator's words back to you, though the record is yours.
-  if (report.replyTo) return { from: coordinator, to: { party: 'you' } };
   const from: FlowEnd = report.kind === 'dialogue' || author?.kind === 'human' || report.by === 'human' ? { party: 'you' }
     : author?.kind === 'main' || report.by === 'main' ? coordinator
       : author?.kind === 'parent' ? { ...task(author.taskId), role: 'owner', ...ran(author) }

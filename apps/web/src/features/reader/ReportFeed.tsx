@@ -36,7 +36,8 @@ import type { Task, TaskDetail, TaskState } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents } from "@/domain/end-agent";
-import { answerLine, historyRows, recordKey, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
+import { firstReportLine } from "@/domain/report-labels";
+import { answerLine, historyRows, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
@@ -85,14 +86,11 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 
 /** A report: its row opens as the one card open, the newest standing open until one is pressed. A member's words are worked on, not reported. */
 const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) && report.author?.kind !== "member";
-/**
- * A quiet record that can stand open when no story is present. Shared with window protection. A dialogue stands where
- * it holds the Coordinator's words (the record with its reply, or the reply's row), not where its body is your words.
- */
+/** A quiet record that can stand open when no story is present. Shared with window protection. A dialogue stands with the Coordinator's reply. */
 /** A row says more open than who it was between: its words, a note, a question, causes, its repeats. Only such a row stands open unpressed. */
 const saysMore = (row: HistoryRow) => Boolean(row.report.description || row.report.note || row.report.question || row.report.causes?.length || row.sameTitle || row.older.length);
 const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!report.description
-  && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue" && (report.replyTo !== undefined || report.description !== report.text));
+  && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue");
 
 const sameImage = (a: GalleryImage, b: GalleryImage) => a.id === b.id && a.src === b.src && a.path === b.path && a.alt === b.alt
   && a.reportKey === b.reportKey && a.source === b.source;
@@ -378,7 +376,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     const area = feedList.current?.closest<HTMLElement>('[data-reader-content]');
     // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
     if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
-    const kept = new Set([picked, event, gallery[activeImage]?.reportKey].filter((key): key is string => !!key).map(recordKey));
+    const kept = new Set([picked, event, gallery[activeImage]?.reportKey].filter((key): key is string => !!key));
     const viewport = area?.getBoundingClientRect();
     const visible = (node: Element) => {
       const box = node.getBoundingClientRect();
@@ -445,7 +443,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [address, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
-    // Each row is its own address, a dialogue's reply too (history-rows' recordKey reads its record from it).
+    // Each row is its own address.
     const address = row.key;
     if (!wasOpen) useViewStore.getState().setEvent(address);
     else if (useViewStore.getState().event === address) useViewStore.getState().setEvent(null);
@@ -460,7 +458,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     // The URL's row must be acquired even when Back/reload restores a saved scroll instead of jumping to it.
     const target = picked ?? event;
     if (!target) return;
-    const found = reports.find(report => report.key === recordKey(target));
+    const found = reports.find(report => report.key === target);
     // userQuestions can already draw an old question before History reaches its position. Acquire all records
     // above that position first, so a page arriving during the jump cannot insert rows above the destination.
     const oldest = pages?.at(-1)?.events.at(-1);
@@ -580,7 +578,18 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const item = (row: HistoryRow, reach: TurnReach | null = null, lead = false) => <HistoryItem key={row.key} row={row} reach={reach} lead={lead} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
-  const passedRow = (row: HistoryRow) => <PassedOn key={row.key} row={row} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} open={chosen.get(row.key) ?? false} />;
+  // What was asked for your words: open, a slip says where its work is read; this opens that work and brings it into view.
+  const showWork = useCallback((turnKey: string) => {
+    openWork(turnKey, EVERYONE);
+    const work = feedList.current?.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(turnKey)}"]`);
+    if (!work) return;
+    // Once there, its edge lights for a moment, as a row a jump lands on does (lightRow), keeping its own ground.
+    scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
+  }, [openWork]);
+  // This Task's slip first, then the others as they were sent.
+  const slipOrder = (rows: readonly HistoryRow[]) => [...rows].sort((a, b) => Number(b.report.taskId === task.id) - Number(a.report.taskId === task.id) || (a.report.at < b.report.at ? -1 : a.report.at > b.report.at ? 1 : 0));
+  const slips = (turn: FeedTurn, rows: readonly HistoryRow[]) => <RequestSlips key={`slips:${rows[0]!.key}`} rows={slipOrder(rows)} chosen={chosen} onToggle={toggle} task={rowTask} gallery={gallery} onFollow={onFollow}
+    onWork={turn.head ? () => showWork(turn.key) : undefined} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
@@ -597,7 +606,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
           <ol className="m-0 flex list-none flex-col p-0">{turn.above.map((row, at) => item(row, at > leadAt(turn) ? reachOf(turn) : null, at === leadAt(turn)))}
             {turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}
-            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.get(row.key)?.map(passedRow)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
+            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.has(row.key) && slips(turn, turn.passed.get(row.key)!)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -635,16 +644,34 @@ function TurnLine({ reach, inside = false, end = "bottom-0" }: { reach: TurnReac
   return <span aria-hidden data-turn-line className={`${ON_RAIL} ${inside ? "-ml-(--gutter)" : ""} top-0 ${end} w-0.5 bg-current ${TONE[reach.tone]} ${reach.always ? "" : "invisible turn-lit:visible"}`} />;
 }
 
-/** What the Coordinator passed on of your words, under them: that it did, and a press for what it said. */
-const PassedOn = memo(function PassedOn({ row, open, onToggle, task, gallery, onFollow }: RowProps) {
-  const { reader: t } = useFeedWords(), clock = useFeedClock(true);
-  return <li data-report-key={row.key} data-motion-key={row.key} data-history-keep={open ? row.key : undefined} className="relative -mt-1 pl-(--gutter) narrow:-mt-1.5">
-    <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className="group/row flex min-h-7 w-full items-center gap-1.5 pb-1.5 text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pb-0">
-      <Icon name="check" className="size-3.5 flex-none text-muted" /><span className="cap-box">{t("turns.passed")}</span><span className="cap-box tabular-nums">{clock(row.report.at)}</span><span className="ml-auto flex"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open}><div className="min-w-0 pb-2"><RowParties row={row} onFollow={onFollow} />
-      {row.report.note?.description ? <MarkdownBody text={row.report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${row.report.key}:note`} />
-        : <RecordBody report={row.report} task={task} gallery={gallery} onFollow={onFollow} />}</div></DisclosureBody></li>;
-}, (a, b) => sameRow(a.row, b.row) && a.open === b.open && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
+/**
+ * What the Coordinator asked of each Task for your words, under them: a slip each, saying it was a request, to whom,
+ * and its first line. Open, a slip reads all it asked, then the ways on: the turn's work, and the Task when it is another.
+ */
+const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, gallery, onFollow, onWork }: { rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
+  onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void; onWork?: () => void }) {
+  const { reader: t } = useFeedWords();
+  return <li data-request-slips className="relative -mt-1 pb-3 pl-(--gutter)"><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
+    {rows.map(row => {
+      const open = chosen.get(row.key) ?? false, name = rowEnds(row), to = "ends" in name ? name.ends[1] : name.own;
+      const elsewhere = to.taskId && to.party !== "self" ? to.taskId : null;
+      return <li key={row.key} data-report-key={row.key} data-motion-key={row.key} data-history-keep={open ? row.key : undefined} className="border-t border-rule first:border-t-0">
+        <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className="group/row flex min-h-9 w-full items-baseline gap-2 px-3 py-2 text-left text-soft hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">
+          <TextMark><Icon name="plane" className="size-3.5 text-muted" /></TextMark>
+          <span className="flex-none">{t("reportFeed.row.kind.request")}</span>
+          <PartyTag end={to} whole />
+          <span dir="auto" className={`min-w-0 flex-1 truncate text-sm text-ink ${open ? "invisible" : ""}`}>{taskStatement(row.report.text, row.report.taskId) || row.report.text}</span>
+          <span className="flex self-center"><DisclosureChevron open={open} /></span></button>
+        <DisclosureBody open={open}><div className="min-w-0 px-3 pt-1 pb-1.5 pl-8.5 text-sm text-ink">
+          <RecordBody report={row.report} task={task} gallery={gallery} onFollow={onFollow} beside={(onWork || elsewhere) && <div className="flex flex-wrap gap-x-4 text-xs">
+            {onWork && <button type="button" data-slip-work onClick={onWork} className={SLIP_WAY}>{t("turns.slip.work")}<Icon name="right" className="size-3" /></button>}
+            {elsewhere && <button type="button" data-slip-task onClick={event => followReference(event.currentTarget, elsewhere, () => onFollow(elsewhere))} className={SLIP_WAY}>
+              {t("reportFeed.row.openTask", { task: elsewhere })}<Icon name="right" className="size-3" /></button>}
+          </div>} /></div></DisclosureBody></li>;
+    })}</ul></li>;
+}, (a, b) => a.rows.length === b.rows.length && a.rows.every((row, at) => sameRow(row, b.rows[at]!)) && a.rows.every(row => a.chosen.get(row.key) === b.chosen.get(row.key))
+  && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && !a.onWork === !b.onWork);
+const SLIP_WAY = "inline-flex min-h-7 items-center gap-1 text-soft underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
@@ -688,9 +715,8 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
   const { report, sameTitle: same, outcome } = row;
   const home = report.taskId;
   const request = isInstruction(report);
-  const galleryKey = report.replyTo ?? report.key;
   const plain = (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim();
-  const kindWord = t(`reportFeed.row.kind.${report.replyTo ? "reply" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  const kindWord = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const names = useContext(AgentNames);
   const words = same ? t("reportFeed.row.sameTitle")
     : report.carriedOn ? carriedOnWords(report, names, t, ui)
@@ -700,7 +726,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     : report.kind === "answer" ? answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord
     : taskStatement(plain, home) || kindWord;
   // An instruction's, an answer's or a dialogue's words (yours or the reply) are its body's first line: open, the body says them once.
-  const firstLine = request || report.kind === "answer" || report.kind === "dialogue";
+  const dialogue = report.kind === "dialogue", firstLine = request || report.kind === "answer" || dialogue;
   const handsOver = !report.note && !!report.description && firstLine, bodySaysIt = open && handsOver;
   const wordsLine = useRef<HTMLSpanElement>(null);
   const leaving = useHandOver(bodySaysIt, wordsLine);
@@ -720,8 +746,11 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     <RailTime yours={row.flow.from.party === "you"} mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
     <RowName row={row} kindWord={kindWord} open={open} />
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
-    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 text-base ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-      heading ? "text-ink" : faint ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
+    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 ${dialogue ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+      heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
+    {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
+    {dialogue && report.description && (!bodySaysIt || leaving) && <span data-row-reply aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
+      <PartyMark party="coordinator" /><span dir="auto" className="line-clamp-2 min-w-0">{firstReportLine(report.description)}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -769,10 +798,12 @@ function CloseRun({ runId, taskId }: { runId: string; taskId: string }) {
 }
 
 /** What a record says, as its row opens it: its words, then what it asks (`children`), then the copy of the words, which closes them. */
-function RecordBody({ report, task, gallery, onFollow, beside, children }: { report: ReportEvent; task: MarkdownTask; gallery: GalleryImage[]; onFollow: (id: string) => void; beside?: string | null; children?: ReactNode }) {
+function RecordBody({ report, task, gallery, onFollow, beside, children }: { report: ReportEvent; task: MarkdownTask; gallery: GalleryImage[]; onFollow: (id: string) => void; beside?: ReactNode; children?: ReactNode }) {
   const openTaskFile = useViewStore(state => state.openTaskFile);
-  if (!report.description) return <>{children}</>;
-  const home = report.taskId, request = isInstruction(report), galleryKey = report.replyTo ?? report.key;
+  // A dialogue's body is your words whole, then the reply.
+  const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap text-soft">{report.text}</p> : null;
+  if (!report.description) return <>{yours}{children}</>;
+  const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
   const sent = request ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
   const openAttachment = (path: string) => {
@@ -781,6 +812,7 @@ function RecordBody({ report, task, gallery, onFollow, beside, children }: { rep
     else openTaskFile(home, path);
   };
   return <>
+    {yours}
     {sent ? <>{sent.words && <MarkdownBody text={sent.words} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />}
         <AttachmentCards className={sent.words ? "mt-2" : undefined} cards={sent.files.map(file => {
           const saved = held(file.path);
@@ -789,7 +821,7 @@ function RecordBody({ report, task, gallery, onFollow, beside, children }: { rep
         })} /></>
       : report.kind === "answer" ? <MarkdownBody text={report.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />
       : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} onFollow={onFollow}
-        files={report.replyTo && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
+        files={report.kind === "dialogue" && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
     {children}
     <BodyCopy text={() => reportCopy(request || report.kind === "answer" || report.kind === "dialogue" ? "" : report.text, report.description)} beside={beside} />
   </>;
@@ -1237,12 +1269,12 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
  * words it copies and the question they ask, so the title keeps the row's whole width and a question with no
  * words before it opens on the question, not on a line holding only this mark.
  */
-function BodyCopy({ text, beside }: { text: () => string; beside?: string | null }) {
+function BodyCopy({ text, beside }: { text: () => string; beside?: ReactNode }) {
   const { t } = useTranslation("reader");
   // 4px round it, so its focus ring is not cut by the disclosure's clip. Whether it was taken in closes the body with it, on its left.
   // Its icon ends on the row's right edge, over the disclosure's ∨ (press-end); the disclosure's clip reaches past that edge.
   return <div className="flex items-center justify-between gap-2 py-1 pl-1">
-    {beside ? <p data-row-received className="m-0 text-xs text-muted">{beside}</p> : <span />}
+    {typeof beside === "string" ? <p data-row-received className="m-0 text-xs text-muted">{beside}</p> : beside ?? <span />}
     <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")} className="press-end press-reach min-h-7 w-(--edge-press) narrow:min-h-11 narrow:w-(--edge-press) [--edge-press:--spacing(7)] [--edge-icon:--spacing(3.5)]" /></div>;
 }
 

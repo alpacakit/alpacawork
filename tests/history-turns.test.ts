@@ -379,6 +379,17 @@ test('two questions from one Run are counted separately and name their original 
   assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
 });
 
+test('what the Coordinator passed on of your words to a child stands in the parent\'s History with those words; other requests to it do not', () => {
+  const said = (message: string): TaskActor => ({ kind: 'main', provider: 'claude', conversationId: 'space', message });
+  const parent = { ...bundle('T2'), dialogues: [{ taskId: 'T2', messageId: 'here', at: at(1), words: 'Hide empty results.', answer: 'I asked both.' }],
+    placements: [place('T2', 'owner')], requests: [request('mine', 'T2', 'owner', 2, said('here'), null)] };
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child-owner')],
+    requests: [request('passed', 'T3', 'child-owner', 2, said('here'), null), request('other', 'T3', 'child-owner', 3, said('elsewhere'), null)] };
+  const page = new ProjectedHistory().read(frame(new FakeRecords([bundle('P1'), parent, child])), 'T2');
+  const requests = page.events.filter(event => event.kind === 'request');
+  assert.deepEqual(requests.map(event => [event.taskId, event.id, event.turn?.part]).sort(), [['T2', 'mine', 'covered'], ['T3', 'passed', 'covered']]);
+});
+
 test('a project has no turns: its History is what was asked of the Tasks under it and what they said', () => {
   const page = new ProjectedHistory().read(frame(new FakeRecords([bundle('P1'), { ...bundle('T2', 'P1', [report('done', 4, 'R1')]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 5)] }])), 'P1');

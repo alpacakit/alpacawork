@@ -345,7 +345,6 @@
         "error": "停止",
         "expired": "失効",
         "question": "質問",
-        "reply": "返事",
         "report": "報告",
         "request": "依頼",
         "review": "報告",
@@ -536,7 +535,6 @@
       "toNew": "古い順に並んでいます。新しい順にする",
       "toOld": "新しい順に並んでいます。古い順にする"
     },
-    "passed": "責任者へ伝えました",
     "people_other": "（{{count}}人）",
     "placed": {
       "default": "設定どおり",
@@ -553,6 +551,9 @@
     },
     "saidTo": "{{who}}へ{{what}}",
     "skills": "スキル",
+    "slip": {
+      "work": "作業の流れで見る"
+    },
     "stats": {
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",

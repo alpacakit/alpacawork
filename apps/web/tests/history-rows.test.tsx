@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { i18n, startI18n } from '@alpacawork/i18n';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 import type { OpenTask } from '../src/domain/flow';
-import { answerLine, historyRows, recordKey, rowTargets } from '../src/domain/history-rows';
+import { answerLine, historyRows, rowTargets } from '../src/domain/history-rows';
 import type { ReportEvent } from '../src/domain/report-events';
 
 const tasks: Record<string, { parentId: string | null; title: string }> = {
@@ -120,18 +120,13 @@ test('closed waits use the nearest later record of their own Task and kind, skip
   expect(rows(latest, member, elsewhere, review).at(-1)!.outcome).toEqual({ kind: 'closed', why: 'invalidated' });
 });
 
-test('a dialogue stands as your words and the Coordinator\'s reply, each with its own name', () => {
+test('a dialogue is one row: your words to the Coordinator, its reply the body', () => {
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '**答え**です\n続き', mark: null });
-  const [reply, words] = rows(said);
-  expect(reply!.name).toEqual({ ends: [{ party: 'coordinator' }, { party: 'you' }] });
-  expect(reply!.report).toMatchObject({ replyTo: said.key, text: '答えです', description: said.description });
-  // Your words go to the Coordinator, who answers in the row above: neither end is the open Task.
+  const [words, ...more] = rows(said);
+  expect(more).toEqual([]);
   expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator' }] });
-  // Your words are the record's own row and its body; each row is its own address.
-  expect(words!.report).toMatchObject({ key: said.key, description: '聞きます' });
-  expect([reply!.key, words!.key]).toEqual([`${said.key}:reply`, said.key]);
-  expect(rowTargets([reply!, words!]).get(said.key)).toBe(said.key);
-  expect([recordKey(reply!.key), recordKey(words!.key)]).toEqual([said.key, said.key]);
+  expect(words!.report).toMatchObject({ key: said.key, text: '聞きます', description: said.description });
+  expect(rowTargets([words!]).get(said.key)).toBe(said.key);
 });
 
 // A record that says anything else than the one above it keeps its row.
@@ -191,9 +186,7 @@ test('every end but yours is named by the Run at that end: the writer, the Run t
     .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
   // The Coordinator by the Run that took the screen message, at either end; without one, by its word alone.
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '答えです', mark: null, coordinator: opus });
-  const [reply, words] = rows(said);
-  expect(reply!.name).toEqual({ ends: [{ party: 'coordinator', agent: 'opus(high)' }, { party: 'you' }] });
-  expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
+  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)' });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main' })[0]).toEqual({ party: 'coordinator' });
   // A record of the open Task alone, by the Run that wrote it.

@@ -380,7 +380,6 @@
         "error": "Detención",
         "expired": "Caducada",
         "question": "Pregunta",
-        "reply": "Contestación",
         "report": "Informe",
         "request": "Solicitud",
         "review": "Informe",
@@ -607,7 +606,6 @@
       "toNew": "Primero los más antiguos. Mostrar primero los más recientes",
       "toOld": "Primero los más recientes. Mostrar primero los más antiguos"
     },
-    "passed": "Transmitido al responsable",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
@@ -626,6 +624,9 @@
     },
     "saidTo": "{{what}} a {{who}}",
     "skills": "Skills",
+    "slip": {
+      "work": "Verlo en el trabajo"
+    },
     "stats": {
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",

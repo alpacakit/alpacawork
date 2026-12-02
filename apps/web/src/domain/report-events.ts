@@ -41,8 +41,6 @@ export type ReportEvent = {
   question?: string;
   /** A wait (question or review) closed by something other than its answer or confirmation (released): drawn quiet, saying why. */
   released?: Released;
-  /** A dialogue's reply as a row of its own: the dialogue's key, which its gallery and its address stay on. */
-  replyTo?: string;
   /** Who wrote it when not a placement, as the backend recorded it: you on the screen, or the Coordinator. */
   by?: "human" | "main";
   /** The state a person's or the Coordinator's act alone set (a hold, its return, a confirmation, a stop). */
