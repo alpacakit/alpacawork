@@ -21,24 +21,16 @@ export function useInputPlaceholder(doc: Document, folded = false): string {
   return inputPlaceholder(doc, t, (id) => marks.has(id) ? 'project'
     : task?.id === id && isFinished(task.state) ? 'finished' : 'task', folded);
 }
-const firstLabel = (doc: Document) => {
-  for (const block of doc.content) for (const node of block.content ?? []) if (node.type === 'taskLabel') return node.attrs.id;
-  return undefined;
-};
+const labels = (doc: Document) => doc.content.flatMap(block => (block.content ?? []).flatMap(node => node.type === 'taskLabel' ? [node.attrs.id] : []));
+const firstLabel = (doc: Document): string | undefined => labels(doc)[0];
 
 /**
  * Both input surfaces say the Task labels in the draft, independently of the task being viewed. One project says so:
  * its label already names it. One finished Task says that what is written continues it.
  */
 export function inputPlaceholder(doc: Document, t: TFunction<'ui'>, kindOf: (id: string) => LabelKind, folded = false): string {
-  let first: string | undefined;
-  for (const block of doc.content) {
-    for (const node of block.content ?? []) {
-      if (node.type !== 'taskLabel') continue;
-      if (first === undefined) first = node.attrs.id;
-      else if (node.attrs.id !== first) return t('ui:input.placeholderTasks', { id: first });
-    }
-  }
+  const first = firstLabel(doc);
+  if (first !== undefined && labels(doc).some(id => id !== first)) return t('ui:input.placeholderTasks', { id: first });
   if (first === undefined) return t(folded ? 'ui:input.placeholderFolded' : 'ui:input.placeholder');
   switch (kindOf(first)) {
     case 'project': return t('ui:input.placeholderProject');

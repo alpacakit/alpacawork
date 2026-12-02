@@ -444,7 +444,7 @@
     "writeAfterOther": "Escreva uma instrução depois de Outra"
   },
   "taskActions": {
-    "continue": "Continuar",
+    "continue": "Pedir mais",
     "continueHint": "Adiciona {{id}} à caixa de entrada. Escreva e envie instruções, e esta tarefa continua de onde parou"
   },
   "turns": {
