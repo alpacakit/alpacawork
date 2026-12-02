@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { requestHeading } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -14,8 +15,10 @@ import { analysisStepsMissingSchema, type AnalysisEvidence } from '@alpacawork/c
 import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import type { TaskBaseState } from '@alpacawork/raw';
+import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogsOf } from '../control/task-history.js';
+import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
+import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
 import { runStepIndexOf } from '../runs/run-steps.js';
 import { testObservations, type TestObservation } from '../runs/step-evidence.js';
@@ -34,12 +37,13 @@ import { readFieldCatalog, readValueChanges } from '../control/task-values-store
 
 import { deliverableRefs, fileReference, joinDeliverables } from './deliverables.js';
 import { readRunSummaryFacts, readSummaryStepIndex, summaryObservations } from './run-summary-read.js';
+import { excerpt } from '../receiver/history-turn-words.js';
 import { readTallyScope } from './tally-scope.js';
 
 const FIRST_LINE = 200;
 const firstLine = (text: string) => {
-  const line = text.split('\n').map(part => part.trim()).find(Boolean) ?? '';
-  return line.length > FIRST_LINE ? line.slice(0, FIRST_LINE - 1) + '…' : line;
+  const { words } = requestHeading(text);
+  return words.length > FIRST_LINE ? excerpt(words, FIRST_LINE - 1).words + '…' : words;
 };
 
 type TaskRow = { internal: string; id: string; parent: string | null; title: string; project: string; created: string; state: TaskBaseState };
@@ -146,9 +150,10 @@ async function traceRun(root: string, record: RunRecord, tallySince: number | nu
  * The version of the records read: what the task's history, its Runs and their steps hold now. Two reads of one version
  * with the same inputs give the same answer; a page cursor holds to one version.
  */
-function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[]) {
+function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answerRuns: ReadonlyMap<string, string>) {
   const hash = createHash('sha256');
   for (const task of tasks) hash.update(`${task.id}:${task.log.length}:${task.log.at(-1)?.id ?? ''}\n`);
+  if (answerRuns.size) hash.update(JSON.stringify([...answerRuns]));
   for (const run of runs) {
     hash.update(`${run.id}:${run.state}:${run.ended ?? ''}:${run.stepsMissing ?? ''}:${run.compactions.length}:${run.stopped.length}:${run.conditions ? 1 : 0}\n`);
     hash.update(JSON.stringify(run.summary));
@@ -158,6 +163,20 @@ function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[]) {
   return hash.digest('base64url').slice(0, 12);
 }
 
+function runsAfterAnswers(root: string, db: DatabaseSync, logs: Iterable<readonly TaskLog[]>, runs: readonly RunRecord[]) {
+  const answers = [...logs].flatMap(log => [...resultAnswers(log).values()].filter(({ entry }) => needsCause(entry.reason?.taken?.code)));
+  if (!answers.length) return new Map<string, string>();
+  const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
+  try {
+    const notices = answerNotices(answers, ids => store.getReturns(ids));
+    const receipts = answerReceipts(runs, id => notices.get(id));
+    return new Map(answers.flatMap(answer => {
+      const run = receipts.received(answer);
+      return run ? [[answer.entry.id, run.id] as const] : [];
+    }));
+  } finally { store.close(); }
+}
+
 /**
  * Every record of the task and every task under it, at one read point of the control database: the breakdown, the
  * waits and the findings read them all; `scope` only chooses what a trace or an instant lists.
@@ -165,9 +184,10 @@ function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[]) {
 export async function readTimelineRecords(root: string, task: string, scope: AnalysisTraceScope, activity: readonly Activity[] = [],
   now = Date.now()): Promise<TraceRecords> {
   const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true);
-  let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>, refs: ReturnType<typeof deliverableRefs>;
+  let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>,
+    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>;
   try {
-    ({ family, logs, runs, requests, valueChanges, refs } = store.read(db => {
+    ({ family, logs, runs, requests, valueChanges, refs, answerRuns } = store.read(db => {
       const family = familyOf(db, task), ids = family.map(row => row.id);
       const valueChanges = new Map<string, TraceValueChange>(), catalog = readFieldCatalog(db);
       for (const change of readValueChanges(db, { tasks: family.map(row => row.internal) })) {
@@ -177,9 +197,11 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
         update.direction ||= definition !== undefined && directionChanged(definition, change.before, change.after);
         valueChanges.set(change.changeLog, update);
       }
-      return { family, valueChanges, refs: deliverableRefs(db, family.map(row => row.internal)), logs: taskLogsOf(db, family.map(row => row.internal)), requests: requestsOf(db, ids),
-        runs: db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
-          .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord) };
+      const internal = family.map(row => row.internal), logs = taskLogsOf(db, internal);
+      const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
+        .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
+      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
+        answerRuns: runsAfterAnswers(root, db, logs.values(), runs) };
     }));
   } finally { store.close(); }
   const tasks: TraceTask[] = family.map(row => ({ id: row.id, parent: row.parent, title: row.title, created: Date.parse(row.created),
@@ -199,9 +221,9 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       deliveredFiles.set(run, files);
     }
   }
-  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges,
+  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns,
     deliverables, deliveredFiles, rootState: family[0]!.state,
-    activity, version: versionOf(tasks, traced), now };
+    activity, version: versionOf(tasks, traced, answerRuns), now };
 }
 
 /** The period read: as asked, else the task's whole period; resolved first, then checked. */

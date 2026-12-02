@@ -1,12 +1,12 @@
 /**
  * Browser-safe: one row of a Task's history and time view, made from exactly one record (a log entry, a Request, a
- * failed Run, a Run's new conversation or one of its compactions, or a dialogue with the coordinator). The server projects the rows; none is made up to fill a gap.
+ * failed Run, or a dialogue with the coordinator). The server projects the rows; none is made up to fill a gap.
  */
 import { z } from 'zod';
 import { dependencyChangeSchema, TASK_LOG_KINDS, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { TASK_ID_PATTERN } from '@alpacawork/raw/task-id';
 import { runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
-import { NEW_CONVERSATION_REASONS, runCompactionSchema } from './run-contract.js';
+import { eventTurnSchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { runErrorCauseSchema } from './run-failure.js';
@@ -45,28 +45,18 @@ export const historyLinksSchema = z.object({
   runId: runIdSchema.optional(), consumedBy: z.array(runIdSchema).optional(),
 });
 
-/** How much of a member's reply a History page carries with its Request: enough for its first line. */
+/** How much of a Run's reply serve holds with its record: enough for its first lines (a job's report in a turn's work). */
 export const RESULT_HEAD_LENGTH = 300;
 /** A reply's first characters as a result's `head`: at most RESULT_HEAD_LENGTH UTF-16 units, never cut inside a pair. */
 export const resultHead = (text: string) => text.length <= RESULT_HEAD_LENGTH ? text
   : text.slice(0, RESULT_HEAD_LENGTH - (/[\uD800-\uDBFF]/.test(text[RESULT_HEAD_LENGTH - 1]!) ? 1 : 0));
 
-/**
- * What happened to an agent's conversation (conversationChanges): started anew — why, when the Run that started it says
- * (its newConversation), with the title of the report that prepared it — or compacted, with its fill before and after.
- */
-const newChange = z.object({ change: z.literal('new'), because: z.enum(NEW_CONVERSATION_REASONS).optional(), report: z.string().optional() }).strict();
-const compactedChange = runCompactionSchema.omit({ at: true }).extend({ change: z.literal('compacted') }).strict();
-export const conversationChangeSchema = z.discriminatedUnion('change', [newChange, compactedChange]);
-/** The same, with when it happened (a Task view's list of them). */
-const at = z.iso.datetime({ offset: true });
-export const datedConversationChangeSchema = z.discriminatedUnion('change', [newChange.extend({ at }), compactedChange.extend({ at })]);
 export const historyEventSchema = z.object({
   ...historyLinksSchema.shape,
   /** The record's ID. */
   id: z.string().min(1),
   kind: z.enum(['report', 'question', 'answer', 'withdrawn', 'expired', 'review', 'confirm', 'request',
-    'urgent', 'comment', 'error', 'run_end', 'changed', 'dialogue', 'conversation']),
+    'urgent', 'comment', 'error', 'run_end', 'changed', 'dialogue']),
   /** The Task the record belongs to: a child's, when the row is a child's record in its parent's history. */
   taskId: taskIdSchema, fromChild: z.boolean(),
   at: z.iso.datetime({ offset: true }),
@@ -80,7 +70,7 @@ export const historyEventSchema = z.object({
    * placement's record, a failed Run and a dialogue.
    */
   by: z.enum(['human', 'main']).nullable(),
-  /** "" when the record has none. */
+  /** Empty when absent. Read the full text of a work Request with analysis turn --job. */
   title: z.string(), summary: z.string(),
   /** Execution-order IDs, projected by the server for both current and historical records. */
   dependencies: dependencyChangeSchema.optional(),
@@ -97,25 +87,14 @@ export const historyEventSchema = z.object({
   carriedOn: z.literal(true).optional(),
   /** Independent Task annotation, never part of the body delivered to the agent. */
   note: z.object({ title: z.string().min(1), description: z.string().nullable() }).strict().optional(),
-  /**
-   * A member Request's result: the final reply of the Run that took it in and ended normally (the newest Request that
-   * Run took in carries it). `head` is the reply's first characters, at most RESULT_HEAD_LENGTH, omitted when it could
-   * not be read; the whole reply is read by its Run ID when the result is opened.
-   */
-  result: z.object({ runId: runIdSchema, at: z.iso.datetime({ offset: true }), head: z.string().max(RESULT_HEAD_LENGTH).optional() }).strict().optional(),
-  /**
-   * On a conversation row, what happened to the agent's conversation: a Run started it anew (newConversationStarts), or
-   * it was compacted (one of a Run's compactions), with the fill before and after when the agent said it.
-   */
-  conversation: conversationChangeSchema.optional(),
+  /** Its turn and what part of it this is; absent on an event read outside a History window (the time view's notes). */
+  turn: eventTurnSchema.optional(),
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
   event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient !== undefined,
-  { path: ['carriedOn'], message: 'A carried-on Run names the next agent' }).refine(event =>
-  event.result === undefined || event.kind === 'request' && event.recipient?.role === 'member', { path: ['result'], message: 'Only a member Request row has a result' }).refine(event =>
-  (event.conversation !== undefined) === (event.kind === 'conversation'), { path: ['conversation'], message: 'A conversation row says what happened to it' });
+  { path: ['carriedOn'], message: 'A carried-on Run names the next agent' });
 export type HistoryEventKind = z.infer<typeof historyEventSchema>['kind'];
 type HistoryEvent = z.infer<typeof historyEventSchema>;
 
@@ -134,6 +113,14 @@ export function compareHistoryEvents(a: Parameters<typeof historyCursor>[0], b: 
 export const historyCursorSchema = z.string().regex(new RegExp(`^\\d{4}-\\d\\d-\\d\\dT[^|]+\\|(?:${TASK_ID_PATTERN})\\|[^|]+\\|` +
   `(?:${historyEventSchema.shape.kind.options.join('|')})$`))
   .refine(value => Number.isFinite(Date.parse(value.split('|')[0]!)), 'Invalid History cursor');
+/** A record its turn's work says as a job: in a History window, but not one of the events the window is counted by. */
+export const toldByWork = (event: Pick<HistoryEvent, 'turn'>) => event.turn?.part === 'told';
+/** Where the newest `count` of these events end (newest first), those the work tells between them included. */
+export function historyCount(events: readonly Pick<HistoryEvent, 'turn'>[], count: number, start = 0, told: (at: number) => boolean = at => toldByWork(events[at]!)): number {
+  let at = start, left = count;
+  while (at < events.length && left > 0) if (!told(at++)) left--;
+  return at;
+}
 /**
  * Whether an event is on the page a reader asks for: older than `before` (a historyCursor, the previous page's edge),
  * and at `after` or later (the newest time the reader holds: records of that same time come again, so one recorded at
@@ -216,10 +203,9 @@ export const runFinishedKey = (runId: string) => runPhaseKey(runId, 'finished');
 export const requestKey = (requestId: string) => `request:${requestId}`;
 /**
  * A History event's identity, the same as the line's for the same record: a Request's (which its accepting log entry
- * shares), a failed or scope-invalidated Run's end, a dialogue, a conversation's change, or a log entry's. A failure is a Run's when it set no state (a record that
+ * shares), a failed or scope-invalidated Run's end, a dialogue, or a log entry's. A failure is a Run's when it set no state (a record that
  * is not a log entry), and otherwise the log entry's that put the Task into error (no report, a person's stop).
  */
 export const historyEventKey = (event: Pick<HistoryEvent, "kind" | "taskId" | "id" | "state">): string =>
   event.kind === "request" ? requestKey(event.id) : event.kind === "run_end" || event.kind === "error" && event.state === null ? runPhaseKey(event.id, 'finished')
-    : event.kind === "dialogue" ? `dialogue:${event.taskId}:${event.id}` : event.kind === "conversation" ? `conversation:${event.taskId}:${event.id}`
-    : logKey(event.taskId, event.id);
+    : event.kind === "dialogue" ? `dialogue:${event.taskId}:${event.id}` : logKey(event.taskId, event.id);

@@ -1,10 +1,13 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
+import { taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
-import { SCREEN, withAct, type Context as TaskContext } from '../entries.js';
+import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedHistory, projectedView } from './task-reads.js';
+import { historyRunStats } from './history-run-stats.js';
+import { RunTallyCache } from './history-turn-tallies.js';
 import { historyWindowInput } from './task-read-inputs.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
@@ -15,7 +18,7 @@ export async function requireReadFrame(context: ProjectedReadContext): Promise<P
     { reason: { kind: 'index_not_running' } });
   return context.readFrame();
 }
-const historyReads = new ProjectedHistory();
+export const historyReads = new ProjectedHistory();
 
 export const query = <Name extends string>(name: Name, description: string) => defineParameter({
   name, description, requirement: required(), codec: codecs.string(),
@@ -65,5 +68,39 @@ export const history = withAct(defineEntryEndpoint(historyEntry, {
       requireListedTask(frame, values.task);
       return historyReads.read(frame, values.task, values.window);
     });
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const tallies = new Map<string, RunTallyCache>();
+export function tallyCache(context: Context, generation: string) {
+  const root = requireRoot(context), key = JSON.stringify([root, generation]);
+  let cache = tallies.get(key);
+  if (!cache) {
+    cache = new RunTallyCache(root);
+    tallies.set(key, cache);
+    if (tallies.size > 4) tallies.delete(tallies.keys().next().value!);
+  }
+  return cache;
+}
+
+const turnsEntry = defineEntry({ name: 'turns', parameters: [query('task', 'Task ID'), query('turns', 'History turn keys')],
+  project: ({ values }) => values });
+export const turns = withAct(defineEntryEndpoint(turnsEntry, {
+  handler: async (input: ReturnType<typeof turnsEntry.project>, context: Context) => {
+    const values = parseInput(taskTurnsInput, input);
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, values.task);
+    return historyReads.work(frame, values.task, values.turns, tallyCache(context, frame.generation));
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const runStatsEntry = defineEntry({ name: 'run-stats', parameters: [query('task', 'Task ID'), query('scope', 'Self or subtree')],
+  project: ({ values }) => values });
+export const runStats = withAct(defineEntryEndpoint(runStatsEntry, {
+  handler: async (input: ReturnType<typeof runStatsEntry.project>, context: Context) => {
+    const values = parseInput(taskRunStatsInput, input);
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, values.task);
+    return historyRunStats(frame.records, values.task, values.scope, tallyCache(context, frame.generation));
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

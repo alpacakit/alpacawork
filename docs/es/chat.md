@@ -40,6 +40,7 @@ Puedes señalar una tarea por su número (como T12) o por palabras de su título
 | Cambiar el modelo principal | `usa opus normalmente para las tareas` | — |
 | Hacer disponible un modelo nuevo | `salió un modelo nuevo de Codex; añádelo a la configuración de modelos para poder elegirlo` | — |
 | Cambiar la política del proyecto | `añade "usa opus para el diseño" a la política del proyecto` | — |
+| Guardar un fragmento (texto que se inserta en el cuadro de texto con `;` y su clave o sus primeras palabras) | `guarda "Haz que otra persona lo revise" como el fragmento review` | — |
 | Actualizar a la última versión | `actualiza a la última versión` | `alpacawork deploy npm:alpacawork` |
 | Detener, iniciar o reiniciar | `reinicia alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Desinstalar | `desinstala alpacawork` | `alpacawork uninstall` y después `npm uninstall -g alpacawork` |

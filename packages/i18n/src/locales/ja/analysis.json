@@ -66,7 +66,7 @@
     "misread": "依頼の取り違え",
     "other": "その他",
     "premise_changed": "前提が変わった",
-    "shortfall": "成果が要件に届かなかった",
+    "shortfall": "成果が要件を満たさなかった",
     "unclear_request": "依頼が曖昧"
   },
   "causes": {

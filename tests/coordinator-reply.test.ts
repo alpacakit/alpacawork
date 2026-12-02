@@ -13,7 +13,8 @@ import { coordinatorMessageInputSchema } from '@alpacawork/contract/coordinator'
 import { markdownHead } from '@alpacawork/contract/markdown';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { replySource, replyPrompt, replyPage } from '@alpacawork/backend/test-dist/coordinator/reply.js';
-import { linkMessage, dialoguesOf, mayReadReply } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
+import { dialoguesOf, mayReadReply } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { callerWorkspace, NO_AGENT_CONFIG, call, run, conversationHeaders, post } from './coordinator-caller.fixture.ts';
 
@@ -102,16 +103,16 @@ test('reply pages preserve Unicode positions and raw links; Markdown head uses t
 
 test('HTTP admission and CLI continuation authorize only delivered screen reply references including joined messages', async t => {
   const f = callerWorkspace(t);
-  const source = f.screenRun({ words: 'Original', session: randomUUID(), tasks: [f.project] });
+  const source = f.screenRun({ words: 'Original', session: randomUUID() });
   const control = new ControlStore(f.root);
   t.after(() => control.close());
-  { const runs = new RunStore(f.root, { busyTimeoutMs: 1000 }); try { control.write(db => linkMessage(db, runs.runtimeGet(source.id) as import('@alpacawork/contract/run').CoordinatorRunRecord)); } finally { runs.close(); } }
+  control.write(db => setMessageTasks(db, { message: source.requestId, tasks: [f.project] }));
   f.end(source, 'succeeded', '😀'.repeat(1500));
   const session = randomUUID(), live = f.screenRun({ words: 'First live', session, replyTo: source.requestId });
   const newer = f.screenRun({ words: 'Newer without reply', session: randomUUID() });
   const joined = f.screenRun({ words: 'Joined reply', session: null, replyTo: source.requestId, running: false });
   const joinedStore = new RunStore(f.root, { busyTimeoutMs: 1000 });
-  try { joinedStore.write(tx => { linkMessage(joinedStore.connection, tx.runtimeGet(joined.id) as import('@alpacawork/contract/run').CoordinatorRunRecord); return tx.finish({ ...tx.runtimeGet(joined.id)!, state: 'joined', into: newer.id, ended_at: new Date().toISOString() }, { state: 'missing', text: null }); }); }
+  try { joinedStore.write(tx => tx.finish({ ...tx.runtimeGet(joined.id)!, state: 'joined', into: newer.id, ended_at: new Date().toISOString() }, { state: 'missing', text: null })); }
   finally { joinedStore.close(); }
   control.write(db => {
     const attempt = db.prepare('SELECT attempt_id FROM run_attempts WHERE run_no=?').get(Number(newer.id.slice(1)))!.attempt_id;
@@ -146,8 +147,8 @@ test('HTTP admission and CLI continuation authorize only delivered screen reply 
   });
   f.end(newer);
   const linked = control.read(db => dialoguesOf(db, [new TaskRepository(f.root, db).metadataWithHistory(f.project)]));
-  assert.ok(linked.some(turn => turn.words === 'Original'), 'original explicit target remains linked');
-  assert.ok(!linked.some(turn => turn.words === 'Joined reply'), 'reply reference never expands explicit targets');
+  assert.ok(linked.some(turn => turn.words === 'Original'), 'the set Task remains linked');
+  assert.ok(!linked.some(turn => turn.words === 'Joined reply'), 'a reply reference links nothing');
   const retained = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url), { headers: conversationHeaders(session) });
   assert.equal(retained.status, 200, 'completed Runs keep their delivered reply references without a clock');
   assert.equal((await post(url, '/api/coordinator/clear', { conversationId: source.conversation })).status, 200);

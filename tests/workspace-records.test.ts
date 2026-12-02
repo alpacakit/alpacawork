@@ -70,7 +70,7 @@ test('activity updates list patches without aging the opened view, while batched
   const owner = new ProjectionOwner({ root: h.root, generation: 'activity-regression', log: journal,
     observations: { runFiles: run => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
     locations: () => ({}), published: () => {}, personal: async () => ({
-      person: { settings: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   try {
     await owner.start();
     let before = owner.current!;
@@ -222,7 +222,9 @@ test('joined coordinator messages and every key owner retain their Task links ac
   assert.equal(before.bundle('T3')!.dialogues[0]!.answer, null);
   assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Synthetic answer');
   assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(3))));
-  assert.deepEqual(records.coordinatorRun(joined), { agent: proxy.agent, modelId: null, effort: null });
+  const { execution, ...shown } = records.coordinatorRun(joined)!;
+  assert.deepEqual(shown, { agent: proxy.agent, modelId: null, effort: null });
+  assert.equal(execution?.id, 'R8');
   const checks: [keyof typeof ownerLookup, string, string | null][] = [
     ['task', 'T3', 'T3'], ['task_value', 'T3', 'T3'], ['dependency', 'T3', 'T3'], ['stop_epoch', 'T3', 'T3'],
     ['log', 'fixture-log-2', 'T3'], ['placement', 'fixture-placement-3', 'T3'], ['wait_cycle', 'fixture-cycle', 'T2'],
@@ -299,13 +301,14 @@ test('History reverse references cover exactly the Tasks named across all own an
   // The oracle is the History a reader opens: the Tasks each one names, over its whole window.
   const { ProjectedHistory } = await import('@alpacawork/backend/test-dist/receiver/task-reads.js');
   const histories = new ProjectedHistory();
-  const frame = { generation: 'history-reference-oracle', pv: pv(1), records } as unknown as PublishedFrame;
+  const frame = { generation: 'history-reference-oracle', pv: pv(1), records, requiredPv: { history: {} } } as unknown as PublishedFrame;
   const expected = new Map<string, Set<string>>();
   for (const id of records.taskIds()) {
     const all = histories.events(frame, id);
     const window = histories.read(frame, id, all.length ? { mode: 'since', since: historyCursor(all.at(-1)!), keep: HISTORY_WINDOW_MAX } : { mode: 'latest' });
     assert.equal(window.hasOlder, false, `${id}'s whole History is read`);
-    for (const name of Object.keys(window.tasks ?? {})) {
+    // What a turn's work says itself is a place alone in the window; its Task's change still reaches the work.
+    for (const name of new Set([...Object.keys(window.tasks ?? {}), ...window.events.map(event => event.taskId)])) {
       const refs = expected.get(name) ?? new Set<string>(); refs.add(id); expected.set(name, refs);
     }
   }

@@ -1,10 +1,12 @@
+import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { analysisTasksInput, analysisUsageInput, analysisUsageSeriesInput, analysisUsageSeriesViewSchema, analysisListInput, analysisTaskInput, analysisBreakdownInput, analysisBreakdownViewSchema,
+import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
+import { analysisTurnInput, analysisTurnsInput, analysisTurnViewSchema, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -16,6 +18,8 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
+import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
+  snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
 import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
@@ -23,7 +27,7 @@ import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskL
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
 import { serverSettingsSchema } from './server-settings.js';
 import { z } from 'zod';
-import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
+import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS, CONDITION_STATUS_RULE } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
@@ -34,9 +38,9 @@ import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
   taskRequestInput, taskCommentInput, taskMoveInput, taskLifecycleInput, agentAssignInput,
   agentHandoverInput, agentReleaseInput, runGetInput, runListInput, runStepsInput, singleRunInput, runStopInput,
-  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput,
+  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
   fieldUseRules, taskGetIncludes, type InputRule,
-  ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules,
+  ANSWER_TAKEN, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules,
 } from './inputs.js';
 
 /** How an input is entered on the CLI. Its key is also the REST parameter name. */
@@ -75,9 +79,11 @@ const groups: Readonly<Record<string, string>> = {
   run: 'Unfinished Runs, Run results and stopping',
   coordinator: 'Coordinator conversation references',
   'coordinator reply': 'Answers referenced by the current Run’s messages',
+  'coordinator message': 'The Tasks a message to the coordinator is shown under',
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
+  snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
@@ -101,7 +107,7 @@ const COMPACTION_COST = 'Each compaction spends tokens: the model reads the conv
 const COMPACTION_REFUSALS = 'Copilot on Auto model selection cannot compact, nor can --compact-focus go to Codex or Grok. ' +
   'Grok\'s compaction follows its documentation and has not been tried signed in.';
 /** The agents block, as config get returns it and config set saves it. */
-const agentsHelp = 'agents: profiles in order; a coordinator message that names no agent goes to the first enabled one. ' +
+const agentsHelp = 'agents: enabled profiles fill both AI stacks after their configured rows. The standard order is Claude, Codex, Antigravity, Grok, Copilot, then Pi Agent. ' +
   'Each can set adapter (for another name), enabled, ' +
   'command (an absolute executable path without arguments; omit for server PATH, unavailable for bundled runtimes), ' +
   'params (candidate lists by key, first choice first; a leading - offers leaving the option out), ' +
@@ -112,6 +118,11 @@ const agentsHelp = 'agents: profiles in order; a coordinator message that names 
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
   'The others are the screen\'s theme and notification choices, as settings get lists them.';
+
+/** The snippets, as the screen's Settings and the input's ; list show them. */
+const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
+  `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
+  'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {
@@ -156,7 +167,7 @@ const placementRevision = number('expectedPlacementRevision', 'The placement\'s 
 const causeOptions = [
   text('cause', `Main cause for fix, redo or dropped: ${CAUSES.join(', ')}`),
   list('aspects', `Aspects affected by fix, redo or dropped: ${ASPECTS.join(', ')}`),
-  text('causeNote', 'One line for cause other'),
+  text('causeNote', 'One line on what went wrong. Optional with a cause, required for other.'),
 ];
 const takenOptions = [text('taken', `How you took the result: ${TAKEN.join(', ')}`), ...causeOptions];
 const placementOptions = [
@@ -199,10 +210,11 @@ const schemaTask = text('task', 'Task ID. Omit for the Run’s own Task, the res
 
 const taskReasonViewSchema = z.strictObject({
   log: z.string(), at: z.string(), by: z.enum(['human', 'main', 'placement']),
-  on: z.enum(['request', 'placement', 'values', 'stop', 'review']), request: z.string().optional(),
+  on: z.enum(['request', 'answer', 'placement', 'values', 'stop', 'review']), request: z.string().optional(),
   taken: z.object({ ...takenReasonSchema.shape,
     of: z.strictObject({ request: z.string(), run: runIdSchema.nullable() }).nullable() }).strict().optional(),
   placed: placedReasonSchema.optional(), trigger: triggerReasonSchema.optional(),
+  question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
 const taskGetResultSchema = z.looseObject({
   task: z.looseObject({
@@ -285,7 +297,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'Trend coverage: period (selected days, default), history (whole record), or summary (period totals and rows)');
+const analysisUsageProjection = text('view', 'What to return: period (totals and trends of the selected days, default), history (trends of the whole record), summary (period totals and rows), breakdown (the --by breakdown alone) or history-breakdown (that, with trends of the whole record)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -299,19 +311,12 @@ const definitions = {
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
   'analysis/tasks': command('read', 'Count finished tasks and acceptance totals by period and trend bucket, with lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-  ], { output: analysisTasksViewSchema }),
+    text('view', 'breakdown: return the --by breakdown alone'),
+  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
-    text('by', `Breakdown (${analysisUsageGroups}). Skill, tool and MCP trends start on their collection date`),
-  ], { output: analysisUsageViewSchema }),
-  'analysis/usage-series': command('read', 'Count started Runs by model or effort within the selected period. Each bucket lists nonzero [group index, count] pairs', analysisUsageSeriesInput, [
-    ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters,
-    text('by', 'Breakdown axis (model, effort). A group with null effort has no recorded setting'),
-  ], { output: analysisUsageSeriesViewSchema }),
-  'analysis/breakdown': command('read', 'Count one breakdown alone, as analysis tasks or analysis usage gives it, without their totals and trends', analysisBreakdownInput, [
-    ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection, text('look', 'Which breakdown (tasks, usage)'),
-    text('by', `Breakdown (tasks: ${analysisTaskGroups}. usage: ${analysisUsageGroups})`),
-  ], { output: analysisBreakdownViewSchema }),
+    text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
+  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, used)'),
@@ -323,6 +328,38 @@ const definitions = {
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
+  'analysis/turns': command('read', 'Count and list History turns, or show a breakdown by who worked on them, what they used, or how the result was taken',
+    analysisTurnsInput, [
+      ...analysisScope, ...analysisPeriodOptions, text('task', 'Show this task’s turns; omitting the period then selects all time'),
+      text('scope', 'With --task: count its own Runs (self, default) or include descendants (subtree)'),
+      text('model', 'Exact model of the first owner Run in the turn'), text('effort', 'Exact effort of that Run'),
+      boolean('effortMissing', 'First owner Runs without a recorded effort, or turns without an owner Run'),
+      text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
+      text('taken', 'Recorded outcome (adopted, fix, redo, dropped, none)'),
+      text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
+      text('by', 'Breakdown (model, effort, agent, project, taken, skill, mcp)'),
+      text('key', 'Show the turns in this breakdown row; copy its key'),
+      text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
+      text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (default 20, maximum 100)'),
+    ], { output: analysisTurnsViewSchema, help: help(
+      'A turn falls on the local day it began (the request or answer). Analysis usage dates each Run by its start. ' +
+      'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
+      'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
+      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.',
+      'A turn may appear in several --by taken groups. Each group counts a turn once for that outcome. Rows list the recorded outcomes in verdicts.',
+      'For a running turn, --value wall measures time through the latest recorded event.',
+      'Skill and MCP breakdowns report usesUnknown, the number of ended Runs without usable tool tallies.') }),
+  'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
+    analysisTurnInput, [
+      text('task', 'Task ID (T<number>) from analysis turns'), text('turn', 'Turn key from analysis turns'),
+      text('job', 'Return the original words for this job or ask ID'),
+      text('cursor', 'Cursor from the previous page of this turn'), number('limit', 'Maximum jobs per page (default 50, maximum 200)'),
+    ], { output: analysisTurnViewSchema, help: help(
+      'Request and report previews are limited to 200 characters. Use --job with a job or ask ID for the entire request and its source, or run get for a Run’s result.',
+      'The turn and each job list verdicts oldest first. A verdict may name the question it answers and the work that followed.',
+      'Pages share a byte budget across requests, seats, jobs, notes and working intervals. Follow the cursor to read the rest.',
+      'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.',
+      'An assignment link is null for a Run with no task-turn attribution, such as a Coordinator Run.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),
@@ -389,7 +426,7 @@ const definitions = {
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [
       text('title', 'Task title'),
-      text('color', 'Project color: required with --kind project; six lowercase hex digits #rrggbb'),
+      text('color', 'Project color: six lowercase hex digits #rrggbb. Pass it only when the user names a color; left out, the often-used color farthest from the other projects\' colors'),
       text('kind', `${taskKindSchema.options.join(' or ')}; task when left out`),
       text('parent', 'Parent Task ID, or none for a top project. Runs must name it. Other callers can omit it when one project resolves.',
         { cliDetail: 'See the cwd rule in alpacawork -h.' }),
@@ -441,9 +478,12 @@ const definitions = {
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
     quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
-    ...takenOptions, ...placementOptions,
+    text('taken', `How you took the result: ${ANSWER_TAKEN.join(', ')}. Use later only when answering an acceptance question.`),
+    ...causeOptions, ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
+    'AI actors must give --taken if decideKinds in task get --task <task> --question <ID> includes accept. In a mixed question, choose based on the accept items. Use later to discuss or ask before deciding.',
+    'If acceptance items have different outcomes, give the more consequential one (send back over adopt) and explain each item in the answer.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
     'A late answer becomes an ordinary instruction and names the original question in its outcome. Expired questions refuse answers.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
@@ -633,10 +673,35 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
+  'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
+    text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
+  ], { output: snippetListResponseSchema, help: help(
+    'Each row shows one excerpt (about 80 characters). The answer includes the current revision.',
+    'Use snippet get to read the full text.') }),
+  'snippet/get': command('read', 'Read one snippet with its full text, or all snippets when no ID is given', snippetGetInput, [
+    text('snippet', 'Snippet ID (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help(snippetHelp, 'The answer includes the current revision.') }),
+  'snippet/set': command('write', 'Add a snippet or change one', snippetSetInput, [
+    text('snippet', 'Snippet ID (snippet list); left out, a new snippet is added'),
+    text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
+    file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
+    text('category', 'Category, or null for none', { nullable: true }),
+    text('expectedRevision', 'Current revision (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help(snippetHelp,
+    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+  'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
+    text('snippet', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
+  ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
+  'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInput, [
+    text('message', 'Screen message ID: the Request ID of that input'), list('tasks', 'Every Task to show it under (a project: in its own History only)'),
+    boolean('none', 'Show it under no Task'),
+  ], { rules: coordinatorMessageSetRules, output: coordinatorMessageSetResultSchema, help: help(
+    'It replaces what the message had, so a wrong one is corrected by setting it again, also after the reply.',
+    'Until it is set, the message is shown under the Tasks its own writes (--source-request) left a record on.') }),
   'coordinator/reply/get': command('read', 'Read an answer referenced by a message delivered to the current screen Run (1,200 characters)', coordinatorReplyGetInput,
     [text('message', 'Reply source Request ID'), number('from', 'First character, starting at 1')], { output: replyPageSchema }),
   'operation/get': command('read', 'Read what a write saved, by its op-id', z.object({ opId: z.string().min(1) }),

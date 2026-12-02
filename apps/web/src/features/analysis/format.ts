@@ -150,10 +150,7 @@ export function shareDelta(current: number | null, previous: number | null): str
 
 /* ── days: the server's local calendar days (YYYY-MM-DD), written as they are ── */
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
-export const addDays = (day: string, count: number) => { const at = utc(day); at.setUTCDate(at.getUTCDate() + count); return at.toISOString().slice(0, 10); };
-export const daysBetween = (from: string, to: string) => Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000) + 1;
-/** Monday 0 … Sunday 6. */
-export const weekday = (day: string) => (utc(day).getUTCDay() + 6) % 7;
+export { addAnalysisDays as addDays, countAnalysisDays as daysBetween, analysisWeekday as weekday } from "@alpacawork/contract/analysis";
 const fmt = (options: Intl.DateTimeFormatOptions, zone = "UTC") =>
   once(`date ${zone} ${JSON.stringify(options)}`, language => new Intl.DateTimeFormat(language, { ...options, timeZone: zone }));
 export const dateLabel = (day: string) => fmt({ dateStyle: "medium" }).format(utc(day));

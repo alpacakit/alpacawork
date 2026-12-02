@@ -19,12 +19,13 @@ import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
-const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?", tasks: ["T13"],
+const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
   attachments: [], status: "running", waiting: false, answer: null, seen: false, answeredAt: null, error: null, result: null };
-/** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to. */
+/** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to, the snippets as none. */
 function stubFetch(fetcher: (...args: any[]) => any) {
   vi.stubGlobal("fetch", (url: string, ...args: any[]) => {
     if (url.startsWith("/api/coordinator/skills")) return Promise.resolve(reply({ status: "unavailable", profile: "claude", skills: [], reason: "test profile" }));
+    if (url.startsWith("/api/commands/snippet/get")) return Promise.resolve(reply({ snippets: [], revision: "unsaved" }));
     return fetcher(url, ...args);
   });
 }
@@ -150,7 +151,7 @@ test("a busy turn can be sent again from the card", async () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, tasks: turn.tasks, attachments: [] });
+  expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, attachments: [] });
 });
 
 test("a turn sent again goes with the reply reference as well as the questions its draft answered", async () => {
@@ -176,9 +177,9 @@ test("a server accepted message appears and a later read supplies its answer", a
   stubFetch(fetcher);
   await useConversation.getState().refresh();
   screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }));
-  await useConversation.getState().ask({ conversationId: useConversation.getState().conversation!.id, id: "turn-1", text: "T13 ?", tasks: ["T13"], attachments: [] });
+  await useConversation.getState().ask({ conversationId: useConversation.getState().conversation!.id, id: "turn-1", text: "T13 ?", attachments: [] });
   expect(useConversation.getState().conversation?.turns[0]?.status).toBe("running");
-  expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toEqual({ conversationId: "conversation-1", id: "turn-1", text: "T13 ?", tasks: ["T13"],
+  expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toEqual({ conversationId: "conversation-1", id: "turn-1", text: "T13 ?",
     attachments: [] });
   await useConversation.getState().refresh();
   expect(useConversation.getState().conversation?.turns[0]?.answer).toBe("Checked");
@@ -246,7 +247,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-ai]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
+  const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-status]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
   writeEditor("Continued");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(true));
@@ -254,6 +255,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   expect(sent).not.toHaveProperty("agent");
   expect(sent).not.toHaveProperty("selected");
   fireEvent.click(shown);
+  fireEvent.click(document.querySelector("[data-coordinator-settings]")!);
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
 });
 
@@ -263,7 +265,7 @@ test("the input shows the values its next launch is given as they are, and the a
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  await waitFor(() => expect(document.querySelector("[data-coordinator-ai]")?.textContent).toBe("copilot"));
+  await waitFor(() => expect(document.querySelector("[data-coordinator-status]")?.textContent).toBe("copilot"));
 });
 
 test("with no coordinator AI that can run, the input says so where the AI stands, sends nothing and leads to the settings", async () => {
@@ -273,11 +275,12 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-ai="none"]'); expect(chip).not.toBeNull(); return chip!; });
+  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
   writeEditor("Continue please");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(none);
+  fireEvent.click(screen.getByRole("button", { name: /^Set up AI/ }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
 });
 

@@ -38,9 +38,24 @@ AI 改写文件时不会征求确认。开始之前先用 Git 提交（commit）
 | --- | --- |
 | Claude Code、Codex | 在各自的 CLI 中登录 |
 | GitHub Copilot | 登录 GitHub CLI（`gh auth login`）。本体已附带 |
+| Antigravity (`agy`) | 在终端运行 `agy` 并登录 |
 | Grok Build、pi | 登录或 API 密钥 |
+| OpenCode (`opencode`) | 在服务器电脑上配置 [OpenCode 2](https://opencode.ai/docs/) 的模型提供商 |
+
+alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antigravity 使用条款](https://antigravity.google/terms/)。免费套餐可以使用 Gemini 4 Hydrogen。请查看 [Google 模型列表](https://antigravity.google/docs/models)，了解哪些套餐提供 Gemini 4 Neon。
+
+要让 Antigravity 找到 alpacawork 技能，请将 `~/.agents/skills` 的绝对路径添加到 `~/.gemini/config/skills.json` 的 `entries` 中。参见 [Google 配置示例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)。
 
 在“设置（齿轮）→ AI”的“各智能体的设置”中启用要使用的 AI，然后按“保存”。想按工作区分使用时，写进项目准则（“实现用 Codex，检查用 Claude Code”）。
+
+如果提供商要求登录，请在服务器电脑上启动 OpenCode 2 并使用 `/connect`。OpenCode 会使用其配置的模型，也可以在 alpacawork 中指定 `provider/model`。追加 `#变体名` 即可选择模型变体。OpenCode 遵循其[工具权限设置](https://opencode.ai/docs/permissions/)，并在运行时拒绝需要确认的操作。
+
+连接 OpenCode Go 后，打开「设置 → AI」。在「各智能体的设置」中，将下面两个值添加到 `opencode` 的 `model` 行。然后在相应列表的 OpenCode 行中选择对应的值并保存。
+
+- **推进任务的 AI** — `opencode-go/glm-5.3#high`
+- **在输入框对话的 AI（协调员）** — `opencode-go/glm-5.3-flash#low`
+
+如果将 OpenCode 用作备用，请将其放在其他可用智能体之后。OpenCode Go 的用量耗尽时，当前运行会结束，不会自动切换到下一个 AI。也可以通过 `config.yaml` 应用这些设置。[OpenCode Go 配置示例](../opencode-go.yaml)
 
 通过 pi，还可以创建使用本地模型运行的智能体。想添加模型或智能体时，在输入框里提出，协调员就会完成设置（“给 Codex 添加新模型”）。
 
@@ -48,7 +63,7 @@ AI 的套餐和设置，直接沿用你现有的。费用也按套餐计算。
 
 ## 选择模型
 
-输入框的发送按钮旁边显示负责对接的 AI 所用的模型（例如 `opus(low)`）。点按它会打开“设置（齿轮）→ AI”中的“在输入框对话的 AI（协调员）”，在那里选择这个 AI，以及它停止时接手的备选 AI。负责的 AI 在同一画面的“推进任务的 AI”中选择。只想让某项工作换用其他模型时，写在委托或项目准则里（“这项工作用 opus 来做”）。因用量上限或容量不足而换成备选 AI 的对话，会继续由该 AI 接着进行。要换回首选 AI，请按“清空对话”，或在设置中更改那一行。
+输入框的发送按钮旁边显示负责对接的 AI 所用的模型（例如 `opus(low)`）。点按它，再点按齿轮，会打开“设置（齿轮）→ AI”中的“在输入框对话的 AI（协调员）”，在那里选择这个 AI，以及它停止时接手的备选 AI。负责的 AI 在同一画面的“推进任务的 AI”中选择。只想让某项工作换用其他模型时，写在委托或项目准则里（“这项工作用 opus 来做”）。因用量上限或容量不足而换成备选 AI 的对话，会继续由该 AI 接着进行。要换回首选 AI，请按“清空对话”，或在设置中更改那一行。
 
 要添加新模型时，在“设置（齿轮）→ AI”的“各智能体的设置”中打开卡片，在“委托时可选的值”的 `model` 一行加上模型名，按“保存”。
 

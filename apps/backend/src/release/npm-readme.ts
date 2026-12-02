@@ -1,9 +1,11 @@
 /**
  * The README as npm shows it. The repository's README links to its own files by relative path, which GitHub
- * resolves on every branch; npm resolves none, so each relative target becomes an absolute URL: a file the
- * package carries opens from this version of the published package on unpkg. Other pictures come from
- * the source commit on GitHub, which shows them only while the repository is public; other links open the
- * corresponding repository page.
+ * resolves on every branch; npm resolves none, so each relative target becomes an absolute URL. Pictures come
+ * from the source commit on GitHub, which shows them only while the repository is public. They are not served
+ * from unpkg: npm loads README pictures through GitHub's image proxy, which gives up after about 4 seconds, and
+ * unpkg takes about that long to answer the first request for a file of a new version, so a new release would
+ * show broken pictures. A linked file the package carries opens from this version of the published package
+ * on unpkg; other links open the corresponding repository page.
  * Of relative paths, only `[text](path)`, `src="path"`, `srcset="..."` and `href="path"` are rewritten; the README's header comment says so.
  * A line that is only the URL of a video GitHub hosts (GitHub plays it in place) becomes an explicit link to the video,
  * so opening it does not depend on a renderer linking bare URLs.
@@ -15,11 +17,13 @@ export function npmReadme(text: string, packageName: string, version: string, so
   const absolute = (target: string, picture: boolean): string => {
     if (/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return target;
     const path = target.replace(/^\.\//, ''), file = path.split(/[?#]/)[0]!;
+    if (picture) {
+      if (!githubRepo) throw new Error(`README image ${file} requires a GitHub repository URL`);
+      return `https://raw.githubusercontent.com/${githubRepo}/${source}/${path}`;
+    }
     if (inPackage(file)) return `https://unpkg.com/${packageName}@${version}/${path}`;
     if (!repository) throw new Error(`README refers to ${file}, which the package does not carry, and the package names no repository`);
-    if (!picture) return `${repository}/blob/main/${path}`;
-    if (!githubRepo) throw new Error(`README image ${file} requires a GitHub repository URL`);
-    return `https://raw.githubusercontent.com/${githubRepo}/${source}/${path}`;
+    return `${repository}/blob/main/${path}`;
   };
   const sourceSet = (input: string): string => {
     let result = '';

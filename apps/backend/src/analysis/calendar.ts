@@ -1,11 +1,7 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { analysisRecordStart, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisPeriod } from '@alpacawork/contract/analysis';
+import { addAnalysisDays as addDays, analysisPeriodDays, analysisRecordStart, analysisWeekday, countAnalysisDays, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisPeriod } from '@alpacawork/contract/analysis';
 
-const DAY_MS = 86_400_000;
-const periodLength = { today: 1, '7d': 7, '28d': 28 } as const;
-export const dayKey = (date: Date) => date.toISOString().slice(0, 10);
-export const addDays = (day: string, count: number) => dayKey(new Date(Date.parse(day) + count * DAY_MS));
-export const monday = (day: string) => addDays(day, -((new Date(day).getUTCDay() + 6) % 7));
+export const monday = (day: string) => addDays(day, -analysisWeekday(day));
 export const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /**
@@ -46,9 +42,9 @@ export function makeHead(project: string | null, timeZone: string, today: string
   let from = input.from;
   if (!from) {
     if (!input.period || input.period === 'all') return { ...head, period: { from: first, to: today } };
-    from = addDays(end, 1 - periodLength[input.period]);
+    from = addDays(end, 1 - analysisPeriodDays[input.period]);
   }
-  const size = (Date.parse(end) - Date.parse(from)) / DAY_MS + 1;
+  const size = countAnalysisDays(from, end);
   const before = addDays(from, -size);
   return { ...head, period: { from, to: end }, previous: before < first ? null : { from: before, to: addDays(from, -1) } };
 }
@@ -69,7 +65,7 @@ export function buckets(first: string | null, today: string, bucket: AnalysisBuc
   const result: (AnalysisDays & { complete: boolean })[] = [];
   if (!first) return result;
   for (let start = bucketStart(first, bucket); start <= today;) {
-    const next = bucket === 'month' ? dayKey(new Date(Date.parse(start) + 32 * DAY_MS)).slice(0, 7) + '-01'
+    const next = bucket === 'month' ? addDays(start, 32).slice(0, 7) + '-01'
       : addDays(start, bucket === 'day' ? 1 : 7);
     const end = addDays(next, -1);
     result.push({ from: start < first ? first : start, to: end > today ? today : end, complete: first <= start && end <= today });

@@ -126,7 +126,7 @@ for (const boundary of ['root', 'generation'] as const) for (const stage of ['pr
       return reply(conv());
     });
     const accepted = () => conv([{ id: submitted.id, at: new Date().toISOString(), ask: submitted.text,
-      ...(submitted.tasks ? { tasks: submitted.tasks } : {}), ...(submitted.answers ? { answers: submitted.answers } : {}), attachments: [],
+      ...(submitted.answers ? { answers: submitted.answers } : {}), attachments: [],
       status: 'queued', waiting: true, answer: null, seen: false, answeredAt: null, error: null, result: null }]);
     vi.stubGlobal('fetch', fetcher);
     render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);

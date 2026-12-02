@@ -10,7 +10,8 @@ import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
-import { analysisTasksViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageSeriesViewSchema,
+import { mcpReadTool } from '@alpacawork/contract/mcp';
+import { analysisTasksViewSchema, analysisTurnViewSchema, analysisTurnsViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
@@ -33,6 +34,7 @@ const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)
 const tallySince = instant(0);
 const emptyEvidence = () => ({ outputs: noOutputs(), produced: noProduced(), basis: [] });
 const link = 'https://github.com/fictional/app/pull/1';
+const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
 function setup(root: string) {
   const db = new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true });
@@ -47,16 +49,23 @@ function setup(root: string) {
           VALUES('analysis-released-member',?,'fixture-agent','fixture',0,2,?,?)`).run(external, instant(10), instant(20));
         const milestones = [
           { id: 'analysis-start', kind: 'linked', at: instant(10), actor, fromState: 'todo', toState: 'doing' },
+          { id: 'analysis-first-placement', kind: 'placement_changed', at: instant(10), actor, fromState: null, toState: null,
+            placementId: 'analysis-released-member', placementRevision: 1, placementEffect: 'member',
+            reason: { placed: { code: 'lighter' } } },
+          { id: 'analysis-first-policy', kind: 'body_updated', at: instant(12), actor, fromState: null, toState: null,
+            reason: { trigger: { code: 'found', fields: ['policy'] } } },
           { id: 'analysis-question', kind: 'asked', at: instant(15), askedTo: null, decide: [{ title: 'Choose a synthetic option' }],
             actor: { kind: 'placement', placementId: 'fixture-placement-2' }, fromState: null, toState: null,
             title: 'Synthetic question', description: 'A fixture question' },
           { id: 'analysis-answer', kind: 'answered', at: instant(20), questionId: 'analysis-question',
             actor, fromState: null, toState: null },
+          { id: 'analysis-second-policy', kind: 'body_updated', at: instant(24), actor, fromState: null, toState: null,
+            reason: { trigger: { code: 'found', fields: ['policy'] } } },
           { id: 'analysis-submit', kind: 'reported', at: instant(25), actor, fromState: 'doing', toState: 'waiting' },
         ];
         for (const event of milestones) insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
         db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('analysis-answer', 'analysis-question');
-        db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', 'A fixture answer');
+        db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', longAnswer);
       }
       const id = 'analysis-accept-' + n;
       const acceptedAt = instant(n === 2 ? 32 : 86_433);
@@ -129,7 +138,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
     const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
     try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
     finally { clock.mock.restore(); }
-    const app = await startServer(root, 0);
+    const app = await startServer(root, 0, { mcp: true });
     try {
       const { ALPACAWORK_RUN: _run, ALPACAWORK_RUN_TOKEN: _token, ...env } = process.env;
       const read = async <T>(verb: string, params: Record<string, string>): Promise<T> => {
@@ -243,10 +252,95 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal(counts.tasks, 2);
       assert.equal(counts.runMs, 69_000);
       assert.deepEqual(counts.tokens, { input: 40, output: 10, cache: 20 });
+      await t.test('all-time turns count each launch once and page from previews to original requests', async () => {
+        const turns = async (params: Record<string, string> = {}) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
+        const first = await turns({ limit: '1' });
+        const { usage, link } = first.counts;
+        assert.deepEqual(usage, { launches: counts.launches, runMs: counts.runMs, tokensUnknown: counts.tokensUnknown,
+          tokens: { input: counts.tokens.input, output: counts.tokens.output, cacheRead: 8, cacheWrite: 12 }, live: 0 });
+        assert.equal(Object.values(link).reduce((sum, entries) => sum + entries, 0), counts.launches);
+        assert.ok(first.cursor);
+        const next = await turns({ limit: '100', cursor: first.cursor });
+        const rows = [...first.rows!, ...next.rows!];
+        assert.equal(new Set(rows.map(row => JSON.stringify([row.task, row.turn]))).size, first.total);
+        const seen: string[] = [];
+        for (const { task, turn } of rows) {
+          const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn }));
+          assert.ok('jobs' in detail);
+          for (const job of detail.jobs) seen.push(...job.assignments.map(assignment => assignment.run));
+        }
+        assert.deepEqual(seen.filter(id => ['R1', 'R2', 'R3', 'R4'].includes(id)).sort(), ['R1', 'R2', 'R3', 'R4']);
+
+        const chosen = rows.find(row => row.turn === 'analysis-answer')!;
+        assert.equal(chosen.asks, 1);
+        assert.equal(chosen.words.length, 120);
+        assert.equal(chosen.more, true);
+        const { task, turn } = chosen;
+        const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn, limit: '1' }));
+        assert.ok('asks' in detail);
+        assert.equal(detail.asks[0]?.words.length, 200);
+        assert.deepEqual(await read('turn', { task, turn, job: 'analysis-answer' }), { source: 'user', text: longAnswer });
+        const initial = { task, turn: 'fixture-request-1' };
+        const jobPage = analysisTurnViewSchema.parse(await read('turn', { ...initial, limit: '1' }));
+        assert.ok('jobs' in jobPage && jobPage.cursor);
+        const nextJobs = analysisTurnViewSchema.parse(await read('turn', { ...initial, cursor: jobPage.cursor }));
+        assert.ok('jobs' in nextJobs);
+        assert.ok(nextJobs.jobs.every(job => job.id !== jobPage.jobs[0]?.id));
+        const outdated = new URL(commandPath('analysis/turn'), app.url);
+        outdated.search = new URLSearchParams({ task, turn, cursor: jobPage.cursor }).toString();
+        const restart = await fetch(outdated);
+        assert.equal(restart.status, 400);
+        assert.match((await restart.json()).error.message, /Start again without a cursor/);
+        const original = analysisTurnViewSchema.parse(await read('turn', { ...initial, job: 'fixture-request-1' }));
+        assert.ok('source' in original);
+        assert.equal(original.source, 'user');
+        assert.match(original.text, /^Synthetic instruction 1\.\nFictional work item\./);
+        const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
+        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, by: 'skill' }).toString();
+        assert.equal((await fetch(wrongCursor)).status, 400);
+        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turn',
+          '--task', task, '--turn', turn, '--job', 'analysis-answer'], { env });
+        assert.deepEqual(JSON.parse(cli.stdout), { source: 'user', text: longAnswer });
+      });
+      await t.test('turn reasons select counts, breakdowns and cursor pages on every command surface', async () => {
+        const reason = 'trigger:found';
+        const turns = async (params: Record<string, string>) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
+        const first = await turns({ reason, limit: '1' });
+        assert.ok(first.cursor);
+        const next = await turns({ reason, cursor: first.cursor });
+        assert.deepEqual([...first.rows!, ...next.rows!].map(row => row.turn), ['analysis-answer', 'fixture-request-1']);
+        assert.equal(first.total, 2);
+        assert.equal(first.counts.turns, 2);
+        assert.deepEqual(next.counts, first.counts);
+
+        const narrow = await turns({ reason: 'placed:lighter' });
+        assert.deepEqual(narrow.rows?.map(row => row.turn), ['fixture-request-1']);
+        const breakdown = await turns({ reason: 'placed:lighter', by: 'project' });
+        assert.equal(breakdown.counts.turns, 1);
+        assert.deepEqual(breakdown.breakdown?.rows.map(row => [row.key, row.turns]), [[project, 1]]);
+        assert.deepEqual((await turns({ reason: 'placed:light' })).rows, []);
+        const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
+        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, reason: 'placed:lighter' }).toString();
+        assert.equal((await fetch(wrongCursor)).status, 400);
+
+        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turns',
+          '--period', base.period, '--time-zone', base.timeZone, '--reason', reason, '--limit', '1'], { env });
+        assert.deepEqual(JSON.parse(cli.stdout), first);
+        const mcp = await fetch(new URL('/mcp', app.url), {
+          method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+            name: mcpReadTool, arguments: { command: 'analysis turns', input: { ...base, reason, limit: 1 } },
+          } }),
+        });
+        assert.equal(mcp.status, 200);
+        const reply = await mcp.json();
+        assert.ok(reply.result?.content[0]?.text, JSON.stringify(reply));
+        const { restoreId: _restoreId, ...mcpView } = JSON.parse(reply.result.content[0].text);
+        assert.deepEqual(analysisTurnsViewSchema.parse(mcpView), first);
+      });
       assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value });
       assert.deepEqual(customUsage.ever, counts);
-      assert.deepEqual(usage.breakdown && { since: usage.breakdown.since, counted: usage.breakdown.counted, series: usage.breakdown.series },
-        { since: null, counted: null, series: null });
+      assert.deepEqual(usage.breakdown && { since: usage.breakdown.since, counted: usage.breakdown.counted }, { since: null, counted: null });
       assert.equal((await read<AnalysisUnitList>('list', { ...base, set: 'used' })).total, counts.tasks);
       for (const [value, expected] of Object.entries({ launches: counts.launches, runMs: counts.runMs,
         newConversations: counts.newConversations, ...counts.tokens, tokens: counts.tokens.output + counts.tokens.input + counts.tokens.cache })) {
@@ -263,6 +357,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       assert.equal(localTools?.breakdown?.since, '2026-09-24');
       assert.deepEqual(localTools?.breakdown?.counted?.value, { calls: 4, launches: 2 });
+      for (const by of ['skill', 'mcp'])
+        assert.equal(analysisTurnsViewSchema.parse(await read('turns', { ...base, by })).breakdown?.usesUnknown, 2);
       await t.test('model series, period rows and drill-down agree across efforts and channels', async () => {
         const by = 'model';
         const [usageView, taskView, detailView] = await Promise.all([
@@ -286,14 +382,18 @@ test('analysis commands share selection, contribution and tally rules over a sma
         ]));
 
         const range = { from: '2026-09-24', to: '2026-09-27', timeZone: 'UTC', bucket: 'day' };
-        const readSeries = async (params: Record<string, string>) => analysisUsageSeriesViewSchema.parse(await read('usage-series', params));
+        const readSeries = async (params: Record<string, string>) => {
+          const { head, breakdown } = analysisUsageBreakdownViewSchema.parse(await read('usage', { ...params, view: 'breakdown' }));
+          const groups = breakdown.groups!, points = breakdown.series!.map(point => point!);
+          assert.deepEqual(breakdown.filters, { model: params.model ?? null, effort: params.effort ?? null, effortMissing: !!params.effortMissing });
+          return { head, groups, points, total: groups.reduce((sum, group) => sum + group.total, 0) };
+        };
         const series = await readSeries({ ...range, by });
-        assert.deepEqual(series.metric, { id: 'launches', unit: 'runs', aggregation: 'sum' });
         assert.equal(series.total, 4);
         assert.deepEqual(series.groups.map(group => [group.key, group.total]), usageRows.map(row => [row.key, row.counts.launches]));
-        assert.equal(series.points.at(-1)?.total, 0);
+        assert.equal(series.points.at(-1)?.launches, 0);
         assert.deepEqual(series.points.at(-1)?.counts, []);
-        assert.equal(series.points.reduce((sum, point) => sum + point.total, 0), series.total);
+        assert.equal(series.points.reduce((sum, point) => sum + point.launches, 0), series.total);
         const card = await read<AnalysisUsageView>('usage', { ...range, by, view: 'summary' });
         assert.deepEqual(card.breakdown?.rows[0], usageRows[0]);
         assert.deepEqual(card.counts.value, (await read<AnalysisUsageView>('usage', { ...range, by })).counts.value);
@@ -301,9 +401,10 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const firstCard = await read<AnalysisUsageView>('usage', { ...cardScope, view: 'summary' });
         const cardHistory = await read<AnalysisUsageView>('usage', { ...cardScope, view: 'history' });
         assert.deepEqual(firstCard.counts, cardHistory.counts);
-        assert.deepEqual(firstCard.breakdown, cardHistory.breakdown);
+        assert.deepEqual(firstCard.breakdown?.rows, cardHistory.breakdown?.rows);
+        assert.deepEqual(firstCard.breakdown?.series, []);
         for (const point of series.points) {
-          assert.equal(point.counts.reduce((sum, [, count]) => sum + count, 0), point.total);
+          assert.equal(point.counts.reduce((sum, [, count]) => sum + count, 0), point.launches);
           for (const [index, count] of point.counts) {
             const list = await read<AnalysisUnitList>('list', { from: point.from, to: point.to, timeZone: 'UTC',
               set: 'used', value: 'launches', by, key: series.groups[index]!.key });
@@ -322,7 +423,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const measured = await read<AnalysisUsageView>('usage', cross);
         assert.deepEqual(measured.counts, usage.counts);
         assert.deepEqual(measured.series.points.map(point => [point.from, point.to, point.counts.launches]),
-          filtered.points.map(point => [point.from, point.to, point.total]));
+          filtered.points.map(point => [point.from, point.to, point.launches]));
         const history = await read<AnalysisUsageView>('usage', { ...cross, view: 'history' });
         assert.deepEqual(history.counts, measured.counts);
         assert.ok(history.series.points.length > measured.series.points.length);
@@ -338,17 +439,17 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.deepEqual(missing.groups.map(group => [group.value, group.total]), [[null, 1]]);
         const unknown = await readSeries({ ...range, by: 'effort', model: 'unknown' });
         assert.deepEqual(unknown.groups.map(group => [group.value, group.total]), [['high', 1]]);
-        const invalid = new URL(commandPath('analysis/usage-series'), app.url);
+        const invalid = new URL(commandPath('analysis/usage'), app.url);
         invalid.search = new URLSearchParams({ ...cross, effortMissing: 'true' }).toString();
         assert.equal((await fetch(invalid)).status, 400);
         invalid.search = new URLSearchParams({ ...cross, to: '9999-12-31' }).toString();
         assert.equal((await fetch(invalid)).status, 400);
         const { stdout } = await promisify(execFile)(process.execPath,
           ['apps/cli/dist/cli.js', '--server', app.url,
-            'analysis', 'usage-series', '--from', cross.from, '--to', cross.to, '--time-zone', cross.timeZone,
+            'analysis', 'usage', '--view', 'breakdown', '--from', cross.from, '--to', cross.to, '--time-zone', cross.timeZone,
             '--bucket', cross.bucket, '--by', cross.by, '--model', cross.model, '--effort', cross.effort], { env });
-        assert.deepEqual(JSON.parse(stdout), filtered);
-        const help = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', 'analysis', 'usage-series', '--help'], { env });
+        assert.deepEqual(JSON.parse(stdout), await read('usage', { ...cross, view: 'breakdown' }));
+        const help = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', 'analysis', 'usage', '--help'], { env });
         assert.match(help.stdout, /--effort-missing/);
         assert.match(help.stdout, /Access/);
         for (const { key, counts: { launches, runMs, newConversations, tokens } } of usageRows) {
@@ -372,7 +473,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const toolTotals = { calls: 4, launches: 2 };
       assert.equal(tools?.breakdown?.since, '2026-09-25');
       assert.deepEqual(tools?.breakdown?.counted, { value: toolTotals, previous: null });
-      const totalsOf = (point: { calls: number; launches: number } | null | undefined) => point && { calls: point.calls, launches: point.launches };
+      const totalsOf = (point: { calls?: number | null; launches: number } | null | undefined) => point && { calls: point.calls, launches: point.launches };
       assert.deepEqual(totalsOf(tools?.breakdown?.series?.[0]), toolTotals);
       const crossingKey = JSON.stringify(['fixture', 'crossing']);
       assert.ok(!tools?.breakdown?.rows.some(row => row.key === crossingKey));
@@ -380,9 +481,9 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(split.head.previous);
       assert.deepEqual(split.breakdown?.counted, { value: { calls: 0, launches: 0 }, previous: null });
       assert.deepEqual(split.breakdown?.series?.slice(0, 3).map(totalsOf), [null, toolTotals, { calls: 0, launches: 0 }]);
-      for (const [view, points] of [['period', 2], ['summary', 0]] as const) {
-        const projected = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('breakdown', {
-          ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', look: 'usage', by: 'tool', view,
+      for (const [view, points] of [['breakdown', 2], ['history-breakdown', split.series.points.length]] as const) {
+        const projected = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
+          ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view,
         });
         assert.equal(projected.breakdown.series?.length, points);
         assert.deepEqual(projected.breakdown.rows, split.breakdown?.rows);
@@ -461,7 +562,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const params = { period: 'all', bucket: 'week' } as const;
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
       assert.deepEqual((await reader.usage({ ...params, by: 'tool' }, actor)).breakdown,
-        { by: 'tool', since: null, counted: null, groups: null, series: null, rows: [] });
+        { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [] });
       await t.test('a late tally updates the first owner model without a change to cached Run facts', async t => {
         store.write(() => {
           store.connection.prepare("UPDATE runs SET record=json_set(record,'$.started_at',?) WHERE id=2").run(tallySince);
@@ -480,12 +581,12 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(reported.model?.effort, 'high');
         const usage = (await reader.usage({ ...params, by }, actor)).breakdown!.rows.find(row => row.model?.name === 'example-default');
         assert.equal(usage?.counts.launches, 1);
-        const series = () => reader.usageSeries({ ...params, by }, actor);
-        assert.equal((await series()).groups.find(group => group.value === 'example-default')?.total, 1);
+        const series = async () => (await reader.usageBreakdown({ ...params, by, view: 'breakdown' }, actor)).breakdown.groups!;
+        assert.equal((await series()).find(group => group.value === 'example-default')?.total, 1);
         reader.updateTallies([['R2', { ...tally, model: 'example-updated' }]]);
         const changed = await series();
-        assert.equal(changed.groups.find(group => group.value === 'example-updated')?.total, 1);
-        assert.ok(!changed.groups.some(group => group.value === 'example-default'));
+        assert.equal(changed.find(group => group.value === 'example-updated')?.total, 1);
+        assert.ok(!changed.some(group => group.value === 'example-default'));
         const changedTask = (await reader.tasks({ ...params, by }, actor)).breakdown!.rows.find(row => row.model?.name === 'example-updated')!;
         const list = (await reader.list({ period: 'all', set: 'finished', by, key: changedTask.key }, actor));
         assert.deepEqual(list.rows.map(row => row.id), [rowId(3)]);
@@ -549,12 +650,16 @@ test('analysis commands share selection, contribution and tally rules over a sma
           assert.deepEqual(await read(reader), await read(whole));
       } finally { whole.close(); }
 
-      // A breakdown alone is the breakdown its look gives.
-      for (const [look, by] of [['tasks', 'model'], ['usage', 'model'], ['usage', 'agent'], ['usage', 'tool']] as const) {
-        const alone = await reader.breakdown({ ...params, look, by }, actor);
-        const full = look === 'tasks' ? await reader.tasks({ ...params, by }, actor) : await reader.usage({ ...params, by }, actor);
-        assert.deepEqual(alone, { head: full.head, breakdown: { look, ...full.breakdown } }, `${look} ${by}`);
+      // A breakdown alone is the one its command gives with --by; a role's launches add up to the whole.
+      for (const by of ['model', 'effort', 'role', 'agent', 'tool'] as const) {
+        const full = await reader.usage({ ...params, by }, actor);
+        assert.deepEqual(await reader.usageBreakdown({ ...params, by, view: 'breakdown' }, actor), { head: full.head, breakdown: full.breakdown }, by);
+        const history = await reader.usage({ ...params, by, view: 'history' }, actor);
+        assert.deepEqual((await reader.usageBreakdown({ ...params, by, view: 'history-breakdown' }, actor)).breakdown, history.breakdown, by);
+        if (by === 'role') assert.deepEqual(full.breakdown!.rows.map(row => [row.key, row.counts.launches]), [['owner', full.counts.value.launches]]);
       }
+      const byModel = await reader.tasks({ ...params, by: 'model' }, actor);
+      assert.deepEqual(await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown' }, actor), { head: byModel.head, breakdown: byModel.breakdown });
       // Read in many zones, the analysis keeps only a few of their days.
       for (const timeZone of Intl.supportedValuesOf('timeZone').slice(0, 20))
         await reader.usage({ ...params, by: 'model', timeZone }, actor);

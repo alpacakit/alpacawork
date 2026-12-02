@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPersonSettings, createNoticeState } from '@alpacawork/backend/test-dist/receiver/person-state.js';
+import { createPersonSettings, createNoticeState, createSnippets } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { morningUntil, personalSettings, type SettingDefinition } from '@alpacawork/contract';
+import { morningUntil, personalSettings, snippetSetInput, type SettingDefinition } from '@alpacawork/contract';
 
 function synthetic(run: (root: string) => Promise<void>) {
   return async () => {
@@ -40,6 +40,74 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.equal(statSync(path).mode & 0o777, 0o600);
   writeFileSync(path, '{bad');
   assert.throws(() => settings.get(), { status: 503 });
+}));
+
+test('snippets keep one per key, change only what is named and refuse a save from an older list', synthetic(async (root) => {
+  // A file's CRLF and last line break are not part of a text, however it is saved.
+  assert.equal(snippetSetInput.parse({ text: 'a\r\nb\n', expectedRevision: 'r' }).text, 'a\nb');
+  const snippets = createSnippets(root), empty = snippets.get();
+  assert.deepEqual(empty.snippets, []);
+  const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision);
+  const review = added.snippets[0]!.id;
+  // Without a key, any number of them.
+  const second = await snippets.set({ text: 'open a PR', category: 'ｑａ' }, added.revision);
+  const pr = second.snippets[1]!.id;
+  assert.deepEqual(second.snippets[1], { id: pr, key: null, text: 'open a PR', category: 'QA' });
+  const third = await snippets.set({ text: 'merge' }, second.revision);
+  await assert.rejects(snippets.set({ text: 'x' }, empty.revision), { status: 409 });
+  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ snippet: pr, key: 'REVIEW' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ key: 'pr' }, third.revision), { status: 400 });
+  await assert.rejects(snippets.set({ snippet: 'gone', text: 'x' }, third.revision), { status: 400 });
+  const renamed = await snippets.set({ snippet: review, key: 'check', category: null }, third.revision);
+  assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null });
+  const bare = await snippets.set({ snippet: review, key: null }, renamed.revision);
+  assert.equal(bare.snippets[0]!.key, null);
+  const left = await snippets.delete(review, bare.revision);
+  assert.deepEqual(left.snippets.map(each => each.text), ['open a PR', 'merge']);
+  await assert.rejects(snippets.delete(review, left.revision), { status: 400 });
+  assert.deepEqual(createSnippets(root).get(), left);
+}));
+
+test('snippet lists show short excerpts and full text is read by ID', synthetic(async root => {
+  const snippets = createSnippets(root);
+  const text = `${'㍿'.repeat(100)}\n  Confirm ＴＡＢ order\n${'続'.repeat(100)}`;
+  const first = await snippets.set({ key: 'Review', category: 'Keyboard', text }, snippets.get().revision);
+  const all = await snippets.set({ text: 'Open the settings' }, first.revision);
+  const review = first.snippets[0]!;
+  const list = snippets.list();
+  const summary = { id: review.id, key: 'Review', category: 'Keyboard', excerpt: `${'㍿'.repeat(80)}…` };
+  assert.deepEqual(list, { snippets: [summary, { id: all.snippets[1]!.id, key: null, category: null, excerpt: 'Open the settings' }],
+    revision: all.revision });
+  for (const query of ['  ；ｒＥＶ  ', 'ＢＯＡＲＤ'])
+    assert.deepEqual(snippets.list(query), { snippets: [summary], revision: all.revision });
+  const matching = snippets.list('confirm tab ORDER');
+  assert.equal(matching.snippets.length, 1);
+  assert.equal(matching.snippets[0]!.id, review.id);
+  const excerpt = matching.snippets[0]!.excerpt;
+  assert.match(excerpt, /^….*Confirm ＴＡＢ order.*…$/u);
+  assert.ok([...excerpt].length <= 82);
+  assert.deepEqual(snippets.list('missing'), { snippets: [], revision: all.revision });
+  assert.deepEqual(snippets.get(review.id), { snippets: [review], revision: all.revision });
+  assert.deepEqual(snippets.get(), all);
+  assert.throws(() => snippets.get('missing'), { reason: { kind: 'snippet_not_found' } });
+}));
+
+test('snippet revision follows a save, a damaged file and a repair', synthetic(async root => {
+  const snippets = createSnippets(root);
+  assert.equal(snippets.revision(), null);
+  const first = await snippets.set({ text: 'First' }, snippets.get().revision);
+  assert.equal(snippets.revision(), first.revision);
+  const next = await snippets.set({ snippet: first.snippets[0]!.id, text: 'Other' }, first.revision);
+  assert.equal(snippets.revision(), next.revision);
+
+  const path = join(root, '.alpacawork', 'snippets.json');
+  const intact = readFileSync(path, 'utf8');
+  writeFileSync(path, intact.replace('"version":1', '"version":2'));
+  assert.equal(snippets.revision(), null);
+  assert.throws(() => snippets.get(), { status: 503 });
+  writeFileSync(path, intact);
+  assert.equal(snippets.revision(), next.revision);
 }));
 
 test('a read that names no language saves nothing, so the screen still chooses its language from the browser', synthetic(async (root) => {

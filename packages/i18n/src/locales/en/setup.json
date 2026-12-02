@@ -27,7 +27,6 @@
     "title": "Agents for your tasks"
   },
   "back": "Back",
-  "beta": "Beta",
   "changedElsewhere": "Changed in another view. Showing the current setting.",
   "consent": {
     "body": "Usage data includes the version, OS, and feature usage counts. Conversations, task contents, file names, and the PC name are never sent. Nothing is sent until you go to the next step, and alpacawork works the same with this off. You can see what is sent and change this anytime in Settings.",
@@ -94,7 +93,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Finds kinds of work in past Runs whose model or effort looks wrong, states a hypothesis for each, and replays past cases in an isolated copy to check it. When it holds up, the AI proposes the rule to change in the project policy. It runs when you ask for it, within a token cap you set."
+        "what": "Work that gets reviewed can run on a lighter model or a lower effort first. When you ask, it also surveys past turns for work whose setting looks wrong, replays a few in an isolated copy to check, and keeps what it found in the project for next time. When the lighter side holds up, the AI proposes the rule to change in the project policy."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",

@@ -4,10 +4,13 @@
     "failed": "Não foi possível marcar como lido. Recarregue para verificar.",
     "undo": "Desfazer"
   },
+  "beta": "Beta",
+  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
-      "label": "IA com quem você fala no campo de mensagem: {{ai}}. Toque para mudar nas configurações",
-      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado. Toque para abrir as configurações",
+      "label": "IA com quem você fala no campo de mensagem: {{ai}}.",
+      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado.",
+      "settings": "Abrir as configurações de IA",
       "setUp": "Configurar IA"
     },
     "attached": "Somente anexos",
@@ -17,7 +20,7 @@
       "tookOver": "{{agent}} assumiu"
     },
     "clear": "Limpar conversa",
-    "clearAbout": "Apaga as mensagens e a nota e deixa a conversa vazia. Não é possível desfazer",
+    "clearAbout": "Apaga as mensagens e a nota. Não dá para desfazer",
     "clearConfirm": "Clique de novo para limpar",
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
@@ -26,12 +29,11 @@
     "completeHint": "Marcar {{id}} como concluída",
     "conflict": "já chegou um conteúdo diferente com o mesmo ID",
     "context": {
-      "autoBoth": "Reinicia sozinho em {{tokens}} tokens ou {{percent}}% do limite",
-      "autoPercent": "Reinicia sozinho em {{percent}}% do limite",
-      "autoTokens": "Reinicia sozinho em {{tokens}} tokens",
-      "tip": "Uso e reinício",
-      "title": "Uso do coordenador",
-      "waiting": "O uso aparece depois da próxima resposta."
+      "auto": "reinicia sozinha em {{tokens}}",
+      "noWindow": "Limite desconhecido",
+      "title": "Uso do contexto",
+      "tokens": "{{used}} / {{window}} tokens",
+      "waiting": "Aparece depois da próxima resposta"
     },
     "conversationChanged": "A conversa mudou",
     "coordinatorAiChanged": "Não foi enviado: a IA com quem você fala no campo de mensagem mudou. Confira as skills e envie de novo.",
@@ -123,8 +125,8 @@
     "replyUnavailable": "Mensagem respondida indisponível",
     "resend": "Enviar novamente",
     "reset": {
-      "about": "As mensagens continuam. A IA recomeça só com a nota dos pontos principais",
-      "action": "Reiniciar o coordenador",
+      "about": "As mensagens continuam; a IA recomeça da nota",
+      "action": "Reiniciar",
       "busy": "Dá para reiniciar depois da resposta",
       "done": "O coordenador foi reiniciado",
       "failed": "Não foi possível reiniciar o coordenador.",
@@ -197,6 +199,7 @@
     "title": "Coordenador",
     "unconfirmed": "Não foi possível confirmar se chegou.",
     "unconfirmedToast": "Não foi possível confirmar se chegou. Envie novamente ou cancele na conversa.",
+    "undoSend": "Desfazer envio",
     "unknown": "Causa desconhecida",
     "viewImage": "Ampliar {{name}}",
     "waitingCount_one": "{{count}} aguardando",
@@ -330,6 +333,7 @@
     "openProject": "Ver na lista",
     "openTask": "Abrir",
     "placeholder": "Gerencie tarefas e solicite trabalho, tudo por aqui",
+    "placeholderContinue": "Envie mais para continuar de onde parou",
     "placeholderFolded": "Peça o que precisar aqui",
     "placeholderProject": "Instruções ou perguntas sobre este projeto",
     "placeholderTask": "Instruções ou perguntas sobre {{id}}",
@@ -353,6 +357,13 @@
     "skillsChanged": "Escolha de novo entre as skills que este agente pode usar",
     "skillsUnavailable": "Não foi possível verificar as skills disponíveis",
     "skipAnswer": "Deixar esta pergunta sem resposta",
+    "snippetCategories": "Categorias",
+    "snippetExample": "Quando terminar, peça a uma IA diferente da que fez para conferir e depois me avise.",
+    "snippetExampleMark": "Exemplo",
+    "snippets": "Inserir um trecho",
+    "snippetsAll": "Todos",
+    "snippetsManage": "Gerenciar",
+    "snippetsUnread": "Não foi possível ler os trechos",
     "storageUnavailable": "Não foi possível salvar o rascunho. O envio está pausado para evitar duplicatas. Copie seu texto antes de fechar.",
     "tasks": "Inserir uma tarefa ou um projeto",
     "touchEnterHint": "Enter para nova linha · Use o botão para enviar (⌘/Ctrl+Enter também envia)",

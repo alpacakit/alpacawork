@@ -1,5 +1,5 @@
 /** Prepare own and subtree Run time for display clocks. */
-import { runUsage, sumUsage, TOKEN_COUNTER_KEYS, type TokenCounters } from "@alpacawork/contract";
+import { addTokenCounters, runUsage, sumUsage, type TokenCounters } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import type { TaskIndex } from "./tasks";
 
@@ -25,6 +25,8 @@ export function workTimeMs(time: WorkTime, now: number): number {
 }
 
 type SavedUsage = { tokens: TokenCounters | null; tokensUnknown: number } | null | undefined;
+/** Whether any Run that ended counts in a total: each is in its tokens or among the unknown, which a going Run is in neither of. */
+export const countsEnded = (usage: NonNullable<SavedUsage>) => usage.tokens !== null || usage.tokensUnknown > 0;
 /** Recorded tokens on a task and the tasks under it, and how many of those Runs recorded none. */
 export function subtreeTokens(own: SavedUsage, below: SavedUsage): { tokens: TokenCounters | null; unknown: number } {
   let tokens: TokenCounters | null = null, unknown = 0;
@@ -32,8 +34,7 @@ export function subtreeTokens(own: SavedUsage, below: SavedUsage): { tokens: Tok
     if (!usage) continue;
     unknown += usage.tokensUnknown;
     if (!usage.tokens) continue;
-    tokens ??= { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
-    for (const key of TOKEN_COUNTER_KEYS) tokens[key] += usage.tokens[key];
+    tokens = addTokenCounters(tokens, usage.tokens);
   }
   return { tokens, unknown };
 }

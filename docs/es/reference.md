@@ -51,6 +51,8 @@ Aparecen en las filas de “Requiere atención”. Qué hacer está en [Solució
 | `/` | Ir al cuadro de texto |
 | ⌘/Ctrl+Enter | Enviar en cualquier dispositivo (en el PC, basta con Enter) |
 | `#` en el cuadro de texto | Elegir una tarea o un proyecto y adjuntarlo |
+| `;` en el cuadro de texto | Insertar un fragmento |
+| Tab después de insertar un fragmento | Seleccionar su siguiente parte `{{…}}` por rellenar (Mayús+Tab vuelve atrás) |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir la configuración |
 | Esc | Salir del cuadro de texto, cerrar la tarea abierta |

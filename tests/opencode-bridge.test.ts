@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
+import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
+import { RUN_FILES } from '@alpacawork/contract/run';
+import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
+import { spawnBridge } from './helpers/bridge-process.ts';
+
+const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
+const peer = new URL('./fixtures/fake-opencode.mjs', import.meta.url).href;
+const sessionId = 'ses_alpacawork_fixture';
+
+function launch(t: TestContext, session?: string) {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-'));
+  const binary = join(root, 'opencode');
+  const result = join(root, RUN_FILES.resultTemp);
+  const log = join(root, 'opencode-prompts.jsonl');
+  writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
+  const settings = compileAgentSetting('opencode', {
+    ...defaultAgentSetting('opencode'), params: { model: ['local/model#review'] },
+  });
+  const planned = prepareAgentLaunch(settings, session ? { mode: 'resume', path: process.env.PATH!,
+    previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
+    : { mode: 'start', path: process.env.PATH! });
+  const [, kind, ...args] = resolveAgentLaunchArgv(planned.launch, { result, ...(session ? { session } : {}) });
+  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args], { cwd: root });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return { ...bridge, root, result, log };
+}
+
+test('OpenCode takes queued instructions in order and records the final answer and tool result', { timeout: 15_000 }, async t => {
+  const h = launch(t);
+  const followup = 'second\n日本語\u2028続き';
+  h.send('first', 'first');
+  h.send('next', followup);
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const events = h.events();
+  assertInputOutcomes(events, { first: 'taken', next: 'taken' });
+  assert.ok(events.findIndex(event => event.type === 'input.taken' && event.id === 'next') >
+    events.findIndex(event => event.type === 'turn.completed'));
+  assert.deepEqual(readFileSync(h.log, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line)), ['first', followup]
+    .map((text, index) => ({ text, resumed: index > 0 })));
+  assert.deepEqual(events.filter(event => event.type === 'thread.started').map(event => event.thread_id), [sessionId]);
+  writeFileSync(join(h.root, RUN_FILES.stdout), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+  const adapter = AGENT_RUNTIME_ADAPTERS.opencode;
+  const outcome = adapter.read({ mode: 'start', session: null, compaction: null }, h.root, { code: 0, signal: null });
+  assert.deepEqual(outcome.outcome, { state: 'succeeded', session: sessionId, result: `reply ${followup}` });
+  assert.deepEqual(outcome.usage, { scope: 'run', counters: { input: 30, cacheRead: 27, cacheWrite: 0, output: 21 } });
+  const activity = events.flatMap(event => adapter.activity(event, '2026-01-01T00:00:00Z'));
+  assert.equal(activity.find(event => event.kind === 'tool_end')?.outcome?.failed, true);
+  assert.match(activity.find(event => event.kind === 'tool_end')?.outcome?.output?.text ?? '', /Review the tool permission in OpenCode/);
+});
+
+test('OpenCode saves the response after background work ends', { timeout: 15_000 }, async t => {
+  const h = launch(t, sessionId);
+  h.send('one', 'first');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.equal(readFileSync(h.result, 'utf8'), 'reply first');
+  assertInputOutcomes(h.events(), { one: 'taken' });
+  assert.deepEqual(JSON.parse(readFileSync(h.log, 'utf8')), { text: 'first', resumed: true });
+});
+
+test('OpenCode stops before transfer for a missing session and records failures after transfer', { timeout: 15_000 }, async t => {
+  for (const [session, prompt] of [['ses_missing', 'never send'], [sessionId, 'failed'], [sessionId, 'disconnect']] as const) {
+    const h = launch(t, session);
+    h.send('one', prompt);
+    h.child.stdin.end();
+    assert.equal(await h.exited, 1);
+    assertInputOutcomes(h.events(), { one: session === sessionId ? 'uncertain' : 'not_sent' });
+    assert.equal(existsSync(h.log), session === sessionId);
+    assert.equal(existsSync(h.result), false);
+    assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
+  }
+});

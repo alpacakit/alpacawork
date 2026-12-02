@@ -4,10 +4,12 @@
  * child). What does not fit the budget becomes the command that reads it. The router's wakes and the start text's
  * carried returns are drawn here; the caller reads every fact a line needs at its read point.
  */
-import { isNotice, questionText } from '@alpacawork/contract';
+import { isNotice, questionText, requestHeading } from '@alpacawork/contract';
+import { ANSWER_TAKEN, ANSWER_TAKEN_GUIDE } from '@alpacawork/contract/inputs';
 import type { RunId } from '@alpacawork/contract/fields';
 import { runNumber } from '@alpacawork/contract/run';
 import type { FieldItem, TaskState } from '@alpacawork/raw';
+import { canJudgeAnswer } from '@alpacawork/raw/questions';
 import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { Obligations, ReturnLifecycle } from './return-lifecycle.js';
 import type { ReturnClosure, ReturnNotice } from './return-rules.js';
@@ -18,7 +20,7 @@ export type ReturnLine = { id: string } & (
   | { outcome: ReturnClosure; request: Pick<StoredRequest, 'id' | 'body'>;
     from: { by: 'worker'; placementId: string; runId: RunId | null; reason?: string | null } | { by: 'child'; taskId: string; reason: string | null } }
   /** A question a Task asked, with its full text (contract questionText of what it fixed). */
-  | { outcome: 'question'; taskId: string; questionId: string; title: string; text: string }
+  | { outcome: 'question'; taskId: string; questionId: string; title: string; text: string; accept: boolean }
   | { outcome: 'urgent'; taskId: string; reason: string }
   /** The answer to a question the Task asked, with its fixed text. */
   | { outcome: 'answer'; taskId: string; questionId: string; text: string; closureReason?: 'destination_invalid' }
@@ -44,8 +46,8 @@ export function outcomeWords(line: ReturnLine): string {
   return line.from.by === 'worker' ? WORKER_WORDS[line.outcome] ?? CHILD_WORDS[line.outcome] : CHILD_WORDS[line.outcome];
 }
 
-/** The first line of a Request's text, as its name. */
-const headline = (body: string) => [...(body.split('\n')[0] ?? '')].slice(0, 40).join('');
+/** The heading has to fit alongside the request and Run references. */
+const shortHeading = (body: string) => [...requestHeading(body).words].slice(0, 40).join('');
 /** A reason on one line, cut to `chars` characters. */
 function oneLine(text: string, chars: number): string {
   const characters = [...text.replace(/\s+/g, ' ').trim()];
@@ -58,7 +60,7 @@ const questionCommand = (taskId: string, questionId: string) =>
 export function openWorkLines(taskId: string, { requests, returns }: Obligations): { full: string; short: string } {
   const read = `alpacawork task get --task ${taskId} --include openObligations`;
   const open = requests.map(request => `- ${request.taskId === taskId ? `Member ${request.placementId}` : `Child task ${request.taskId}`}` +
-    ` (request ${request.id} "${headline(request.body)}"${request.runId ? `, Run ${request.runId}` : ''})`);
+    ` (request ${request.id} "${shortHeading(request.body)}"${request.runId ? `, Run ${request.runId}` : ''})`);
   const waiting = `Returns and notices not yet handled: ${returns.length} — alpacawork task returns --task ${taskId}`;
   return {
     full: [...open.length ? [`Open requests: ${open.length}`, ...open] : ['No open requests.'],
@@ -77,7 +79,8 @@ function forms(line: ReturnLine): { full: string; short: string } {
   switch (line.outcome) {
     case 'question': {
       const head = `- Task ${line.taskId}: ${words} ${line.questionId} "${line.title}"`;
-      const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -`;
+      const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -` +
+        (line.accept ? ` --taken <${ANSWER_TAKEN.join('|')}>\n  ${ANSWER_TAKEN_GUIDE}` : '');
       return { full: [`${head}:`, line.text, answer].join('\n'),
         short: [`${head} — full text: ${questionCommand(line.taskId, line.questionId)}`, answer].join('\n') };
     }
@@ -100,7 +103,7 @@ function forms(line: ReturnLine): { full: string; short: string } {
     case 'child_added':
       return one(`- Child task ${line.taskId} "${line.title}": ${words} — alpacawork task get --task ${line.taskId}`);
     default: {
-      const request = `request "${headline(line.request.body)}"`;
+      const request = `request "${shortHeading(line.request.body)}"`;
       if (line.from.by === 'worker')
         return one(`- Member ${line.from.placementId}: ${words} (${request})` +
           (line.from.reason ? ` (cause: ${oneLine(line.from.reason, 200)})` : '') +
@@ -181,8 +184,11 @@ export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredR
     }
     const { log, task } = required(cause, 'cause log');
     switch (row.outcome) {
-      case 'question': return { id: row.id, outcome: 'question', taskId: task.id, questionId: log.id,
-        title: required(log.title, 'question title'), text: questionText(required(log.decide, 'question') as FieldItem[]) };
+      case 'question': {
+        const items = required(log.decide, 'question') as FieldItem[];
+        return { id: row.id, outcome: 'question', taskId: task.id, questionId: log.id,
+          title: required(log.title, 'question title'), text: questionText(items), accept: canJudgeAnswer(log.runId, items) };
+      }
       case 'urgent': return { id: row.id, outcome: 'urgent', taskId: task.id,
         reason: required(log.urgentReason, 'urgent reason') };
       case 'answer': return { id: row.id, outcome: 'answer', taskId: task.id,

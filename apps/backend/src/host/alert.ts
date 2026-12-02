@@ -1,4 +1,5 @@
 /** The one push sent when a tight episode begins: what was tight for how long, and the heaviest Tasks. */
+import { memoryFreePercent } from '@alpacawork/contract';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import type { Derived } from '../receiver/push.js';
 import { hostPushKey } from '../receiver/push.js';
@@ -13,10 +14,9 @@ const HOST_STATUS_URL = '/?settings=host';
 
 export function hostPushEvent(episode: EpisodeDraft, sample: HostSample, language: ServerLocale): Derived {
   const t = serverText(language);
-  const memory = 100 * sample.memory.availableBytes / sample.memory.totalBytes;
   const parts = episode.kinds.map(kind => {
     if (kind === 'cpu') return t('server:hostAlert.cpu', { percent: Math.round(sample.cpu ?? 0), minutes: minutes(PRESSURE_LIMITS.cpu.tightFor) });
-    if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(memory), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
+    if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(memoryFreePercent(sample.memory)), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
     return t('server:hostAlert.disk', { gigabytes: Math.round(sample.disk.freeBytes / GB) });
   });
   const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1)).map(run => run.taskId ?? t('server:hostAlert.coordinator')))].slice(0, 3);

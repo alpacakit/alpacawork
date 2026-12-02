@@ -7,10 +7,10 @@ import { Grass } from "./charts";
 import { BreakdownTable, type Cell } from "./BreakdownTable";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
 import { ReadPart, useReadSet, ChartHead, Compare, gapTone, Num, OPEN, OpenMark, Rule, RuleCard, Rules, rowName, Section, Seg, Value, tip, useChoices, type TaskGroup } from "./parts";
-import { analysisRecordStart } from "@alpacawork/contract/analysis";
+import { analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import type { ListSet, ListValue, TasksView } from "./contract";
 import type { ListPlace, Span } from "./place";
-import { useBreakdown, useChanges, useNear } from "./data";
+import { useTasksBreakdown, useChanges, useNear } from "./data";
 import { Causes } from "./Causes";
 import { Waits } from "./Waits";
 import type { ChangeMark } from "./rows";
@@ -39,7 +39,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const accepted = view.accepted.value, acceptedBefore = view.accepted.previous;
   const whole = analysisRecordStart(view.head) === days.from && view.head.today === days.to;
   const ever = whole ? null : view.ever;
-  const time = accepted.time, you = time.review + time.answer, total = you + time.ai + time.other;
+  const time = accepted.time, you = analysisUserWaitMs(time), total = analysisTimeMs(time);
   const project = useViewStore(state => state.project);
   const changeRead = useChanges(project, span, live);
   // Another project's or span's changes are never drawn on these charts while this one's are read.
@@ -78,14 +78,14 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
 
   const points = view.series.points, today = view.head.today;
   const at = (i: number) => points[i]!;
-  const spent = (i: number) => { const time = at(i).accepted.time; return [time.review + time.answer, time.ai, time.other] as const; };
-  const total_ = (i: number) => spent(i).reduce((a, b) => a + b, 0);
-  const steady = (i: number) => at(i).counts.accepted >= 10;
+  const spent = (i: number) => { const time = at(i).accepted.time; return [analysisUserWaitMs(time), time.ai, time.other] as const; };
+  const total_ = (i: number) => analysisTimeMs(at(i).accepted.time);
+  const steady = (i: number) => at(i).counts.share !== null;
   const finishedParts = useFinishedParts();
   // The per-task lines: the share without fixes (of the tasks accepted), the median time, and checks and questions per task.
-  const per = (amount: (i: number) => number) => points.map((p, i) => p.counts.accepted ? amount(i) / p.counts.accepted : null);
+  const per = (amount: (i: number) => number) => points.map((p, i) => perAcceptedTask(amount(i), p.counts.accepted));
   const lines = {
-    share: per(i => at(i).counts.passed), median: points.map(p => p.accepted.leadMedianMs),
+    share: points.map(({ counts }) => counts.share ?? perAcceptedTask(counts.passed, counts.accepted)), median: points.map(p => p.accepted.leadMedianMs),
     submits: per(i => at(i).accepted.submits), questions: per(i => at(i).accepted.questions),
   };
   // Both scales are the chosen span's: a larger bin or point outside it is cut at the top, and marked so.
@@ -134,9 +134,8 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   // A part of a row's whole on the left: its number, and (when there are any) its tasks, opened from anywhere on its line.
   const part = (kind: Kind, value: number, list: Parameters<Open>[0]) => ({ value: <Value small kind={kind} value={value} />, onOpen: value ? () => open(list) : undefined });
   // The per-task numbers of the span on the left, against the span before.
-  const perSpan = (amount: number, base: number) => base ? amount / base : null;
-  const submitsPer = perSpan(accepted.submits, now.accepted), submitsPerBefore = acceptedBefore && before ? perSpan(acceptedBefore.submits, before.accepted) : null;
-  const questionsPer = perSpan(accepted.questions, now.accepted), questionsPerBefore = acceptedBefore && before ? perSpan(acceptedBefore.questions, before.accepted) : null;
+  const submitsPer = perAcceptedTask(accepted.submits, now.accepted), submitsPerBefore = acceptedBefore && before ? perAcceptedTask(acceptedBefore.submits, before.accepted) : null;
+  const questionsPer = perAcceptedTask(accepted.questions, now.accepted), questionsPerBefore = acceptedBefore && before ? perAcceptedTask(acceptedBefore.questions, before.accepted) : null;
   const gap = (value: number | null, previous: number | null, kind: "pt" | "hours" | "per", better?: "up" | "down") => {
     if (value === null || previous === null) return null;
     const text = kind === "pt" ? shareDelta(value, previous) : kind === "hours" ? delta("hours", value, previous) : perGap(value, previous);
@@ -164,7 +163,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <DayAxis />
       </Row>
       <Row row={1} left={<>
-        <Num className="" label={t("time.total")} kind="hours" value={total} previous={acceptedBefore ? acceptedBefore.time.review + acceptedBefore.time.answer + acceptedBefore.time.ai + acceptedBefore.time.other : null}
+        <Num className="" label={t("time.total")} kind="hours" value={total} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null}
           length={length} onOpen={() => open({ set: "accepted", value: "lead" })} />
         <Parts items={[
           { color: "bg-turn", name: t("time.you"), ...part("hours", you, { set: "accepted", value: "you" }), share: share_(you, total) },
@@ -239,9 +238,9 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
   const choose = useChoices(state => state.choose);
   const project = useViewStore(state => state.project);
   const [near, wanted] = useNear(root);
-  const breakdownRead = useBreakdown("tasks", project, span, bucket, taskGroup, wanted);
+  const breakdownRead = useTasksBreakdown(project, span, bucket, taskGroup, wanted);
   const breakdownSet = useReadSet("tasks-breakdown", [breakdownRead]);
-  const answer = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown, read = answer?.look === "tasks" ? answer : null, breakdownRows = read?.rows ?? [];
+  const read = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, breakdownRows = read?.rows ?? [];
   const groupOf = (key: string) => ({ group: read?.by ?? taskGroup, member: key });
   return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={taskGroup} onChange={next => choose({ taskGroup: next as TaskGroup, all: false })}
     items={[["model", t("tasks.by.model")], ["agent", t("tasks.by.agent")], ["project", t("tasks.by.project")]]} />}>

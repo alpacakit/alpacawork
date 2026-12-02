@@ -25,7 +25,7 @@ test('coordinator HTTP bounds a thousand turns and acknowledges an answer pushed
     const owner = new CoordinatorConversation(root), conversationId = owner.read().id;
     await owner.seedSeen();
     const ids = Array.from({ length: 1000 }, () => crypto.randomUUID());
-    const originalMessage = { conversationId, id: ids[0]!, text: 'Seed synthetic turn', attachments: [], tasks: ['T5', 'T2'] };
+    const originalMessage = { conversationId, id: ids[0]!, text: 'Seed synthetic turn', attachments: [] };
     owner.ask(originalMessage);
     const store = new RunStore(root, { busyTimeoutMs: 1000 });
     try {
@@ -81,12 +81,12 @@ test('coordinator HTTP bounds a thousand turns and acknowledges an answer pushed
       const post = (path: string, input: unknown) => fetch(new URL(path, server.url), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
       });
-      const replay = await post('/api/coordinator/messages', { ...originalMessage, tasks: ['T2', 'T5', 'T5'] });
+      const replay = await post('/api/coordinator/messages', originalMessage);
       assert.equal(replay.status, 200);
       const replayed = coordinatorMessageResponseSchema.parse(await replay.json());
       assert.deepEqual(replayed.message, receipt);
       assert.ok(!replayed.conversation.turns.some(turn => turn.id === originalMessage.id));
-      assert.equal((await post('/api/coordinator/messages', { ...originalMessage, tasks: ['T2'] })).status, 409);
+      assert.equal((await post('/api/coordinator/messages', { ...originalMessage, text: 'Other words' })).status, 409);
       const sendRead = (seen: string[]) => post('/api/coordinator/read', { conversationId, seen });
       const confirmed = await sendRead([ids[0]!, ids.at(-1)!]);
       assert.equal(confirmed.status, 200);

@@ -12,6 +12,7 @@ import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsT
 import { AdvancedServerOptions, AiSettingsTab, ServerDraftProvider, ServerFolderLines } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
+import { SnippetsTab } from "@/features/snippets/SnippetsTab";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
@@ -40,7 +41,7 @@ export function SettingsDialog({ initialTab = "ai", request, focus }: { initialT
 /** The top line of both columns on a computer: the dialog's title over the side list, the section's name over the page. */
 const HEAD_ROW = "flex h-16 flex-none items-center";
 
-const TABS = ["ai", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
+const TABS = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
 
 export function SettingsBody({ initialTab = "ai", request, focus, inDialog = false }: { initialTab?: SettingsTab; request?: number; focus?: SettingsFocus; inDialog?: boolean }) {
   const focusNotifications = focus === "notifications";
@@ -111,6 +112,9 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
         <AiSettingsTab />
+      </TabsContent>
+      <TabsContent value="snippets">
+        <SnippetsTab />
       </TabsContent>
       <TabsContent value="skills">
         <SkillsSettingsTab />

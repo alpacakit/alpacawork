@@ -8,19 +8,17 @@
       "add": "+ 添加备选 AI",
       "addFirst": "+ 添加首选 AI",
       "agentFor": "“{{role}}”的智能体",
-      "agentsNote": "已停用的智能体不能在上面的两个列表中选择。",
+      "agentsNote": "已启用的智能体会自动出现在上面的两个列表中。",
       "agentsTitle": "各智能体的设置",
       "down": "将“{{role}}”下移",
       "fallback": "备选 {{n}}",
       "first": "首选",
       "issue": {
-        "disabled": "{{agent}} 已停用。请启用它，或删除这一行。",
         "empty": "请添加首选 AI。",
         "missing": "没有名为 {{agent}} 的智能体。请选择其他智能体，或删除这一行。",
         "value": "{{row}}“{{value}}”不是 {{agent}} 的可选值。请重新选择。"
       },
       "lead": "如果 AI 的可执行文件无法启动，或模型因用量上限或容量不足而停止，备选 AI 会按顺序接手。如果全部停止，工作也会停止并通知你。",
-      "namedOnly": "不在这里的 AI，只在请求中指定时才会使用。",
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
       "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
@@ -535,6 +533,7 @@
       "notifications": "通知",
       "projects": "项目",
       "skills": "推荐技能",
+      "snippets": "快捷短语",
       "update": "更新"
     },
     "title": "设置",
@@ -555,6 +554,29 @@
         "unknown": "未知"
       },
       "withApp": "随 alpacawork 一起更新"
+    },
+    "snippets": {
+      "add": "添加快捷短语",
+      "category": "分类",
+      "categoryPlaceholder": "或输入新分类",
+      "changedElsewhere": "此内容已在其他位置更改。再次保存将以当前内容覆盖",
+      "delete": "删除此快捷短语",
+      "deleted": "已删除“{{name}}”",
+      "discarded": "已放弃未保存的更改",
+      "edit": "编辑快捷短语",
+      "example": "示例",
+      "exampleNote": "尚未保存。打开后可随意修改，保存即可使用。",
+      "key": "键",
+      "keyHint": "在输入框中 {{mark}} 之后输入的词。不填则按文本开头调出",
+      "keyInvalid": "键不能包含空格和 ;",
+      "lead": "在输入框中输入 {{mark}}，再输入键或文本开头，即可填入此处保存的文本。",
+      "noMatches": "没有匹配的快捷短语",
+      "search": "搜索键、文本和分类",
+      "text": "填入输入框的文本",
+      "textHint": "每次都要改写的部分，写成 {{open}}对象{{close}} 的形式。填入输入框后，按 Tab 可依次选中，点按也可选中，然后改写",
+      "textNeeded": "请输入文本",
+      "uncategorized": "无分类",
+      "undo": "撤销"
     }
   },
   "telemetry": {

@@ -6,8 +6,10 @@ import { CodexRuntime, codexLimits } from './codex.js';
 import { resolveExecutable } from '@alpacawork/core';
 import type { LimitsReport } from '@alpacawork/contract/agent-limits';
 import { CopilotRuntime, copilotLimits, inspectCopilotArgs } from './copilot.js';
+import { AgyRuntime, agyLimits } from './agy.js';
 import { GrokRuntime } from './grok.js';
 import { PiRuntime } from './pi.js';
+import { OpenCodeRuntime } from './opencode.js';
 
 type AgentModule = { create(args: string[], io: RuntimeIO, command: string): Runtime; inspect?(args: string[]): Promise<boolean>;
   /** The account's plan limits and who it is, read without a conversation or a model call (`--limits`). */
@@ -16,7 +18,9 @@ const agents: Record<BridgeAdapterId, AgentModule> = {
   codex: { create: (args, io, command) => new CodexRuntime(args, io, command), limits: codexLimits },
   copilot: { create: (args, io) => new CopilotRuntime(args, io), inspect: inspectCopilotArgs, limits: copilotLimits },
   grok: { create: (args, io, command) => new GrokRuntime(args, io, command) },
+  agy: { create: (args, io, command) => new AgyRuntime(args, io, command), limits: agyLimits },
   pi: { create: (args, io, command) => new PiRuntime(args, io, command) },
+  opencode: { create: (args, io, command) => new OpenCodeRuntime(args, io, command) },
 };
 
 const [agent, ...args] = process.argv.slice(2);

@@ -56,7 +56,8 @@
     "more_other": "再显示 {{count}} 个",
     "running": "进行中",
     "todo": "未开始",
-    "turn": "待验收"
+    "turn": "待验收",
+    "turnNone": "没有待验收的任务"
   },
   "row": {
     "review": "验收"
@@ -74,11 +75,11 @@
   "speed": {
     "help": "如何理解输出速度",
     "helpBars": "柱条以每 5 秒一格显示最近 1 分钟。",
-    "helpSpeed": "进行中的智能体输出 token 的速度（最近 5 秒平均）。",
+    "helpSpeed": "进行中的智能体输出 token 的速度（最近有输出的 5 秒平均）。数量在每次回复结束时才到，因此下一次到来前，会以淡色保留上一次的速度，最长 1 分钟。",
     "helpZero": "持续为 0 时，智能体可能正在等待命令等结束（如录屏、GitHub 上的运行）。打开任务即可查看它在等待什么。",
     "perSecond": "/s",
-    "rowTip": "输出速度 {{rate}} tok/s（最近 5 秒平均）\n最近 1 分钟：平均 {{mean}}，最高 {{peak}}",
-    "totalTip_other": "{{count}} 个进行中任务的输出速度合计（最近 5 秒平均）",
+    "rowTip": "输出速度 {{rate}} tok/s（最近有输出的 5 秒平均）\n含等待在内的最近 1 分钟平均：{{mean}}",
+    "totalTip_other": "{{count}} 个进行中任务的输出速度合计（最近有输出的 5 秒平均）",
     "unit": "tok/s"
   },
   "status": {

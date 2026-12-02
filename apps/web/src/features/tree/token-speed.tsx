@@ -103,7 +103,6 @@ function useSpeedKey(read: (data: WorkspaceData, now: number) => string) {
   return useSyncExternalStore(subscribeSecond, () => read(store.getState(), timer ? second : Math.floor(Date.now() / 1000)));
 }
 
-/** `live`: output counted in the 5 seconds ending now; otherwise the rate is the latest one held between model calls. */
 type RowShown = { rate: number; live: boolean; bars: number[]; scale: number };
 /** A minute of bars that counted nothing: what a row says while its agents have output nothing measured yet. */
 const SILENT_BARS: readonly number[] = Array(OUTPUT_BARS).fill(0);
@@ -116,15 +115,14 @@ const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
   if (!speed) return runningRunsSaid(task)
     ? JSON.stringify({ rate: 0, live: false, bars: [...SILENT_BARS], scale: sharedScale(data, now) } satisfies RowShown) : "";
   const bars = speed.bars.map(shown);
-  return JSON.stringify({ rate: shown(speed.rate), live: bars.at(-1)! > 0, bars, scale: sharedScale(data, now) } satisfies RowShown);
+  return JSON.stringify({ rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) } satisfies RowShown);
 };
 
-/**
- * A number in its fixed slot, right-aligned: in ink while output is counted now, the same ink faded while the latest
- * rate is held between model calls, and quiet at 0.
- */
+/** A number in ink while output is counted now, the same ink faded while the latest rate is held, and quiet at 0. */
+const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-muted/50" : live ? "text-ink" : "text-ink/55";
+/** A number in its fixed slot, right-aligned. */
 function RateNumber({ rate, live, className }: { rate: number; live: boolean; className?: string }) {
-  return <span className={cn("inline-block w-7 flex-none text-right tabular-nums", !rate ? "text-muted/50" : live ? "text-ink" : "text-ink/55", className)}>{formatRate(rate)}</span>;
+  return <span className={cn("inline-block w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
 }
 
 /** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between. */
@@ -145,8 +143,8 @@ function MinuteBars({ bars, scale }: { bars: number[]; scale: number }) {
 }
 
 function rowTip(t: (key: string, options?: Record<string, unknown>) => string, row: RowShown) {
-  const peak = Math.max(...row.bars), mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
-  return t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean), peak: formatRate(peak) });
+  const mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
+  return t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) });
 }
 
 /**
@@ -171,15 +169,19 @@ export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean 
   </span>;
 }
 
-/** The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always add up. */
+type TotalShown = { rate: number; live: boolean };
+/**
+ * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always
+ * add up; live while any of its rows is.
+ */
 const totalKey = (tops: readonly Task[]) => (data: WorkspaceData, now: number) => {
-  let total = 0, measured = false;
+  let rate = 0, live = false, measured = false;
   for (const task of tops) {
     const speed = rowSpeed(task, data, now);
-    if (speed) { measured = true; total += shown(speed.rate); }
+    if (speed) { measured = true; rate += shown(speed.rate); live ||= speed.live; }
     else if (runningRunsSaid(task)) measured = true;
   }
-  return measured ? String(total) : "";
+  return measured ? JSON.stringify({ rate, live } satisfies TotalShown) : "";
 };
 
 /**
@@ -211,9 +213,10 @@ export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; co
   useLayoutEffect(() => { scaleTasks = tops; }, [tops]);
   const key = useSpeedKey(totalKey(tops));
   if (!key) return null;
+  const total = JSON.parse(key) as TotalShown;
   return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
     <span title={t("speed.totalTip", { count: tops.length })} className="contents">
-      <RateNumber rate={Number(key)} live className="font-medium" />
+      <RateNumber rate={total.rate} live={total.live} className="font-medium" />
     </span>
     {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-[11px] text-muted">
       <span title={t("speed.totalTip", { count: tops.length })}>{t("speed.unit")}</span>
@@ -244,7 +247,7 @@ const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
 /** Where each kind stands, so an AI keeps its order from row to row; agents of no known kind come after them. */
-const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "copilot", "pi"];
+const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilot", "pi", "opencode"];
 
 /**
  * Which AIs run and how many: each AI's logo with how many of it beside, at the speed's size, past one ("✳2 ◎2 In"),
@@ -297,8 +300,9 @@ export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task
 function NarrowTotal({ tops }: { tops: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const key = useSpeedKey(totalKey(tops));
+  const total = key ? JSON.parse(key) as TotalShown : null;
   return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {key && <><span className="font-medium text-ink">{formatRate(Number(key))}</span><span className="text-[0.85em]">{t("speed.perSecond")}</span></>}
+    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-[0.85em]">{t("speed.perSecond")}</span></>}
   </span>;
 }
 
@@ -308,6 +312,6 @@ export function NarrowTokenSpeed({ task }: { task: Task }) {
   const key = useSpeedKey(rowKey(task));
   const row = key ? JSON.parse(key) as RowShown : null;
   return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && <><span className={row.rate ? "text-muted" : "text-muted/50"}>{formatRate(row.rate)}</span><span className="text-[0.85em] text-muted">{t("speed.perSecond")}</span></>}
+    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-[0.85em] text-muted">{t("speed.perSecond")}</span></>}
   </span>;
 }

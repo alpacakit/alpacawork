@@ -45,7 +45,7 @@ import { ParkedReturn } from './ParkedReturn';
 import { ThreadQueue } from "./ThreadQueue";
 import { CoordinatorThread } from "./CoordinatorThread";
 import { documentPip, openPipWindow } from "./pip-window";
-import { LastWordsPill } from "./LastWords";
+import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { useFoldOnPressAway } from "./fold-on-press-away";
@@ -280,6 +280,7 @@ function Card() {
     conversationId: state.conversation?.id ?? null, open: state.open, expanded: state.expanded, focusRequested: state.focusRequested,
   })));
   const shownConversation = useShownConversation();
+  const soon = useSoon();
   const turns = shownConversation.turns;
   const last = turns.at(-1);
   // Where the hand put it (frame.ts), and while the hand holds it, where it is being put.
@@ -410,7 +411,7 @@ function Card() {
       retryIds.current.set(retryKey, again);
     }
     scrollThreadToEnd(drawn.body);
-    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.tasks ? { tasks: turn.tasks } : {}), attachments: [],
+    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, attachments: [],
       ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
     catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }
@@ -451,8 +452,8 @@ function Card() {
         bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>
       <div ref={foldRow} data-coordinator-fold-row className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-center gap-2 whitespace-nowrap">
         <LastWordsPill style={{}} />
-        {folded && <ThreadQueue area={entrance} folded />}
-        {folded && <ParkedReturn folded />}
+        {folded && !soon && <ThreadQueue area={entrance} folded />}
+        {folded && !soon && <ParkedReturn folded />}
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
       </div>
     </div>

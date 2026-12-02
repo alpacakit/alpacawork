@@ -187,7 +187,7 @@ test("a parent's row says the server's summary of its children; the wait below i
   const { container } = list();
   expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
   expect(container.querySelectorAll('[data-row="T11"]')).toHaveLength(1);
-  expect(container.querySelector('[data-section="review"] + ol [data-row="T11"]')).toBeTruthy();
+  expect(container.querySelector('[data-row="T11"][data-row-section="review"]')).toBeTruthy();
   expect(head(container, "T1").querySelector("[data-row-progress]")?.textContent).toBe("0/1");
 });
 
@@ -304,7 +304,7 @@ test("every heading opens and closes its section from where it starts; this devi
     home: homeFixture([...running.map((task) => ({ taskId: task.id, section: "doing" as const })),
       { taskId: "T6", section: "review" }, { taskId: "T7", section: "held" }]) }));
   const head = (section: string) => document.querySelector<HTMLButtonElement>(`[data-section="${section}"] button`)!;
-  const rows = (section: string) => document.querySelectorAll(`[data-section="${section}"] + ol > [data-row]`).length;
+  const rows = (section: string) => document.querySelectorAll(`[data-row-section="${section}"]`).length;
   const more = () => document.querySelector<HTMLButtonElement>('[data-group-more="doing"] button');
   const draw = () => { cleanup(); render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>); };
   draw();
@@ -350,11 +350,11 @@ test("home headings follow the requested order and words in both languages; a se
   await act(async () => { await i18n.changeLanguage("en"); });
 });
 
-test("a section with nothing in it is not drawn, its heading included; the first drawn has no space above it", () => {
+test("a section with nothing in it is not drawn, its heading included, but for Awaiting review; the first drawn has no space above it", () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", state: "todo" })],
     home: homeFixture([{ taskId: "T1", section: "todo" }]) }))}><TimeTree /></TestWorkspace>);
-  expect([...document.querySelectorAll<HTMLElement>("[data-section]")].map(head => head.dataset.section)).toEqual(["todo"]);
-  expect(document.querySelector('[data-section="todo"]')!.className).not.toMatch(/\bmt-3\b/);
+  expect([...document.querySelectorAll<HTMLElement>("[data-section]")].map(head => head.dataset.section)).toEqual(["review", "todo"]);
+  expect(document.querySelector('[data-section="review"]')!.className).not.toMatch(/\bmt-3\b/);
   expect(document.querySelector("[data-welcome]")).toBeNull();
   expect(document.querySelector("[data-time-corner]")).not.toBeNull();
 });

@@ -1,4 +1,5 @@
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { newProjectColor } from '@alpacawork/contract';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 /**
@@ -520,19 +521,22 @@ test('archiving a project keeps everything below it, and is refused while anythi
   assert.equal((await h.ok(['task', 'new', '--title', 'Here'], { cwd: codeB })).task.parentId, mobile.id);
 });
 
-test('project color is mandatory lowercase #rrggbb in CLI/API; tasks reject color', async t => {
+test('project color is lowercase #rrggbb in CLI/API, else the often-used one farthest from the listed projects\'; tasks reject color', async t => {
   const h = await served(t);
   const base = ['task', 'new', '--kind', 'project', '--title', 'Color contract', '--parent', 'P1'];
-  const missing = await h.cli(base);
-  assert.notEqual(missing.code, 0);
-  assert.match(JSON.stringify(missing.body), /color/);
+  // Made without a colour (as an agent does), each new project stays apart from those listed.
+  for (let made = 0; made < 2; made++) {
+    const listed = (await h.ok(['task', 'list', '--kind', 'project'])).tasks as { id: string }[];
+    const colors = await Promise.all(listed.map(async ({ id }) => (await h.ok(['task', 'get', '--task', id])).task.settings.color as string));
+    assert.equal((await h.ok(base)).task.settings.color, newProjectColor(colors));
+  }
   // The CLI and HTTP share one entry rule (entries.ts), so the values go over HTTP below.
   const badColor = await h.cli([...base, '--color', '#ABCDEF']);
   assert.notEqual(badColor.code, 0);
   assert.match(JSON.stringify(badColor.body), /#rrggbb/);
   const request = async (path: string, body: unknown) => fetch(new URL(`/api/${path}`, h.server.url), {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Alpacawork-Client': 'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT) }, body: JSON.stringify(body) });
-  for (const color of [undefined, null, '#ABCDEF', '#abc', 'navy', '#12345g', '#1234567', ' #123456']) {
+  for (const color of [null, '#ABCDEF', '#abc', 'navy', '#12345g', '#1234567', ' #123456']) {
     const response = await request('commands/task/new', { kind: 'project', title: 'API color', parent: 'P1', color });
     assert.equal(response.status, 400, await response.clone().text());
   }

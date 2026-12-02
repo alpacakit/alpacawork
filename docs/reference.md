@@ -51,6 +51,8 @@ These appear on rows under "Needs attention". What to do is in [Troubleshooting]
 | `/` | Go to the input box |
 | ⌘/Ctrl+Enter | Send on any device (on a PC, Enter alone also sends) |
 | `#` in the input box | Choose a task or project to attach |
+| `;` in the input box | Put in a snippet |
+| Tab after putting in a snippet | Select its next `{{…}}` part to fill in (Shift+Tab goes back) |
 | ⌘/Ctrl+K | Search |
 | ⌘/Ctrl+, | Open Settings |
 | Esc | Leave the input box, close the open task |
@@ -98,9 +100,11 @@ The screen and these read commands use the same counts. A person or the coordina
 | --- | --- |
 | `alpacawork analysis tasks --period 7d --bucket day` | Finished Tasks, time to acceptance, trends and daily finished counts, the waits of unfinished Tasks, and active analysis or improvement work |
 | `alpacawork analysis usage --period 28d --bucket week --by model` | Task Run launches, elapsed running time, new conversations and measured tokens |
-| `alpacawork analysis breakdown --period 7d --bucket day --look usage --by model` | One breakdown alone, the rows `analysis tasks` or `analysis usage` gives with `--by`, without their totals and trends |
+| `alpacawork analysis usage --period 7d --bucket day --by model --view breakdown` | One breakdown alone, as `--by` gives it, without the totals and trends around it. `analysis tasks` takes `--view breakdown` too |
 | `alpacawork analysis list --period today --set finished` | The Tasks behind a number, including today's finished marks |
 | `alpacawork analysis task --task <task>` | One top-level Task's values, including the requested child when it resolves to that parent |
+| `alpacawork analysis turns --period 28d --by model` | History turns by the first owner Run's model and effort. Use `--by model --key <key>` to list the turns in one row |
+| `alpacawork analysis turn --task <task> --turn <turn>` | One History turn's work, requests, replies, decisions, Run IDs and usage. Add `--job <id>` to read that request in full |
 | `alpacawork analysis trace --task <task>` | One Task's timeline: lanes, spans, marks, a breakdown of its wall time and which Runs have step times |
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
@@ -137,7 +141,7 @@ is `null` when fewer than 10 Tasks were accepted. Time values are in millisecond
 the user was. The user's actions on every Task (their own, and the coordinator's for them) and their messages to the
 coordinator are laid in one line. A gap of 30 minutes or more without an action is treated as `away`. A shorter gap
 counts toward the Task of the next action: `thisTask` when that Task is this one or under it, `otherTasks` otherwise (a
-message that names no Task included). After the last action, the time until now is `thisTask` while under 30 minutes;
+message shown under no Task included). After the last action, the time until now is `thisTask` while under 30 minutes;
 once 30 minutes pass, all of it is `away`. Reading a screen leaves no action, so a long read counts as away. In `analysis tasks` the period totals cover
 accepted Tasks; `unfinished` gives, as of the read and whatever the period, the requested Tasks open now: with no acceptance,
 stop or owner's done yet (`doneUnaccepted` ones are not among them), or reopened after one, counted from that end; with
@@ -196,7 +200,7 @@ a record carries its first line. The rules:
 - `fan-out`: one fingerprint with differing arguments many times in one Run (one by one where one read could do); at: the first, durationMs: their time, count: how many.
 - `queue-wait`: a Run that waited this long before it started; at: when it was made, durationMs: the wait.
 - `failed-run`: a Run that failed or was stopped, with the Run that took its place; at: its start, durationMs: its length.
-- `rework`: work done again by the counts' rule (a send-back, an instruction at review or after acceptance, one in place of answering a question asking to take a result); at: the record, durationMs: until that task next puts a result to the user (waits for review or asks to take it) or is done.
+- `rework`: a recorded fix, redo or dropped result, including a decision given in an answer, or rework visible from a review. The time starts at the record and runs through the linked follow-up Run for a recorded decision. For rework inferred from a review, the time runs until the task next asks for acceptance or finishes.
 - `idle`: a stretch this long with nothing running, queued, asked or in review in the task or under it; at: its start, durationMs: its length.
 
 An `instruction` mark's `label` is what its sender said it was (`kind`, and `fixes` for a fix), or `null` when it was sent with none.
@@ -206,6 +210,51 @@ changes need the Runs' condition records and compare each agent's Runs in the or
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
+
+A History turn belongs to the local day it began. Use the same project, time zone and dates as
+`analysis usage`. Across all time each task Run is counted once under its top-level Task.
+Shorter periods can give different totals because `usage` selects Runs by their start date.
+Coordinator Runs are reported separately and count once across the selected Tasks.
+To read only one Task's turns, use `analysis turns --task <task>`. This defaults to all time and
+its own Runs. Add `--scope subtree` to include its descendants' Runs.
+
+Use `--model`, `--effort` or `--effort-missing` to select by the first owner Run.
+`--skill` takes an exact skill name. `--mcp` takes the JSON pair `[provider, name]` from
+`--by mcp`. `--taken` accepts `adopted`, `fix`, `redo`, `dropped` or `none` (no recorded decision).
+Use `--reason placed:lighter` to select turns whose `reasons` contain that exact value. Other examples are
+`taken:shortfall` (a recorded cause) and `trigger:found` (a reason for a direction change). The filter applies to
+counts, breakdowns and lists. Reasons can come from different jobs in the same turn. Read the turn detail to identify the job.
+Breakdowns support `model`, `effort`, `agent`, `project`, `taken`, `skill` and `mcp`.
+A turn can appear in more than one skill, MCP or taken group. Each verdict group counts the turn once.
+List rows give the recorded codes and causes in chronological order in `verdicts`. Choose `--value tokens|output|runMs|wall|launches`
+to list the largest first. For a running turn, `wall` measures time through the latest recorded event.
+The default order is newest first. The list and breakdown have 20 rows
+per page by default and accept at most 100. Long rows can reduce the page size. Use `--cursor` with
+the same selection to continue. The list cursor is a position in the current results, so new activity
+can move rows between pages.
+
+Run assignments report their basis as `request` (an instruction), `caller` (the Run that requested the work),
+`return` (the instruction in effect when a return woke the Run), or `time` (timestamps alone).
+Token usage keeps input, output, cache reads and cache writes separate. `tokensUnknown` counts ended Runs
+with no token measurement. In the detail, a skill counts once per Run that used it. MCP entries
+count calls for each `[provider, name]` pair. Skill and MCP breakdowns report `usesUnknown` for
+ended Runs without usable tallies.
+
+Pass the list row's `task` and `turn` to `analysis turn`. The list's `asks` is the number of requests and
+answers that instructed the turn. The detail lists them newest first in `asks`, including requests that joined
+an existing Run. Jobs are ordered oldest first by report time, or by request time when there is no report
+(by start time for execution-only jobs). Pages default to 50 jobs and accept at most 200. Requests, seats, jobs, notes and
+working intervals share the list's byte budget. Follow the cursor until it is null to read all sections. For large
+seats or jobs, append the arrays in `continuation` rows to the seat key or job ID already read.
+The detail gives the turn’s and each job’s `verdicts` in chronological order. Each verdict can name
+the question and its recipient (`askedTo` is null for the user) and has `next` for the work after a send-back.
+If the turn changes between reads, start again without a cursor. Each assignment's `modelId` uses the
+reported model when available, then the launch setting. Seats group by launch settings and display a reported
+model when one is available. An assignment's `link` is null when the Run has no task-turn attribution, such as for
+a Coordinator Run. Follow a Run ID in `assignments` with
+`run get`, `run summary`, `run steps` or `run conditions`.
+List excerpts are at most 120 characters and detail excerpts at most 200. Pass a job or ask ID to `--job`
+for the full request and its source, `user` or `request`.
 
 Model breakdowns and `analysis task` group by model name and launch effort. They use the model recorded in the
 Run's tally when available, then the launch model, then the agent name. A Run can move to a different row when
@@ -221,8 +270,11 @@ Runs are tracked separately from launches whose token count is unavailable. Skil
 collection start date in `since` after the first tally is available in scope. Tallies cover ended Runs whose launch
 and end were both at or after the exact collection start time. `counted` gives calls and distinct launches for the
 selected period.
-For skills, the launch count covers launches that used at least one skill and `calls` is zero. `breakdown.series`
-aligns with the usage trend points. Buckets wholly before `since` and comparisons that start before `since` are `null`.
+For skills, the launch count covers launches that used at least one skill. `breakdown.series` aligns with the usage
+trend points, or with the whole record's under `--view history` and `--view history-breakdown`; `groups` total those
+points, while `rows` count the selected days. Skill, tool and MCP buckets wholly before `since`, and comparisons that
+start before `since`, are `null`. Model and effort breakdowns count launches in `breakdown.series` (`calls` is null),
+and a group with a null `value` has no recorded effort. `--by role` separates owner and member launches.
 Shell reads of skill files are counted once per skill per tool call, including
 reads in sequences and pipelines. Redirection targets and in-place edits are excluded. Task completion dates
 and launch dates use the time zone echoed in the result.
@@ -238,7 +290,7 @@ With `--set used --by skill|tool|mcp`, omit `--key` to list Tasks with at least 
 | Set | `--by` | `--value` |
 | --- | --- | --- |
 | `passed`, `reworked`, `stopped`, `doneUnaccepted`, `accepted`, `finished`, `unfinished` | `model`, `agent`, `project` | `lead`, `submits`, `questions`, `prs`, `you`, `ai`, `other` |
-| `used` | `model`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `calls` |
+| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `calls` |
 
 `tokens` sums output, input and cache. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
 that contribution. `--limit` accepts up to

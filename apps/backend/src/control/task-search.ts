@@ -1,5 +1,5 @@
 /** Opt-in Task text search. Callers supply only Tasks admitted by the list's visibility rules. */
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { valuesText } from '@alpacawork/contract';
 import type { TaskSearchPlace } from '@alpacawork/contract/inputs';
 import { FileWriter } from '../raw/storage.js';
@@ -16,28 +16,17 @@ type MatchSource = { kind: 'id' | 'title' | 'values' }
 type TextMatch = MatchSource & { excerpt: string; otherMatches: number };
 const priority: Record<MatchSource['kind'], number> = { title: 0, values: 1, id: 2, history: 3, runs: 4, files: 5, work: 6 };
 
-/** Map an index in the complete locale lowercase string back to the original code point. */
-function originalTextIndex(value: string, folded: string, index: number): number {
-  if (value.length === folded.length) return index;
-  let low = 0, high = value.length;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (value.slice(0, middle + 1).toLocaleLowerCase().length > index) high = middle;
-    else low = middle + 1;
-  }
-  // Never start an excerpt in the second code unit of a supplementary character.
-  return low > 0 && /[\uDC00-\uDFFF]/u.test(value[low] ?? '') ? low - 1 : low;
-}
+const lower = (value: string) => value.toLocaleLowerCase();
 
 /** A query never crosses fields. Keep one representative by source priority, with newest History first. */
 export class TaskTextMatches {
   readonly matches = new Map<string, TextMatch>();
   private readonly needle: string;
   private readonly historyOrdinals = new Map<string, number>();
-  constructor(readonly text: string) { this.needle = text.toLocaleLowerCase(); }
+  constructor(readonly text: string) { this.needle = lower(text); }
   add(task: string, source: MatchSource, value: string | null, ordinal = -1) {
     if (value === null) return;
-    const folded = value.toLocaleLowerCase();
+    const folded = lower(value);
     const matchIndex = folded.indexOf(this.needle);
     if (matchIndex < 0) return;
     const prior = this.matches.get(task);
@@ -51,12 +40,8 @@ export class TaskTextMatches {
         if (time < 0 || time === 0 && ordinal <= (this.historyOrdinals.get(task) ?? -1)) return;
       }
     }
-    const index = originalTextIndex(value, folded, matchIndex);
-    // Inspect only the excerpt's neighborhood, even when the matched document is 1 MiB.
-    const before = [...value.slice(Math.max(0, index - 60), index)].slice(-30).join('');
-    const start = index - before.length;
-    const excerptText = [...value.slice(start, start + 160)].slice(0, 80).join('');
-    const excerpt = `${start ? '…' : ''}${excerptText.replace(/\s+/gu, ' ')}${start + excerptText.length < value.length ? '…' : ''}`;
+    const index = value.length === folded.length ? matchIndex : originalTextIndex(value, matchIndex, lower);
+    const excerpt = textExcerpt(value, index);
     this.matches.set(task, { ...source, excerpt, otherMatches: prior?.otherMatches ?? 0 });
     if (source.kind === 'history') this.historyOrdinals.set(task, ordinal);
   }
@@ -76,12 +61,12 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
       readControl(root, db => {
         const ids = JSON.stringify(tasks.map(task => task.id));
         if (places.includes('history')) {
-          // Read the canonical fields, rather than parsing/projecting whole histories or Run prompts.
+          // Search each recorded request with its History row, then search requests with no such row.
           for (const row of db.prepare(`SELECT t.external_id AS task, COALESCE(l.at,q.submitted_at) AS at,
             COALESCE(l.kind,CASE WHEN q.purpose='review_send_back' THEN 'review_sent_back' ELSE 'request_accepted' END) AS kind,
             COALESCE(json_extract(l.entry,'$.title'),l.note_title) AS title,
             COALESCE(json_extract(l.entry,'$.description'),l.note_description) AS description,
-            x.text AS fixed_text, json_extract(l.entry,'$.decide') AS decide, NULL AS request_body, l.ordinal AS ordinal,
+            x.text AS fixed_text, json_extract(l.entry,'$.decide') AS decide, q.body AS request_body, l.ordinal AS ordinal,
             CASE WHEN l.kind='dependencies_changed' THEN
               (SELECT group_concat(value,', ' ORDER BY key) FROM json_each(l.entry,'$.dependencies.after')) END AS dependencies_after,
             CASE WHEN l.kind='dependencies_changed' THEN
@@ -91,8 +76,9 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
             WHERE t.external_id IN (SELECT value FROM json_each(?))
             UNION ALL SELECT q.task_id,q.submitted_at,
               CASE WHEN q.purpose='review_send_back' THEN 'review_sent_back' ELSE 'request_accepted' END,
-              NULL,NULL,NULL,NULL,q.body,COALESCE(l.ordinal,-1),NULL,NULL
+              NULL,NULL,NULL,NULL,q.body,-1,NULL,NULL
             FROM requests q LEFT JOIN task_log l ON l.request_id=q.id WHERE q.task_id IN (SELECT value FROM json_each(?))
+              AND l.id IS NULL
             `).iterate(ids, ids)) {
             const source: MatchSource = { kind: 'history', at: String(row.at), type: String(row.kind) };
             for (const field of ['title', 'description', 'fixed_text', 'request_body', 'dependencies_after', 'dependencies_previous'])

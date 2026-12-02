@@ -18,7 +18,7 @@ export type LaunchAnswers = { models: UsageSeriesView; spanModels: UsageSeriesVi
 /**
  * The launches by model (its name with the version) or by effort, the two apart: each bin's launches stacked in the
  * colour of their model or effort, and the span's on the left, under one filter of a model and an effort. The numbers
- * are the server's (`analysis usage-series`), each model or effort a part of its own. By model and not filtered they
+ * are the server's (`analysis usage --view breakdown`), each model or effort a part of its own. By model and not filtered they
  * are the face's own answers; anything else is read here, for this row alone: while it comes the row shows what it
  * showed, faint, and what cannot be read is said in the row with a way to ask again. The choices stay in reach, so
  * anything chosen can be left. What the row shows, and every list it opens, is one answer's: its axis and its filter

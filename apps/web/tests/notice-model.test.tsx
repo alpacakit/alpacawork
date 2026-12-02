@@ -304,7 +304,7 @@ test('a new server notice revision fetches once; repeated metadata does not poll
   store.getState().receive('/one', [task], revision);
   expect(fetcher).toHaveBeenCalledTimes(1);
   revision = 'r2';
-  receiveFullIndex(queryClient, { ...queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(indexKey)!, person: { settings: null, notices: revision, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } });
+  receiveFullIndex(queryClient, { ...queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(indexKey)!, person: { settings: null, notices: revision, snippets: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } });
   store.getState().receive('/one', [task], revision);
   await vi.waitFor(() => expect(store.getState().revision).toBe('r2'));
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -520,3 +520,9 @@ test('a read never regresses a newer read from another device', async () => {
   expect(posts).toBe(1);
 });
 
+
+test("a row under its own write, left out of the server's facts until the index has it, is not marked unread", () => {
+  const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
+  const mapped = mapWorkspace(index, baselines(), { ...index, tasks: [] });
+  expect(mapped.readIds.has("T1")).toBe(true);
+});

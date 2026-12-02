@@ -27,7 +27,6 @@
     "title": "Agentes para tus tareas"
   },
   "back": "Atrás",
-  "beta": "Beta",
   "changedElsewhere": "Cambió en otra vista. Se muestra la configuración actual.",
   "consent": {
     "body": "Los datos de uso incluyen la versión, el sistema operativo y cuántas veces se usan las funciones. Nunca se envían las conversaciones, el contenido de las tareas, los nombres de archivo ni el nombre del PC. No se envía nada hasta que pases al siguiente paso, y alpacawork funciona igual con esto desactivado. En Configuración puedes ver lo que se envía y cambiarlo cuando quieras.",
@@ -96,7 +95,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Elección de modelo optimizada",
-        "what": "Busca en las ejecuciones pasadas tipos de trabajo cuyo modelo o esfuerzo parece inadecuado, plantea una hipótesis para cada uno y repite trabajos pasados en una copia aislada para comprobarla. Si se confirma, la IA propone la regla que conviene cambiar en la política del proyecto. Se ejecuta cuando lo pides, dentro del límite de tokens que fijes."
+        "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo. Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si el lado más ligero basta, la IA propone la regla que conviene cambiar en la política del proyecto."
       },
       "askmeclearly": {
         "title": "Preguntas e informes más breves y fáciles de leer",

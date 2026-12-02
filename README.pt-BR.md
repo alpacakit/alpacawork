@@ -94,7 +94,7 @@ No terminal, `alpacawork open` também abre a tela.
 
 - **É gratuito (licença MIT).** O uso de IA é cobrado de acordo com o plano que você já tem do Claude Code, do Codex ou de outro agente.
 - **Roda no seu PC.** Mantenha o PC ligado e configure-o para não entrar em suspensão enquanto você usa o alpacawork.
-- **O alpacawork inicia os agentes de IA no mesmo modo sem confirmações que o `bypassPermissions` do Claude Code e o `danger-full-access` do Codex, então eles não param para perguntar.** Você pode escrever na [política do projeto](docs/pt-BR/projects.md#política-do-projeto) o que a IA não deve fazer, ou o que deve perguntar a você antes.
+- **Os agentes são executados sem parar para pedir aprovação para usar ferramentas.** O Claude Code usa `bypassPermissions` e o Codex usa `danger-full-access`. O OpenCode segue suas próprias permissões de ferramentas. Por padrão, permite muitas operações sem perguntar e recusa, durante a execução, as que exigem aprovação. Você pode escrever na [política do projeto](docs/pt-BR/projects.md#política-do-projeto) o que a IA deve evitar ou perguntar antes de fazer.
 - **Tarefas, conversas e arquivos de resultado ficam no seu PC.** O alpacawork não os envia a nenhum servidor externo mantido pelos desenvolvedores. Suas instruções para a IA e o conteúdo que ela lê são enviados ao provedor da IA, como acontece quando você usa cada agente de IA diretamente ([mais sobre o tratamento dos dados](docs/pt-BR/manage.md#onde-ficam-os-dados-e-o-que-é-enviado-para-fora)).
 
 ## Documentação

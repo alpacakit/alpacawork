@@ -3,47 +3,58 @@ import { syncFile } from '@alpacawork/db';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
-import { FILE_MODE, PROBLEM_CODE, Problem, hasCode } from '@alpacawork/core';
+import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { defaultSettings, noticeStateSchema, readStoredSettings, personalSettings, validSetting, validSettingWrite,
-  type PauseChoice, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
+  deleteSnippet, foldSnippet, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
+  type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
+  type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { FileWriter } from '../raw/storage.js';
 import { applyFirstRun, firstRunSchema, type FirstRunChange, type FirstRunResponse } from '@alpacawork/contract';
 
 type Stored<T> = { version: 1; revision: string; value: T };
+type PersonCache<T> = { checked?: { file: BigIntStats; stored: Stored<T> } };
 const MAX_PERSON_BYTES = 1024 * 1024;
 
 /** A rename publishes a complete file; readers need only the anchored descriptor. */
-function readState<T>(writer: FileWriter, name: string, parse: (value: unknown) => T): Stored<T> | null {
+function readState<T>(writer: FileWriter, name: string, parse: (value: unknown) => T, cache?: PersonCache<T>): Stored<T> | null {
   let fd = -1;
   try {
     fd = openSync(join(writer.meta, name), constants.O_RDONLY | constants.O_NONBLOCK);
-    const info = fstatSync(fd);
+    const info = fstatSync(fd, { bigint: true });
     writer.regular(fd, info);
     if (info.size > MAX_PERSON_BYTES) throw new Error('Person state too large');
+    // Check the opened file, including in-place repair, before reusing a validated revision.
+    const checked = cache?.checked;
+    if (checked && checked.file.dev === info.dev && checked.file.ino === info.ino &&
+      checked.file.ctimeNs === info.ctimeNs && checked.file.mtimeNs === info.mtimeNs && checked.file.size === info.size)
+      return checked.stored;
     const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid person state');
     const stored = raw as Record<string, unknown>;
     if (stored.version !== 1 || typeof stored.revision !== 'string' || !stored.revision)
       throw new Error('Invalid person state envelope');
-    return { version: 1, revision: stored.revision, value: parse(stored.value) };
+    const value: Stored<T> = { version: 1, revision: stored.revision, value: parse(stored.value) };
+    if (cache) cache.checked = { file: info, stored: value };
+    return value;
   } catch (error) {
+    if (cache) delete cache.checked;
     if (hasCode(error, 'ENOENT')) return null;
     throw new Problem(PROBLEM_CODE.unavailable, `Cannot read ${name}; repair the file before editing`, undefined,
       { reason: { kind: 'cannot_read_repair_file_before_editing', name: String(name) }, cause: error });
   } finally { if (fd >= 0) closeSync(fd); }
 }
-function readPerson<T>(root: string, name: string, parse: (value: unknown) => T): Stored<T> | null {
+function readPerson<T>(root: string, name: string, parse: (value: unknown) => T, cache?: PersonCache<T>): Stored<T> | null {
   const writer = new FileWriter(root);
-  try { return readState(writer, name, parse); }
+  try { return readState(writer, name, parse, cache); }
   finally { writer.close(); }
 }
 /** Feed metadata observes a revision without creating a file or blocking the Task index on a damaged personal file. */
-function personRevision<T>(root: string, name: string, parse: (value: unknown) => T): string | null {
-  try { return readPerson(root, name, parse)?.revision ?? null; }
+function personRevision<T>(root: string, name: string, parse: (value: unknown) => T, cache?: PersonCache<T>): string | null {
+  try { return readPerson(root, name, parse, cache)?.revision ?? null; }
   catch { return null; }
 }
 
@@ -189,6 +200,47 @@ export function savedReplyLanguage(root: string): string | null {
     if (error instanceof Problem && error.code === PROBLEM_CODE.unavailable) return null;
     throw error;
   }
+}
+const SNIPPETS_FILE = 'snippets.json';
+/** The person's snippets and revision, shared by the screen and commands. */
+export function createSnippets(root: string) {
+  const parse = (value: unknown) => snippetListSchema.parse(value);
+  const revisions: PersonCache<Snippet[]> = {};
+  const result = (stored: Stored<Snippet[]> | null): SnippetsResponse =>
+    ({ snippets: stored?.value ?? [], revision: stored?.revision ?? UNSAVED_SETTINGS });
+  const read = () => result(readPerson(root, SNIPPETS_FILE, parse));
+  const rejected = (reason: SnippetProblem) => new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${reason.kind}`, undefined, { reason });
+  const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
+    result(await transaction(root, SNIPPETS_FILE, parse, (current, put) => {
+      if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
+        throw new Problem(PROBLEM_CODE.conflict, 'Snippets changed elsewhere', undefined, { reason: { kind: 'snippets_changed' } });
+      const list = next(current?.value ?? []);
+      if (!Array.isArray(list)) throw rejected(list);
+      return put(list);
+    }));
+  return {
+    revision: () => personRevision(root, SNIPPETS_FILE, parse, revisions),
+    list: (text = '') => {
+      const { snippets, revision } = read();
+      const query = snippetSearchQuery(text);
+      return { snippets: snippets.flatMap(each => {
+        const match = matchSnippet(each, query);
+        if (!match) return [];
+        const { id, key, category } = each;
+        const index = match.index === 0 ? 0 : originalTextIndex(match.line, match.index, foldSnippet);
+        return [{ id, key, category, excerpt: textExcerpt(match.line, index) }];
+      }), revision };
+    },
+    get: (id?: string): SnippetsResponse => {
+      const current = read();
+      if (id === undefined) return current;
+      const snippet = current.snippets.find(each => each.id === id);
+      if (!snippet) throw rejected({ kind: 'snippet_not_found' });
+      return { snippets: [snippet], revision: current.revision };
+    },
+    set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input, randomUUID())),
+    delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),
+  };
 }
 /** The file a new workspace's initialization writes. */
 export const FIRST_RUN_FILE = 'first-run.json';

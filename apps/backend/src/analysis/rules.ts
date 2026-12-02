@@ -1,10 +1,10 @@
-import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
+import { adoptedReview, resultAnswers, reviewAdoptions } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
-import { isReviewMark, runUsage, runUsageMs, type RunContribution } from '@alpacawork/contract';
+import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import { questionsOf } from '@alpacawork/raw/questions';
+import { asksToAccept, questionsOf } from '@alpacawork/raw/questions';
 import type { AnswerParts, TakenReason } from '@alpacawork/raw';
 
 export type Interval = { from: number; to: number };
@@ -21,7 +21,7 @@ export type RunEvidence = Pick<RunRecord, 'id' | 'task' | 'role' | 'agent' | 'se
 };
 export type ModelRun = { id: string; agent: string; model: string | null; effort: string | null };
 export type Launch = RunContribution & ModelRun & {
-  task: string; provider: string; session: string | null;
+  task: string; role: RunRecord['role']; provider: string; session: string | null;
 };
 
 export function launchOf(run: RunEvidence): Launch | null {
@@ -29,7 +29,7 @@ export function launchOf(run: RunEvidence): Launch | null {
     processStarted: run.pids.agent !== null, usage: run.usage });
   if (!usage) return null;
   return { ...usage, task: run.task, ...modelRun(run),
-    provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
+    role: run.role, provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
 }
 
 /** Whether a launch began before another of its conversation: the earlier start, then the lower Run number. */
@@ -46,7 +46,7 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
   return new Set(Array.from(first.values(), run => run.id));
 }
 
-export function modelRun(run: RunEvidence): ModelRun {
+export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
   const { model, effort } = run.launch.values;
   return { id: run.id, agent: run.agent,
     model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
@@ -72,7 +72,7 @@ export type UserQuestion = {
 };
 /** Whether a question asks to take a result as it is: any item the asker marked `accept`. */
 export function questionKind(decide: readonly Readonly<Record<string, unknown>>[]) {
-  return { accept: decide.some(item => item.decide_kind === 'accept') };
+  return { accept: asksToAccept(decide) };
 }
 
 /**
@@ -190,6 +190,7 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
   const classified = new Set<string>();
   for (const history of logs) {
     const approvals = reviewAdoptions(history);
+    const answers = resultAnswers(history);
     for (const entry of history) {
       if (Date.parse(entry.at) < since) continue;
       if ((instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
@@ -197,8 +198,9 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
       const by = speaksForUser(entry.actor) ? 'user' : 'ai';
       if (approvals.has(entry.id)) decisions.push({ by, taken: adoptedReview(null) });
       if (reason?.taken && entry.id !== initial?.id) {
-        decisions.push({ by, taken: reason.taken });
         if (isRequestLog(entry.kind)) classified.add(entry.id);
+        const answer = answers.get(entry.id);
+        decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
       }
     }
   }
@@ -302,7 +304,14 @@ export function reviewRounds(log: readonly TaskLog[], questions: readonly UserQu
     if (!run.tokens || run.started >= to) continue;
     let round = rounds[0]!;
     for (const each of rounds) if (run.started >= each.from) round = each;
-    round.tokens += run.tokens.input + run.tokens.cacheRead + run.tokens.cacheWrite + run.tokens.output;
+    round.tokens += totalTokenCounters(run.tokens);
   }
   return rounds;
+}
+
+export function median(values: number[]) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  const index = Math.floor(values.length / 2);
+  return values.length % 2 ? values[index]! : (values[index - 1]! + values[index]!) / 2;
 }

@@ -4,10 +4,13 @@
     "failed": "Could not mark as read. Reload to check.",
     "undo": "Undo"
   },
+  "beta": "Beta",
+  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
-      "label": "AI you talk to in the input: {{ai}}. Press to change it in the settings",
-      "none": "There is no AI to talk to in the input, so nothing can be sent. Press to open the settings",
+      "label": "AI you talk to in the input: {{ai}}.",
+      "none": "There is no AI to talk to in the input, so nothing can be sent.",
+      "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
     "attached": "Attachments only",
@@ -17,7 +20,7 @@
       "tookOver": "{{agent}} took over"
     },
     "clear": "Clear conversation",
-    "clearAbout": "Removes the messages and the memo, leaving an empty conversation. This cannot be undone",
+    "clearAbout": "Removes messages and memo. Cannot be undone",
     "clearConfirm": "Click again to clear",
     "clearFailed": "Could not clear the conversation.",
     "clearingHint": "Clearing the conversation",
@@ -26,12 +29,11 @@
     "completeHint": "Mark {{id}} as done",
     "conflict": "different content already arrived under the same ID",
     "context": {
-      "autoBoth": "Resets itself at {{tokens}} tokens or {{percent}}% of the window",
-      "autoPercent": "Resets itself at {{percent}}% of the window",
-      "autoTokens": "Resets itself at {{tokens}} tokens",
-      "tip": "Usage and reset",
-      "title": "Coordinator usage",
-      "waiting": "Usage shows after the next answer."
+      "auto": "resets itself at {{tokens}}",
+      "noWindow": "Window unknown",
+      "title": "Context usage",
+      "tokens": "{{used}} / {{window}} tokens",
+      "waiting": "Shows after the next answer"
     },
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the AI you talk to in the input has changed. Check the skills, then send again.",
@@ -116,8 +118,8 @@
     "replyUnavailable": "Reply target unavailable",
     "resend": "Send again",
     "reset": {
-      "about": "The messages stay. The AI starts over with only its memo of the key points",
-      "action": "Reset coordinator",
+      "about": "Messages stay; the AI restarts from its memo",
+      "action": "Reset",
       "busy": "You can reset after the answer",
       "done": "Coordinator reset",
       "failed": "Could not reset the coordinator.",
@@ -189,6 +191,7 @@
     "title": "Coordinator",
     "unconfirmed": "Couldn't confirm whether it arrived.",
     "unconfirmedToast": "Couldn't confirm whether it arrived. Resend or cancel it in the conversation.",
+    "undoSend": "Undo send",
     "unknown": "Unknown cause",
     "viewImage": "Enlarge {{name}}",
     "waitingCount_one": "{{count}} waiting",
@@ -318,6 +321,7 @@
     "openProject": "View in list",
     "openTask": "Open",
     "placeholder": "Manage tasks and request work, all from here",
+    "placeholderContinue": "Send more to continue from where it left off",
     "placeholderFolded": "Ask for anything here",
     "placeholderProject": "Instructions or questions about this project",
     "placeholderTask": "Instructions or questions about {{id}}",
@@ -341,6 +345,13 @@
     "skillsChanged": "Choose again from the skills this agent can use",
     "skillsUnavailable": "Available skills could not be verified",
     "skipAnswer": "Leave this question unanswered",
+    "snippetCategories": "Categories",
+    "snippetExample": "When it is done, have an AI other than the one that made it check it, then report to me.",
+    "snippetExampleMark": "Example",
+    "snippets": "Insert a snippet",
+    "snippetsAll": "All",
+    "snippetsManage": "Manage",
+    "snippetsUnread": "Could not read the snippets",
     "storageUnavailable": "Couldn't save the draft. Sending is paused to prevent duplicates. Copy your text before closing.",
     "tasks": "Insert a task or project",
     "touchEnterHint": "Enter for a new line · Use the button to send (⌘/Ctrl+Enter also sends)",

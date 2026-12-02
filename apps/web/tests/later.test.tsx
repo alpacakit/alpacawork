@@ -3,12 +3,12 @@ import { later } from '../src/lib/later';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-test('at the lowest priority where the browser has one', async () => {
+test("at the screen's own priority where the browser has one", async () => {
   const postTask = vi.fn((work: () => void) => Promise.resolve().then(work));
   vi.stubGlobal('scheduler', { postTask });
   const work = vi.fn();
   later(work);
-  expect(postTask).toHaveBeenCalledWith(work, { priority: 'background' });
+  expect(postTask).toHaveBeenCalledWith(work, { priority: 'user-visible' });
   await vi.waitFor(() => expect(work).toHaveBeenCalledOnce());
 });
 

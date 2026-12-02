@@ -74,8 +74,11 @@ console.log(JSON.stringify({ windows: [{ kind: 'weekly', minutes: 10080, model: 
 test('one entry per kind of agent, the task stack\'s first, then the other enabled ones; each asked once while fresh', async t => {
   const f = fixture(t);
   const first = await f.monitor.read();
-  assert.deepEqual(first.agents.map(agent => [agent.adapter, agent.state]), [['claude', 'ok'], ['grok', 'unsupported'], ['codex', 'ok']]);
-  assert.deepEqual(first.stack, [{ adapter: 'claude', model: null }]);
+  assert.deepEqual(first.agents.map(agent => [agent.adapter, agent.state]), [['claude', 'ok'], ['codex', 'ok'], ['grok', 'unsupported']]);
+  assert.deepEqual(first.stack, [
+    { adapter: 'claude', model: null }, { adapter: 'codex', model: 'gpt-6.2-sol' },
+    { adapter: 'grok', model: 'grok-4.7' }, { adapter: 'claude', model: 'opus' },
+  ]);
   assert.equal(first.agents[0]!.windows[0]!.usedPercent, 50);
   assert.equal(first.agents.find(agent => agent.adapter === 'codex')!.account, 'someone');
   assert.match(f.calls().find(call => call.startsWith('codex')) ?? '', /^codex --command .*\/codex --limits$/);
@@ -108,11 +111,13 @@ test('a failed read keeps the last windows and their time; an agent never read s
     { adapter: 'codex', state: 'unavailable', windows: [], account: null, observedAt: null });
 });
 
-test('the stack the screen gets is the rows tasks run on: enabled agents in order with their models, or the first enabled agent', () => {
+test('the stack the screen gets is the rows tasks run on: enabled agents in order with their models', () => {
   const agents = { codex: { enabled: true }, claude: { enabled: true }, 'claude-chrome': { adapter: 'claude', enabled: true }, off: { adapter: 'copilot', enabled: false } };
   assert.deepEqual(limitsStack({ agents: agents as never, aiStack: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'off', values: {} },
     { agent: 'claude-chrome', values: { model: 'fable' } }, { agent: 'codex', values: {} }] }),
   [{ adapter: 'claude', model: 'opus' }, { adapter: 'claude', model: 'fable' }, { adapter: 'codex', model: null }]);
-  // With no stack, the first enabled agent at the values a launch gives it by default.
-  assert.deepEqual(limitsStack({ agents: { claude: { enabled: true }, codex: { enabled: true } } as never }), [{ adapter: 'claude', model: 'opus' }]);
+  // Without saved rows, both enabled agents use their starting values.
+  assert.deepEqual(limitsStack({ agents: { claude: { enabled: true }, codex: { enabled: true } } as never }), [
+    { adapter: 'claude', model: 'opus' }, { adapter: 'codex', model: 'gpt-6.2-sol' },
+  ]);
 });

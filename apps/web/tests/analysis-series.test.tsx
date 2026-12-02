@@ -6,8 +6,8 @@ import type { UsageSeriesView } from "../src/features/analysis/contract";
 const group = (key: string, value: string | null, total: number) => ({ key, label: value ?? "", value, total });
 const view = (groups: UsageSeriesView["groups"], points: [number, number][][]): UsageSeriesView => ({
   head: { timeZone: "Asia/Tokyo", today: "2026-11-25", firstDay: "2026-11-01", project: null, period: { from: "2026-11-24", to: "2026-11-25" }, previous: null },
-  filters: { model: null, effort: null, effortMissing: false }, metric: { id: "launches", unit: "runs", aggregation: "sum" },
-  bucket: "day", by: "model", groups, total: groups.reduce((sum, each) => sum + each.total, 0),
+  filters: { model: null, effort: null, effortMissing: false },
+  by: "model", groups, total: groups.reduce((sum, each) => sum + each.total, 0),
   points: points.map((counts, at) => ({ from: `2026-11-2${4 + at}`, to: `2026-11-2${4 + at}`, complete: true,
     total: counts.reduce((sum, [, count]) => sum + count, 0), counts })),
 });

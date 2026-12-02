@@ -63,7 +63,7 @@ const index = (value: ControlTreeDTO, rev: number, generation = 'a') => {
   }
   const required = Object.fromEntries([...changedAt].map(([id, { rev }]) => [id, rev]));
   return { ...indexOf(value, rev, { view: required, history: required } as never), sourcePv: rev as never, generation,
-    person: { settings: null, notices, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } };
+    person: { settings: null, notices, snippets: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } } };
 };
 
 let current = served();

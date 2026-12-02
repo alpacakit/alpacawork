@@ -91,7 +91,9 @@ export type Action =
   | { name: 'update.review' | 'update.confirm' | 'update.cancel' }
   /** settings get and settings set: the person's own settings, the screen's and the AI's reply language. */
   | { name: 'settings.read' | 'settings.set' }
-  | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
+  /** snippet list, get, set and delete: the texts the person calls in the input. */
+  | { name: 'snippet.read' | 'snippet.set' }
+  | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
 
 /**
  * Who a grant names. own: the Task's responsible Run. parent: the responsible Run of the Task's parent. placement: a
@@ -182,6 +184,7 @@ export const ACTIONS = {
   'screen': { grants: [['human']] },
   'coordinator.screen': { grants: [['human']] },
   'coordinator.memo': { grants: [['screen_coordinator']] },
+  'coordinator.message': { grants: [['user']] },
   'runtime': { grants: [['human']] },
   'config.inspect': { grants: [['user']] },
   'config.set': { grants: [['user']] },
@@ -191,6 +194,8 @@ export const ACTIONS = {
    */
   'settings.read': { grants: [['user']] },
   'settings.set': { grants: [['user']] },
+  'snippet.read': { grants: [['user']] },
+  'snippet.set': { grants: [['user']] },
   'admin': { grants: [['human']] },
   /** A project's policy names who releases: a person, or the responsible of the Task the user asked for it. */
   'release': { grants: [['own'], ['human']] },

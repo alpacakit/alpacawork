@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadavg } from 'node:os';
 import { chromium, type Browser, type Locator } from '@playwright/test';
+import { openFolds } from '../list-folds.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 
 /** The conversation's ⌄ (a phone has one too), else Esc. */
@@ -162,6 +163,7 @@ try {
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
     for (const more of await page.locator('[data-group-more] button').all()) await more.click();
+    await openFolds(page);
     const done = page.locator('[data-section=done] button');
     if (await done.count()) await done.click();
     await page.waitForTimeout(1500);

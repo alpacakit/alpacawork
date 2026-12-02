@@ -9,13 +9,12 @@ type Values = Record<string, string | null>;
 
 /**
  * An AI stack once setup's choices apply, or null when the saved one already matches: the first AI chosen here is row 1
- * (the saved row of that agent moved up with its values, else a new row on `start`'s values), and rows of agents that
- * end up disabled go, since a stack row naming one cannot be saved. The other rows keep their order.
+ * (the saved row of that agent moved up with its values, else a new row on `start`'s values). Other saved rows,
+ * including those of profiles switched off, keep their order.
  */
 export function setupStack(stack: readonly AiRow[], agents: readonly AgentDraft[], first: string | null,
   start: (agent: AgentDraft) => Values = startValues): AiRow[] | null {
-  const enabled = new Set(agents.filter(agent => agent.enabled !== false).map(agent => agent.name));
-  let rows = stack.filter(row => enabled.has(row.agent));
+  let rows = [...stack];
   const firstAgent = first ? agents.find(agent => agent.name === first) : undefined;
   if (firstAgent) {
     const at = rows.findIndex(row => row.agent === firstAgent.name);
@@ -28,9 +27,8 @@ export function setupStack(stack: readonly AiRow[], agents: readonly AgentDraft[
 /**
  * What leaving the agents step writes with config/set, or null when config.yaml already holds the choice: the agents
  * (the switches and their order, chosenAgents) and the AI stacks, read and written as the server settings do, so the
- * first AI chosen here is the one a request starts on (tasks' stack). The input's stack, none saved, stays unsaved: the
- * server runs the input on that same agent at `low`. A saved one is kept in step, since a row naming an agent switched
- * off here would leave config.yaml unreadable.
+ * first AI chosen here is the one a request starts on (tasks' stack). If the input's order is unsaved, the server
+ * starts it on that same agent at `low` where supported. Saved choices of switched-off profiles are kept.
  */
 export function setupSave(loaded: ServerSettings, drafts: AgentsDraft, rows: readonly StartAgent[], on: AgentSwitches,
   first: string | null): { config: string; agents: string } | null {

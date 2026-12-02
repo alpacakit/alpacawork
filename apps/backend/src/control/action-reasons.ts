@@ -1,16 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
-import { directionWording, isNotice, reviewInvalidatedBy, isReviewMark } from '@alpacawork/contract';
-import { carrierOf, compareRunIds, type ReadRunRecord } from '@alpacawork/contract/run';
+import { directionWording, isNotice } from '@alpacawork/contract';
+import { compareRunIds, type ReadRunRecord } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { ANSWER_TAKEN, ANSWER_TAKEN_GUIDE } from '@alpacawork/contract/inputs';
+import { asksToAccept, canJudgeAnswer, type AskedLog } from '@alpacawork/raw/questions';
 import { PLACED_AS, TAKEN, TRIGGERS, isRequestLog, type ActionReason, type ControlTask, type PlacedReason,
   type TakenReason, type TaskActor, type TaskLog, type TaskValues, type TriggerReason } from '@alpacawork/raw';
-import type { RunTransaction } from '@alpacawork/runs';
+import type { RunTransaction, StoredReturn } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
 import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
 import { readFieldCatalog } from './task-values-store.js';
+import { adoptedReview, answerReceipts, resultAnswers, reviewAdoptions } from './recorded-verdicts.js';
 
 export type DecisionOptions = { taken?: TakenReason['code']; cause?: NonNullable<TakenReason['cause']>;
   aspects?: TakenReason['aspects']; causeNote?: string };
+type AnswerDecisionOptions = Omit<DecisionOptions, 'taken'> & { taken?: typeof ANSWER_TAKEN[number] };
 export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string };
 export type DirectionOptions = { trigger?: TriggerReason['code']; triggerNote?: string };
 
@@ -63,26 +67,36 @@ export function directionReason(db: DatabaseSync, task: ControlTask, next: TaskV
 }
 
 type LastResult = { request: string; run: string; outcome: NonNullable<ReturnType<typeof closureOf>>['outcome'] };
-/** Find the latest closed instruction from the same requesting task or user. A handover changes the holder, not the seat. */
+/** The latest instruction from the requesting seat can be judged once it has returned a result. */
 export function priorResult(runs: Pick<RunTransaction, 'get' | 'getRequest' | 'getReturn' | 'conversationRuns'>, task: ControlTask,
   placementId: string, actor: TaskActor, requesterTask: string | null, reviewRun?: string | null): LastResult | undefined {
-  const history = runs.conversationRuns(placementId).sort((a, b) => compareRunIds(b, a));
+  const history = runs.conversationRuns(placementId).sort((a, b) =>
+    compareRunIds({ id: b.firstRunId ?? b.id }, { id: a.firstRunId ?? a.id }) || compareRunIds(b, a));
   const facts = returnFacts([{ ...task.meta, responsible: true }], history);
-  const judged = new Set(task.meta.log.flatMap(entry => entry.reason?.taken?.of ? [entry.reason.taken.of] : []));
+  const log = task.meta.log, answers = resultAnswers(log);
+  const judged = log.flatMap(entry => !answers.has(entry.id) && entry.reason?.taken?.of ? [{ of: entry.reason.taken.of, at: Date.parse(entry.at), seat: entry.actor.kind === 'placement' }] : []);
   const reviewed = reviewRun ? runs.get(reviewRun) : null;
   const seen = new Set<string>();
   for (const run of history) {
     if (seen.has(run.requestId) || reviewed && compareRunIds(run, reviewed) > 0) continue;
     seen.add(run.requestId);
     const request = runs.getRequest(run.requestId);
-    if (!request || !awaitsClosure(request) || request.answersQuestion) continue;
+    if (!request || !awaitsClosure(request)) continue;
     const caller = run.caller === null ? null : runs.get(run.caller.run);
     if (actor.kind === 'placement'
       ? request.author.kind !== 'placement' || !caller || caller.task !== requesterTask
       : request.author.kind === 'placement') continue;
-    const stored = runs.getReturn(returnIdOf({ requestId: request.id }));
-    const outcome = reviewed ? 'succeeded' : stored && !isNotice(stored.outcome) ? stored.outcome : closureOf(request, facts)?.outcome;
-    if (outcome) return judged.has(request.id) ? undefined : { request: request.id, run: run.id, outcome };
+    const returned = runs.getReturn(returnIdOf({ requestId: request.id }));
+    const stored = returned && !isNotice(returned.outcome) ? returned : undefined;
+    const closed = stored || reviewed ? undefined : closureOf(request, facts);
+    const outcome = reviewed ? 'succeeded' : stored?.outcome ?? closed?.outcome;
+    if (!outcome || isNotice(outcome)) return undefined;
+    const report = log.find(entry => entry.id === (stored?.causeLogId ?? closed?.causeLogId))?.runId;
+    const reporter = reviewed ?? runs.get(stored?.boundaryRunId ?? closed?.runId ?? report ?? run.id) ?? run;
+    // One Run may report for several requests (they joined it): a verdict on its request before this result, or by another seat, is of another.
+    const since = Date.parse(stored?.createdAt ?? log.find(entry => entry.id === closed?.causeLogId)?.at ?? '');
+    return judged.some(each => each.seat === (actor.kind === 'placement') && (each.of === request.id || each.of === reporter.requestId && !(each.at < since))) ? undefined
+      : { request: reporter.requestId, run: reporter.id, outcome };
   }
   return undefined;
 }
@@ -94,43 +108,53 @@ export function resultDecision(input: DecisionOptions, actor: TaskActor, result?
     return undefined;
   }
   if (!result) return undefined;
-  return { code: input.taken, cause: input.cause ?? null, aspects: input.aspects ?? [],
-    of: result.request, ...(input.causeNote === undefined ? {} : { note: input.causeNote }) };
+  return takenReason(input.taken, input, result.request);
 }
 
-/** Approvals and their subject Runs, as recorded or identified by the submission they confirm. */
-export function reviewAdoptions(log: readonly TaskLog[]): Map<string, { run: string | null }> {
-  let submission: TaskLog | undefined;
-  const approved = new Map<string, { run: string | null }>();
-  for (const entry of log) {
-    if (entry.kind === 'review_approved') {
-      if (entry.runId !== undefined || submission && (entry.fromState === 'waiting' || entry.fromState === 'held'))
-        approved.set(entry.id, { run: entry.runId ?? submission?.runId ?? null });
-      submission = undefined;
-    } else if (isReviewMark(entry)) submission = entry;
-    else if (reviewInvalidatedBy(entry)) submission = undefined;
+function takenReason(code: TakenReason['code'], input: Omit<DecisionOptions, 'taken'>, of: string): TakenReason {
+  return { code, cause: input.cause ?? null, aspects: input.aspects ?? [],
+    of, ...(input.causeNote === undefined ? {} : { note: input.causeNote }) };
+}
+
+export function answerDecision(input: AnswerDecisionOptions, actor: TaskActor, asked: AskedLog): TakenReason | undefined {
+  const { taken } = input;
+  if (canJudgeAnswer(asked.runId, asked.decide)) {
+    if (taken === undefined && requiresActionReason(actor)) {
+      const choices = ANSWER_TAKEN.join('|');
+      throw new Problem(PROBLEM_CODE.invalidInput, `Choose --taken ${choices}. ${ANSWER_TAKEN_GUIDE}`,
+        { question: asked.id }, { reason: { kind: 'answer_taken_required', choices } });
+    }
+    if (taken !== undefined && taken !== 'later') return takenReason(taken, input, asked.runId!);
+  } else if (taken !== undefined) {
+    if (!asksToAccept(asked.decide))
+      throw new Problem(PROBLEM_CODE.invalidInput, '--taken requires an answer to a question asking whether to accept a result',
+        { question: asked.id }, { reason: { kind: 'answer_taken_needs_accept_question' } });
+    if (taken !== 'later')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'This question has no Run whose result can be judged. Send the answer without a verdict.',
+        { question: asked.id }, { reason: { kind: 'answer_taken_needs_run' } });
   }
-  return approved;
+  return undefined;
 }
 
-export const adoptedReview = (request: string | null): TakenReason =>
-  ({ code: 'adopted', cause: null, aspects: [], of: request });
-
-export function taskReasons(log: readonly TaskLog[], runs: readonly ReadRunRecord[]) {
-  const byId = new Map(runs.map(run => [run.id, run]));
-  const requestRun = new Map(runs.map(run => [run.requestId, carrierOf(run, id => byId.get(id))?.id ?? null]));
+export function taskReasons(log: readonly TaskLog[], runs: readonly ReadRunRecord[], returns: readonly StoredReturn[] = []) {
+  const answers = resultAnswers(log), notices = new Map(returns.filter(row => row.outcome === 'answer').map(row => [row.causeLogId, row]));
+  const receipts = answerReceipts(runs, id => notices.get(id));
   const approvals = reviewAdoptions(log);
   return log.flatMap(entry => {
     const approval = approvals.get(entry.id);
-    const subject = approval?.run ? byId.get(approval.run) : undefined;
+    const subject = approval?.run ? receipts.byId.get(approval.run) : undefined;
     const reason: ActionReason | undefined = entry.reason ?? (approval ? { taken: adoptedReview(subject?.requestId ?? null) } : undefined);
     if (reason === undefined) return [];
     const { taken, ...rest } = reason;
-    const request = isRequestLog(entry.kind);
+    const request = isRequestLog(entry.kind), answer = answers.get(entry.id);
+    const judged = answer && receipts.byId.get(answer.run);
     return [{ log: entry.id, at: entry.at, by: entry.actor.kind,
-      on: entry.kind === 'review_approved' ? 'review' : request ? 'request' : entry.placementEffect ? 'placement'
+      on: entry.kind === 'review_approved' ? 'review' : entry.kind === 'answered' || answer ? 'answer'
+        : request ? 'request' : entry.placementEffect ? 'placement'
         : entry.stage?.action === 'stop' ? 'stop' : 'values',
-      ...rest, ...(request && { request: entry.id }), ...(taken && { taken: { ...taken, of: taken.of === null ? null :
-        { request: taken.of, run: requestRun.get(taken.of) ?? null } } }) }];
+      ...rest, ...(request && { request: entry.id }),
+      ...(answer && { question: answer.question, receivedRun: receipts.received(answer)?.id ?? null }),
+      ...(taken && { taken: { ...taken, of: taken.of === null ? null :
+        { request: judged?.requestId ?? taken.of, run: answer ? answer.run : receipts.requestRun(taken.of)?.id ?? null } } }) }];
   });
 }

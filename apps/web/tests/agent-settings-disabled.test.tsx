@@ -1,4 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { useState, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { AgentSettings } from '../src/features/panels/AgentSettings';
@@ -6,11 +8,16 @@ import { beginDraftOptionsEdit, newAgentDraft, type AgentsDraft } from '../src/f
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 afterEach(cleanup);
 
+function WithQueries({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 test('open portal actions stop editing when the parent disables the form', () => {
   const draft: AgentsDraft = { source: '{}', agents: [beginDraftOptionsEdit(newAgentDraft('codex', 'codex', 'codex'), 'a'.repeat(64))] };
   for (const surface of ['add', 'reset'] as const) {
     const onChange = vi.fn();
-    const view = render(<AgentSettings draft={draft} onChange={onChange} />);
+    const view = render(<AgentSettings draft={draft} onChange={onChange} />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'Expand codex' }));
     fireEvent.click(screen.getByRole('button', { name: surface === 'add' ? '+ Add agent' : 'Restore defaults' }));
     view.rerender(<AgentSettings draft={draft} onChange={onChange} disabled />);
@@ -25,7 +32,7 @@ test('open portal actions stop editing when the parent disables the form', () =>
 test('editing saved launch options keeps the defaults they were written from', () => {
   const edited = beginDraftOptionsEdit(newAgentDraft('codex', 'codex', 'codex'), '0'.repeat(64));
   const onChange = vi.fn();
-  render(<AgentSettings draft={{ source: '{}', agents: [edited] }} onChange={onChange} />);
+  render(<AgentSettings draft={{ source: '{}', agents: [edited] }} onChange={onChange} />, { wrapper: WithQueries });
   fireEvent.click(screen.getByRole('button', { name: 'Expand codex' }));
   fireEvent.change(screen.getByLabelText('New conversation'), { target: { value: `${edited.options!.start} --x` } });
   expect(onChange.mock.lastCall![0].agents[0].options.base).toBe('0'.repeat(64));

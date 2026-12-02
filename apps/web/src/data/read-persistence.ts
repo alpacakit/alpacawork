@@ -373,7 +373,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
     // A save due while the screen is drawing (a Task just opened, its rows coming) waits until the page is idle, so its
     // storage callbacks do not land among that drawing; a page busy for longer saves after SAVE_IDLE_LIMIT_MS.
     else if (typeof requestIdleCallback === 'function') { if (idle === undefined) idle = requestIdleCallback(() => { idle = undefined; void pump(); }, { timeout: SAVE_IDLE_LIMIT_MS }); }
-    else later(() => void pump(), { orNow: true });
+    else later(() => void pump(), { priority: 'background', orNow: true });
   }
   function reserve(delay: number) {
     if (state.stopped || state.terminal) return;

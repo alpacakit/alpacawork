@@ -58,10 +58,11 @@ test('assembly, target-owned validation, copy/reseal and cache preserve the sour
   assert.deepEqual(snapshot(f.image), before);
   assert.deepEqual(readdirSync(f.releases), [f.expected.source]);
 });
-test('the package carries one notices file with every bundled package and its license text, or assembly fails', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, t => {
+test('the package carries one notices file for bundled packages and assets, or assembly fails', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, t => {
   const f = fixture(t), record = (packages: unknown[]) => writeFileSync(join(f.built, 'apps/backend/public/third-party.json'), JSON.stringify(packages));
   const pkg = { license: 'MIT', author: null, repository: null };
-  record([{ name: 'bundled-a', version: '1.2.3', ...pkg, texts: [{ file: 'LICENSE', text: 'Copyright (c) Fixture A' }] }]);
+  const web = JSON.parse(readFileSync('apps/backend/public/third-party.json', 'utf8')) as unknown[];
+  record([...web, { name: 'bundled-a', version: '1.2.3', ...pkg, texts: [{ file: 'LICENSE', text: 'Copyright (c) Fixture A' }] }]);
   rmSync(join(f.built, 'apps/cli/dist/third-party.json'));
   assert.throws(() => assembleDistribution(f.built, f.image, f.expected), /third-party\.json/);
   rmSync(f.image, { recursive: true, force: true });
@@ -72,6 +73,8 @@ test('the package carries one notices file with every bundled package and its li
   for (const found of [...backend, { name: 'bundled-a', version: '1.2.3' }])
     assert.ok(notices.split('\n').includes(`${found.name} ${found.version}`), `${found.name} is in the notices`);
   assert.match(notices, /Copyright \(c\) Fixture A/);
+  for (const mark of ['lobe-icons', 'pi', 'opencode'])
+    assert.ok(notices.includes(readFileSync(`apps/web/licenses/${mark}.txt`, 'utf8').trim()), `the ${mark} mark carries the full MIT notice`);
   assert.equal(existsSync(join(f.image, 'apps/backend/public/third-party.json')), false);
   rmSync(f.image, { recursive: true, force: true });
   record([{ name: 'bundled-c', version: '1.0.0', ...pkg, license: 'Apache-2.0', texts: [] }]);
@@ -218,22 +221,24 @@ test('README pictures and links open on GitHub, and the packaged README uses ver
   const packaged = (file: string) => /^(?:docs|skills)\//.test(file) || ['LICENSE', 'SECURITY.md'].includes(file);
   const npm = npmReadme(readFileSync('README.md', 'utf8'), 'alpacawork', '1.2.3', source,
     'git+https://github.com/alpacakit/alpacawork.git', packaged);
-  const unpkg = 'https://unpkg.com/alpacawork@1.2.3/';
   const github = `https://raw.githubusercontent.com/alpacakit/alpacawork/${source}/`;
   for (const { picture, target } of targets(npm).filter(({ target }) => !target.startsWith('#'))) {
     assert.match(target, /^https?:/, target);
-    if (picture && !target.startsWith('https://img.shields.io/'))
-      assert.ok(target.startsWith(unpkg) || target.startsWith(github), target);
+    if (picture && !target.startsWith('https://img.shields.io/')) assert.ok(target.startsWith(github), target);
   }
 });
-test('README responsive pictures use this package version and require a repository for unbundled images; a video line becomes a link', () => {
-  const rewrite = (text: string) => npmReadme(text, 'alpacawork', '1.2.3', 'a'.repeat(40), undefined,
-    file => ['docs/images/phone.gif', 'docs/images/wide.gif'].includes(file));
-  assert.equal(rewrite('<picture><source srcset="./docs/images/wide.gif?theme=dark 1x, docs/images/phone.gif 2x"><img src="docs/images/phone.gif"></picture>'),
-    '<picture><source srcset="https://unpkg.com/alpacawork@1.2.3/docs/images/wide.gif?theme=dark 1x, https://unpkg.com/alpacawork@1.2.3/docs/images/phone.gif 2x"><img src="https://unpkg.com/alpacawork@1.2.3/docs/images/phone.gif"></picture>');
+test('README pictures, packaged or not, come from the source commit on GitHub; a packaged link opens this version on unpkg; a video line becomes a link', () => {
+  // GitHub's image proxy, which npm uses, gives up before unpkg answers the first request for a new version.
+  const source = 'a'.repeat(40), github = `https://raw.githubusercontent.com/alpacakit/alpacawork/${source}`;
+  const rewrite = (text: string, repository: string | null = 'git+https://github.com/alpacakit/alpacawork.git') =>
+    npmReadme(text, 'alpacawork', '1.2.3', source, repository ?? undefined, file => file.startsWith('docs/') || file === 'LICENSE');
+  assert.equal(rewrite('<picture><source srcset="./docs/images/wide.png?theme=dark 1x, docs/images/phone.png 2x"><img src="docs/images/phone.png"></picture>'),
+    `<picture><source srcset="${github}/docs/images/wide.png?theme=dark 1x, ${github}/docs/images/phone.png 2x"><img src="${github}/docs/images/phone.png"></picture>`);
+  assert.equal(rewrite('[License](LICENSE) ![Logo](docs/images/logo.png)'),
+    `[License](https://unpkg.com/alpacawork@1.2.3/LICENSE) ![Logo](${github}/docs/images/logo.png)`);
   const external = '<source srcset="data:image/gif;base64,R0lGODlh 1x, https://example.com/wide.gif 2x">';
   assert.equal(rewrite(external), external);
-  assert.throws(() => rewrite('<source srcset="docs/images/missing.gif">'), /repository/);
+  assert.throws(() => rewrite('<source srcset="docs/images/phone.png">', null), /repository/);
   const video = 'https://github.com/user-attachments/assets/0a1b2c3d-video';
   assert.equal(rewrite(`Watch it.\n\n${video}\n\nNext.`), `Watch it.\n\n[${video}](${video})\n\nNext.`);
 });
@@ -264,5 +269,5 @@ test('assembly omits documentation animations and pins the packaged README to th
     assert.ok(readme.includes(`src="${github}/${gifs[0]}"`), readme);
     assert.ok(readme.includes(`srcset="${github}/${gifs[1]}"`), readme);
     assert.ok(readme.includes(`src="${github}/${gifs[2]}"`), readme);
-    assert.ok(readme.includes('https://unpkg.com/fixture@1.0.0/docs/images/example.png'), readme);
+    assert.ok(readme.includes(`${github}/docs/images/example.png`), readme);
 });

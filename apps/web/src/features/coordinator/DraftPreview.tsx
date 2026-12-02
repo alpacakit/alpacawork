@@ -9,7 +9,7 @@ import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText,
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
-/** A visual projection only: recipients, choices and skills precede the person's words. */
+/** A visual projection only: Task labels, choices and skills precede the person's words. */
 export function previewContent(doc: Document) {
   const labels: Label[] = [];
   const text = doc.content.map(block => (block.content ?? []).map(node => {
@@ -47,7 +47,7 @@ export function DraftPreview({ doc, preview }: { doc: Document; preview: { reado
       if (mark) return <LabelFace kind="project" style={projectFace(mark)}><ProjectLabelText mark={mark} /></LabelFace>;
       const task = index.byId.get(label.attrs.id);
       return <LabelFace kind="task"><TaskLabelText id={label.attrs.id} title={task?.title ?? label.attrs.title}
-        mark={task && <TaskIcon task={task} className="size-3 flex-none" />} /></LabelFace>;
+        mark={task && <TaskIcon task={task} className="size-3 flex-none" />} project={task?.projectId} /></LabelFace>;
     }
     // No × follows it here, so its right side takes the left's room.
     if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2"><AnswerLabelText n={label.attrs.n} name={label.attrs.name} /></LabelFace>;

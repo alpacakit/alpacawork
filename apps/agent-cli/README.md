@@ -1,6 +1,6 @@
 # Agent CLI
 
-`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, or pi to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
+`alpacawork-agent <agent> [agent options]` connects Codex, GitHub Copilot, Grok Build, Antigravity, pi, or OpenCode to alpacawork's line-oriented `{id,text}` stdin and JSONL stdout.
 
 - `src/cli.ts` selects the agent.
 - `src/run.ts` owns stdin validation and ordering, instruction outcomes, stdout serialization, signals, and exit status.
@@ -40,6 +40,8 @@ Write only variable names in `env`; values stay in the alpacawork server environ
 
 Copilot uses the bundled runtime from `@github/copilot-sdk@1.0.14` when launched for real.
 
+Antigravity runs the [official CLI in headless mode](https://antigravity.google/docs/cli/headless). Sign in interactively with `agy` before using it. The wrapper discovers the conversation ID and uses `--conversation` to resume it. The model and effort are passed through to the CLI. The terminal result carries cumulative conversation usage, and a requested compaction succeeds when the CLI reports a checkpoint in that conversation. The limits probe uses `agy -p /usage --output-format json` and reports a quota when the CLI names one group shared by the account’s models.
+
 Pi is launched as `pi --mode rpc`. The model is one `provider/id` value; the effort row is passed as `--thinking`. The wrapper checks the session ID, cwd and model reported by `get_state` before sending, treats only a settled normal stop as success, and reads usage from the conversation's session stats. `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR` are passed by the adapter. `--approve`/`--no-approve` set project trust, not tool permissions; by default neither is passed and pi's saved trust applies. Pi has not been run for real with alpacawork.
 
 **Real-run check (2026-11-12, Linux):** with the bundled runtime (1.0.85) signed in through GitHub CLI, starting a new conversation, continuing the same conversation, and stopping mid-turn (the running turn is cancelled, and the relay command and the bundled runtime exit) work. Not yet run for real: adding an instruction during a turn (tested only against a fake SDK JSON-RPC peer, following the [SDK steering documentation](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/steering-and-queueing) and the `@github/copilot-sdk@1.0.14` type definitions), and macOS.
@@ -47,3 +49,5 @@ Pi is launched as `pi --mode rpc`. The model is one `provider/id` value; the eff
 ## Coordinator launches
 
 Every enabled agent can be the screen's coordinator, using the same setting (kind, selectable values, options and extra environment names) as its other Runs. It runs in an empty `.alpacawork/coordinator/cwd` without a Run credential. There is no separate coordinator launch field. An old `agents.<name>.coordinator` launch block is not removed automatically: if one is left, the settings migration stops and names a path inside that block. Remove it and run the migration again.
+
+OpenCode runs [OpenCode 2 in headless mode](https://opencode.ai/docs/cli/commands/#run) and waits for its background jobs. Configure a provider in OpenCode first. Optional `--model PROVIDER/MODEL[#VARIANT]` overrides OpenCode’s selection. A resume checks the saved session ID and working directory before sending the prompt. OpenCode applies its own tool permissions and declines interactive approval.

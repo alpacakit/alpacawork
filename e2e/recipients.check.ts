@@ -11,11 +11,11 @@ import { patchTask, seedQuestion } from './fixture/task-state.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
 import type { TaskValues } from '@alpacawork/contract';
 
-// Every label in the input is a recipient. Opening a Task seeds its label only into a draft with nothing of the
+// Labels in the input say what the words are about; they record nothing. Opening a Task seeds its label only into a draft with nothing of the
 // person's in it; once written to, chosen in or with a label taken off, what the panel opens leaves the draft alone
 // while anything is left in it. A send keeps
-// the labels for the next draft, and the same panel puts nothing back. What the screen shows is sent nowhere: the
-// message's tasks, the stored dialogue links and the Task's history name the recipients only.
+// the labels for the next draft, and the same panel puts nothing back. A sent label puts nothing in the Task's History:
+// the Tasks set for the message do.
 const expect = baseExpect.configure({ timeout: 20_000 });
 const SHOTS = process.env.RECIPIENTS_SHOTS;
 const test = base.extend<{ runtime: Runtime; project: string }>({
@@ -69,7 +69,7 @@ async function shot(page: Page, name: string) {
 
 for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc' | 'phone', { width: number; height: number }][]) test.describe(device, () => {
   test.use({ viewport, ...device === 'phone' ? { hasTouch: true, isMobile: true } : {}, locale: 'ja-JP' });
-  test(`the input's labels are the recipients through choice, panel moves, sends and reload (${device})`, async ({ page, runtime, project }) => {
+  test(`the input's labels stay through choice, panel moves, sends and reload (${device})`, async ({ page, runtime, project }) => {
     const asking = await requested(runtime, project, 'Recipient question', DECIDE);
     patchTask(runtime.root, asking, { state: 'doing' });
     seedQuestion(runtime.root, asking, { to: 'user' });
@@ -114,12 +114,13 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     await expect.poll(() => labels(page)).toEqual([asking]);
     await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
     await shot(page, `${device}-2-choice-then-other-panel`);
-    // Sent while the other Task is open: it goes to the chosen Task only, and its label stays for the next draft.
+    // Sent while the other Task is open: no History shows it until its Tasks are set. The label stays for the next draft.
     await field(page).press('End'); await page.keyboard.insertText(' この案で');
     await send(1);
     baseExpect(posts[0]).not.toHaveProperty('context');
-    baseExpect(posts[0]!.tasks).toEqual([asking]);
     baseExpect(posts[0]!.answers).toEqual([expect.objectContaining({ task: asking })]);
+    baseExpect(linked(runtime)).toEqual([]);
+    await post(runtime, 'commands/coordinator/message/set', { message: posts[0]!.id as string, tasks: [asking] });
     await expect.poll(() => linked(runtime)).toEqual([asking]);
     await expect.poll(() => history(runtime, asking)).toBe(1);
     baseExpect(await history(runtime, other)).toBe(0);
@@ -132,7 +133,6 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     await field(page).press('End'); await page.keyboard.insertText('PWAとは何ですか？ 参考: https://example.test/?task=' + other);
     await send(2);
     baseExpect(posts[1]).not.toHaveProperty('context');
-    baseExpect(posts[1]!.tasks ?? []).toEqual([]);
     await expect.poll(() => linked(runtime)).toEqual([asking]);
     await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(0);
     await shot(page, `${device}-4-general-no-label`);

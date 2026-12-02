@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isComposingKey } from "@/components/ui/composing";
 import { ProjectTile } from "@/components/ui/project-tile";
-import { MARK_SWATCHES, shortOrFullColor, sixDigitColor } from "@/domain/project-mark";
+import { MARK_SWATCHES } from "@alpacawork/contract";
+import { shortOrFullColor, sixDigitColor } from "@/domain/project-mark";
 import { cn } from "@/lib/utils";
 
 /**

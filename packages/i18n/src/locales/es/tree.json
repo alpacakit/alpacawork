@@ -58,7 +58,8 @@
     "more_other": "Mostrar {{count}} más",
     "running": "En curso",
     "todo": "Sin iniciar",
-    "turn": "Por revisar"
+    "turn": "Por revisar",
+    "turnNone": "No hay tareas por revisar"
   },
   "row": {
     "review": "Revisar"
@@ -78,13 +79,13 @@
   "speed": {
     "help": "Cómo leer la velocidad de salida",
     "helpBars": "Las barras muestran el último minuto en pasos de 5 segundos.",
-    "helpSpeed": "La velocidad a la que los agentes en curso producen tokens (media de los últimos 5 segundos).",
+    "helpSpeed": "La velocidad a la que los agentes en curso producen tokens (media de los últimos 5 segundos en que producían). El recuento llega al acabar cada respuesta, así que la última velocidad se mantiene, atenuada, hasta que llega la siguiente (un minuto como máximo).",
     "helpZero": "Un 0 que se mantiene puede significar que el agente espera a que termine un comando o similar (una grabación de pantalla, una ejecución en GitHub). Abre la tarea para ver qué espera.",
     "perSecond": "/s",
-    "rowTip": "Velocidad de salida {{rate}} tok/s (media de los últimos 5 segundos)\nÚltimo minuto: media {{mean}}, máximo {{peak}}",
-    "totalTip_many": "Velocidad de salida total de {{count}} tareas en curso (media de los últimos 5 segundos)",
-    "totalTip_one": "Velocidad de salida total de {{count}} tarea en curso (media de los últimos 5 segundos)",
-    "totalTip_other": "Velocidad de salida total de {{count}} tareas en curso (media de los últimos 5 segundos)",
+    "rowTip": "Velocidad de salida {{rate}} tok/s (media de los últimos 5 segundos de salida)\nMedia del último minuto, esperas incluidas: {{mean}}",
+    "totalTip_many": "Velocidad de salida total de {{count}} tareas en curso (media de los últimos 5 segundos de salida)",
+    "totalTip_one": "Velocidad de salida total de {{count}} tarea en curso (media de los últimos 5 segundos de salida)",
+    "totalTip_other": "Velocidad de salida total de {{count}} tareas en curso (media de los últimos 5 segundos de salida)",
     "unit": "tok/s"
   },
   "status": {

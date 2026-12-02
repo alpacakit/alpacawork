@@ -417,10 +417,10 @@ function senderRows() {
   const words = Object.fromEntries([...document.querySelectorAll("[data-report-key]")]
     .map(row => [row.getAttribute("data-report-key"), `${said(row)} ${row.querySelector("[data-row-words]")?.textContent ?? ""}`]));
   // The rows themselves start the column; no "no reports yet" note stands above them.
-  const note = document.querySelector("[data-report-feed]")!.firstElementChild?.tagName;
+  const note = document.querySelector("[data-report-feed] > [data-message]");
   const floor = document.querySelectorAll("[data-task-row], [data-files-row]").length;
   view.unmount();
-  expect(note).toBe("OL");
+  expect(note).toBeNull();
   // The column ends with its oldest instruction: the task itself is Context, under the title.
   expect(floor).toBe(0);
   return words;
@@ -567,7 +567,7 @@ const workingPlacement = (id: string) => ({ id, taskId: "T1", agentId: `A${id}`,
     since: at, lastOutputAt: at, activityKind: null, toolName: null } });
 const note = (text: string) => ({ at, kind: "tool_start" as const, toolName: "Bash", doing: null, note: { at, text }, context: null, steps: [] });
 
-test("the working row heads the report column with the responsible person's time, words and model, the others one count", async () => {
+test("the working row heads the report column with the responsible person's time, words and model, each other person a row", async () => {
   await inEnglish();
   const long = "Fixed the parser so a long note is read in full when the row is opened. ".repeat(4).trim();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2"), workingPlacement("P3")], runs: [
@@ -582,33 +582,34 @@ test("the working row heads the report column with the responsible person's time
   // The top of the column, above every report; the input's line no longer repeats it.
   expect(row.parentElement!.firstElementChild).toBe(row);
   expect(document.querySelector("[data-task-action-slot]")?.textContent ?? "").not.toContain(long.slice(0, 20));
-  // Closed: the lead alone, their words in two lines with their model and the others' count under them.
+  // The lead's words in two lines with their model; each other person in a row of their own.
   const people = () => [...row.querySelectorAll<HTMLElement>("[data-working-person]")];
-  expect(people().map(person => person.dataset.workingPerson)).toEqual(["P1"]);
+  expect(people().map(person => person.dataset.workingPerson)).toEqual(["P1", "P2", "P3"]);
   const words = people()[0]!.querySelector<HTMLElement>("[data-working-note]")!;
   expect(words.textContent).toBe(long);
   expect(words.className).toContain("line-clamp-2");
   expect(people()[0]!.querySelector("[data-working-model]")?.textContent).toBe("opus(high)");
-  expect(row.querySelector("[data-working-others]")?.textContent).toBe("+2 more");
+  expect(people()[1]!.querySelector("[data-working-said]")?.textContent).toBe("member words");
   // Under the words, one work line says what the lead is at; tokens and stop are left to other places.
   expect(people()[0]!.querySelectorAll("[data-work-line]")).toHaveLength(1);
   expect(row.textContent).not.toMatch(/tokens|1\.2k/);
   expect(within(row).queryByRole("button", { name: /Stop/ })).toBeNull();
-  const toggle = within(row).getByRole("button");
+  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(toggle);
-  // Open: the words whole, and each other person's words and model; the count is no longer needed.
+  // Open: the words whole; nobody else's open with them.
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
-  expect(people().map(person => person.dataset.workingPerson)).toEqual(["P1", "P2", "P3"]);
-  expect(people()[1]!.textContent).toContain("member words");
+  expect(people()[1]!.querySelector("[data-working-note]")).toBeNull();
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
-  expect(row.querySelector("[data-working-others]")).toBeNull();
+  fireEvent.click(people()[1]!.querySelector<HTMLElement>("button[aria-expanded]")!);
+  expect(people()[1]!.querySelector("[data-working-note]")?.textContent).toBe("member words");
+  expect(people()[1]!.querySelector("[data-working-said]")).toBeNull();
   fireEvent.keyDown(toggle, { key: "Enter" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("the working row keeps a selection of its words, opens on Space, and counts the others by person", async () => {
+test("the working row keeps a selection of its words, opens on Space, and lists the others by person", async () => {
   await inEnglish();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2")], runs: [
     run("R1", { state: "running", endedAt: null, activity: note("lead words") }),
@@ -617,8 +618,8 @@ test("the working row keeps a selection of its words, opens on Space, and counts
     run("R3", { placementId: "P2", state: "queued", endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
-  expect(row.querySelector("[data-working-others]")?.textContent).toBe("+1 more");
-  const toggle = within(row).getByRole("button");
+  expect([...row.querySelectorAll<HTMLElement>("[data-working-person]")].map(person => person.dataset.workingPerson)).toEqual(["P1", "P2"]);
+  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
   const words = row.querySelector<HTMLElement>("[data-working-note]")!;
   const range = document.createRange();
   range.selectNodeContents(words);
@@ -673,9 +674,9 @@ test("each working person's steps open from their own work line, read only then;
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const lead = document.querySelector('[data-working-person="P1"]')!;
   expect(lead.querySelector("[data-work-line]")?.textContent).toContain("lead step 2");
-  // Opening the row shows everyone working; no one's steps are read until their own work line is pressed.
-  fireEvent.click(document.querySelector<HTMLElement>("[data-working-here]")!);
+  // A person's row opens to their latest step; no one's steps are read until their own work line is pressed.
   const member = document.querySelector('[data-working-person="P2"]')!;
+  fireEvent.click(member.querySelector<HTMLElement>("button[aria-expanded]")!);
   expect(member.querySelector("[data-work-line]")?.textContent).toContain("member step 2");
   expect(asked).toEqual([]);
   fireEvent.click(lead.querySelector<HTMLElement>("[data-working-steps]")!);
@@ -971,7 +972,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.textContent)).toEqual(["History", "Context", "Files2", "Analysis"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Analysis Beta"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");
@@ -1289,52 +1290,6 @@ test("a rail mark's colour says what its record did, never which way it went, an
   expect(tone({ kind: "changed", set: "held" })).toBe("quiet");
   expect(tone({ kind: "run_end" })).toBe("quiet");
   expect(tone({ kind: "dialogue" })).toBe("quiet");
-  // What happened to a conversation has its own colour, on its mark and on the line beside it alike.
-  expect(tone({ kind: "conversation" })).toBe("conversation");
-});
-
-test("a compaction's row shows its fill before and after with what it cut, and a fresh start says why; opened, each says what set it off and what it does", async () => {
-  await inEnglish();
-  const owner = { kind: "owner", profileKey: "claude", modelId: "opus", effort: "high" } as const;
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "R1@2026-11-26T00:00:00.000Z", kind: "conversation", author: owner, conversation: { change: "compacted", beforeTokens: 610_000, afterTokens: 140_000, windowTokens: 1_000_000, trigger: "agent" } },
-    { id: "R2:new", kind: "conversation", author: owner, conversation: { change: "new", because: "handoff", report: "Filters reviewed" } }]) } }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const kinds = await waitFor(() => {
-    const named = [...document.querySelectorAll<HTMLElement>("[data-row-kind]")].map(kind => kind.textContent);
-    expect(named).toHaveLength(2);
-    return named;
-  });
-  expect(kinds.sort()).toEqual(["Compacted", "Fresh start"]);
-  const fill = document.querySelector<HTMLElement>("[data-compaction-fill]")!;
-  expect(fill.textContent).toBe("Conversation context61%14%−470k tokens");
-  const words = [...document.querySelectorAll<HTMLElement>("[data-row-words]")].map(row => row.textContent);
-  expect(words).toContain("The owner gave the conversation a fresh start after “Filters reviewed”");
-  // Opened, a compaction says what set it off; a fresh start says what it carries over, with the study behind it.
-  for (const button of document.querySelectorAll<HTMLElement>("button[aria-expanded]")) fireEvent.click(button);
-  const details = await waitFor(() => {
-    const shown = [...document.querySelectorAll<HTMLElement>("[data-conversation-detail]")];
-    expect(shown).toHaveLength(2);
-    return shown.map(detail => detail.textContent ?? "");
-  });
-  expect(details.some(text => text.includes("the AI compacted it by itself"))).toBe(true);
-  const restartExplanation = i18n.getFixedT("en", "reader")("reportFeed.conversation.startsFrom");
-  expect(details.some(text => text.includes(restartExplanation))).toBe(true);
-  expect(document.querySelector<HTMLAnchorElement>('[data-conversation-detail] a')!.href).toBe("https://arxiv.org/abs/2505.06120");
-});
-
-test("a compaction whose agent gave only the figure after still shows it, and says the one before did not come", async () => {
-  await inEnglish();
-  const owner = { kind: "owner", profileKey: "codex", modelId: "gpt-6.2-sol", effort: "high" } as const;
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "R1@2026-11-26T00:00:00.000Z", kind: "conversation", author: owner, conversation: { change: "compacted", beforeTokens: null, afterTokens: 66_500, windowTokens: 475_000, trigger: "asked" } }]) } }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const fill = await waitFor(() => document.querySelector<HTMLElement>("[data-compaction-fill]")!);
-  expect(fill.textContent).toBe("Context after compaction14%");
-  fireEvent.click(document.querySelector<HTMLElement>("button[aria-expanded]")!);
-  const detail = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-detail]")!);
-  expect(detail.textContent).toContain("Compacted before the next instruction, as requested.");
-  expect(detail.textContent).toContain("The AI did not say the context before.");
 });
 
 test("the context meter lists the task's conversation changes newest first, with what compactions cut", async () => {

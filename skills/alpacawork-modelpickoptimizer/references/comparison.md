@@ -2,7 +2,7 @@
 
 Opening it is optional for the user. Write it in the user's language, in the task folder. Start with Markdown; make it one HTML page only when the user finds Markdown hard to compare in.
 
-**Overview** (`comparison.md`): the overview, task, criteria and reference tables of the report (section 4 of the skill).
+**Overview** (`comparison.md`): the overview, task, criteria and reference tables of the report (section 6 of the skill).
 
 **One sheet per case** (`case-<n>.md`), in this order:
 

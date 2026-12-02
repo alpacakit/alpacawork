@@ -16,6 +16,7 @@ import { readTaskFields, valuesWriteTime, writeTaskValues, type TaskFields } fro
 import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
+import { linkRecord } from '../coordinator/message-tasks.js';
 import { awaitsClosure } from './return-rules.js';
 import { finishRoutingRead, type RoutingReadContext, type RoutingReadSteps } from './routing-read-work.js';
 import { controlReadContext, type ControlReadContext } from './read-context.js';
@@ -519,6 +520,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
       throw error;
     }
     touch(db, { kind: 'log', id: entry.id });
+    linkRecord(db, taskUuid, entry);
     if (entry.questionId !== undefined) {
       try { db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)').run(entry.id, entry.questionId); }
       catch (error) {

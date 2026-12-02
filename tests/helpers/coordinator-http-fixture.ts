@@ -121,7 +121,7 @@ export function boundaryEvidence(root: string, task: string, conversationId: str
 }
 
 export async function assertQuestionContext(h: Awaited<ReturnType<typeof fixture>>, task: string,
-  input: { conversationId: string; id: string; text: string; tasks: string[]; attachments: string[]; answers: { task: string; question: string }[] }) {
+  input: { conversationId: string; id: string; text: string; attachments: string[]; answers: { task: string; question: string }[] }) {
   const before = boundaryEvidence(h.root, task, input.conversationId);
   const previous = h.records(input.conversationId).map(row => ({ id: row.id, run: row.run?.id }));
   const response = await h.post('/api/coordinator/messages', input);

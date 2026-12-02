@@ -72,7 +72,7 @@ async function fixture(conversation: ServedConversation = answered()) {
   });
   const snapshot = server.snapshot('a');
   const source = indexOf(tree());
-  const index = { ...source, person: { settings: 'settings0', notices: null,
+  const index = { ...source, person: { settings: 'settings0', notices: null, snippets: null,
     coordinator: { id: snapshot.conversation.id, revision: snapshot.revision } } };
   await restoreReadPersistence(queryClient);
   receiveFullIndex(queryClient, index); useConnection.setState({ state: 'live', offline: false });

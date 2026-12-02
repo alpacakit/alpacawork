@@ -4,10 +4,13 @@
     "failed": "无法标为已读。请重新加载后确认。",
     "undo": "撤销"
   },
+  "beta": "测试版",
+  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
-      "label": "在输入框对话的 AI：{{ai}}。点按可在设置中更改",
-      "none": "没有可在输入框对话的 AI，无法发送。点按打开设置",
+      "label": "在输入框对话的 AI：{{ai}}。",
+      "none": "没有可在输入框对话的 AI，无法发送。",
+      "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
     "attached": "仅附件",
@@ -17,7 +20,7 @@
       "tookOver": "{{agent}} 接手了"
     },
     "clear": "清空对话",
-    "clearAbout": "清除消息和备忘，变为空对话。无法撤销",
+    "clearAbout": "清除消息和备忘。无法撤销",
     "clearConfirm": "再点一次即可清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
@@ -26,12 +29,11 @@
     "completeHint": "将 {{id}} 标记为已完成",
     "conflict": "同一 ID 下已收到不同的内容",
     "context": {
-      "autoBoth": "达到 {{tokens}} token 或上限的 {{percent}}% 时自动重置",
-      "autoPercent": "达到上限的 {{percent}}% 时自动重置",
-      "autoTokens": "达到 {{tokens}} token 时自动重置",
-      "tip": "用量与重置",
-      "title": "协调员的用量",
-      "waiting": "下一次回复后显示用量。"
+      "auto": "达到 {{tokens}} 时自动重置",
+      "noWindow": "上限未知",
+      "title": "对话用量",
+      "tokens": "{{used}} / {{window}} token",
+      "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
     "coordinatorAiChanged": "未发送：在输入框对话的 AI 已变更。请确认技能后再次发送。",
@@ -109,8 +111,8 @@
     "replyUnavailable": "无法获取回复对象",
     "resend": "重新发送",
     "reset": {
-      "about": "消息会保留。AI 只带着要点备忘重新开始",
-      "action": "重置协调员",
+      "about": "消息保留，AI 从要点备忘重新开始",
+      "action": "重置",
       "busy": "回复结束后可以重置",
       "done": "已重置协调员",
       "failed": "无法重置协调员。",
@@ -181,6 +183,7 @@
     "title": "协调员",
     "unconfirmed": "无法确认是否送达。",
     "unconfirmedToast": "无法确认是否送达。请在对话中重新发送或撤回。",
+    "undoSend": "撤销发送",
     "unknown": "原因不明",
     "viewImage": "放大查看 {{name}}",
     "waitingCount_other": "{{count}} 条待发送",
@@ -306,6 +309,7 @@
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "管理任务、委托工作，都在这里",
+    "placeholderContinue": "补充指示后，会接着之前的进度继续",
     "placeholderFolded": "有什么需求都写在这里",
     "placeholderProject": "关于此项目的指示或问题",
     "placeholderTask": "关于 {{id}} 的指示或问题",
@@ -329,6 +333,13 @@
     "skillsChanged": "请从此智能体可用的技能中重新选择",
     "skillsUnavailable": "无法确认可用的技能",
     "skipAnswer": "不回答这个提问",
+    "snippetCategories": "分类",
+    "snippetExample": "完成后，让另一个 AI（不是制作者）检查，再向我汇报。",
+    "snippetExampleMark": "示例",
+    "snippets": "插入快捷短语",
+    "snippetsAll": "全部",
+    "snippetsManage": "管理",
+    "snippetsUnread": "无法读取快捷短语",
     "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。关闭前请先复制你的文字。",
     "tasks": "插入任务或项目",
     "touchEnterHint": "Enter 换行 · 用按钮发送（⌘/Ctrl+Enter 也可发送）",

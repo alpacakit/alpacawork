@@ -1,0 +1,473 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema } from '@alpacawork/contract';
+import { analysisTurnsViewSchema } from '@alpacawork/contract/analysis';
+import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
+import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
+import type { TaskActor, TaskLog } from '@alpacawork/raw';
+import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
+import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
+import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
+import { readAnalysisTurn } from '@alpacawork/backend/test-dist/analysis/turn-detail.js';
+import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
+import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
+import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
+import { reportWords } from '@alpacawork/backend/test-dist/receiver/history-turn-words.js';
+import { affected } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { ProjectedHistory, type HistoryEvent } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { at, bundle, entry, FakeRecords, frame, pv } from './helpers/projection-read-fixture.ts';
+import { coordinatorRecord, record } from './runs-fixtures.ts';
+
+const human: TaskActor = { kind: 'human' };
+const owner: TaskActor = { kind: 'placement', placementId: 'owner' };
+const run = (id: string, task: string, placementId: string, requestId: string, from: number, to: number, extra: Partial<RunRecord> = {}) =>
+  record(id, { task, placementId, requestId, created_at: at(from), started_at: at(from), ended_at: at(to),
+    role: placementId.includes('worker') ? 'worker' : 'owner', state: 'succeeded', pids: { manager: null, agent: 100 }, ...extra });
+const request = (id: string, taskId: string, placementId: string, n: number, author: TaskActor, runId: string | null,
+  extra: Partial<StoredRequest> = {}): StoredRequest => ({ id, taskId, placementId, placementRevision: 1, taskHash: 'a'.repeat(64),
+  waitCycleId: null, headRunId: null, aboutRunId: null, mode: 'new', purpose: 'instruction', body: 'Measure the release checklist.',
+  author, submittedAt: at(n), deliveryState: 'queued', runId, ...extra });
+const place = (taskId: string, id: string, endedAt: string | null = null): StoredPlacement =>
+  ({ id, taskId, agentId: id, profileKey: 'fake', responsible: !id.includes('worker'), active: endedAt === null, revision: 1, startedAt: at(0), endedAt });
+const report = (id: string, n: number, runId: string) => entry(id, n, { actor: owner, runId, fromState: 'doing', toState: 'done' });
+const decision = (id: string, n: number, of: string, code: 'fix' | 'redo' | 'adopted'): TaskLog =>
+  entry(id, n, { actor: owner, kind: 'request_accepted', reason: { taken: taken(of, code) } });
+const taken = (of: string, code: 'fix' | 'redo' | 'adopted') => ({ of, code, cause: code === 'adopted' ? null : 'shortfall' as const, aspects: [] });
+
+test('History groups linked instructions, keeps actionable records in view and opens a turn on an answer', () => {
+  const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
+    ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
+  const rows = [
+    event('before', 0, 'comment'),
+    event('words', 2, 'dialogue', { author: human, summary: 'I sent the work on.' }),
+    event('instruction', 2, 'request', { author: { kind: 'main' }, message: 'words' }),
+    event('more', 3, 'request', { author: human }),
+    event('failure', 4, 'error', { fromChild: true }),
+    event('waiting', 5, 'review', { author: { kind: 'owner', profileKey: 'fake' }, open: true }),
+    event('question', 6, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user' }),
+    event('answer', 7, 'answer', { author: human, answers: 'question' }),
+    event('follow', 8, 'request', { author: { kind: 'main' }, answers: 'question' }),
+    event('parent', 9, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } }),
+    event('child-job', 10, 'report', { author: { kind: 'owner', profileKey: 'fake' }, fromChild: true, runId: 'R9' }),
+    event('note', 11, 'comment'),
+  ].sort(compareHistoryEvents);
+  const turns = historyTurnBoundaries(rows);
+  assert.deepEqual(turns.boundaries.map(turn => turn.key), ['before', 'words', 'answer']);
+  assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, turns.parts.get(row)])), {
+    before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
+    more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, waiting: { key: 'words', part: 'notice' },
+    question: { key: 'words', part: 'result' }, answer: { key: 'answer', part: 'ask' }, follow: { key: 'answer', part: 'covered' },
+    parent: { key: 'answer', part: 'ask' }, 'child-job': { key: 'answer', part: 'told' }, note: { key: 'answer', part: 'work' },
+  });
+  assert.equal(turns.boundaries.at(-1)?.result, null);
+  assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+});
+
+test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'history-turn-verdict-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = bundle('T2', 'P1', [decision('w2', 8, 'w1', 'fix'), decision('w3', 12, 'w2', 'redo'), decision('then', 16, 'w3', 'adopted'), report('done', 20, 'R1')]);
+  const ask = request('start', 'T2', 'owner', 1, human, 'R1');
+  const first = request('w1', 'T2', 'worker', 4, owner, 'R2');
+  const fix = request('w2', 'T2', 'worker', 8, owner, 'R3', { reason: { taken: taken('w1', 'fix') } });
+  const redo = request('w3', 'T2', 'worker', 12, owner, 'R4', { reason: { taken: taken('w2', 'redo') } });
+  const records = [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'worker', 'w1', 4, 6),
+    run('R3', 'T2', 'worker', 'w2', 8, 10, { newConversation: { because: 'asked' } }), run('R4', 'T2', 'worker', 'w3', 12, 14)];
+  const tallies = new RunTallyCache(root);
+  const read = async (mode: 'adopted' | 'failed' | 'released') => {
+    const released = mode === 'released';
+    const current = { ...home, placements: [place('T2', 'owner'), place('T2', 'worker', released ? at(11) : null)],
+      runs: released ? records.slice(0, 2) : mode === 'failed' ? [...records.slice(0, 3), { ...records[3]!, state: 'failed' as const }] : records,
+      requests: released ? [ask, first, { ...fix, runId: null }] : [ask, first, fix, redo] };
+    const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current]));
+    const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+    const work = taskTurnsSchema.parse(await history.work(point, 'T2', ['start'], tallies)).turns.start!;
+    assert.equal(page.turns.start?.version, work.version);
+    assert.equal(page.turns.start?.seats, work.seats.filter(seat => ['owner', 'member'].includes(seat.role)).length);
+    return work.jobs;
+  };
+  const adopted = await read('adopted');
+  const firstJob = adopted.find(job => job.id === 'w1')!;
+  assert.deepEqual(firstJob.verdicts, [{ code: 'fix', cause: 'shortfall', aspects: [], note: null, at: at(8), by: 'asker',
+    next: { end: 'sentBack', at: at(12), job: 'w2', later: false, last: { end: 'adopted', at: at(16) } } }]);
+  assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6) });
+  assert.deepEqual(adopted.find(job => job.id === 'w2')?.conversation, [{ at: at(8), change: { change: 'new', because: 'asked' } }]);
+  const failed = await read('failed');
+  assert.equal(failed.find(job => job.id === 'w3')?.report?.failure?.reason, 'failed');
+  assert.deepEqual(failed.find(job => job.id === 'w3')?.verdicts, []);
+  assert.equal(failed.find(job => job.id === 'w1')?.verdicts[0]?.next?.last.end, 'failed');
+  assert.deepEqual((await read('released')).find(job => job.id === 'w1')?.verdicts[0]?.next?.last, { end: 'dropped', at: at(11) });
+});
+
+test('a Run woken by a return goes on with what was asked last, and the work it had sent stays where it was sent', async () => {
+  const home = bundle('T2', 'P1', [entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Which?', runId: 'R1', decide: [{ decide_kind: 'choose', decide_question: 'Which?' }] }),
+    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked' })]);
+  const current = { ...home, placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
+      request('more', 'T2', 'owner', 9, human, 'R3', { answersQuestion: 'asked' } as Partial<StoredRequest>), request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R3', 'T2', 'owner', 'more', 9, 11), run('R4', 'T2', 'owner', 'wake', 13, 15)],
+    returns: [{ id: 'ret', requestId: 'w1', outcome: 'succeeded', toTaskId: 'T2', boundaryRunId: 'R2', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
+      deliveries: [{ wakeRequestId: 'wake', reservedAt: at(13), receivedAt: at(13), consumedAt: at(15), releasedAt: null, releaseReason: null }], resolution: null }] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
+  const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1)]);
+  assert.deepEqual(turns.start?.jobs.map(job => job.id), ['w1']);
+  assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9), at(13)]);
+});
+
+test('a grandchild launch and a new tally invalidate only the work that can change', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'history-turn-version-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const task = { ...bundle('T2', 'P1', [report('first', 8, 'R1')]), placements: [place('T2', 'owner')],
+    requests: [request('q1', 'T2', 'owner', 1, human, 'R1'), request('q2', 'T2', 'owner', 10, human, 'R2')],
+    runs: [run('R1', 'T2', 'owner', 'q1', 1, 8), run('R2', 'T2', 'owner', 'q2', 10, 20)] };
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child')],
+    requests: [request('q3', 'T3', 'child', 11, owner, 'R3')], runs: [run('R3', 'T3', 'child', 'q3', 11, 18, { caller: { run: 'R2' } })] };
+  const req = request('q4', 'T4', 'grand-worker', 12, { kind: 'placement', placementId: 'child' }, 'R4',
+    { body: '## Goal —\n- **Done?** Check the grandchild first.' });
+  const grandchild = { ...bundle('T4', 'T3'), placements: [place('T4', 'grand-worker')], requests: [req] };
+  const queued = run('R4', 'T4', 'grand-worker', 'q4', 12, 16, { state: 'queued', started_at: null, ended_at: null, caller: { run: 'R3' },
+    pids: { manager: null, agent: null } });
+  class Records extends FakeRecords {
+    private readonly ready: boolean;
+    constructor(ready: boolean, version: number, run: RunRecord) {
+      super([bundle('P1'), task, child, { ...grandchild, runs: [run] }], pv(version));
+      this.ready = ready;
+    }
+    tallyReady(id: string) { return id === 'R4' && this.ready; }
+  }
+  const v1 = new Records(false, 1, queued);
+  const v2 = new Records(false, 2, { ...queued, state: 'running', started_at: at(13), pids: { manager: 99, agent: 100 } });
+  const v3 = new Records(false, 3, { ...queued, state: 'succeeded', started_at: at(13), ended_at: at(16), pids: { manager: null, agent: 100 },
+    compactions: [{ at: at(14), beforeTokens: 1000, afterTokens: 500, windowTokens: null }] });
+  const v4 = new Records(true, 4, v3.run('R4') as RunRecord);
+  const rows = { before: () => undefined, after: () => undefined };
+  const scope = affected({ keys: [{ kind: 'run', id: 'R4' }], before: v1, after: v2, owners: new Set(['T4']) }, rows);
+  assert.ok(scope.tasks.get('T2')?.has('history'));
+  const ready = affected({ keys: [{ kind: 'tally', id: 'R4' }], before: v3, after: v4, owners: new Set() }, rows);
+  assert.ok(ready.tasks.get('T2')?.has('history'));
+  const history = new ProjectedHistory(), cache = new RunTallyCache(root);
+  const point = (records: FakeRecords) => frame(records, { requiredPv: { view: {}, history: { T2: records.pv }, page: {}, search: {}, timeline: {} } });
+  const before = history.read(point(v1), 'T2').turns;
+  const running = history.read(point(v2), 'T2').turns;
+  const ended = history.read(point(v3), 'T2').turns;
+  assert.equal(before.q1?.version, running.q1?.version);
+  assert.equal(before.q1?.version, ended.q1?.version);
+  assert.notEqual(before.q2?.version, running.q2?.version);
+  assert.notEqual(running.q2?.version, ended.q2?.version);
+  const missing = (await history.work(point(v3), 'T2', ['q2'], cache)).turns.q2!;
+  assert.deepEqual(missing.jobs.find(job => job.id === 'q4')?.skills, []);
+  const folder = runFolder(root, 'R4');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.tally), JSON.stringify({ ...new TallyParser('codex', 'fake', null).finish('complete'),
+    skills: { inspect: { call: 0, read: 2 } }, mcp: { 'docs:read': 3, 'docs:list': 1 } }));
+  const collected = history.read(point(v4), 'T2').turns;
+  assert.equal(collected.q1?.version, ended.q1?.version);
+  assert.notEqual(collected.q2?.version, ended.q2?.version);
+  const work = (await history.work(point(v4), 'T2', ['q2', 'not-a-turn'], cache)).turns;
+  assert.equal(work.q2?.version, collected.q2?.version);
+  assert.equal(work['not-a-turn'], undefined);
+  const job = work.q2?.jobs.find(job => job.id === 'q4');
+  assert.equal(job?.request?.words, 'Done? Check the grandchild first.');
+  assert.equal(work.q2?.seats.find(seat => seat.key === job?.seat)?.aim, 'Done? Check the grandchild first.');
+  assert.equal(work.q2?.seats.find(seat => seat.role === 'child')?.aim, child.task.meta.title);
+  assert.deepEqual(job?.skills, ['inspect']);
+  assert.deepEqual(job?.mcp, [{ name: 'docs', calls: 4 }]);
+  assert.equal(job?.conversation[0]?.change.change, 'compacted');
+  rmSync(join(folder, RUN_FILES.tally));
+  assert.deepEqual((await history.work(point(v4), 'T2', ['q2'], cache)).turns.q2, work.q2, 'the completed tally is held');
+  // The figures are another version once a Run they count ended and once its tally is here, not as one starts.
+  const figures = [v1, v2, v3, v4].map(records => history.read(point(records), 'T2').figures!);
+  assert.equal(new Set(figures.map(each => each.self)).size, 1);
+  assert.equal(figures[0]!.subtree, figures[1]!.subtree);
+  assert.notEqual(figures[1]!.subtree, figures[2]!.subtree);
+  assert.notEqual(figures[2]!.subtree, figures[3]!.subtree);
+  const own = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'self', cache));
+  const subtree = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'subtree', cache));
+  assert.equal(own.runs, 2);
+  assert.equal(subtree.runs, 4);
+  assert.equal(subtree.tokensUnknown, 4);
+  assert.equal(subtree.usesUnknown, 3);
+  assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 1 }]);
+  assert.deepEqual(subtree.mcp, [{ name: 'docs', calls: 4 }]);
+  assert.deepEqual(subtree.models.find(row => row.role === 'childMember')?.words, ['Done? Check the grandchild first.']);
+  const marked = { ...child, task: { ...child.task, meta: { ...child.task.meta, log: [decision('recorded-later', 28, 'q4', 'adopted')] } } };
+  const v5 = new Records(true, 5, v3.run('R4') as RunRecord);
+  v5.bundles.set('T3', marked);
+  const late = history.read(point(v5), 'T2').turns;
+  assert.equal(late.q1?.version, collected.q1?.version);
+  assert.notEqual(late.q2?.version, collected.q2?.version);
+  assert.equal((await history.work(point(v5), 'T2', ['q2'], cache)).turns.q2?.jobs.find(job => job.id === 'q4')?.verdicts[0]?.code, 'adopted');
+});
+
+test('the coordinator’s execution is read directly from the linked message and excluded from the reserved row count', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'history-turn-coordinator-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const main: TaskActor = { kind: 'main', provider: 'codex', conversationId: 'space', message: 'screen-message' };
+  const counters = { input: 9, output: 7, cacheRead: 3, cacheWrite: 0 };
+  const execution = coordinatorRecord('R70', { state: 'succeeded', created_at: at(1), started_at: at(2), ended_at: at(3),
+    pids: { manager: null, agent: 100 }, usage: { conversation: null, run: counters, includesEarlier: false } });
+  class Records extends FakeRecords {
+    override coordinatorRun(message?: string) {
+      return message === 'screen-message' ? { agent: execution.agent, modelId: null, effort: null, execution } : undefined;
+    }
+  }
+  const task = { ...bundle('T2'), dialogues: [{ taskId: 'T2', messageId: 'screen-message', at: at(1), words: 'Please measure.', answer: 'I sent it.' }],
+    placements: [place('T2', 'owner')], requests: [request('q1', 'T2', 'owner', 2, main, 'R1')],
+    runs: [run('R1', 'T2', 'owner', 'q1', 2, 5)] };
+  const folder = runFolder(root, execution.id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.tally), JSON.stringify({ ...new TallyParser('codex', 'fake', null).finish('complete'),
+    skills: { inspect: { call: 1, read: 0 } } }));
+  const point = frame(new Records([bundle('P1'), task])), history = new ProjectedHistory();
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+  const work = taskTurnsSchema.parse(await history.work(point, 'T2', ['screen-message'], new RunTallyCache(root))).turns['screen-message']!;
+  assert.equal(page.turns['screen-message']?.seats, 1);
+  assert.deepEqual(work.seats.filter(seat => seat.role === 'coordinator').map(({ agents, ms, tokens, skills }) => ({ agents, ms, tokens, skills })),
+    [{ agents: 1, ms: 1000, tokens: 19, skills: ['inspect'] }]);
+  const usage = work.jobs.find(job => job.id === execution.id);
+  assert.equal(usage?.at, at(2));
+  assert.deepEqual(usage?.skills, ['inspect']);
+  // Shown elsewhere: the request it made stays, its message's execution does not.
+  const elsewhere = frame(new Records([bundle('P1'), { ...task, dialogues: [] }]));
+  const left = Object.values(taskTurnsSchema.parse(await new ProjectedHistory().work(elsewhere, 'T2', ['q1'], new RunTallyCache(root))).turns)[0]!;
+  assert.equal(left.jobs.some(job => job.id === execution.id), false);
+  assert.equal(taskTurnsInput.safeParse({ task: 'T2', turns: Array.from({ length: 13 }, (_, index) => `key-${index}`).join(',') }).success, false);
+});
+
+test('a request heading is its first line across the supported languages', () => {
+  const examples = [
+    ['## 依頼\n確認は不要です。履歴のサイズを計測してください。', '確認は不要です。履歴のサイズを計測してください。'],
+    ['Thank you!\nMeasure the response time. Keep the data.', 'Thank you!'],
+    ['Please do the following:\n- Verify the run tally.', 'Please do the following:'],
+    ['\n> 1. ### **Measure** [History](/history) ###', 'Measure History'],
+    ['- **Measure _History_ and check `[a](b)`**', 'Measure History and check [a](b)'],
+    ['## Goal — ###\nT42（History）\n- Clean up the export. Keep the log.', 'Clean up the export. Keep the log.'],
+    ['[alpacawork] Request for task\nT42（History） P1（App） Fix the export.', 'Fix the export.'],
+    ['## 目標：\n调整 **历史记录**。保留原始数据。', '调整 历史记录。保留原始数据。'],
+    ['## 简介\n## 委托：\n备份记录。', '备份记录。'],
+    ['**Solicitud:**\n- _Revisa_ los [registros](/logs).', 'Revisa los registros.'],
+    ['## Solicitação —\n1) **Reduza** a espera.', 'Reduza a espera.'],
+    ['## Goal: Fix the export', 'Goal: Fix the export'],
+    ['Ask Mr. Smith to keep file_name.', 'Ask Mr. Smith to keep file_name.'],
+    ['1. 中、2. 外', '中、2. 外'],
+    ['2026. 12. 1 に直す', '2026. 12. 1 に直す'],
+    ['```npm test``` を直す', 'npm test を直す'],
+    ['```ts\nconst size = 1;\n```', 'const size = 1;'],
+    [`Ask Mr. Smith to measure it. ${'Keep the log. '.repeat(20)}`, 'Ask Mr. Smith to measure it.'],
+    ['背景：\nRequest —', ''],
+  ];
+  for (const [body, words] of examples) assert.equal(requestHeading(body!).words, words, body);
+  assert.deepEqual(requestHeading('  Fix the export.  \n'), { words: 'Fix the export.', more: false });
+  assert.deepEqual(requestHeading('Fix the export.\nKeep the log.'), { words: 'Fix the export.', more: true });
+  // A pasted line as long as a request may be is read in no time.
+  const started = performance.now();
+  for (const line of [`# a${' '.repeat(150_000)}b`, `依頼 ${': '.repeat(75_000)}x`, '['.repeat(150_000), '`'.repeat(150_000), '*a'.repeat(75_000)]) requestHeading(line);
+  assert.ok(performance.now() - started < 1000);
+});
+
+test('reply headings still distinguish verification from the result', () => {
+  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）：一から作ろうとしている');
+  assert.equal(reportWords('## Summary\nI verified the fixture.\nThe history opens in one read.').words, 'The history opens in one read.');
+});
+
+test('a record stands in the turn of the work its Run was at, as the work itself does', async () => {
+  const says = (id: string, n: number, runId: string, toState: 'doing' | 'done') => entry(id, n, { actor: owner, runId, fromState: 'doing', toState });
+  const read = async (...bundles: ReturnType<typeof bundle>[]) => {
+    const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), ...bundles]));
+    const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+    const { turns } = await history.work(point, 'T2', Object.keys(page.turns ?? {}), new RunTallyCache('/none'));
+    return { turns, part: Object.fromEntries(page.events.map(event => [event.id, event.turn && `${event.turn.key} ${event.turn.part}`])) };
+  };
+  // A Run that took in the answer to its own question reports on the answer.
+  const answered = await read({ ...bundle('T2', 'P1', [
+    entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Use it?', runId: 'R1', decide: [{ decide_kind: 'accept', decide_question: 'Use it?' }] }),
+    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
+    entry('asked-again', 16, { kind: 'asked', actor: owner, askedTo: null, title: 'Use the revision?', runId: 'R1',
+      decide: [{ decide_kind: 'accept', decide_question: 'Use the revision?' }] }),
+    entry('answer-again', 18, { kind: 'answered', actor: human, questionId: 'asked-again', reason: { taken: taken('R1', 'adopted') } }),
+    says('done', 20, 'R1', 'done'),
+    entry('approved', 22, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
+  placements: [place('T2', 'owner'), place('T2', 'worker')],
+  requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w', 'T2', 'worker', 4, owner, 'R3'),
+    request('more', 'T2', 'owner', 9, human, 'R2'), request('wB', 'T2', 'worker', 12, owner, 'R4'),
+    request('wake', 'T2', 'owner', 19, owner, 'R5', { purpose: 'return_continuation' })],
+  returns: [{ id: 'ret', requestId: null, outcome: 'answer', toTaskId: 'T2', boundaryRunId: null, causeLogId: 'answer-again',
+    holdReason: null, holdProblemReason: null, createdAt: at(18), resolution: null,
+    deliveries: [{ wakeRequestId: 'wake', reservedAt: at(19), receivedAt: at(19), consumedAt: at(19), releasedAt: null, releaseReason: null }] }],
+  runs: [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'owner', 'more', 9, 9, { state: 'joined', into: 'R1' }),
+    run('R3', 'T2', 'worker', 'w', 4, 5, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'wB', 12, 15, { caller: { run: 'R1' } }),
+    run('R5', 'T2', 'owner', 'wake', 19, 19, { state: 'joined', into: 'R1' })] });
+  assert.equal(answered.part.asked, 'start result');
+  assert.equal(answered.part.done, 'answer-again result');
+  assert.deepEqual(['start', 'answer', 'answer-again'].map(key => answered.turns[key]?.verdicts.map(({ code, at }) => [code, at])),
+    [[['fix', at(8)], ['adopted', at(22)]], [['adopted', at(18)], ['adopted', at(22)]], [['adopted', at(22)]]]);
+  assert.deepEqual(answered.turns.start!.jobs.map(job => job.id), ['w']);
+  assert.deepEqual(answered.turns.answer!.jobs.map(job => job.id), ['wB']);
+
+  const replacedQuestion = await read({ ...bundle('T2', 'P1', [
+    entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
+    says('done', 8, 'R1', 'done'),
+    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } })]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 9, { supersededBy: 'R2' })] });
+  assert.equal(replacedQuestion.part.done, 'start result');
+  assert.equal(replacedQuestion.turns.start!.verdicts[0]?.code, 'fix', 'a later result in the turn does not hide the answer');
+
+  const approvedSince = await read({ ...bundle('T2', 'P1', [
+    entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
+    says('done', 8, 'R1', 'done'),
+    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
+    entry('approved', 12, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 9)] });
+  assert.deepEqual(approvedSince.turns.start!.verdicts.map(verdict => verdict.code), ['fix', 'adopted']);
+
+  // Woken by a return after a newer ask, a Run reports on the newer; the child's records are of the turn that sent the work.
+  const woken = await read({ ...bundle('T2', 'P1', [says('first', 7, 'R1', 'done'), says('woken', 14, 'R4', 'done')]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('next', 'T2', 'owner', 9, human, 'R3'),
+      request('wake', 'T2', 'owner', 13, owner, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R3', 'T2', 'owner', 'next', 9, 11), run('R4', 'T2', 'owner', 'wake', 13, 15)],
+    returns: [{ id: 'ret', requestId: 'c1', outcome: 'succeeded', toTaskId: 'T2', boundaryRunId: 'R5', causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(12),
+      deliveries: [{ wakeRequestId: 'wake', reservedAt: at(13), receivedAt: at(13), consumedAt: at(15), releasedAt: null, releaseReason: null }], resolution: null }] },
+  { ...bundle('T3', 'T2', [entry('child', 12, { actor: { kind: 'placement', placementId: 'child' }, runId: 'R5', fromState: 'doing', toState: 'done' })]),
+    placements: [place('T3', 'child')], requests: [request('c1', 'T3', 'child', 4, owner, 'R5'), request('c2', 'T3', 'child', 5, owner, 'R6')],
+    runs: [run('R5', 'T3', 'child', 'c1', 4, 12, { caller: { run: 'R1' } }), run('R6', 'T3', 'child', 'c2', 12, 14, { state: 'failed', reason: 'exit', caller: { run: 'R1' } })] });
+  assert.deepEqual([woken.part.child, woken.part.R6, woken.part.woken], ['start told', 'start notice', 'next result']);
+  assert.deepEqual(woken.turns.start!.jobs.map(job => job.id), ['c1', 'c2']);
+  assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'exit');
+
+  // A Run still at an older ask answers that one, and what is asked next is a turn of its own.
+  const late = await read({ ...bundle('T2', 'P1', [says('early', 3, 'R1', 'done'), says('late', 8, 'R1', 'done')]), placements: [place('T2', 'owner')],
+    requests: [request('a', 'T2', 'owner', 1, human, 'R1'), request('b', 'T2', 'owner', 5, human, 'R2'), request('c', 'T2', 'owner', 12, human, 'R3')],
+    runs: [run('R1', 'T2', 'owner', 'a', 1, 9), run('R2', 'T2', 'owner', 'b', 9, 11), run('R3', 'T2', 'owner', 'c', 12, 14)] });
+  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
+
+  // A correction another request joined is answered by the Run that took both in.
+  const reason = { taken: taken('w1', 'fix') };
+  const joined = await read({ ...bundle('T2', 'P1', [entry('w2', 8, { kind: 'request_accepted', actor: owner, reason })]),
+    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
+      request('w2', 'T2', 'worker', 8, owner, 'R3', { reason }), request('w3', 'T2', 'worker', 9, owner, 'R4')],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 30), run('R2', 'T2', 'worker', 'w1', 4, 6, { caller: { run: 'R1' } }),
+      run('R3', 'T2', 'worker', 'w2', 8, 12, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'w3', 9, 9, { state: 'joined', into: 'R3', caller: { run: 'R1' } })] });
+  assert.deepEqual(joined.turns.start!.jobs.find(job => job.id === 'w1')?.verdicts[0]?.next?.last, { end: 'reported', at: at(12) });
+});
+
+test('two questions from one Run are counted separately and name their original recipient', async () => {
+  const ask = (id: string, time: number) => entry(id, time, { kind: 'asked', actor: owner,
+    askedTo: 'T2', runId: 'R3', decide: [{ decide_kind: 'accept', decide_question: id }] });
+  const answer = (id: string, time: number, questionId: string, code: 'fix' | 'adopted') =>
+    entry(id, time, { kind: 'answered', questionId, actor: { kind: 'placement', placementId: 'grandparent' },
+      reason: { taken: taken('R3', code) } });
+  const target = { ...bundle('T4', 'T3', [ask('layout', 4), ask('wording', 5), report('done', 6, 'R3'),
+    answer('fix', 7, 'layout', 'fix'), answer('adopt', 8, 'wording', 'adopted')]),
+    placements: [place('T4', 'owner')],
+    requests: [request('start', 'T4', 'owner', 1, human, 'R3')],
+    runs: [run('R3', 'T4', 'owner', 'start', 1, 6)] };
+  const point = frame(new FakeRecords([bundle('P1'), bundle('T2'), bundle('T3', 'T2'), target]));
+  const work = (await new ProjectedHistory().work(point, 'T4', ['start'], new RunTallyCache('/none'))).turns.start!;
+  assert.deepEqual(work.verdicts.map(verdict => [verdict.code, verdict.question]),
+    [['fix', { id: 'layout', title: 'layout', askedTo: 'T2' }], ['adopted', { id: 'wording', title: 'wording', askedTo: 'T2' }]]);
+  const reader = new AnalysisTurnReader();
+  const grouped = analysisTurnsViewSchema.parse(await reader.read(point, { task: 'T4', by: 'taken' }, null, 'UTC', new Map(), new Map()));
+  assert.deepEqual(grouped.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]), [['adopted', 1], ['fix', 1]]);
+  const filtered = await reader.read(point, { task: 'T4', taken: 'fix' }, null, 'UTC', new Map(), new Map());
+  assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
+});
+
+test('a project has no turns: its History is what was asked of the Tasks under it and what they said', () => {
+  const page = new ProjectedHistory().read(frame(new FakeRecords([bundle('P1'), { ...bundle('T2', 'P1', [report('done', 4, 'R1')]),
+    placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 5)] }])), 'P1');
+  assert.deepEqual(page.events.map(event => [event.id, event.turn]), [['done', undefined], ['start', undefined]]);
+  assert.deepEqual(Object.keys(page.turns ?? {}), []);
+});
+
+test('words are taken from a line however long and odd in time that grows with it', () => {
+  const began = performance.now();
+  requestHeading('['.repeat(200_000));
+  requestHeading('[a]('.repeat(50_000));
+  reportWords('[a]('.repeat(50_000));
+  assert.ok(performance.now() - began < 1_000);
+});
+
+test('an answer that comes back as a return opens the turn its owner goes on in, and nobody idle has a line', async () => {
+  const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
+  const back = (id: string, requestId: string) => ({ id, requestId, outcome: 'answer' as const, toTaskId: 'T2', boundaryRunId: null, causeLogId: null, holdReason: null, holdProblemReason: null, createdAt: at(8),
+    deliveries: [{ wakeRequestId: 'wake', reservedAt: at(9), receivedAt: at(9), consumedAt: at(20), releasedAt: null, releaseReason: null }], resolution: null });
+  const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), asks('next?', 18, 'R3'),
+    entry('placed', 12, { kind: 'placement_changed', actor: human, placementEffect: 'member', reason: { placed: { code: 'policy' } } })]),
+  placements: [place('T2', 'owner'), place('T2', 'worker')],
+  requests: [request('start', 'T2', 'owner', 1, human, 'R1'),
+    request('joined', 'T2', 'owner', 3, human, 'R2', { body: '## Tarea:\n- **Revisa** los registros. Conserva los datos.' }),
+    request('w1', 'T2', 'worker', 4, owner, 'R4'),
+    request('wake', 'T2', 'owner', 9, owner, 'R3', { purpose: 'return_continuation' }), request('w2', 'T2', 'worker', 10, owner, 'R5')],
+  runs: [run('R1', 'T2', 'owner', 'start', 1, 7), run('R2', 'T2', 'owner', 'joined', 3, 3, { state: 'joined', into: 'R1' }), run('R3', 'T2', 'owner', 'wake', 9, 20),
+    run('R4', 'T2', 'worker', 'w1', 4, 12, { caller: { run: 'R1' } }), run('R5', 'T2', 'worker', 'w2', 10, 15, { caller: { run: 'R3' } })],
+  returns: [back('ret', 'w1')] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+  const part = Object.fromEntries(page.events.map(event => [event.id, `${event.turn!.key} ${event.turn!.part}`]));
+  assert.deepEqual([part['first?'], part.answer, part['next?']], ['start result', 'answer ask', 'answer result']);
+  const { turns } = await history.work(point, 'T2', ['start', 'answer'], new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(turns.start!.jobs.filter(job => job.request).map(job => job.id), ['w1']);
+  assert.deepEqual(turns.answer!.jobs.filter(job => job.request).map(job => job.id), ['w2']);
+  assert.deepEqual(turns.answer!.working.map(span => span.from), [at(9)]);
+  for (const turn of [turns.start!, turns.answer!]) assert.deepEqual(turn.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.ms > 0]), [['owner', true], ['member', true]]);
+  assert.deepEqual([page.turns!.start!.seats, page.turns!.answer!.seats], [2, 2]);
+  const index = history.turnRecords(point, 'T2'), input = { task: 'T2', turn: 'start' };
+  const cache = new RunTallyCache('/none', (async () => null) as never);
+  const detail = await readAnalysisTurn(index, input, point.generation, cache, new Map());
+  assert.ok('asks' in detail);
+  assert.deepEqual(detail.asks.map(ask => ask.id), ['joined', 'start']);
+  assert.equal(detail.asks[0]?.words, 'Revisa los registros. Conserva los datos.');
+  assert.equal(page.events.find(event => event.id === 'joined')?.title, detail.asks[0]?.words);
+  assert.deepEqual(await readAnalysisTurn(index, { ...input, job: 'joined' }, point.generation, cache, new Map()),
+    { source: 'user', text: current.requests[1]!.body });
+});
+
+test('a reported model labels analysis without splitting a restarted owner’s History seat', async () => {
+  const launch = { ...record('R1').launch, values: { model: 'opus', effort: 'high' } };
+  const current = { ...bundle('T2', 'P1'),
+    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('work', 'T2', 'worker', 3, owner, 'R2'),
+      request('wake', 'T2', 'owner', 6, owner, 'R3', { purpose: 'return_continuation' })],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 4, { launch }),
+      run('R2', 'T2', 'worker', 'work', 3, 5, { caller: { run: 'R1' } }),
+      run('R3', 'T2', 'owner', 'wake', 6, 9, { launch, state: 'running', ended_at: null })],
+  };
+  const history = new ProjectedHistory(), cache = new RunTallyCache('/none', (async () => null) as never);
+  const frameOfTurn = frame(new FakeRecords([bundle('P1'), current as never]));
+  const input = { task: 'T2', turn: 'start' }, index = history.turnRecords(frameOfTurn, 'T2');
+  const before = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map());
+  const after = await readAnalysisTurn(index, input, frameOfTurn.generation, cache, new Map([['R1', 'claude-opus-5-5']]));
+  const screen = await history.work(frameOfTurn, 'T2', ['start'], cache);
+
+  assert.ok('seats' in before && 'seats' in after);
+  assert.notEqual(after.version, before.version);
+  const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
+  assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
+  assert.deepEqual(after.seats.filter(seat => seat.role === 'owner').map(seat => [seat.key, seat.modelId]), [[ownerSeats[0]!.key, 'claude-opus-5-5']]);
+  assert.deepEqual(Object.fromEntries(after.jobs.flatMap(job => job.assignments).map(({ run, modelId }) => [run, modelId])),
+    { R1: 'claude-opus-5-5', R2: null, R3: 'opus' });
+});
+
+test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
+  const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
+  const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), report('done', 20, 'R1')]),
+    placements: [place('T2', 'owner'), { ...place('T2', 'worker1'), profileKey: 'claude' }, { ...place('T2', 'worker2'), profileKey: 'codex' }],
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1', { reason: { placed: { code: 'exception', note: 'limited' } } }), request('wake', 'T2', 'owner', 9, owner, 'R2', { purpose: 'return_continuation' }),
+      request('w1', 'T2', 'worker1', 12, owner, 'R3'), request('w2', 'T2', 'worker2', 14, owner, null)],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'owner', 'wake', 9, 9, { state: 'joined', into: 'R1', caller: { run: 'R1' } }),
+      run('R3', 'T2', 'worker1', 'w1', 12, 15, { agent: 'claude', caller: { run: 'R1' } })] };
+  const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
+  const { turns } = await history.work(point, 'T2', ['start', 'answer'], new RunTallyCache('/none', (async () => null) as never));
+  assert.deepEqual(page.events.filter(event => ['first?', 'done', 'w1'].includes(event.id)).map(event => `${event.id} ${event.turn!.key}`).sort(), ['done answer', 'first? start', 'w1 answer']);
+  assert.deepEqual(turns.start!.notes.map(note => note.kind === 'placed' && note.note), ['limited']);
+  assert.deepEqual(page.turns!.start!.reasons, ['placed:exception']);
+  assert.deepEqual(turns.answer!.seats.filter(seat => seat.role === 'member').map(seat => seat.agent), ['claude', 'codex']);
+});

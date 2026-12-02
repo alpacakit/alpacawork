@@ -53,6 +53,7 @@ type Environment = ReturnType<typeof readControlEnvironment>;
 type Settings = ReturnType<typeof seatSettings>;
 export interface WorkspaceObservations {
   /** Supplied by the file worker: this callback must return its already collected result, without traversing folders. */
+  tallies?(): Iterable<RunId>;
   files?(task: TaskId): TaskBundle['files'];
   /** The Run watcher can supply already observed folder facts at the same observation boundary. */
   runFiles?(run: ReadRunRecord): RunFileRecord;
@@ -73,7 +74,7 @@ const rowOrder = (a: { submittedAt: string; id: string }, b: { submittedAt: stri
   a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 /** Immutable Request arrays share their lookup across publications; replacement arrays get a fresh lookup. */
 const requestIndexes = new WeakMap<TaskBundle['requests'], ReadonlyMap<string, TaskBundle['requests'][number]>>();
-function requestIn(requests: TaskBundle['requests'], id: string): TaskBundle['requests'][number] | undefined {
+export function requestIn(requests: TaskBundle['requests'], id: string): TaskBundle['requests'][number] | undefined {
   let index = requestIndexes.get(requests);
   if (!index) {
     index = new Map(requests.map(request => [request.id, request]));
@@ -144,7 +145,10 @@ const freshBundle = (task: TaskBundle['task']): TaskBundle => ({ task, placement
   dialogues: [], answerTexts: {}, requestedByUser: null, files: [] });
 const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files'];
 
+const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
+
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
+  private tallies = new RecordsMap<true>();
   private bundles = new RecordsMap<TaskBundle>();
   private runs = new RecordsMap<RunFact>();
   private coordinatorFileIndex = new RecordsMap<WatchedRun>();
@@ -165,6 +169,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   constructor(private readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
+    next.tallies = this.tallies;
     next.bundles = this.bundles; next.runs = this.runs; next.runErrors = this.runErrors; next.identities = this.identities;
     next.coordinatorFileIndex = this.coordinatorFileIndex;
     next.ownerIdentities = this.ownerIdentities; next.conversations = this.conversations;
@@ -256,6 +261,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return readPoint(db, () => {
       const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
       next.config = next.configuration();
+      for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
       const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
       try {
         for (const row of db.prepare('SELECT id FROM runs ORDER BY id').all()) {
@@ -395,7 +401,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readIdentity(db: DatabaseSync, key: ChangeKey): Identity | undefined {
     if (key.kind === 'activity' && this.identities.has(this.identityKey(key))) return this.identities.get(this.identityKey(key));
     const kind = key.kind === 'activity' ? 'run' : key.kind;
-    if (kind === 'files' || kind === 'config' || kind === 'person') return undefined;
+    if (kind === 'files' || kind === 'config' || kind === 'person' || kind === 'tally') return undefined;
     const primary = ownerLookup[kind as DatabaseChangeKind](db, [key.id]).get(key.id);
     const identity = primary ? { primary, ...(key.kind === 'input' ? { instruction: inputInstruction(db, key.id) } : {}) } : undefined;
     const canonical = this.identityKey(key), before = this.identities.get(canonical);
@@ -502,6 +508,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
     for (const key of keys) {
       yield;
+      if (key.kind === 'tally') {
+        next.tallies = next.tallies.set(key.id, true);
+        continue;
+      }
       const before = this.identities.get(this.identityKey(key));
       const after = next.readIdentity(db, key);
       const ids = unique([...identities(before), ...identities(after)]);
@@ -711,12 +721,23 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const id = folder.startsWith('tasks/') ? folder.slice(6) : folder;
     return this.bundle(id) ? id : undefined;
   }
+  tallyReady(id: RunId): boolean { return this.tallies.get(id) === true; }
+  coordinatorRequestOfRun(id: RunId): string | undefined {
+    const record = this.runs.get(id)?.record;
+    return record?.role === 'coordinator' ? record.requestId : undefined;
+  }
   coordinatorRun(message: string): CoordinatorRunFact | undefined {
     const id = this.runByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
     if (run?.role !== 'coordinator') return undefined;
     const actual = carrierOf(run, key => this.runs.get(key)?.record);
-    if (!actual) return undefined;
-    return { agent: actual.agent, modelId: actual.launch.values.model?.trim() || null, effort: actual.launch.values.effort?.trim() || null };
+    if (actual?.role !== 'coordinator') return undefined;
+    let fact = coordinatorFacts.get(actual);
+    if (!fact) {
+      fact = { agent: actual.agent, modelId: actual.launch.values.model?.trim() || null,
+        effort: actual.launch.values.effort?.trim() || null, execution: actual };
+      coordinatorFacts.set(actual, fact);
+    }
+    return fact;
   }
   catalog(): FieldCatalog { return this.fields; }
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string] {

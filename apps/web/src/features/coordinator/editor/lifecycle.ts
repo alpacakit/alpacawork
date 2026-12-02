@@ -1,5 +1,5 @@
 /**
- * A coordinator draft's lifecycle: the one rule for what may change its Task labels, which are all its recipients.
+ * A coordinator draft's lifecycle: the one rule for what may change its Task labels.
  *
  * The screen shows on two layers: the Task in the panel, over the list narrowed to the project in view.
  *
@@ -7,7 +7,7 @@
  *   (the screen's seed).
  * - `composing`: the person wrote, chose an answer, put a label in or took one off. What the screen opens no longer
  *   changes it, while anything of theirs is left in it. With nothing left, an opening seeds it again.
- * - Files say nothing about recipients: attaching leaves the phase as it is, and a seed or a close keeps the files.
+ * - Files say nothing about labels: attaching leaves the phase as it is, and a seed or a close keeps the files.
  * - `seen` and `seenProject`: what each layer was last observed to show, kept in either phase and across reloads. Only
  *   what a layer had not shown is an opening: a Task new in the panel, else a project new in view with no panel over
  *   it. The project under the panel is noted too, so the list come back behind a closed panel opens nothing; a project
@@ -19,7 +19,7 @@
  *   Anything else in it keeps the draft as it is.
  *
  * A locally submitted send leaves the current labels as prepared context; its body is retained only for delivery/recovery.
- * Admission consumes that retained body, never restores recipients from it. What was seen is carried: the same panel adds nothing,
+ * Admission consumes that retained body, never restores labels from it. What was seen is carried: the same panel adds nothing,
  * another opened Task replaces the labels. A refused send comes back as it was sent, `composing`. The phase is the draft's
  * own record; what is written is read only to see that nothing is left.
  */
@@ -97,11 +97,11 @@ export function offered(values: Values, line: Document['content'][number]): Valu
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });
-/** Admission leaves the current input's remaining labels, with what was seen; it never restores the sent recipients. */
+/** Admission leaves the current input's remaining labels, with what was seen; it never restores the sent labels. */
 export function afterSend(values: Values, remaining: Document): Values {
   return { doc: JSON.stringify(contextLabels(remaining)), phase: 'prepared', seen: values.seen ?? '', seenProject: values.seenProject ?? '', requestId: crypto.randomUUID() };
 }
-/** Task recipients remain the context for the next message, including when it was already being written. */
+/** Task labels remain the context for the next message, including when it was already being written. */
 function contextLabels(current: Document): Document {
   const labels = [...new Map(inlines(current).flatMap(node => node.type === 'taskLabel' ? [[node.attrs.id, node.attrs] as const] : [])).values()];
   return labelsDocument(labels);

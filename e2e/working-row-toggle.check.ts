@@ -45,7 +45,7 @@ const frames = (row: Locator) => row.evaluate(item => new Promise<{ heights: num
     const box = note.getBoundingClientRect(), clip = note.closest('[data-disclosure-body]')?.getBoundingClientRect();
     return box.height >= 1 && (!clip || clip.height >= Math.min(box.height, 1));
   });
-  const copies = () => item.querySelector('[data-working-person]')!.querySelectorAll('[data-working-note]').length;
+  const copies = () => item.querySelectorAll('[data-working-note]').length;
   // What the lead's body shows under the end of its words: nothing, on any frame.
   const band = () => {
     const body = item.querySelector<HTMLElement>('[data-working-person] [data-disclosure-body]')!;
@@ -73,7 +73,7 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
   await page.addInitScript(() => {
     const seen = window as unknown as { disclosureMoves: number };
     seen.disclosureMoves = 0;
-    document.addEventListener('transitionrun', event => { if ((event.target as Element).matches?.('[data-disclosure-body]')) seen.disclosureMoves++; }, true);
+    document.addEventListener('transitionrun', event => { if ((event.target as Element).matches?.('[data-working-here] [data-disclosure-body]')) seen.disclosureMoves++; }, true);
   });
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
@@ -110,9 +110,9 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
       expect(new Set(seen.copies), 'the words are drawn once on every frame').toEqual(new Set([1]));
       expect(Math.max(...seen.bands), 'no empty band under the words').toBeLessThanOrEqual(1);
     }
-    // With one person at work, the card has the same room over its first line's capitals as under its last line's baseline.
+    // The lead's own part of the card has the same room over its first line's capitals as under its last line's baseline.
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
-    const card = page.locator('[data-working-row] > div');
+    const card = page.locator('[data-working-here]').locator('..');
     await expect(card.locator('[data-working-steps]')).toBeVisible();
     const room = await card.evaluate(box => {
       const { top, bottom } = box.getBoundingClientRect();

@@ -38,9 +38,24 @@ AI に任せること、先に聞いてほしいこと、してほしくない�
 | --- | --- |
 | Claude Code、Codex | それぞれの CLI でのサインイン |
 | GitHub Copilot | GitHub CLI のサインイン（`gh auth login`）。本体は同梱 |
+| Antigravity (`agy`) | 端末で `agy` を起動してサインイン |
 | Grok Build、pi | サインインか API キー |
+| OpenCode (`opencode`) | サーバーの PC で [OpenCode 2](https://opencode.ai/docs/) のモデル提供元を設定 |
+
+alpacawork は、[Google Antigravity の利用規約](https://antigravity.google/terms/)で認められている公式 CLI のヘッドレスモードで実行します。Gemini 4 Hydrogen は無料枠で使えます。Gemini 4 Neon が使えるプランは [Google のモデル一覧](https://antigravity.google/docs/models)を確認してください。
+
+Antigravity で alpacawork スキルを使えるように、`~/.gemini/config/skills.json` の `entries` に `~/.agents/skills` の絶対パスを追加してください。[Google の設定例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)
 
 使う AI は「設定（歯車）→ AI」の「エージェントごとの設定」で有効にして「保存」を押します。仕事で使い分けたいときは、方針に書きます（「実装は Codex、確認は Claude Code」）。
+
+提供元へのサインインが必要な場合は、サーバーの PC で OpenCode 2 を起動し、`/connect` を使ってください。alpacawork で `provider/model` を指定するまでは、OpenCode に設定したモデルで動きます。モデルの推論設定を指定するときは、末尾に `#バリアント名` を付けます。実行中に確認が必要な操作は断られます。[OpenCode のツールの許可設定](https://opencode.ai/docs/permissions/)
+
+OpenCode Go に接続したら、「設定」→「AI」→「エージェントごとの設定」で、`opencode` の `model` に以下の2つの値を追加します。それぞれの一覧の OpenCode の行で対応する値を選び、保存します。
+
+- **タスクを進める AI** — `opencode-go/glm-5.3#high`
+- **入力欄で話す AI（コーディネーター）** — `opencode-go/glm-5.3-flash#low`
+
+予備として使う場合は、OpenCode の行をほかの AI の行より後ろに置きます。Go の利用枠が尽きると OpenCode の実行は失敗で終わり、次の AI には引き継がれません。`config.yaml` でも同じ設定ができます。[OpenCode Go の設定例](../opencode-go.yaml)
 
 pi を使うと、ローカルモデルで動くエージェントも作れます。モデルやエージェントを足したいときは、入力欄で頼めばコーディネーターが設定します（「Codex に新しいモデルを足して」）。
 
@@ -48,7 +63,7 @@ AI の契約と設定は、いまのものをそのまま使います。利用�
 
 ## モデルを選ぶ
 
-入力欄の送るボタンの横には、窓口の AI が使うモデルが出ます（例: `opus(low)`）。押すと「設定（歯車）→ AI」の「入力欄で話す AI（コーディネーター）」が開き、そこで AI と、止まったときに引き継ぐ予備の AI を選べます。担当の AI は、同じ画面の「タスクを進める AI」で選びます。作業ごとに替えたいときは、依頼か方針に書きます（「この作業は opus でやって」）。利用上限や混雑で予備の AI に替わった会話は、その AI のまま続きます。メインの AI に戻すには、「会話を消す」を押すか、設定でその行を変えます。
+入力欄の送るボタンの横には、窓口の AI が使うモデルが出ます（例: `opus(low)`）。押して開いた面の歯車を押すと「設定（歯車）→ AI」の「入力欄で話す AI（コーディネーター）」が開き、そこで AI と、止まったときに引き継ぐ予備の AI を選べます。担当の AI は、同じ画面の「タスクを進める AI」で選びます。作業ごとに替えたいときは、依頼か方針に書きます（「この作業は opus でやって」）。利用上限や混雑で予備の AI に替わった会話は、その AI のまま続きます。メインの AI に戻すには、「会話を消す」を押すか、設定でその行を変えます。
 
 新しいモデルを足すときは、「設定（歯車）→ AI」の「エージェントごとの設定」でカードを開き、「依頼のときに選べる値」の `model` の行にモデル名を足して「保存」を押します。
 

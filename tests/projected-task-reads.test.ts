@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { historyCursor, compareHistoryEvents } from '@alpacawork/contract';
 import { taskHistoryWindowSchema, taskProjectedViewSchema, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 import { Problem } from '@alpacawork/core';
+import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
 import { historyWindow, ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { recordedRun } from '@alpacawork/backend/test-dist/receiver/projected-records.js';
 import { historyWindowInput } from '@alpacawork/backend/test-dist/receiver/task-read-inputs.js';
@@ -128,7 +129,7 @@ test('History merges only a changed child source and refreshes existing events a
   const kept = new Map<string, TaskHistoryWindowDTO['events'][number]>(events.map(event => [event.id, event] as const));
   assert.deepEqual(events.map(event => event.id), ['Ls', 'Lc', 'Lp']);
   const changed = { ...child, task: { ...child.task, meta: { ...child.task.meta, title: 'Finished child',
-    log: [entry('Lc', 2, { kind: 'reported', toState: 'done', description: 'Edited' }), entry('Lnew', 5, { kind: 'reported', toState: 'done' })] } } };
+    log: [entry('Lc', 2, { kind: 'reported', toState: 'done', description: 'Edited' }), entry('Lnew', 5, { kind: 'reported', toState: 'done', urgentReason: 'now' })] } } };
   const second = frame(new FakeRecords([project, parent, changed, sibling, grandchild], pv(2)));
   const updated = reads.events(second, 'T1');
   assert.equal(updated.find(event => event.id === 'Lp'), kept.get('Lp'));
@@ -140,27 +141,31 @@ test('History merges only a changed child source and refreshes existing events a
   assert.equal(window.sourcePv, 2);
 });
 
-test('member results and joined Requests take their receiving Run, role, and result head from the records', () => {
+test('a member\'s Request is its place alone in a History window; its turn\'s job says the rest, the result on the newest Request its Run took in', async () => {
   const own = bundle('T1');
   const placed = { id: 'member', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: false,
     active: true, revision: 1, startedAt: at(1), endedAt: null };
   const request = (id: string, n: number, runId: string) => ({ id, taskId: 'T1', placementId: placed.id, placementRevision: 1, taskHash: '1'.repeat(64),
     waitCycleId: null, headRunId: null, aboutRunId: null, mode: 'continue' as const, purpose: 'instruction' as const,
-    body: `Request ${id}`, author: { kind: 'human' as const }, submittedAt: at(n), deliveryState: 'queued' as const, runId });
+    body: `Request ${id}`, author: { kind: 'placement' as const, placementId: 'owner' }, submittedAt: at(n), deliveryState: 'queued' as const, runId });
   const joined = record('R1', { task: 'T1', placementId: placed.id, requestId: 'q1', role: 'worker', state: 'joined', into: 'R2', ended_at: at(3) });
   const ended = { ...record('R2', { task: 'T1', placementId: placed.id, requestId: 'q2', role: 'worker', state: 'succeeded', ended_at: at(4) }), resultHead: 'The result\nMore detail' };
   const data: TaskBundle = { ...own, placements: [placed], runs: [joined, ended], requests: [request('q1', 1, 'R1'), request('q2', 2, 'R2')] };
   const records = new FakeRecords([bundle('P1'), data]);
   const reads = new ProjectedHistory();
   const window = reads.read(frame(records), 'T1');
-  assert.equal(window.events.find(event => event.id === 'q1')?.result, undefined);
-  assert.deepEqual(window.events.find(event => event.id === 'q2')?.result, { runId: 'R2', at: at(4), head: 'The result\nMore detail' });
-  assert.equal(window.events.find(event => event.id === 'q2')?.recipient?.role, 'member');
-  const updatedRun = { ...ended, resultHead: 'Updated result' };
-  const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, updatedRun] }], pv(2));
-  const refreshed = reads.read(frame(next), 'T1', { mode: 'since', since: window.oldestKey!, keep: 80 });
-  assert.deepEqual(refreshed.events.map(event => event.id), window.events.map(event => event.id));
-  assert.equal(refreshed.events.find(event => event.id === 'q2')?.result?.head, 'Updated result');
+  assert.deepEqual(window.events.map(event => [event.id, event.summary, event.recipient, event.turn?.part]), [['q2', '', undefined, 'told'], ['q1', '', undefined, 'told']]);
+  assert.equal(reads.events(frame(records), 'T1').find(event => event.id === 'q2')?.recipient?.role, 'member');
+  const cache = new RunTallyCache('/none', (async () => null) as never);
+  const job = async (point: ReturnType<typeof frame>, id: string) => {
+    const key = reads.read(point, 'T1').events.find(event => event.id === id)!.turn!.key;
+    return (await reads.work(point, 'T1', [key], cache)).turns[key]!.jobs.find(each => each.id === id);
+  };
+  assert.deepEqual((await job(frame(records), 'q2'))?.report, { run: 'R2', at: at(4), failure: null, words: 'The result', more: true });
+  const updated = { ...ended, resultHead: 'Updated result' };
+  const next = new FakeRecords([bundle('P1'), { ...data, runs: [joined, updated] }], pv(2));
+  const point = frame(next);
+  assert.equal((await job({ ...point, requiredPv: { ...point.requiredPv, history: { T1: pv(2) } } }, 'q2'))?.report?.words, 'Updated result');
 });
 
 test('task read entries await the supplied published frame and answer with the new DTOs without a database', async () => {

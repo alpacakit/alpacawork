@@ -93,7 +93,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const saved = await (await page.request.get(`${runtime.origin}/api/first-run`)).json();
     expect(saved.state.finishedAt).not.toBeNull();
     const savedProject = await (await page.request.get(`${runtime.origin}/api/commands/task/get?task=${sample}`)).json();
-    expect(savedProject.task.values[PROJECT_POLICY] ?? "").toBe(policy);
+    expect(savedProject.task.values?.[PROJECT_POLICY] ?? "").toBe(policy);
     await page.screenshot({ path: test.info().outputPath(`welcome-${width}.png`) });
   });
 }

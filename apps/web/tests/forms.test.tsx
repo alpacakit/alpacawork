@@ -87,7 +87,7 @@ function withInput(data: ReturnType<typeof screenData>, children: ReactNode, hol
   const reports: any[] = [], pending: ((result: CoordinatorResult) => void)[] = [];
   let status: CoordinatorConversation["turns"][number]["status"] = "running", result: CoordinatorResult | null = null;
   const conversation = (): CoordinatorConversation => served({ id: "c1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [],
-    turns: asked.map((input) => ({ id: input.id, at, ask: input.text, tasks: input.tasks, attachments: input.attachments,
+    turns: asked.map((input) => ({ id: input.id, at, ask: input.text, attachments: input.attachments,
       ...(input.intent ? { intent: input.intent } : {}), status, waiting: status === "queued" || status === "sending", answer: null, seen: false, answeredAt: null, error: null, result })) });
   const json = (value: unknown) => new Response(snapshotJson(value), { status: 200 });
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
@@ -165,12 +165,12 @@ test("on a computer the actions stand in the conversation's row with their words
   const row = () => [...document.querySelectorAll("[data-task-action-slot] button")].map(shown);
   // Auto-swipe stands first while the task waits on you.
   expect(row()).toEqual(["Auto-swipe", "Change state", "Done"]);
-  // At work: Change state alone. Finished: none, the state form still mounted unseen (R opens it).
+  // At work: Change state alone. Finished: Continue alone, the state form still mounted unseen (R opens it).
   const working = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: null })] }));
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
   expect(row()).toEqual(["Change state"]);
   view.rerender(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={{ ...child(data), state: "done" }} phone={false} /></TestWorkspace>);
-  expect(row()).toEqual([]);
+  expect(row()).toEqual(["Ask for more"]);
   expect(document.querySelector("[data-state-host] [data-state-anchor]")).not.toBeNull();
 });
 
@@ -524,7 +524,7 @@ test('a submitted reader turn disables its state form while another Task remains
 test('a persisted submission disables the original failure actions but not another Task', async()=>{
  const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'waiting',ball:userBall('failed','L1',at)}),taskFixture({id:'T2',state:'waiting',ball:userBall('failed','L2',at)})]}));
  const task=data.tasks[0]!,other=data.tasks[1]!,id=crypto.randomUUID();
- freeze(data.info.root,{conversationId:'c1',text:'Retry T1',tasks:['T1'],attachments:[],intent:{task:'T1',action:'retry'}},{requestId:id,doc:JSON.stringify(textDocument('Retry T1'))},undefined,[{...readerTurn(task),kind:'intent',title:task.title,answer:'send',expectedWrites:[]}]);
+ freeze(data.info.root,{conversationId:'c1',text:'Retry T1',attachments:[],intent:{task:'T1',action:'retry'}},{requestId:id,doc:JSON.stringify(textDocument('Retry T1'))},undefined,[{...readerTurn(task),kind:'intent',title:task.title,answer:'send',expectedWrites:[]}]);
  withInput(data,<><TurnReason turn={reasonedTurn(task.ball)!} task={task}/><TurnReason turn={reasonedTurn(other.ball)!} task={other}/></>);
  const retry=screen.getAllByRole('button',{name:'Continue with the same AI'}),another=screen.getAllByRole('button',{name:'Continue with another AI'}),stop=screen.getAllByRole('button',{name:'Stop'});
  expect((retry[0] as HTMLButtonElement).disabled).toBe(true);expect((another[0] as HTMLButtonElement).disabled).toBe(true);expect((stop[0] as HTMLButtonElement).disabled).toBe(true);

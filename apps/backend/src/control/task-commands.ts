@@ -1,6 +1,6 @@
 import { directionReason, type DirectionOptions } from './action-reasons.js';
 import { assertDependencyAcyclic, dependencyStatus, replaceDependencies } from './dependencies.js';
-import { taskShelfIn } from './project-shelf.js';
+import { projectShelfIn, taskShelfIn } from './project-shelf.js';
 import { expireInvalidDestinations } from './task-questions.js';
 import { controlTaskHead } from './task-dto.js';
 /**
@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type TaskActor, type TaskKind,
   type TaskLog } from '@alpacawork/raw';
-import { awaitsReview } from '@alpacawork/contract';
+import { awaitsReview, newProjectColor } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
@@ -97,7 +97,7 @@ export class ControlTaskCommands {
   create(input: { kind?: TaskKind; color?: string; parentId: string | null; userRequested: boolean | null; tasks: readonly TaskDraft[];
     expectedParentHash?: string }) {
     const kind = input.kind ?? 'task';
-    const settings = validateTaskSettings(kind, input.color === undefined ? null : { color: input.color });
+    if (input.color !== undefined) validateTaskSettings(kind, { color: input.color });
     if (kind === 'task' && input.parentId === null)
       throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined,
         { reason: { kind: 'task_needs_parent_project_or_task_project' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
@@ -114,6 +114,7 @@ export class ControlTaskCommands {
       // A new task takes its parent's schema; a project has a fixed schema for its own values.
       const fields = readTaskFields(tx.store.connection);
       const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
+      const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
       const ids = input.tasks.map(draft => writer.create(kind, id => {
         const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, analysisSubject: draft.analysisSubject });
         const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
@@ -269,4 +270,9 @@ export class ControlTaskCommands {
       return { task: controlTaskHead(writer.get(input.id)) };
     });
   }
+}
+/** A project made without a colour takes the often-used one farthest from the listed projects' colours. */
+function listedColorsApart(tx: ControlTx): string {
+  const shelf = projectShelfIn(tx.store.connection);
+  return newProjectColor(shelf.projects.filter(({ id }) => shelf.listed.has(id)).map(({ settings }) => settings!.color));
 }

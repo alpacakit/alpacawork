@@ -1,0 +1,181 @@
+import type { EventTurn } from '@alpacawork/contract';
+import type { RunId } from '@alpacawork/contract';
+import type { TurnLink } from '@alpacawork/contract/analysis';
+import type { TurnCauses } from './history-turn-causes.js';
+import type { HistoryEvent } from './task-reads.js';
+import { finishRecords } from './record-work.js';
+
+export type Boundary = {
+  key: string;
+  from: string;
+  beforeFirstAsk: boolean;
+  asks: HistoryEvent[];
+  result: HistoryEvent | null;
+  /** Its place among the turns. */
+  order: number;
+};
+type Assignment = { turn: Boundary; link: TurnLink };
+
+const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
+const external = (event: HistoryEvent) => event.author?.kind === 'human' || event.author?.kind === 'main' || event.author?.kind === 'parent';
+const isAsk = (event: HistoryEvent) => !event.fromChild && (event.kind === 'dialogue' ||
+  event.kind === 'answer' && external(event) ||
+  event.kind === 'request' && event.recipient?.role !== 'member' && external(event));
+const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind === 'owner' &&
+  (event.kind === 'report' || event.kind === 'review' || event.kind === 'question' && event.askedTo === 'user');
+
+/** What the jobs of a turn's work say themselves. A question to or from a child, its failure and its answers are not theirs, nor is what a person asked a member. */
+const toldAsJob = (event: HistoryEvent) => event.kind === 'request' && event.recipient?.role === 'member' && event.author?.kind !== 'human' || !!event.runId && event.fromChild && (event.kind === 'report' || event.kind === 'review' && !event.open);
+
+/** The Run a record is of: its writer, or the one whose end it is. */
+const runOf = (event: HistoryEvent) => event.runId ?? (event.kind === 'run_end' || event.kind === 'error' && event.state === null ? event.id as RunId : undefined);
+
+/** The first instruction for an unanswered task stays together with the later instructions it received before replying. */
+type Causes = Pick<TurnCauses, 'requests' | 'runs' | 'creator' | 'requestOf' | 'givenTo'>;
+export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: Causes) {
+  return finishRecords(turnBoundarySteps(events, causes));
+}
+
+export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Causes) {
+  const boundaries: Boundary[] = [];
+  const parts = new Map<HistoryEvent, EventTurn>();
+  const messages = new Map<string, Boundary>();
+  const answers = new Map<string, Boundary>();
+  const requests = new Map<string, Boundary>();
+  /** The requests and answers the Task was given, oldest first. */
+  const given: { at: number; turn: Boundary }[] = [];
+  const referenced = (event: HistoryEvent) => (event.message ? messages.get(event.message) : undefined) ??
+    (event.kind === 'request' && event.answers ? answers.get(event.answers) : undefined);
+  const atTime = (at: string): Boundary | undefined => {
+    const time = Date.parse(at);
+    let low = 0, high = boundaries.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (Date.parse(boundaries[mid]!.from) <= time) low = mid + 1;
+      else high = mid;
+    }
+    return boundaries[Math.max(0, low - 1)];
+  };
+  const lastAt = (time: number): Boundary | undefined => {
+    let low = 0, high = given.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (given[mid]!.at <= time) low = mid + 1;
+      else high = mid;
+    }
+    return given[low - 1]?.turn;
+  };
+  /** The turn the Task's own owner is in: the newest of what its Run was given, an answer that came back as a return included. */
+  const ownerAt = (run: RunId, at?: string): Assignment | undefined => {
+    let newest: Assignment | undefined;
+    for (const each of causes?.givenTo(run, at) ?? []) {
+      const turn = each.request === null ? lastAt(Date.parse(each.at)) : requests.get(each.request);
+      if (turn && (!newest || turn.order > newest.turn.order ||
+        turn === newest.turn && newest.link === 'return' && each.request !== null))
+        newest = { turn, link: each.request === null ? 'return' : 'request' };
+    }
+    return newest;
+  };
+  /** Up the requests, each to the Run that sent it, until one of them is asked here; else when the first of them was made. */
+  const turnOf = (request: string | undefined, run: RunId | undefined, at?: string): Assignment | undefined => {
+    const seen = new Set<string>();
+    let key = request, sender = run, time = at;
+    for (;;) {
+      if (!key && sender) {
+        const own = ownerAt(sender, time);
+        if (own) return seen.size && own.link !== 'return' ? { ...own, link: 'caller' } : own;
+        key = causes?.requestOf(sender, time);
+      }
+      const held = key ? causes?.requests.get(key) : undefined, own = key ? requests.get(key) : undefined;
+      if (own) return { turn: own, link: seen.size ? 'caller' : 'request' };
+      const first = (key ? causes?.creator.get(key) : undefined) ?? (sender ? causes?.runs.get(sender) : undefined);
+      time = held?.submittedAt ?? first?.created_at ?? time;
+      const from: RunId | undefined = first?.caller?.run;
+      if (!from || seen.has(from) || !causes?.runs.has(from)) {
+        const turn = time === undefined ? undefined : atTime(time);
+        return turn && { turn, link: 'time' };
+      }
+      seen.add(from);
+      sender = from;
+      key = undefined;
+    }
+  };
+  const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
+    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, order: boundaries.length };
+    boundaries.push(boundary);
+    return boundary;
+  };
+  // In one timestamp bucket, put the original words and answer before the requests they can be linked to.
+  const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 : event.kind === 'answer' ? 1 : event.kind === 'request' ? 2 : 3;
+  function* chronological() {
+    let end = events.length;
+    while (end) {
+      let start = end - 1;
+      while (start > 0 && events[start - 1]!.at === events[end - 1]!.at) start--;
+      if (end - start === 1) yield events[start]!;
+      else yield* events.slice(start, end).reverse().sort((a, b) => precedence(a) - precedence(b));
+      end = start;
+    }
+  }
+  /** Something was answered since the last ask, whichever turn it stands in: the next ask opens its own. */
+  let replied = false;
+  for (const event of chronological()) {
+    let turn = boundaries.at(-1);
+    let part: EventTurn['part'];
+    if (isAsk(event)) {
+      const linked = referenced(event);
+      if (linked) turn = linked;
+      else if (!turn || turn.beforeFirstAsk || turn.result || replied || event.kind === 'answer' ||
+        turn.asks.every(ask => ask.kind === 'dialogue') &&
+        (event.kind === 'dialogue' || turn.asks.some(ask => ask.summary.trim()))) turn = open(event, false);
+      part = linked && event.kind === 'request' ? 'covered' : 'ask';
+      replied = false;
+      turn.asks.push(event);
+      if (event.kind === 'request') requests.set(event.id, turn);
+      if (event.kind !== 'dialogue') given.push({ at: Date.parse(event.at), turn });
+      if (event.message) messages.set(event.message, turn);
+      if (event.kind === 'dialogue') messages.set(event.id, turn);
+      if (event.kind === 'answer' && event.answers) answers.set(event.answers, turn);
+      // The dialogue's response lives on the same projected event as the user's words.
+      if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
+      if (linked && turn.result?.kind === 'dialogue' && event.kind === 'request') turn.result = null;
+    } else {
+      const run = runOf(event);
+      // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.
+      if (event.kind === 'request') turn = turnOf(event.id, undefined, event.at)?.turn ?? turn;
+      else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
+      turn ??= open(event, true);
+      // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
+      if (event.kind === 'error' && event.author?.kind === 'member') part = 'work';
+      // A child's urgent report is for this Task's owner to read: the work between.
+      else if (notices.has(event.kind) && !(event.fromChild && event.kind === 'urgent')) part = 'notice';
+      else if (isResult(event) || !event.fromChild &&
+        (event.kind === 'review' && event.open || event.kind === 'question' && event.open && event.askedTo === 'user')) {
+        if (turn.result && turn.result.kind !== 'dialogue') {
+          const earlier = turn.result;
+          parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
+        }
+        turn.result = event;
+        replied = true;
+        part = 'result';
+      } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || (event.kind === 'comment' || event.kind === 'request') && event.author?.kind === 'human')) part = 'after';
+      else part = 'work';
+    }
+    if (part === 'work' && toldAsJob(event)) part = 'told';
+    parts.set(event, { key: turn.key, part });
+    yield;
+  }
+  // An execution can survive without any visible event (for example, a continuation whose request is not shown).
+  if (!boundaries.length && causes) {
+    let first: { id: string; at: string } | undefined;
+    for (const run of causes.runs.values())
+      if (run.state !== 'joined' && (!first || Date.parse(run.created_at) < Date.parse(first.at)))
+        first = { id: run.id, at: run.created_at };
+    if (first) boundaries.push({ key: first.id, from: first.at, beforeFirstAsk: true, asks: [], result: null, order: 0 });
+  }
+  return { boundaries, parts, turnOf,
+    /** The turn of what a Run wrote (by a time) or did (in the end). */
+    ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.turn.key,
+    atTime: (at: string) => atTime(at)?.key };
+}
+export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;

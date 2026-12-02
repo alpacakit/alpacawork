@@ -97,7 +97,7 @@ function sameModelMembers(count: number): ControlTreeDTO {
   const ids = ["P78736a37-test", "P0c0b3e72-test"].slice(0, count);
   return { ...canonical,
     placements: [...canonical.placements, ...ids.map((id, index) => ({ ...canonical.placements[2]!, id,
-      agentId: `A-test-${index}`, active: true, endedAt: null }))],
+      agentId: `A-test-${index}`, profileKey: index === 0 ? "opencode" : "codex", active: true, endedAt: null }))],
     runs: [...canonical.runs, ...ids.map((id, index) => ({ ...canonical.runs[0]!, id: `R${index + 4}`,
       placementId: id, requestId: null, modelId: "gpt-6-sol", effort: "high" }))] };
 }
@@ -109,6 +109,8 @@ test("responsible choice distinguishes identical members but leaves a lone membe
     return [...document.querySelectorAll<HTMLElement>("[data-responsible-section] label")].map(label => label.textContent ?? "");
   };
   const choices = openChoices(r1Ended(sameModelMembers(2)));
+  const openCodeMember = document.querySelector('label:has(input[value="P78736a37-test"])');
+  expect(openCodeMember?.querySelector('[data-agent-mark="opencode"]')).toBeTruthy();
   expect(choices.filter(label => label.includes("gpt-6-sol(high)"))).toEqual(expect.arrayContaining([
     expect.stringContaining("#7873"), expect.stringContaining("#0c0b")]));
   expect(choices.filter(label => label.includes("gpt-6-sol(high)"))).toHaveLength(2);

@@ -8,8 +8,9 @@ import type { AnalysisEvidence, AnalysisFindingRule } from '@alpacawork/contract
 import { analysisFindingRules } from '@alpacawork/contract/analysis';
 import { isRequestLog, needsCause, type TakenReason } from '@alpacawork/raw';
 import { questionsOf } from '@alpacawork/raw/questions';
-import { prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
-import { iso, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
+import { resultAnswers } from '../control/recorded-verdicts.js';
+import { median, prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
+import { iso, queueInterval, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
 
 export type Threshold = { value: number; unit: 'minutes' | 'count' | 'chars' };
 /** The default threshold of each rule; null for a rule that finds every case. */
@@ -95,10 +96,6 @@ function logEvidence(records: TraceRecords, task: string, id: string): AnalysisE
 }
 const stepEvidence = (run: TraceRun, steps: readonly TraceStep[]) => steps.slice(0, EVIDENCE_STEPS).map(step => ({ run: run.id, step: step.n }));
 
-function median(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
 const stepMs = (step: TraceStep, run: TraceRun, end: number) => (step.to ?? run.ended ?? end) - step.from!;
 const timedTopSteps = (run: TraceRun) => (run.steps ?? []).filter(step => step.inside === null && step.from !== null);
 
@@ -159,7 +156,7 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     for (const { step, ms } of timed) if (step.fingerprint) byPrint.set(step.fingerprint, [...byPrint.get(step.fingerprint) ?? [], ms]);
     return timed.filter(({ step, ms }) => {
       const same = step.fingerprint ? byPrint.get(step.fingerprint)! : [];
-      return ms >= limitOf(threshold) || same.length >= 3 && ms >= LONG_STEP_FLOOR_MS && ms >= LONG_STEP_FACTOR * median(same);
+      return ms >= limitOf(threshold) || same.length >= 3 && ms >= LONG_STEP_FLOOR_MS && ms >= LONG_STEP_FACTOR * median(same)!;
     }).map(({ run, step, ms }) => ({ rule: 'long-step', anchor: `${run.id}.${step.n}`, at: step.from!, durationMs: ms,
       lane: agentLane(run), count: null, source: 'recorded', evidence: [{ run: run.id, step: step.n }] }));
   },
@@ -232,7 +229,8 @@ const rules: Record<AnalysisFindingRule, Rule> = {
   }),
   /** A Run that waited in the queue at least the threshold before it started. */
   'queue-wait': (records, window, threshold) => records.runs.flatMap(run => {
-    const to = run.started ?? run.ended ?? window.to, ms = to - run.created;
+    const interval = queueInterval(run, window.to);
+    const ms = interval ? interval.to - interval.from : 0;
     return ms >= limitOf(threshold) && ms > 0 ? [{ rule: 'queue-wait' as const, anchor: run.id, at: run.created, durationMs: ms,
       lane: agentLane(run), count: null, source: 'recorded' as const, evidence: [{ run: run.id }] }] : [];
   }),
@@ -284,20 +282,24 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     const outcome = taskOutcome(root!.log, records.rootState, iso(root!.created), questions);
     const replaced = new Map(records.tasks.flatMap(task => userQuestions(task.log)
       .filter(question => question.accept && question.replacedBy !== null).map(question => [question.replacedBy!, { question: question.id, task: task.id }])));
-    const explicit = new Map(records.tasks.flatMap(task => task.log.flatMap(entry => entry.reason?.taken
-      ? [[entry.id, { task, entry, taken: entry.reason.taken }] as const] : [])));
+    const explicit = new Map(records.tasks.flatMap(task => {
+      const answers = resultAnswers(task.log);
+      return task.log.flatMap(entry => entry.reason?.taken ?
+        [[entry.id, { task, entry, taken: entry.reason.taken, answer: answers.get(entry.id) }] as const] : []);
+    }));
     const runById = new Map(records.runs.map(run => [run.id, run]));
     const runByRequest = new Map(records.runs.filter(run => !run.supersededBy && run.state !== 'joined').map(run => [run.request, run]));
-    const classified = [...explicit].flatMap(([id, { task, entry, taken }]): Found[] => {
+    const classified = [...explicit].flatMap(([id, { task, entry, taken, answer }]): Found[] => {
       if (!needsCause(taken.code)) return [];
-      const witness = taken.of === null ? null : records.requests.get(taken.of)?.resultRun;
+      const witness = answer?.run ?? (taken.of === null ? null : records.requests.get(taken.of)?.resultRun);
       const judged = witness ? runById.get(witness) : taken.of === null ? undefined : runByRequest.get(taken.of);
-      const followUp = isRequestLog(entry.kind) ? runByRequest.get(entry.id) : undefined;
+      const resumed = records.answerRuns?.get(entry.id);
+      const followUp = answer ? resumed && runById.get(resumed) : isRequestLog(entry.kind) ? runByRequest.get(entry.id) : undefined;
       const instruction = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;
       const at = Date.parse(entry.at);
       return [{ rule: 'rework', anchor: id, at, durationMs: followUp ? Math.max(0, (followUp.ended ?? window.to) - at) : 0,
         lane: taskLane(task.id), count: null, source: 'recorded', taken,
-        evidence: [{ log: entry.id, task: task.id, firstLine: instruction?.firstLine ?? entry.title },
+        evidence: [{ log: entry.id, task: task.id, firstLine: instruction?.firstLine ?? answer?.question.title ?? entry.title },
           ...(judged ? [{ run: judged.id }] : [])] }];
     });
     return [...classified, ...outcome.rework.flatMap(({ id }) => {

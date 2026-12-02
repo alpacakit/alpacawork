@@ -214,6 +214,9 @@ const paths = {
      (TaskActions); the arrow keeps its line either way. */
   autoSwipe: <><rect x="3.5" y="5.5" width="10" height="13" rx="1.5" /><path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" fill="none" /></>,
   swap: <path d="M4 8h15l-4-4M20 16H5l4 4" />,
+  /* What an agent used: a skill (an open book) and an MCP server (a plug). */
+  book: <path d="M12 6.5C10 5 7 4.5 4 4.8v13.4c3-.3 6 .2 8 1.8 2-1.6 5-2.1 8-1.8V4.8c-3-.3-6 .2-8 1.7zM12 6.5V20" />,
+  plug: <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />,
   // Held and moved up or down: a handle between the way up and the way down (a phone sheet's sizing area).
   dragHandle: <path d="M4 9.5h16M4 14.5h16" strokeWidth={2.25} />,
   /* The parent and child tasks: a parent box with its children hanging below it. */

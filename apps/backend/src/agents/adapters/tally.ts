@@ -1,3 +1,4 @@
+import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { z } from 'zod';
 import { runUsageSummarySchema } from '@alpacawork/contract/run-summary';
 import { noOutputs, noProduced } from '../../runs/step-evidence.js';
@@ -12,8 +13,8 @@ export const tallySchema = runUsageSummarySchema.extend({
 });
 export type Tally = z.infer<typeof tallySchema>;
 
-const bridgeProviders = new Set(['codex', 'pi', 'copilot', 'grok']);
-export const supportsTally = (adapter: string) => adapter === 'claude' || bridgeProviders.has(adapter);
+const builtins = new Set<string>(BUILTIN_ADAPTER_IDS);
+export const supportsTally = (adapter: string) => builtins.has(adapter);
 const nonTools = new Set(['agent_message', 'user_message', 'reasoning', 'error', 'agent_configuration', 'context_compaction', 'plan', 'plan_update']);
 const readVerbs = new Set(['cat', 'sed', 'head', 'tail', 'nl', 'less', 'more', 'wc', 'grep', 'rg', 'awk', 'bat']);
 const safeName = (value: unknown) => typeof value === 'string' && name.safeParse(value).success ? value : null;

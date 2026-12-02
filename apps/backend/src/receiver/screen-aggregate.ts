@@ -13,7 +13,7 @@
  * delta, and never subtract from a possibly wrong cached total; corrupt parent edges or contributions are the records'
  * and the derivation's to repair first.
  */
-import { HOME_SECTIONS, placeHome, type HomeSection, type UsageTotal } from '@alpacawork/contract';
+import { HOME_SECTIONS, childWorkProgress, homeRowAt, placeHome, type HomeSection, type UsageTotal } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { closedPageScope, type ControlIndexDTO } from '@alpacawork/contract/control';
 import { byTaskNumber } from '@alpacawork/contract/moved';
@@ -243,14 +243,14 @@ function membership(frame: Frame, id: string): Membership | undefined {
   const node = frame.nodes.get(id), own = node?.own; if (!own) return undefined;
   // A node already holds the result of propagating work through its children.
   const { row: home, position, listsWork } = homePlaceOf(own, ancestorsOf(frame.nodes, own), node.homeWork,
-    { done: node.direct.states.done, total: node.direct.live + node.direct.states.done });
+    childWorkProgress(node.direct));
   const facts = frame.facts.get(id);
   // Explicit scopes are authoritative (including shelves and unlisted project boundaries).
   const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own.projectId))];
   const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
   const pages = closedPagesOf(own, home?.section, scopes);
   const ordered = home && home.section !== 'done' && (facts?.listed ?? true);
-  return { home, position, order: ordered ? { id, at: node.moved, section: HOME_SECTIONS.indexOf(home.section) } : undefined,
+  return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved), section: HOME_SECTIONS.indexOf(home.section) } : undefined,
     pages, pageOrder: moveKey(id, node.moved), scopes, task: own.kind === 'task', running: facts?.menuRunning ?? own.openRuns.length > 0,
     closed, listsWork };
 }

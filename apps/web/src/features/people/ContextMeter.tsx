@@ -8,8 +8,10 @@ import { contextFigure, type TaskConversations } from "@/domain/context";
 import { limitTone } from "@/domain/limits";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
-import { LOST_IN_CONVERSATION } from "@/features/reader/ConversationDetail";
 import { cn } from "@/lib/utils";
+
+/** The study that found a fresh, consolidated conversation does better than one that went astray (its §7.4). */
+const LOST_IN_CONVERSATION = "https://arxiv.org/abs/2505.06120";
 
 /* Hallmark · component: context meter · genre: modern-minimal · theme: the app's own tokens (the usage ring) */
 
@@ -37,7 +39,7 @@ export function useContextWords(context: ContextView | null) {
  * A context's ring and figure, as every meter of a conversation shows them. The figure is boxed to its capitals, so a row
  * that centres the two centres the digits on the ring. `figure`: the figure's own place (a column).
  */
-export function ContextFace({ words, figure: place }: { words: ReturnType<typeof useContextWords>; figure?: string }) {
+function ContextFace({ words, figure: place }: { words: ReturnType<typeof useContextWords>; figure?: string }) {
   const { figure, shown } = words;
   return <>
     <UsageRing percent={figure.percent ?? 0} tone={figure.tone} open={figure.open} className="size-3.5" />
@@ -45,7 +47,7 @@ export function ContextFace({ words, figure: place }: { words: ReturnType<typeof
   </>;
 }
 /** The tokens used and the window, one row each. */
-export function ContextFigures({ words }: { words: ReturnType<typeof useContextWords> }) {
+function ContextFigures({ words }: { words: ReturnType<typeof useContextWords> }) {
   const { t } = useTranslation("people");
   return <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1">
     <dt className="text-muted">{t("context.used")}</dt><dd className="m-0 text-right tabular-nums">{words.used}</dd>

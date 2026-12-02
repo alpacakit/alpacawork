@@ -51,6 +51,8 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 | `/` | Ir para o campo de mensagem |
 | ⌘/Ctrl+Enter | Enviar em qualquer dispositivo (no PC, só Enter também envia) |
 | `#` no campo de mensagem | Escolher e anexar uma tarefa ou um projeto |
+| `;` no campo de mensagem | Inserir um trecho |
+| Tab depois de inserir um trecho | Selecionar a próxima parte `{{…}}` a preencher (Shift+Tab volta) |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir as configurações |
 | Esc | Sair do campo de mensagem, fechar a tarefa aberta |

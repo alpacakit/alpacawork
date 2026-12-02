@@ -71,6 +71,8 @@ export function snapshotReads() {
       histories = new ProjectedHistory(); pages = new ProjectedPages();
     },
     view: (id: string) => projectedView(point, id),
+    /** The records as History's events, what its turns' work tells as jobs included. */
+    events: (id: string) => [...histories.events(point, id)],
     history: (id: string, request: HistoryWindowRequest = { mode: 'latest' }) => histories.read(point, id, request),
     row: (id: string) => liveRow(composeRow(point.derived(id)!, point.aggregate)),
     finished: (parent: string | null, scope: string | null) => pages.page(point, 'finished', parent, scope),

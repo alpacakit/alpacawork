@@ -32,6 +32,11 @@
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {
   @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over)); }
 }
+/* A row of a turn's work clears the names over its lines as well (.lane-head). */
+[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
+.reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
+  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
+}
 [data-reader-content] { isolation: isolate; }
 .day-head {
   position: sticky;
@@ -71,6 +76,19 @@
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
 .reader-reading .day-head { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+/* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
+ * a phone with the reading header, as the divider does. */
+.lane-head { position: sticky; top: calc(var(--day-over) - 0.5rem - 1px); z-index: 1; @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading:has([data-reader-header="hidden"]) .lane-head { @variant narrow { top: calc(var(--day-over) - var(--reader-header-h, 0px) - 0.5rem - 1px); transition-timing-function: var(--ease-in-out); } }
+/* The part of a turn's long list that is folded: the head of its first row fades out, and comes whole as it unfolds. */
+.turn-rest > * > * > ul > li:first-child > [data-turn-seat] { mask: linear-gradient(to bottom, black 8%, transparent 58%) top / 100% 100% no-repeat; transition: mask-size var(--motion-base) var(--ease-in-out); }
+.turn-rest[data-turn-rest="true"] > * > * > ul > li:first-child > [data-turn-seat] { mask-size: 100% 1250%; }
+/* The lines of a turn's work: how wide each stands, by the width the work has (its own box, not the window) and on a phone. */
+.turn-lines { --col: var(--col-column); }
+@container (width > 640px) { .turn-lines { --col: var(--col-wide); } }
+@variant narrow { .turn-lines { --col: var(--col-narrow); } }
+/* A rule parts one piece of work from the next, over its words alone: the lines beside them run on. */
+.turn-row + .turn-row > * > [data-turn-said] { border-top: 1px solid var(--rule); }
 .reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading

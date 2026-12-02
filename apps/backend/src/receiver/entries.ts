@@ -1,3 +1,4 @@
+import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
@@ -17,12 +18,13 @@ import { maintenance } from '../maintenance.js';
 import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedPages } from './index-pages.js';
 const pageReads = new ProjectedPages();
-import { createFirstRunState, createNoticeState, createPersonSettings } from './person-state.js';
+import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets } from './person-state.js';
 import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { history, query, requireReadFrame, view } from './task-read-entries.js';
+import { history, historyReads, query, requireReadFrame, runStats, tallyCache, turns, view } from './task-read-entries.js';
+import { readAnalysisTurn } from '../analysis/turn-detail.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -42,11 +44,12 @@ export interface Context extends TaskContext {
   readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
   personSettings?: ReturnType<typeof createPersonSettings>;
   noticeState?: ReturnType<typeof createNoticeState>;
+  snippets?: ReturnType<typeof createSnippets>;
   firstRun?: ReturnType<typeof createFirstRunState>;
   skills?: FirstRunSkills;
   /** The index Owner already serialized this representation; the HTTP adapter sends its bytes directly. */
   readLive?: () => Promise<Response>;
-  personChanged?: (kind: 'settings' | 'notices', revision: string | null) => void;
+  personChanged?: (kind: 'settings' | 'notices' | 'snippets', revision: string | null) => void;
 }
 /** `host[:port]` as browsers send it: lower-case, no scheme, no path. */
 export { PUBLIC_HOST_PATTERN };
@@ -314,6 +317,8 @@ const sharedNodes = [updateNode, ...firstRunNodes,
   defineEntryNode({ name: 'task', description: 'Task records and instructions', children: [
     defineEntryNode({ name: 'view', description: 'Opened Task', endpoints: [view] }),
     defineEntryNode({ name: 'history', description: 'Task chronology', endpoints: [history] }),
+    defineEntryNode({ name: 'turns', description: 'Work in the selected History turns', endpoints: [turns] }),
+    defineEntryNode({ name: 'run-stats', description: 'Task Run statistics', endpoints: [runStats] }),
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
@@ -365,13 +370,31 @@ const implementations = {
   'help': { run: (_root, input) => mcpCommandHelp(input.commands) },
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
-  'analysis/tasks': { run: (_root, input, context) => context.analysis!.tasks(input, requireCaller(context),
-    async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
-  'analysis/usage': { run: (_root, input, context) => context.analysis!.usage(input, requireCaller(context)) },
-  'analysis/usage-series': { run: (_root, input, context) => context.analysis!.usageSeries(input, requireCaller(context)) },
-  'analysis/breakdown': { run: (_root, input, context) => context.analysis!.breakdown(input, requireCaller(context)) },
+  'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
+    : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
+  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
+    : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
+  'analysis/turns': {
+    run: async (root, input, context) => {
+      const frame = await requireReadFrame(context);
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return context.analysis!.turns(frame, input, readScope);
+    },
+  },
+  'analysis/turn': {
+    run: async (root, input, context) => {
+      const frame = await requireReadFrame(context), meta = frame.records.bundle(input.task)?.task.meta;
+      const { readScope } = authorizeRead(root, context, { name: 'task.read' }, input.task);
+      if (meta?.kind !== 'task' || meta.lifecycle === 'deleted')
+        throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist');
+      if (readScope !== null && frame.records.projectOf(input.task) !== readScope)
+        throw new Problem(PROBLEM_CODE.forbidden, 'A Run reads only its own project');
+      return readAnalysisTurn(historyReads.turnRecords(frame, input.task), input, frame.generation,
+        tallyCache(context, frame.generation), context.analysis!.models());
+    },
+  },
   'analysis/trace': {
     run: async (root, input, context) => {
       authorizeRead(root, context, { name: 'task.read' }, input.task);
@@ -402,6 +425,34 @@ const implementations = {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
       context.personChanged?.('settings', result.revision);
+      return result;
+    },
+  },
+  'snippet/list': {
+    run: (root, input, context) => {
+      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      return context.snippets!.list(input.text);
+    },
+  },
+  'snippet/get': {
+    run: (root, input, context) => {
+      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      return context.snippets!.get(input.snippet);
+    },
+  },
+  'snippet/set': {
+    act: () => ({ action: { name: 'snippet.set' }, task: null }),
+    run: async (_root, { expectedRevision, ...change }, context) => {
+      const result = await context.snippets!.set(change, expectedRevision);
+      context.personChanged?.('snippets', result.revision);
+      return result;
+    },
+  },
+  'snippet/delete': {
+    act: () => ({ action: { name: 'snippet.set' }, task: null }),
+    run: async (_root, input, context) => {
+      const result = await context.snippets!.delete(input.snippet, input.expectedRevision);
+      context.personChanged?.('snippets', result.revision);
       return result;
     },
   },

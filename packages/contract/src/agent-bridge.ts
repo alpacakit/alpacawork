@@ -7,7 +7,7 @@ import { tokenCountersSchema } from './run-contract.js';
 import type { RunFailure } from './run-failure.js';
 import type { ContextUpdate } from './agent-context.js';
 import { RUN_STEP_FULL_TEXT_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, runStepLineSchema, runStepTextSchema } from './work-contract.js';
-import { clipRunText } from './work-preview.js';
+import { clipRunText, runTextCodePoints } from './work-preview.js';
 
 export const agentUsageSchema = z.object({ scope: z.enum(['conversation', 'run']), counters: tokenCountersSchema }).strict();
 export type AgentUsage = z.infer<typeof agentUsageSchema>;
@@ -161,9 +161,7 @@ function cutText(text: string, bytes: number): { text: string; lost: number } {
     keep = low;
   }
   const kept = clipRunText(text, keep);
-  let lost = 0;
-  for (const _ of text.slice(kept.length)) lost++;
-  return { text: kept, lost };
+  return { text: kept, lost: runTextCodePoints(text.slice(kept.length)) };
 }
 /**
  * A line a bridge writes, kept under BRIDGE_LINE_BYTES whatever it holds, so no line voids a Run's outcome. One that

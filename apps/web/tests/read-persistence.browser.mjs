@@ -25,7 +25,7 @@ const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, hi
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
   placements: [], runs: [], home: [], profiles: [], attachmentBytes: 50 * 1024 * 1024,
-  errors: [], writable: true, staleIds: [], person: { settings: 's1', notices: 'n1', coordinator: null },
+  errors: [], writable: true, staleIds: [], person: { settings: 's1', notices: 'n1', snippets: null, coordinator: null },
   presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
   counts: { children: {}, closed: {}, home: {}, tasks: {}, all: { turn: 0, running: 0 } } });
 const catalog = { revision: 'b'.repeat(64), projects: [{ id: 'P200', title: 'Archived project', color: '#39659b', parentId: null, lifecycle: 'archived', hash: 'c'.repeat(64), shelf: { listed: false, shelvedBy: [{ id: 'P200', title: 'Archived project', color: '#39659b', hash: 'c'.repeat(64), lifecycle: 'archived' }], restoreTarget: { id: 'P200', title: 'Archived project', color: '#39659b', hash: 'c'.repeat(64) } } }] };

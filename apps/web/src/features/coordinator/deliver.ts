@@ -46,7 +46,7 @@ export function deliverOutgoing({ root, client, surface, draw }: DeliveryPlace, 
     return Promise.resolve("rejected");
   }
   const { fixed } = attempt, scope = { root, conversationId: fixed.conversationId };
-  const turn: LocalTurn = { id: requestId, at: new Date().toISOString(), ask: fixed.text, ...(fixed.tasks ? { tasks: fixed.tasks } : {}), attachments: fixed.attachments, files: attempt.files,
+  const turn: LocalTurn = { id: requestId, at: new Date().toISOString(), ask: fixed.text, attachments: fixed.attachments, files: attempt.files,
     ...(fixed.replyTo ? { replyTo: { id: fixed.replyTo, answeredAt: replyIn(attempt.doc)?.answeredAt ?? '', head: '' } } : {}),
     root, conversationId: fixed.conversationId, stage: 'sending', refusal: null };
   return draw(turn, async (): Promise<ReaderAdmission> => {

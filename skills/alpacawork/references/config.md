@@ -14,6 +14,7 @@ The coordinator reads this when asked to read or change settings, when adding or
 | A project's summary (what the project is for, in one sentence) | The project | `task update --task <P number> --values-file` with `project_summary`, or the project's settings on the screen (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)) |
 | The project policy, the fields tasks write | The project | For the project policy, ["Authority" in Coordinator](coordinator.md#authority); for the fields the project uses, `field use`; for field definitions, `field set` |
 | The screen's language, theme and notifications; the reply language | Personal settings | `settings set`, or "Settings → General" (language, theme) and "Settings → Notifications" on the screen |
+| The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |
 | API keys, `PATH`, proxy | The environment the server was started with | "Environment variables" below |
 
@@ -32,13 +33,15 @@ coordinatorAiStack:
   - { agent: codex, values: {} }
 ```
 
-Each stack lists named, enabled agents and their launch values in order. The first row is the default. For `aiStack`, an agent launches with it when whoever placed the agent gave no AI ([the request procedure](request.md)). The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends.
+Each stack starts with its configured rows for enabled agents. alpacawork then adds the other enabled agents in the same order as the agent cards in Settings. The standard profiles come first, in this order: Claude, Codex, Antigravity, Grok, Copilot, Pi Agent, and OpenCode. Other profiles follow the order of the `agents` block. The first row is the default. The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends. For tasks, an explicit `stop` in a request or placement's own AI order ends the list at that point.
 
-When `coordinatorAiStack` is missing, the coordinator uses one default row from the first agent in `aiStack`, or the first enabled agent in configuration order if the task stack has no rows. The row uses the agent's starting values, with `low` effort when its starting model uses effort and offers `low`. With an explicit `coordinatorAiStack: []` or no enabled agents, the coordinator has no AI to launch.
+Automatically added rows use the agent's starting values. For the coordinator they prefer `low` when the starting model supports it. When a launch omits model or effort, the agent resolves that choice itself. With no enabled configured row in `coordinatorAiStack`, its order starts with the task stack's first agent.
 
 Coordinator stack changes apply when the next message is accepted. The coordinator checks the rows in order, skips duplicate launches, and skips rows whose latest run in this conversation hit a usage or capacity limit. If every row hit a limit, it checks again from the top. Only rows below the chosen row can take over.
 
-`config get` returns each saved stack with the values its rows use. The server derives the coordinator's default row when choosing a launch, so the row stays out of `config.yaml` and `config get`. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear it.
+`config get` returns each saved stack with the values its rows use. Automatically added rows are derived from the agent settings, so they stay out of `config.yaml` and `config get` until explicitly configured. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear the configured rows and use the automatic order.
+
+When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in `aiStack` and the latter in `coordinatorAiStack`. Keep the existing order unless the user asks to change it. A Go usage limit ends the OpenCode run without switching to another AI.
 
 ## Run limits (limits)
 
@@ -60,7 +63,7 @@ Coordinator stack changes apply when the next message is accepted. The coordinat
 
 `config get` returns the saved YAML in `agentsText`, the effective settings in `agents`, and each adapter's defaults in `catalog`. See `config get -h` for the shape of `agents`.
 
-- Only the adapters alpacawork supports can be used (they are listed in `catalog`). The user installs each CLI and signs in on the server machine, in that CLI's own way. Supported IDs are `claude`, `codex`, `copilot`, `grok` and `pi`.
+- Only the adapters alpacawork supports can be used (they are listed in `catalog`). The user installs each CLI and signs in on the server machine, in that CLI's own way. Supported IDs are `claude`, `codex`, `copilot`, `grok`, `agy`, `pi`, and `opencode`.
 - A setting written in `config.yaml` keeps its value on update. Omit a `params` key, `env`, `without`, or `options` to use this version's default for it. For example, `codex: {}` follows all Codex defaults. An alias follows the defaults of its `adapter`. Write `[]` to leave a candidate list or the additional environment list empty, and `without: {}` to clear model-specific omissions. Saving in Settings omits values equal to the current defaults on save. `config set` preserves the agents block as supplied.
 - Before updating, remove profiles whose kind is no longer supported from `config.yaml`. Reads identify an unavailable kind and its YAML line until it is removed. Existing Run history stays readable.
 - With `enabled: false`, a profile accepts no new requests, but agents whose requests were already accepted are not stopped. A new workspace lists only the adapters whose model-free sign-in check confirms readiness, all enabled. The setup screen checks again, switches on the adapters signed in by then, and when its agents step is left with Next or "Continue without an agent", lists every supported adapter, on or off as chosen there. The first enabled profile in configuration order is the default. "Set as default" in "Settings → AI" saves that order; existing settings are never reordered by command detection.

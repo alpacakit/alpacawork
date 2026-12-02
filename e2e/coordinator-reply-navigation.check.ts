@@ -80,13 +80,13 @@ for (const phone of [false, true]) test.describe(phone ? 'phone reply navigation
     const before = await snapshot();
     expect(before.turns.some(turn => turn.id === source!.id)).toBe(false);
     expect(before.earlier).not.toBeNull();
-    const ring = page.locator('[data-coordinator-context]');
-    await expect(ring).not.toHaveText('—');
+    const ring = page.locator('[data-coordinator-status]');
+    await expect(ring).not.toHaveAccessibleName(/—/);
 
-    // Reset from the ring's menu: one line where it happened, and no figure until the new coordinator answers.
+    // Reset from the coordinator's surface: one line where it happened, and no figure until the new coordinator answers.
     await ring.click(); await page.locator('[data-coordinator-reset]').click();
     await expect(page.locator('[data-coordinator-reset-line=asked]')).toBeVisible();
-    await expect(ring).toHaveText('—');
+    await expect(ring).toHaveAccessibleName(/—/);
 
     // The source is read back a page at a time, then replied to.
     await revealReplies(page);

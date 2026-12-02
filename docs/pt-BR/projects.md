@@ -38,9 +38,24 @@ A política é um combinado com a IA, não um mecanismo que a impede. Para limit
 | --- | --- |
 | Claude Code, Codex | Login pela própria CLI |
 | GitHub Copilot | Login na GitHub CLI (`gh auth login`). O próprio Copilot já vem incluído |
+| Antigravity (`agy`) | Faça login ao executar `agy` no terminal |
 | Grok Build, pi | Login ou uma chave de API |
+| OpenCode (`opencode`) | Um provedor do [OpenCode 2](https://opencode.ai/docs/) configurado na máquina do servidor |
+
+O alpacawork executa a CLI oficial do Antigravity em modo sem interface, conforme permitido pelos [termos do Antigravity](https://antigravity.google/terms/). O Gemini 4 Hydrogen está disponível no plano gratuito. Consulte a [lista de modelos do Google](https://antigravity.google/docs/models) para saber quais planos incluem o Gemini 4 Neon.
+
+Para que o Antigravity encontre a habilidade do alpacawork, adicione o caminho absoluto de `~/.agents/skills` a `entries` em `~/.gemini/config/skills.json`. Veja o [exemplo de configuração do Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Para escolher as IAs que vai usar, ative-as em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”, e pressione “Salvar”. Para dividir o trabalho entre elas, escreva isso na política (“Implementação com o Codex, verificação com o Claude Code”).
+
+Se o provedor exigir login, abra o OpenCode 2 na máquina do servidor e use `/connect`. O OpenCode usa o modelo configurado nele, a menos que você escolha um `provider/model` no alpacawork. Inclua `#variante` para escolher uma variante do modelo. O OpenCode segue as [permissões de ferramentas](https://opencode.ai/docs/permissions/) e recusa pedidos de aprovação durante a execução.
+
+Depois de conectar o OpenCode Go, abra Configurações → IA. Em **Configurações de cada agente**, adicione os dois valores abaixo à linha `model` do `opencode`. Em seguida, selecione o valor em cada linha do OpenCode e salve.
+
+- **IA das tarefas** — `opencode-go/glm-5.3#high`
+- **IA com quem você fala no campo de mensagem (coordenador)** — `opencode-go/glm-5.3-flash#low`
+
+Se você usa o OpenCode como agente de reserva, coloque-o depois dos outros agentes disponíveis. Quando a cota do OpenCode Go acaba, a execução termina sem passar para a próxima IA. Você também pode aplicar esses ajustes em `config.yaml`. [Exemplo de configuração do OpenCode Go](../opencode-go.yaml)
 
 Com o pi, você também pode criar um agente que roda com um modelo local. Para adicionar um modelo ou um agente, peça no campo de mensagem, e o coordenador configura (“Adicione um modelo novo ao Codex”).
 
@@ -48,7 +63,7 @@ As IAs usam os planos e as configurações que você já tem. A cobrança també
 
 ## Escolher o modelo
 
-Ao lado do botão de enviar do campo de mensagem aparece o modelo que a IA que é seu ponto de contato usa (por exemplo `opus(low)`). Ao tocar nele, abre “IA com quem você fala no campo de mensagem (coordenador)” em “Configurações (engrenagem) → IA”, onde você escolhe essa IA e as IAs alternativas que continuam quando ela para. As IAs responsáveis são escolhidas em “IA das tarefas”, na mesma tela. Para usar outro modelo em um trabalho específico, escreva-o na solicitação ou na política (“Faça este trabalho com o opus”). Uma conversa que passou para uma IA alternativa por limite de uso ou de capacidade continua com essa IA. Para voltar à IA principal, pressione “Limpar conversa” ou mude essa linha nas configurações.
+Ao lado do botão de enviar do campo de mensagem aparece o modelo que a IA que é seu ponto de contato usa (por exemplo `opus(low)`). Ao tocar nele e depois na engrenagem, abre “IA com quem você fala no campo de mensagem (coordenador)” em “Configurações (engrenagem) → IA”, onde você escolhe essa IA e as IAs alternativas que continuam quando ela para. As IAs responsáveis são escolhidas em “IA das tarefas”, na mesma tela. Para usar outro modelo em um trabalho específico, escreva-o na solicitação ou na política (“Faça este trabalho com o opus”). Uma conversa que passou para uma IA alternativa por limite de uso ou de capacidade continua com essa IA. Para voltar à IA principal, pressione “Limpar conversa” ou mude essa linha nas configurações.
 
 Para adicionar um modelo novo, abra o cartão da IA em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”, acrescente o nome do modelo na linha `model` de “Valores disponíveis ao solicitar trabalho” e pressione “Salvar”.
 

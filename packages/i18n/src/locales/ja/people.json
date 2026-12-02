@@ -59,7 +59,11 @@
     "window": "上限"
   },
   "day": {
+    "ago_other": "{{count}}日前",
+    "agoOrMore_other": "{{count}}日以上前",
     "date": "{{date}}（{{weekday}}）",
+    "earlier": "それ以前",
+    "today": "今日",
     "tomorrow": "明日",
     "yesterday": "昨日"
   },
@@ -115,7 +119,7 @@
       "answered": "この返事までの作業",
       "answeredCount_other": "この返事までの作業 {{count}} 件",
       "count_other": "これまでの作業 {{count}} 件",
-      "detailsDropped": "中身が大きすぎるため、詳しい内容は記録できませんでした",
+      "detailsDropped": "内容が大きすぎるため、詳細は記録できませんでした",
       "moreLines_other": "+{{count}} 行",
       "none": "記録された作業はありません",
       "older_other": "前の {{count}} 件を表示（残り {{rest}} 件）",
@@ -127,9 +131,9 @@
         "running": "実行中",
         "unknown": "結果不明"
       },
-      "unknown": "この作業の終わりの記録が読めなかったため、うまくいったかは分かりません",
+      "unknown": "この作業の終了の記録を読み取れなかったため、成功したかどうかは分かりません",
       "unreadable": "作業を読み込めませんでした",
-      "unreadableOne": "この作業の中身を読み込めませんでした"
+      "unreadableOne": "この作業の内容を読み込めませんでした"
     },
     "toolEvent": "{{tool}}: {{kind}}"
   },

@@ -27,7 +27,9 @@ import { errorEntrySchema, problemErrorSchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
-import { datedConversationChangeSchema, historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
+import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
+import { datedConversationChangeSchema } from './history-conversation.js';
+import { figuresVersionsSchema, turnHeadSchema, turnKeySchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { questionSchema } from './questions.js';
@@ -521,8 +523,8 @@ const indexFields = {
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
-  /** Revisions of the person's settings, read marks and coordinator conversation: a screen rereads one when it moves. */
-  person: z.object({ settings: z.string().nullable(), notices: z.string().nullable(), coordinator: coordinatorMarkerSchema.nullable() }).strict(),
+  /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
+  person: z.object({ settings: z.string().nullable(), notices: z.string().nullable(), snippets: z.string().nullable(), coordinator: coordinatorMarkerSchema.nullable() }).strict(),
   /** Ephemeral work from stdout; changing it does not invalidate the conversation's persistent read. */
   coordinatorWork: coordinatorWorkSchema,
   presence: z.object({ state: z.enum(['present', 'away', 'muted']), until: z.string().nullable() }).strict(),
@@ -623,6 +625,10 @@ export const taskHistorySchema = z.object({
    * oldest event to the first one begun after its newest), so each end of a row can say its agent.
    */
   tasks: z.record(z.string(), z.object({ title: z.string(), parentId: z.string().nullable(), crew: historyCrewSchema.optional() }).strict()).optional(),
+  /** Each turn the events are of. */
+  turns: z.record(turnKeySchema, turnHeadSchema).optional(),
+  /** The versions of the Task's figures; absent where it has no turns. */
+  figures: figuresVersionsSchema.optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -903,6 +909,9 @@ export const taskHistoryWindowSchema = z.object({
   oldestKey: historyCursorSchema.nullable(),
   hasOlder: z.boolean(),
   tasks: taskHistorySchema.shape.tasks,
+  /** Each turn the window's events are of; absent with no events. */
+  turns: taskHistorySchema.shape.turns,
+  figures: taskHistorySchema.shape.figures,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

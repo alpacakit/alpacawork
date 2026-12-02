@@ -87,7 +87,7 @@ test("send now is absent without a running turn, and a rejected action refreshes
 test("the thread groups joined instructions, shows image overflow in the existing viewer, and the reply's date and copy", async () => {
   const answered = message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z',
     attachments: ['1.png', '2.png', '3.png', '4.png', '5.png'] });
-  const joined = message('joined', 'joined', { into: answered.id, tasks: ['T3'] });
+  const joined = message('joined', 'joined', { into: answered.id });
   render(<TestWorkspace><CoordinatorThread turns={[answered, joined, message('waiting', 'queued')]} retry={() => {}} /></TestWorkspace>);
   expect(screen.queryByText('message waiting')).not.toBeNull();
   expect(document.querySelectorAll('[data-coordinator-turn]')).toHaveLength(2);

@@ -5,13 +5,12 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { configSetInput } from '@alpacawork/contract/inputs';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';
-import { installAgentStub } from '../../../tests/helpers/agent-stub.ts';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { serverAgentDraftSchema, serverAgentsYaml } from '../src/features/panels/server-agent-draft';
 import { configYaml, serverDraft } from '../src/features/panels/settings-draft';
-import { moveRow, rowChoices, withRowValue } from '../src/features/panels/ai-stack-draft';
-import { beginDraftOptionsEdit, updateDraftOptions, type AgentDraft } from '../src/features/panels/agent-settings-draft';
+import { activeStackRows, moveRow, pinStackOrder, rowChoices, syncAiStacks, withRowValue } from '../src/features/panels/ai-stack-draft';
+import { beginDraftOptionsEdit, newAgentDraft, updateDraftOptions, type AgentDraft } from '../src/features/panels/agent-settings-draft';
 import { optionsBase } from '@alpacawork/contract/agent-adapters';
 
 const roots: string[] = [];
@@ -81,53 +80,91 @@ test('a value the agent stops offering, one its model leaves unused, is shown to
   expect(saved.coordinatorAiStack![0]).toEqual({ agent: 'claude', values: { model: 'opus', effort: 'high' } });
 });
 
-test('the last agent can be switched off: with none enabled, both lists save empty, and an enabled agent needs a row again', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-empty-')));
+test('switching off a profile keeps its chosen rows for both roles, including through save and reload', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-disabled-')));
   roots.push(root);
   initializeControlFixture(root);
-  const rows = [{ agent: 'copilot', values: {} }];
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { copilot: {} }, aiStack: rows, coordinatorAiStack: rows }, { aliasDuplicateObjects: false }));
+  const choices = (effort: string) => [
+    { agent: 'claude', values: { model: 'opus', effort } },
+    { agent: 'codex', values: {} },
+    { agent: 'claude', values: { model: 'sonnet', effort: 'medium' } },
+  ];
+  writeFileSync(join(root, 'config.yaml'), stringify({
+    agents: { claude: {}, codex: {} }, aiStack: choices('high'), coordinatorAiStack: choices('low'),
+  }));
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
   if (!draft.agents.ok) throw new Error('unreadable agents');
-  const off = { ...draft, aiStack: [], coordinatorAiStack: [],
-    agents: { ok: true as const, value: { ...draft.agents.value, agents: draft.agents.value.agents.map(agent => ({ ...agent, enabled: false })) } } };
+  const original = draft.agents.value;
+  const switched = { ...original, agents: original.agents.map(agent => agent.name === 'claude' ? { ...agent, enabled: false } : agent) };
+  const off = { ...draft, ...syncAiStacks(draft, switched.agents), agents: { ok: true as const, value: switched } };
   expect(serverAgentDraftSchema.safeParse(off).success).toBe(true);
-  expect(serverAgentDraftSchema.safeParse({ ...off, agents: draft.agents }).success).toBe(false);
-  // The empty lists go with the save, rather than leaving the rows that name the agent switched off.
-  expect(parse(configYaml(off))).toMatchObject({ aiStack: [], coordinatorAiStack: [] });
+  for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
+    expect(activeStackRows(off[key], switched.agents).map(row => row.agent)).toEqual(['codex']);
+    expect(activeStackRows(syncAiStacks(off, original.agents)[key], original.agents)).toEqual(draft[key]);
+  }
   const agents = serverAgentsYaml(off);
   if (!agents.ok) throw new Error('unwritable agents');
   const saved = await saveServerSettings(root, configSetInput.parse({ config: configYaml(off), agents: agents.value, expectedConfigHash: read.hash }));
-  expect(saved.aiStack ?? []).toEqual([]);
-  expect(saved.coordinatorAiStack ?? []).toEqual([]);
+  const restored = syncAiStacks(serverDraft(saved), original.agents);
+  for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
+    expect(restored[key].map(({ agent, values }) => ({ agent, values }))).toEqual(read[key]);
+  }
 });
 
-test('with no input\'s list saved, it shows the row the input runs on, and a save as read writes that row', async () => {
-  const claude = { params: { model: ['opus', 'sonnet'], effort: ['high', 'low'] } };
-  const codex = { params: { model: ['gpt-6.2-sol'], effort: ['high', 'low'] } };
-  const cases = [
-    // The tasks' row 1 names codex: codex's first values at low.
-    { config: { agents: { claude, codex }, aiStack: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high' } }] },
-      row: { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low', fast: null } } },
-    // No tasks' list either: the first enabled agent, at low.
-    { config: { agents: { claude, codex } }, row: { agent: 'claude', values: { model: 'opus', effort: 'low' } } },
-    // A saved empty list stays empty: the input runs on nothing.
-    { config: { agents: { claude }, coordinatorAiStack: [] }, row: null },
+test('removing a visible row preserves the disabled profile’s position among the remaining choices', () => {
+  const agents = [
+    { ...newAgentDraft('claude', 'claude', 'claude'), enabled: false },
+    newAgentDraft('codex', 'codex', 'codex'),
+    newAgentDraft('agy', 'agy', 'agy'),
   ];
-  for (const { config, row } of cases) {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-unsaved-')));
-    roots.push(root);
-    initializeControlFixture(root);
-    installAgentStub(root, 'alpacawork-agent');
-    writeFileSync(join(root, 'config.yaml'), stringify(config));
-    const settings = readAgentsSettings(root);
-    if (!settings.ok) throw settings.error;
-    const shown = serverDraft(await readServerSettings(root)).coordinatorAiStack.map(({ agent, values }) => ({ agent, values }));
-    expect(shown).toEqual(row ? [row] : []);
-    // An empty list saved stays empty here, held back until a row is added, as before.
-    if (row) expect((await saveAsRead(root)).coordinatorAiStack).toEqual([row]);
-  }
+  const before = [
+    { id: 'first', agent: 'codex', values: { model: 'gpt-6.2-sol' } },
+    { id: 'second', agent: 'codex', values: { model: 'gpt-6.1-terra' } },
+    { id: 'disabled', agent: 'claude', values: { model: 'opus' } },
+    { id: 'generated', agent: 'agy', values: { model: 'gemini-4-hydrogen' }, automatic: true as const },
+  ];
+  const active = activeStackRows(before, agents).filter(row => row.id !== 'first');
+  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled', 'generated']);
+});
+
+test('changing the agent in a generated row leaves the original agent with a distinct row', () => {
+  const agents = [newAgentDraft('claude', 'claude', 'claude'), newAgentDraft('codex', 'codex', 'codex')];
+  const before = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents);
+  const edited = before.aiStack.map(row => row.agent === 'claude' ? { ...row, agent: 'codex', values: {} } : row);
+  const after = syncAiStacks({ ...before, aiStack: pinStackOrder(edited, before.aiStack, agents) }, agents);
+  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'codex', 'claude']);
+  expect(new Set(after.aiStack.map(row => row.id)).size).toBe(3);
+});
+
+test('both settings lists follow enabled agents and keep their automatic rows out of the saved file', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-unsaved-')));
+  roots.push(root);
+  initializeControlFixture(root);
+  writeFileSync(join(root, 'config.yaml'), stringify({
+    agents: { claude: {}, codex: {}, agy: { enabled: false }, grok: {} },
+    aiStack: [{ agent: 'codex', values: { model: 'gpt-6.2-astra', effort: 'high' } }],
+    coordinatorAiStack: [],
+  }));
+  const read = await readServerSettings(root);
+  const draft = serverDraft(read);
+  if (!draft.agents.ok) throw new Error('unreadable agents');
+  expect(draft.aiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
+  expect(draft.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
+  expect(draft.aiStack[0]?.values.model).toBe('gpt-6.2-astra');
+  expect(draft.coordinatorAiStack[0]?.values.effort).toBe('low');
+
+  const agents = draft.agents.value.agents.map(agent => agent.name === 'agy' ? { ...agent, enabled: true } : agent);
+  const switched = syncAiStacks(draft, agents);
+  expect(switched.aiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'agy', 'grok']);
+  expect(switched.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'agy', 'grok']);
+  expect(switched.aiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'medium' });
+  expect(switched.coordinatorAiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'low' });
+  expect(sent({ ...draft, ...switched })).toEqual({ limits: read.limits, aiStack: read.aiStack, coordinatorAiStack: [] });
+
+  const saved = await saveAsRead(root);
+  expect(saved.aiStack).toEqual(read.aiStack);
+  expect(saved.coordinatorAiStack).toEqual([]);
 });
 
 /** An agent's card with its launch options edited as the advanced settings do: `edit` rewrites start and resume. */

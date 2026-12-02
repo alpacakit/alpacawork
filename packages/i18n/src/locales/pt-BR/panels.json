@@ -8,19 +8,17 @@
       "add": "+ Adicionar uma IA alternativa",
       "addFirst": "+ Adicionar a IA principal",
       "agentFor": "{{role}}: Agente",
-      "agentsNote": "Um agente desativado não pode ser escolhido nas duas listas acima.",
+      "agentsNote": "Os agentes ativados aparecem automaticamente nas duas listas acima.",
       "agentsTitle": "Configurações de cada agente",
       "down": "Descer {{role}}",
       "fallback": "Alternativa {{n}}",
       "first": "Principal",
       "issue": {
-        "disabled": "{{agent}} está desativado. Ative-o ou remova esta linha.",
         "empty": "Adicione a IA principal.",
         "missing": "Não há agente chamado {{agent}}. Escolha outro agente ou remova esta linha.",
         "value": "{{row}} “{{value}}” não é um valor de {{agent}}. Escolha de novo."
       },
       "lead": "As alternativas assumem em ordem se o executável de uma IA não iniciar ou o modelo atingir um limite de uso ou de capacidade. Se todas pararem, o trabalho para e você é avisado.",
-      "namedOnly": "Uma IA que não está aqui só é usada quando um pedido a nomeia.",
       "remove": "Remover {{role}}",
       "repeated": "Igual a {{role}}, por isso esta linha nunca é usada.",
       "saveRefused": "Não foi salvo: “{{list}}” tem algo a corrigir. Corrija o que está marcado em vermelho e salve de novo.",
@@ -549,6 +547,7 @@
       "notifications": "Notificações",
       "projects": "Projetos",
       "skills": "Habilidades recomendadas",
+      "snippets": "Trechos",
       "update": "Atualização"
     },
     "title": "Configurações",
@@ -569,6 +568,29 @@
         "unknown": "desconhecida"
       },
       "withApp": "Atualizada com o alpacawork"
+    },
+    "snippets": {
+      "add": "Adicionar um trecho",
+      "category": "Categoria",
+      "categoryPlaceholder": "Ou escreva uma categoria nova",
+      "changedElsewhere": "Isto foi alterado em outro lugar. Salve de novo para substituir por este conteúdo",
+      "delete": "Excluir este trecho",
+      "deleted": "{{name}} foi excluído",
+      "discarded": "As alterações não salvas foram descartadas",
+      "edit": "Editar o trecho",
+      "example": "Exemplo",
+      "exampleNote": "Ainda não está salvo. Abra, mude como quiser e salve.",
+      "key": "Chave",
+      "keyHint": "O que você digita depois de {{mark}} no campo de mensagem. Sem chave, o começo do texto o chama",
+      "keyInvalid": "Uma chave não tem espaços nem ;",
+      "lead": "Digite {{mark}} no campo de mensagem e depois uma chave ou o começo de um texto para inserir o texto salvo aqui.",
+      "noMatches": "Nenhum trecho corresponde",
+      "search": "Buscar chaves, textos e categorias",
+      "text": "Texto inserido no campo",
+      "textHint": "Escreva {{open}}tema{{close}} onde houver uma parte que muda a cada vez. Com o texto já inserido, Tab seleciona essas partes uma após a outra; tocar em uma também a seleciona",
+      "textNeeded": "Digite o texto",
+      "uncategorized": "Sem categoria",
+      "undo": "Desfazer"
     }
   },
   "telemetry": {

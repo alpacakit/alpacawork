@@ -37,5 +37,9 @@ export function dayHeading(at: number, now: number, t: Words, locale: string): {
     date: t("day.date", { date: formatCalendarDate(at, now, locale), weekday }) };
 }
 
+/** How old a day is: "Today", "Yesterday", "3 days ago". */
+export const dayAge = (days: number, t: Words): string =>
+  days === 0 ? t("day.today") : days === 1 ? t("day.yesterday") : t("day.ago", { count: days });
+
 /** An expected end, said to five minutes and rounded up, so the time does not tick every minute. */
 export const roundEnd = (at: number) => Math.ceil(at / 300_000) * 300_000;

@@ -8,19 +8,17 @@
       "add": "+ Add a fallback AI",
       "addFirst": "+ Add the primary AI",
       "agentFor": "{{role}}: Agent",
-      "agentsNote": "A disabled agent cannot be chosen in the two lists above.",
+      "agentsNote": "Enabled agents appear automatically in both lists above.",
       "agentsTitle": "Settings for each agent",
       "down": "Move {{role}} down",
       "fallback": "Fallback {{n}}",
       "first": "Primary",
       "issue": {
-        "disabled": "{{agent}} is disabled. Enable it or remove this row.",
         "empty": "Add the primary AI.",
         "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
         "value": "{{row}} “{{value}}” is not a value of {{agent}}. Choose again."
       },
       "lead": "Fallbacks take over in order if an AI’s executable cannot start or the model hits a usage limit or capacity. If they all stop, the work stops and you are told.",
-      "namedOnly": "An AI not listed here is used only when a request names it.",
       "remove": "Remove {{role}}",
       "repeated": "Same as {{role}}, so this row is never used.",
       "saveRefused": "Not saved: “{{list}}” has something to fix. Fix what is marked in red, then save again.",
@@ -542,6 +540,7 @@
       "notifications": "Notifications",
       "projects": "Projects",
       "skills": "Recommended skills",
+      "snippets": "Snippets",
       "update": "Update"
     },
     "title": "Settings",
@@ -562,6 +561,29 @@
         "unknown": "unknown"
       },
       "withApp": "Updated with alpacawork"
+    },
+    "snippets": {
+      "add": "Add a snippet",
+      "category": "Category",
+      "categoryPlaceholder": "Or write a new category",
+      "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
+      "delete": "Delete this snippet",
+      "deleted": "Deleted {{name}}",
+      "discarded": "Discarded the unsaved changes",
+      "edit": "Edit the snippet",
+      "example": "Example",
+      "exampleNote": "Not saved yet. Open it and save, changed as you like, to make it yours.",
+      "key": "Key",
+      "keyHint": "What you type after {{mark}} in the input. Without a key, the start of the text calls it",
+      "keyInvalid": "A key has no spaces and no ;",
+      "lead": "Type {{mark}} in the input, then a key or the start of a text, to put in the text saved here.",
+      "noMatches": "No matching snippets",
+      "search": "Search keys, text and categories",
+      "text": "Text put into the input",
+      "textHint": "Write {{open}}topic{{close}} for a part to fill in each time. Once the text is in the input, Tab selects these parts in turn, and pressing one selects it",
+      "textNeeded": "Enter the text",
+      "uncategorized": "No category",
+      "undo": "Undo"
     }
   },
   "telemetry": {

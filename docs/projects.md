@@ -38,9 +38,24 @@ The policy is an agreement with the AI, not something a mechanism enforces. To l
 | --- | --- |
 | Claude Code, Codex | A sign-in through each one's CLI |
 | GitHub Copilot | A GitHub CLI sign-in (`gh auth login`). The agent itself is bundled |
+| Antigravity (`agy`) | Sign in once by running `agy` in a terminal |
 | Grok Build, pi | A sign-in or an API key |
+| OpenCode (`opencode`) | An [OpenCode 2](https://opencode.ai/docs/) provider configured on the server machine |
+
+alpacawork runs the official Antigravity CLI in headless mode, which Google allows under the [Antigravity terms](https://antigravity.google/terms/). Gemini 4 Hydrogen works on the free plan. Check [Google’s model list](https://antigravity.google/docs/models) for plans that include Gemini 4 Neon.
+
+To let Antigravity discover the alpacawork skill, add the absolute path to `~/.agents/skills` to the `entries` in `~/.gemini/config/skills.json`. See [Google’s skill discovery example](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Turn on the AIs to use under "Settings for each agent" in "Settings (the gear) → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
+
+Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
+
+After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, add both model values below to the `model` row for `opencode`. Then select one in each OpenCode row and save.
+
+- **AI for tasks** — `opencode-go/glm-5.3#high`
+- **AI you talk to in the input (coordinator)** — `opencode-go/glm-5.3-flash#low`
+
+Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can also apply these choices in `config.yaml`. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model. To add a model or an agent, ask in the input box and the coordinator sets it up ("Add a new model to Codex").
 
@@ -48,7 +63,7 @@ Your current AI plans and settings are used as they are. Usage is billed under t
 
 ## Choose a model
 
-Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it to open "AI you talk to in the input (coordinator)" in "Settings (the gear) → AI", where you choose that AI and the fallback AIs that take over when it stops. The AIs that take on tasks are chosen in "AI for tasks" on the same screen. To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
+Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "AI you talk to in the input (coordinator)" in "Settings (the gear) → AI", where you choose that AI and the fallback AIs that take over when it stops. The AIs that take on tasks are chosen in "AI for tasks" on the same screen. To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
 
 To add a new model, open the AI's card under "Settings for each agent" in "Settings (the gear) → AI", add the model name to the `model` row of "Values available when requesting work", and press "Save".
 

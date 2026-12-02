@@ -11,7 +11,7 @@ import { TodayMarks } from "@/features/analysis/FaceSwitch";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
-import { HOME_SECTIONS, userTurn } from "@alpacawork/contract";
+import { HOME_SECTIONS, homeRowAt, userTurn } from "@alpacawork/contract";
 import { turnKind } from "@/features/guide/guide-definition";
 import type { TaskProjectedPageDTO, TaskPageRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
 import { StateIcon } from "@/components/ui/state-label";
@@ -35,7 +35,7 @@ import { finishWordsFor, useFinishWords } from "@/features/people/labels";
 import { RowLines } from "./RowLines";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
-import { capitalized, dayClock } from "@/domain/day-clock";
+import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
 import { advanceNow, useNow } from "@/state/clock";
@@ -60,7 +60,7 @@ import { PullMark, usePullToRefresh } from "./pull-refresh";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useDeviceValue } from "@/lib/device-storage";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "./token-speed";
-import { isOpen, SECTION_START, sectionFold, sectionsOpen, storedWith } from "./section-fold";
+import { foldOf, foldsOpen, isOpen, OLD_DAYS, SECTION_START, sectionDays, sectionFold, storedWith, type Day, type DayFold, type Fold } from "./section-fold";
 import { useOfflineShown } from "@/data/reach";
 import { useListEntrance } from "./list-entrance";
 import { ROW_CONTROLS } from "./row-press";
@@ -112,9 +112,10 @@ type HomeRow = WorkspaceInfo["home"][number];
  * list's row it is drawn for (the request it is listed under, its summary); null on a row of Done's pages the home list does not hold.
  */
 type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
-  /** A row of a list kept as of an earlier time (`datedRows`): drawn, but no fact of the workspace's and never read. */
+  /** The day its heading says (its start), so the row's times say the clock alone on it; null under no such heading. */
+  day: number | null;
+  /** A row as its page holds it (a list kept as of an earlier time, or a row the index does not hold yet): drawn, but no fact of the workspace's and never read. */
   dated?: boolean };
-type Group = { nodes: Node[] };
 type Shared = {
   drawing: DrawingSource;
   index: TaskIndex; people: PeopleIndex; timePeople: TimePeopleIndex | null; narrow: boolean; selected: string | null; screen: number; lead: number;
@@ -124,14 +125,19 @@ type Shared = {
   /** The strips are always beside the rows on a wide sheet; on a narrow one only when asked for (Time). */
   strips: boolean;
 };
-/** `open` and `hidden` as sectionFold says. `count` is the server's. */
-type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; tree: Group };
+/** One of a section's day folds as drawn: closed, it has no parts. */
+type Folded = DayFold<Listed> & { open: boolean; parts: { day: Day<Listed>; nodes: Node[] }[] };
+/** `open` and `hidden` as sectionFold says. `count` is the server's. `nodes`: its rows right under its heading, of a section without day folds. */
+type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; nodes: Node[]; folds: Folded[] };
+type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
+const partNodes = (section: Section) => [...section.nodes, ...section.folds.flatMap(({ parts }) => parts.flatMap((part) => part.nodes))];
 /** The least the time strip is drawn at: under it, a list too narrow for its titles cuts them instead. */
 const LEAST_STRIP = 120;
 /** A wide row's height, its strip's too: a 14px title with room above and below. */
 const WIDE_ROW = 32;
 const NONE: ReadonlySet<string> = new Set();
 const NO_SECTIONS: ReadonlySet<HomeSection> = new Set();
+const NO_FOLDS: ReadonlySet<string> = new Set();
 const without = <T,>(set: ReadonlySet<T>, item: T): ReadonlySet<T> => { const next = new Set(set); next.delete(item); return next; };
 const sameVisibleRows = (a: ReadonlySet<string> | null, b: ReadonlySet<string>) => {
   if (a === null || a.size !== b.size) return false;
@@ -189,22 +195,22 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const home = useHomeList();
   // The page's opening time ends where its list first shows rows.
   useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
-  // Whether each section is open is kept on this device; a section opened for the task in the detail, and one whose rows
-  // past its first few are shown, are so for this visit only.
-  const stored = useDeviceValue(sectionsOpen);
-  const [opened, setOpened] = useState<ReadonlySet<HomeSection>>(NO_SECTIONS);
+  // Whether each section, and each of its day folds, is open is kept on this device; one opened for the task in the detail, and
+  // a section whose rows past its first few are shown, are so for this visit only.
+  const stored = useDeviceValue(foldsOpen);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(NO_FOLDS);
   const [more, setMore] = useState<ReadonlySet<HomeSection>>(NO_SECTIONS);
   const fold = { stored, opened, more };
-  const doneOpen = isOpen("done", fold);
+  const doneOpen = isOpen(foldOf("done"), fold);
   // Done: the finished rows of the project in view (its nested projects' included), as the index pages and counts them.
   const closedCounts = useClosedCounts();
   // A scope holding no Task at all (one asked by an agent included) says how work starts in the list's place
   // (useListPlace).
-  const welcome = useListPlace() === "welcome";
+  const place = useListPlace(), welcome = place === "welcome";
   const finishedOptions = resources.finished(info.root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
-  const finishedDated = useDatedRows(finished.data, finishedRead.assessment);
+  const finishedRows = usePageTasks(finished.data, finishedRead.assessment), finishedDated = isDatedRead(finishedRead.assessment);
   const finishedPageIds = useMemo(() => {
     const ids = new Set<string>();
     if (finished.data) for (const page of finished.data.pages) for (const row of page.rows) ids.add(row.id);
@@ -214,9 +220,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // opens for it, and its page brings the row.
   const openedDone = !!selectedHere && doneRow(index.byId.get(selectedHere));
   const finishedSentinel = useRef<HTMLDivElement>(null);
-  const toggleSection = (section: HomeSection, open: boolean) => {
-    sectionsOpen.set(storedWith(sectionsOpen.get(), section, !open));
-    if (open) setOpened((was) => without(was, section));
+  const toggle = (fold: Fold, open: boolean) => {
+    foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
+    if (open) setOpened((was) => without(was, fold.key));
   };
   const box = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null), markRef = useRef<HTMLDivElement>(null);
@@ -224,55 +230,63 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
+  // The days turn at the reader's midnight, not with every tick.
+  const today = new Date(now).setHours(23, 59, 59, 999);
   const { tree, sections, selectedAt } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
-    const listed: Record<HomeSection, { task: Task; row: HomeRow | null; dated?: boolean }[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
+    const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
     for (const row of home.rows) {
       const task = index.byId.get(row.taskId);
       if (task) listed[row.section].push({ task, row });
     }
     // The home list's rows are of work not finished: Done lists what its loaded pages list, in their order.
-    // A list kept as of an earlier time draws its own rows (`datedRows`); a row the workspace holds is drawn as it holds it.
+    // A list kept as of an earlier time draws its own rows; a row the workspace holds is drawn as it holds it, and one it
+    // does not hold yet (a page is current a render before the index holds its rows) as its page does, so none blinks.
     for (const id of finishedPageIds) {
-      const task = index.byId.get(id), dated = finishedDated?.get(id);
-      if (dated) listed.done.push({ task: dated, row: null, dated: true });
-      else if (task) listed.done.push({ task, row: null });
+      const held = finishedDated ? undefined : index.byId.get(id), own = finishedRows?.get(id);
+      if (held) listed.done.push({ task: held, row: null });
+      else if (own) listed.done.push({ task: own, row: null, dated: true });
     }
+    const daysBySection = new Map(HOME_SECTIONS.map((section) => [section, sectionDays(section, listed[section],
+      ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
     // Where the task open in the detail is listed, so its section, and its rows past the first few, open for it. A row of
     // Done is so before its page brings it.
-    let selectedAt: { section: HomeSection; at: number } | null = openedDone ? { section: "done", at: 0 } : null;
+    let selectedAt: { section: HomeSection; at: number; fold: Fold | null } | null = openedDone ? { section: "done", at: 0, fold: null } : null;
     if (!selectedAt && selectedHere) for (const section of HOME_SECTIONS) {
       const at = listed[section].findIndex(({ task }) => task.id === selectedHere);
-      if (at >= 0) { selectedAt = { section, at }; break; }
+      if (at >= 0) { selectedAt = { section, at, fold: daysBySection.get(section)?.find(({ days }) => days.some(({ rows }) => rows.includes(listed[section][at]!)))?.fold ?? null }; break; }
     }
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
-    // shelved ones at its end.
+    // shelved ones at its end. One of day folds is drawn over a list holding any, so that nothing waits on you is said.
     const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
-    const nodes: Node[] = [];
-    const sections: Section[] = HOME_SECTIONS.filter((section) => !welcome && holds[section] > 0).map((section) => {
+    const nodeOf = ({ task, row, dated }: Listed, day: number | null): Node => {
+      const up = !!task.parent && !dated;
+      const path: string[] = [];
+      if (up) {
+        const lineage = pathTo(task.id, index);
+        for (let at = 0; at < lineage.length - 1; at++) path.push(lineage[at]!.id);
+      }
+      return { task, path, lifted: up, row, day, dated };
+    };
+    const sections: Section[] = HOME_SECTIONS.filter((section) => !welcome && (holds[section] > 0 || place === "list" && SECTION_START[section].days)).map((section) => {
       const all = listed[section];
       const { open, shown, hidden } = sectionFold(section, all.length, { stored, opened, more });
-      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, tree: {
-        nodes: all.slice(0, shown).map(({ task, row, dated }) => {
-          const up = !!task.parent && !dated;
-          const path: string[] = [];
-          if (up) {
-            const lineage = pathTo(task.id, index);
-            for (let at = 0; at < lineage.length - 1; at++) path.push(lineage[at]!.id);
-          }
-          const node = { task, path, lifted: up, row, dated };
-          nodes.push(node);
-          return node;
-        }) } };
+      const days = open ? daysBySection.get(section) : null;
+      const nodes = days ? [] : all.slice(0, shown).map((row) => nodeOf(row, null));
+      const folds = (days ?? []).map((each): Folded => {
+        const open = isOpen(each.fold, { stored, opened });
+        return { ...each, open, parts: open ? each.days.map((day) => ({ day, nodes: day.rows.map((row) => nodeOf(row, day.at)) })) : [] };
+      });
+      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, folds };
     });
-    return { tree: { nodes }, sections, selectedAt };
-  }, [welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedDated, openedDone]);
+    return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt };
+  }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedRows, finishedDated, openedDone, today]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
   // changes its ring, not its place; do not remeasure every row or restart its visibility observer for that.
-  const rowLayout = useMemo(() => JSON.stringify(sections.map(({ section, tree, hidden, open }) => [section,
-    tree.nodes.map(({ task }) => task.id), hidden !== null, open])), [sections]);
+  const rowLayout = useMemo(() => JSON.stringify(sections.map(({ section, nodes, folds, hidden, open }) => [section, nodes.map(({ task }) => task.id),
+    folds.map(({ name, parts }) => [name, parts.map(({ day, nodes }) => [day.key, nodes.map(({ task }) => task.id)])]), hidden !== null, open])), [sections]);
   useLayoutEffect(() => {
     const root = box.current;
     if (!root || typeof IntersectionObserver === "undefined") return;
@@ -299,15 +313,16 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   }, [rowLayout]);
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
-  useListMotion(sheetRef, [rowLayout]);
+  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
   // Opening a task in the detail opens its section, and its rows past the first few, for this visit; before paint, so its row
   // is on the list with its ring. Closing the section afterwards is the reader's to do.
   useLayoutEffect(() => {
     if (!selectedAt) return;
-    const { section, at } = selectedAt;
-    if (!isOpen(section, { stored: sectionsOpen.get(), opened })) setOpened((was) => new Set(was).add(section));
+    const { section, at, fold } = selectedAt;
+    const shut = [foldOf(section), ...fold ? [fold] : []].filter((each) => !isOpen(each, { stored: foldsOpen.get(), opened }));
+    if (shut.length) setOpened((was) => new Set([...was, ...shut.map(({ key }) => key)]));
     if (at >= (SECTION_START[section].rows ?? Infinity)) setMore((was) => was.has(section) ? was : new Set(was).add(section));
-  }, [selectedHere, selectedAt?.section]);
+  }, [selectedHere, selectedAt?.section, selectedAt?.fold?.key]);
   const strips = !narrow || stripsAsked;
 
   const rowNodes = tree.nodes;
@@ -457,17 +472,21 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
         <RowTimeContext.Provider value={rowTime}>
           {<>
             {sections.map((section, at) => <Fragment key={section.section}>
-              <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggleSection(section.section, section.open)} />
-              <Rows group={section.tree} shared={shared} visibleRows={visibleRows} />
+              <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+              <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
+              {section.open && section.count === 0 && !section.folds.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
+              {section.folds.map((each) => <Fragment key={each.name}>
+                <DayFoldLine fold={each} shared={shared} onToggle={() => toggle(each.fold, each.open)} />
+                {each.parts.map(({ day, nodes }) => <Fragment key={day.key}>
+                  {each.at === null && <DayLine section={section.section} day={day} shared={shared} />}
+                  <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
+                </Fragment>)}
+              </Fragment>)}
               {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
-              {section.hidden !== null &&
-                <div data-group-more={section.section} data-motion-key={`more:${section.section}`} className="border-b border-rule">
-                  <div style={frozen(shared)} className={cn("sticky left-0 bg-bg pl-list-text", columnEdge(shared))}>
-                    <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
-                      className="flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11">
-                      {section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
-                  </div>
-                </div>}
+              {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
+                <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
+                  className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
+              </SectionLine>}
               {section.section === "done" && section.open && <div className="bg-bg"><div data-time-shelved style={frozen(shared)} className="sticky left-0 py-1">
                 <ul className="m-0 list-none p-0"><ShelvedRow /></ul></div></div>}
             </Fragment>)}
@@ -482,9 +501,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   );
 }
 
-const Rows = memo(function Rows({ group, shared, visibleRows }: { group: Group; shared: Shared; visibleRows: ReadonlySet<string> | null }) {
+const Rows = memo(function Rows({ nodes, shared, visibleRows }: { nodes: Node[]; shared: Shared; visibleRows: ReadonlySet<string> | null }) {
   return <ol className="relative m-0 list-none p-0">
-    {group.nodes.map((node) => <TaskRow key={node.task.id} node={node} shared={shared} visibleRows={visibleRows} />)}
+    {nodes.map((node) => <TaskRow key={node.task.id} node={node} shared={shared} visibleRows={visibleRows} />)}
   </ol>;
 });
 
@@ -496,15 +515,16 @@ function PageTail({ page, read, sentinel, shared }: { page: PageRead; read: Read
 }
 
 /**
- * A page list's rows as its own Query holds them, when that list is shown but is no longer the latest (read-model: an
- * active obsolete read, display without project). They keep their acquired rows and never join the
- * workspace's rows, counts, chronology or what is read (serverReadFacts projects current lists alone).
+ * A page list's rows as its own Query holds them, while that list may be shown: what draws a list that is no longer the
+ * latest (read-model: an active obsolete read, display without project), or a row the index does not hold yet. They keep
+ * their acquired rows and never join the workspace's rows, counts, chronology or what is read (serverReadFacts projects
+ * current lists alone).
  */
 const datedTasks = new WeakMap<TaskPageRowDTO, Task>();
-function useDatedRows(data: InfiniteData<TaskProjectedPageDTO> | undefined, assessment: ReadAssessment): ReadonlyMap<string, Task> | null {
-  const dated = isDatedRead(assessment);
+function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, assessment: ReadAssessment): ReadonlyMap<string, Task> | null {
+  const { display } = assessment;
   return useMemo(() => {
-    if (!data || !dated) return null;
+    if (!data || !display) return null;
     const rows = new Map<string, Task>();
     for (const page of data.pages) for (const row of page.rows) {
       let task = datedTasks.get(row);
@@ -512,7 +532,7 @@ function useDatedRows(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
       rows.set(row.id, task);
     }
     return rows;
-  }, [data, dated]);
+  }, [data, display]);
 }
 
 /**
@@ -526,7 +546,7 @@ const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:t
 const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
 
 /**
- * A section's heading: its name and how many. A section with none is not drawn. Pressing the heading opens or closes the section, every section alike.
+ * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
 function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
@@ -557,10 +577,67 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
   </div>;
 }
 
+/** A line of a section that is not a row: "N more", a day fold's line, a day's name. */
+function SectionLine({ shared, data, children }: { shared: Shared; data: Record<`data-${string}`, string>; children: ReactNode }) {
+  return <div {...data} className="border-b border-rule">
+    <div style={frozen(shared)} className={cn("sticky left-0 flex bg-bg pl-list-text", columnEdge(shared))}>{children}</div>
+  </div>;
+}
+const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11";
+
+/** The line of a day fold or of a day in it: room above it parts the days; its words stay under the section's name and the rows' titles. */
+const DAY_LINE = "flex h-10 items-end pb-1.5 text-xs text-muted";
+const DAY_WORDS = "flex items-baseline gap-1.5";
+
+/** Nothing in a section of day folds, said where its folds would stand. */
+function NoneLine({ section, shared }: { section: HomeSection; shared: Shared }) {
+  const { t } = useTranslation("tree");
+  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, "m-0 h-8")}>{t("home.turnNone")}</p></SectionLine>;
+}
+
+/** A day fold's line: its name, the date where it is one day, and how many; pressed, it opens or closes. Holding none, it says so instead. */
+function DayFoldLine({ fold, shared, onToggle }: { fold: Folded; shared: Shared; onToggle: () => void }) {
+  const { t, i18n } = useTranslation("people");
+  const { t: tt } = useTranslation("tree");
+  const now = useNow();
+  const { fold: { key }, at, age, count, open } = fold;
+  // The first stands right under the section's heading, which has the room above it.
+  const first = age === 0;
+  const name = <>
+    <span className="font-medium text-ink">{at === null ? t("day.earlier") : dayAge(age, t)}</span>
+    {at !== null && <span className="tabular-nums">{dayHeading(at, now, t, i18n.language).date}</span>}
+  </>;
+  return <SectionLine shared={shared} data={{ "data-fold-line": key, "data-motion-key": `fold:${key}` }}>
+    {count === 0 ? <p className={cn(DAY_LINE, "m-0", first && "h-8")}><span className={DAY_WORDS}>{name}<span>{tt("home.turnNone")}</span></span></p>
+      : <button type="button" data-list-fold={key} aria-expanded={open} onClick={onToggle} className={cn(DAY_LINE, first && "h-8", "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2 narrow:min-h-11")}>
+        <span className={DAY_WORDS}>
+          {name}
+          <span className="tabular-nums">{count}</span>
+          <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")} /></TextMark>
+        </span>
+      </button>}
+  </SectionLine>;
+}
+
+/** A day's name over its rows in an open fold of several days, closer and quieter than the fold's line. */
+function DayLine({ section, day, shared }: { section: HomeSection; day: Day<Listed>; shared: Shared }) {
+  const { t, i18n } = useTranslation("people");
+  const now = useNow();
+  return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
+    <h3 className={cn(DAY_LINE, "m-0 h-9 font-normal")}>
+      <span className={DAY_WORDS}>
+        <span className="font-medium">{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
+        {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
+      </span>
+    </h3>
+  </SectionLine>;
+}
+
 /** The section's rows that no other row in it holds. */
 function sectionTops(section: Section) {
-  const ids = new Set(section.tree.nodes.map(({ task }) => task.id));
-  return section.tree.nodes.filter(({ task, path }) => !path.some((id) => id !== task.id && ids.has(id))).map(listedTask);
+  const nodes = partNodes(section);
+  const ids = new Set(nodes.map(({ task }) => task.id));
+  return nodes.filter(({ task, path }) => !path.some((id) => id !== task.id && ids.has(id))).map(listedTask);
 }
 
 /**
@@ -576,7 +653,7 @@ const sameRowItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.le
 const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
   const id = a.node.task.id;
   if (id !== b.node.task.id || a.node.task !== b.node.task ||
-    a.node.lifted !== b.node.lifted || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
+    a.node.lifted !== b.node.lifted || a.node.day !== b.node.day || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
   const x = a.shared, y = b.shared;
   if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.screen !== y.screen || x.lead !== y.lead || x.lane !== y.lane || x.strips !== y.strips ||
     (x.selected === id) !== (y.selected === id) ||
@@ -767,13 +844,14 @@ const Strip = memo(function Strip({ node, narrow, height, title, enter, history,
     return () => { enter.current = null; };
   }, [enter, history, probe.enter]);
   const level = narrow ? NARROW_STRIP_LEVEL : WIDE_STRIP_LEVEL;
-  const clock = (at: number) => dayClock(at, now, pt, i18n.language);
+  // Under its day's heading the row says the clock alone.
+  const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
   const edge = history && seen ? edgeOf(task, history, line.hands, marks, seen, now, scale, turn) : null;
   // The turn's note keeps clear of now's rule: on a strip too narrow for "From …" it writes the time alone, or only its
   // icon. The room is judged by a long time ("yesterday 13:56"), not the row's own, so every row writes the same form.
   const turnNote = (at: number) => {
-    const room = seen ? scale.x(Math.min(now, seen.to)) - scale.x(seen.from) - 40 : 0, k = textScale(), long = clock(now - 26 * HOUR);
+    const room = seen ? scale.x(Math.min(now, seen.to)) - scale.x(seen.from) - 40 : 0, k = textScale(), long = dayClock(now - 26 * HOUR, now, pt, i18n.language);
     return wordsW(t("timeView.edge.since", { time: long }), k) <= room ? t("timeView.edge.since", { time: clock(at) })
       : wordsW(long, k) <= room ? capitalized(clock(at)) : "";
   };

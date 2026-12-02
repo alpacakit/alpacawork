@@ -2,7 +2,7 @@ import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import type { TestObservation } from '../runs/step-evidence.js';
-import { adoptedReview, reviewAdoptions } from '../control/action-reasons.js';
+import { recordedVerdicts, resultAnswers } from '../control/recorded-verdicts.js';
 /**
  * One task's timeline (analysis trace) and the situation at one instant (analysis at), built from the records as they
  * are: the task log (states, questions, instructions, reports), the Runs (queue, run, compactions), each Run's step
@@ -54,6 +54,7 @@ export type TraceRecords = {
   root: string; project: string; scope: AnalysisTraceScope;
   /** The root first, then every task under it: the breakdown, the waits and the findings read them all whatever the scope. */
   tasks: readonly TraceTask[]; runs: readonly TraceRun[]; requests: ReadonlyMap<string, TraceRequest>;
+  answerRuns?: ReadonlyMap<string, string>;
   valueChanges: ReadonlyMap<string, TraceValueChange>;
   deliverables: readonly AnalysisDeliverable[];
   deliveredFiles: ReadonlyMap<string, ReadonlySet<string>>;
@@ -123,7 +124,7 @@ export function wholePeriod(records: TraceRecords): Interval {
 
 const runInterval = (run: TraceRun, end: number): Interval | null =>
   run.started === null || run.state === 'joined' ? null : { from: run.started, to: run.ended ?? end };
-const queueInterval = (run: TraceRun, end: number): Interval | null => {
+export const queueInterval = (run: TraceRun, end: number): Interval | null => {
   const to = run.started ?? run.ended ?? end;
   return to > run.created ? { from: run.created, to } : null;
 };
@@ -292,42 +293,21 @@ export function thinkingIntervals(run: TraceRun, now: number): Interval[] {
 
 type RunTaken = NonNullable<Extract<AnalysisSpan, { kind: 'run' }>['taken']>;
 function takenByRun(records: TraceRecords) {
-  const decisions = new Map<string, RunTaken>();
-  const approvals = new Map<string, RunTaken>();
-  const latestDecision = new Map<string | null, number>();
+  const verdicts = recordedVerdicts(records.tasks, id => records.requests.get(id));
   const tasks = new Map(records.tasks.map(task => [task.id, task]));
-  for (const task of records.tasks) {
-    const reviews = reviewAdoptions(task.log);
-    for (const entry of task.log) {
-      const taken = entry.reason?.taken;
-      const request = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;
-      if (taken) {
-        if (taken.of !== null) decisions.set(records.requests.get(taken.of)?.resultRun ?? taken.of,
-          { code: taken.code, cause: taken.cause, aspects: taken.aspects, source: 'recorded', log: entry.id });
-        const judged = taken.of !== null ? records.requests.get(taken.of) : undefined;
-        const seat = (request || judged)?.authorTask ?? null;
-        const at = Date.parse(entry.at);
-        latestDecision.set(seat, Math.max(latestDecision.get(seat) ?? 0, at));
-      }
-      const approvedRun = reviews.get(entry.id)?.run;
-      if (approvedRun) {
-        const { of: _of, ...taken } = adoptedReview(null);
-        approvals.set(approvedRun, { ...taken, source: 'recorded', log: entry.id });
-        latestDecision.set(null, Math.max(latestDecision.get(null) ?? 0, Date.parse(entry.at)));
-      }
-    }
-  }
   return (run: TraceRun): RunTaken | undefined => {
     if (run.supersededBy) return undefined;
     const request = records.requests.get(run.request);
-    const recorded = approvals.get(run.id) ?? decisions.get(run.id) ??
-      (request?.resultRun ? undefined : decisions.get(run.request));
-    if (recorded) return recorded;
+    const recorded = verdicts.of(run) ?? verdicts.answers.get(run.id)?.at(-1);
+    if (recorded) {
+      const { code, cause, aspects } = recorded.taken;
+      return { code, cause, aspects, source: 'recorded', log: recorded.entry.id };
+    }
     if (!request || request.resultRun && request.resultRun !== run.id || request.answers || request.purpose === 'return' || !['succeeded', 'needs_review'].includes(run.state))
       return undefined;
     const seat = request.authorTask ?? null, requester = seat === null ? undefined : tasks.get(seat);
     const ended = run.ended ?? Infinity;
-    const movedOn = (latestDecision.get(seat) ?? 0) > ended ||
+    const movedOn = (verdicts.latest.get(seat) ?? 0) > ended ||
       requester?.log.some(entry => entry.toState === 'done' && Date.parse(entry.at) >= ended);
     return { code: 'undetermined', cause: null, aspects: [], source: movedOn ? 'inferred' : 'pending', log: null };
   };
@@ -392,18 +372,23 @@ export function marks(records: TraceRecords): AnalysisMark[] {
   for (const task of records.tasks) {
     if (!shown.has(task.id)) continue;
     const lane = taskLane(task.id), asked = new Map(questionsOf(task.log).map(question => [question.asked.id, question.asked]));
+    const answers = resultAnswers(task.log);
     for (const entry of task.log) {
+      const answer = answers.get(entry.id);
       const at = iso(Date.parse(entry.at)), base = { id: entry.id, lane, at, task: task.id };
       if (isRequestLog(entry.kind)) {
         const request = records.requests.get(entry.id);
         result.push({ ...base, kind: 'instruction', request: entry.id,
-          by: request?.by ?? (speaksForUser(entry.actor) ? 'user' : 'parent'),
+          by: answer ? answer.question.askedTo === null ? 'user' : 'parent' : request?.by ?? (speaksForUser(entry.actor) ? 'user' : 'parent'),
           purpose: entry.kind === 'review_sent_back' ? 'send-back' : request?.purpose ?? 'instruction',
-          taken: entry.reason?.taken ?? null, placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
+          taken: entry.reason?.taken ?? null, ...(answer && { answeredBy: answer.question.askedTo ?? 'user' }),
+          placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
       } else if (entry.kind === 'answered' && entry.questionId) {
         const question = asked.get(entry.questionId);
+        const taken = entry.reason?.taken;
         result.push({ ...base, kind: 'answer', question: entry.questionId,
-          by: speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user' });
+          by: answer ? answer.question.askedTo ?? 'user' : speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
+          ...(taken && { taken }) });
       } else if (entry.kind === 'question_withdrawn' && entry.questionId)
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });
       else if (entry.kind === 'reported')
@@ -491,6 +476,6 @@ export function situationAt(records: TraceRecords, at: number): Omit<AnalysisAtV
   const history = records.tasks.flatMap(task => task.log.filter(entry => Date.parse(entry.at) <= at).map(entry => ({ task: task.id, entry })))
     .sort((a, b) => Date.parse(a.entry.at) - Date.parse(b.entry.at)).slice(-HISTORY_LINES)
     .map(({ task, entry }) => ({ log: entry.id, task, kind: entry.kind, at: iso(Date.parse(entry.at)),
-      title: entry.title ?? records.requests.get(entry.id)?.firstLine ?? null }));
+      title: records.requests.get(entry.id)?.firstLine ?? entry.title ?? null }));
   return { tasks, runs, queued, questions, history };
 }

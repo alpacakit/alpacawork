@@ -80,7 +80,7 @@ export function ProgressLine() {
 /** A read again shows once it has lasted this long: a shorter one is over before a person waits for it. */
 export const READING_SHOWN_AFTER_MS = 1000;
 /** A line shown stays this long after a slow read ends, so slow reads that follow one another are one wait. */
-export const READING_HELD_MS = 1500;
+export const READING_HELD_MS = 400;
 
 /**
  * A place being read again shows it with the same line, at its own edge (the reader under its head), only while a

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
-import { CoordinatorContext } from "../src/features/coordinator/CoordinatorContext";
+import { CoordinatorStatus } from "../src/features/coordinator/CoordinatorStatus";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { resetReason } from "../src/features/coordinator/reset-words";
 import { rememberWriteIdentity } from "../src/data/write-identity";
@@ -115,8 +115,8 @@ test("reset waits for the answer at work; clearing still takes a second press", 
   setConversationState({ open: true, read: true, conversation: { ...empty, busy: true, turns: [{ ...answered("a", 1), status: "running", answer: null, answeredAt: null }] } });
   const fetcher = vi.fn(async (_url: string) => json(empty));
   vi.stubGlobal("fetch", fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><CoordinatorContext /></TestWorkspace>);
-  fireEvent.click(document.querySelector("[data-coordinator-context]")!);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><CoordinatorStatus next={null} /></TestWorkspace>);
+  fireEvent.click(document.querySelector("[data-coordinator-status]")!);
   const button = document.querySelector<HTMLButtonElement>("[data-coordinator-reset]")!;
   expect(button.disabled).toBe(true);
   expect(button.textContent).toContain("返事の後にリセットできます");
@@ -160,7 +160,7 @@ test("the read marks kept are those of the turns served now: older ones count as
 });
 
 test("a send whose turn is no longer among the recent ones is settled by serve's digest of the input it took", () => {
-  const fixed = { conversationId: "conversation-1", text: "words", tasks: ["T2", "T1"], attachments: [] };
+  const fixed = { conversationId: "conversation-1", text: "words", attachments: [] };
   const taken = coordinatorMessageDigest({ ...fixed, id: "m" });
   const seen = (admitted: Record<string, { digest: string; ended: boolean }>) => ({ ...empty, cancelled: [], admitted });
   expect(deliveryOutcome(seen({}), "m", fixed)).toBe("unknown");
@@ -290,8 +290,17 @@ test("a new usage figure redraws the ring alone, not the rows of the conversatio
   const drawn = vi.spyOn(messageTimes, "messageTime");
   const used = (tokens: number) => ({ usedTokens: tokens, compacted: false, observedAt: at(5), windowTokens: 1_000_000, windowFrom: "reported" as const });
   setConversationState({ conversation: { ...conversation, context: used(180_000) } });
-  await waitFor(() => expect(document.querySelector("[data-coordinator-context]")?.textContent).toContain("18%"));
+  await waitFor(() => expect(document.querySelector("[data-coordinator-status]")?.getAttribute("aria-label")).toContain("18%"));
   expect(drawn).not.toHaveBeenCalled();
+});
+
+test("what the input shows of its AI stays the model and effort however full the conversation is", () => {
+  const context = { usedTokens: 170_000, compacted: false, observedAt: at(5), windowTokens: 200_000, windowFrom: "reported" as const };
+  setConversationState({ open: true, read: true, conversation: { ...empty, context } });
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><CoordinatorStatus next={{ agent: "claude", values: { model: "opus", effort: "high" } }} /></TestWorkspace>);
+  const status = document.querySelector("[data-coordinator-status]")!;
+  expect(status.textContent).toBe("opus(high)");
+  expect(status.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")).toBe("near");
 });
 
 test("history held open and read again when the screen comes back reads only the pages whose files can have been cleaned", async () => {
