@@ -367,7 +367,7 @@ for (const replacement of ['all','operation','context-operation','append'] as co
  const id=setup(),data=waitingReview(),task=data.tasks[0]!;
  useViewStore.getState().openTask(task.id,{reader:true});useSitting.setState({card:{taskId:task.id},departures:{},sent:null,emptied:null});
  const doc=labelled(textDocument('説明してください'),task);
- useDraftStore.setState({entries:{[key]:{status:'editing',values:{...values('',id),doc:JSON.stringify(markReaderOperation(textDocument(`${task.id} Approve`))),readerIntent:JSON.stringify({task:task.id,action:'continue',aboutRun:'R1',expectedTaskHash:task.hash}),readerIntentTurn:JSON.stringify(readerTurn(task))}}}});
+ useDraftStore.setState({entries:{[key]:{status:'editing',values:{...values('',id),doc:JSON.stringify(markReaderOperation(textDocument(`${task.id} Approve`))),readerIntent:JSON.stringify({task:task.id,action:'continue',result:'R1',expectedTaskHash:task.hash}),readerIntentTurn:JSON.stringify(readerTurn(task))}}}});
  let posted:any;const errors=vi.spyOn(notify,'error');
  vi.stubGlobal('fetch',vi.fn().mockImplementation(async(url:string,init?:RequestInit)=>{
   if(url==='/api/coordinator/messages'){posted=JSON.parse(String(init!.body));return new Response(messageJson(conv(cid,[{...sentTurn(id,posted.text,'succeeded'),context:task.id,result:{writes:posted.intent ? [{task:task.id,record:'L9',kind:'request_accepted',toState:null}] : [],refused:[]}}]),id));}

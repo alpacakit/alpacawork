@@ -1798,9 +1798,9 @@
   },
   {
     "reason": {
-      "kind": "confirming_review_needs_about_run_reviewrun_task_get_shows_and_expected_placement_revision"
+      "kind": "reviewed_result_and_placement_must_still_be_current"
     },
-    "en": "Accepting a review needs --about-run (the reviewRun shown by task get) and --expected-placement-revision"
+    "en": "The reviewed result and placement must still be current"
   },
   {
     "reason": {

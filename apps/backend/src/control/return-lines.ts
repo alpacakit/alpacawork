@@ -5,7 +5,7 @@
  * carried returns are drawn here; the caller reads every fact a line needs at its read point.
  */
 import { isNotice, questionText, requestHeading } from '@alpacawork/contract';
-import { ANSWER_TAKEN, ANSWER_TAKEN_GUIDE } from '@alpacawork/contract/inputs';
+import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
 import type { RunId } from '@alpacawork/contract/fields';
 import { runNumber } from '@alpacawork/contract/run';
 import type { FieldItem, TaskState } from '@alpacawork/raw';
@@ -79,8 +79,8 @@ function forms(line: ReturnLine): { full: string; short: string } {
   switch (line.outcome) {
     case 'question': {
       const head = `- Task ${line.taskId}: ${words} ${line.questionId} "${line.title}"`;
-      const answer = `  How to answer: alpacawork task request --task ${line.taskId} --answers ${line.questionId} --instruction-file -` +
-        (line.accept ? ` --taken <${ANSWER_TAKEN.join('|')}>\n  ${ANSWER_TAKEN_GUIDE}` : '');
+      const answer = `  How to answer: alpacawork task answer --question ${line.questionId} --instruction-file -` +
+        (line.accept ? ` --decision <${ANSWER_DECISIONS.join('|')}>\n  ${ANSWER_DECISION_GUIDE}` : '');
       return { full: [`${head}:`, line.text, answer].join('\n'),
         short: [`${head} — full text: ${questionCommand(line.taskId, line.questionId)}`, answer].join('\n') };
     }

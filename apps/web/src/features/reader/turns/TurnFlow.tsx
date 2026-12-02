@@ -147,9 +147,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
 
 const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kind === "job" && item.job.asker === seat || item.kind === "record" && item.to === seat;
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
-const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.question?.askedTo
-  // The Task a question was put to answers it by its responsible: never by a member of that Task.
-  ? work.seats.find(seat => seat.task === verdict.question?.askedTo && seat.role !== "member")?.key ?? null : verdict.by === "asker" ? job.asker
+const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.by === "asker"
+  ? work.seats.find(seat => seat.task === (verdict.actorTask ?? verdict.question?.askedTo) && seat.role !== "member")?.key ?? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;
 
 function Heads({ columns }: { columns: readonly Column[] }) {

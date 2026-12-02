@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Trans } from "react-i18next";
 import type { TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { agentModelName } from "@/domain/agent-label";
 import { isAsker, sentBack, setAside } from "@/domain/history-turns";
@@ -44,8 +45,10 @@ export function shortModel(model: string): string {
 export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
 
 /** What a verdict is to the eye: sent back, set aside, or used. */
-export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
-export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--muted)"
+  : sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
+export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => !settlesResult(verdict.code) ? "dot"
+  : sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 

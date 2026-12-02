@@ -82,11 +82,11 @@ for (const expanded of [false]) test(`Done actually approves the reviewed task a
   });
   const before = await ownDraft();
   if (expanded) await page.locator('[data-coordinator-pill]').click();
-  const sent = page.waitForRequest(request => request.url().endsWith('/api/commands/task/report'));
+  const sent = page.waitForRequest(request => request.url().endsWith('/api/commands/task/decide'));
   // Done stands in the conversation's row: its open end, or its folded row.
   await page.locator(`${expanded ? '[data-coordinator-end]' : '[data-coordinator-fold-row]'} [data-task-done]`).click();
   const message = (await sent).postDataJSON();
-  expect(message).toMatchObject({ task: reviewed.id, state: 'done' });
+  expect(message).toMatchObject({ task: reviewed.id, decision: 'adopted' });
   expect(JSON.stringify(message)).not.toContain('Keep these exact words');
   await expect.poll(async () => (await task()).state, { timeout: 20_000 }).toBe('done');
   if (!await field(page).isVisible()) await writeCoordinator(page);

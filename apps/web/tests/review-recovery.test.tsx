@@ -32,7 +32,7 @@ function setup({restored=true, changed=false, changedTurn=false, changedPlacemen
  const data=screenData(tree({placements:[placement],tasks:[dto({id:'T1'}),taskFixture({id:'T3',parentId:'T1',state:ordinary?'doing':'waiting',hash:changed?currentHash:originalHash,
   log:ordinary?[logEntry()]:[review],ball:ordinary?null:userBall('review',changedTurn?'revised':'submitted',at,snapshot?{}:{aboutRunId:'R3'})})]}));
  const current=data.tasks.find(task=>task.id==='T3')!, original={...current,hash:originalHash,ball:ordinary?null:userBall('review','submitted',at,snapshot?{}:{aboutRunId:'R3'})};
- const intent:SentIntent={task:'T3',action,...snapshot||ordinary?{}:{aboutRun:'R3'},expectedTaskHash:originalHash,expectedPlacementRevision:7};
+ const intent:SentIntent={task:'T3',action,...snapshot||ordinary?{}:{result:'R3'},expectedTaskHash:originalHash,expectedPlacementRevision:7};
  const doc=labelled(markReaderOperation(textDocument('Send T3 back with changes')),original);
  const binding={...readerTurn(original),kind:'intent' as const,title:original.title,answer:'send' as const,expectedWrites:[{kind:'request_accepted' as const}]};
  const next={doc:JSON.stringify(emptyDocument()),requestId:crypto.randomUUID()};

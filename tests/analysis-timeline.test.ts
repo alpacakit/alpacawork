@@ -1,3 +1,4 @@
+import { judged as withJudgment } from './helpers/result-decisions.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -361,15 +362,15 @@ test('large output counts each tool result at or above the character threshold',
 test('answer and instruction verdicts do not confuse a Run ID with a request ID', () => {
   const taken = { code: 'fix', cause: 'shortfall', aspects: [], of: 'R1' } as const;
   const log = [{ ...asked('question', 1), runId: 'R1' },
-    entry('answer', 'answered', 2, { questionId: 'question', reason: { taken: { ...taken, aspects: [] } } }),
-    entry('instruction', 'request_accepted', 3, { reason: { taken: { ...taken, aspects: [] } } })];
+    withJudgment(entry('answer', 'answered', 2, { questionId: 'question' }), { ...taken, aspects: [] }, { subjectRequest: 'earlier' }),
+    withJudgment(entry('instruction', 'request_accepted', 3), { ...taken, aspects: [] }, { subjectRun: 'R2' })];
   const original = run('R1', { request: 'earlier' }), other = run('R2', { request: 'R1' });
   const data = records([task('T1', log)], [original, other]);
   const judged = (id: string) => find(data, 'rework').find(finding => finding.evidence[0]?.log === id)?.evidence.at(-1);
   assert.deepEqual([judged('answer'), judged('instruction')], [{ run: 'R1' }, { run: 'R2' }]);
   const reasons = taskReasons(log, [record('R1', { requestId: original.request }), record('R2', { requestId: other.request })]);
   assert.deepEqual(reasons.map(reason => [reason.on, reason.taken?.of]), [
-    ['answer', { run: 'R1', request: 'earlier' }], ['request', { run: 'R2', request: 'R1' }],
+    ['answer', { run: 'R1', request: 'earlier', result: 'R1' }], ['request', { run: 'R2', request: 'R1', result: 'R2' }],
   ]);
 });
 

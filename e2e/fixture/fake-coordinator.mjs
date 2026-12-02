@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
  * instructions say, and answers with the command it ran and what came of it ({command, ok, output}).
  * - A press (the message's screen-action JSON line) becomes a normal instruction using current write guards;
  *   the original words remain its quote and body.
- * - Explicit choice-answer fixtures save each original question by its identity (--answers).
+ * - Explicit choice-answer fixtures save each original question by its identity (task answer).
  * - 'Revise this result' explicitly asks this fixture to send a submitted review back through task request.
  * - Other words about a Task (the screen's, else the first Task ID in them) answer its open question to the user, if any.
  * - Anything else, the warm-up too, it only answers ({command: null}).
@@ -69,8 +69,12 @@ async function alpacawork(args, { write = false, input } = {}) {
 const versions = intent => [
   ...intent.expectedTaskHash === undefined ? [] : ['--expected-task-hash', intent.expectedTaskHash],
   ...intent.expectedPlacementRevision == null ? [] : ['--expected-placement-revision', String(intent.expectedPlacementRevision)]];
-const report = (intent, state, words, more = []) => alpacawork(['task', 'report', '--task', intent.task, '--state', state,
-  ...more, `--quote=${words}`, ...versions(intent)], { write: true });
+const report = (intent, state, words) => alpacawork(['task', 'report', '--task', intent.task, '--state', state,
+  `--quote=${words}`, ...versions(intent)], { write: true });
+const accept = (intent, words) => alpacawork(['task', 'decide', '--task', intent.task, '--decision', 'adopted',
+  ...intent.result ? ['--result', intent.result] : [], `--quote=${words}`, ...versions(intent)], { write: true });
+const answerQuestion = (question, words) => alpacawork(['task', 'answer', '--question', question, '--instruction-file', '-',
+  `--quote=${words}`], { write: true, input: words });
 const request = (intent, words, more = []) => alpacawork(['task', 'request', '--task', intent.task, ...more,
   '--instruction-file', '-', `--quote=${words}`, ...versions(intent)], { write: true, input: words });
 
@@ -88,13 +92,13 @@ async function carryOut(intent, words) {
 /** A draft's choices: each question listed is answered by its ID as it is, never one read now; one outcome for each. */
 async function answerEach(answers, words) {
   const outcomes = [];
-  for (const reference of answers) outcomes.push(await request(reference, words, ['--answers', reference.question]));
+  for (const reference of answers) outcomes.push(await answerQuestion(reference.question, words));
   return outcomes.length === 1 ? outcomes[0] : outcomes;
 }
 /** An explicit fixture revision instruction, else the answer to the Task's oldest open question to the user. */
 async function answer(context, words) {
   const confirmation = /confirm-review:(\{.*\})/m.exec(words);
-  if (confirmation) { const target = JSON.parse(confirmation[1]); return report(target, 'done', words, target.aboutRun ? ['--about-run', target.aboutRun] : []); }
+  if (confirmation) { const target = JSON.parse(confirmation[1]); return accept(target, words); }
   const task = context ?? /\bT\d+\b/.exec(words)?.[0];
   if (task === undefined) return { command: null };
   const shown = await alpacawork(['task', 'get', '--task', task, '--log', LOG_ENTRIES]);
@@ -105,8 +109,7 @@ async function answer(context, words) {
       expectedPlacementRevision: responsible?.revision }, words, ['--new-conversation']);
   }
   const question = shown.ok ? shown.output.questions.find(item => item.destination.kind === 'user' && item.state === 'open') : undefined;
-  const responsible = shown.ok ? shown.output.agents.find(each => each.active && each.responsible) : undefined;
-  return question ? request({ task }, words, ['--answers', question.id]) : { command: null };
+  return question ? answerQuestion(question.id, words) : { command: null };
 }
 
 const message = read(prompt);

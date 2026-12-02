@@ -156,12 +156,12 @@ test('outside quote records neither grant authority nor require matching a previ
   const shownQuestion = await call(url, ['task', 'get', '--task', asked.task]);
   const answerOwner = shownQuestion.agents.find((agent: { active: boolean; responsible: boolean }) => agent.active && agent.responsible);
   assert.ok(answerOwner);
-  const answered = await call(url, ['task', 'request', '--task', asked.task, '--answers', asked.question,
+  const answered = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
     '--instruction-file', answer], main);
   assert.equal(answered.outcome.kind, 'answered');
   assert.equal(((await actorOf(url, { id: asked.task })) as { quote?: string })?.quote, undefined);
   const current = (await call(url, ['task', 'get', '--task', h.task.id])).task;
-  const confirmed = (await call(url, ['task', 'report', '--task', h.task.id, '--state', 'done', '--about-run', h.reviewRun,
+  const confirmed = (await call(url, ['task', 'decide', '--task', h.task.id, '--decision', 'adopted', '--result', h.reviewRun,
     '--expected-task-hash', current.hash, '--expected-placement-revision', String(h.expectedPlacementRevision),
     '--quote', 'Arbitrary record text, absent from every conversation and policy'], main)).task;
   assert.equal(confirmed.state, 'done');
@@ -313,7 +313,7 @@ test('a screen message\'s result is what its turn\'s writes recorded and what th
   const shownQuestion = await call(url, ['task', 'get', '--task', asked.task]);
   const answerOwner = shownQuestion.agents.find((agent: { active: boolean; responsible: boolean }) => agent.active && agent.responsible);
   assert.ok(answerOwner);
-  const answered = (await call(url, ['task', 'request', '--task', asked.task, '--answers', asked.question,
+  const answered = (await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
     '--instruction-file', w.file('answer.md', 'Option A'), '--quote', 'I choose option A'], asScreen)).task;
   assert.equal(resultOf(), null, 'nothing is final while its turn lives');
   w.end(screen);

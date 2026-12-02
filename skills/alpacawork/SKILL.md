@@ -61,8 +61,10 @@ Besides the file for your role, read the following according to the situation.
 | See the tree or search for tasks | `task list` |
 | Set or clear dependencies (tasks that must finish first) | `dependency set --task X --after Y,Z`, `dependency clear --task X` |
 | Move a task | `task move` |
-| Request work or answer | `task request` |
-| Report a state, ask a question, accept, stop a task, or put a task on hold | `task report` |
+| Request work | `task request` |
+| Answer a question | `task answer` |
+| Judge a result or accept a review | `task decide` |
+| Report a state, ask a question, stop a task, or put a task on hold | `task report` |
 | Record (including urgent notes) | `task comment` |
 | Read the returns and notices that arrived | `task returns` |
 | Assign, hand over or release an agent | `agent assign`, `agent handover`, `agent release` |

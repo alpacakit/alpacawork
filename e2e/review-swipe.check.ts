@@ -12,6 +12,17 @@ import { decideValues } from '../tests/helpers/task-values.ts';
 
 const reader = (page: Page) => page.locator('aside[data-reader-mode]');
 const shown = (page: Page) => reader(page).locator('header [data-reader-task-id]');
+const decide = '/api/commands/task/decide';
+const report = '/api/commands/task/report';
+function taskWrites(page: Page) {
+  const writes: { path: string; input: Record<string, unknown> }[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && (path === decide || path === report))
+      writes.push({ path, input: request.postDataJSON() });
+  });
+  return writes;
+}
 // A swipe answers only while the finger still moves outward when let go (releaseSpeed). Its moves carry the finger's own
 // time, which Playwright's fixed clock would replace with the time a busy page got round to them.
 test.use({ isolated: true, isMobile: true, hasTouch: true, viewport: { width: 412, height: 915 }, fixedTime: false });
@@ -32,8 +43,10 @@ const conversation = async (page: Page, runtime: Runtime): Promise<CoordinatorCo
 /** The versions the screen shows of a card, which a press on it carries: the Task's, and its responsible's. */
 async function versions(page: Page, runtime: Runtime, id: string) {
   const live = await (await page.request.get(runtime.origin + '/api/workspace/live')).json() as
-    { tasks: { id: string; hash: string }[]; placements: { taskId: string; responsible: boolean; revision: number }[] };
-  return { expectedTaskHash: live.tasks.find(task => task.id === id)!.hash,
+    { tasks: { id: string; hash: string; ball: { key: string } }[];
+      placements: { taskId: string; responsible: boolean; revision: number }[] };
+  const task = live.tasks.find(task => task.id === id)!;
+  return { expectedTaskHash: task.hash, result: task.ball.key,
     expectedPlacementRevision: live.placements.find(placement => placement.taskId === id && placement.responsible)!.revision };
 }
 
@@ -44,13 +57,12 @@ async function versions(page: Page, runtime: Runtime, id: string) {
 type First = 'review' | 'question' | 'held' | 'todo';
 /**
  * A project of two cards, each a top Task with its responsible placed, and the coordinator that carries out the
- * screen's presses (fixture/fake-coordinator.mjs); the reader opens on the first, and the second is a review. Returns the
- * cards and the Run each review confirms.
+ * screen's conversational requests (fixture/fake-coordinator.mjs). The reader opens on the first, and the second is a review.
  */
 async function prepare(page: Page, runtime: Runtime, first: First = 'review') {
   startFakeCoordinator(runtime.root);
   const { task: project } = await post(page, runtime, 'commands/task/new', { kind: 'project', color: '#39659b', parent: 'none', title: 'Swipe check' });
-  const ids: string[] = [], runs: Record<string, string> = {};
+  const ids: string[] = [];
   for (const card of [first, 'review'] as const) {
     const { task } = await post(page, runtime, 'commands/task/new', { parent: project.id, title: ids.length ? 'Next review card' : 'First card',
       values: card === 'question' ? QUESTION : { notes: 'Validation is complete. Please review the results.' } });
@@ -58,14 +70,14 @@ async function prepare(page: Page, runtime: Runtime, first: First = 'review') {
     if (card === 'question') {
       patchTask(runtime.root, task.id, { state: 'doing' });
       seedQuestion(runtime.root, task.id, { to: 'user' });
-    } else if (card !== 'todo') runs[task.id] = seedReview(runtime.root, task.id, { title: 'Validation is complete', description: 'Please review the results.' });
+    } else if (card !== 'todo') seedReview(runtime.root, task.id, { title: 'Validation is complete', description: 'Please review the results.' });
     if (card === 'held') await post(page, runtime, 'commands/task/report', { task: task.id, state: 'held', opId: crypto.randomUUID(),
       expectedTaskHash: (await view(page, runtime, task.id)).hash });
     ids.push(task.id);
   }
   await page.goto(runtime.origin + `/?agent=1&project=${project.id}&task=${ids[0]}`);
   await expect(shown(page)).toHaveText(ids[0]!); await settleMotion(page);
-  return { ids, runs };
+  return { ids };
 }
 /** A swipe across the reports, or (a locator) across what it names, at its middle's height. */
 async function pay(page: Page, side: 'left' | 'right', on?: Locator) {
@@ -75,44 +87,43 @@ async function pay(page: Page, side: 'left' | 'right', on?: Locator) {
   await swipeSubmittedAnswer(page, { x: box.x + (side === 'left' ? 330 : 70), y }, { x: box.x + (side === 'left' ? 70 : 330), y });
 }
 
-test(`right: a review's swipe writes a direct report, and the card and state change once it has written`, async ({ page, runtime }) => {
-  const { ids, runs } = await prepare(page, runtime);
+test(`right: a review's swipe writes a direct approval, and the card and state change once it has written`, async ({ page, runtime }) => {
+  const { ids } = await prepare(page, runtime);
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveText('Done');
   const pressed = await versions(page, runtime, ids[0]!);
-  // The screen writes no state of its own: the coordinator does.
-  const reports: string[] = [];
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/report') reports.push(request.url()); });
+  const writes = taskWrites(page);
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
+  await page.route(url => url.pathname === decide, async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
   try {
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);
-    // The press means Approve of the review shown, with the versions shown, in the one line the screen says.
-    expect(sent[0]).toMatchObject({ task: ids[0], state: 'done', ...pressed });
-    expect(sent[0]!.aboutRun).toBe(runs[ids[0]!]);
-    // Local submission advances before serve holds it; only the coordinator changes Task state.
+    expect(sent[0]).toMatchObject({ task: ids[0], decision: 'adopted', ...pressed });
+    // Local submission advances while the approval is still in transit.
     await expect(shown(page)).toHaveText(ids[1]!);
     expect(await state(page, runtime, ids[0]!)).toBe('waiting');
   } finally { release(); }
-  // Its receipt moves the reader on; the coordinator's write, quoting the line, changes the state.
+  // The approval is recorded as the person's action.
   await expect(shown(page)).toHaveText(ids[1]!);
   await expect.poll(() => state(page, runtime, ids[0]!), CARRIED_OUT).toBe('done');
   const written = (await readTaskLog(runtime.origin, ids[0]!)).find(entry => entry.toState === 'done');
   expect(written?.actor).toMatchObject({ kind: 'human' });
-  expect(reports).toHaveLength(1);
+  expect(writes.map(write => write.path)).toEqual([decide]);
 });
 
 test("the reader's head and title are swiped as its reports are: right answers, left holds", async ({ page, runtime }) => {
   const { ids } = await prepare(page, runtime);
-  const sent: Record<string, any>[] = [];
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/report') sent.push(request.postDataJSON()); });
+  const sent = taskWrites(page);
+  const pressed = await versions(page, runtime, ids[0]!);
   // The head's row stands over the reports, outside them; the title is a sheet grip inside them.
   await pay(page, 'right', reader(page).locator('[data-reader-path]'));
   await expect(shown(page)).toHaveText(ids[1]!);
   await settleMotion(page);
   await pay(page, 'left', reader(page).locator('[data-reader-title]'));
-  await expect.poll(() => sent.map(each => [each.task, each.state])).toEqual([[ids[0], 'done'], [ids[1], 'held']]);
+  await expect.poll(() => sent).toMatchObject([
+    { path: decide, input: { task: ids[0], decision: 'adopted', ...pressed } },
+    { path: report, input: { task: ids[1], state: 'held' } },
+  ]);
 });
 
 test('moving on to the next card keeps the reading area as it is: its touch-action and header room are not written again', async ({ page, runtime }) => {
@@ -143,7 +154,7 @@ for (const mode of ['refused', 'saved-lost'] as const) test(`${mode}: a direct r
   const { ids } = await prepare(page, runtime);
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveCount(1);
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => {
+  await page.route(url => url.pathname === decide, async route => {
     sent.push(route.request().postDataJSON());
     if (sent.length > 1) return route.continue();
     if (mode === 'refused') return route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Conflict', retry: 'reread' } } });
@@ -183,9 +194,9 @@ test('a ✔ with the version shown is refused once the task has changed, and its
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveCount(1);
   const pressed = await versions(page, runtime, ids[0]!);
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => {
+  await page.route(url => url.pathname === decide, async route => {
     sent.push(route.request().postDataJSON());
-    // The Task changes after the press, before the coordinator writes.
+    // The Task changes after the press, before the approval reaches the server.
     await post(page, runtime, 'commands/task/update', { task: ids[0], expectedTaskHash: pressed.expectedTaskHash, title: 'New review' });
     await route.continue();
   });
@@ -193,8 +204,7 @@ test('a ✔ with the version shown is refused once the task has changed, and its
   // Received, the card leaves at once.
   await expect(shown(page)).toHaveText(ids[1]!);
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ state: 'done', ...pressed });
-  // The coordinator passes the version shown as it is, never a newer one: its write is refused and the Task stays.
+  expect(sent[0]).toMatchObject({ task: ids[0], decision: 'adopted', ...pressed });
   const latest = page.locator('[data-toast]').getByRole('button', { name: 'Open', exact: true });
   await expect(latest).toBeVisible(CARRIED_OUT);
   expect(await state(page, runtime, ids[0]!)).toBe('waiting');

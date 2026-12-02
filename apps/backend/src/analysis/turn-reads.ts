@@ -18,7 +18,7 @@ import { attribution, turnIndex, type LinkedRun, type Turn, type TurnIndex } fro
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
 
 const takenCounts = (): AnalysisTurnCounts['taken'] =>
-  ({ adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0, unknown: 0 });
+  ({ adopted: 0, fix: 0, redo: 0, dropped: 0, continue: 0, later: 0, none: 0, unknown: 0 });
 const roleOf = (run: LinkedRun['run']): AnalysisTurnRole => run.role === 'worker' ? 'member' : run.role;
 const modelOf = (run: LinkedRun['run'], models: ReadonlyMap<string, string>) => {
   const { name, effort } = usageIdentity(modelRun(run), models);
@@ -63,7 +63,7 @@ function reasonKeys(turn: Turn, decisions: Iterable<Decision>, includes: (task: 
     if (log.reason?.trigger) reasons.add(`trigger:${log.reason.trigger.code}`);
     if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
   }
-  for (const { taken } of decisions) if (taken.cause) reasons.add(`taken:${taken.cause}`);
+  for (const { taken } of decisions) if (taken.cause) reasons.add(`decision:${taken.cause}`);
   return [...reasons].sort();
 }
 
@@ -103,9 +103,9 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     const words = reportWords(text);
     work.push({ at: reply.at, id: reply.id, entry: { type: 'reply', reply: { ...reply, ...excerpt(words.words, 200, words.more) } } });
   }
-  for (const { entry, taken, task, run, attribution } of turn.decisions.values()) {
+  for (const { entry, fact, taken, task, run, attribution } of turn.decisions.values()) {
     if (!includes(task)) continue;
-    work.push({ at: entry.at, id: entry.id, entry: { type: 'decision', id: entry.id, at: entry.at, taken,
+    work.push({ at: entry.at, id: fact.id, entry: { type: 'decision', id: fact.id, at: entry.at, taken, origin: fact.origin,
       run, attribution } });
   }
   work.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id) || a.entry.type.localeCompare(b.entry.type));
@@ -137,7 +137,7 @@ function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Se
     }
     case 'role': return [...roles].map(role => ({ key: role, label: role }));
     case 'project': return alone(row.project, records.bundle(row.project)?.task.meta.title ?? row.project);
-    case 'taken': return [...codes].map(code => ({ key: code, label: code }));
+    case 'decision': return [...codes].map(code => ({ key: code, label: code }));
     case 'skill': case 'mcp': return [...toolGroups(runs, input.by, tallies).values()];
     default: return [];
   }
@@ -190,7 +190,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
   const { limit, cursor, ...filters } = input;
   const selection = ['turns', project, ownProject, zone, head.period, Object.entries(filters).sort()];
   const roleKey = input.by === 'role' ? input.key : undefined;
-  const turnOnly = input.taken !== undefined || input.reason !== undefined || input.minTokens !== undefined ||
+  const turnOnly = input.decision !== undefined || input.reason !== undefined || input.minTokens !== undefined ||
     input.key !== undefined && roleKey === undefined;
   const otherUsage = turnOnly ? null : { merged: usageOf([], now), unknown: usageOf([], now) };
   const counts: AnalysisTurnCounts = { turns: 0, unanswered: 0, oneRun: 0, wallMedianMs: null, tokensMedian: null,
@@ -226,7 +226,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     const codes = new Set<Taken>(verdicts.map(v => v.code));
     if (known.length !== decisions.length) codes.add('unknown');
     if (!codes.size) codes.add('none');
-    if (input.taken && !codes.has(input.taken)) continue;
+    if (input.decision && !codes.has(input.decision)) continue;
     const reasons = reasonKeys(turn, known, includes);
     if (input.reason && !reasons.includes(input.reason)) continue;
     const reply = repliesOf(turn, includes), heading = requestHeading(turn.origin.text ?? '');

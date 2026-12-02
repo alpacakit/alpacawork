@@ -258,7 +258,7 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
       ...verdicts.answers.get(run.id) ?? []]) {
       if (!decision) continue;
       const judged = fromRun(run.id, decision.answer?.askedAt);
-      for (const id of judged.origins) turns.get(id)!.decisions.set(decision.entry.id,
+      for (const id of judged.origins) turns.get(id)!.decisions.set(decision.fact.id,
         { ...decision, task, run: run.id, attribution: attribution(judged) });
     }
     yield;

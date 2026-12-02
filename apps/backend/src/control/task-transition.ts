@@ -1,3 +1,4 @@
+import { autoAdoptChildren } from './result-decisions.js';
 import { touch } from '@alpacawork/db';
 import { questionSnapshot, questionApplicable } from './question-rules.js';
 /**
@@ -286,6 +287,8 @@ export class TaskTransition {
     const changed = meta.baseState !== task.meta.baseState ? 'state' : transition.record?.values !== undefined ? 'values' : 'none';
     this.write(read, changes, { taskId: task.id, kind: changed }, cause,
       transition.action === 'run_started' || transition.action === 'run_ended', resumeAuthorized);
+    if (transition.action === 'report_done')
+      autoAdoptChildren(tx, read.tasks, task.id, cause.id, cause.at, transition.actor, transition.runId);
     return { stoppedRuns };
   }
   private startOf(read: ReadPoint, runId: RunId) {

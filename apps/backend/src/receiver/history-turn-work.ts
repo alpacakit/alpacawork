@@ -11,7 +11,7 @@ import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn
 import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
-import type { TaskLog } from '@alpacawork/raw';
+import { settlesResult, type TaskLog } from '@alpacawork/raw';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
@@ -22,8 +22,8 @@ type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: R
 const failed = (run: TurnRun) => run.state === 'failed' || run.state === 'cancelled';
 const started = (run: TurnRun) => run.started_at ?? run.created_at;
 const sentBack = (verdict: Pick<TurnVerdict, 'code'> | undefined) => verdict?.code === 'fix' || verdict?.code === 'redo';
-const by = (kind: string): TurnVerdict['by'] =>
-  kind === 'human' ? 'user' : kind === 'main' ? 'coordinator' : kind === 'placement' ? 'asker' : null;
+const by = (kind: Decision['fact']['actor']): TurnVerdict['by'] =>
+  kind === 'agent' ? 'asker' : kind;
 const elapsed = (from: string, to: string) => Math.max(0, Date.parse(to) - Date.parse(from));
 const latest = (a: string, b: string) => Date.parse(a) < Date.parse(b) ? b : a;
 export const turnLaunch = (run: TurnRun) => runUsage(runUsageSource(run));
@@ -43,9 +43,10 @@ function recorded(index: HistoryTurnRecords, run: TurnRun | undefined) {
 }
 
 function verdictOf(decision: Decision, next: TurnFollow | null): TurnVerdict {
-  const { taken, entry, answer } = decision;
-  return { code: taken.code, cause: taken.cause, aspects: taken.aspects, note: taken.note ?? null, at: entry.at, next,
-    by: answer ? answer.question.askedTo === null ? 'user' : 'asker' : by(entry.actor.kind),
+  const { taken, fact, answer } = decision;
+  return { code: taken.code, cause: taken.cause, aspects: taken.aspects, note: taken.note ?? null, at: fact.at, next,
+    by: by(fact.actor), ...(fact.actorTask && { actorTask: fact.actorTask }),
+    origin: fact.origin, ...(fact.origin === 'own_done' && { source: fact.source }),
     ...(answer && { question: answer.question }) };
 }
 
@@ -56,7 +57,7 @@ function outcome(index: HistoryTurnRecords, job: TurnJobRecords, run: TurnRun | 
   if (released && (!run || !isRunEnded(run.state) || run.state === 'cancelled' && run.reason === 'scope_invalidated'))
     return { end: 'dropped', at: released };
   if (run && failed(run)) return { end: 'failed', at: run.ended_at };
-  if (decision)
+  if (decision && settlesResult(decision.taken.code))
     return { end: sentBack(decision.taken) ? 'sentBack' : decision.taken.code === 'dropped' ? 'dropped' : 'adopted', at: decision.entry.at };
   const report = run?.task != null && index.reportOf(run);
   if (report && (!since || sameInstant(report.at, since) >= 0)) return { end: 'reported', at: report.at };
@@ -172,7 +173,8 @@ function runDecisions(index: HistoryTurnRecords, run: TurnRun | undefined, inclu
 type IndexedTurn = NonNullable<ReturnType<HistoryTurnRecords['turns']['get']>>;
 function ownDecisions(index: HistoryTurnRecords, { boundary: { result }, answers }: IndexedTurn) {
   const job = result?.runId && index.jobOfRun.get(result.runId);
-  const ordinary = recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined);
+  const ordinary = recorded(index, job ? job.runs.find(run => run.id === result?.runId) : undefined) ??
+    (result ? index.verdicts.onReport.get(result.id) : undefined);
   return ordinary ? [...answers, ordinary].sort(inOrder) : [...answers].sort(inOrder);
 }
 /** What of a Run a turn's work reads and a later record of it can change; the rest is fixed with its ID. */
@@ -211,7 +213,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
   const mark = (at: string) => { last = latest(last, at); };
   const reasons = new Set<TurnHead['reasons'][number]>();
   const addVerdict = ({ taken }: Decision) => {
-    if (taken.cause) reasons.add(`taken:${taken.cause}`);
+    if (taken.cause) reasons.add(`decision:${taken.cause}`);
   };
   const runs = turn.jobs.flatMap(job => job.runs);
   for (const ask of boundary.asks) mark(ask.at);
@@ -300,8 +302,9 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     }
     if (first || !seated(role, job.task).some(seat => seat.placements.has(placement!.id))) addSeat(role, job.task, report ?? first, placement?.id, placement?.profileKey);
     mark([request?.id ?? null, placement?.profileKey ?? null, placement?.endedAt ?? null]);
-    if (request?.reason?.taken?.of) {
-      const { job: prior, run } = subjectRun(index, request.id, request.reason.taken.of);
+    const priorDecision = request && index.verdicts.bySource.get(request.id)?.fact;
+    if (request && priorDecision?.subjectRequest) {
+      const { job: prior, run } = subjectRun(index, request.id, priorDecision.subjectRequest);
       if (prior) dependencies.add(prior.id);
       if (run) mark(index.reportOf(run)?.at ?? run.ended_at);
     }
@@ -476,8 +479,9 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const logReport = role === 'child' || !screen && own;
     const head = report && (logReport ? log?.title ?? (screen ? null : resultHeadOf(report)) : resultHeadOf(report));
     const hasReply = report && (logReport && log || report.ended_at && (role !== 'child' || failed(report)));
-    const how = request?.reason?.taken;
-    const earlier = request && how?.of ? subjectRun(index, request.id, how.of).run : undefined;
+    const judgment = request && index.verdicts.bySource.get(request.id);
+    const how = judgment?.taken;
+    const earlier = request && judgment?.fact.subjectRequest ? subjectRun(index, request.id, judgment.fact.subjectRequest).run : undefined;
     const decisions = runDecisions(index, report, false);
     if (!own) decisions.push(...job.runs.flatMap(run => index.verdicts.answers.get(run.id) ?? []));
     const holder = request?.placementId ?? first?.placementId;

@@ -44,19 +44,18 @@ test('Done approves a Task snapshot with no responsible, Run target, or placemen
   page.on('request', request => {
     if (request.method() !== 'POST') return;
     const path = new URL(request.url()).pathname;
-    if (path === '/api/commands/task/report') sent.push(request.postDataJSON());
-    if (path === '/api/commands/task/report') screenReports.push(path);
+    if (path === '/api/commands/task/decide') sent.push(request.postDataJSON());
+    if (path === '/api/commands/task/decide' || path === '/api/commands/task/report') screenReports.push(path);
   });
   await done.click();
   await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0]).toMatchObject({ state: 'done', task: task.id, expectedTaskHash: waiting.task.hash });
-  expect(sent[0]).not.toHaveProperty('aboutRun');
+  expect(sent[0]).toMatchObject({ decision: 'adopted', task: task.id, expectedTaskHash: waiting.task.hash, result: shown.result });
   expect(sent[0]).not.toHaveProperty('expectedPlacementRevision');
   await expect.poll(async () => (await view(task.id)).task.state, { timeout: 30_000 }).toBe('done');
   const approved = (await readTaskLog(runtime.origin, task.id)).find(entry => entry.kind === 'review_approved');
   expect(approved?.actor).toMatchObject({ kind: 'human' });
   expect(approved?.runId ?? null).toBeNull();
-  expect(screenReports).toHaveLength(1);
+  expect(screenReports).toEqual(['/api/commands/task/decide']);
   await page.screenshot({ path: info.outputPath('task-snapshot-review-approved.png') });
 });
 
@@ -113,7 +112,7 @@ test('a written revision request sends a Task snapshot back without inventing th
     return answer;
   }, { timeout: 30_000 }).toMatchObject({ ok: true, output: { outcome: { kind: 'request_accepted' } } });
   expect(answer!.command.slice(0, 2)).toEqual(['task', 'request']);
-  expect(answer!.command).not.toContain('--about-run');
+  expect(answer!.command).not.toContain('--decision');
   expect(answer!.command).toContain(shown.task.hash);
   expect(answer!.command).toContain(String(responsible.revision));
   const runId = answer!.output.outcome.request.runId;

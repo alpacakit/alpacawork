@@ -43,12 +43,12 @@ const human={kind:'human'};
  const q1=await ask(),q2=await ask();
  const replacedView=await detail();
  const env=claudeConversation('receipt-screen');
- const late=await call(url,['task','request','--task',task.id,'--answers',q1,'--instruction-file','-'],env,'Late words');
+ const late=await call(url,['task','answer','--task',task.id,'--question',q1,'--instruction-file','-'],env,'Late words');
  const db=new DatabaseSync(controlDatabasePath(w.root));
  const take=()=>resultsOf(db,[head.requestId]).get(head.requestId);
  const lateResult=take();
  const fresh=await ask();
- await call(url,['task','request','--task',task.id,'--answers',fresh,'--instruction-file','-'],env,'Answer words');
+ await call(url,['task','answer','--task',task.id,'--question',fresh,'--instruction-file','-'],env,'Answer words');
  const answerResult=take();
  const answeredView=await detail();
  const reviewTask=(await commands.create({parentId:w.project,userRequested:true,tasks:[{title:'Review receipt'}]})).tasks[0];
@@ -59,11 +59,11 @@ const human={kind:'human'};
  await report.report({task:reviewTask.id,state:'done',title:'Ready', description: 'The result is ready for review.',opId:randomUUID(),expectedTaskHash:(await tasks.get(reviewTask.id)).hash},
    {kind:'placement',placementId:reviewPlacement.id},{kind:'run',runId:reviewRun,placementId:reviewPlacement.id,taskId:reviewTask.id,role:'owner',responsible:true});
  runBoundary(tx=>tx.finish({...tx.get(reviewRun),state:'succeeded',ended_at:new Date().toISOString()},{state:'present',text:'Ready'}));
- const sendback=await call(url,['task','request','--task',reviewTask.id,'--taken','fix','--cause','shortfall','--instruction-file','-','--expected-task-hash',(await tasks.get(reviewTask.id)).hash,'--expected-placement-revision',String(reviewPlacement.revision)],env,'Revise this');
+ const sendback=await call(url,['task','request','--task',reviewTask.id,'--decision','fix','--cause','shortfall','--instruction-file','-','--expected-task-hash',(await tasks.get(reviewTask.id)).hash,'--expected-placement-revision',String(reviewPlacement.revision)],env,'Revise this');
  const sendbackResult=take();
  // Actual refusal from an expired question, recorded by the normal CLI operation owner.
  const q3=await ask();await call(url,['task','report','--task',task.id,'--state','stopped','--expected-task-hash',(await tasks.get(task.id)).hash],env);
- try {await call(url,['task','request','--task',task.id,'--answers',q3,'--instruction-file','-'],env,'Expired words');}catch{}
+ try {await call(url,['task','answer','--task',task.id,'--question',q3,'--instruction-file','-'],env,'Expired words');}catch{}
  const refused=take();
  const expiredView=await detail();
  const index=await (await fetch(new URL('/api/workspace/live',url))).json();

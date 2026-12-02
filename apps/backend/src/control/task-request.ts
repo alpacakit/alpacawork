@@ -5,14 +5,14 @@ import { controlTaskHead } from './task-dto.js';
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { RequestReceipt, taskRequestResultSchema } from '@alpacawork/contract/control';
-import type { taskRequestInput } from '@alpacawork/contract/inputs';
+import type { taskAnswerInput, taskRequestInput } from '@alpacawork/contract/inputs';
 import { questionsOf, type TaskActor } from '@alpacawork/raw';
 import { questionSnapshot, replyQuestion, assertQuestionReplyApplicable } from './question-rules.js';
 import type { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Caller } from './authorize.js';
 import { RequestService } from './requests.js';
-import { answerDecision } from './action-reasons.js';
+
 import { answer } from './task-questions.js';
 import { ControlTaskStore, TaskRepository } from './task-store.js';
 import { withControlWrite } from './task-transition.js';
@@ -22,33 +22,21 @@ type TaskRequestInput = Omit<z.output<typeof taskRequestInput>, 'instruction'> &
 /** The committed Task with the Request's receipt or the answer (the contract's taskRequestResultSchema). */
 type TaskRequestResult = z.output<typeof taskRequestResultSchema>;
 
-/** Name the existing version requirements for the services. */
-function shown<Value>(value: Value | undefined, path: string, flag: string): Value {
-  if (value !== undefined) return value;
-  throw new Problem(PROBLEM_CODE.invalidInput, `${flag} is required`, undefined,
-    { reason: { kind: 'required', flag: String(flag) }, issues: [{ path, code: 'required', message: `${flag} is required` }] });
-}
+type TaskAnswerInput = Omit<z.output<typeof taskAnswerInput>, 'instruction' | 'task'> & { task: string; body: string; opId: string };
 
 export class TaskRequestService {
   constructor(readonly root: string) {}
-  /**
-   * --answers preserves an answer through task-questions.answer. Every instruction, including work after a review,
-   * goes through RequestService and TaskTransition.appendRequestReference in its transaction. `caller` names a
-   * requesting Run, which the Request's Run keeps as its caller.
-   */
-  async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
-    if (input.answers !== undefined) {
-      const questionId = input.answers;
+  async answer(input: TaskAnswerInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
+      const questionId = input.question;
       return withControlWrite(this.root, (tx, db) => {
         const { runs } = tx, tasks = new TaskRepository(this.root, db), task = tasks.get(input.task);
         const question = replyQuestion(task.id, task.meta.log, questionId);
         const closing = question.closing;
         const isAnswer = closing === null || closing.id === input.opId && closing.kind === 'answered';
         if (!isAnswer) assertQuestionReplyApplicable(task.id, question, questionSnapshot(tasks.related(task.id).tasks));
-        const taken = answerDecision(input, actor, question.asked);
         // The same answer replay stays an answer, even though its first commit closed the question.
         if (isAnswer) {
-          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, taken },
+          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, decision: input, actorRun: caller.kind === 'run' ? caller.runId : null },
             screenAnswer(db, actor, task.id, questionId));
           return { task: controlTaskHead(tasks.get(input.task)), outcome: { kind: 'answered' as const, opId: input.opId } };
         }
@@ -61,7 +49,7 @@ export class TaskRequestService {
           expectedTaskHash: previous?.taskHash ?? task.hash,
           expectedPlacementRevision: previous?.placementRevision ?? placement.revision },
         { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-          answersQuestion: { id: questionId, title: question.asked.title!, taken,
+          answersQuestion: { id: questionId, title: question.asked.title!, asked: question.asked, decision: input,
             state: closing.kind === 'answered' ? 'answered' : 'withdrawn' } }, db);
         } catch (error) {
           if (!(error instanceof Problem)) throw error;
@@ -73,20 +61,20 @@ export class TaskRequestService {
         return { task: controlTaskHead(tasks.get(input.task)),
           outcome: { kind: 'request_accepted' as const, opId: input.opId, request, answers: questionId } };
       });
-    }
-    const expectedTaskHash = shown(input.expectedTaskHash, 'expectedTaskHash', '--expected-task-hash');
-    const expectedPlacementRevision = shown(input.expectedPlacementRevision ?? undefined, 'expectedPlacementRevision',
-      '--expected-placement-revision');
-    const { ignoredTaken, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
+  }
+
+  async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
+    const { expectedTaskHash, expectedPlacementRevision } = input;
+    const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
       targetPlacementId: input.agent, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
       selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-      reasons: { taken: input.taken === 'later' ? undefined : input.taken, cause: input.cause, aspects: input.aspects, causeNote: input.causeNote,
+      reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
-    return { task: controlTaskHead(task), ...(ignoredTaken && { ignoredTaken: true }),
+    return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
       outcome: { kind: 'request_accepted', opId: input.opId, request } };
   }
 }

@@ -200,7 +200,7 @@ async function settled(page: Page) {
 
 test("a definite refusal restores the answer while its submitted copy finishes the same departure", async ({ page, runtime }) => {
   const ids = await prepare(page, runtime);
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => {
+  await page.route(url => url.pathname === '/api/commands/task/decide', async route => {
     const { hash } = (await (await page.request.get(runtime.origin + '/api/task/view?task=' + ids[0])).json()).task;
     await post(page, runtime, 'commands/task/update', { task: ids[0], expectedTaskHash: hash, title: '変わった確認カード' });
     await route.continue();
@@ -219,12 +219,14 @@ test("a definite refusal restores the answer while its submitted copy finishes t
 
 test("presses and keys during the hold do not reach the next card hidden under the stamp; one after it lands sends the copy off", async ({ page, runtime }) => {
   const ids = await prepare(page, runtime, "review", 4);
-  const sent: {task:string;state:string}[] = [];
+  const sent: { task: string; state?: string; decision?: string }[] = [];
   page.on("request", request => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/commands/task/report") sent.push(request.postDataJSON());
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && ["/api/commands/task/report", "/api/commands/task/decide"].includes(path))
+      sent.push(request.postDataJSON());
   });
   /** What each message sent meant: the card it was about, and the press. */
-  const pressed = () => sent.map(message => [message.task, message.state]);
+  const pressed = () => sent.map(message => [message.task, message.state ?? message.decision]);
   await shown(page).click();
   await sample(page);
   await page.keyboard.press("h");
@@ -252,7 +254,7 @@ test("presses and keys during the hold do not reach the next card hidden under t
   await expect(shown(page)).toHaveText(ids[2]!);
   const { leaving, readable } = await settled(page);
   expect(leaving - readable).toBeGreaterThanOrEqual(await read(page) - FRAME);
-  expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "done"]]);
+  expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "adopted"]]);
 
   // A press on the stamped card once it has landed: the copy goes now, and the press reaches nothing under it.
   const middle = (await reader(page).boundingBox())!;
@@ -265,5 +267,5 @@ test("presses and keys during the hold do not reach the next card hidden under t
   const after = await settled(page);
   expect(after.leaving).toBeLessThan(200 + await read(page));
   await expect(shown(page)).toHaveText(ids[3]!);
-  expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "done"], [ids[2], "held"]]);
+  expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "adopted"], [ids[2], "held"]]);
 });

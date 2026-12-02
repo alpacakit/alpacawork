@@ -598,12 +598,12 @@
       "failed_other": "失敗 {{count}}回"
     },
     "took": {
-      "addition": "採用し、追加を依頼",
+      "continue": "続けて依頼",
       "adopted": "採用",
       "dropped": "不採用",
       "fix": "差し戻し",
-      "new_request": "採用し、別の作業を依頼",
-      "redo": "差し戻し（やり直しを依頼）"
+      "redo": "差し戻し（やり直しを依頼）",
+      "later": "判断を保留"
     },
     "total": "合計 {{tokens}} トークン",
     "trigger": {
@@ -617,7 +617,8 @@
     "untilLast": "依頼から最後の作業まで {{time}}",
     "untilResult": "依頼から結果まで {{time}}",
     "verdict": {
-      "question": "質問「{{title}}」"
+      "question": "質問「{{title}}」",
+      "onCompletion": "完了の報告で"
     },
     "whole": {
       "report": "報告の全文",
@@ -626,7 +627,10 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "followup": {
+      "next_request": "採用して次を依頼"
+    }
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

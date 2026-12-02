@@ -691,12 +691,12 @@
       "failed_other": "{{count}} falhas"
     },
     "took": {
-      "addition": "adotado (com pedido de mais)",
+      "continue": "Pedido de continuidade",
       "adopted": "adotado",
       "dropped": "descartado",
       "fix": "devolvido",
-      "new_request": "adotado (com pedido de outro trabalho)",
-      "redo": "devolvido (para refazer)"
+      "redo": "devolvido (para refazer)",
+      "later": "Decisão adiada"
     },
     "total": "{{tokens}} tokens no total",
     "trigger": {
@@ -710,7 +710,8 @@
     "untilLast": "Da solicitação ao último trabalho: {{time}}",
     "untilResult": "Da solicitação ao resultado: {{time}}",
     "verdict": {
-      "question": "Pergunta “{{title}}”"
+      "question": "Pergunta “{{title}}”",
+      "onCompletion": "No relatório de conclusão"
     },
     "whole": {
       "report": "Relatório completo",
@@ -719,7 +720,10 @@
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você"
+    "you": "você",
+    "followup": {
+      "next_request": "aceitou e enviou outro pedido"
+    }
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

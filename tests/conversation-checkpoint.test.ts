@@ -108,7 +108,7 @@ test('W3 answers a question in a new conversation with the fixed question and an
   for (const nextConversation of [true, false]) {
     const h = await handlingFixture(t), first = await h.human(); await h.start(first.runId);
     const input = await report(h, first.runId, nextConversation, 'waiting'); h.end(first.runId); await h.pass();
-    await new TaskRequestService(h.root).request({ task: h.task.id, answers: input.opId, expectedTaskHash: (await h.current()).hash, expectedPlacementRevision: h.owner.revision,
+    await new TaskRequestService(h.root).answer({ task: h.task.id, question: input.opId,
       body: 'Use group two', opId: randomUUID() }, { kind: 'human' }, { kind: 'human' });
     const dispatched = await h.pass(); assert.equal(dispatched.acceptedRequestIds.length, 1);
     const next = result(h, h.runOf(dispatched.acceptedRequestIds[0]!));

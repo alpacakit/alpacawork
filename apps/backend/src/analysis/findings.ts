@@ -8,7 +8,7 @@ import type { AnalysisEvidence, AnalysisFindingRule } from '@alpacawork/contract
 import { analysisFindingRules } from '@alpacawork/contract/analysis';
 import { isRequestLog, needsCause, type TakenReason } from '@alpacawork/raw';
 import { questionsOf } from '@alpacawork/raw/questions';
-import { resultAnswers } from '../control/recorded-verdicts.js';
+import { decisionEntries } from '../control/recorded-verdicts.js';
 import { median, prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
 import { iso, queueInterval, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
 
@@ -283,16 +283,15 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     const replaced = new Map(records.tasks.flatMap(task => userQuestions(task.log)
       .filter(question => question.accept && question.replacedBy !== null).map(question => [question.replacedBy!, { question: question.id, task: task.id }])));
     const explicit = new Map(records.tasks.flatMap(task => {
-      const answers = resultAnswers(task.log);
-      return task.log.flatMap(entry => entry.reason?.taken ?
-        [[entry.id, { task, entry, taken: entry.reason.taken, answer: answers.get(entry.id) }] as const] : []);
+      return decisionEntries(task.log).map(decision => [decision.entry.id, { task, ...decision }] as const);
     }));
     const runById = new Map(records.runs.map(run => [run.id, run]));
     const runByRequest = new Map(records.runs.filter(run => !run.supersededBy && run.state !== 'joined').map(run => [run.request, run]));
-    const classified = [...explicit].flatMap(([id, { task, entry, taken, answer }]): Found[] => {
+    const classified = [...explicit].flatMap(([id, { task, entry, fact, taken, answer }]): Found[] => {
       if (!needsCause(taken.code)) return [];
-      const witness = answer?.run ?? (taken.of === null ? null : records.requests.get(taken.of)?.resultRun);
-      const judged = witness ? runById.get(witness) : taken.of === null ? undefined : runByRequest.get(taken.of);
+      const { subjectRequest } = fact;
+      const witness = fact.subjectRun ?? (subjectRequest === null ? null : records.requests.get(subjectRequest)?.resultRun);
+      const judged = witness ? runById.get(witness) : subjectRequest === null ? undefined : runByRequest.get(subjectRequest);
       const resumed = records.answerRuns?.get(entry.id);
       const followUp = answer ? resumed && runById.get(resumed) : isRequestLog(entry.kind) ? runByRequest.get(entry.id) : undefined;
       const instruction = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;

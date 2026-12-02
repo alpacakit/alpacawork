@@ -8,8 +8,8 @@ export const reportCallerRules = {
   checkpoint: {
     allows: (input: Input, caller: Caller): boolean =>
       (input.values === undefined && input.nextConversation === undefined) ||
-      (input.aboutRun === undefined && ownReport(input, caller)),
-    help: '--values-file / --next-conversation: only a Run owner report; unavailable with --about-run.',
+      (ownReport(input, caller)),
+    help: '--values-file / --next-conversation: only a Run owner report.',
   },
   askTo: {
     allows: (input: Input, caller: Caller): boolean =>

@@ -1,3 +1,4 @@
+import { judged } from './helpers/result-decisions.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -22,7 +23,7 @@ function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partia
 test('ordinary decisions stay on their original request and approvals still take precedence', () => {
   const initial = event('first', 'request_accepted', 1);
   const otherDone = event('other-done', 'reported', 20, { runId: 'R2', toState: 'done' });
-  const fix = event('fix', 'request_accepted', 10, { reason: { taken: { code: 'fix', cause: 'shortfall', aspects: [], of: initial.id } } });
+  const fix = judged(event('fix', 'request_accepted', 10), { code: 'fix', cause: 'shortfall', aspects: [], of: initial.id });
   const question = event('question', 'asked', 5, { runId: 'R1', askedTo: null });
   const answer = event('answer', 'answered', 7, { questionId: question.id });
   const original = { id: 'R1', request: initial.id }, other = { id: 'R2', request: 'second' };
@@ -32,11 +33,11 @@ test('ordinary decisions stay on their original request and approvals still take
     assert.equal(verdicts(log).of(original)?.taken.code, 'fix');
     assert.equal(verdicts(log).of(other), undefined);
   }
-  const approval = event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' });
-  const addition = event('addition', 'request_accepted', 30, { reason: { taken: { code: 'addition', cause: null, aspects: [], of: initial.id } } });
+  const approval = judged(event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' }), { code: 'adopted', cause: null, aspects: [], of: initial.id });
+  const addition = judged(event('addition', 'request_accepted', 30), { code: 'adopted', cause: null, aspects: [], of: initial.id });
   const log = [initial, approval, addition];
   assert.equal(verdicts(log).of(original)?.taken.code, 'adopted');
-  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'addition']);
+  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
 });
 
 test('answers on the same Run count per question alongside an approval', () => {
@@ -45,10 +46,10 @@ test('answers on the same Run count per question alongside an approval', () => {
   const fix = { code: 'fix', cause: 'shortfall', aspects: [], of: 'R1' } as const;
   const adopt = { code: 'adopted', cause: null, aspects: [], of: 'R1' } as const;
   const log = [initial, asked('one', 5, null),
-    event('first-answer', 'answered', 10, { questionId: 'one', reason: { taken: { ...fix, aspects: [] } } }),
+    judged(event('first-answer', 'answered', 10, { questionId: 'one' }), { ...fix, aspects: [] }),
     asked('two', 15, 'T2'),
-    event('second-answer', 'answered', 20, { questionId: 'two', reason: { taken: { ...adopt, aspects: [] } } }),
-    event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' })];
+    judged(event('second-answer', 'answered', 20, { questionId: 'two', actor: { kind: 'placement', placementId: 'parent' } }), { ...adopt, aspects: [] }, { actorTask: 'T2' }),
+    judged(event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' }), { code: 'adopted', cause: null, aspects: [], of: initial.id })];
   assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
     [['user', 'fix'], ['ai', 'adopted'], ['user', 'adopted']]);
 });
@@ -386,10 +387,12 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   assert.equal(taskOutcome([early, initial, start, submit, approved], 'done', initial.at, userQuestions([early])).submits, 1);
   // A decision on the initial request does not classify a later instruction.
   const later = event('later', 'request_accepted', 30, { fromState: 'doing' });
-  const decidedInitial: TaskLog = { ...initial, reason: { taken: { code: 'new_request', cause: null, aspects: [], of: null } } };
-  const decidedLater: TaskLog = { ...later, reason: { taken: { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null } } };
+  const decidedInitial: TaskLog = judged(initial, { code: 'adopted', cause: null, aspects: [], of: null });
+  const decidedLater: TaskLog = judged(later, { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
   assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
   assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
+  const continued = judged(later, { code: 'continue', cause: null, aspects: [], of: null });
+  assert.deepEqual(laterInstructions([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
   // Done by its owner without acceptance: dated when it was done.
   const done = event('done', 'reported', 40, { fromState: 'doing', toState: 'done', actor: asker });
   assert.deepEqual(Object.values((({ outcome, doneAt, finishedAt }) => ({ outcome, doneAt, finishedAt }))(taskOutcome([initial, start, done], 'done', initial.at))),
@@ -409,7 +412,6 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   assert.deepEqual([question!.replacedAt, question!.recommends], [epoch + 40, [false]]);
   assert.deepEqual(Object.values(taskOutcome(log, 'done', initial.at, [question!]).instructions), [0, 0, 1, 0]);
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
-  const sendBack = event('back', 'review_sent_back', 50,
-    { reason: { taken: { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null } } });
-  assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.reason?.taken }] });
+  const sendBack = judged(event('back', 'review_sent_back', 50), { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
+  assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
 });

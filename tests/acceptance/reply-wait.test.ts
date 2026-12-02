@@ -23,7 +23,7 @@ async function fixture(t: Parameters<typeof taskFlow>[0]) {
   const ask=async(seat:Seat,to:string,hash?:string)=>{
     const op=randomUUID();await call(server.url,['task','report','--task',seat.id,'--state','waiting','--ask-to',to,
       '--title','Choose','--description-file','-','--op-id',op,'--expected-task-hash',hash??(await get(seat.id)).task.hash],env(seat),'Choose the next work');return op;};
-  const answer=(task:string,q:string,seat?:Seat)=>call(server.url,['task','request','--task',task,'--answers',q,'--instruction-file','-'],seat?env(seat):{},'The fixed answer');
+  const answer=(task:string,q:string,seat?:Seat)=>call(server.url,['task','answer','--task',task,'--question',q,'--instruction-file','-'],seat?env(seat):{},'The fixed answer');
   return {...f,server,env,get,ask,answer};
 }
 test('CLI/HTTP: recipient changes, both question/answer commit orders, late ancestor authority, stopped expiry and one reply wait',async t=>{

@@ -6,7 +6,8 @@ import type { TaskGetInclude, TaskSearchPlace } from '@alpacawork/contract/input
 import { dependencyStatus } from './dependencies.js';
 import { ProjectShelf } from './project-shelf.js';
 import { questionSnapshot } from './question-rules.js';
-import { questionView, incomingQuestions, relevantAnswers, decisionsMade } from './question-views.js';
+import { decisionAt, decisionsOf, latestResult } from './result-decisions.js';
+import { questionView, incomingQuestions, relevantAnswers, answersGiven } from './question-views.js';
 import { taskReasons } from './action-reasons.js';
 /**
  * The only read views of `task get` and `task list`. The CLI and the start text
@@ -156,13 +157,14 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
 }
 /**
  * The Tasks whose histories a read of `id` shows: its own, those with a question asked of it (incomingQuestions,
- * decisionsMade), and those below it that asked anything (relevantAnswers reads a question on its way up through it).
+ * answersGiven), those below it that asked anything (relevantAnswers), and those whose results it decided (decisionsMade).
  */
 function questionHistories(db: DatabaseSync, id: string): string[] {
   const rows = db.prepare(`WITH RECURSIVE below(id) AS (SELECT id FROM tasks WHERE external_id = ?
       UNION ALL SELECT t.id FROM tasks t JOIN below ON t.parent_id = below.id)
     SELECT DISTINCT t.external_id AS task FROM task_log l CROSS JOIN tasks t ON t.id = l.task_id
-    WHERE json_extract(l.entry, '$.kind') = 'asked' AND (json_extract(l.entry, '$.askedTo') = ? OR l.task_id IN below)`).all(id, id);
+    WHERE json_extract(l.entry, '$.kind') = 'asked' AND (json_extract(l.entry, '$.askedTo') = ? OR l.task_id IN below)
+    UNION SELECT task_id FROM result_decisions WHERE actor_task_id=?`).all(id, id, id);
   return [id, ...rows.map(row => String(row.task))];
 }
 
@@ -218,14 +220,14 @@ function questionDetail(source: ControlSource, task: SourceTask, questionId: str
     ...(answer === null ? {} : { answer, answerId: question.closing!.id, answeredAt: question.closing!.at }) };
 }
 
-/**
- * What a question's records say for analysis, on every question task get lists and on its full read: what each item
- * asks (`decideKinds`, decide_kind; null where the asker did not say), how an answer read item by item (`answerParts`),
- * and the instruction whose arrival withdrew it in place of an answer (`replacedBy`).
- */
+/** The fixed items as asked and the corresponding parts of the answer. */
 function questionRecords(log: readonly TaskLog[], { asked, closing }: ReturnType<typeof questionsOf>[number]) {
-  return { decideKinds: asked.decide.map(item => typeof item.decide_kind === 'string' ? item.decide_kind : null),
-    ...(closing?.kind === 'answered' ? { answerParts: closing.answerParts ?? null } : {}),
+  const parts = closing?.answerParts;
+  return { items: asked.decide.map(({ decide_kind, ...item }, index) => ({
+    ...item, kind: typeof decide_kind === 'string' ? decide_kind : null,
+    answer: parts?.items.find(part => part.n === index + 1) ?? null,
+  })), ...(parts && { answerSource: parts.source, answerHasWords: parts.words }),
+    ...(closing?.kind === 'answered' && { decision: decisionAt(closing)?.taken.code ?? null }),
     ...(closing?.kind === 'question_withdrawn' ? { replacedBy: replacing(log, closing.originCauseId) } : {}) };
 }
 /** The instruction whose arrival withdrew a question (its cause, when that is an instruction of the Task); null otherwise. */
@@ -283,9 +285,12 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
       ...(include.has('files') ? { files: folderFiles(source, task) } : {}) },
     questions,
     incomingQuestions: source.errors.length ? null : incomingQuestions(task.id, questionTasks),
-    decisionsMade: source.errors.length ? null : decisionsMade(task.id, questionTasks),
+    answersGiven: source.errors.length ? null : answersGiven(task.id, questionTasks),
+    decisionsMade: source.errors.length ? null : [...source.questions.values()]
+      .flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)),
     relevantAnswers: source.errors.length ? null : relevantAnswers(task.id, questionTasks),
-    // The Run a confirmation or a send-back names (--about-run), as the ball and the approval check read it.
+    result: latestResult(task.log)?.id ?? null,
+    // The Run a review shows, as the ball and the approval check read it.
     reviewRun: reviewTarget(task, head, source.runRecords.some(run => run.task === task.id && !isRunEnded(run.state))),
     requestedByUser: requestedByUser(task.log, message => source.said.get(message)),
     ...(options.question === undefined ? {} : { question: questionDetail(source, task, options.question) }),

@@ -325,6 +325,9 @@ export class FactsCache {
 
   private async refresh(db: DatabaseSync, full: boolean, keys: readonly ChangeKey[], slices: Slices): Promise<AnalysisFacts> {
     const changedTasks = new Set(keys.filter(key => key.kind === 'task').map(key => key.id));
+    const decisions = keys.filter(key => key.kind === 'decision').map(key => key.id);
+    if (decisions.length) for (const row of db.prepare('SELECT DISTINCT task_id FROM result_decisions WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(decisions)))
+      changedTasks.add(String(row.task_id));
     const runIds = new Set(keys.filter(key => key.kind === 'run').map(key => key.id));
     const placementIds = keys.filter(key => key.kind === 'placement').map(key => key.id);
     const valuesIds = new Set(keys.filter(key => key.kind === 'task_value').map(key => (JSON.parse(key.id) as [string])[0]));

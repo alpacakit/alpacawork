@@ -9,7 +9,6 @@ test('report handoffs and recipient selection stay limited to their Run report f
   for (const input of [{ values: {} }, { nextConversation: 'new' }]) {
     assert.equal(reportCallerRules.checkpoint.allows(input, run), true);
     assert.equal(reportCallerRules.checkpoint.allows(input, human), false);
-    assert.equal(reportCallerRules.checkpoint.allows({ ...input, aboutRun: 'R1' }, run), false);
   }
   assert.equal(reportCallerRules.askTo.allows({ state: 'waiting' }, human), true);
   assert.equal(reportCallerRules.askTo.allows({ state: 'waiting', askTo: 'user' }, run), true);

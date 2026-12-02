@@ -46,6 +46,7 @@ import { ControlTaskStore, TaskRepository, TaskTree } from './control/task-store
 import { withControlWrite } from './control/task-transition.js';
 import { ControlTaskCommands } from './control/task-commands.js';
 import { reportedTask, TaskReportService } from './control/report.js';
+import { decideTask } from './control/task-decide.js';
 import { TaskRequestService } from './control/task-request.js';
 import { comment } from './control/task-questions.js';
 import { replyQuestion } from './control/question-rules.js';
@@ -234,6 +235,12 @@ function runTask(root: string, db: DatabaseSync, runId: string): string {
     return task;
   } finally { store.close(); }
 }
+function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
+  const row = db.prepare("SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=? AND l.kind='asked'").get(question);
+  if (!row || supplied !== undefined && row.external_id !== supplied)
+    throw new Problem(PROBLEM_CODE.notFound, 'Question does not exist');
+  return String(row.external_id);
+}
 /** Whether placement `placementId` of `task` is a member (a worker) rather than its responsible. */
 function isWorker(root: string, db: DatabaseSync, task: string, placementId: string): boolean {
   const store = new RunStore(root, { busyTimeoutMs: 0 }, true, db);
@@ -419,18 +426,27 @@ export const taskCommands = {
     replayFromRun: true,
   },
   'task/request': {
-    act: (input, { root, db }) => {
-      const answers = input.answers;
-      if (answers === undefined) return taskAct('task.request', input, {
-        worker: input.agent !== undefined && isWorker(root, db, input.task, input.agent) });
-      // An answer goes to whom the question asked, fixed when it was asked.
-      const question = replyQuestion(input.task, new TaskRepository(root, db).get(input.task).meta.log, answers);
-      return taskAct('task.request', input, { askedTo: question.asked.askedTo, closed: question.closing !== null });
-    },
+    act: (input, { root, db }) => taskAct('task.request', input, {
+      worker: input.agent !== undefined && isWorker(root, db, input.task, input.agent) }),
     run: async (root, { instruction, ...input }, context) =>
       new TaskRequestService(root).request({ ...input, body: instruction, opId: operationId(context) },
         requireActor(context), requireCaller(context)),
     limit: LARGE_REQUEST_LIMIT,
+  },
+  'task/answer': {
+    act: (input, { root, db }) => {
+      const task = answerTask(db, input.question, input.task);
+      const question = replyQuestion(task, new TaskRepository(root, db).get(task).meta.log, input.question);
+      return taskAct('task.answer', { ...input, task }, { askedTo: question.asked.askedTo, closed: question.closing !== null });
+    },
+    run: async (root, { instruction, ...input }, context) =>
+      new TaskRequestService(root).answer({ ...input, task: readControl(root, db => answerTask(db, input.question, input.task)),
+        body: instruction, opId: operationId(context) }, requireActor(context), requireCaller(context)),
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'task/decide': {
+    act: input => taskAct('task.decide', input),
+    run: (root, input, context) => decideTask(root, input, operationId(context), requireActor(context), requireCaller(context)),
   },
   'task/comment': {
     act: input => taskAct('task.comment', input),
@@ -493,13 +509,13 @@ export const taskCommands = {
       const commands = new PlacementCommands(root), actor = requireActor(context);
       const caller = requireCaller(context);
       const placement = { taskId: input.task, placementId: input.agent, expectedTaskHash: input.expectedTaskHash,
-        expectedPlacementRevision: input.expectedPlacementRevision, taken: input.taken, cause: input.cause,
-        aspects: input.aspects, causeNote: input.causeNote };
+        expectedPlacementRevision: input.expectedPlacementRevision, decision: input.decision, result: input.result, cause: input.cause,
+        aspects: input.aspects, note: input.note };
       // The same fact its act took for authorize: a member's release answers to the responsible's revision.
       const agent = readControl(root, db => isWorker(root, db, input.task, input.agent))
         ? await commands.releaseMember({ ...placement,
-          expectedResponsibleRevision: responsibleRevision(input.expectedResponsibleRevision) }, actor)
-        : await commands.release(placement, actor, caller.kind === 'run' ? caller.taskId : null);
+          expectedResponsibleRevision: responsibleRevision(input.expectedResponsibleRevision) }, actor, caller.kind === 'run' ? caller.runId : undefined)
+        : await commands.release(placement, actor, caller.kind === 'run' ? caller.runId : undefined);
       return placementReceipt(root, agent, input.task);
     },
   },

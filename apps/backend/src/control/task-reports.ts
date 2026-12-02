@@ -1,3 +1,4 @@
+import { recordResultDecision, type DecisionOptions } from './result-decisions.js';
 import type { ActionReason } from '@alpacawork/raw';
 import { controlReadContext } from './read-context.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
@@ -93,12 +94,12 @@ export function reportState(tx: ControlTx, report: { actor: TaskActor; runId: Ru
   expectedTaskHash: string; state: TaskState; intent: string;
   title?: string; description?: string; estimateMinutes?: number; urgentReason?: string;
   /** The write's values as sent (what its fingerprint keeps) and the Task's values after it. */
-  values?: unknown; written?: TaskValues; reason?: ActionReason; reasonInput?: unknown; nextConversation?: 'new' | 'compact'; compactFocus?: string; checkpoint?: ConversationCheckpoint }): void {
+  values?: unknown; written?: TaskValues; reason?: ActionReason; reasonInput?: unknown; decision?: DecisionOptions; nextConversation?: 'new' | 'compact'; compactFocus?: string; checkpoint?: ConversationCheckpoint }): void {
   const { task, previous } = operationTask(tx, report.taskId, report.opId);
   validateReportMedia(tx.store.root, task.path, report.description);
   if (operationIdUse(tx, report.opId).request)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a Request', undefined, { reason: { kind: 'operation_id_belongs_request' } });
-  const { actor, checkpoint, intent, written, reason, ...operation } = report, { runId } = report;
+  const { actor, checkpoint, intent, written, reason, decision, ...operation } = report, { runId } = report;
   const fingerprint = operationFingerprint(operation);
   if (previous) {
     if (previous.operationFingerprint !== fingerprint || !sameActor(previous.actor, actor))
@@ -120,6 +121,7 @@ export function reportState(tx: ControlTx, report: { actor: TaskActor; runId: Ru
   switch (intent) {
     case 'hold': transition.apply(tx, { ...base, action: 'hold' }); return;
     case 'stop':
+      if (decision) recordResultDecision(tx, { task, source: report.opId, at: base.at, actor, actorRun: runId }, { origin: 'stop', options: decision });
       stopRunsIn(tx.store, tx.runs, transition.apply(tx, { ...base, action: 'stop', runId }).stoppedRuns, report.opId);
       return;
     case 'submit_review': transition.apply(tx, { ...base, action: 'submit_review' }); return;

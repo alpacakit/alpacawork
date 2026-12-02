@@ -25,7 +25,7 @@ export const recordedOperationSchema = z.record(z.string(), z.json());
 export const coordinatorIntentSchema = z.object({
   task: taskIdSchema,
   action: z.enum(['sendback', 'continue', 'retry', 'switch']),
-  aboutRun: runIdSchema.optional(), question: logIdSchema.optional(),
+  result: logIdSchema.optional(), question: logIdSchema.optional(),
   expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: z.number().int().positive().optional(),
 }).strict();
 export type CoordinatorIntent = z.infer<typeof coordinatorIntentSchema>;

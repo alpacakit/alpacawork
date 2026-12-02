@@ -112,7 +112,7 @@ export function seedQuestion(root: string, id: string,
  * finishes and reports done, which on the user's request is a review of that Run. Only the user's request waits for a
  * review, so the Task is marked first when it is not. A child passed here explicitly represents a historical
  * marked child review (kept readable); new child results finish without review.
- * Returns the Run the review confirms (its --about-run).
+ * Returns the Run the review confirms (its reviewed result).
  * The report is dated after the Run it reports from ends: one dated at or before the Run's start would leave serve to
  * apply that start (doing) after it.
  */

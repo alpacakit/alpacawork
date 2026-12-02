@@ -50,7 +50,10 @@ const proxies: Who[] = ['human', 'coordinator', 'policy', 'utterance'];
  * and one on A are what run stop stops. The server's own passes are off, so nothing launches or settles.
  */
 async function actors(t: TestContext) {
-  const f = await taskFlow(t);
+  let cleanup!: () => void;
+  let close: (() => Promise<void>) | undefined;
+  const f = await taskFlow({ after: fn => { cleanup = fn; } });
+  t.after(async () => { try { await close?.(); } finally { cleanup(); } });
   await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
     expectedTaskHash: (await f.get(f.project)).hash });
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
@@ -103,7 +106,7 @@ async function actors(t: TestContext) {
     interval(callback, ms === POLL_INTERVAL_MS ? 3_600_000 : ms, ...args)) as typeof setInterval;
   let server: Awaited<ReturnType<typeof startServer>>;
   try { server = await startServer(f.root, 0); } finally { globalThis.setInterval = interval; }
-  t.after(() => server.close());
+  close = () => server.close();
   const runs: Record<(typeof RUNS)[number], Seat> = { A: a, C: c, W: w, S: s, H: h, R: r, F: runF };
   /** Who calls: a Run by its credential, the coordinator by its conversation, or a person. */
   const headers = (who: Who): Record<string, string> => who === 'human' ? {}
@@ -212,14 +215,13 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'task.report.waiting', proxyAct: 'task.report.restore', runAct: 'task.report.restore', call: report(R2.id, { state: 'waiting' }), allow: proxies,
       note: 'the user\'s proxy returns a held review' },
     { act: 'task.report.done', call: report(C.id, { state: 'done' }), allow: ['C'] },
-    { act: 'task.confirm', call: report(C.id, { state: 'done', aboutRun: h.runs.C.runId,
-      expectedPlacementRevision: 1 }), allow: proxies, note: 'an explicit review target is checked as a confirmation even after reopening' },
     { act: 'task.report.done', proxyAct: 'task.confirm', call: report(H.id, { state: 'done' }), allow: proxies,
       note: 'the user proxy completes a held question; the held Run cannot report done' },
-    { act: 'task.confirm', call: report(R.id, { state: 'done', aboutRun: h.runs.R.runId, expectedPlacementRevision: 1 }),
-      allow: proxies, note: 'neither the responsible nor its parent confirms the user\'s review' },
-    { act: 'task.confirm', call: report(R2.id, { state: 'done', aboutRun: h.runs.R.runId, expectedPlacementRevision: 1 }),
-      allow: proxies, note: 'a held review' },
+    { act: 'task.confirm', runAct: 'task.report.done', call: { ...report(R.id, { state: 'done' }), allowed: [400, 409] },
+      allow: ['R', ...proxies], note: 'a review is approved through task decide' },
+    { act: 'task.decide', call: post('/api/commands/task/decide',
+      { ...task(C.id), decision: 'adopted' }, true),
+      allow: ['A', 'C', ...proxies], note: 'the task owner can judge member work and its parent can judge the task result' },
     { act: 'task.report.stopped', call: report(C.id, { state: 'stopped' }), allow: ['C', 'A', ...proxies] },
     { act: 'task.report.stopped', call: report(H.id, { state: 'stopped' }), allow: ['A', ...proxies] },
     { act: 'task.report.stopped.user', call: report(E3.id, { state: 'stopped' }), allow: proxies,
@@ -249,9 +251,9 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'task.request.user', call: request(E.id), allow: proxies,
       note: 'the parent does not retry what the user asked for' },
     { act: 'task.request', call: request(R.id), allow: proxies, note: 'ordinary instruction while waiting' },
-    { act: 'task.answer', call: { ...post('/api/commands/task/request', { task: R.id, instruction: 'This way', answers: h.askedUser,
+    { act: 'task.answer', call: { ...post('/api/commands/task/answer', { task: R.id, instruction: 'This way', question: h.askedUser,
       opId: randomUUID() }, true), allowed: [200,409] }, allow: proxies, note: 'a question to the user' },
-    { act: 'task.answer', call: { ...post('/api/commands/task/request', { task: C.id, instruction: 'This way', answers: h.askedA,
+    { act: 'task.answer', call: { ...post('/api/commands/task/answer', { task: C.id, instruction: 'This way', question: h.askedA,
       opId: randomUUID() }, true), allowed: [200,409] }, allow: ['A'], note: 'a question to the parent' },
     { act: 'agent.assign', call: post('/api/commands/agent/assign', { ...task(C.id), role: 'responsible', profile: 'fake' }, true),
       allow: ['A', ...proxies] },
@@ -304,6 +306,7 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'snippet.set', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }), allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
     { act: 'coordinator.message', call: { ...post('/api/commands/coordinator/message/set', { message: 'missing', none: true }), allowed: [404] }, allow: proxies },
+    { act: 'coordinator.memo', call: post('/api/commands/coordinator/memo/set', { text: 'Context' }), allow: [] },
     { act: 'runtime', call: get('/api/runtime/preflight'), allow: ['human'] },
     { act: 'runtime', call: get('/api/runtime/readiness'), allow: ['human'] },
     { act: 'runtime', call: get('/api/runtime/diagnostics'), allow: ['human'] },
@@ -424,11 +427,10 @@ test('owners and workers record on other project Tasks with their Run and placem
     assert.equal(entry.runId, h.runs[who].runId);
     assert.equal(entry.toState, null);
     assert.equal(entry.urgentReason, undefined);
-    const history = await h.call('human', get(`/api/task/history?task=${h.S.id}`));
+    const history = await h.call('human', get(`/api/task/history?task=${h.S.id}&mode=latest`));
     assert.equal(history.status, 200, history.text);
     const event = JSON.parse(history.text).events.find((event: { id: string }) => event.id === entry.id);
-    // The writing Run is linked; the fake agent records no model or effort, so both are null, not left out.
-    assert.deepEqual(event.author, { kind: 'parent', taskId: h.C.id, profileKey: 'fake', modelId: null, effort: null });
+    assert.deepEqual(event.author, { kind: 'parent', taskId: h.C.id, profileKey: 'fake' });
     assert.equal(event.runId, h.runs[who].runId);
     assert.equal(event.kind, 'comment');
     for (const request of [

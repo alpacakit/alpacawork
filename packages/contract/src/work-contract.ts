@@ -6,7 +6,7 @@ import { runIdSchema } from './fields.js';
 export const RUN_TOOL_NAME_LIMIT = 128;
 export const RUN_TOOL_ID_LIMIT = 128;
 export const RUN_NOTE_LIMIT = 500;
-export const workCommandSchema = z.enum(['task.new', 'task.update', 'task.move', 'task.request', 'task.report',
+export const workCommandSchema = z.enum(['task.new', 'task.update', 'task.move', 'task.request', 'task.answer', 'task.decide', 'task.report',
   'task.comment', 'task.get', 'task.list', 'task.returns', 'agent.assign', 'agent.handover', 'agent.release',
   'run.get', 'run.stop', 'field.get']);
 export type WorkCommand = z.infer<typeof workCommandSchema>;

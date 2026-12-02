@@ -3,7 +3,8 @@
  * decided and check only the Task's and the placements' facts. A change's record goes through TaskTransition, and a
  * Task at work tells its new responsible in the same write by a handover notice, whose line return-lines draws.
  */
-import { givesLaunchValues, placementReason, priorResult, resultDecision, type DecisionOptions, type PlacementOptions } from './action-reasons.js';
+import { recordResultDecision, type DecisionOptions } from './result-decisions.js';
+import { givesLaunchValues, placementReason, type PlacementOptions } from './action-reasons.js';
 import { randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { AiStackPrefix } from '@alpacawork/contract';
@@ -12,7 +13,7 @@ import type { ActionReason, TaskActor } from '@alpacawork/raw';
 import type { Selection } from '@alpacawork/contract/agent-settings';
 import { TaskRepository } from './task-store.js';
 import { taskAtWork, PlacementStore, type PlacementRecord } from './placements.js';
-import { TaskTransition, returnsAt, withControlWrite } from './task-transition.js';
+import { TaskTransition, returnsAt, tasksIn, withControlWrite } from './task-transition.js';
 import { readAgentsSettings, validateAgentSelection } from '../agents-settings.js';
 import { placeAgentReceiptSchema, setResponsibleReceiptSchema, releaseAgentReceiptSchema,
   placeMemberReceiptSchema, releaseMemberReceiptSchema,
@@ -22,7 +23,7 @@ import { placeAgentReceiptSchema, setResponsibleReceiptSchema, releaseAgentRecei
 /** What one write gives a command: the placements, and the records of their changes on the Task. */
 type Write = {
   store: PlacementStore;
-  take(placementId: string, input: DecisionOptions, requesterTask: string | null): ActionReason | undefined;
+  take(logId: string, input: DecisionOptions, actorRun?: string, worker?: string): boolean;
   /** Records a placement change on the Task by the command's actor; returns the record's ID. */
   record(kind: 'responsible_changed' | 'placement_changed', placement: PlacementRecord,
     effect: 'responsible' | 'member' | 'released', launchValues?: Selection, prefix?: AiStackPrefix, reason?: ActionReason): string;
@@ -75,9 +76,9 @@ export class PlacementCommands {
       const handover = (logId: string) => {
         if (taskAtWork(task.meta)) returnsAt(tx, task.id).notice('handover', task.id, logId);
       };
-      const take: Write['take'] = (placementId, input, requesterTask) => {
-        const taken = resultDecision(input, actor, priorResult(tx.runs, task, placementId, actor, requesterTask));
-        return taken && { taken };
+      const take: Write['take'] = (logId, options, actorRun, worker) => {
+        const event = tasksIn(tx).get(id).meta.log.find(entry => entry.id === logId)!;
+        return !!recordResultDecision(tx, { task, source: logId, at: event.at, actor, actorRun }, { origin: 'release', options, worker });
       };
       try { return operation({ store, record, handover, take }); }
       finally { store.close(); }
@@ -119,14 +120,16 @@ export class PlacementCommands {
         result => handover(record('responsible_changed', result.placement, 'responsible', undefined, undefined, placed && { placed }))));
     });
   }
-  release(input: ReleaseAgentInput & DecisionOptions, actor: TaskActor, requesterTask: string | null = null) {
+  release(input: ReleaseAgentInput & DecisionOptions, actor: TaskActor, actorRun?: string) {
     return this.write(input.taskId, input.expectedTaskHash, actor, ({ store, record, take }) => {
       const candidate = store.placements(input.taskId).find(item => item.id === input.placementId);
       if (!candidate) throw new Problem(PROBLEM_CODE.notFound, 'Placement does not belong to task', undefined, { reason: { kind: 'placement_does_not_belong_task' } });
-      const reason = take(candidate.id, input, requesterTask);
-      return releaseAgentReceiptSchema.parse({ ...(input.taken !== undefined && !reason && { ignoredTaken: true }),
-        placement: store.release(input.placementId, input.expectedPlacementRevision,
-        result => record(candidate.responsible ? 'responsible_changed' : 'placement_changed', result, 'released', undefined, undefined, reason)) });
+      let decided = false;
+      const placement = store.release(input.placementId, input.expectedPlacementRevision, result => {
+        const logId = record(candidate.responsible ? 'responsible_changed' : 'placement_changed', result, 'released');
+        decided = take(logId, input, actorRun, candidate.responsible ? undefined : candidate.id);
+      });
+      return releaseAgentReceiptSchema.parse({ placement, ...(input.decision !== undefined && !decided && { ignoredDecision: true }) });
     });
   }
   placeMember(input: PlaceMemberInput & PlacementOptions, actor: TaskActor) {
@@ -144,16 +147,17 @@ export class PlacementCommands {
       return placeMemberReceiptSchema.parse({ agent, placement });
     });
   }
-  releaseMember(input: ReleaseMemberInput & DecisionOptions, actor: TaskActor) {
+  releaseMember(input: ReleaseMemberInput & DecisionOptions, actor: TaskActor, actorRun?: string) {
     return this.withResponsibleAt(input, actor, ({ store, record, take }) => {
       const placement = store.placements(input.taskId).find(item => item.id === input.placementId);
       if (!placement || !placement.active || placement.responsible)
         throw new Problem(PROBLEM_CODE.forbidden, 'Only an active member on this task can be released', undefined,
           { reason: { kind: 'only_active_member_on_task_can_released' } });
-      const reason = take(placement.id, input, input.taskId);
-      return releaseMemberReceiptSchema.parse({ ...(input.taken !== undefined && !reason && { ignoredTaken: true }),
-        placement: store.release(placement.id, input.expectedPlacementRevision,
-        result => record('placement_changed', result, 'released', undefined, undefined, reason)) });
+      let decided = false;
+      const released = store.release(placement.id, input.expectedPlacementRevision, result => {
+        decided = take(record('placement_changed', result, 'released'), input, actorRun, placement.id);
+      });
+      return releaseMemberReceiptSchema.parse({ placement: released, ...(input.decision !== undefined && !decided && { ignoredDecision: true }) });
     });
   }
 }

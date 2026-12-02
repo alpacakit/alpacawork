@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { I18nextProvider } from "react-i18next";
 
 const read = vi.hoisted(() => ({ work: vi.fn() }));
 vi.mock("@/state/view-store", async original => ({ ...await original<object>(), useNarrow: () => false }));
@@ -12,9 +14,10 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   request: () => ({ queryKey: ["request"], queryFn: async () => ({ text: "whole" }) }),
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
+import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { TurnWork } from "@/features/reader/turns/TurnWork";
 import { LivePerson, LiveRest, useLiveTurn } from "@/features/reader/turns/LiveWork";
-import { FeedWords, Today } from "@/features/reader/feed-context";
+import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 
 vi.stubGlobal("IntersectionObserver", undefined);
 afterEach(() => { cleanup(); read.work.mockReset(); });
@@ -27,7 +30,20 @@ const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: n
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
 const t = ((key: string) => key) as never;
 const client = () => new QueryClient();
-const page = (queries: QueryClient, of: ReactNode) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader: t, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}>{of}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+
+test("only adoption by request says the result was adopted and more work was requested", () => {
+  if (!i18n.isInitialized) startI18n();
+  const verdict = { code: "adopted", cause: null, aspects: [], note: null, at: null, next: null, by: "asker" } as const;
+  const queries = client(), reader = i18n.getFixedT("en", "reader");
+  const ui = (origin: TurnVerdict["origin"]) => <I18nextProvider i18n={i18n}>
+    {page(queries, <VerdictHead verdict={{ ...verdict, aspects: [], origin }} ends={null} />, reader)}
+  </I18nextProvider>;
+  const { container, rerender } = render(ui("request"));
+  expect(container.textContent).toBe("adopted and sent another request");
+  rerender(ui("review"));
+  expect(container.textContent).toBe("adopted");
+});
 
 test("a row opened stays open and the same when work arrives above it", () => {
   const queries = client(), ui = (value: Work) => page(queries, <TurnFlow work={value} records={records} named={null} only={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
@@ -71,7 +87,8 @@ test("while its owner has only begun, a turn's work says who and for how long no
 });
 
 test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
-  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const }, adopted = { ...back, code: "adopted" as const, cause: null };
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
+  const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
   const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
   const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
   // One sent back and taken in the end, and one taken at once.
@@ -123,7 +140,7 @@ test("in the card, two people on one seat each say what they were asked, and one
 
 test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const };
+  const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
   const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), words: "done 2", more: false, failure: null } : null });
   const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });

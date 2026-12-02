@@ -22,7 +22,7 @@ export function taskReportTarget(task: Task, people: PeopleIndex) {
   return { task, people, facts: {
     task: task.id, hash: task.hash, state: task.state,
     turn: userTurn(task.ball)?.key ?? null,
-    aboutRun: userTurn(task.ball)?.aboutRunId ?? null,
+    review: userTurn(task.ball)?.reason === 'review' ? userTurn(task.ball)?.key ?? null : null,
     placement: responsible?.id ?? null, revision: responsible?.revision ?? null,
     restoreState: task.hold ? task.baseState : null, choices: stateChoices(task),
   } };
@@ -40,10 +40,11 @@ export function reportRequest(target: TaskReportTarget, choice: StateChoice,
   if (!facts.choices.includes(choice)) throw new ApiError(() => i18n.t('forms:reportForm.chooseAgain'), 'conflict', 'reread');
   const state = choice === 'unhold' ? facts.restoreState : REPORT_STATE[choice];
   if (state === null) throw new ApiError(() => i18n.t('forms:reportForm.chooseAgain'), 'conflict', 'reread');
-  const aboutRun = choice === 'approve' ? facts.aboutRun : null;
-  if (aboutRun && facts.revision === null) throw new ApiError(() => i18n.t('forms:reportForm.chooseAgain'), 'conflict', 'reread');
+  const body = { task: facts.task, expectedTaskHash: facts.hash,
+    ...(facts.revision === null ? {} : { expectedPlacementRevision: facts.revision }) };
   const defaults = reportDefaults(choice);
-  return { task: facts.task, state, expectedTaskHash: facts.hash,
-    ...(facts.revision === null ? {} : { expectedPlacementRevision: facts.revision }), ...(aboutRun ? { aboutRun } : {}),
-    title: words.title?.trim() || defaults.title, description: words.description?.trim() || defaults.description };
+  const said = { title: words.title?.trim() || defaults.title, description: words.description?.trim() || defaults.description };
+  if (choice === 'approve' && target.task.baseState === 'waiting') return { ...body, ...said, decision: 'adopted' as const,
+    ...(facts.review ? { result: facts.review } : {}) };
+  return { ...body, ...said, state };
 }

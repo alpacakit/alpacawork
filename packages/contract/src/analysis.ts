@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, TAKEN, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
@@ -98,17 +98,17 @@ export const analysisListInput = z.strictObject({
 });
 export const analysisTaskInput = z.strictObject({ ...scope, task: taskIdSchema });
 
-export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'taken', 'skill', 'mcp']);
+export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'decision', 'skill', 'mcp']);
 export const analysisTurnRoleSchema = z.enum(['owner', 'member', 'coordinator']);
 export const analysisTurnValueSchema = z.enum(['tokens', 'output', 'runMs', 'wall', 'launches']);
-export const analysisTurnTakenSchema = z.enum([...TAKEN, 'none', 'unknown']);
+export const analysisTurnTakenSchema = z.enum([...DECISION_CODES, 'none', 'unknown']);
 const turnPaging = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
 const turnScope = { ...scope, task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional() };
 const turnListFields = {
   ...dates.shape, ...usageFilters.shape,
   role: analysisTurnRoleSchema.optional(), minTokens: z.number().int().nonnegative().optional(),
   skill: z.string().min(1).optional(), mcp: z.string().min(1).optional(),
-  taken: analysisTurnTakenSchema.optional(), reason: turnReasonSchema.optional(),
+  decision: analysisTurnTakenSchema.optional(), reason: turnReasonSchema.optional(),
   by: analysisTurnBySchema.optional(), key: z.string().min(1).max(512).optional(), value: analysisTurnValueSchema.optional(),
 };
 export const analysisTurnsInput = z.strictObject({
@@ -185,7 +185,7 @@ const turnRecord = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), run: turnRun }),
   z.strictObject({ type: z.literal('request'), request: turnRequest }),
   z.strictObject({ type: z.literal('reply'), reply: turnReply }),
-  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, run: runIdSchema, attribution: turnAttribution }),
+  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, origin: decisionOriginSchema, run: runIdSchema, attribution: turnAttribution }),
 ]);
 export const analysisTurnDetailSchema = z.strictObject({
   turn: turnKeySchema, from: turnInstant, origin: turnOrigin, text: z.string().nullable(), resultAt: turnInstant.nullable(),
@@ -256,7 +256,7 @@ const waits = z.strictObject({ away: count, otherTasks: count, thisTask: count }
 const answerItems = z.strictObject({ total: count, choice: count, recommended: count, recommendable: count,
   other: count, stop: count, unmatched: count });
 const decisionCounts = z.strictObject({
-  taken: z.array(z.strictObject({ kind: z.enum(TAKEN), count })),
+  taken: z.array(z.strictObject({ kind: z.enum(DECISION_CODES), count })),
   causes: z.array(z.strictObject({ kind: z.enum(CAUSES), count })),
   aspects: z.array(z.strictObject({ kind: z.enum(ASPECTS), count })),
 });
@@ -498,7 +498,7 @@ export const analysisSpanSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...spanBase, kind: z.literal('queued'), run: runId, behind: runId.nullable() }),
   z.strictObject({ ...spanBase, kind: z.literal('run'), run: runId, state: z.string(), reason: z.string().nullable(),
     model: z.string().nullable(), effort: z.string().nullable(), steps: z.enum(['recorded', 'not-recorded']), basis: runBasisSchema,
-    taken: z.strictObject({ code: z.enum([...TAKEN, 'undetermined']), source: z.enum(['recorded', 'inferred', 'pending']),
+    taken: z.strictObject({ code: z.enum([...DECISION_CODES, 'undetermined']), source: z.enum(['recorded', 'inferred', 'pending']),
       log: z.string().nullable(), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)) }).optional() }),
   z.strictObject({ ...spanBase, kind: z.literal('thinking'), run: runId }),
   z.strictObject({ ...spanBase, kind: z.literal('step'), run: runId, step: count, tool: z.string(), line: z.string(),

@@ -6,6 +6,7 @@ import { snapshotGroup, inspectRecoveryFiles } from './release/recovery-data.js'
 import { inspectExecution } from './runs/execution-control.js';
 import { AGENT_SETTINGS_MIGRATION, applyAgentSettingsMigration, resumeAgentSettingsConfig } from './agents/migration-storage.js';
 import { applyTaskValuesMigration, planTaskValues, TASK_VALUES_MIGRATION } from './control/task-values-migration.js';
+import { migrateResultDecisions, RESULT_DECISIONS_MIGRATION } from './control/result-decisions-migration.js';
 import { DEFAULT_DIRECTION_FIELDS } from '@alpacawork/contract';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -20,6 +21,7 @@ export function applyDataMigration(name: string, db: DatabaseSync, config: Buffe
       .run(JSON.stringify(DEFAULT_DIRECTION_FIELDS));
     return;
   }
+  if (name === RESULT_DECISIONS_MIGRATION) { migrateResultDecisions(db); return; }
   if (name === TASK_VALUES_MIGRATION) { applyTaskValuesMigration(name, db); return; }
   if (name !== AGENT_SETTINGS_MIGRATION) throw new Error(`Unknown data migration ${name}`);
   if (!config) throw new Error('config.yaml is required for agent migration');

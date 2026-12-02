@@ -5,7 +5,7 @@
  * apart from the events, for the turns on screen alone.
  */
 import { z } from 'zod';
-import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema } from '@alpacawork/raw/reasons';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
 import { runErrorCauseSchema } from './run-failure.js';
@@ -25,7 +25,7 @@ export const turnPartSchema = z.enum(['ask', 'covered', 'result', 'after', 'noti
 export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSchema }).strict();
 
 /** Why History may be narrowed to a turn: a result sent back or set aside (by cause), an agent chosen, the direction rewritten. */
-export const turnReasonSchema = z.string().regex(/^(?:taken|placed|trigger):[a-z_]+$/);
+export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
 /** What a History window says of each turn its events are of, from the records it already holds. */
 export const turnHeadSchema = z.object({
   from: instant,
@@ -75,10 +75,11 @@ export const verdictQuestionSchema = z.strictObject({ id: z.string(), title: z.s
 
 /** How the receiver recorded it took a result; never inferred. */
 export const turnVerdictSchema = z.object({
-  code: z.enum(TAKEN), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: z.string().nullable(),
+  code: z.enum(DECISION_CODES), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: z.string().nullable(),
   /** When the record that says so was made, and whose it is: whoever asked for the work, the Coordinator, or the user. */
   at: instant.nullable(), by: z.enum(['asker', 'coordinator', 'user']).nullable(),
-  question: verdictQuestionSchema.optional(), next: turnFollowSchema.nullable(),
+  question: verdictQuestionSchema.optional(), actorTask: taskIdSchema.optional(), origin: decisionOriginSchema, source: z.string().optional(),
+  next: turnFollowSchema.nullable(),
 }).strict();
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
 /** One piece of work: what was asked of a seat, and what came back. */

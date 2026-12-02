@@ -1,4 +1,4 @@
-import { adoptedReview, resultAnswers, reviewAdoptions } from '../control/recorded-verdicts.js';
+import { decisionEntries } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
@@ -77,7 +77,7 @@ export function questionKind(decide: readonly Readonly<Record<string, unknown>>[
 
 /**
  * Every question to the user, in log order. A withdrawn question was replaced by the user's instruction that came in
- * place of its answer: the instruction whose arrival withdrew it, or one sent later naming it (`task request --answers`
+ * place of its answer: the instruction whose arrival withdrew it, or one sent later naming it (`task answer`
  * on the closed question).
  */
 export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
@@ -189,19 +189,12 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
   const decisions: { by: 'user' | 'ai'; taken: TakenReason }[] = [];
   const classified = new Set<string>();
   for (const history of logs) {
-    const approvals = reviewAdoptions(history);
-    const answers = resultAnswers(history);
-    for (const entry of history) {
-      if (Date.parse(entry.at) < since) continue;
-      if ((instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
-      const reason = entry.reason;
-      const by = speaksForUser(entry.actor) ? 'user' : 'ai';
-      if (approvals.has(entry.id)) decisions.push({ by, taken: adoptedReview(null) });
-      if (reason?.taken && entry.id !== initial?.id) {
-        if (isRequestLog(entry.kind)) classified.add(entry.id);
-        const answer = answers.get(entry.id);
-        decisions.push({ by: answer ? answer.question.askedTo === null ? 'user' : 'ai' : by, taken: reason.taken });
-      }
+    for (const entry of history)
+      if (Date.parse(entry.at) >= since && (instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
+    for (const { entry, fact, taken } of decisionEntries(history)) {
+      if (Date.parse(fact.at) < since || entry.id === initial?.id) continue;
+      if (isRequestLog(entry.kind)) classified.add(entry.id);
+      if (taken.code !== 'continue') decisions.push({ by: fact.actor === 'agent' ? 'ai' : 'user', taken });
     }
   }
   return { count: counted.size, unclassifiedInstructions: [...counted].filter(id => !classified.has(id)).length, decisions };

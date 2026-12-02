@@ -8,7 +8,7 @@ import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
+import { ANSWER_DECISIONS, ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
 import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, instructionSchema,
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
@@ -120,20 +120,22 @@ function checkTaskCreate(value: CreateChecks, context: z.RefinementCtx): void {
 }
 export const taskCreateInput = taskCreateFields.extend({ plan: taskPlan.optional() }).superRefine(checkTaskCreate);
 const causeFields = { cause: z.enum(CAUSES).optional(), aspects: aspectsSchema.optional(),
-  causeNote: reasonNoteSchema.optional() };
-const decisionFields = { taken: z.enum(TAKEN).optional(), ...causeFields };
+  note: reasonNoteSchema.optional() };
+const decisionFields = { decision: z.enum(TAKEN).optional(), result: logIdSchema.optional(), ...causeFields };
 const directionFields = { trigger: z.enum(TRIGGERS).optional(), triggerNote: reasonNoteSchema.optional() };
 const placementFields = { placedAs: z.enum(PLACED_AS).optional(), placedNote: reasonNoteSchema.optional() };
-type ReasonOptions = { taken?: string; cause?: typeof CAUSES[number]; aspects?: Array<typeof ASPECTS[number]>;
-  causeNote?: string; placedAs?: typeof PLACED_AS[number]; placedNote?: string; trigger?: typeof TRIGGERS[number]; triggerNote?: string };
+type ReasonOptions = { decision?: string; result?: string; cause?: typeof CAUSES[number]; aspects?: Array<typeof ASPECTS[number]>;
+  note?: string; placedAs?: typeof PLACED_AS[number]; placedNote?: string; trigger?: typeof TRIGGERS[number]; triggerNote?: string };
 function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): void {
-  const cause = needsCause(value.taken);
+  if (value.result !== undefined && value.decision === undefined)
+    issue(context, 'result', 'invalid_combination', '--result needs --decision');
+  const cause = needsCause(value.decision);
   if (cause !== (value.cause !== undefined))
-    issue(context, 'cause', 'invalid_combination', cause ? '--cause is required for fix, redo or dropped' : '--cause needs --taken fix, redo or dropped');
+    issue(context, 'cause', 'invalid_combination', cause ? '--cause is required for fix, redo or dropped' : '--cause needs --decision fix, redo or dropped');
   if (!cause && value.aspects?.length)
-    issue(context, 'aspects', 'invalid_combination', '--aspects needs --taken fix, redo or dropped');
-  const noteProblem = causeNoteProblem(value.cause, value.causeNote);
-  if (noteProblem) issue(context, 'causeNote', 'invalid_combination', noteProblem);
+    issue(context, 'aspects', 'invalid_combination', '--aspects needs --decision fix, redo or dropped');
+  const noteProblem = causeNoteProblem(value.cause, value.note);
+  if (noteProblem) issue(context, 'note', 'invalid_combination', noteProblem);
   if ((value.placedAs === 'exception') !== (value.placedNote !== undefined))
     issue(context, 'placedNote', 'invalid_combination', '--placed-note is required with --placed-as exception and allowed only there');
   if (value.triggerNote !== undefined && value.trigger === undefined)
@@ -165,14 +167,13 @@ export const taskValuesInput = z.object({ task: taskIdSchema, at: z.iso.datetime
 export const taskReturnsInput = z.object({ task: taskIdSchema, after: z.string().optional(), limit: z.number().int().min(1).max(200).optional() });
 /**
  * task report: the Task's state, a question (--state waiting), or a question's withdrawal. Without `task` a Run reports
- * on its own Task. `urgent` is why a done report goes to the requester now; `aboutRun` the Run whose review a done
- * report confirms.
+ * on its own Task. `urgent` is why a done report goes to the requester now.
  */
 export const taskReportShape = z.object({ task: taskIdSchema.optional(), state: reportStateSchema.optional(),
   askTo: z.union([z.literal('user'), taskIdSchema]).optional(), withdraw: logIdSchema.optional(), title: reportTitleSchema.optional(), description: descriptionSchema.optional(),
-  urgent: urgentReasonSchema.optional(), aboutRun: runIdSchema.optional(),
+  urgent: urgentReasonSchema.optional(),
   values: valuesInputSchema.optional(), nextConversation: nextConversationSchema.optional(), compactFocus: compactFocusSchema.optional(),
-  estimateMinutes: estimateMinutesSchema.optional(), ...directionFields, ...causeFields, ...writeRecordShape,
+  estimateMinutes: estimateMinutesSchema.optional(), ...directionFields, ...decisionFields, ...writeRecordShape,
   expectedTaskHash: digestSchema, expectedPlacementRevision: revision.optional() }).strict();
 /**
  * What a report's input alone decides. A question's --title and --description-file are the server's to require: the
@@ -187,59 +188,48 @@ export const taskReportRules: readonly InputRule<z.output<typeof taskReportShape
   { kind: 'forbidden', scope: 'Other than {nextConversation} compact', applies: value => value.nextConversation !== 'compact',
     keys: ['compactFocus'] },
   { kind: 'forbidden', scope: 'Other than an owner doing, waiting or done report',
-    applies: value => value.withdraw !== undefined || value.aboutRun !== undefined || !['doing', 'waiting', 'done'].includes(value.state ?? ''),
+    applies: value => value.withdraw !== undefined || !['doing', 'waiting', 'done'].includes(value.state ?? ''),
     keys: ['values', 'nextConversation'] },
   { kind: 'forbidden', scope: 'Other than {state} stopped', applies: value => value.state !== 'stopped',
-    keys: ['cause', 'aspects', 'causeNote'] },
-  { kind: 'required', scope: 'With {aspects} or {causeNote}', applies: value => value.aspects !== undefined || value.causeNote !== undefined,
-    keys: ['cause'] },
+    keys: ['decision', 'result', 'cause', 'aspects', 'note'] },
   { kind: 'one', keys: ['state', 'withdraw'] },
   { kind: 'required', scope: 'With {description}', applies: value => value.description !== undefined,
     keys: ['title'] },
   { kind: 'forbidden', scope: 'With {withdraw}', applies: value => value.withdraw !== undefined,
     keys: ['title', 'description'] },
   { kind: 'forbidden', scope: 'Other than {state} done', applies: value => value.state !== 'done',
-    keys: ['urgent', 'aboutRun'] },
-  { kind: 'required', scope: 'With {aboutRun}', applies: value => value.aboutRun !== undefined,
-    keys: ['expectedPlacementRevision'] },
+    keys: ['urgent'] },
   { kind: 'forbidden', scope: 'With {state} done or {withdraw}',
     applies: value => value.state === 'done' || value.withdraw !== undefined,
     keys: ['estimateMinutes'] },
 ];
 export const taskReportInput = taskReportShape.superRefine((value, context) => {
   checkRules(value, context, taskReportRules);
-  checkReasonOptions({ ...value, taken: value.cause === undefined ? undefined : 'dropped' }, context);
+  checkReasonOptions(value, context);
+  if (value.decision !== undefined && value.decision !== 'dropped')
+    issue(context, 'decision', 'invalid_combination', 'A stop can record only --decision dropped');
 });
-/**
- * task request: an instruction to the Task's responsible (or, with `agent`, a member), or an answer to its
- * question (`answers`), all in `instruction`. Revisions are shared with the answer path, never an alias.
- */
-export const ANSWER_TAKEN = [...TAKEN, 'later'] as const;
-export const ANSWER_TAKEN_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
-export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema, answers: logIdSchema.optional(),
+export { ANSWER_DECISIONS };
+export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
+export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
   agent: nonempty.optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
-  expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: revision.optional(),
-  expectedHeadRun: runIdSchema.optional(), taken: z.enum(ANSWER_TAKEN).optional(), ...causeFields, ...placementFields });
+  expectedTaskHash: digestSchema, expectedPlacementRevision: revision,
+  expectedHeadRun: runIdSchema.optional(), ...decisionFields, decision: z.enum(REQUEST_DECISIONS).optional(), ...placementFields });
 type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiStack'> & { selected?: unknown; aiStack?: unknown };
-/** What a request's input alone decides; the question's asker, the review and who may request are the server's. */
 export const taskRequestRules: readonly InputRule<RequestChecks>[] = [
-  { kind: 'forbidden', scope: 'With {answers}', applies: value => value.answers !== undefined,
-    keys: ['agent', 'newConversation', 'compact', 'compactFocus',
-      'cwd', 'selected', 'aiStack', 'expectedHeadRun',
-      'expectedTaskHash', 'expectedPlacementRevision', 'placedAs', 'placedNote'] },
-  { kind: 'required', scope: 'With {taken} later', applies: value => value.taken === 'later', keys: ['answers'] },
-  { kind: 'required', scope: 'Without {answers}', applies: value => value.answers === undefined, keys: ['expectedTaskHash'] },
   { kind: 'forbidden', scope: 'With {newConversation}', applies: value => value.newConversation === true, keys: ['compact'] },
   { kind: 'forbidden', scope: 'Without {compact}', applies: value => value.compact !== true, keys: ['compactFocus'] },
-  // Compaction continues the conversation the sender read.
   { kind: 'required', scope: 'With {compact}', applies: value => value.compact === true, keys: ['expectedHeadRun'] },
-  { kind: 'required', scope: 'Without {answers}', applies: value => value.answers === undefined,
-    keys: ['expectedPlacementRevision'] },
 ];
 const checkTaskRequest = (value: RequestChecks, context: z.RefinementCtx) => { checkRules(value, context, taskRequestRules); checkReasonOptions(value, context); };
 export const taskRequestInput = taskRequestShape.strict().superRefine(checkTaskRequest);
+export const taskAnswerInput = z.strictObject({ task: taskIdSchema.optional(), question: logIdSchema, instruction: instructionSchema,
+  ...decisionFields, decision: z.enum(ANSWER_DECISIONS).optional(), ...writeRecordShape }).superRefine(checkReasonOptions);
+export const taskDecideInput = z.strictObject({ task: taskIdSchema, ...decisionFields, decision: z.enum(TAKEN), ...writeRecordShape,
+  expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: revision.optional(),
+  title: reportTitleSchema.optional(), description: descriptionSchema.optional() }).superRefine(checkReasonOptions);
 /** `urgent` is why the comment goes to the requester now. */
 export const taskCommentInput = z.object({ task: taskIdSchema, title: reportTitleSchema,
   description: descriptionSchema.optional(), urgent: urgentReasonSchema.optional(), ...writeRecordShape,

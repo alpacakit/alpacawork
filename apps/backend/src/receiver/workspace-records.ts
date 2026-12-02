@@ -547,6 +547,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         need(id);
         switch (key.kind) {
           case 'task': need(id, 'task'); break;
+          case 'decision': need(id, 'task'); logs.add(id); break;
           case 'task_value': need(id, 'task'); values.add(id); break;
           case 'log': need(id, 'task', 'answerTexts', 'requestedByUser', 'dialogues'); logs.add(id); break;
           case 'placement': need(id, 'placements'); break;

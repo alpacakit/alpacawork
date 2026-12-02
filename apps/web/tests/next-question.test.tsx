@@ -104,8 +104,11 @@ function Recovery() { useDirectWriteRecovery(); return null; }
 function serve() {
   asked = []; pending = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    if (String(url) === '/api/commands/task/report' && init?.method === 'POST') {
-      const input = JSON.parse(String(init.body)) as Report;
+    const path = String(url);
+    if ((path === '/api/commands/task/report' || path === '/api/commands/task/decide') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as Report & { decision?: string };
+      // Accepting a result awaiting review goes to task/decide; it ends the task as done.
+      const input = body.decision === 'adopted' ? { ...body, state: 'done' } : body;
       asked.push(input);
       return new Promise<Response>(resolve => pending.push(() => resolve(outcome
         ? new Response(snapshotJson({ task: { ...headOf(dto({ id: input.task })), state: input.state }, outcome: { kind: 'recorded' } }))

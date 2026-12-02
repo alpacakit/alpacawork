@@ -30,8 +30,9 @@ import { verifyRequestAttachments } from './task-files.js';
 import { canResumeInDirectory, launchDirectory } from './launch-directory.js';
 import { launchCwd } from './project-settings.js';
 import { freezeAiStack } from '../ai-stack.js';
-import { givesLaunchValues, placementReason, priorResult, resultDecision, type DecisionOptions, type PlacementOptions } from './action-reasons.js';
-import type { TakenReason } from '@alpacawork/raw';
+import type { AskedLog } from '@alpacawork/raw/questions';
+import { recordResultDecision, sourceDecision, type AnswerDecisionOptions, type DecisionOptions } from './result-decisions.js';
+import { givesLaunchValues, placementReason, type PlacementOptions } from './action-reasons.js';
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
@@ -48,7 +49,7 @@ export type RequestContext = {
     request: NewRequest, run: RunRecord) => void;
 } & (
   | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: {
-      id: string; title: string; state: 'answered' | 'withdrawn'; taken?: TakenReason };
+      id: string; title: string; state: 'answered' | 'withdrawn'; asked: AskedLog; decision: AnswerDecisionOptions };
     reasons?: DecisionOptions & PlacementOptions }
   | { purpose: 'return_continuation'; returnIds: readonly string[] });
 function reject(code: ProblemCode, message: string, reason: ProblemReason,
@@ -65,13 +66,13 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
     (input.mode === undefined || saved.mode === input.mode) && saved.body === input.body;
 }
-type AdmissionReceipt = RequestReceipt & { ignoredTaken?: true };
-function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext): AdmissionReceipt {
+type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true };
+function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync): AdmissionReceipt {
   const result = requestReceiptSchema.parse({ requestId: saved.id, placementId: saved.placementId, runId: run.id,
     deliveryState: saved.deliveryState, conversationRef: { provider: run.session?.provider ?? null,
       sessionId: run.session?.id ?? null, headRunId: saved.headRunId }, acceptedAt: saved.submittedAt });
-  const ignoredTaken = context.purpose === 'instruction' && context.reasons?.taken !== undefined && !saved.reason?.taken;
-  return { ...result, ...(ignoredTaken && { ignoredTaken: true }) };
+  const ignoredDecision = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
+  return { ...result, ...(ignoredDecision && { ignoredDecision: true }) };
 }
 /**
  * The Run of a saved Request, when `input` is a replay of it: the same input, author and launch choices. Anything else
@@ -95,13 +96,14 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
       { reason: { kind: 'request_id_already_has_different_input' } });
   if (!isDeepStrictEqual(saved.author, author))
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another author', undefined, { reason: { kind: 'request_id_belongs_another_author' } });
-  const { taken, placed } = saved.reason ?? {};
+  const placed = saved.reason?.placed, taken = saved.taskId ? sourceDecision(db, saved.id, saved.taskId)?.taken : undefined;
   const asked = context.purpose === 'instruction' ? context.reasons : undefined;
   const answer = context.purpose === 'instruction' ? context.answersQuestion : undefined;
   // A decision without a result was ignored at admission. A retry compares only the decision that was kept.
-  const differentTaken = answer ? !isDeepStrictEqual(taken, answer.taken) :
-    taken && (taken.code !== asked?.taken || (taken.cause ?? undefined) !== asked?.cause ||
-      !isDeepStrictEqual(taken.aspects, asked?.aspects ?? []) || taken.note !== asked?.causeNote);
+  const options = answer?.decision ?? asked;
+  const differentTaken = taken ? taken.code !== options?.decision || (taken.cause ?? undefined) !== options?.cause ||
+    !isDeepStrictEqual(taken.aspects, options?.aspects ?? []) || taken.note !== options?.note
+    : answer && options?.decision !== undefined && options.decision !== 'later';
   if (differentTaken || placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID already has different reasons', undefined,
       { reason: { kind: 'request_reasons_differ' } });
@@ -290,18 +292,16 @@ export class RequestService {
           // A placement's Request waits in its sender's wait cycle: the calling Run's Task.
           const waitCycleId = fromPlacement && callerRun ? lifecycle.cycleFor(callerRun.task) : null;
           const unfinished = tx.unfinishedIn([task.id]).length !== 0;
-          const review = context.purpose === 'instruction' && !context.answersQuestion && placement.responsible &&
-            speaksForUser(context.actor) && currentReview(task.meta, unfinished) !== null;
-          const aboutRun = review ? reviewTarget(task.meta, head, unfinished) : null;
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
+          const reviewing = reasons && placement.responsible && speaksForUser(author) && currentReview(task.meta, unfinished) !== null;
+          const review = reviewing && reasons.decision !== 'adopted' && reasons.decision !== 'continue';
+          const aboutRun = review ? reviewTarget(task.meta, head, unfinished) : null;
           const given = givesLaunchValues(input);
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
-          const taken = context.purpose === 'instruction' && context.answersQuestion ? context.answersQuestion.taken :
-            reasons && resultDecision(reasons, author, priorResult(tx, task, placement.id, author, callerRun?.task ?? null, aboutRun));
           const request: NewRequest = { id: input.requestId, taskId: task.id, placementId: placement.id,
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,
-            ...(taken || placed ? { reason: { ...(taken && { taken }), ...(placed && { placed }) } } : {}),
+            ...(placed ? { reason: { placed } } : {}),
             mode, body: input.body, purpose: review ? 'review_send_back' : context.purpose, author,
             submittedAt: new Date().toISOString(), deliveryState,
             aiExplicit: input.aiStack !== undefined || Object.keys(input.selected ?? {}).length > 0,
@@ -312,6 +312,14 @@ export class RequestService {
           // Project inherited work before inserting this admission: its Request has no Run/caller witness yet.
           const openObligations = placement.responsible ? lifecycle.openObligations(task.id) : undefined;
           tx.insertRequest(request);
+          if (context.purpose === 'instruction') {
+            const decisionContext = { task, source: request.id, at: request.submittedAt, actor: author, actorRun: callerRun?.id };
+            if (context.answersQuestion)
+              recordResultDecision({ store: store!, runs: tx }, decisionContext,
+                { origin: 'answer', asked: context.answersQuestion.asked, options: context.answersQuestion.decision });
+            else recordResultDecision({ store: store!, runs: tx }, decisionContext,
+              { origin: 'request', options: reasons ?? {}, worker: placement.responsible ? undefined : placement.id });
+          }
           // A continuation reserves the pending returns the router drew at its read point, even while other Requests
           // remain open. Carried returns wait for a Request to the seat.
           // Any other Request to a responsible, and the server's own (W0, the same serverRequest admission decided on),
@@ -365,7 +373,7 @@ export class RequestService {
           context.onAdmitted?.(db, placement.id, tx, request, run);
           return { request: tx.getRequest(request.id)!, run };
         });
-        return receipt(saved.request, saved.run, context);
+        return receipt(saved.request, saved.run, context, db);
       });
     } finally { store?.close(); control?.close(); writer.close(); }
     return result;

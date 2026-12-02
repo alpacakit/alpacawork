@@ -4,6 +4,7 @@ import { deepFreeze, storedJsonDecoder } from '@alpacawork/core';
 import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
 import { startsEstimateRound } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason } from '@alpacawork/raw';
+import { projectDecisions } from './result-decisions.js';
 import { storedTaskLogSchema, type TaskLog } from '@alpacawork/raw/task-log-schema';
 
 export const TASK_RECORD_COLUMNS = `l.id,l.entry,l.request_id,l.note_title,l.note_description,q.purpose,q.author,q.submitted_at,q.about_run_id,q.answers_question,q.reason,
@@ -92,7 +93,7 @@ export function taskLogsOf(db: DatabaseSync, ids: readonly string[]): Map<string
     const id = String(row.task_id), before = states.get(id) ?? null, event = taskEvent(row, before);
     logs.get(id)!.push(event); states.set(id, stateAfter(event, before));
   }
-  return logs;
+  return projectDecisions(db, logs);
 }
 export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readonly string[]): Map<string, TaskLog[]> {
   root ||= controlRoot(db);
@@ -102,7 +103,7 @@ export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readon
   if (!read) return taskLogsOf(db, ids);
   const own = new Map<string, Record<string, unknown>[]>();
   for (const row of read.own) { const id = String(row.task_id), rows = own.get(id) ?? []; rows.push(row); own.set(id, rows); }
-  return new Map(ids.map(id => {
+  return projectDecisions(db, new Map(ids.map(id => {
     const log = read.kept.get(id);
     try {
       if (log?.rows.length) {
@@ -127,5 +128,5 @@ export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readon
       if (added?.length) entries = deepFreeze([...entries, ...taskEvents(added, log?.state ?? null)]);
       return [id, entries];
     } catch (error) { table!.forget(); throw error; }
-  }));
+  })));
 }

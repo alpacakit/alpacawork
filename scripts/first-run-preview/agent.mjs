@@ -63,7 +63,7 @@ function read(...argv) {
 }
 const task = id => read('task', 'get', '--task', id);
 function request(id, text, question) {
-  if (question) return cli('task', 'request', '--task', id, '--answers', question, '--instruction-file', file(text));
+  if (question) return cli('task', 'answer', '--question', question, '--instruction-file', file(text));
   const snapshot = task(id), owner = snapshot.agents.find(agent => agent.responsible && agent.active);
   return cli('task', 'request', '--task', id, '--expected-task-hash', snapshot.task.hash,
     '--expected-placement-revision', String(owner.revision), ...(owner.headRunId ? ['--expected-head-run', owner.headRunId] : []), '--instruction-file', file(text));

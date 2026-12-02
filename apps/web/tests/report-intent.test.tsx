@@ -46,8 +46,8 @@ test('complete uses one direct report with the displayed Run and versions, defau
   await act(async () => { await complete; });
   expect(fetcher).toHaveBeenCalledOnce();
   const [url, init] = fetcher.mock.calls[0]!;
-  expect(url).toBe('/api/commands/task/report');
-  expect(JSON.parse(String(init!.body))).toEqual({ task: 'T12', state: 'done', aboutRun: 'R2', expectedPlacementRevision: 3,
+  expect(url).toBe('/api/commands/task/decide');
+  expect(JSON.parse(String(init!.body))).toEqual({ task: 'T12', decision: 'adopted', result: 'RET1', expectedPlacementRevision: 3,
     expectedTaskHash: task.hash, title: 'Done', description: 'Reviewed the result.' });
   expect(new Headers(init!.headers).get('X-Alpacawork-Op-Id')).toBe(sent.operationId);
   expect([...new Headers(init!.headers).keys()].sort()).toEqual(['content-type','x-alpacawork-op-id','x-alpacawork-restore-id']);
@@ -78,8 +78,14 @@ for (const choice of ['approve', 'hold', 'unhold', 'stop'] as const) test(`${cho
   const shown = choice === 'unhold' ? { ...task, state: 'held' as const, hold: true, allowedActions: taskActionsOf({ ...task, hold: true, userRequested: true }),
     stateLog: [...task.stateLog, { ...task.stateLog[0]!, id: 'H', fromState: 'waiting' as const, toState: 'held' as const }] } : task;
   const input = reportRequest(taskReportTarget(shown, data.people), choice, { title: 'My title' });
-  expect(input.state).toBe(({ approve: 'done', hold: 'held', unhold: 'waiting', stop: 'stopped' } as const)[choice]);
-  expect(input.title).toBe('My title'); expect(input.description).not.toBe(''); expect(input).not.toHaveProperty('aboutRun');
+  if (choice === 'approve') {
+    expect(input).toMatchObject({ decision: 'adopted', expectedTaskHash: shown.hash });
+    expect(input).not.toHaveProperty('state');
+    return;
+  }
+  if (!('state' in input)) throw new Error('Expected a state report');
+  expect(input.state).toBe(({ hold: 'held', unhold: 'waiting', stop: 'stopped' } as const)[choice]);
+  expect(input.title).toBe('My title'); expect(input.description).not.toBe('');
 });
 
 test('no durable admission means no HTTP and no departure', () => {
@@ -142,7 +148,7 @@ test('a form requires reselecting a Run that appears without changing the Task h
   fireEvent.click(screen.getByRole('radio', { name: 'Done' }));
   fireEvent.click(screen.getByRole('button', { name: 'Update' }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
-  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ aboutRun: 'R2', expectedTaskHash: openingHash, expectedPlacementRevision: 3 });
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ result: 'RET1', expectedTaskHash: openingHash, expectedPlacementRevision: 3 });
 });
 
 
@@ -169,7 +175,7 @@ test('a form requires reselecting a changed responsible revision even at the sam
   fireEvent.click(screen.getByRole('radio', { name: 'Done' }));
   fireEvent.click(screen.getByRole('button', { name: 'Update' }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
-  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ expectedTaskHash: openingHash, expectedPlacementRevision: 4, aboutRun: 'R2' });
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ expectedTaskHash: openingHash, expectedPlacementRevision: 4, result: 'RET1' });
 });
 
 test('a form requires reselecting a changed restore state and then sends that captured state', async () => {
@@ -205,5 +211,5 @@ test('unrelated people updates do not require reselecting a form target', async 
   view.rerender(<TestWorkspace data={data}><StateControl task={shown()} /></TestWorkspace>);
   fireEvent.click(screen.getByRole('button', { name: 'Update' }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
-  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ expectedTaskHash: openingHash, expectedPlacementRevision: 3, aboutRun: 'R2' });
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({ expectedTaskHash: openingHash, expectedPlacementRevision: 3, result: 'RET1' });
 });

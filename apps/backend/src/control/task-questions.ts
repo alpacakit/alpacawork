@@ -1,4 +1,5 @@
-import type { ActionReason, TakenReason } from '@alpacawork/raw';
+import type { ActionReason } from '@alpacawork/raw';
+import { recordResultDecision, type AnswerDecisionOptions } from './result-decisions.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 /**
  * Questions and the records that go to a requester at once: a question to its chosen destination, its
@@ -93,19 +94,22 @@ export function ask(tx: ControlTx, input: { actor: TaskActor; runId: RunId; task
 
 /**
  * Answers an open question of `taskId` with `body`, its full text, and notices the asking Task. It makes no Request or
- * Run. TaskRequestService calls it for task request --answers.
+ * Run. TaskRequestService calls it for task answer.
  */
 export function answer(tx: ControlTx, input: { actor: TaskActor; taskId: string; questionId: string; body: string;
-  opId: string; taken?: TakenReason }, userWords: string | null = null): void {
-  const tasks = tasksIn(tx), task = tasks.get(input.taskId), fingerprint = operationFingerprint(input);
+  opId: string; decision: AnswerDecisionOptions; actorRun: string | null }, userWords: string | null = null): void {
+  const tasks = tasksIn(tx), task = tasks.get(input.taskId);
+  const { actor, taskId, questionId, body, opId, decision: { decision, cause, aspects, note, result } } = input;
+  const fingerprint = operationFingerprint({ actor, taskId, questionId, body, opId, decision, cause, aspects: aspects ?? [], note, result });
   if (replayed(tx, task, input.opId, 'answered', fingerprint)) return;
   assertWritable(task);
   const { asked } = assertQuestionOpen(task.id, task.meta.log, input.questionId);
   if (!questionApplicable(task.id, asked, questionSnapshot(tasks.related(task.id).tasks))) throw destinationGone(task.id, asked.id);
-  new TaskTransition().appendRecord(tx, task.id, { id: input.opId, kind: 'answered', at: now(), title: null,
+  const at = now();
+  recordResultDecision(tx, { task, source: opId, at, actor, actorRun: input.actorRun }, { origin: 'answer', asked, options: input.decision });
+  new TaskTransition().appendRecord(tx, task.id, { id: input.opId, kind: 'answered', at, title: null,
     description: null, actor: input.actor, fromState: null, toState: null, questionId: input.questionId,
     answerParts: answerParts(asked.decide!, input.actor.kind === 'human' ? input.body : userWords, input.body),
-    ...(input.taken && { reason: { taken: input.taken } }),
     operationFingerprint: fingerprint }, input.body);
   notify(tx, tasks.projectFor(task.id), 'answer', task.id, input.opId);
 }

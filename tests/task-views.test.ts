@@ -132,8 +132,8 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     const h = await setup(t);
     const plain = (await cli(h.root, ['task', 'get', '--task', h.child.id]));
     assert.equal(plain.code, 0);
-    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'decisionsMade', 'dependencies', 'errors', 'incomingQuestions',
-        'questions', 'relevantAnswers', 'requestedByUser', 'reviewRun', 'shelf', 'task']);
+    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'answersGiven', 'decisionsMade', 'dependencies', 'errors', 'incomingQuestions',
+        'questions', 'relevantAnswers', 'requestedByUser', 'result', 'reviewRun', 'shelf', 'task']);
     assert.deepEqual(plain.json.shelf, { listed: true, shelvedBy: [], restoreTarget: null });
     assert.deepEqual(plain.json.dependencies, { after: [], started: false, waiting: false });
     assert.deepEqual(Object.keys(plain.json.task).sort(), ['baseState', 'folder', 'hash', 'hold', 'id', 'kind', 'lifecycle',
@@ -209,11 +209,12 @@ test('task get lists open questions and --question gives one\'s full text as fix
     assert.equal(other.error.error.code, 'not_found');
     assert.equal((await fetch(new URL(`/api/commands/task/get?task=${h.child.id}&question=${questionId}`, await url(h.root)))).status, 404);
     // An answer is kept with what it said item by item, read when it came: the recommended choice, and none with words.
-    await new TaskRequestService(h.root).request({ task: h.top.id, answers: questionId, body: '1-Red\n2-other Say "Go"', opId: randomUUID() },
+    await new TaskRequestService(h.root).answer({ task: h.top.id, question: questionId, body: '1-Red\n2-other Say "Go"', opId: randomUUID() },
         { kind: 'human' }, { kind: 'human' });
     const answered = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--question', questionId])).json.question;
-    assert.deepEqual([answered.decideKinds, answered.answerParts], [['choose', 'choose'], { source: 'user', words: true,
-        items: [{ n: 1, kind: 'choice', choice: 1, recommended: true, words: false }, { n: 2, kind: 'other', words: true }] }]);
+    assert.deepEqual([answered.answerSource, answered.answerHasWords, answered.items.map((item: any) => [item.kind, item.answer])],
+        ['user', true, [['choose', { n: 1, kind: 'choice', choice: 1, recommended: true, words: false }],
+            ['choose', { n: 2, kind: 'other', words: true }]]]);
 });
 test('an instruction without a prior result reports an ignored decision', async (t) => {
     const h = await setup(t);
@@ -223,24 +224,24 @@ test('an instruction without a prior result reports an ignored decision', async 
     const service = new TaskRequestService(h.root);
     const input = { task: h.top.id, body: 'The card sits too low; move it up and make it load faster',
         opId, expectedTaskHash: (await new ControlTaskStore(h.root).get(h.top.id)).hash, expectedPlacementRevision: placement.revision,
-        taken: 'fix' as const, cause: 'shortfall' as const, aspects: ['look_feel', 'speed'] as ('look_feel' | 'speed')[] };
+        decision: 'fix' as const, cause: 'shortfall' as const, aspects: ['look_feel', 'speed'] as ('look_feel' | 'speed')[] };
     const send = () => service.request(input, { kind: 'main', provider: 'claude', conversationId: 'c1' }, { kind: 'human' });
     const sent = await send();
     assert.equal(sent.outcome.kind, 'request_accepted');
     const read = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--include', 'reasons'])).json;
-    assert.equal(sent.ignoredTaken, true);
+    assert.equal(sent.ignoredDecision, true);
     await t.test('retrying the same instruction returns the same receipt with its ignored decision', async () => {
         const replay = await send();
         assert.deepEqual(replay.outcome, sent.outcome);
-        assert.equal(replay.ignoredTaken, true);
+        assert.equal(replay.ignoredDecision, true);
     });
     assert.deepEqual(read.reasons, []);
     // The question the instruction came instead of an answer to names it.
     const withdrawn = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--question', questionId])).json.question;
-    assert.deepEqual([withdrawn.state, withdrawn.decideKinds, withdrawn.replacedBy], ['withdrawn', ['accept'], opId]);
+    assert.deepEqual([withdrawn.state, withdrawn.items.map((item: { kind: string }) => item.kind), withdrawn.replacedBy], ['withdrawn', ['accept'], opId]);
     // The same records come on every row of the list, without the question's full text.
     const listed = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--include', 'closedQuestions'])).json.questions;
-    assert.deepEqual(listed.map((q: Record<string, unknown>) => [q.id, q.decideKinds, q.replacedBy, 'text' in q]), [[questionId, ['accept'], opId, false]]);
+    assert.deepEqual(listed.map((q: Record<string, unknown>) => [q.id, (q.items as { kind: string }[]).map(item => item.kind), q.replacedBy, 'text' in q]), [[questionId, ['accept'], opId, false]]);
     // Reasons are included on request.
     assert.equal((await cli(h.root, ['task', 'get', '--task', h.top.id])).json.reasons, undefined);
 });
@@ -945,7 +946,7 @@ test('a follow-up to a returned member result needs a decision and links it to t
         const send = async (opId: string, taken?: 'fix') => service.request({
             task: h.top.id, body: taken ? 'Correct the handling of empty input' : 'Check this change',
             agent: placement.id, opId, newConversation: true, expectedTaskHash: (await tasks.get(h.top.id)).hash,
-            expectedPlacementRevision: placement.revision, ...(taken && { taken, cause: 'shortfall', aspects: ['behavior'] }),
+            expectedPlacementRevision: placement.revision, ...(taken && { decision: taken, cause: 'shortfall', aspects: ['behavior'] }),
         }, actor, caller);
         const first = randomUUID(), initial = await send(first);
         assert.equal(initial.outcome.kind, 'request_accepted');
@@ -961,7 +962,7 @@ test('a follow-up to a returned member result needs a decision and links it to t
         await assert.rejects(send(randomUUID()), { code: 'invalid_input' });
         const followUp = randomUUID();
         await send(followUp, 'fix');
-        const reason = (await tasks.get(h.top.id)).meta.log.find(entry => entry.id === followUp)?.reason;
-        assert.deepEqual(reason?.taken, { code: 'fix', cause: 'shortfall', aspects: ['behavior'], of: first });
+        const reason = (await tasks.get(h.top.id)).meta.log.find(entry => entry.id === followUp)?.decisions?.[0];
+        assert.deepEqual([reason?.taken, reason?.subjectRequest], [{ code: 'fix', cause: 'shortfall', aspects: ['behavior'] }, first]);
     });
 });

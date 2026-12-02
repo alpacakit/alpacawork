@@ -1,4 +1,6 @@
-import { directionReason, priorResult, resultDecision } from './action-reasons.js';
+import { currentReview } from '@alpacawork/contract';
+import { sourceDecision } from './result-decisions.js';
+import { directionReason } from './action-reasons.js';
 import { controlTaskHead } from './task-dto.js';
 import { reportIntent } from '@alpacawork/contract/command-access';
 import { reportCallerRules } from '@alpacawork/contract/access-boundaries';
@@ -56,7 +58,7 @@ export class TaskReportService {
       return { task: controlTaskHead(tasks.get(taskId)), outcome: result.confirmed
         ? { kind: 'accepted' as const, opId: input.opId } : { kind: 'recorded' as const, opId: input.opId },
         ...(result.ignoredTrigger && { ignoredTrigger: true as const }),
-        ...(result.ignoredTaken && { ignoredTaken: true as const }) };
+        ...(result.ignoredDecision && { ignoredDecision: true as const }) };
     });
   }
 
@@ -79,18 +81,10 @@ export class TaskReportService {
       invalid('askTo', 'Only a Run asking a question chooses --ask-to', { kind: 'only_question_run_chooses_ask_to' });
     const trigger = replayed ? prior.reason?.trigger : directionReason(tx.store.connection, task, written, input, actor);
     const ignoredTrigger = trigger === undefined && input.trigger !== undefined;
-    const stopPlacement = input.cause !== undefined && input.state === 'stopped' && caller.kind === 'run' && task.meta.parentId === caller.taskId
-      ? tx.runs.responsiblePlacement(task.id) : null;
-    if (input.cause !== undefined && (caller.kind !== 'run' || task.meta.parentId !== caller.taskId))
-      invalid('cause', '--cause on a stop is for the parent of a child task', { kind: 'cause_requires_child_stop' });
-    const taken = replayed ? prior.reason?.taken : stopPlacement && caller.kind === 'run'
-      ? resultDecision({ ...input, taken: 'dropped' }, actor, priorResult(tx.runs, task, stopPlacement.id, actor, caller.taskId), false)
-      : undefined;
-    const ignoredTaken = input.cause !== undefined && taken === undefined;
-    const recorded = { confirmed: false, ignoredTrigger, ignoredTaken };
-    const reason = trigger || taken ? { ...(trigger && { trigger }), ...(taken && { taken }) } : undefined;
+    const recorded = { confirmed: false, ignoredTrigger, ignoredDecision: false };
+    const reason = trigger ? { trigger } : undefined;
     const reasonInput = { trigger: input.trigger, triggerNote: input.triggerNote,
-      cause: input.cause, aspects: input.aspects, causeNote: input.causeNote };
+      decision: input.decision, cause: input.cause, aspects: input.aspects, note: input.note, result: input.result };
     const report = { actor, taskId: task.id, opId: input.opId, expectedTaskHash: input.expectedTaskHash };
     if (input.withdraw !== undefined) {
       withdraw(tx, { ...report, runId: reportingRun(caller), questionId: input.withdraw });
@@ -98,15 +92,18 @@ export class TaskReportService {
     }
     const state = input.state;
     if (state === undefined) return invalid('state', 'Supply --state or --withdraw', { kind: 'supply_state_or_withdraw' });
-    const intent = reportIntent({ ...task.meta, openUserQuestion: hasOpenUserQuestion(task.meta.log) }, state, caller, input.aboutRun !== undefined);
+    const intent = reportIntent({ ...task.meta, openUserQuestion: hasOpenUserQuestion(task.meta.log) }, state, caller);
     const unholds = intent.code === 'unhold';
     if (!unholds && state === 'waiting' && caller.kind !== 'run' && input.estimateMinutes !== undefined)
       return invalid('estimateMinutes', 'A review submission carries no --estimate-minutes', { kind: 'review_submission_carries_no_estimate' });
     if (intent.code === 'confirm') {
+      if (currentReview(task.meta))
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Accept this submission with task decide --decision adopted', undefined,
+          { reason: { kind: 'review_requires_task_decide' } });
       if (input.urgent !== undefined) return invalid('urgent', 'A confirmation is not urgent: --urgent is for a done report', { kind: 'confirmation_not_urgent_urgent_for_done_report' });
       new ReviewService(this.root).approve(tx, { taskId: task.id, operationId: input.opId,
         expectedTaskHash: input.expectedTaskHash, expectedPlacementRevision: input.expectedPlacementRevision,
-        aboutRunId: input.aboutRun, title: input.title, description: input.description }, actor);
+         title: input.title, description: input.description }, actor);
       return { ...recorded, confirmed: true };
     }
     // Reports delivered for a decision need their own readable summary, independently of Task values.
@@ -128,7 +125,8 @@ export class TaskReportService {
     if (intent.code === 'report_done' && !replayed) assertRequiredValues(tx.store.connection, path, task.id, written ?? task.values);
     reportState(tx, { ...report, runId: caller.kind === 'run' ? caller.runId : null, state, intent: intent.code,
       title: input.title, description: input.description, estimateMinutes: input.estimateMinutes,
-      urgentReason: input.urgent, values: input.values, written, reason, reasonInput, nextConversation: input.nextConversation, compactFocus: input.compactFocus, checkpoint });
-    return recorded;
+      urgentReason: input.urgent, values: input.values, written, reason, reasonInput,
+      decision: input.decision === undefined ? undefined : input, nextConversation: input.nextConversation, compactFocus: input.compactFocus, checkpoint });
+    return { ...recorded, ignoredDecision: input.decision !== undefined && !sourceDecision(tx.store.connection, input.opId, task.id) };
   }
 }

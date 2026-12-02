@@ -32,8 +32,8 @@ export function relevantAnswers(taskId: string, tasks: ReadonlyMap<string, Quest
     sourceFinished: isFinished([...task.log].reverse().find(l => l.toState !== null)?.toState) })));
 }
 
-/** Historical decisions remain attributed to their fixed seat even if the asking branch later moves. */
-export function decisionsMade(taskId: string, tasks: ReadonlyMap<string, QuestionNode>) {
+/** Answers remain attributed to their fixed destination even if the asking branch later moves. */
+export function answersGiven(taskId: string, tasks: ReadonlyMap<string, QuestionNode>) {
   return [...tasks.values()].flatMap(task => questionsOf(task.log).filter(q => q.asked.askedTo === taskId && q.closing?.kind === 'answered')
     .map(q => ({ ...questionView(task, q, tasks), answerId: q.closing!.id, answeredAt: q.closing!.at })));
 }

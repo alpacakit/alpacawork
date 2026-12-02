@@ -17,6 +17,7 @@ import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisCha
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogsOf } from '../control/task-history.js';
+import { decisionAt, decisionsOf } from '../control/result-decisions.js';
 import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
 import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
@@ -153,6 +154,7 @@ async function traceRun(root: string, record: RunRecord, tallySince: number | nu
 function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answerRuns: ReadonlyMap<string, string>) {
   const hash = createHash('sha256');
   for (const task of tasks) hash.update(`${task.id}:${task.log.length}:${task.log.at(-1)?.id ?? ''}\n`);
+  for (const task of tasks) for (const fact of decisionsOf(task.log)) hash.update(fact.id);
   if (answerRuns.size) hash.update(JSON.stringify([...answerRuns]));
   for (const run of runs) {
     hash.update(`${run.id}:${run.state}:${run.ended ?? ''}:${run.stepsMissing ?? ''}:${run.compactions.length}:${run.stopped.length}:${run.conditions ? 1 : 0}\n`);
@@ -164,7 +166,7 @@ function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answe
 }
 
 function runsAfterAnswers(root: string, db: DatabaseSync, logs: Iterable<readonly TaskLog[]>, runs: readonly RunRecord[]) {
-  const answers = [...logs].flatMap(log => [...resultAnswers(log).values()].filter(({ entry }) => needsCause(entry.reason?.taken?.code)));
+  const answers = [...logs].flatMap(log => [...resultAnswers(log).values()].filter(({ entry }) => needsCause(decisionAt(entry)?.taken.code)));
   if (!answers.length) return new Map<string, string>();
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
   try {

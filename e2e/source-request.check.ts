@@ -28,7 +28,7 @@ test('A approval after B is taken confirms A, keeps B empty and shows no false m
   await expect(page.locator('[data-task-done]')).toBeEnabled();
   const current = await (await page.request.get(runtime.origin + '/api/commands/task/get?task=' + task.id)).json();
   await openCoordinator(page);
-  await page.locator('[data-one-input]').fill('confirm-review:' + JSON.stringify({ task: task.id, aboutRun, expectedTaskHash: current.task.hash, expectedPlacementRevision: current.agents.find((agent: any) => agent.active && agent.responsible).revision }));
+  await page.locator('[data-one-input]').fill('confirm-review:' + JSON.stringify({ task: task.id, result: aboutRun, expectedTaskHash: current.task.hash, expectedPlacementRevision: current.agents.find((agent: any) => agent.active && agent.responsible).revision }));
   await page.locator('[data-ask-send]').click();
   const a = await approvalRequest, inputA = a.postDataJSON();
   expect(inputA.intent).toBeUndefined();
