@@ -20,17 +20,24 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   // While a position is being put back, the column says so, and every History record is drawn at its own height
   // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
+  // The wait for the sizes of the records last put back: a newer one (a quick Back, Forward and Back) replaces it.
+  const reported = useRef<{ sizes: ResizeObserver | null; frame: number } | null>(null);
   const holdPlace = useCallback((key: string | null) => {
     placing.current = key;
     const area = content.current;
+    if (reported.current) { reported.current.sizes?.disconnect(); cancelAnimationFrame(reported.current.frame); reported.current = null; }
     if (key !== null) { area?.setAttribute("data-placing", ""); return; }
     if (!area?.hasAttribute("data-placing")) return;
     // The browser keeps a record's height for when it is out of sight once it has reported the record's size.
     const rows = [...area.querySelectorAll("li.history-row")];
-    const unmark = () => { if (placing.current === null) area.removeAttribute("data-placing"); };
-    if (!rows.length || typeof ResizeObserver === "undefined") { unmark(); return; }
-    const sizes = new ResizeObserver(() => { sizes.disconnect(); requestAnimationFrame(unmark); });
-    for (const row of rows) sizes.observe(row);
+    if (!rows.length || typeof ResizeObserver === "undefined") { area.removeAttribute("data-placing"); return; }
+    const wait = { sizes: null as ResizeObserver | null, frame: 0 };
+    wait.sizes = new ResizeObserver(() => {
+      wait.sizes?.disconnect(); wait.sizes = null;
+      wait.frame = requestAnimationFrame(() => { if (reported.current === wait) { reported.current = null; area.removeAttribute("data-placing"); } });
+    });
+    reported.current = wait;
+    for (const row of rows) wait.sizes.observe(row);
   }, [placing, content]);
   const acquired = useEffectEvent(() => viewSettled);
   const recheck = useRef<(() => void) | null>(null);
