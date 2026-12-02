@@ -66,7 +66,7 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
       const target = verdict.next?.job;
       const judge = verdict.by === "asker" ? place.asker : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator")
         : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
-      return <Verdict key={i} verdict={verdict} taskId={reading.taskId} by={judge} of="report" jump={target ? place.jump?.(target) : undefined} mark={!judged || verdicts.length > 1} />;
+      return <Verdict key={i} verdict={verdict} taskId={reading.taskId} by={judge} jump={target ? place.jump?.(target) : undefined} mark={!judged || verdicts.length > 1} />;
     })}</div></div>;
   return <li data-turn-job={job.id} data-turn-run={report?.run} className="turn-row flex flex-col">
     {!oldFirst && judge}

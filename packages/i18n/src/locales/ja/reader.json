@@ -479,8 +479,7 @@
       "contents": "この報告の内容",
       "none": "{{what}}を<b>{{took}}</b>",
       "question": "質問「{{title}}」の成果",
-      "report": "この報告",
-      "turn": "このターンの結果"
+      "report": "この報告"
     },
     "list": {
       "adopted": {
@@ -603,6 +602,9 @@
     "unread": "全文を読み込めませんでした",
     "untilLast": "依頼から最後の作業まで {{time}}",
     "untilResult": "依頼から結果まで {{time}}",
+    "verdict": {
+      "question": "質問「{{title}}」"
+    },
     "whole": {
       "report": "報告の全文",
       "request": "依頼の全文"

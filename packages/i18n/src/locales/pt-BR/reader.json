@@ -520,8 +520,7 @@
       "contents": "o que este relatório diz",
       "none": "<b>{{took}}</b> {{what}}",
       "question": "o resultado de “{{title}}”",
-      "report": "este relatório",
-      "turn": "o resultado deste turno"
+      "report": "este relatório"
     },
     "list": {
       "adopted": {
@@ -696,6 +695,9 @@
     "unread": "Não foi possível ler o texto completo",
     "untilLast": "Da solicitação ao último trabalho: {{time}}",
     "untilResult": "Da solicitação ao resultado: {{time}}",
+    "verdict": {
+      "question": "Pergunta “{{title}}”"
+    },
     "whole": {
       "report": "Relatório completo",
       "request": "Solicitação completa"
