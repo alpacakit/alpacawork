@@ -600,9 +600,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
-      <QuestionsBar task={task} />
-      <TurnFilter filter={filter} />
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{/* The head of History, above the turns and off their rail: what waits on you, then which turns are shown. Every
+          Task's turns then start the same way, whatever of these it has. */}
+      <div data-history-head className="ml-2 pl-(--gutter) [--gutter:--spacing(4)]"><QuestionsBar task={task} /><TurnFilter filter={filter} /></div>
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-3 [--gutter:--spacing(4)] [--rail:-1px]">
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
       <AssignedRow task={task} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
@@ -1367,10 +1368,11 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
   const label = useFeedClock(true);
   const questions = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
   const [open, setOpen] = useState(false);
-  if (!questions.length) return null;
+  // It comes and goes as the questions do, its height moving as every disclosure's does, so the turns under it glide.
+  if (!questions.length) return <DisclosureBody open={false}>{null}</DisclosureBody>;
   const go = (question: (typeof questions)[number]) => useTimeView.getState().pick(task.id, logKey(question.taskId, question.id));
   const one = questions.length === 1 ? questions[0]! : null;
-  return <li data-questions-bar data-motion-key="questions" className="relative pl-(--gutter)"><div className="border-b border-rule">
+  return <DisclosureBody open><div data-questions-bar className="border-b border-rule">
     <button type="button" aria-expanded={one ? undefined : open} onClick={() => one ? go(one) : setOpen(!open)}
       aria-label={one ? t('reportFeed.goQuestion', { title: one.title }) : t('reportFeed.listQuestions', { count: questions.length })}
       className={`${ROW_HEAD} ${headEnd(false, 'min-h-11')} w-full items-center text-left text-sm`}>
@@ -1386,7 +1388,7 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
           <span className="min-w-0 flex-1 line-clamp-2 text-ink">{question.title}</span>
           <span className="flex-none text-xs font-medium text-turn">{t('reportFeed.goAnswer')}</span></button></li>)}
     </ol></DisclosureBody>}
-  </div></li>;
+  </div></DisclosureBody>;
 }
 
 /** The turns by the reader's calendar day, newest first: a turn stands under the day it started, however long it goes on. */
