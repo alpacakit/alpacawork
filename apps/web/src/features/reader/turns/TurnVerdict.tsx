@@ -53,8 +53,8 @@ function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict
   const { question, next } = verdict;
   const judge = useJudge(verdict, by, taskId);
   // Another question's: quieter than the turn's own, and named first. The turn's own question says who answered it and when.
-  const other = !!question?.title && !result?.endsWith(`:${question.id}`), own = !!question && !other;
-  const about = [other ? t("turns.verdict.question", { title: question!.title }) : null, own ? null : judge, own || !verdict.at ? null : clock(verdict.at)].filter(Boolean).join(" · ");
+  const own = !!question && !!result?.endsWith(`:${question.id}`), other = !!question && !own;
+  const about = [other && question.title ? t("turns.verdict.question", { title: question.title }) : null, own ? null : judge, own || !verdict.at ? null : clock(verdict.at)].filter(Boolean).join(" · ");
   const why = whyOf(verdict, reason);
   return <div data-verdict={verdict.code} className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1">
     {/* On a phone the verdict's line spans both columns, so the names' column is only as wide as the names. */}
