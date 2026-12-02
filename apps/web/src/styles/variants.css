@@ -16,3 +16,15 @@
 /* The image viewer's video row too narrow for the time, its length and a seek one can drag (under 320px: a 320px phone).
    Asked of the row itself, so the video's size never changes it. */
 @custom-variant tightrow (@container media-row (width < 320px));
+/* A turn's line below the record it is of, while that record's own line shows: it is pointed at, jumped to or under the
+   pointer (ReportFeed's TurnLine). The record and what its line passes are siblings in the turn. */
+@custom-variant turn-lit {
+  [data-turn-lead][data-lit] ~ li & {
+    @slot;
+  }
+  @media (hover: hover) {
+    [data-turn-lead]:hover ~ li & {
+      @slot;
+    }
+  }
+}
