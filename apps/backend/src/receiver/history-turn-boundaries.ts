@@ -52,10 +52,14 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   const wordsOf = (event: HistoryEvent) => event.message ? messages.get(event.message) : undefined;
   /**
    * Where an ask stands besides a turn of its own: under the words it passes on, or, for a request that follows up
-   * an answer, with that answer. Never with the question it answers: an answer is a new ask, and the work it starts is its own turn's.
+   * an answer while that answer's turn is still the latest, with that answer. Never with the question it answers: an
+   * answer is a new ask, and the work it starts is its own turn's; a reply that comes after another turn has opened is one too.
    */
-  const referenced = (event: HistoryEvent) => wordsOf(event) ??
-    (event.kind === 'request' && event.answers ? answered.get(`${event.taskId}:${event.answers}`) : undefined);
+  const followed = (event: HistoryEvent) => {
+    const turn = event.kind === 'request' && event.answers ? answered.get(`${event.taskId}:${event.answers}`) : undefined;
+    return turn && turn === boundaries.at(-1) ? turn : undefined;
+  };
+  const referenced = (event: HistoryEvent) => wordsOf(event) ?? followed(event);
   const atTime = (at: string): Boundary | undefined => {
     const time = Date.parse(at);
     let low = 0, high = boundaries.length;

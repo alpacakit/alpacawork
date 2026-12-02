@@ -82,10 +82,13 @@ test('an answer that passes on your words stands under them, and each exchange i
     event('again', 9, 'dialogue', { author: human, summary: 'Passed on.' }),
     event('answer-again', 9, 'answer', { author: main, message: 'again', answers: 'next?' }),
     event('done', 11, 'review', { author, open: true }),
+    // A reply to the first question, after other turns have opened: new work, so a turn of its own.
+    event('late', 13, 'request', { author: main, answers: 'first?' }),
   ].sort(compareHistoryEvents);
   const turns = historyTurnBoundaries(rows);
-  assert.deepEqual(turns.boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'first?'], ['reply', 'next?'], ['again', 'done']]);
-  assert.deepEqual(['answer', 'answer-again'].map(id => turns.parts.get(rows.find(row => row.id === id)!)), [{ key: 'reply', part: 'ask' }, { key: 'again', part: 'ask' }]);
+  assert.deepEqual(turns.boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'first?'], ['reply', 'next?'], ['again', 'done'], ['late', undefined]]);
+  assert.deepEqual(['answer', 'answer-again', 'late'].map(id => turns.parts.get(rows.find(row => row.id === id)!)),
+    [{ key: 'reply', part: 'ask' }, { key: 'again', part: 'ask' }, { key: 'late', part: 'ask' }]);
 });
 
 test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
