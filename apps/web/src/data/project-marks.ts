@@ -32,6 +32,14 @@ function hasMultipleProjectsInView(project: string | null, projects: WorkspaceIn
 }
 
 /**
+ * Whether a task's label in the input draws its project's mark: whenever there are two projects or more, since a label
+ * names a task from any project, whichever the list is showing.
+ */
+export function useMarksLabels(): boolean {
+  return useProjects().length > 1;
+}
+
+/**
  * Whether the places that say which project a Task is in draw its mark (design v2 §4): a list row, the list's name, the
  * reader's path. They do when the view holds two projects or more; with one, every Task is that project's. The places
  * that show a project itself (the project menu, a label and its card) draw it always.

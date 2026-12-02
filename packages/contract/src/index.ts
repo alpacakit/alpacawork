@@ -4,6 +4,7 @@ export * from './file-formats.js';
 export * from './report-media.js';
 export * from './report-diff.js';
 export * from './inputs.js';
+export * from './project-color.js';
 export * from './task-schema.js';
 export * from './workspace-contract.js';
 export * from './run-contract.js';

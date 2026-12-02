@@ -1,7 +1,7 @@
 /** Create a fresh workspace once, then return the identity owned by its control database. */
 import { buildControlDatabaseImage, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, initialControlDocument } from '@alpacawork/raw';
-import { initialFirstRun, canonicalLanguageTag } from '@alpacawork/contract';
+import { initialFirstRun, canonicalLanguageTag, newProjectColor } from '@alpacawork/contract';
 import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,7 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
   try {
     return await writer.exclusive(async () => {
       const { image, value: id } = buildControlDatabaseImage(db =>
-        new TaskRepository(writer.root, db).create('project', id => ({ values: {}, settings: { color: '#39659b' },
+        new TaskRepository(writer.root, db).create('project', id => ({ values: {}, settings: { color: newProjectColor([]) },
           meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME,
             { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
       writer.createFile(writer.root, CONFIG_FILE, Buffer.from(initialAgentsTemplate(detected)));

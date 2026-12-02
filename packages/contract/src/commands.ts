@@ -426,7 +426,7 @@ const definitions = {
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [
       text('title', 'Task title'),
-      text('color', 'Project color: required with --kind project; six lowercase hex digits #rrggbb'),
+      text('color', 'Project color: six lowercase hex digits #rrggbb; left out, the often-used color farthest from the other projects\' colors'),
       text('kind', `${taskKindSchema.options.join(' or ')}; task when left out`),
       text('parent', 'Parent Task ID, or none for a top project. Runs must name it. Other callers can omit it when one project resolves.',
         { cliDetail: 'See the cwd rule in alpacawork -h.' }),

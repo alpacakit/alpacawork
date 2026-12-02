@@ -12,7 +12,7 @@ import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { queryClient } from "@/data/query-client";
 import { indexKey } from "@/data/resources";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
-import { newProjectColor } from "@/domain/project-mark";
+import { newProjectColor } from "@alpacawork/contract";
 import { acceptFormWrite, navigateWhen } from "@/features/forms/accept-write";
 import { captureFormDraft, useStoredDraft } from "@/features/forms/draft-store";
 import { FolderInput } from "@/features/forms/FolderInput";

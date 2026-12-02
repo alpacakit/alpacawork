@@ -1,8 +1,8 @@
 /** A project's mark takes its letters from its name, its letters' colour from its square, and one regular colour. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contrastRatio, inkOn, markLetters, MARK_SWATCHES, newProjectColor, shortOrFullColor, sixDigitColor }
-  from '../apps/web/src/domain/project-mark.ts';
+import { MARK_SWATCHES, newProjectColor } from '@alpacawork/contract';
+import { contrastRatio, inkOn, markLetters, shortOrFullColor, sixDigitColor } from '../apps/web/src/domain/project-mark.ts';
 
 test('the letters are the first two ASCII letters or digits, else the one character, else P', () => {
   assert.equal(markLetters('alpacawork'), 'AL');

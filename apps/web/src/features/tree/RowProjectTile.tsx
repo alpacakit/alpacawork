@@ -11,5 +11,5 @@ export function RowProjectTile({ project }: { project: string }) {
   const mark = useProjectMarks().get(project);
   if (!shows || !mark) return null;
   // Centred on the capitals of the ID after it, in a line that stands its words on their baseline too.
-  return <CapCentred><ProjectTile name={mark.name} color={mark.color} size={16} label={mark.name} quiet /></CapCentred>;
+  return <CapCentred><ProjectTile name={mark.name} color={mark.color} size={16} label={mark.name} /></CapCentred>;
 }
