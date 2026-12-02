@@ -1,4 +1,4 @@
-import { calendarDayOffset, formatCalendarDate, formatClock, sameCalendarDay } from "./time";
+import { calendarDayOffset, formatCalendarDate, formatClock, formatWeekday, sameCalendarDay } from "./time";
 
 type Words = (key: string, options?: Record<string, unknown>) => string;
 
@@ -32,7 +32,7 @@ export const capitalized = (said: string) => said.charAt(0).toUpperCase() + said
 /** A day divider's words (no divider heads today): the day's name from today, if it has one, and its date with the weekday ("Yesterday", "Mon 10/26"). */
 export function dayHeading(at: number, now: number, t: Words, locale: string): { name: string | null; date: string } {
   const days = calendarDayOffset(at, now);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(at));
+  const weekday = formatWeekday(at, locale);
   return { name: days === -1 ? t("day.yesterday") : days === 1 ? t("day.tomorrow") : null,
     date: t("day.date", { date: formatCalendarDate(at, now, locale), weekday }) };
 }

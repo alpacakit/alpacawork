@@ -85,3 +85,23 @@ test("a day with nothing waiting, and nothing waiting at all, is said in one lin
   fireEvent.click(document.querySelector('[data-section="review"] button')!);
   expect(lines()).toEqual([]);
 });
+
+test("opening and closing a day leaves the time beside the rows as it is: its axis has the rows of an open section's days", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now });
+  advanceNow();
+  useViewStore.setState(useViewStore.getInitialState());
+  const at = { T1: on(30, 9), T2: on(29), T3: on(26) };
+  const held = taskFixture({ id: "T4", state: "held", hold: true });
+  const data = screenData(tree({ tasks: [...Object.entries(at).map(([id, time]) => taskFixture({ id, state: "waiting", userRequested: true,
+    ball: userBall("review", `L${id}`, new Date(time).toISOString()) })), held],
+    home: homeFixture([...Object.keys(at).map((taskId) => ({ taskId, section: "review" as const })), { taskId: "T4", section: "held" as const }]) }));
+  render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const axes = () => queryClient.getQueryCache().findAll({ queryKey: ["task-timeline"] })
+    .filter(({ queryKey }) => queryKey[2] === "axis").map(({ queryKey }) => String(queryKey[3]).split(",").sort());
+  // Earlier starts folded, and its row is in the axis all the same; On hold starts closed, and its row is not.
+  expect(document.querySelector('[data-section="held"]')).not.toBeNull();
+  expect(axes()).toEqual([["T1", "T2", "T3"]]);
+  fireEvent.click(document.querySelector('[data-list-fold="review/earlier"]')!);
+  fireEvent.click(document.querySelector('[data-list-fold="review/today"]')!);
+  expect(axes()).toEqual([["T1", "T2", "T3"]]);
+});

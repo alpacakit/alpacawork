@@ -17,7 +17,7 @@ function combine(results: UseQueryResult<TaskProjectedTimelineAxisDTO>[]) {
     earliest, error: results.find(result => result.isError)?.error ?? null };
 }
 
-/** All rendered lanes, including those below the vertical viewport. Never publish a partly read union. */
+/** All the lanes a list lays its time out for, those below the vertical viewport or in a folded day included. Never publish a partly read union. */
 export function useTimelineAxis(root: string, lanes: string[], enabled: boolean) {
   const queries = useMemo(() => {
     if (!enabled) return [];
@@ -34,7 +34,7 @@ export function useTimelineAxis(root: string, lanes: string[], enabled: boolean)
   if (!enabled || last.current?.root !== root) last.current = null;
   if (enabled && result.busy !== undefined) last.current = { root, busy: result.busy, earliest: result.earliest };
   // Out of reach with none on this screen (a restart whose rows are not the set last read), the strips' rule stands in:
-  // the newest held read of the rows in view (an axis holding one of them), never a part of this set's own.
+  // the newest held read of the rows laid out (an axis holding one of them), never a part of this set's own.
   const standIn = enabled && offline && !last.current ? (() => {
     const own = new Set(queries.map(query => JSON.stringify(query.queryKey))), rows = new Set(lanes);
     return newestHeldRead(queryClient, ['task-timeline', root, 'axis'], query => !own.has(JSON.stringify(query.queryKey))
