@@ -88,6 +88,17 @@ test("report descriptions use the task body's Markdown blocks and keep image enl
   expect(screen.getByRole("dialog", { name: "chart" })).toBeTruthy();
 });
 
+test("an image inside a sentence stands on its own lines instead of splitting the sentence to its sides", () => {
+  const task = dto({ files: [{ name: "now.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
+  const data = screenData(tree({ tasks: [task] }));
+  const view = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="The screen now: ![now](now.png) Rule: keep it." onFollow={() => {}} report /></TestWorkspace>);
+  const figure = screen.getByRole("img", { name: "now" }).closest("p > span")!;
+  expect(view.container.querySelector("p")!.textContent).toContain("Rule: keep it.");
+  // A block-level box inside the paragraph: the words before and after it take their own lines.
+  expect(figure.className.split(/\s+/)).toContain("flex");
+  expect(figure.className).not.toMatch(/\binline-/);
+});
+
 test("a video in report and overview Markdown plays in place and opens in the slider", () => {
   const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const task = dto({ files: [{ name: "files/demo.webm", size: 24 * 1024 * 1024, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
