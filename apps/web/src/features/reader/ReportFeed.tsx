@@ -620,7 +620,7 @@ const NO_ROWS: readonly HistoryRow[] = [];
 type TurnReach = { tone: Tone; always: boolean };
 const leadAt = (turn: FeedTurn) => Math.max(0, turn.above.findIndex(row => row.report.currentWait));
 const reachOf = (turn: FeedTurn): TurnReach | null => {
-  const row = turn.above[leadAt(turn)];
+  const row = turn.head && turn.above[leadAt(turn)];
   return row ? { tone: reportTone(row.report), always: !!row.report.currentWait } : null;
 };
 
