@@ -222,6 +222,7 @@
     "handoff": {
       "none": "Sin instrucción a una tarea",
       "openTask": "Abrir tarea",
+      "openTaskNamed": "Abrir tarea {{task}}",
       "refused": "{{task}} no aceptó la instrucción",
       "resend": "envíala de nuevo"
     }

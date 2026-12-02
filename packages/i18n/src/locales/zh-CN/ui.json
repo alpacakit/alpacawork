@@ -204,6 +204,7 @@
     "handoff": {
       "none": "未向任务发出指示",
       "openTask": "打开任务",
+      "openTaskNamed": "打开任务 {{task}}",
       "refused": "{{task}} 未接受这条指示",
       "resend": "请重新发送"
     }
