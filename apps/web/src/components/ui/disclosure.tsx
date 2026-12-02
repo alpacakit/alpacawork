@@ -76,7 +76,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   };
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden} onTransitionEnd={arrived} onTransitionCancel={arrived}
-    className={cn("-mr-3 overflow-hidden pr-3 transition-[height] duration-(--motion-base)", className)}>
+    className={cn("-mr-3 overflow-hidden pr-3 transition-[height]", className)}>
     {open || seen || peeks ? children : null}
   </div>;
 }
@@ -98,17 +98,22 @@ function glide(box: HTMLElement, from: number, to: number) {
   return true;
 }
 /**
- * Runs `then` once the disclosures moving in `scope` (itself and those inside it) have arrived where this press sent them,
- * on the next frame when none moves: how long one moves depends on how far it goes, so what waits for one waits for this
- * rather than for a length of time. Not when a move is turned back on the way. Returns a way to call it off.
+ * Runs `then` once no disclosure moves in `scope` (itself and those inside it), on the next frame when none moves: how
+ * long one moves depends on how far it goes, so what waits for one waits for this rather than for a length of time. A
+ * move cut short or taken over by another (turned back, its words changed on the way) is waited out too. Returns a way
+ * to call it off.
  */
 export function onArrival(scope: Element | null | undefined, then: () => void) {
   let live = true;
-  const frame = requestAnimationFrame(() => {
-    const moves = (scope?.getAnimations({ subtree: true }) ?? []).filter(move => move.playState === "running" && "transitionProperty" in move
-      && move.transitionProperty === "height" && move.effect instanceof KeyframeEffect && !!move.effect.target?.matches("[data-disclosure-body]"));
-    Promise.all(moves.map(move => move.finished)).then(() => { if (live) then(); }, () => {});
-  });
+  const moving = () => (scope?.getAnimations({ subtree: true }) ?? []).filter(move => move.playState === "running" && "transitionProperty" in move
+    && move.transitionProperty === "height" && move.effect instanceof KeyframeEffect && !!move.effect.target?.matches("[data-disclosure-body]"));
+  const wait = () => {
+    if (!live) return;
+    const moves = moving();
+    if (!moves.length) { then(); return; }
+    void Promise.allSettled(moves.map(move => move.finished)).then(wait);
+  };
+  const frame = requestAnimationFrame(wait);
   return () => { live = false; cancelAnimationFrame(frame); };
 }
 /** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */

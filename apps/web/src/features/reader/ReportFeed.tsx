@@ -1266,7 +1266,7 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
     for (const each of line.getAnimations()) each.cancel();
     if (reducedMotion()) return;
     const full = line.offsetHeight, drawn = { height: `${full}px`, marginTop: getComputedStyle(line).marginTop }, gone = { height: "0px", marginTop: "0px" };
-    // Turned back, the line takes only the share of the step it has to go, as the body's own transition does when reversed.
+    // Turned back, the line takes only the share of its step it has to go.
     const at = from ? Number.parseFloat(from.height) : 0, share = from && full > 0 ? Math.min(1, (handed ? at : full - at) / full) : 1;
     const move = line.animate(handed ? [from ?? drawn, gone] : [from ?? gone, drawn],
       { duration: duration("base") * share, easing: easing("unfold"), fill: handed ? "forwards" : "none" });

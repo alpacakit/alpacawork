@@ -29,8 +29,11 @@
 [data-day]:has(> .day-head) { --day-over: var(--day-head); margin-top: 0.75rem; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
  * History again on each frame of that move held the frame up. Seen, a record is drawn as ever; its rail mark stands
- * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room. */
+ * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
+ * so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn: once
+ * drawn, each keeps its own height out of sight. */
 [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
+[data-placing] [data-report-feed] li.history-row { content-visibility: visible; }
 /* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any. */
 [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) { scroll-margin-top: var(--day-over); }
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {

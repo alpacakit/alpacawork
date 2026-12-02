@@ -17,6 +17,21 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   pane: ReaderPane, shownPath: string | null, readyTask: string | undefined, viewSettled: boolean, resetHeader: () => void,
   onStart: (scrolled: boolean) => void, placing: RefObject<string | null>) {
   const request = useRef<ReadRequest | null>(null);
+  // While a position is being put back, the column says so, and every History record is drawn at its own height
+  // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
+  // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
+  const holdPlace = useCallback((key: string | null) => {
+    placing.current = key;
+    const area = content.current;
+    if (key !== null) { area?.setAttribute("data-placing", ""); return; }
+    if (!area?.hasAttribute("data-placing")) return;
+    // The browser keeps a record's height for when it is out of sight once it has reported the record's size.
+    const rows = [...area.querySelectorAll("li.history-row")];
+    const unmark = () => { if (placing.current === null) area.removeAttribute("data-placing"); };
+    if (!rows.length || typeof ResizeObserver === "undefined") { unmark(); return; }
+    const sizes = new ResizeObserver(() => { sizes.disconnect(); requestAnimationFrame(unmark); });
+    for (const row of rows) sizes.observe(row);
+  }, [placing, content]);
   const acquired = useEffectEvent(() => viewSettled);
   const recheck = useRef<(() => void) | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -28,9 +43,9 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     noteReaderPlace();
     noteReaderPosition(original.position);
     original.moved = false;
-    placing.current = original.key;
+    holdPlace(original.key);
     setAttempt(value => value + 1);
-  }, []);
+  }, [holdPlace]);
   const noteScroll = useCallback((scroll: number) => {
     // A cap stops automatic placement; native focus/layout scrolls still do not choose
     // a different position for an unfinished read. Vertical intent owns that choice.
@@ -41,13 +56,13 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const position = open && task ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: `${task}/${pane}/${shownPath ?? ""}`,
       event: useViewStore.getState().event, position: { ...position } } : null;
-    placing.current = request.current?.key ?? null;
+    holdPlace(request.current?.key ?? null);
     const area = content.current;
     area?.scrollTo(0, 0);
     onStart((area?.scrollTop ?? 0) > 0);
     resetHeader();
     if (!area) return;
-    const taken = () => { if (placing.current) { placing.current = null; resetHeader(); } };
+    const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
       if (!request.current) return;
       request.current.moved = true;
@@ -73,8 +88,8 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         noteReaderScroll(task, pane, shownPath, area.scrollTop);
       event = view.event;
     });
-    return () => { offMove(); offView(); request.current = null; placing.current = null; };
-  }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, retry]);
+    return () => { offMove(); offView(); request.current = null; holdPlace(null); };
+  }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it
   // stands there, the person moves it themselves, or it leaves the place.
@@ -86,7 +101,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const area = content.current;
     const settle = () => {
       if (!acquired()) return;
-      request.current = null; placing.current = null; resetHeader();
+      request.current = null; holdPlace(null); resetHeader();
       noteReaderPosition({ ...place, scroll: area.scrollTop });
       stop();
     };
@@ -139,7 +154,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     // Nothing more comes for long: it stays where it got to.
     const cap = setTimeout(() => {
       // End this automatic attempt; a failed read can still be explicitly retried later.
-      if (placing.current === key) { placing.current = null; resetHeader(); }
+      if (placing.current === key) { holdPlace(null); resetHeader(); }
       // Keep watching acquisition only: a late success retires the request without restoring its pixels.
     }, 30_000);
     function stop() {
@@ -151,7 +166,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     recheck.current = restore;
     const frame = requestAnimationFrame(restore);
     return () => { recheck.current = null; cancelAnimationFrame(frame); stop(); };
-  }, [open, task, readyTask, pane, shownPath, resetHeader, attempt, content, placing]);
+  }, [open, task, readyTask, pane, shownPath, resetHeader, attempt, content, placing, holdPlace]);
   // A read result may change without any DOM growth. Recheck it without restarting the attempt's 30-second cap.
   useEffect(() => { recheck.current?.(); }, [viewSettled]);
   return { retry, noteScroll };

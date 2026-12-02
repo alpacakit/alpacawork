@@ -172,7 +172,6 @@ test("report disclosures share one height and arrow transition on the base motio
   const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   const arrow = button.querySelector("[data-icon='down']")!;
   expect(body.className).toContain("transition-[height]");
-  expect(body.className).toContain("duration-(--motion-base)");
   expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
   // The newest thing you wrote stands open while no report has come; fold it to see it open again.
   fireEvent.click(button);
