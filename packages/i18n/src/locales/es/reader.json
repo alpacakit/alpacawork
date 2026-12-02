@@ -309,7 +309,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Contraer",
-      "grandchild": "Subtarea anidada",
       "others_one": "{{count}} más abajo",
       "others_many": "{{count}} más abajo",
       "others_other": "{{count}} más abajo"
@@ -375,7 +374,7 @@
         "changed": "Cambio",
         "comment": "Nota",
         "confirm": "Revisión",
-        "dialogue": "Mensaje",
+        "dialogue": "Conversación",
         "done": "Completada",
         "error": "Detención",
         "expired": "Caducada",
@@ -571,22 +570,12 @@
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },
-    "memberOf": "Miembro de {{task}}",
     "moreRequests_many": " (y {{count}} solicitudes más)",
     "moreRequests_one": " (y {{count}} solicitud más)",
     "moreRequests_other": " (y {{count}} solicitudes más)",
     "moreSeats_many": "Mostrar {{count}} agentes más",
     "moreSeats_one": "Mostrar {{count}} agente más",
     "moreSeats_other": "Mostrar {{count}} agentes más",
-    "narrow": {
-      "all": "Todos los turnos",
-      "back": "Turnos con un resultado devuelto",
-      "clear": "Mostrar todos los turnos",
-      "label": "Turnos mostrados",
-      "placed": "Por qué se eligió el modelo",
-      "taken": "Por qué se devolvió",
-      "trigger": "Por qué cambió el objetivo o la política"
-    },
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {
@@ -649,8 +638,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pedido al responsable de {{task}}",
-      "work": "Verlo en el trabajo"
+      "to": "Pasado a {{task}}",
+      "work": "Ver el trabajo que siguió"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

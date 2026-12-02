@@ -99,18 +99,18 @@ function PassingTime({ ms, since }: { ms: number; since: readonly number[] }) {
 }
 
 /** Its model has no room beside the name on a phone: it stands before what was asked. */
-const longModel = (seat: TurnSeat) => seat.role === "child" || seatModel(seat).length + (seat.agents > 1 ? 5 : 0) + (seat.role === "childMember" ? 2 : 0) > 11;
+const longModel = (seat: TurnSeat) => seat.role === "child" || seatModel(seat).length + (seat.agents > 1 ? 5 : 0) > 11;
 
 const AgentRow = memo(function AgentRow({ seat, counts, asked, open, since, pick }: { seat: TurnSeat; since?: readonly number[]; counts: Counts | null; asked: number; open: boolean; pick: (seat: string, row: HTMLElement) => void }) {
   const { t, role } = useTurnWords();
-  const nested = seat.role === "childMember", more = seat.role === "child" ? 0 : asked - 1, below = longModel(seat);
+  const more = seat.role === "child" ? 0 : asked - 1, below = longModel(seat);
   const model = <>{seatModel(seat)}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</>;
   const second = !!seat.aim || !!counts;
   return <button type="button" data-turn-seat={seat.key} aria-expanded={open} onClick={event => pick(seat.key, event.currentTarget)}
     className={`flex w-full scroll-mt-20 items-start gap-2 px-4 py-2.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${open ? OPEN_EDGE : ""}`}>
-    <span className={`flex min-w-0 flex-1 flex-col gap-1 ${nested ? "pl-5" : ""}`}>
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex items-start gap-x-3"><span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="whitespace-nowrap font-semibold text-ink">{nested ? t("reportFeed.row.party.member") : role(seat)}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="whitespace-nowrap font-semibold text-ink">{role(seat)}</span>
           <span className={`whitespace-nowrap text-soft ${below && second ? "narrow:hidden" : ""}`}>{model}</span></span></span>
         <span className={FIGURES}><span><SeatTime ms={seat.ms} since={since} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span></span>
       {second && <span className="flex min-w-0 items-center gap-x-3 pl-5"><span data-turn-aim className={`min-w-0 text-sm text-ink ${open ? "line-clamp-3 [word-break:auto-phrase]" : "truncate"}`}>{below && <span className="hidden pr-1.5 text-xs text-soft narrow:inline">{model}</span>}{seat.aim}{open && more > 0 && <span className="text-xs whitespace-nowrap text-soft">{t("turns.moreRequests", { count: more })}</span>}</span>
@@ -126,7 +126,7 @@ function SeatDetails({ seat, outcome }: { seat: TurnSeat; outcome: SeatOutcome |
   const { t } = useTurnWords();
   const used = seat.skills.length > 0 || seat.mcp.length > 0 || seat.anew + seat.compacted > 0;
   if (!outcome && !used) return null;
-  return <div data-turn-details className={`flex flex-col gap-1 pr-4 pb-3 narrow:pr-3 ${seat.role === "childMember" ? "pl-14 narrow:pl-13" : "pl-9 narrow:pl-8"}`}>
+  return <div data-turn-details className="flex flex-col gap-1 pr-4 pb-3 narrow:pr-3 pl-9 narrow:pl-8">
     {outcome && <OutcomeLines outcome={outcome} seat={seat} />}
     {used && <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-soft"><Uses skills={seat.skills} mcp={seat.mcp} />
       {seat.anew > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="chat" className="size-3.5 text-conversation" />{t("turns.anewTimes", { count: seat.anew })}</span>}
@@ -137,7 +137,7 @@ function SeatDetails({ seat, outcome }: { seat: TurnSeat; outcome: SeatOutcome |
 export function OutcomeLines({ outcome, seat }: { outcome: SeatOutcome; seat: TurnSeat }) {
   const { t, clock, reason, spaced } = useTurnWords();
   const { back, dropped, adopted, reports, failed } = outcome;
-  const judge = outcome.by === "asker" ? seat.role === "childMember" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}` : t("reportFeed.row.party.self")
+  const judge = outcome.by === "asker" ? t("reportFeed.row.party.self")
     : outcome.by === "coordinator" ? t("reportFeed.row.party.coordinator") : outcome.by === "user" ? t("reportFeed.row.party.you") : "";
   const who = spaced(judge), by = who ? "by" : "none";
   const why = (of: { causes: NonNullable<SeatOutcome["dropped"]>["causes"]; aspects: NonNullable<SeatOutcome["dropped"]>["aspects"]; notes: string[] }) => {

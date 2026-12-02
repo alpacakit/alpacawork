@@ -119,7 +119,7 @@ test("a dialogue with the Coordinator is one row: your words, then its reply, wh
     title: "Have the fictional catalog cards been checked?", summary: "## Check results\n\n**Sample card** was read." }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
-  expect(said(row)).toBe("From You to Coordinator · Message");
+  expect(said(row)).toBe("From You to Coordinator · Conversation");
   expect(document.querySelectorAll("[data-report-key^='dialogue:']")).toHaveLength(1);
   const disclosure = row.querySelector("[data-disclosure-body]")!;
   // With no report yet, it is the newest thing written to the task, so it stands open: your words, then the reply whole.
@@ -132,6 +132,8 @@ test("a dialogue with the Coordinator is one row: your words, then its reply, wh
   expect(disclosure.getAttribute("data-open")).toBe("false");
   await waitFor(() => expect(row.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
   expect(row.querySelector("[data-row-reply]")?.textContent).toBe("Check results");
+  // Your words and the reply leave as one as the row opens: the reply staying on to the end made the row jump back.
+  expect(row.querySelector("[data-row-said-lines] [data-row-reply]")).not.toBeNull();
 });
 
 test("what the Coordinator asked of each Task for your words is a slip under them that opens what it asked", async () => {
@@ -147,6 +149,8 @@ test("what the Coordinator asked of each Task for your words is a slip under the
   const slips = await waitFor(() => document.querySelector<HTMLElement>("[data-request-slips]")!);
   // Under your words, a slip for each Task asked, its first line closed; no separate rows for what was passed on.
   expect(slips.closest("li")?.previousElementSibling?.getAttribute("data-report-key")).toBe("dialogue:T1:D1");
+  // Your words' line runs on down beside them.
+  expect(slips.querySelector(":scope > [data-yours]")).not.toBeNull();
   const slip = (id: string) => slips.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   expect(slip("R1").textContent).toContain("Show nothing for an empty search");
   expect(slip("R2").textContent).toContain("T2");
@@ -340,8 +344,8 @@ test("each instruction opens its complete Markdown in the report column without 
   expect(longHead.className).toContain("line-clamp-1");
   fireEvent.click(long.querySelector("button[aria-expanded]")!);
   // The first line is the body's: open, it is said once. Its words fold away as the body opens, hidden from reading.
-  expect(long.querySelector("[data-row-words]:not([aria-hidden=true])")).toBeNull();
-  await waitFor(() => expect(long.querySelector("[data-row-words]")).toBeNull());
+  expect(long.querySelector("[data-row-said-lines]:not([aria-hidden=true])")).toBeNull();
+  await waitFor(() => expect(long.querySelector("[data-row-said-lines]")).toBeNull());
   expect(said(long)).toBe("From You to Owner · Request");
   expect(within(long).getByText(paragraph)).toBeTruthy();
   for (const [id, line, text] of [["Q1", "First instruction", "Full first text"], ["Q2", "Later instruction", "Full later text"],
@@ -356,8 +360,8 @@ test("each instruction opens its complete Markdown in the report column without 
     expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
     expect(within(row).getByText(text).tagName).toBe("STRONG");
     // Open, the body says it once: the row names only who sent it, its words hidden from reading as they fold away.
-    expect(row.querySelector("[data-row-words]:not([aria-hidden=true])")).toBeNull();
-    await waitFor(() => expect(row.querySelector("[data-row-words]")).toBeNull());
+    expect(row.querySelector("[data-row-said-lines]:not([aria-hidden=true])")).toBeNull();
+    await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
   // The dialogue is the newest thing written and no report has come, so it stands open; folded, it is one quiet line.
@@ -459,7 +463,7 @@ test("review instructions use the same row label as other instructions, with the
     // The newest instruction stands open: its body says its words.
     "request:L5": "From Coordinator to Owner · Request ",
     "log:T1:L6": "From Coordinator to Owner · Review Set to Done",
-    "dialogue:T1:D8": "From You to Coordinator · Message Review results for the fictional catalog",
+    "dialogue:T1:D8": "From You to Coordinator · Conversation Review results for the fictional catalog",
     "log:T1:L9": "From Coordinator to Owner · Answer Option1",
   });
 
@@ -636,10 +640,10 @@ test("the working row keeps a selection of its words, opens on Space, and lists 
 const placedOn = (id: string, taskId: string) => ({ ...workingPlacement(id), taskId, responsible: true, headRunId: null });
 const minutesAgo = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
 
-test("the working row goes on with the Tasks below at work, children before grandchildren, folded or not", async () => {
+test("the working row goes on with the children at work, a grandchild's work on its child's line, folded or not", async () => {
   await inEnglish();
   const followed: string[] = [];
-  // A grandchild started last; at one depth the latest started comes first.
+  // A grandchild started last: its work is its child's, and the child started latest comes first.
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" }), dto({ id: "T3", parentId: "T2", title: "Grandchild three" }),
     dto({ id: "T4", parentId: "T1", title: "Child four" })],
   placements: [workingPlacement("P1"), placedOn("P2", "T2"), placedOn("P3", "T3"), placedOn("P4", "T4")], runs: [
@@ -654,10 +658,10 @@ test("the working row goes on with the Tasks below at work, children before gran
   expect(row.querySelector("[data-working-person]")).not.toBeNull();
   expect(lines()).toEqual(["T4"]);
   const more = row.querySelector<HTMLElement>("[data-working-more]")!;
-  expect(more.textContent).toBe("2 more below");
+  expect(more.textContent).toBe("1 more below");
   fireEvent.click(more);
-  expect(lines()).toEqual(["T4", "T2", "T3"]);
-  expect(row.querySelector('[data-child-work="T3"]')!.textContent).toContain("Nested subtask");
+  expect(lines()).toEqual(["T4", "T2"]);
+  expect(row.querySelector('[data-child-work="T2"] [data-child-work-others]')).not.toBeNull();
   expect(row.querySelector('[data-child-work="T4"] [data-child-work-model]')?.textContent).toBe("opus(high)");
   // A press opens the line in place, as every other row of the card; only the way to the Task inside it leaves.
   const line = row.querySelector<HTMLElement>('[data-child-work="T2"] > button')!;

@@ -69,7 +69,6 @@ import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./t
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
-import { TurnFilter, useTurnFilter } from "./turns/TurnFilter";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -293,12 +292,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const drawnTurns = useRef<FeedTurn[]>([]);
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
   drawnTurns.current = everyTurn;
-  const filter = useTurnFilter(everyTurn);
   /** The turn the work going on is for: the newest a Run of which goes on. One of words to the Coordinator alone is not the Task's work. */
   const liveTurn = everyTurn.find(turn => turn.head?.live && (turn.work.length > 0 || turn.told.length > 0 || turn.passed.size > 0 || turn.asks.some(row => row.report.kind !== "dialogue"))) ?? null;
   // Its work is in the card: with nothing else of it read yet, it has no place among the turns.
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
-  const turns = useMemo(() => placed === liveTurn ? filter.turns : filter.turns.filter(turn => turn !== liveTurn), [filter.turns, placed, liveTurn]);
+  const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const arriving = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
@@ -528,8 +526,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     isFetching: catchingUp || history.isFetching,
     fetchNextPage: () => history.fetchNextPage(),
   }, column, AHEAD);
-  // Whatever changes the rows' places glides them there: a report arriving at the top, the working row or the questions
-  // bar appearing above the reports, growing or going, a report's words growing with new facts (useListMotion).
+  // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
+  // the reports, growing or going, a report's words growing with new facts (useListMotion). The questions bar above the
+  // list moves its own height (QuestionsBar).
   // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in
   // History's own order (a report at the same time as the newest is news too), whether written just now or while the
   // saved History stood here. Only reports are counted: neither a day's divider (one arriving above every report,
@@ -544,7 +543,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       return before.length > 0 && before.every(other => !!(item.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING));
     },
     list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
-    // The rows read and draw their own facts (the working row, the questions bar, a report's words), past what `deps` say.
+    // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
@@ -600,9 +599,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}<ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-rule p-0 [--gutter:--spacing(4)] [--rail:-1px] ${heads.size > 0 ? "pt-3" : ""}`}>
-      <QuestionsBar task={task} />
-      <TurnFilter filter={filter} />
+      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
+          same way, whether it has it or not. */}
+      <div data-history-head><QuestionsBar task={task} /></div>
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-3 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
       <AssignedRow task={task} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
@@ -655,8 +655,11 @@ function TurnLine({ reach, inside = false, end = "bottom-0" }: { reach: TurnReac
 const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, gallery, onFollow, onWork }: { rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void; onWork?: () => void }) {
   const { reader: t } = useFeedWords();
-  // They hang from the reply: their edge is where its words start, past its mark, and they follow it closely.
-  return <li data-request-slips className="relative -mt-1.5 pb-3 pl-[calc(var(--gutter)+--spacing(5))]"><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
+  // They hang from the reply: their edge is where its words start, past its mark, and they stand clear of the row's
+  // focus ring above them, with the row's own room below. Your words' line runs on down beside them, as it runs beside
+  // what a record's turn holds (TurnLine): they are part of what you said.
+  return <li data-request-slips className="relative pt-0.5 pb-2.5 pl-[calc(var(--gutter)+--spacing(5))]">
+    <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} /><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
     {rows.map(row => {
       const open = chosen.get(row.key) ?? false, name = rowEnds(row), to = "ends" in name ? name.ends[1] : name.own;
       const asked = row.report.taskId, elsewhere = asked !== task.id ? asked : null;
@@ -752,11 +755,14 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     <RailTime yours={row.flow.from.party === "you"} mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
     <RowName row={row} kindWord={kindWord} open={open} />
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
-    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-words data-leaving={leaving || undefined} aria-hidden={leaving || undefined} dir="auto" title={same ? report.text : undefined} className={`col-span-2 col-start-1 mt-0.5 min-w-0 ${dialogue ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-      heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
-    {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
-    {dialogue && report.description && (!bodySaysIt || leaving) && <span data-row-reply aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
-      <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}
+    {/* What the row says, closed: its words, and a dialogue's reply under them. Handed over to the body, they leave as one,
+        so the row never stands taller on the way than at either end. */}
+    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
+      <span data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+        heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>
+      {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
+      {dialogue && report.description && <span data-row-reply className="mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
+        <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}</span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -1001,7 +1007,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   const work = childWork(taskId, people);
   const shownWork = unfolded ? work : work.slice(0, 1);
   const names = [...historyNames, ...runs.map(run => agentModelName(run.modelId, run.effort, run.agent)),
-    ...shownWork.map(item => { const run = item.runs[0]!; return agentModelName(run.modelId, run.effort, run.agent); })];
+    ...shownWork.flatMap(item => { const run = item.runs[0]!; return item.own ? [agentModelName(run.modelId, run.effort, run.agent)] : []; })];
   // Runtime activity updates do not change the set, so memoized History tags only redraw when their names change.
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
@@ -1015,7 +1021,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * responsible person (whom the input sends to; otherwise the first member) leads: how long they have worked, their latest
  * words in two lines, their model, and their latest step on one line (RunSteps); a press opens the words whole. Then each
  * other person at work, what they were asked for and what they last said (LivePerson); each Task below with someone at
- * work, one line each that opens it, children before grandchildren (childWork); those who are done in this turn, and the
+ * work in it or below it, one line each that opens it (childWork); those who are done in this turn, and the
  * way to all its work (LiveRest). Each working line ends with how full its agent's conversation is (ContextMeter).
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
@@ -1196,16 +1202,16 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
 }
 
 /**
- * One Task below at work, read as this Task's own people are: how long, then which Task (a child, or Grandchild for any deeper
- * one, its path from here said in its label) and the model working on it, then what it is. The row it stands in already
+ * One child at work, in it or below it, read as this Task's own people are: how long, then which child and the model its
+ * own people work on (none when only the work below it goes on: who that is is the child's to show), then what it is. The row it stands in already
  * says this is work going on: only its first line (the one with the mark, when this Task itself does not work) says so. A press
  * opens it in place, as every other row of the card does: the way to the Task, then its part of the turn's work.
  */
 function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: boolean; live: LiveTurn; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const duration = useDuration();
-  const run = item.runs[0]!;
-  const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
+  const run = item.runs[0]!, names = useContext(AgentNames);
+  const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
   const others = item.runs.length - 1;
   const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = `@task:${item.id}`, open = live.people.has(key);
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
@@ -1215,8 +1221,8 @@ function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: 
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
       <span data-row-end="child" className="party-tag inline-flex items-baseline gap-1 font-medium">
         <PartyMark party="child" />
-        <span>{t(item.path.length > 1 ? "reportFeed.childWorking.grandchild" : "reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
-      <AgentLabel data-child-work-model label={model} mark={false} />{mark && <span>{t("reportFeed.row.working")}</span>}
+        <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
+      {model && <AgentLabel data-child-work-model label={model} mark={false} />}{mark && <span>{t("reportFeed.row.working")}</span>}
       {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
       </span>
       {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press={false} /></CapCentred>}</span>
@@ -1359,12 +1365,18 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
   const { t } = useTranslation('reader');
   const clock = useFeedClock();
   const label = useFeedClock(true);
-  const questions = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
+  const asked = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
   const [open, setOpen] = useState(false);
-  if (!questions.length) return null;
+  // It comes and goes as the questions do, its height moving as every disclosure's does, so the turns under it glide:
+  // going, it folds with the last questions it said still in it.
+  const said = useRef(asked);
+  if (asked.length) said.current = asked;
+  const questions = said.current;
+  if (!questions.length) return <DisclosureBody open={false}>{null}</DisclosureBody>;
   const go = (question: (typeof questions)[number]) => useTimeView.getState().pick(task.id, logKey(question.taskId, question.id));
   const one = questions.length === 1 ? questions[0]! : null;
-  return <li data-questions-bar data-motion-key="questions" className="relative pl-(--gutter)"><div className="border-b border-rule">
+  // Its words start where the turns' do, and its rule runs the width the figures' line above it does.
+  return <DisclosureBody open={asked.length > 0}><div data-questions-bar={asked.length > 0 || undefined} className="border-b border-rule pl-6">
     <button type="button" aria-expanded={one ? undefined : open} onClick={() => one ? go(one) : setOpen(!open)}
       aria-label={one ? t('reportFeed.goQuestion', { title: one.title }) : t('reportFeed.listQuestions', { count: questions.length })}
       className={`${ROW_HEAD} ${headEnd(false, 'min-h-11')} w-full items-center text-left text-sm`}>
@@ -1380,7 +1392,7 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
           <span className="min-w-0 flex-1 line-clamp-2 text-ink">{question.title}</span>
           <span className="flex-none text-xs font-medium text-turn">{t('reportFeed.goAnswer')}</span></button></li>)}
     </ol></DisclosureBody>}
-  </div></li>;
+  </div></DisclosureBody>;
 }
 
 /** The turns by the reader's calendar day, newest first: a turn stands under the day it started, however long it goes on. */

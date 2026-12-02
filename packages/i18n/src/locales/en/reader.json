@@ -294,7 +294,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Collapse",
-      "grandchild": "Nested subtask",
       "others_one": "{{count}} more below",
       "others_other": "{{count}} more below"
     },
@@ -357,7 +356,7 @@
         "changed": "Change",
         "comment": "Note",
         "confirm": "Review",
-        "dialogue": "Message",
+        "dialogue": "Conversation",
         "done": "Done",
         "error": "Stopped",
         "expired": "Expired",
@@ -537,20 +536,10 @@
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },
-    "memberOf": "Member of {{task}}",
     "moreRequests_one": " (and {{count}} more request)",
     "moreRequests_other": " (and {{count}} more requests)",
     "moreSeats_one": "Show {{count}} more agent",
     "moreSeats_other": "Show {{count}} more agents",
-    "narrow": {
-      "all": "All turns",
-      "back": "Turns with a result sent back",
-      "clear": "Show all turns",
-      "label": "Turns shown",
-      "placed": "Why a model was chosen",
-      "taken": "Why a result was sent back",
-      "trigger": "Why the goal or policy changed"
-    },
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {
@@ -612,8 +601,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Asked {{task}}'s owner",
-      "work": "See it in the work"
+      "to": "Passed to {{task}}",
+      "work": "See the work that followed"
     },
     "stats": {
       "cacheRead": "Cache read",

@@ -280,7 +280,6 @@
   "reportFeed": {
     "childWorking": {
       "fold": "たたむ",
-      "grandchild": "孫タスク",
       "others_other": "ほか{{count}}件"
     },
     "copy": "コピー",
@@ -340,7 +339,7 @@
         "changed": "変更",
         "comment": "記録",
         "confirm": "確認",
-        "dialogue": "発言",
+        "dialogue": "会話",
         "done": "完了",
         "error": "停止",
         "expired": "失効",
@@ -504,18 +503,8 @@
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },
-    "memberOf": "{{task}} の作業者",
     "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当を表示（{{count}}件）",
-    "narrow": {
-      "all": "すべてのターン",
-      "back": "差し戻しのあったターン",
-      "clear": "絞り込みを解除",
-      "label": "ターンの絞り込み",
-      "placed": "モデルを選んだ理由",
-      "taken": "差し戻しの理由",
-      "trigger": "目的や方針を変えた理由"
-    },
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {
@@ -576,8 +565,8 @@
     },
     "skills": "スキル",
     "slip": {
-      "to": "{{task}} の責任者へ依頼",
-      "work": "作業の流れで見る"
+      "to": "{{task}} に指示が渡りました",
+      "work": "その後の作業を見る"
     },
     "stats": {
       "cacheRead": "キャッシュ読み取り",

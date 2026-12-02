@@ -159,7 +159,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.notEqual(before.q2?.version, running.q2?.version);
   assert.notEqual(running.q2?.version, ended.q2?.version);
   const missing = (await history.work(point(v3), 'T2', ['q2'], cache)).turns.q2!;
-  assert.deepEqual(missing.jobs.find(job => job.id === 'q4')?.skills, []);
+  assert.deepEqual(missing.seats.find(seat => seat.role === 'child')?.skills, []);
   const folder = runFolder(root, 'R4');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, RUN_FILES.tally), JSON.stringify({ ...new TallyParser('codex', 'fake', null).finish('complete'),
@@ -170,13 +170,13 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   const work = (await history.work(point(v4), 'T2', ['q2', 'not-a-turn'], cache)).turns;
   assert.equal(work.q2?.version, collected.q2?.version);
   assert.equal(work['not-a-turn'], undefined);
-  const job = work.q2?.jobs.find(job => job.id === 'q4');
-  assert.equal(job?.request?.words, 'Done? Check the grandchild first.');
-  assert.equal(work.q2?.seats.find(seat => seat.key === job?.seat)?.aim, 'Done? Check the grandchild first.');
-  assert.equal(work.q2?.seats.find(seat => seat.role === 'child')?.aim, child.task.meta.title);
-  assert.deepEqual(job?.skills, ['inspect']);
-  assert.deepEqual(job?.mcp, [{ name: 'docs', calls: 4 }]);
-  assert.equal(job?.conversation[0]?.change.change, 'compacted');
+  // The work below a child is the child's: its line counts it, and nothing of who did it is listed.
+  assert.deepEqual(work.q2?.seats.filter(seat => seat.role !== 'user').map(seat => [seat.role, seat.task]), [['owner', 'T2'], ['child', 'T3']]);
+  assert.equal(work.q2?.jobs.some(job => job.id === 'q4'), false);
+  const line = work.q2?.seats.find(seat => seat.role === 'child');
+  assert.equal(line?.aim, child.task.meta.title);
+  assert.deepEqual(line?.skills, ['inspect']);
+  assert.deepEqual(line?.mcp, [{ name: 'docs', calls: 4 }]);
   rmSync(join(folder, RUN_FILES.tally));
   assert.deepEqual((await history.work(point(v4), 'T2', ['q2'], cache)).turns.q2, work.q2, 'the completed tally is held');
   // The figures are another version once a Run they count ended and once its tally is here, not as one starts.
@@ -200,7 +200,6 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   const late = history.read(point(v5), 'T2').turns;
   assert.equal(late.q1?.version, collected.q1?.version);
   assert.notEqual(late.q2?.version, collected.q2?.version);
-  assert.equal((await history.work(point(v5), 'T2', ['q2'], cache)).turns.q2?.jobs.find(job => job.id === 'q4')?.verdicts[0]?.code, 'adopted');
 });
 
 test('the coordinator’s execution is read directly from the linked message and excluded from the reserved row count', async t => {

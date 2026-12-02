@@ -19,28 +19,22 @@ export function working(taskId: string, people: PeopleIndex): ControlRunDTO[] {
   return [...byPlacement.values()].sort((a, b) => lead(a) - lead(b));
 }
 
-/** One Task under the open one where someone runs now: its path from the open Task, and its running Runs, latest first. */
-export type ChildWork = { id: string; path: string[]; title: string; runs: ControlRunDTO[] };
+/** One child of the open Task where someone runs now, in it or below it: those Runs, its own people's first (`own`: it has any). */
+export type ChildWork = { id: string; title: string; runs: ControlRunDTO[]; own: boolean };
 
 /**
- * The Tasks under the open one where someone works now, each read as its own people are (working) unless it is
- * finished, in one order for the
- * row folded or not: children before grandchildren and so on down, and at one depth the latest started first. One line
- * per Task, so a Task with two people working is one line saying so: Tasks, not people, are counted.
+ * The open Task's children where someone works now, in them or anywhere below them: a Task lists its own people and
+ * its direct children, and who works inside a child is that child's own to show. Each is read as its people are
+ * (working) unless it is finished, and one line per child, the latest started first: children, not people, are counted.
  */
 export function childWork(taskId: string, people: PeopleIndex): ChildWork[] {
-  const work: ChildWork[] = [];
-  const walk = (parentId: string, path: string[]) => {
-    for (const child of people.children.get(parentId) ?? []) {
-      // Only the Tasks the live index holds are at work below: a finished child is not, whatever Run of it is still
-      // closing and whether or not this screen has read its view. What is under it is read as before.
-      const runs = isFinished(child.state) ? [] : working(child.id, people);
-      if (runs.length) work.push({ id: child.id, path: [...path, child.id], title: child.title, runs });
-      walk(child.id, [...path, child.id]);
-    }
-  };
-  walk(taskId, []);
-  // Children before grandchildren, and so on down; at one depth, the latest started first. Folded or not, one order.
-  work.sort((a, b) => a.path.length - b.path.length || b.runs[0]!.startedAt!.localeCompare(a.runs[0]!.startedAt!));
-  return work;
+  // Only the Tasks the live index holds are at work below: a finished Task is not, whatever Run of it is still
+  // closing and whether or not this screen has read its view. What is under it is read as before.
+  const at = (id: string): ControlRunDTO[] => (people.children.get(id) ?? []).flatMap(child => [...isFinished(child.state) ? [] : working(child.id, people), ...at(child.id)]);
+  const work = (people.children.get(taskId) ?? []).flatMap(child => {
+    const own = isFinished(child.state) ? [] : working(child.id, people), runs = [...own, ...at(child.id)];
+    return runs.length ? [{ id: child.id, title: child.title, runs, own: own.length > 0 }] : [];
+  });
+  // Folded or not, one order: by when the Run each line goes by started, the latest first.
+  return work.sort((a, b) => b.runs[0]!.startedAt!.localeCompare(a.runs[0]!.startedAt!));
 }

@@ -24,8 +24,8 @@ function columnsOf(seats: readonly TurnSeat[], owner: string, from: string): Col
   const columns = rest.map(seat => ({ seat, label: label(seat) }));
   const named = columns.map(({ seat, label }) => {
     const same = columns.filter(each => each.seat !== seat && each.label === label);
-    // The same model at two places: a child's member says it is one; otherwise the effort tells them apart.
-    const told = !same.length ? label : seat.role === "childMember" ? `↳${label}` : same.some(each => each.seat.role === seat.role) ? seat.effort ?? label : label;
+    // The same model at two places: the effort tells them apart.
+    const told = !same.length ? label : same.some(each => each.seat.role === seat.role) ? seat.effort ?? label : label;
     return { key: seat.key, seats: [seat.key], role: seat.role, label: told };
   });
   return askers.length ? [{ key: "from", seats: askers.map(seat => seat.key), role: (askers.find(seat => seat.role === "coordinator") ?? askers[0]!).role, label: from }, ...named] : named;
@@ -72,7 +72,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const column = (seat: string | null | undefined) => seat ? columns.findIndex(each => each.seats.includes(seat)) : -1;
   const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;
   /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. */
-  const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : seat.role === "child" && seat.task
+  const nameOf = (seat: TurnSeat) => (seat.role === "child" && seat.task
     || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : seat.role === "user" ? t("turns.you") : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
   /** Which way a row goes between two seats, told from the responsible's side. */
   const ends = (from: string | null | undefined, to: string | null | undefined) => endsOf(from ? bySeat.get(from) : undefined, to ? bySeat.get(to) : undefined, nameOf);
@@ -124,8 +124,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
       {groups.map((group, at) => <section key={group.rows.at(oldFirst ? 0 : -1)!.key} className={`flex gap-2 ${at ? "border-t border-rule" : ""}`}>
         <SeatName seat={group.seat} pressed={!only && filter === group.seat?.key} choose={only || !group.seat ? null : () => choose(filter === group.seat!.key ? null : group.seat!.key)} />
         <div className="flex min-w-0 flex-1 flex-col">
-          {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{group.seat.role === "childMember" ? t("reportFeed.row.party.member") : role(group.seat)}</span>
-            {!isAsker(group.seat) && <span className="text-soft">{[shortModel(group.seat.modelId ?? ""), group.seat.role === "childMember" && group.seat.task].filter(Boolean).join(" · ")}</span>}</span>}
+          {rails && group.seat && <span className="flex items-center gap-1.5 pt-2.5"><SeatMark role={group.seat.role} /><span className="font-semibold" style={{ color: seatTint(group.seat) }}>{role(group.seat)}</span>
+            {!isAsker(group.seat) && <span className="text-soft">{shortModel(group.seat.modelId ?? "")}</span>}</span>}
           <ol className="m-0 flex min-w-0 flex-1 list-none flex-col p-0 [&>li:last-child]:flex-1">{group.rows.map(item => {
             const said = item.kind === "record" ? markOf(verdictAt.get(item.key), item.row.report.picks) : null;
             const track = rails ? <Rail item={item} said={said} oldFirst={oldFirst} /> : <Track item={item} said={said} working={working(item)} {...lines} />;
@@ -149,7 +149,7 @@ const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kin
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
 const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.question?.askedTo
   // The Task a question was put to answers it by its responsible: never by a member of that Task.
-  ? work.seats.find(seat => seat.task === verdict.question?.askedTo && seat.role !== "member" && seat.role !== "childMember")?.key ?? null : verdict.by === "asker" ? job.asker
+  ? work.seats.find(seat => seat.task === verdict.question?.askedTo && seat.role !== "member")?.key ?? null : verdict.by === "asker" ? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;
 
 function Heads({ columns }: { columns: readonly Column[] }) {
@@ -165,13 +165,12 @@ function Heads({ columns }: { columns: readonly Column[] }) {
 function SeatName({ seat, pressed, choose }: { seat: TurnSeat | undefined; pressed: boolean; choose: (() => void) | null }) {
   const { t, role } = useTurnWords();
   if (!seat) return <span className="-ml-1 w-21 flex-none narrow:hidden" />;
-  const name = seat.role === "childMember" ? t("reportFeed.row.party.member") : role(seat);
+  const name = role(seat);
   return <button type="button" disabled={!choose} aria-pressed={pressed} aria-label={choose ? t("turns.filter.only", { who: `${role(seat)} ${seatModel(seat)}`.trim() }) : undefined} onClick={choose ?? undefined}
     className="-ml-1 mt-1.5 flex w-21 flex-none flex-col self-start rounded-sm px-1 py-1 text-left enabled:hover:bg-hover enabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:hidden">
     <span className="flex items-start gap-1" style={{ color: seatTint(seat) }}><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span><span className="min-w-0 leading-tight">
       <span className={`block py-px font-semibold [word-break:auto-phrase] ${seat.role === "coordinator" ? "text-micro leading-tight" : ""}`}>{name}</span>
-      {seat.modelId && seat.role !== "coordinator" && <span className="block truncate text-soft">{shortModel(seat.modelId)}</span>}
-      {seat.role === "childMember" && <span className="block text-soft">{seat.task}</span>}</span></span></button>;
+      {seat.modelId && seat.role !== "coordinator" && <span className="block truncate text-soft">{shortModel(seat.modelId)}</span>}</span></span></button>;
 }
 
 type Lines = { columns: readonly Column[]; column: (seat: string | null | undefined) => number; oldFirst: boolean; rails: boolean };

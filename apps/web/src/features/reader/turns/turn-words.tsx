@@ -6,8 +6,8 @@ import { agentModelName } from "@/domain/agent-label";
 import { isAsker, sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
 
-const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask", childMember: "member" };
-const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--ink)", member: "var(--muted)", child: "var(--muted)", childMember: "var(--soft)" };
+const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask" };
+const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--ink)", member: "var(--muted)", child: "var(--muted)" };
 /** The same marks History's tags use for who is who. */
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
 export const seatTint = (seat: TurnSeat) => isAsker(seat) ? SEAT_TINT[seat.role] : undefined;
@@ -58,7 +58,7 @@ export function useTurnWords() {
   const clock = useFeedClock(true);
   /** Japanese and Chinese set a space between Latin letters and their own particles. */
   const spaced = (word: string) => (locale.startsWith("ja") || locale.startsWith("zh")) && /[\x21-\x7e]$/.test(word) ? `${word} ` : word;
-  const role = (seat: TurnSeat) => seat.role === "child" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}` : seat.role === "childMember" ? t("turns.memberOf", { task: seat.task })
+  const role = (seat: TurnSeat) => seat.role === "child" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}`
     : t(`reportFeed.row.party.${seat.role === "user" ? "you" : seat.role === "owner" ? "self" : seat.role}`);
   const length = (ms: number) => {
     const minutes = Math.round(ms / 60_000);
