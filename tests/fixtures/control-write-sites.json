@@ -203,6 +203,13 @@
     "status": "touch"
   },
   {
+    "file": "apps/backend/src/control/result-decisions.ts",
+    "sql": "INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context, subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "table": "result_decisions",
+    "line": 218,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET received_at=? WHERE return_id=? AND wake_request_id=?",
     "table": "return_deliveries",
