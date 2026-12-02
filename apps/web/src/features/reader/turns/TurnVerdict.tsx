@@ -12,7 +12,7 @@ function useJudge(verdict: TurnVerdict, by: string | null, taskId: string) {
   const { t } = useTurnWords();
   const parent = useContext(FeedTask)?.parent;
   const asked = verdict.question?.askedTo, parentName = parent ? t("turns.parentOf", { task: parent }) : t("reportFeed.row.party.parent");
-  return !verdict.question ? verdict.by === "asker" ? parentName : by : asked === null ? t("reportFeed.row.party.you") : asked === taskId ? t("reportFeed.row.party.self")
+  return !verdict.question ? verdict.by === "asker" ? parentName : verdict.by === "user" ? t("turns.you") : by : asked === null ? t("turns.you") : asked === taskId ? t("reportFeed.row.party.self")
     : asked === parent ? parentName : asked!;
 }
 const ink = (verdict: TurnVerdict) => sentBack(verdict) ? SENT_BACK_INK : verdictTone(verdict);
@@ -23,9 +23,9 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
 export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
   const { t, clock } = useTurnWords();
   const said = useRowWords()("verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
-  return <span data-verdict={verdict.code} className="min-w-0 [word-break:auto-phrase]"><span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
-    <span className="inline-block first-letter:uppercase"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
-    {at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span>;
+  // The mark stays at the head of its words, which wrap beside it.
+  return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
+    <span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} />{at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span></span>;
 }
 /** Under a verdict: why a result was not used, and what came of a result sent back. */
 export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {

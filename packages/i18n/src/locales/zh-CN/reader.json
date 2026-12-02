@@ -632,7 +632,8 @@
     },
     "within": "（{{what}}）",
     "work": "工作详情",
-    "workUnread": "无法读取工作详情"
+    "workUnread": "无法读取工作详情",
+    "you": "你"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

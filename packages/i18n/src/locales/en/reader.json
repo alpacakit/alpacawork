@@ -678,7 +678,8 @@
     },
     "within": " ({{what}})",
     "work": "Work details",
-    "workUnread": "Could not read the work details"
+    "workUnread": "Could not read the work details",
+    "you": "you"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

@@ -73,7 +73,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const many = (seat: TurnSeat) => work.seats.filter(each => role(each) === role(seat)).length > 1;
   /** As its column is headed: a child by its id alone, so a phone's line holds the sentence. */
   const nameOf = (seat: TurnSeat) => (seat.role === "childMember" ? t("reportFeed.row.party.member") : seat.role === "child" && seat.task
-    || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
+    || (seat.role === "parent" && seat.task ? t("turns.parentOf", { task: seat.task }) : seat.role === "user" ? t("turns.you") : role(seat))) + (many(seat) && seat.modelId ? ` ${shortModel(seat.modelId)}` : "");
   /** Which way a row goes between two seats, told from the responsible's side. */
   const ends = (from: string | null | undefined, to: string | null | undefined) => endsOf(from ? bySeat.get(from) : undefined, to ? bySeat.get(to) : undefined, nameOf);
   const naming = (key: string | null | undefined) => { const seat = key ? bySeat.get(key) : undefined; return seat ? nameOf(seat) : null; };

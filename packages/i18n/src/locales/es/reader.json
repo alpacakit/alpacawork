@@ -725,7 +725,8 @@
     },
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
-    "workUnread": "No se pudieron leer los detalles del trabajo"
+    "workUnread": "No se pudieron leer los detalles del trabajo",
+    "you": "ti"
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

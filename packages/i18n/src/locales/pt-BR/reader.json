@@ -725,7 +725,8 @@
     },
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
-    "workUnread": "Não foi possível ler os detalhes do trabalho"
+    "workUnread": "Não foi possível ler os detalhes do trabalho",
+    "you": "você"
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
