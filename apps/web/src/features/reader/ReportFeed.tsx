@@ -526,8 +526,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     isFetching: catchingUp || history.isFetching,
     fetchNextPage: () => history.fetchNextPage(),
   }, column, AHEAD);
-  // Whatever changes the rows' places glides them there: a report arriving at the top, the working row or the questions
-  // bar appearing above the reports, growing or going, a report's words growing with new facts (useListMotion).
+  // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
+  // the reports, growing or going, a report's words growing with new facts (useListMotion). The questions bar above the
+  // list moves its own height (QuestionsBar).
   // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in
   // History's own order (a report at the same time as the newest is news too), whether written just now or while the
   // saved History stood here. Only reports are counted: neither a day's divider (one arriving above every report,
@@ -542,7 +543,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       return before.length > 0 && before.every(other => !!(item.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING));
     },
     list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
-    // The rows read and draw their own facts (the working row, the questions bar, a report's words), past what `deps` say.
+    // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
@@ -600,8 +601,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <UrlImageSlider images={gallery} />
       <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
-      <div data-history-head className="ml-2 pl-(--gutter) [--gutter:--spacing(4)]"><QuestionsBar task={task} /></div>
-      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-3 [--gutter:--spacing(4)] [--rail:-1px]">
+      <div data-history-head><QuestionsBar task={task} /></div>
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-3 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
       <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
       <AssignedRow task={task} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
@@ -1364,13 +1365,18 @@ function QuestionsBar({ task }: { task: TaskDetail }) {
   const { t } = useTranslation('reader');
   const clock = useFeedClock();
   const label = useFeedClock(true);
-  const questions = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
+  const asked = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
   const [open, setOpen] = useState(false);
-  // It comes and goes as the questions do, its height moving as every disclosure's does, so the turns under it glide.
+  // It comes and goes as the questions do, its height moving as every disclosure's does, so the turns under it glide:
+  // going, it folds with the last questions it said still in it.
+  const said = useRef(asked);
+  if (asked.length) said.current = asked;
+  const questions = said.current;
   if (!questions.length) return <DisclosureBody open={false}>{null}</DisclosureBody>;
   const go = (question: (typeof questions)[number]) => useTimeView.getState().pick(task.id, logKey(question.taskId, question.id));
   const one = questions.length === 1 ? questions[0]! : null;
-  return <DisclosureBody open><div data-questions-bar className="border-b border-rule">
+  // Its words start where the turns' do, and its rule runs the width the figures' line above it does.
+  return <DisclosureBody open={asked.length > 0}><div data-questions-bar={asked.length > 0 || undefined} className="border-b border-rule pl-6">
     <button type="button" aria-expanded={one ? undefined : open} onClick={() => one ? go(one) : setOpen(!open)}
       aria-label={one ? t('reportFeed.goQuestion', { title: one.title }) : t('reportFeed.listQuestions', { count: questions.length })}
       className={`${ROW_HEAD} ${headEnd(false, 'min-h-11')} w-full items-center text-left text-sm`}>
