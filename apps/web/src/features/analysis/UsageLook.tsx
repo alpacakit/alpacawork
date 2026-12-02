@@ -69,10 +69,11 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
       ever={taskEver && format("tasks", taskEver.counts.finished)} />}
   </Leads>;
 
-  const points = view.series.points, today = view.head.today;
+  const points = view.series?.points ?? [], today = view.head.today;
   const launches = useLaunches(points, view, series, span, bucket, live);
   const calls = useCalls(points, view, span, bucket, live);
-  const taskPoints = tasks?.series.points.length === points.length ? tasks.series.points : null;
+  const taskSeries = tasks?.series?.points;
+  const taskPoints = taskSeries?.length === points.length ? taskSeries : null;
   // Amounts a bin: the token total (output, input and cache), run time and launches; and the finished tasks they went to.
   // The launches are the series' (under its filter) where they stand on the same bins, the use's otherwise.
   const amount = { tokens: (i: number) => tokens(points[i]!.counts), runMs: (i: number) => points[i]!.counts.runMs,

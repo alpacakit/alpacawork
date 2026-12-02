@@ -1,5 +1,4 @@
 import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
-import { commandRoute } from '@alpacawork/contract/command-path';
 import { TURNS_READ_MAX, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { useEffect, useRef } from 'react';
 import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
@@ -50,8 +49,8 @@ export const turnResources = {
   }),
   /** A request's whole words, read when it is opened: an accepted request never changes. */
   request: (root: string, task: string, turn: string, job: string) => queryOptions({
-    queryKey: ['analysis-turn-job', root, task, turn, job] as const,
-    queryFn: ({ signal }) => api.request(`${commandRoute('analysis/turn')}?${new URLSearchParams({ task, turn, job })}`, analysisTurnTextSchema, signal),
+    queryKey: ['history-turn-request', root, task, turn, job] as const,
+    queryFn: ({ signal }) => api.request(`task/turns?${new URLSearchParams({ task, turns: turn, job })}`, analysisTurnTextSchema, signal),
     staleTime: Infinity, retry: false,
   }),
   /** The Task's figures over its ended Runs, read again for each `version` of what they used. */

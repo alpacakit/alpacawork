@@ -1,33 +1,39 @@
+import { createHash } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { addTokenCounters, sumRunUsage, type RunContribution } from '@alpacawork/contract';
-import type { AnalysisTurnCounts, AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
+import { addTokenCounters, requestHeading, sumRunUsage, type RunContribution } from '@alpacawork/contract';
+import { compareRunIds } from '@alpacawork/contract/run';
+import type { AnalysisTurnCounts, AnalysisTurnDetail, AnalysisTurnInput, AnalysisTurnListInput, AnalysisTurnRole,
+  AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsList, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
+import type { Decision } from '../control/recorded-verdicts.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { tokenTotal, turnFacts, turnLaunch } from '../receiver/history-turn-work.js';
-import { excerpt } from '../receiver/history-turn-words.js';
-import type { HistoryTurnRecords } from '../receiver/history-turn-records.js';
-import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
-import { recordedTurnSteps } from '../receiver/task-reads.js';
+import { tokenTotal, turnLaunch } from '../receiver/history-turn-work.js';
+import { excerpt, reportWords } from '../receiver/history-turn-words.js';
+import type { PublishedFrame, RecordsReader, TaskBundle } from '../receiver/projection-contract.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
-import { type ModelRun, modelRun, median } from './rules.js';
+import { modelRun, median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
+import { attribution, turnIndex, type LinkedRun, type Turn, type TurnIndex } from './turns.js';
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
-import { askWords, turnAsk, turnAsker } from './turn-words.js';
 
-type Usage = { total: AnalysisTurnUsage; liveFrom: readonly number[] };
-type Coordinator = { id: string; usage: RunContribution };
-type SummaryRow = Omit<AnalysisTurnRow, 'owner' | 'launches' | 'runMs' | 'tokens' | 'tokensUnknown' | 'live' | 'value'>;
-type Summary = { row: SummaryRow; from: number; owner: ModelRun | null; usage: Usage; coordinator: Coordinator[];
-  ids: string[]; link: AnalysisTurnCounts['link'] };
-type Group = { key: string; label: string };
-const alone = (key: string, label = key): Group[] => [{ key, label }];
+const takenCounts = (): AnalysisTurnCounts['taken'] =>
+  ({ adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0, unknown: 0 });
+const roleOf = (run: LinkedRun['run']): AnalysisTurnRole => run.role === 'worker' ? 'member' : run.role;
+const modelOf = (run: LinkedRun['run'], models: ReadonlyMap<string, string>) => {
+  const { name, effort } = usageIdentity(modelRun(run), models);
+  return { agent: run.agent, model: name, effort };
+};
 
-export function turnUsage(launches: Iterable<RunContribution | null>, now: number | null): AnalysisTurnUsage {
-  const { runs, ...usage } = sumRunUsage(launches, now);
-  return { launches: runs, ...usage };
+function contribution({ run }: LinkedRun): RunContribution | null {
+  const usage = turnLaunch(run);
+  // The provider's cumulative delta may include work that preceded this Run.
+  return usage && run.usage?.includesEarlier ? { ...usage, tokens: null } : usage;
 }
-
+function usageOf(runs: Iterable<RunContribution | null>, now: number): AnalysisTurnUsage {
+  const { runs: launches, ...usage } = sumRunUsage(runs, now);
+  return { launches, ...usage };
+}
 function addUsage(sum: AnalysisTurnUsage, usage: AnalysisTurnUsage) {
   sum.launches += usage.launches;
   sum.runMs += usage.runMs;
@@ -35,198 +41,299 @@ function addUsage(sum: AnalysisTurnUsage, usage: AnalysisTurnUsage) {
   sum.tokensUnknown += usage.tokensUnknown;
   if (usage.tokens) sum.tokens = addTokenCounters(sum.tokens, usage.tokens);
 }
-const emptyLinks = () => ({ request: 0, caller: 0, return: 0, time: 0 });
 
-function* summary(records: RecordsReader, task: string, project: string, self: boolean): Generator<void, Summary[], void> {
-  const index: HistoryTurnRecords = yield* recordedTurnSteps(records, task);
-  const title = index.bundles.get(task)!.task.meta.title, rows: Summary[] = [];
-  for (const turn of index.turns.values()) {
-    const { boundary, merged } = turn, facts = turnFacts(index, task, turn);
-    const launches: RunContribution[] = [], coordinator: Coordinator[] = [], ids: string[] = [];
-    const agents = new Set<string>(), link = emptyLinks();
-    let first: { run: ModelRun; at: number; number: number } | undefined;
-    for (const run of facts.runs) {
-      yield;
-      if (self && run.task !== task) continue;
-      const usage = turnLaunch(run);
-      if (!usage) continue;
-      launches.push(usage);
-      if (!usage.live) ids.push(run.id);
-      agents.add(run.placementId);
-      link[index.links.get(run.id)!]++;
-      if (run.task !== task || run.role !== 'owner') continue;
-      const number = Number(run.id.slice(1));
-      if (!first || usage.started < first.at || usage.started === first.at && number < first.number)
-        first = { at: usage.started, number, run: modelRun(run) };
-    }
-    for (const run of turn.coordinator) {
-      const usage = turnLaunch(run);
-      if (usage) coordinator.push({ id: run.id, usage });
-    }
-    const ask = turnAsk(boundary), preview = ask && askWords(ask);
-    const words = excerpt(preview?.words ?? '', 120, preview?.more);
-    rows.push({ row: { task, title, project, turn: boundary.key, from: boundary.from, resultAt: boundary.result?.at ?? null, by: turnAsker(ask),
-      ...words, asks: boundary.asks.length, agents: agents.size, wall: facts.ms, verdicts: facts.decisions.map(({ taken: { code, cause } }) => ({ code, cause })),
-      reasons: facts.reasons, merged }, from: Date.parse(boundary.from), owner: first?.run ?? null,
-      usage: { total: turnUsage(launches, null), liveFrom: launches.flatMap(run => run.live ? [run.started] : []) }, coordinator, ids, link });
-    yield;
-  }
-  return rows;
+function repliesOf(turn: Turn, includes: (task: string) => boolean) {
+  const replies = turn.replies.filter(reply => includes(reply.task))
+    .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const first = new Map<string, string>();
+  for (const reply of replies) if (reply.kind !== 'message' && !first.has(reply.task)) first.set(reply.task, reply.at);
+  const direct = [...turn.direct].filter(includes);
+  const resultAt = direct.length
+    ? direct.every(task => first.has(task)) ? direct.map(task => first.get(task)!).sort().at(-1)! : null
+    : replies.find(reply => reply.kind === 'message')?.at ?? null;
+  return { replies, resultAt, wall: resultAt === null ? null : Math.max(0, Date.parse(resultAt) - Date.parse(turn.origin.at)) };
 }
 
-const outcomes = (row: SummaryRow): readonly (AnalysisTurnRow['verdicts'][number]['code'] | 'none')[] =>
-  row.verdicts.length ? [...new Set(row.verdicts.map(verdict => verdict.code))] : ['none' as const];
+function reasonKeys(turn: Turn, decisions: Iterable<Decision>, includes: (task: string) => boolean) {
+  const reasons = new Set<string>();
+  for (const request of turn.requests) if (includes(request.taskId) && request.reason?.placed)
+    reasons.add(`placed:${request.reason.placed.code}`);
+  for (const { task, log } of turn.notes) {
+    if (!includes(task)) continue;
+    if (log.reason?.trigger) reasons.add(`trigger:${log.reason.trigger.code}`);
+    if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
+  }
+  for (const { taken } of decisions) if (taken.cause) reasons.add(`taken:${taken.cause}`);
+  return [...reasons].sort();
+}
 
-function groups(input: AnalysisTurnsInput, item: Summary, owner: AnalysisTurnRow['owner'], frame: PublishedFrame, tallies: ReadonlyMap<string, Tally>): Group[] {
+function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes: (task: string) => boolean,
+  models: ReadonlyMap<string, string>, now: number): AnalysisTurnsView {
+  const { origin } = turn;
+  const requests = turn.requests.filter(request => includes(request.taskId));
+  if (input.job) {
+    const request = requests.find(request => request.id === input.job);
+    if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: request.body };
+    if (origin.id === input.job) return { source: 'user', text: origin.text };
+    throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn');
+  }
+
+  type Entry = AnalysisTurnDetail['records'][number];
+  const work: { at: string; id: string; entry: Entry }[] = [];
+  const { replies, resultAt, wall } = repliesOf(turn, includes);
+  const runs = turn.runs.filter(({ run }) => run.task === null || includes(run.task));
+  const assigned = runs.filter(({ link }) => attribution(link) === 'assigned');
+  for (const item of runs) {
+    const { run, link } = item;
+    work.push({ at: run.created_at, id: run.id, entry: { type: 'run', run: {
+      id: run.id, task: run.task, request: run.requestId, role: roleOf(run), ...modelOf(run, models), state: run.state,
+      startedAt: run.started_at, endedAt: run.ended_at, usage: usageOf([contribution(item)], now), attribution: attribution(link),
+      link: link.basis, includesEarlier: run.usage?.includesEarlier ?? false,
+      returns: (index.returns.get(run.requestId) ?? []).map(row => row.id),
+    } } });
+  }
+  for (const request of requests) {
+    const heading = requestHeading(request.body);
+    work.push({ at: request.submittedAt, id: request.id, entry: { type: 'request', request: {
+      id: request.id, task: request.taskId, at: request.submittedAt, ...excerpt(heading.words, 200, heading.more),
+      ...(request.reason?.placed && { placed: request.reason.placed }),
+    } } });
+  }
+  for (const { text, ...reply } of replies) {
+    const words = reportWords(text);
+    work.push({ at: reply.at, id: reply.id, entry: { type: 'reply', reply: { ...reply, ...excerpt(words.words, 200, words.more) } } });
+  }
+  for (const { entry, taken, task, run, attribution } of turn.decisions.values()) {
+    if (!includes(task)) continue;
+    work.push({ at: entry.at, id: entry.id, entry: { type: 'decision', id: entry.id, at: entry.at, taken,
+      run, attribution } });
+  }
+  work.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id) || a.entry.type.localeCompare(b.entry.type));
+  const version = createHash('sha256').update(JSON.stringify(work.map(({ entry }) => entry.type === 'run'
+    ? [entry.run.id, entry.run.state, entry.run.endedAt, entry.run.attribution, entry.run.link, entry.run.model] : entry))).digest('base64url');
+  const page = pageOf(work, ['turn', origin.id, input.task, input.scope, version], input.cursor, input.limit ?? 50,
+    { fits: pageBytes(item => item.entry), invalidCursor: 'The turn has changed or the cursor belongs to another selection. Start again without a cursor.' });
+  return { turn: origin.id, from: origin.at, origin: origin.kind, text: origin.text, resultAt, wall,
+    usage: usageOf(assigned.map(contribution), now), records: page.rows.map(item => item.entry), total: page.total, cursor: page.cursor };
+}
+
+type Group = { key: string; label: string };
+type Taken = keyof AnalysisTurnCounts['taken'];
+const alone = (key: string, label = key): Group[] => [{ key, label }];
+
+function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Set<AnalysisTurnRole>,
+  codes: Set<Taken>, tallies: ReadonlyMap<string, Tally>, runs: readonly LinkedRun[], records: RecordsReader): Group[] {
+  const { owner } = row;
   switch (input.by) {
+    case 'model': {
+      if (!owner) return alone('owner:none', 'No owner Run');
+      const { key, label } = modelKeyOf(owner.model, owner.effort);
+      return [{ key, label }];
+    }
     case 'agent': return owner ? alone(owner.agent) : alone('owner:none', 'No owner Run');
-    case 'model': return owner ? [modelKeyOf(owner.model, owner.effort)] : alone('owner:none', 'No owner Run');
-    case 'effort': return [usageGroup('effort', owner?.effort ?? null)];
-    case 'project': return alone(item.row.project, frame.records.bundle(item.row.project)?.task.meta.title ?? item.row.project);
-    case 'taken': return outcomes(item.row).map(key => ({ key, label: key }));
-    case 'skill': case 'mcp': return [...tools(item, input.by, tallies).values()];
+    case 'effort': {
+      const { key, label } = usageGroup('effort', owner?.effort ?? null);
+      return [{ key, label }];
+    }
+    case 'role': return [...roles].map(role => ({ key: role, label: role }));
+    case 'project': return alone(row.project, records.bundle(row.project)?.task.meta.title ?? row.project);
+    case 'taken': return [...codes].map(code => ({ key: code, label: code }));
+    case 'skill': case 'mcp': return [...toolGroups(runs, input.by, tallies).values()];
     default: return [];
   }
 }
 
-function tools(item: Summary, by: 'skill' | 'mcp', tallies: ReadonlyMap<string, Tally>) {
+function toolGroups(runs: readonly LinkedRun[], by: 'skill' | 'mcp', tallies: ReadonlyMap<string, Tally>) {
   const groups = new Map<string, Group>();
-  for (const id of tallyIds(item)) {
-    const tally = tallies.get(id);
+  for (const { run } of runs) {
+    const tally = tallies.get(run.id);
     if (tally && tally.state !== 'unsupported')
-      for (const group of tallyGroups(tally, by)) groups.set(group.key, group);
+      for (const { key, label } of tallyGroups(tally, by)) groups.set(key, { key, label });
   }
   return groups;
 }
 
-function* tallyIds(item: Summary) {
-  yield* item.ids;
-  for (const { id, usage } of item.coordinator) if (!usage.live) yield id;
-}
-
-function turnTime({ total, liveFrom }: Usage, now: number) {
-  return total.runMs + liveFrom.reduce((sum, started) => sum + Math.max(0, now - started), 0);
-}
-
-type Entry = { item: Summary; owner: AnalysisTurnRow['owner']; value: number | null };
-function valueOf({ usage, row }: Summary, value: AnalysisTurnsInput['value'], now: number): number | null {
+const orderValue = (row: AnalysisTurnRow, value: AnalysisTurnListInput['value'], usage: AnalysisTurnUsage) => {
   switch (value) {
-    case 'tokens': return tokenTotal(usage.total);
-    case 'output': return usage.total.tokens?.output ?? null;
-    case 'runMs': return turnTime(usage, now);
+    case 'tokens': return row.tokens;
+    case 'output': return usage.tokens?.output ?? null;
+    case 'runMs': return row.runMs;
     case 'wall': return row.wall;
-    case 'launches': return usage.total.launches;
+    case 'launches': return row.launches;
     default: return null;
   }
-}
-const byValue = (a: Entry, b: Entry) => (b.value ?? -1) - (a.value ?? -1) ||
-  b.item.from - a.item.from || b.item.row.turn.localeCompare(a.item.row.turn, 'en') || a.item.row.task.localeCompare(b.item.row.task, 'en');
+};
 
-function outputRow({ item, owner, value }: Entry, now: number): AnalysisTurnRow {
-  const { launches, tokensUnknown, live } = item.usage.total;
-  return { ...item.row, owner, launches, runMs: turnTime(item.usage, now), tokens: tokenTotal(item.usage.total), tokensUnknown, live, value };
+async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
+  project: string | null, ownProject: string | null, zone: string, records: RecordsReader, now: number,
+  models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<AnalysisTurnsList> {
+  const date = calendar(zone), today = date(now), candidates: { turn: Turn; task: string; at: number }[] = [];
+  let first = Infinity;
+  for (const turn of index.turns.values()) {
+    const task = [...turn.direct].find(includes) ?? [...turn.tasks].find(includes);
+    if (task) {
+      const at = Date.parse(turn.origin.at);
+      first = Math.min(first, at); candidates.push({ turn, task, at });
+    }
+    if (slices.due) await slices.pause();
+  }
+  const inScope = ({ run, link }: LinkedRun) => run.task !== null ? includes(run.task)
+    : !input.task || link.origins.some(id => [...index.turns.get(id)!.tasks].some(includes));
+  for (const item of index.runs) {
+    if (!inScope(item)) continue;
+    const usage = contribution(item);
+    if (usage) first = Math.min(first, usage.started);
+    if (slices.due) await slices.pause();
+  }
+  const range = input.period || input.from ? input : { ...input, period: input.task ? 'all' as const : '28d' as const };
+  const head = makeHead(project, zone, today, Number.isFinite(first) ? date(Math.min(now, first)) : null, range);
+  const { limit, cursor, ...filters } = input;
+  const selection = ['turns', project, ownProject, zone, head.period, Object.entries(filters).sort()];
+  const roleKey = input.by === 'role' ? input.key : undefined;
+  const turnOnly = input.taken !== undefined || input.reason !== undefined || input.minTokens !== undefined ||
+    input.key !== undefined && roleKey === undefined;
+  const otherUsage = turnOnly ? null : { merged: usageOf([], now), unknown: usageOf([], now) };
+  const counts: AnalysisTurnCounts = { turns: 0, unanswered: 0, oneRun: 0, wallMedianMs: null, tokensMedian: null,
+    taken: takenCounts(), usage: usageOf([], now), merged: otherUsage?.merged ?? null, unknown: otherUsage?.unknown ?? null };
+  const launchFilters = !!(input.role || input.model || input.effort || input.effortMissing || input.skill || input.mcp || roleKey);
+  const runMatches = (item: LinkedRun) => {
+    const { run } = item, role = roleOf(run);
+    return (!input.role || role === input.role) && (!roleKey || role === roleKey) &&
+      matchesUsage(usageIdentity(modelRun(run), models), input) &&
+      (!input.skill || toolGroups([item], 'skill', tallies).has(input.skill)) &&
+      (!input.mcp || toolGroups([item], 'mcp', tallies).has(input.mcp));
+  };
+  const entries: { row: AnalysisTurnRow; value: number | null }[] = [], tokens: number[] = [], wall: number[] = [];
+  const grouped = new Map<string, Group & { turns: number; oneRun: number; tokens: number | null; samples: number[]; taken: ReturnType<typeof takenCounts> }>();
+  const missingTallies = input.by === 'skill' || input.by === 'mcp' ? new Set<string>() : undefined;
+  for (const { turn, task, at } of candidates) {
+    if (slices.due) await slices.pause();
+    if (!inDays(date(at), head.period)) continue;
+    const runs = turn.runs.filter(({ run }) => run.task === null || includes(run.task));
+    const launched = runs.filter(item => contribution(item) !== null);
+    const assigned = launched.filter(({ link }) => attribution(link) === 'assigned');
+    const considered = launchFilters ? assigned.filter(runMatches) : assigned;
+    if (launchFilters && !considered.length) continue;
+    const usage = usageOf(assigned.map(contribution), now), sum = tokenTotal(usage);
+    if (input.minTokens !== undefined && (sum ?? -1) < input.minTokens) continue;
+    const ownerRun = assigned.map(({ run }) => run)
+      .filter(run => run.role === 'owner' && run.task !== null && turn.direct.has(run.task))
+      .sort((a, b) => Date.parse(a.started_at!) - Date.parse(b.started_at!) || compareRunIds(a, b))[0];
+    const owner = ownerRun ? modelOf(ownerRun, models) : null;
+    const decisions = [...turn.decisions.values()].filter(decision => includes(decision.task)).sort((a, b) => a.entry.at.localeCompare(b.entry.at));
+    const known = decisions.filter(decision => decision.attribution === 'assigned');
+    const verdicts = known.map(({ taken: { code, cause } }) => ({ code, cause }));
+    const codes = new Set<Taken>(verdicts.map(v => v.code));
+    if (known.length !== decisions.length) codes.add('unknown');
+    if (!codes.size) codes.add('none');
+    if (input.taken && !codes.has(input.taken)) continue;
+    const reasons = reasonKeys(turn, known, includes);
+    if (input.reason && !reasons.includes(input.reason)) continue;
+    const reply = repliesOf(turn, includes), heading = requestHeading(turn.origin.text ?? '');
+    const row = { task, project: records.projectOf(task), title: records.bundle(task)!.task.meta.title, turn: turn.origin.id,
+      from: turn.origin.at, resultAt: reply.resultAt, origin: turn.origin.kind, ...excerpt(heading.words, 120, heading.more),
+      owner, launches: usage.launches, runMs: usage.runMs, wall: reply.wall, tokens: sum, tokenParts: usage.tokens, tokensUnknown: usage.tokensUnknown,
+      live: usage.live, verdicts, reasons };
+    const roles = new Set(considered.map(item => roleOf(item.run)));
+    const keys = groupKeys(input, row, roles, codes, tallies, considered, records);
+    if (input.key && !keys.some(key => key.key === input.key)) continue;
+    counts.turns++;
+    counts.unanswered += Number(reply.resultAt === null);
+    const oneRun = Number(launched.length === 1 && assigned.length === 1);
+    counts.oneRun += oneRun;
+    for (const code of codes) counts.taken[code]++;
+    addUsage(counts.usage, usage);
+    if (sum !== null) tokens.push(sum);
+    if (reply.wall !== null) wall.push(reply.wall);
+    if (input.by && !input.key) {
+      if (missingTallies) for (const { run } of considered) {
+        const tally = tallies.get(run.id);
+        if (run.ended_at && (!tally || tally.state === 'unsupported')) missingTallies.add(run.id);
+      }
+      for (const key of keys) {
+        const group = grouped.get(key.key) ?? { ...key, turns: 0, oneRun: 0, tokens: null, samples: [], taken: takenCounts() };
+        const amount = input.by === 'role' ? tokenTotal(usageOf(considered.filter(item => roleOf(item.run) === key.key).map(contribution), now)) : sum;
+        group.turns++;
+        group.oneRun += oneRun;
+        if (amount !== null) { group.tokens = (group.tokens ?? 0) + amount; group.samples.push(amount); }
+        for (const code of codes) group.taken[code]++;
+        grouped.set(key.key, group);
+      }
+    } else entries.push({ row, value: orderValue(row, input.value, usage) });
+  }
+  // A Run without one proved origin belongs here once, using its own start day instead of any candidate turn's day.
+  if (otherUsage) for (const item of index.runs) {
+    if (slices.due) await slices.pause();
+    const status = attribution(item.link);
+    if (status === 'assigned' || !inScope(item) || !runMatches(item)) continue;
+    const usage = contribution(item);
+    if (usage && inDays(date(usage.started), head.period)) addUsage(otherUsage[status], usageOf([usage], now));
+  }
+  counts.tokensMedian = median(tokens);
+  counts.wallMedianMs = median(wall);
+  if (input.by && !input.key) {
+    const rows = [...grouped.values()].sort((a, b) => b.turns - a.turns || a.label.localeCompare(b.label) || a.key.localeCompare(b.key))
+      .map(({ samples, ...group }) => ({ ...group, tokensMedian: median(samples) }));
+    const page = pageOf(rows, [...selection, signature(rows.map(row => row.key))], cursor, limit ?? 20, { fits: pageBytes(row => row) });
+    return { head, counts, rows: null, breakdown: { by: input.by, rows: page.rows,
+      ...(missingTallies && { usesUnknown: missingTallies.size }) }, total: page.total, cursor: page.cursor };
+  }
+  entries.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || b.row.from.localeCompare(a.row.from) || b.row.turn.localeCompare(a.row.turn));
+  const rows = entries.map(({ row }) => row);
+  return { head, counts, ...pageOf(rows, [...selection, signature(rows.map(row => row.turn))], cursor, limit ?? 20,
+    { fits: pageBytes(row => row) }), breakdown: null };
 }
 
-/** Cache by top-level task and History version, keeping only the facts read by the list. */
+const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.stringify(keys)).digest('base64url');
+
+/** Reuse the causal index across reads of one published snapshot and authorization scope. */
 export class AnalysisTurnReader {
-  private generation?: string;
-  private kept = new Map<string, { pv: number; rows: Promise<Summary[]> }>();
+  private readonly snapshots = new WeakMap<RecordsReader, Map<string, Promise<TurnIndex>>>();
 
   async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
     models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
-    if (this.generation !== frame.generation) { this.generation = frame.generation; this.kept = new Map(); }
-    const cache = this.kept, records = frame.records, slices = new Slices(20);
+    const { records } = frame, slices = new Slices(20);
     const project = analysisProject(input.project, ownProject);
     const allows = matchingProject(id => {
       const meta = records.bundle(id)?.task.meta;
       return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
     }, project, ownProject);
-    const scope = input.scope ?? 'self', zone = input.timeZone ?? timeZone, date = calendar(zone), now = Date.now();
-    const candidates: Summary[] = [];
-    let first = Infinity;
-
-    for (const id of input.task ? [input.task] : records.taskIds()) {
+    const isTask = (id: string) => {
       const meta = records.bundle(id)?.task.meta;
-      const parent = meta?.parentId ? records.bundle(meta.parentId)?.task.meta : undefined;
-      const projectId = meta?.kind === 'task' && meta.lifecycle !== 'deleted' ? records.projectOf(id) : undefined;
-      const included = projectId && allows(projectId);
-      if (input.task && !included) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
-      if (included && (input.task || parent?.kind === 'project')) {
-        const self = !!input.task && scope === 'self';
-        const key = self ? `${id}:self` : id, pv = frame.requiredPv.history[id] ?? 0, held = cache.get(key);
-        let current = held?.pv === pv ? held : undefined;
-        if (!current) {
-          current = { pv, rows: slices.finish(summary(records, id, projectId, self)) };
-          if (!held || held.pv <= pv) cache.set(key, current);
-        }
-        let available: Summary[];
-        try { available = await current.rows; }
-        catch (error) { if (cache.get(key) === current) cache.delete(key); throw error; }
-        for (const item of available) {
-          first = Math.min(first, item.from); candidates.push(item);
+      return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
+    };
+    if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+    if (input.task && !allows(records.projectOf(input.task)))
+      throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
+    const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
+    const includes = (id: string) => scope === null || scope.has(id);
+    const key = JSON.stringify([project, ownProject]);
+    let cache = this.snapshots.get(records);
+    if (!cache) this.snapshots.set(records, cache = new Map());
+    let reading = cache.get(key);
+    if (!reading) {
+      reading = (async () => {
+        const bundles: TaskBundle[] = [];
+        for (const id of records.taskIds()) {
+          if (isTask(id) && allows(records.projectOf(id))) bundles.push(records.bundle(id)!);
           if (slices.due) await slices.pause();
         }
-      }
-      if (slices.due) await slices.pause();
+        const visibleMessage = (id: string) =>
+          records.messageTasks(id).every(task => allows(records.projectOf(task)));
+        return slices.finish(turnIndex(records, bundles, visibleMessage));
+      })();
+      cache.set(key, reading);
     }
-
-    const today = date(now), head = makeHead(project, zone, today, Number.isFinite(first) ? date(Math.min(now, first)) : null, input);
-    const selection = ['turns', project, ownProject, zone, head.period, input.task, input.task && scope, input.by, input.key, input.value,
-      input.model, input.effort, input.effortMissing === true, input.skill, input.mcp, input.taken, input.reason];
-    const breakdown = !!input.by && !input.key;
-    const missingTallies = breakdown && (input.by === 'skill' || input.by === 'mcp') ? new Set<string>() : undefined;
-    const grouped = new Map<string, { key: string; label: string; turns: number; tokens: number | null; fix: number }>();
-    const counts: AnalysisTurnCounts = { turns: 0, unanswered: 0, oneRun: 0, wallMedianMs: null, tokensMedian: null,
-      taken: { adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0 },
-      usage: turnUsage([], null), coordinator: turnUsage([], null), link: emptyLinks() };
-    const coordinator = new Map<string, RunContribution>(), entries: Entry[] = [], tokens: number[] = [], wall: number[] = [];
-    for (const item of candidates) {
-      if (slices.due) await slices.pause();
-      const codes = outcomes(item.row);
-      if (!inDays(date(item.from), head.period) || input.taken && !codes.includes(input.taken)) continue;
-      if (input.reason && !item.row.reasons.includes(input.reason)) continue;
-      const identity = item.owner && usageIdentity(item.owner, models);
-      if (!matchesUsage(identity ?? { name: '', effort: null }, input)) continue;
-      if (input.skill && !tools(item, 'skill', tallies).has(input.skill)) continue;
-      if (input.mcp && !tools(item, 'mcp', tallies).has(input.mcp)) continue;
-      const owner = item.owner && identity ? { agent: item.owner.agent, model: identity.name, effort: identity.effort } : null;
-      const keys = groups(input, item, owner, frame, tallies);
-      if (input.key && !keys.some(row => row.key === input.key)) continue;
-      const { total } = item.usage, sum = tokenTotal(total);
-      counts.turns++;
-      counts.unanswered += Number(item.row.resultAt === null);
-      counts.oneRun += Number(total.launches === 1);
-      for (const code of codes) counts.taken[code]++;
-      addUsage(counts.usage, { ...total, runMs: turnTime(item.usage, now) });
-      for (const key of Object.keys(counts.link) as (keyof typeof counts.link)[]) counts.link[key] += item.link[key];
-      for (const { id, usage } of item.coordinator) coordinator.set(id, usage);
-      if (sum !== null) tokens.push(sum);
-      wall.push(item.row.wall);
-      if (breakdown) {
-        if (missingTallies) for (const id of tallyIds(item)) {
-          const tally = tallies.get(id);
-          if (!tally || tally.state === 'unsupported') missingTallies.add(id);
-        }
-        for (const { key, label } of keys) {
-          const row = grouped.get(key) ?? { key, label, turns: 0, tokens: null, fix: 0 };
-          row.turns++;
-          if (sum !== null) row.tokens = (row.tokens ?? 0) + sum;
-          row.fix += Number(codes.includes('fix'));
-          grouped.set(key, row);
-        }
-      } else entries.push({ item, owner, value: valueOf(item, input.value, now) });
+    let index: TurnIndex;
+    try { index = await reading; }
+    catch (error) { if (cache.get(key) === reading) cache.delete(key); throw error; }
+    const now = Date.now();
+    const { turn: id, job, ...selection } = input;
+    if (id) {
+      const turn = index.turns.get(id);
+      if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
+      return detail(index, turn, { ...selection, turn: id, job }, includes, models, now);
     }
-    counts.coordinator = turnUsage(coordinator.values(), now);
-    counts.tokensMedian = median(tokens);
-    counts.wallMedianMs = median(wall);
-    const limit = input.limit ?? 20;
-    if (breakdown) {
-      const rows = [...grouped.values()].sort((a, b) => b.turns - a.turns || a.label.localeCompare(b.label, 'en') || a.key.localeCompare(b.key, 'en'));
-      const page = pageOf(rows, selection, input.cursor, limit, { fits: pageBytes(row => row) });
-      return { head, counts, rows: null, breakdown: { by: input.by!, rows: page.rows,
-        ...(missingTallies && { usesUnknown: missingTallies.size }) }, total: page.total, cursor: page.cursor };
-    }
-    const page = pageOf(entries.sort(byValue), selection, input.cursor, limit, { fits: pageBytes(item => outputRow(item, now)) });
-    return { head, counts, ...page, rows: page.rows.map(item => outputRow(item, now)), breakdown: null };
+    return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
   }
 }
