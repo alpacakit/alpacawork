@@ -63,7 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, type FeedTurn, type Told } from "@/domain/history-turns";
+import { feedTurns, turnRows, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { TurnHead } from "@alpacawork/contract";
 import { EVERYONE, held, TurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
@@ -608,11 +608,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} data-taken={turn.head?.takenLine} className="relative border-line [&_article]:border-b-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3 pb-3">
-          <ol className="m-0 flex list-none flex-col p-0">{turn.above.map((row, at) => <Fragment key={row.key}>{item(row, at === leadAt(turn))}
-              {/* The turn's verdict and work stand right under the record they are of; older records of the turn follow. */}
-              {at === leadAt(turn) && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}</Fragment>)}
-            {!turn.above.length && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}
-            {turn.asks.map(row => <Fragment key={row.key}>{item(row)}{turn.passed.has(row.key) && slips(turn, turn.passed.get(row.key)!, row)}</Fragment>)}</ol></li>)}</DayBase.Provider></ol></li>)}
+          <ol className="m-0 flex list-none flex-col p-0">{!turn.above.length && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}
+            {/* A turn's records in time order; its verdict and work stand right under the record they are of. */}
+            {turnRows(turn).map(row => { const lead = row === turn.above[leadAt(turn)];
+              return <Fragment key={row.key}>{item(row, lead)}{turn.passed.has(row.key) && slips(turn, turn.passed.get(row.key)!, row)}
+                {lead && turn.head && <TurnPlace live={turn.key === liveTurn?.key} reach={reachOf(turn)} {...workOf(turn)!} />}</Fragment>; })}</ol></li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>

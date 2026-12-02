@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, feedTurns, listedSeats, seatOutcome, seatsOfWork, takenLine, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, feedTurns, listedSeats, seatOutcome, seatsOfWork, takenLine, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -109,4 +109,10 @@ test("a turn keeps the line of how its result was last settled: adopted green, s
   expect(takenLine(v("continue"))).toBeNull();
   expect(takenLine(v("later"))).toBeNull();
   expect(takenLine(v("dropped"))).toBeNull();
+});
+
+test("a turn's records stand in time order, newest first, whatever part of the turn each is", () => {
+  const rows = (keys: [string, number][]) => keys.map(([key, minute]) => row(key, minute, "report") as unknown as HistoryRow);
+  const turn = { above: rows([["done", 13], ["error", 5]]), asks: rows([["again", 8], ["asked", 1]]) };
+  expect(turnRows(turn).map(each => each.key)).toEqual(["done", "again", "error", "asked"]);
 });

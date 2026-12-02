@@ -61,6 +61,13 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   });
 }
 
+/**
+ * A turn's records in time order, newest first: what it ended with and what was said or asked during it. Equal times
+ * keep what it ended with above what started it.
+ */
+export const turnRows = (turn: Pick<FeedTurn, "above" | "asks">): HistoryRow[] =>
+  [...turn.above, ...turn.asks].sort((a, b) => Date.parse(b.report.at) - Date.parse(a.report.at));
+
 export const sentBack = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
 export const setAside = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "dropped";
 export const notUsed = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => sentBack(verdict) || setAside(verdict);

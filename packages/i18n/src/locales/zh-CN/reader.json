@@ -430,7 +430,6 @@
       }
     },
     "responsible": {
-      "assigned": "已指派负责人",
       "replaced": "负责人已更换",
       "released": "负责人已解除"
     },
@@ -476,6 +475,7 @@
       "adopted": "采用",
       "dropped": "不采用",
       "failed": "因错误结束",
+      "interrupted": "中途结束",
       "leftSentBack": "退回后未再修改",
       "sentBack": "再次退回",
       "working": "正在修改"

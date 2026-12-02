@@ -430,7 +430,6 @@
       }
     },
     "responsible": {
-      "assigned": "責任者が付きました",
       "replaced": "責任者が替わりました",
       "released": "責任者が外れました"
     },
@@ -476,6 +475,7 @@
       "adopted": "採用",
       "dropped": "不採用",
       "failed": "エラーで終了",
+      "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
       "sentBack": "再度差し戻し",
       "working": "手直し中"

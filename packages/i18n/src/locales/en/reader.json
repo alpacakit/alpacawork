@@ -448,7 +448,6 @@
       }
     },
     "responsible": {
-      "assigned": "An owner was assigned",
       "replaced": "The owner was changed",
       "released": "The owner was released"
     },
@@ -496,6 +495,7 @@
       "adopted": "Adopted",
       "dropped": "Set aside",
       "failed": "Ended with an error",
+      "interrupted": "Ended partway",
       "leftSentBack": "Left sent back",
       "sentBack": "Sent back again",
       "working": "Being fixed"

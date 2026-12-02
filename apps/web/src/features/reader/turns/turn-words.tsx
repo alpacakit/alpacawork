@@ -87,7 +87,9 @@ export function Said({ k, values, tone, children }: { k: string; values: Record<
 /** How a result sent back ended: in its mark and its word, so never by colour alone. Nothing recorded, nothing said. */
 export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; quiet?: boolean }) {
   const { reader: t } = useFeedWords();
-  if (end === "reported" || end === "interrupted") return null;
+  if (end === "reported") return null;
+  // A fix that stopped or went wrong before its result: said calmly where only its kind of end is known.
+  if (end === "interrupted") return <span className="text-soft">{t("turns.end.interrupted")}</span>;
   const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack") : t(`turns.end.${end}`);
   if (end === "working") return <span className="text-soft">{word}</span>;
   // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.

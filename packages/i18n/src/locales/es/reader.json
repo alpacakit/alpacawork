@@ -467,7 +467,6 @@
       }
     },
     "responsible": {
-      "assigned": "Se asignó un responsable",
       "replaced": "Cambió el responsable",
       "released": "Se liberó al responsable"
     },
@@ -517,6 +516,7 @@
       "adopted": "Adoptado",
       "dropped": "Descartado",
       "failed": "Terminó con un error",
+      "interrupted": "Terminó a mitad",
       "leftSentBack": "Quedó devuelto",
       "sentBack": "Devuelto otra vez",
       "working": "En corrección"
