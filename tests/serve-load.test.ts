@@ -72,16 +72,67 @@ test('read marks, settings and the coordinator conversation publish current meta
     json({ expectedRevision: notices.revision, state: { version: 4, checkpoint: { at: new Date().toISOString(), tasks: {} }, reads: {} } }));
   assert.equal(saved.status, 200, await saved.clone().text());
   const settings = await (await fetch(new URL('/api/commands/settings/get', server.url))).json();
-  const changedSettings = await fetch(new URL('/api/commands/settings/set', server.url),
-    json({ key: 'theme', value: 'dark', expectedRevision: settings.revision }));
+  const set = (key: string, value: string | null, expectedRevision: string) =>
+    fetch(new URL('/api/commands/settings/set', server.url), json({ key, value, expectedRevision }));
+  const changedSettings = await set('theme', 'dark', settings.revision);
   assert.equal(changedSettings.status, 200);
   const settingsSaved = await changedSettings.json();
+  const sameSetting = await set('theme', 'dark', settingsSaved.revision);
+  assert.equal(sameSetting.status, 200);
+  assert.deepEqual(await sameSetting.json(), settingsSaved);
   const after = await live(server.url);
   assert.notEqual(after.person.coordinator, before.person.coordinator);
   assert.equal(after.person.settings, settingsSaved.revision);
   assert.ok(after.rev > before.rev);
   while (streamed.rev < after.rev) streamed = await stream.index();
   assert.deepEqual(streamed.person, after.person, 'SSE and GET receive the same current metadata');
+
+  const selected = await set('ai.language', 'ja-JP', settingsSaved.revision);
+  assert.equal(selected.status, 200);
+  const clearedLanguage = await set('ai.language', null, (await selected.json()).revision);
+  assert.equal(clearedLanguage.status, 200);
+  const inherited = await clearedLanguage.json();
+  const clearedAgain = await set('ai.language', null, inherited.revision);
+  assert.equal(clearedAgain.status, 200);
+  assert.deepEqual(await clearedAgain.json(), inherited);
+});
+
+test('a single Task read updates its baseline with a compact receipt and checks the previous revision', async t => {
+  const { root, start } = workspace(t);
+  const app = await start();
+  const previous = 'T1', opened = 'T2';
+  const baseline = { log: 1, state: 'todo', body: '0123abcd', turnKey: null };
+  const checkpoint = { at: new Date().toISOString(), tasks: { [previous]: baseline } };
+  const save = (state: unknown, expectedRevision: string | null) => fetch(new URL('/api/person/notices/save', app.url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, expectedRevision }),
+  });
+  const initial = await save({ version: 4, checkpoint, reads: { [previous]: baseline } }, null);
+  assert.equal(initial.status, 200);
+  const { revision } = await initial.json();
+  const read = { task: opened, baseline };
+  const response = await save(read, revision);
+  assert.equal(response.status, 200);
+  const receipt = await response.json();
+  assert.deepEqual(Object.keys(receipt), ['revision']);
+  assert.notEqual(receipt.revision, revision);
+  assert.equal((await save({ ...read, baseline: { ...baseline, log: 2 } }, revision)).status, 409);
+  assert.deepEqual(await (await save(read, receipt.revision)).json(), receipt);
+  const current = () => fetch(new URL('/api/person/notices', app.url)).then(response => response.json());
+  assert.deepEqual(await current(), { revision: receipt.revision,
+    state: { version: 4, checkpoint, reads: { [previous]: baseline, [opened]: baseline } } });
+
+  // The caller's base is stale after a hand edit even when the stored UUID is unchanged.
+  const file = join(root, '.alpacawork', 'notice-state.json');
+  const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const edited = { ...baseline, log: 8 };
+  stored.value.reads[previous] = edited;
+  fs.writeFileSync(file, JSON.stringify(stored));
+  const laterRead = { ...read, baseline: { ...baseline, log: 2 } };
+  assert.equal((await save(laterRead, receipt.revision)).status, 409);
+  const editedState = await current();
+  assert.notEqual(editedState.revision, receipt.revision);
+  assert.equal((await save(laterRead, editedState.revision)).status, 200);
+  assert.deepEqual((await current()).state.reads, { [previous]: edited, [opened]: laterRead.baseline });
 });
 
 test('Push\'s pass asks for the read marks without reading their file again until the file changes', async t => {
@@ -104,7 +155,11 @@ test('Push\'s pass asks for the read marks without reading their file again unti
     const file = join(root, '.alpacawork', 'notice-state.json');
     const stored = JSON.parse(readFileSync(file, 'utf8') as string);
     fs.writeFileSync(file, JSON.stringify({ ...stored, revision: 'edited' }));
-    assert.equal((await state.get()).revision, 'edited');
+    const changed = await state.get();
+    assert.notEqual(changed.revision, saved.revision);
+    assert.deepEqual(changed.state, saved.state);
+    assert.equal(state.revision(), changed.revision);
+    assert.equal(reads, 1);
   } finally { hook.mock.restore(); syncBuiltinESMExports(); }
 });
 

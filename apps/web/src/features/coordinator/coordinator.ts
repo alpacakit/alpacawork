@@ -380,6 +380,11 @@ function receive(next: CoordinatorConversation, request: number) {
   useConversation.setState({ seen, error: null, opening: taken,
     ...(wanted ? { wanted: false, open: true, engaged: true, focusRequested: true } : {}) });
 }
+/** Focusing the input needs no new snapshot while the stream already certifies the one held. */
+function currentConversation(root: string) {
+  return useConnection.getState().state === 'live' && !coordinatorReadState(queryClient, root).assessment.needsRead;
+}
+
 type Ui = Omit<View, 'conversation' | 'read' | 'trying'>;
 const useConversationUi = create<Ui>((set) => {
   const get = () => useConversation.getState();
@@ -407,7 +412,7 @@ const useConversationUi = create<Ui>((set) => {
   },
   setOpen: open => {
     set(open ? { open, engaged: true, wanted: false } : { open, expanded: false, listen: false, focusRequested: false, wanted: false });
-    if (open) void get().refresh();
+    if (open && !currentConversation(get().root)) void get().refresh();
   },
   setExpanded: expanded => {
     // Taken with the press in one update; the press's own read is the next one sent.

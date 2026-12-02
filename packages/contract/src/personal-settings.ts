@@ -160,3 +160,11 @@ export const noticeStateSchema = z.object({
 });
 export const noticeStateResponseSchema = z.object({ state: noticeStateSchema.nullable(), revision: z.string().nullable(),
   initialBaselines: z.record(taskIdSchema, noticeBaselineSchema).optional() });
+
+/** A read changes one Task's baseline in the reader's saved checkpoint. */
+export const noticeReadSchema = z.object({ task: taskIdSchema, baseline: noticeBaselineSchema }).strict();
+export const noticeReadAckSchema = z.object({ revision: z.string().min(1) });
+export type NoticeRead = z.infer<typeof noticeReadSchema>;
+export function withNoticeRead(state: z.infer<typeof noticeStateSchema>, { task, baseline }: NoticeRead) {
+  return { ...state, reads: { ...state.reads, [task]: baseline } };
+}

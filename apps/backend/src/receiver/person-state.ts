@@ -1,12 +1,12 @@
 import { uiLocaleFromAcceptLanguage } from '@alpacawork/core/ui-language';
 import { syncFile } from '@alpacawork/db';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync, type BigIntStats } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
 import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, textExcerpt } from '@alpacawork/core';
-import { defaultSettings, noticeStateSchema, readStoredSettings, personalSettings, validSetting, validSettingWrite,
+import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, validSetting, validSettingWrite,
   deleteSnippet, foldSnippet, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
   type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
@@ -167,7 +167,8 @@ export function createPersonSettings(root: string, definitions: readonly Setting
         if (key === 'push.quiet' || key === 'push.quietFrom' || key === 'push.quietTo' ||
           (timeZone !== undefined && timeZone !== view(current?.value)['push.timeZone']))
           next['push.quietResumedUntil'] = null;
-        return put(next);
+        const stored = parse(next);
+        return current && isDeepStrictEqual(current.value, stored) ? current : put(stored);
       });
       return result(state!);
     },
@@ -276,38 +277,45 @@ export const languageLine = (tag: string) =>
   'Where the user, the project policy or other instructions you follow name a language for a particular output, ' +
   'or the work itself needs another language, follow that.\n';
 export function createNoticeState(root: string) {
+  const name = 'notice-state.json';
   const parse = (value: unknown) => noticeStateSchema.parse(value);
-  // Push asks for the read marks on every look (`POLL_INTERVAL_MS`). Serve writes them over HTTP, but the file is a person's and can be put
-  // back or edited by hand: what was read is kept while the file's stamp (inode, size, change time) stays, so the file
-  // is read only when it changed.
-  const file = join(root, META_DIRECTORY, 'notice-state.json');
-  const stamp = () => {
-    try { const info = lstatSync(file, { bigint: true }); return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`; }
-    catch (error) { if (hasCode(error, 'ENOENT')) return 'absent'; throw error; }
+  type NoticeState = ReturnType<typeof parse>;
+  const cache: PersonCache<NoticeState> = {};
+  const read = () => readPerson(root, name, parse, cache);
+  const revisions = new WeakMap<Stored<NoticeState>, string>();
+  // A compact receipt certifies the caller's exact base. Hand edits can change its contents while keeping the saved UUID.
+  const revisionOf = (snapshot: Stored<NoticeState> | null) => {
+    if (!snapshot) return null;
+    let revision = revisions.get(snapshot);
+    if (!revision) {
+      revision = createHash('sha256').update(JSON.stringify(snapshot)).digest('base64url');
+      revisions.set(snapshot, revision);
+    }
+    return revision;
   };
-  let held: { stamp: string; state: z.infer<typeof noticeStateSchema> | null; revision: string | null } | undefined;
+  const save = async (expectedRevision: string | null, change: (state: NoticeState | null) => NoticeState) => {
+    const next = await transaction(root, name, parse, (current, put) => {
+      if (revisionOf(current) !== expectedRevision)
+        throw new Problem(PROBLEM_CODE.conflict, 'Notice state changed in another view', undefined, { reason: { kind: 'notice_state_changed_another_view' } });
+      const state = change(current?.value ?? null);
+      return current && isDeepStrictEqual(current.value, state) ? current : put(state);
+    });
+    return { state: next!.value, revision: revisionOf(next)! };
+  };
   return {
-    revision: () => personRevision(root, 'notice-state.json', parse),
-    get: async () => {
-      const now = stamp();
-      if (held?.stamp !== now) {
-        const current = readPerson(root, 'notice-state.json', parse);
-        held = { stamp: now, state: current?.value ?? null, revision: current?.revision ?? null };
-      }
-      return { state: held.state, revision: held.revision };
+    revision: () => {
+      try { return revisionOf(read()); }
+      catch { return null; }
     },
-    save: async (state: z.infer<typeof noticeStateSchema>, expectedRevision: string | null) => {
-      try {
-        const next = await transaction(root, 'notice-state.json', parse, (current, put) => {
-          if ((current?.revision ?? null) !== expectedRevision)
-            throw new Problem(PROBLEM_CODE.conflict, 'Notice state changed in another view', undefined, { reason: { kind: 'notice_state_changed_another_view' } });
-          return put(state);
-        });
-        return { state: next!.value, revision: next!.revision };
-      } finally {
-        // What was written (or a refused save's file) is read once, by its new stamp.
-        held = undefined;
-      }
+    get: async () => {
+      const current = read();
+      return { state: current?.value ?? null, revision: revisionOf(current) };
+    },
+    save: (state: NoticeState, expectedRevision: string | null) => save(expectedRevision, () => state),
+    markRead: async (read: NoticeRead, expectedRevision: string) => {
+      // The revision check requires an existing state for this non-null revision.
+      const { revision } = await save(expectedRevision, state => withNoticeRead(state!, read));
+      return { revision };
     },
   };
 }

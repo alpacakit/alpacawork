@@ -1,3 +1,4 @@
+import { withNoticeRead } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
 import { readQuery } from '../src/data/read-model';
 import { snapshotJson, conversationRevision, conversationSnapshot, SERVED, type FixtureTurn } from './conversation-fixture';
@@ -106,8 +107,10 @@ const serveSettings = () => {
       const input = JSON.parse(String(init?.body));
       if (input.expectedRevision !== (revision ? String(revision) : null))
         return problemResponse("conflict");
-      notices = input.state; revision++;
-      return new Response(snapshotJson({ state: notices, revision: String(revision) }));
+      const read = 'task' in input.state;
+      notices = read ? withNoticeRead(notices!, input.state) : input.state;
+      revision++;
+      return new Response(snapshotJson(read ? { revision: String(revision) } : { state: notices, revision: String(revision) }));
     }
     if (target.pathname === "/api/task/timeline") return new Response(snapshotJson(timelineAnswer(served,
       (target.searchParams.get("lanes") ?? "").split(",").filter(Boolean))));
@@ -554,6 +557,27 @@ test("the coordinator's conversation is read when the index says it changed; not
   expect(reads()).toBe(first + 5);
   expect(useConversation.getState().error).toBeNull();
 }, 15_000);
+
+test("focusing the coordinator input reuses the snapshot at the announced revision", async () => {
+  const fetcher = serveSettings();
+  mount();
+  const snapshot = conversationSnapshot({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} },
+    ...SERVED, busy: false, turns: [] });
+  await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
+  await send(listing(), 'a:1', { settings: null, notices: null, coordinator: { id: snapshot.conversation.id, revision: snapshot.revision } });
+  await listed();
+  await waitFor(() => expect(useConversation.getState().conversation?.id).toBe('conversation-1'));
+  const reads = () => fetcher.mock.calls.filter(([url]) => String(url) === "/api/coordinator").length;
+  expect(reads()).toBe(1);
+  const { open, engaged, wanted } = useConversation.getState();
+  try {
+    await act(async () => { useConversation.getState().setOpen(true); });
+    expect(useConversation.getState().open).toBe(true);
+    expect(reads()).toBe(1);
+  } finally {
+    act(() => useConversation.setState({ open, engaged, wanted }));
+  }
+});
 
 test("startup uses ordinary task, search and theme URLs; scene has no product behavior", async () => {
   history.replaceState(null, "", "/?task=T1&scene=edit&q=Task&theme=dark");
