@@ -148,7 +148,7 @@ test('the parent ends a held child by stopping it, which lifts the hold; the hel
     const done = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'done', '--title', 'Done', '--description-file', '-',
       '--expected-task-hash', (await f.get(child.id)).hash], as(target), 'Finished');
     assert.notEqual(done.code, 0);
-    assert.match(JSON.parse(done.stderr).error.message, /owner of the parent Task, the coordinator or a person can take the hold off/);
+    assert.match(JSON.parse(done.stderr).error.message, new RegExp(`its own Task ${child.id} is held\\. The owner of ${child.id}'s parent Task, the coordinator or a person can take that hold off \\(task report --task ${child.id} `));
     const stop = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'stopped',
       '--expected-task-hash', (await f.get(child.id)).hash], as(own));
     assert.equal(stop.code, 0, stop.stderr);

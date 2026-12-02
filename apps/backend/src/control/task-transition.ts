@@ -35,7 +35,7 @@ const refusals = {
   explicit_resume_scope_required: ['task_explicit_resume_scope_required', 'Restart a stopped branch with a new request from the user.'],
   resume_scope_stale_or_incomplete: ['task_resume_scope_stale_or_incomplete', 'The restart target no longer matches the stopped branch. Reread it and send the request again.'],
   explicit_user_decision_required: ['task_explicit_user_decision_required',
-    "Only the user decides this (holding a Task, restarting a stopped one, accepting a held review): a person, or the coordinator quoting the user's words. To end a held Task, stop it with --state stopped; to let it continue, take the hold off with --state <baseState>."],
+    "Only the user decides this: a person, or the coordinator quoting the user's words."],
   stopped_requires_resume: ['stopped_task_requires_new_request', 'Restart a stopped task with a new request from the user.'],
   only_user_requested_done_can_submit: ['review_submission_requires_user_requested_task', 'Only a task the user requested can be put back into review.'],
   not_current_review: ['task_not_waiting_for_review', 'The task is not awaiting review.'],

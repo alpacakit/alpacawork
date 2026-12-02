@@ -317,7 +317,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('responsible_profile_cannot_launch_request') }).strict(),
   z.object({ kind: z.literal('run_acts_only_own_project_and_run_s_project_was_not_read') }).strict(),
   z.object({ kind: z.literal('coordinator_creates_task_with_from_user_or_internal') }).strict(),
-  z.object({ kind: z.literal('not_for_run_while_own_task_held'), action: z.string() }).strict(),
+  z.object({ kind: z.literal('not_for_run_while_own_task_held'), action: z.string(), task: z.string() }).strict(),
   z.object({ kind: z.literal('report_media_need_purpose_purpose_path') }).strict(),
   z.object({ kind: z.literal('invalid_report_media_path'), referencePath: z.string() }).strict(),
   z.object({ kind: z.literal('report_media_does_not_exist'), path: z.string() }).strict(),
