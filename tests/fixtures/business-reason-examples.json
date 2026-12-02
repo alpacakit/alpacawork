@@ -1327,7 +1327,7 @@
       "kind": "not_for_run_while_own_task_held",
       "action": "FACT_action"
     },
-    "en": "A run whose own task is on hold cannot run FACT_action"
+    "en": "A run whose own task is on hold cannot run FACT_action. The parent task's owner, the coordinator or a person can take the hold off."
   },
   {
     "reason": {
