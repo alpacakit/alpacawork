@@ -115,7 +115,9 @@ export { parseMarkdown } from "@/domain/markdown";
  * 50–100% for Japanese); inline code is text-sm (a monospace face reads larger at one size; in a table it is the cells' own step); text lines stop
  * at the prose measure (components/ui/prose.ts).
  * An image and its caption are one figure in the code block's frame: in light the line parts a white
- * screenshot from the panel, in dark the ground does.
+ * screenshot from the panel, in dark the ground does. An image written inside a sentence (`inlineFigure`) stands
+ * on its own lines too: the words before it end above it and the words after it start under it, rather than the
+ * picture sitting in one line with the sentence split to its sides.
  * The time note (`note`) is the same in small.
  */
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
@@ -133,7 +135,7 @@ const FLOW = {
     codeFrame: "",
     caption: "mt-type-close text-xs text-muted",
     figure: "w-fit max-w-full rounded-sm border border-line bg-bg p-2",
-    inlineFigure: "my-2 inline-flex max-w-full flex-col align-middle",
+    inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     imageButton: "block w-fit max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
@@ -153,7 +155,7 @@ const FLOW = {
     codeFrame: "p-2",
     caption: "mt-type-close text-xs text-muted",
     figure: "",
-    inlineFigure: "my-1.5 inline-flex max-w-full flex-col align-middle",
+    inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
     imageButton: "block w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-40 max-w-full rounded-sm border border-line object-contain object-left",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
