@@ -123,7 +123,11 @@ function assembleOnce(repo: string,built: string,release: string,sha: string,pre
   if (!reused) cpSync(join(repo, 'node_modules'), join(built, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   cpSync(join(repo, 'packages/db/drizzle'), join(built, 'packages/db/drizzle'), { recursive: true });
   cpSync(join(repo, 'package.json'), join(built, 'package.json'));
-  for (const folder of ['apps/web', 'packages/i18n']) { mkdirSync(join(built, folder), { recursive: true }); cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json')); }
+  // pnpm links every workspace package into node_modules; the ones not copied above need only a manifest for those links to resolve.
+  for (const folder of ['apps', 'packages'].flatMap(parent => readdirSync(join(repo, parent)).map(name => join(parent, name)))) {
+    if (!existsSync(join(repo, folder, 'package.json')) || existsSync(join(built, folder))) continue;
+    mkdirSync(join(built, folder), { recursive: true }); cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json'));
+  }
   const modules = join(built, 'node_modules');
   function audit(path: string, counts: SpareModules) {
     for (const name of readdirSync(path)) {

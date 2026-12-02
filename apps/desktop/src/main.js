@@ -5,6 +5,9 @@ const form = document.getElementById('open-form');
 const address = document.getElementById('address');
 const error = document.getElementById('error');
 
+// Set by the app when the address it was started with cannot be opened.
+error.textContent = new URLSearchParams(location.search).get('error') ?? '';
+
 form.addEventListener('submit', async event => {
   event.preventDefault();
   error.textContent = '';

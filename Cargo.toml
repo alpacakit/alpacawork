@@ -13,9 +13,10 @@ repository = "https://github.com/alpacakit/alpacawork"
 [workspace.dependencies]
 tauri = "2.13.0"
 tauri-build = "2.8.0"
+url = "2.5.9"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unused_qualifications = "warn"
 
 [workspace.lints.clippy]

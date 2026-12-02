@@ -4,7 +4,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fmt;
 
-use tauri::Url;
+use url::Url;
 
 /// Why an address cannot be shown.
 #[derive(Debug, PartialEq, Eq)]
@@ -59,11 +59,16 @@ pub fn parse(input: &str) -> Result<Url, AddressError> {
 
 /// Reads the optional start address from the command-line arguments after the program name.
 ///
+/// Arguments starting with `-` are options, not addresses, and are skipped: the app takes no
+/// options yet, and some systems add their own (macOS can pass `-psn_…`).
+///
 /// # Errors
 ///
-/// Returns an error when there is more than one argument or the argument is not a usable address.
+/// Returns an error when more than one address is given or the address is not usable.
 pub fn from_args(args: impl IntoIterator<Item = OsString>) -> Result<Option<Url>, AddressError> {
-    let mut args = args.into_iter();
+    let mut args = args
+        .into_iter()
+        .filter(|arg| !arg.to_string_lossy().starts_with('-'));
     let Some(first) = args.next() else {
         return Ok(None);
     };
@@ -122,6 +127,10 @@ mod tests {
         assert_eq!(
             from_args(args(&["http://localhost:5499/"])).map(|url| url.map(String::from)),
             Ok(Some("http://localhost:5499/".to_owned()))
+        );
+        assert_eq!(
+            from_args(args(&["-psn_0_12345", "http://localhost:5499/"])).map(|url| url.is_some()),
+            Ok(true)
         );
         assert_eq!(
             from_args(args(&["http://a/", "http://b/"])),
