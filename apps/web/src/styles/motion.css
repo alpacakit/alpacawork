@@ -23,7 +23,9 @@
    Curve   ease-out     arrives and settles (every enter and move)
            ease-move    a panel moving across the screen from one rest to another: eases off, then settles long
            ease-in      leaves (a toast going)
-           ease-in-out  turns over in place (a switch, a chevron, a disclosure)
+           ease-in-out  turns over in place (a switch, a chevron)
+           ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,
+                        then settling; as long as the way it goes, base to slow (components/ui/disclosure.tsx)
            ease-pop     a small overshoot, only for something landing (a new time mark, a copy's ✓, the all-answered ring)
    Aside   stepping aside for reading: the bar over the list and its frozen heads slide away over
            --motion-base in-out and come back over --motion-base out (state/bar.ts `barVars`)
@@ -92,6 +94,8 @@
   --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
   /* A panel's move across the screen (lib/motion.ts moveAcross): also only script reads it. */
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
+  /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
+  --ease-unfold: cubic-bezier(0.2, 0, 0, 1);
   --motion-shift: 6px;
   --motion-shift-far: 16px;
   --motion-sheet: 100%;

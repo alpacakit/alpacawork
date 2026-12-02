@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnHead } from "@alpacawork/contract";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -10,7 +10,7 @@ import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { duration, reducedMotion, useFadeIn } from "@/lib/motion";
+import { reducedMotion, useFadeIn } from "@/lib/motion";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow } from "../reading-position";
@@ -30,14 +30,14 @@ export const held = (event: MouseEvent<HTMLElement>) => {
   const row = at.closest<HTMLElement>("[data-turn-whole]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
   if (row) keepPressedRow(row);
 };
-/** What was opened under a press comes into view: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half the column. */
-const reveal = (row: HTMLElement) => setTimeout(() => {
+/** What was opened under a press comes into view once it has opened: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half the column. */
+const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   const area = row.closest<HTMLElement>("[data-reader-content]"), opened = row.nextElementSibling;
   if (!area || !opened) return;
   const box = area.getBoundingClientRect();
   const below = Math.min(opened.getBoundingClientRect().bottom - box.bottom + 24, row.getBoundingClientRect().top - (box.top + box.height * 0.5));
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
-}, duration("base") + 40);
+});
 
 export type TurnWorkProps = { turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 

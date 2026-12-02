@@ -6,7 +6,7 @@ import { continuesDrawing, type DrawingSource } from "./drawing";
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
 type Step = "fast" | "base" | "slow" | "tint" | "read" | "stamp" | "fling";
-type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move";
+type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
  * The sheet's values, each read once until reduced motion is switched: reading one works out the page's style, and an

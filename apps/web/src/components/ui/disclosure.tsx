@@ -1,11 +1,11 @@
 import { Icon } from "./icon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { reducedMotion } from "@/lib/motion";
+import { duration, easing, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
  * One motion rule for every disclosure (History's reports, a Run's steps): its height goes from where it is drawn to its body's height, or
- * back to nothing, over --motion-base in-out, and open it follows its body's height. The height itself moves, so what
+ * back to nothing, on the unfold curve, and open it follows its body's height. The height itself moves, so what
  * it shows is always all of its height: a grid row's fr did not, and left a band with nothing in it under the words on
  * the way. It moves as a transition, so the reader keeps its place by its events (reading-position). With `least`,
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
@@ -39,9 +39,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     if (box.getAnimations().some(move => move.playState === "running")) { box.style.height = `${box.scrollHeight}px`; return; }
     const from = drawn.current, to = box.scrollHeight;
     if (from === null || Math.abs(to - from) < 1) return;
-    box.style.height = `${from}px`;
-    void box.offsetHeight;
-    box.style.height = `${to}px`;
+    if (!glide(box, from, to)) box.style.height = "";
   }, [swap, open]);
   useLayoutEffect(() => {
     const box = body.current;
@@ -64,10 +62,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     }
     // From where it is drawn, a move turned back on the way included.
     const from = box.getBoundingClientRect().height, to = open ? box.scrollHeight : least ?? 0;
-    if (reducedMotion() || Math.abs(to - from) < 1) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); return; }
-    box.style.height = `${from}px`;
-    void box.offsetHeight;
-    box.style.height = `${to}px`;
+    if (reducedMotion() || !glide(box, from, to)) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); }
   }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
   const arrived = (event: React.TransitionEvent<HTMLDivElement>) => {
@@ -85,6 +80,43 @@ export function DisclosureBody({ open, least, swap, release, className, children
     {open || seen || peeks ? children : null}
   </div>;
 }
+
+/**
+ * Moves a disclosure's height from `from` (as drawn now) to `to`. It starts at once and settles (the unfold curve), so a
+ * press is answered on its first frame, and it is as long as the way it goes (base for a few lines, up to slow for a
+ * window's height), so a long body does not rush and a short one does not drag. False when it would not move.
+ */
+function glide(box: HTMLElement, from: number, to: number) {
+  if (Math.abs(to - from) < 1) return false;
+  box.style.transition = "none";
+  box.style.height = `${from}px`;
+  void box.offsetHeight;
+  box.style.transition = "";
+  box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
+  box.style.transitionTimingFunction = easing("unfold");
+  box.style.height = `${to}px`;
+  return true;
+}
+/**
+ * Runs `then` once the disclosures moving in `scope` (itself and those inside it) have arrived where this press sent them,
+ * on the next frame when none moves: how long one moves depends on how far it goes, so what waits for one waits for this
+ * rather than for a length of time. Not when a move is turned back on the way. Returns a way to call it off.
+ */
+export function onArrival(scope: Element | null | undefined, then: () => void) {
+  let live = true;
+  const frame = requestAnimationFrame(() => {
+    const moves = (scope?.getAnimations({ subtree: true }) ?? []).filter(move => move.playState === "running" && "transitionProperty" in move
+      && move.transitionProperty === "height" && move.effect instanceof KeyframeEffect && !!move.effect.target?.matches("[data-disclosure-body]"));
+    Promise.all(moves.map(move => move.finished)).then(() => { if (live) then(); }, () => {});
+  });
+  return () => { live = false; cancelAnimationFrame(frame); };
+}
+/** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */
+export function unfoldTime(distance: number, base: number, slow: number) {
+  const span = Math.min(1, Math.max(0, (distance - SHORT) / (LONG - SHORT)));
+  return Math.round(base + (slow - base) * span);
+}
+const SHORT = 160, LONG = 640;
 
 /** The disclosure's icon is centred with the other parts of its row's head. */
 export function DisclosureChevron({ open }: { open: boolean }) {
