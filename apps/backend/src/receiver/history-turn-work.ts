@@ -11,7 +11,7 @@ import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn
 import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
-import type { TaskLog } from '@alpacawork/raw';
+import { settlesResult, type TaskLog } from '@alpacawork/raw';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
@@ -58,7 +58,7 @@ function outcome(index: HistoryTurnRecords, job: TurnJobRecords, run: TurnRun | 
   if (released && (!run || !isRunEnded(run.state) || run.state === 'cancelled' && run.reason === 'scope_invalidated'))
     return { end: 'dropped', at: released };
   if (run && failed(run)) return { end: 'failed', at: run.ended_at };
-  if (decision && decision.taken.code !== 'later')
+  if (decision && settlesResult(decision.taken.code))
     return { end: sentBack(decision.taken) ? 'sentBack' : decision.taken.code === 'dropped' ? 'dropped' : 'adopted', at: decision.entry.at };
   const report = run?.task != null && index.reportOf(run);
   if (report && (!since || sameInstant(report.at, since) >= 0)) return { end: 'reported', at: report.at };

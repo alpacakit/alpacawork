@@ -31,7 +31,7 @@ import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputS
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS, CONDITION_STATUS_RULE } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
-import { ASPECTS, CAUSES, PLACED_AS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
@@ -341,7 +341,7 @@ const definitions = {
       text('role', 'Select turns with an attributed owner, member or coordinator Run'),
       number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
-      text('decision', 'Recorded outcome (adopted, fix, redo, dropped, later, none, unknown)'),
+      text('decision', 'Recorded outcome (adopted, fix, redo, dropped, continue, later, none, unknown)'),
       text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
       text('by', 'Breakdown (model, effort, role, agent, project, taken, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
@@ -471,11 +471,21 @@ const definitions = {
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
     quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
-    ...decisionOptions(), ...placementOptions,
+    ...decisionOptions(REQUEST_DECISIONS), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
-    TAKEN_GUIDE, ...takenMeanings, ...placementMeanings,
-    'When giving a follow-up on an AI result you have not judged, include your decision.',
+    TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
+    'Use --decision adopted to accept the previous result and send another instruction.',
+    'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',
+    'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
+    'AI actors provide --placed-as when using --selected or --ai-stack.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
+    'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
+      'including when a custom resume command cannot pass the new values.',
+    'For fields omitted from --selected, use the starting row of --ai-stack if one is named. Otherwise a continuation keeps the previous values.',
+    'If a request used values outside the placement and server AI order, the next request returns to configured starting values ' +
+      'after --ai-stack or a fallback. It also does so after --selected when Settings > Server has an AI order for tasks.',
+    'A fresh conversation starts with its configured row or first candidates. An implicit first request can also use the placement’s initial choices.',
+    'With --compact the agent summarizes this conversation with its own model before the instruction and goes on from the summary; --compact-focus names what the summary must keep. As with --new-conversation, it is refused for an unfinished Run; a first request has no conversation to compact.',
     COMPACTION_COST, COMPACTION_REFUSALS,
     'Check agents[].context.compactionThresholdReached in task get to decide whether to compact.') }),
   'task/answer': command('write', 'Answer a question at its original destination', taskAnswerInput, [
@@ -483,12 +493,14 @@ const definitions = {
     file('instruction', MAX_INSTRUCTION_BYTES, 'The answer'), ...decisionOptions(ANSWER_DECISIONS), quote, sourceRequest,
   ], { output: taskRequestResultSchema, help: help(
     'For an acceptance question, an AI supplies --decision based on its accept items. Use later to discuss or ask before deciding.',
+    'If acceptance items have different outcomes, give the more consequential one (send back over adopt) and explain each item in the answer.',
     'A late answer becomes a work instruction and names the original question. Expired questions refuse answers.',
     ...takenMeanings) }),
   'task/decide': command('write', 'Record a decision on a result, or accept a submission awaiting review', taskDecideInput, [
     taskId, ...decisionOptions(), expectedTaskHash, placementRevision, reportTitle, descriptionFile, quote, sourceRequest,
   ], { attachesDiffs: 'description', output: taskReportResultSchema, help: help(
-    'A person or coordinator accepts a review with --decision adopted. Use the result and version presented for review.',
+    'A person or coordinator accepts a review with --decision adopted and the --expected-task-hash presented for review.',
+    'For a Run review, also supply --result and --expected-placement-revision as shown.',
     'A parent can record a child’s result without changing its state or sending work.', ...takenMeanings) }),
   'task/report': command('write', 'Report Task state, ask the user or an ancestor Task, or withdraw a question',
     taskReportInput, [
@@ -510,7 +522,8 @@ const definitions = {
         'An owner’s done report needs --title and a nonblank --description-file. User-requested Tasks go to review; internal Tasks become done.',
         'A Run asks with --state waiting, --ask-to, --title and --description-file. Put the full question in values.decide. Outside a Run, waiting submits a done user-requested Task for snapshot review.',
         'One question or review can be pending. Asking replaces it. An owner’s doing resumes work and closes it. Use task update to save values alone. Open questions to this Task block done. A successful done report closes its own question.',
-        'To accept a review, use task decide --decision adopted.',
+        'To accept a review, use task decide --decision adopted. The user can close their open question and finish with --state done.',
+        'Completing a question and unholding need neither title nor description.',
         'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay.',
         'Stopped stops the Task, its subtree and their Runs. When stopping a child and dropping its result, supply --decision dropped and --cause.',
         ...directionGuide, ...causeMeanings,

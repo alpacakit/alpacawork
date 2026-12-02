@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { isReviewMark } from '@alpacawork/contract';
+import { currentReview, isReviewMark } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
 import { compareRunIds } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
-import { DECISION_CODES, resultDecisionSchema, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
+import { REQUEST_DECISIONS, resultDecisionSchema, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
   type TakenReason, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import { asksToAccept, canJudgeAnswer, type AskedLog } from '@alpacawork/raw/questions';
 import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 
-export type DecisionOptions = { decision?: typeof TAKEN[number]; cause?: NonNullable<TakenReason['cause']>;
+export type DecisionOptions = { decision?: typeof REQUEST_DECISIONS[number]; cause?: NonNullable<TakenReason['cause']>;
   aspects?: TakenReason['aspects']; note?: string; result?: string };
-export type AnswerDecisionOptions = Omit<DecisionOptions, 'decision'> & { decision?: typeof DECISION_CODES[number] };
+export type AnswerDecisionOptions = Omit<DecisionOptions, 'decision'> & { decision?: typeof ANSWER_DECISIONS[number] };
 type Subject = { subjectRequest: string | null; subjectRun: string | null; subjectLog: string | null; question: string | null };
 type DecisionContext = { task: ControlTask; source: string; at: string; actor: TaskActor; actorRun?: string | null };
 type DecisionInput =
-  | { origin: 'request' | 'release' | 'stop' | 'standalone'; options: DecisionOptions; worker?: string; reviewRun?: string | null }
+  | { origin: 'request' | 'release' | 'stop' | 'standalone'; options: DecisionOptions; worker?: string }
   | { origin: 'answer'; options: AnswerDecisionOptions; asked: AskedLog }
   | { origin: 'review' | 'own_done'; report: TaskLog };
 
@@ -103,7 +103,6 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   if (!report) return undefined;
   const subject = subjectOf(tx, report);
   const ownerRun = subject.subjectRun === null ? null : tx.runs.get(subject.subjectRun);
-  const ownerRequest = ownerRun && tx.runs.getRequest(ownerRun.requestId);
   // A return continuation is the task's own Run. Its earlier caller leads to the instruction it continued.
   let requesting = ownerRun;
   while (requesting?.caller && tx.runs.get(requesting.caller.run)?.task === task.id &&
@@ -112,12 +111,13 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   const callerTask = requesting?.caller ? tx.runs.get(requesting.caller.run)?.task ?? null : null;
   const request = requesting && tx.runs.getRequest(requesting.requestId);
   const fromSeat = actor.kind === 'placement' ? callerTask === seat : request?.author.kind !== 'placement';
-  // A direct parent may explicitly judge the latest result; only an instruction from this seat requires a verdict.
-  return { subject, returned: input.reviewRun != null || !!ownerRequest && fromSeat };
+  // A user's review can receive an ordinary instruction without a verdict on its submission.
+  const reviewing = input.origin === 'request' && speaksForUser(actor) && currentReview(task.meta) === report;
+  return { subject, returned: !reviewing && !!request && awaitsClosure(request) && fromSeat };
 }
 
 function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], seat?: string | null): boolean {
-  return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=?
+  return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code NOT IN ('later','continue')
     AND (subject_log_id=? OR (subject_log_id IS NULL AND (? IS NOT NULL AND subject_run_id=? OR subject_run_id IS NULL AND subject_request_id=?)))
     AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IS ? ELSE ? IS NULL END)) LIMIT 1`)
     .get(task, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
@@ -149,7 +149,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
   const acting = actorRun ? tx.runs.get(actorRun) : null;
   const seat = kind === 'agent' ? acting?.task ?? null : null;
   const origin = input.origin;
-  let subject: Subject | undefined, options: AnswerDecisionOptions;
+  let subject: Subject | undefined, options: Omit<DecisionOptions, 'decision'> & { decision?: TakenReason['code'] };
   switch (origin) {
     case 'review': case 'own_done':
       subject = subjectOf(tx, input.report);
@@ -158,7 +158,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       break;
     case 'answer':
       options = input.options;
-      subject = answerSubject(tx, actor, input.asked, options.decision);
+      subject = answerSubject(tx, actor, input.asked, input.options.decision);
       break;
     default: {
       options = input.options;
@@ -168,10 +168,12 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
         if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result);
         return undefined;
       }
-      if (!options.decision && origin !== 'stop' && kind !== 'user' && result.returned)
-        throw new Problem(PROBLEM_CODE.invalidInput, `Choose --decision ${TAKEN.join('|')} for request ${result.subject.subjectRequest} (Run ${result.subject.subjectRun})`,
+      if (!options.decision && origin !== 'stop' && kind !== 'user' && result.returned) {
+        const choices = (origin === 'request' ? REQUEST_DECISIONS : TAKEN).join('|');
+        throw new Problem(PROBLEM_CODE.invalidInput, `Choose --decision ${choices} for request ${result.subject.subjectRequest} (Run ${result.subject.subjectRun})`,
           { request: result.subject.subjectRequest, run: result.subject.subjectRun },
-          { reason: { kind: 'reason_required', flag: '--decision', choices: TAKEN.join('|') }, issues: [{ path: 'decision', code: 'required', message: 'Choose how you took the result' }] });
+          { reason: { kind: 'reason_required', flag: '--decision', choices }, issues: [{ path: 'decision', code: 'required', message: 'Choose how you took the result' }] });
+      }
       subject = result.subject;
     }
   }

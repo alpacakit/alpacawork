@@ -1,6 +1,6 @@
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
-import { agentReleaseInput, taskReportInput, taskRequestInput } from '@alpacawork/contract/inputs';
+import { agentReleaseInput, taskAnswerInput, taskDecideInput, taskReportInput, taskRequestInput } from '@alpacawork/contract/inputs';
 import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
 import type { TestContext } from 'node:test';
 import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
@@ -181,12 +181,17 @@ test('result choices require exactly one cause for rework and keep the notes wit
     [{ decision: 'adopted', placedAs: 'policy', placedNote: 'An unrelated note' }, false],
   ] as const) assert.equal(taskRequestInput.safeParse({ ...base, ...options }).success, valid, JSON.stringify(options));
   assert.equal(taskRequestInput.safeParse({ ...base, decision: 'later' }).success, false);
+  assert.equal(taskRequestInput.safeParse({ ...base, decision: 'continue' }).success, true);
+  assert.equal(taskAnswerInput.safeParse({ question: 'question', instruction: base.instruction, decision: 'continue' }).success, false);
+  assert.equal(taskDecideInput.safeParse({ task: base.task, decision: 'continue' }).success, false);
   assert.equal(taskRequestInput.safeParse({ task: base.task, instruction: base.instruction, answers: 'question', decision: 'later', cause: 'shortfall' }).success, false);
   const stopped = { task: base.task, expectedTaskHash: base.expectedTaskHash, state: 'stopped', decision: 'dropped', note: 'The layout is unfinished.' };
   assert.equal(taskReportInput.safeParse({ ...stopped, cause: 'shortfall' }).success, true);
   assert.equal(taskReportInput.safeParse(stopped).success, false);
+  assert.equal(taskReportInput.safeParse({ task: base.task, expectedTaskHash: base.expectedTaskHash, state: 'stopped', decision: 'continue' }).success, false);
   const release = { task: base.task, agent: 'member', expectedTaskHash: base.expectedTaskHash,
     expectedPlacementRevision: 1, decision: 'dropped', note: stopped.note };
   assert.equal(agentReleaseInput.safeParse({ ...release, cause: 'shortfall' }).success, true);
   assert.equal(agentReleaseInput.safeParse(release).success, false);
+  assert.equal(agentReleaseInput.safeParse({ ...release, note: undefined, decision: 'continue' }).success, false);
 });

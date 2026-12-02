@@ -391,6 +391,8 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const decidedLater: TaskLog = judged(later, { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
   assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
   assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
+  const continued = judged(later, { code: 'continue', cause: null, aspects: [], of: null });
+  assert.deepEqual(laterInstructions([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
   // Done by its owner without acceptance: dated when it was done.
   const done = event('done', 'reported', 40, { fromState: 'doing', toState: 'done', actor: asker });
   assert.deepEqual(Object.values((({ outcome, doneAt, finishedAt }) => ({ outcome, doneAt, finishedAt }))(taskOutcome([initial, start, done], 'done', initial.at))),

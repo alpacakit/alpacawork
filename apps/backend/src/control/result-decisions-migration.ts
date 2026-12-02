@@ -43,7 +43,7 @@ export function migrateResultDecisions(db: DatabaseSync) {
   function legacyTaking(value: unknown) {
     const old = value as { code?: string };
     const followup = old.code === 'addition' ? 'same_goal' : old.code === 'new_request' ? 'new_goal' : null;
-    return { taken: takenReasonSchema.parse(followup ? { ...old, code: 'adopted' } : value), followup } as const;
+    return { taken: takenReasonSchema.parse(followup ? { ...old, code: 'continue' } : value), followup } as const;
   }
 
   for (const row of db.prepare(`SELECT q.id,q.task_id,q.answers_question,q.submitted_at,q.author,q.reason,r.caller_run

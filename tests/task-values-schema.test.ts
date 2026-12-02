@@ -59,7 +59,7 @@ test('the reason migration preserves legacy fix topics and restores immutable hi
   } finally { db.close(); }
 });
 
-test('the decision migration retains adopted follow-ups, unknowable targets, and non-decision reasons', () => {
+test('the decision migration retains undecided follow-ups, unknowable targets, and non-decision reasons', () => {
   const db = new DatabaseSync(':memory:');
   db.function('alpacawork_data_migration', name => {
     if (name === 'result-decisions-v1') migrateResultDecisions(db);
@@ -77,9 +77,10 @@ test('the decision migration retains adopted follow-ups, unknowable targets, and
     db.prepare("INSERT INTO agents(id,created_at) VALUES ('agent',?)").run(at);
     db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
       VALUES ('placement','T2','agent','codex',1,1,?)`).run(at);
-    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
-      VALUES ('Q2','T2','placement',1,?,'new','Continue','instruction','{"kind":"human"}',?,'queued',?)`)
-      .run('b'.repeat(64), at, JSON.stringify({ taken: { code: 'new_request', cause: null, aspects: [], of: null }, placed: { code: 'policy' } }));
+    const request = db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
+      VALUES (?,'T2','placement',1,?,'new','Continue','instruction','{"kind":"human"}',?,'queued',?)`);
+    for (const [id, code] of [['Q2', 'new_request'], ['Q3', 'addition']])
+      request.run(id!, 'b'.repeat(64), at, JSON.stringify({ taken: { code, cause: null, aspects: [], of: null }, placed: { code: 'policy' } }));
     const actor = { kind: 'human' };
     const rows = [
       { id: 'submission', kind: 'reported', fromState: 'done', toState: 'waiting' },
@@ -94,7 +95,8 @@ test('the decision migration retains adopted follow-ups, unknowable targets, and
     db.exec(sql(migration));
     assert.deepEqual(db.prepare(`SELECT source_id,code,followup,subject_log_id,actor_task_id,actor_run_id FROM result_decisions ORDER BY rowid`)
       .all().map(Object.values), [
-      ['Q2', 'adopted', 'new_goal', null, null, null],
+      ['Q2', 'continue', 'new_goal', null, null, null],
+      ['Q3', 'continue', 'same_goal', null, null, null],
       ['approval', 'adopted', null, 'submission', null, null],
       ['adjust', 'dropped', null, null, 'T2', null],
     ]);

@@ -295,12 +295,12 @@ export class RequestService {
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const reviewing = reasons && placement.responsible && speaksForUser(author) && currentReview(task.meta, unfinished) !== null;
           const review = reviewing && (reasons.decision === 'fix' || reasons.decision === 'redo');
-          const aboutRun = reviewing ? reviewTarget(task.meta, head, unfinished) : null;
+          const aboutRun = review ? reviewTarget(task.meta, head, unfinished) : null;
           const given = givesLaunchValues(input);
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
           const request: NewRequest = { id: input.requestId, taskId: task.id, placementId: placement.id,
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
-            aboutRunId: review ? aboutRun : null,
+            aboutRunId: aboutRun,
             ...(placed ? { reason: { placed } } : {}),
             mode, body: input.body, purpose: review ? 'review_send_back' : context.purpose, author,
             submittedAt: new Date().toISOString(), deliveryState,
@@ -318,7 +318,7 @@ export class RequestService {
               recordResultDecision({ store: store!, runs: tx }, decisionContext,
                 { origin: 'answer', asked: context.answersQuestion.asked, options: context.answersQuestion.decision });
             else recordResultDecision({ store: store!, runs: tx }, decisionContext,
-              { origin: 'request', options: reasons ?? {}, worker: placement.responsible ? undefined : placement.id, reviewRun: aboutRun });
+              { origin: 'request', options: reasons ?? {}, worker: placement.responsible ? undefined : placement.id });
           }
           // A continuation reserves the pending returns the router drew at its read point, even while other Requests
           // remain open. Carried returns wait for a Request to the seat.

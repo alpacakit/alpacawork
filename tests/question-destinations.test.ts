@@ -312,6 +312,8 @@ test('a result reported in a continuation is judged in its own turn', async t =>
   const follow = await h.receive(resumed, { requestId: h.f.run(child).requestId });
   await h.f.report(follow, 'done');
   h.f.end(follow);
+  // Analysis follows stored delivery receipts, which the router reconciles after the Run ends.
+  await new ReturnRouter(h.f.root).pass(undefined, { project: h.f.project });
   const { meta: { log } } = await h.f.get(task.id);
   const report = log.find(entry => entry.runId === follow.runId && entry.toState === 'done')!;
   const sent = await call(h.server.url, [...await h.requestArgs(task.id), '--decision', 'fix', '--cause', 'shortfall']);

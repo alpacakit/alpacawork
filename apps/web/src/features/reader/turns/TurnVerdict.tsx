@@ -27,7 +27,10 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
 export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
   const { t, clock } = useTurnWords();
-  const said = useRowWords()("verdict", ends, { took: t(verdict.followup ? `turns.followup.${verdict.followup}` : `turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
+  const took = verdict.code === "adopted" && verdict.followup ? t(`turns.followup.${verdict.followup}`) : t(`turns.took.${verdict.code}`);
+  const rowWords = useRowWords(), fallback = `turns.took.${verdict.code}`;
+  const said = verdict.code === "continue" ? rowWords("record", ends, { what: took }, fallback)
+    : rowWords("verdict", ends, { took }, fallback);
   // The mark stays at the head of its words, which wrap beside it.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
     <span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} />{verdict.origin === "own_done" && verdict.source && verdict.actorTask && <> · <button type="button"

@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 export const TAKEN = ['adopted', 'fix', 'redo', 'dropped'] as const;
-export const DECISION_CODES = [...TAKEN, 'later'] as const;
+export const REQUEST_DECISIONS = [...TAKEN, 'continue'] as const;
+export const ANSWER_DECISIONS = [...TAKEN, 'later'] as const;
+export const DECISION_CODES = [...REQUEST_DECISIONS, 'later'] as const;
+export const settlesResult = (code: typeof DECISION_CODES[number]) => code !== 'later' && code !== 'continue';
 export const CAUSES = ['unclear_request', 'misread', 'shortfall', 'premise_changed', 'external', 'other'] as const;
 export const ASPECTS = ['look_feel', 'behavior', 'wording', 'speed', 'scope', 'presentation'] as const;
 export const PLACED_AS = ['default', 'policy', 'lighter', 'exception'] as const;

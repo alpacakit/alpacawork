@@ -7,7 +7,7 @@ CREATE TABLE result_decisions (
   actor_context TEXT CHECK(actor_context IS NULL OR json_type(actor_context)='object'),
   subject_request_id TEXT, subject_run_id TEXT, subject_log_id TEXT, question_id TEXT,
   followup TEXT CHECK(followup IN ('same_goal','new_goal','next_request')),
-  code TEXT NOT NULL CHECK(code IN ('adopted','fix','redo','dropped','later')),
+  code TEXT NOT NULL CHECK(code IN ('adopted','fix','redo','dropped','continue','later')),
   cause TEXT, aspects TEXT NOT NULL CHECK(json_type(aspects) = 'array'), note TEXT,
   UNIQUE(source_id, task_id)
 ) STRICT;

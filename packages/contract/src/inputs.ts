@@ -8,7 +8,7 @@ import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, DECISION_CODES, PLACED_AS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
+import { ANSWER_DECISIONS, ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
 import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, instructionSchema,
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
@@ -209,14 +209,14 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
   if (value.decision !== undefined && value.decision !== 'dropped')
     issue(context, 'decision', 'invalid_combination', 'A stop can record only --decision dropped');
 });
-export const ANSWER_DECISIONS = DECISION_CODES;
+export { ANSWER_DECISIONS };
 export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
   agent: nonempty.optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
   expectedTaskHash: digestSchema, expectedPlacementRevision: revision,
-  expectedHeadRun: runIdSchema.optional(), ...decisionFields, ...placementFields });
+  expectedHeadRun: runIdSchema.optional(), ...decisionFields, decision: z.enum(REQUEST_DECISIONS).optional(), ...placementFields });
 type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiStack'> & { selected?: unknown; aiStack?: unknown };
 export const taskRequestRules: readonly InputRule<RequestChecks>[] = [
   { kind: 'forbidden', scope: 'With {newConversation}', applies: value => value.newConversation === true, keys: ['compact'] },

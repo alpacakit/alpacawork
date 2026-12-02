@@ -54,6 +54,7 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
   const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { cause: null, reason: "limit" } }, verdicts: [verdict("adopted")] });
   expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
+  expect(seatOutcome(work([job("2", 4, { verdicts: [verdict("continue")] })]), "m")).toBeNull();
 });
 
 test("a child's lines stand together, and what the jobs say is not said again as records", () => {

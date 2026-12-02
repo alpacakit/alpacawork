@@ -44,7 +44,7 @@ export function reportRequest(target: TaskReportTarget, choice: StateChoice,
     ...(facts.revision === null ? {} : { expectedPlacementRevision: facts.revision }) };
   const defaults = reportDefaults(choice);
   const said = { title: words.title?.trim() || defaults.title, description: words.description?.trim() || defaults.description };
-  if (choice === 'approve') return { ...body, ...said, decision: 'adopted' as const,
+  if (choice === 'approve' && target.task.baseState === 'waiting') return { ...body, ...said, decision: 'adopted' as const,
     ...(facts.review ? { result: facts.review } : {}) };
   return { ...body, ...said, state };
 }

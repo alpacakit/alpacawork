@@ -691,6 +691,7 @@
       "failed_other": "{{count}} falhas"
     },
     "took": {
+      "continue": "Pedido de continuidade",
       "adopted": "adotado",
       "dropped": "descartado",
       "fix": "devolvido",

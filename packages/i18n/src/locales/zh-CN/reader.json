@@ -598,6 +598,7 @@
       "failed_other": "失败 {{count}} 次"
     },
     "took": {
+      "continue": "后续请求",
       "adopted": "采用",
       "dropped": "不采用",
       "fix": "退回",

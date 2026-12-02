@@ -104,7 +104,7 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
   }
   const adopted = reported.filter(job => {
     const verdict = verdictOf(job);
-    return verdict && !notUsed(verdict) && !told.has(job.id);
+    return verdict?.code === "adopted" && !told.has(job.id);
   }).length;
   if (!backs.length && !dropped.length && !adopted && !failed.length) return null;
   const judges = tally(decisions.map(({ verdict }) => verdict.question?.askedTo ? null : verdict.by));

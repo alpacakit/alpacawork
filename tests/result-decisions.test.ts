@@ -5,7 +5,7 @@ import { taskTurnsSchema } from '@alpacawork/contract';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
-import { autoAdoptChildren } from '@alpacawork/backend/test-dist/control/result-decisions.js';
+import { autoAdoptChildren, recordResultDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
@@ -23,9 +23,9 @@ function asRun(seat: Seat) {
 test('a parent adopts only unjudged completed direct results, and a released child can be set aside', async t => {
   const f = await taskFlow(t), parent = await f.work(await f.task('Parent'));
   const results = [];
-  for (const title of ['Adopt', 'Drop', 'Stop', 'Review again', 'Failed'])
+  for (const title of ['Adopt', 'Drop', 'Stop', 'Review again', 'Failed', 'Continue'])
     results.push(await f.task(title, { parentId: parent.id }));
-  const [use, drop, stopped, revised, failed] = results;
+  const [use, drop, stopped, revised, failed, continued] = results;
   async function complete(task: (typeof results)[number]) {
     const seat = await f.work(task, parent);
     await f.report(seat, 'done');
@@ -33,6 +33,12 @@ test('a parent adopts only unjudged completed direct results, and a released chi
     return seat;
   }
   const used = await complete(use!);
+  const offered = await f.get(used.id);
+  const report = offered.meta.log.find(entry => entry.runId === used.runId && entry.kind === 'reported')!;
+  await withControlWrite(f.root, tx => recordResultDecision(tx,
+    { task: offered, source: randomUUID(), at: report.at, actor: asRun(parent)[0], actorRun: parent.runId },
+    { origin: 'answer', asked: { ...report, id: randomUUID(), kind: 'asked', askedTo: parent.id,
+      decide: [{ decide_kind: 'accept', decide_question: 'Use this result?' }] }, options: { decision: 'later' } }));
   const placements = new PlacementCommands(f.root);
   await placements.placeNewResponsible({ taskId: use!.id, replacePlacementId: used.placementId, profileKey: 'fake',
     expectedTaskHash: (await f.get(use!.id)).hash, expectedPlacementRevision: 1 }, human);
@@ -61,17 +67,22 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   const memberRun = { id: parent.id, placementId: member.id, runId: memberRequest.outcome.request.runId };
   f.start(memberRun);
   f.end(memberRun);
-  const first = await complete(revised!);
-  const redo = await new TaskRequestService(f.root).request({
-    task: revised!.id, body: 'Fix the result', opId: randomUUID(), decision: 'fix', cause: 'shortfall',
-    expectedTaskHash: (await f.get(revised!.id)).hash, expectedPlacementRevision: 1,
-  }, ...asRun(parent));
-  assert.equal(redo.outcome.kind, 'request_accepted');
-  if (redo.outcome.kind !== 'request_accepted') return;
-  const second = { ...first, runId: redo.outcome.request.runId };
-  f.start(second);
-  await f.report(second, 'done');
-  f.end(second);
+  const followUp = async (task: (typeof results)[number], decision: 'fix' | 'continue') => {
+    const first = await complete(task);
+    const { outcome } = await new TaskRequestService(f.root).request({
+      task: task.id, body: 'More work on this task', opId: randomUUID(), decision,
+      ...(decision === 'fix' && { cause: 'shortfall' as const }),
+      expectedTaskHash: (await f.get(task.id)).hash, expectedPlacementRevision: 1,
+    }, ...asRun(parent));
+    assert.equal(outcome.kind, 'request_accepted');
+    const second = { ...first, runId: outcome.request.runId };
+    f.start(second);
+    await f.report(second, 'done');
+    f.end(second);
+    return [first, second] as const;
+  };
+  const [first, second] = await followUp(revised!, 'fix');
+  const [beforeContinue, afterContinue] = await followUp(continued!, 'continue');
   await placements.release({
     taskId: drop!.id, placementId: drop!.placementId, expectedTaskHash: (await f.get(drop!.id)).hash, expectedPlacementRevision: 1,
   }, human);
@@ -92,8 +103,11 @@ test('a parent adopts only unjudged completed direct results, and a released chi
     FROM result_decisions ORDER BY rowid`).all().map(row => Object.values(row)));
   assert.deepEqual(rows.filter(row => row.at(-1) === 'own_done' && row[1] === done.outcome.opId).map(row => row.slice(0, 3)), [
     [use!.id, done.outcome.opId, carrier.runId], [revised!.id, done.outcome.opId, carrier.runId],
+    [continued!.id, done.outcome.opId, carrier.runId],
   ]);
+  assert.deepEqual(rows.filter(row => row[0] === use!.id).map(row => row.slice(3, 5)), [[used.runId, 'later'], [used.runId, 'adopted']]);
   assert.deepEqual(rows.filter(row => row[0] === revised!.id).map(row => row.slice(3, 5)), [[first.runId, 'fix'], [second.runId, 'adopted']]);
+  assert.deepEqual(rows.filter(row => row[0] === continued!.id).map(row => row.slice(3, 5)), [[beforeContinue.runId, 'continue'], [afterContinue.runId, 'adopted']]);
   assert.equal(rows.filter(row => row[0] === drop!.id).length, 1);
   assert.equal(rows.find(row => row[0] === drop!.id)?.[4], 'dropped');
   const childView = await readTaskView(f.root, use!.id, { include: ['reasons'] }, null);
@@ -108,6 +122,9 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   const work = taskTurnsSchema.parse(await history.work(frame, task, keys, new RunTallyCache(f.root)));
   const adoption = Object.values(work.turns).flatMap(turn => turn.verdicts).find(verdict => verdict.origin === 'own_done');
   assert.deepEqual([adoption?.code, adoption?.actorTask, adoption?.source], ['adopted', parent.id, done.outcome.opId]);
+  const continuedTurns = taskTurnsSchema.parse(await history.work(frame, continued!.id,
+    Object.keys(history.read(frame, continued!.id).turns), new RunTallyCache(f.root)));
+  assert.ok(Object.values(continuedTurns.turns).some(turn => turn.verdicts.some(verdict => verdict.code === 'continue')));
 });
 
 test('the parent can decline the result of a child that must retain a responsible', async t => {
@@ -135,11 +152,18 @@ test('a person accepts a submitted snapshot without a Run and no child decision 
   const ready = parent;
   await f.report(ready, 'done');
   f.end(ready);
-  await decideTask(f.root, { task: ready.id, decision: 'adopted' }, randomUUID(), human, human);
+  const approval = { task: ready.id, decision: 'adopted', result: ready.runId } as const;
+  await assert.rejects(decideTask(f.root, approval, randomUUID(), human, human), { code: 'invalid_input',
+    reason: { kind: 'review_requires_expected_task_hash' } });
+  const expectedTaskHash = (await f.get(ready.id)).hash;
+  await assert.rejects(decideTask(f.root, { ...approval, expectedTaskHash }, randomUUID(), human, human), { code: 'invalid_input',
+    reason: { kind: 'reviewed_result_and_placement_must_still_be_current' } });
+  await decideTask(f.root, { ...approval, expectedTaskHash, expectedPlacementRevision: 1 }, randomUUID(), human, human);
   await f.person(ready.id, 'waiting');
   const snapshot = (await f.get(ready.id)).meta.log.at(-1)!;
   assert.equal(snapshot.runId, undefined);
-  const result = await decideTask(f.root, { task: ready.id, result: snapshot.id, decision: 'adopted' }, randomUUID(), human, human);
+  const result = await decideTask(f.root, { task: ready.id, result: snapshot.id, decision: 'adopted',
+    expectedTaskHash: (await f.get(ready.id)).hash }, randomUUID(), human, human);
   assert.equal(result.outcome.kind, 'accepted');
   assert.equal(await f.state(ready.id), 'done');
   const rows = f.store(runs => runs.connection.prepare('SELECT origin,actor_kind,subject_run_id,subject_log_id FROM result_decisions ORDER BY rowid').all());
@@ -154,6 +178,8 @@ test('a person accepts a submitted snapshot without a Run and no child decision 
   await f.ask(continued, 'user');
   f.end(continued);
   await new ReturnRouter(f.root).pass(undefined, { project: f.project });
+  await assert.rejects(decideTask(f.root, { task: asking.id, decision: 'adopted' }, randomUUID(), human, human), { code: 'conflict' });
+  assert.equal(await f.state(asking.id), 'doing');
   await f.person(asking.id, 'done');
   assert.equal(await f.state(asking.id), 'done');
   assert.equal(f.store(runs => runs.connection.prepare('SELECT 1 FROM result_decisions WHERE task_id=?').get(child.id)), undefined);

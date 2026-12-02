@@ -18,7 +18,7 @@ import { attribution, turnIndex, type LinkedRun, type Turn, type TurnIndex } fro
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
 
 const takenCounts = (): AnalysisTurnCounts['taken'] =>
-  ({ adopted: 0, fix: 0, redo: 0, dropped: 0, later: 0, none: 0, unknown: 0 });
+  ({ adopted: 0, fix: 0, redo: 0, dropped: 0, continue: 0, later: 0, none: 0, unknown: 0 });
 const roleOf = (run: LinkedRun['run']): AnalysisTurnRole => run.role === 'worker' ? 'member' : run.role;
 const modelOf = (run: LinkedRun['run'], models: ReadonlyMap<string, string>) => {
   const { name, effort } = usageIdentity(modelRun(run), models);

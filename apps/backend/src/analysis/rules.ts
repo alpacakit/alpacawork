@@ -194,7 +194,7 @@ export function laterInstructions(log: readonly TaskLog[], logs: readonly (reado
     for (const { entry, fact, taken } of decisionEntries(history)) {
       if (Date.parse(fact.at) < since || entry.id === initial?.id) continue;
       if (isRequestLog(entry.kind)) classified.add(entry.id);
-      decisions.push({ by: fact.actor === 'agent' ? 'ai' : 'user', taken });
+      if (taken.code !== 'continue') decisions.push({ by: fact.actor === 'agent' ? 'ai' : 'user', taken });
     }
   }
   return { count: counted.size, unclassifiedInstructions: [...counted].filter(id => !classified.has(id)).length, decisions };

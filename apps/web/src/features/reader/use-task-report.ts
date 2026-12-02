@@ -87,7 +87,7 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
       return reject(error instanceof ApiError ? error : new ApiError(String(error), 'invalid_input', 'fix'));
     }
     let result: Promise<TaskWriteResult>;
-    try { result = sendDirectIntent(client, key, { path: choice === 'approve' ? 'task/decide' : 'task/report', response: 'task', label: task.title },
+    try { result = sendDirectIntent(client, key, { path: 'decision' in input ? 'task/decide' : 'task/report', response: 'task', label: task.title },
       () => input, basis, {
         reader: { ...readerTurn(task), title: task.title, answer, recovery: choice === 'unhold' ? 'restore' : answer! },
         // The person's own words only: a form restored from it knows which fields they wrote.

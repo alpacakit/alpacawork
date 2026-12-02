@@ -598,6 +598,7 @@
       "failed_other": "失敗 {{count}}回"
     },
     "took": {
+      "continue": "続けて依頼",
       "adopted": "採用",
       "dropped": "不採用",
       "fix": "差し戻し",

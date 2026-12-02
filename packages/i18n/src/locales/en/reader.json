@@ -644,6 +644,7 @@
       "failed_other": "{{count}} failed"
     },
     "took": {
+      "continue": "Follow-up request",
       "adopted": "adopted",
       "dropped": "set aside",
       "fix": "sent back",

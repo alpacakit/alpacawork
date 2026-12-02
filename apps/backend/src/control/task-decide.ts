@@ -1,12 +1,11 @@
 import { currentReview } from '@alpacawork/contract';
 import type { taskDecideInput } from '@alpacawork/contract/inputs';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { now, speaksForUser, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
 import type { Caller } from './authorize.js';
-import { assertDecisionTarget, recordResultDecision, sourceDecision, subjectOf } from './result-decisions.js';
-import { ReviewService } from './review.js';
+import { recordResultDecision, sourceDecision } from './result-decisions.js';
+import { ReviewService, submittedReview } from './review.js';
 import { controlTaskHead } from './task-dto.js';
 import { assertActive, assertAtHash } from './task-store.js';
 import { operationIdUse, tasksIn, withControlWrite } from './task-transition.js';
@@ -24,19 +23,12 @@ export async function decideTask(root: string, input: z.output<typeof taskDecide
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to different input');
       return { task: controlTaskHead(task), outcome: { kind: 'recorded' as const, opId: source } };
     }
-    const report = speaksForUser(actor) && input.decision === 'adopted' ? currentReview(task.meta) : null;
-    const closesQuestion = speaksForUser(actor) && input.decision === 'adopted' && task.meta.baseState === 'doing' &&
-      input.result === undefined && hasOpenUserQuestion(task.meta.log);
-    if (report || closesQuestion || existing?.origin === 'review') {
-      if (existing && input.decision !== 'adopted')
-        throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to another operation');
-      if (input.result !== undefined)
-        assertDecisionTarget(tx.store.connection, input.result, existing ?? (report ? subjectOf(tx, report) : undefined));
-      const placement = tx.runs.responsiblePlacement(task.id);
+    const review = speaksForUser(actor) && input.decision === 'adopted' && (existing?.origin === 'review' ||
+      currentReview(task.meta) || input.result !== undefined && submittedReview(tx, task, input.result));
+    if (review) {
       new ReviewService(root).approve(tx, { taskId: task.id, operationId: source,
-        expectedTaskHash: input.expectedTaskHash ?? task.hash,
-        expectedPlacementRevision: input.expectedPlacementRevision ?? (report?.runId || existing?.subjectRun ? placement?.revision : undefined),
-        aboutRunId: report?.runId ?? existing?.subjectRun ?? undefined, title: input.title, description: input.description }, actor);
+        expectedTaskHash: input.expectedTaskHash, expectedPlacementRevision: input.expectedPlacementRevision,
+        review: { result: input.result }, title: input.title, description: input.description }, actor);
       return { task: controlTaskHead(tasks.get(task.id)), outcome: { kind: 'accepted' as const, opId: source } };
     }
     if (input.title !== undefined || input.description !== undefined)

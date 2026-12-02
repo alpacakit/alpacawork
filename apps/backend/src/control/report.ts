@@ -82,7 +82,7 @@ export class TaskReportService {
     const trigger = replayed ? prior.reason?.trigger : directionReason(tx.store.connection, task, written, input, actor);
     const ignoredTrigger = trigger === undefined && input.trigger !== undefined;
     if (input.decision !== undefined && (caller.kind !== 'run' || task.meta.parentId !== caller.taskId))
-      invalid('decision', 'A stop can record a decision only by the parent of a child task', { kind: 'cause_requires_child_stop' });
+      invalid('decision', 'Only a parent stopping a child can include a decision', { kind: 'decision_requires_child_stop' });
     const recorded = { confirmed: false, ignoredTrigger, ignoredTaken: false };
     const reason = trigger ? { trigger } : undefined;
     const reasonInput = { trigger: input.trigger, triggerNote: input.triggerNote,
@@ -101,7 +101,9 @@ export class TaskReportService {
     if (!unholds && state === 'waiting' && caller.kind !== 'run' && input.estimateMinutes !== undefined)
       return invalid('estimateMinutes', 'A review submission carries no --estimate-minutes', { kind: 'review_submission_carries_no_estimate' });
     if (intent.code === 'confirm') {
-      if (currentReview(task.meta)) throw new Problem(PROBLEM_CODE.invalidInput, 'Accept this submission with task decide --decision adopted');
+      if (currentReview(task.meta))
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Accept this submission with task decide --decision adopted', undefined,
+          { reason: { kind: 'review_requires_task_decide' } });
       if (input.urgent !== undefined) return invalid('urgent', 'A confirmation is not urgent: --urgent is for a done report', { kind: 'confirmation_not_urgent_urgent_for_done_report' });
       new ReviewService(this.root).approve(tx, { taskId: task.id, operationId: input.opId,
         expectedTaskHash: input.expectedTaskHash, expectedPlacementRevision: input.expectedPlacementRevision,

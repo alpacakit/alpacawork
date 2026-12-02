@@ -60,9 +60,12 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
 
 ## Receiving a child's result
 
-Your done report records adoption of each completed direct child's result that has no decision. Before reporting done, record any result you set aside with `task decide --task <child> --decision dropped --cause <reason>`.
+Your done report adopts each completed direct child's latest result whose acceptance is still open. A reply of `later` or a request with `continue` leaves it open. Before reporting done, record any result you set aside with `task decide --task <child> --decision dropped --cause <reason>`.
 
 When following up on the result of a member or a child's owner, or releasing a member after their result, give `--decision` using the meanings in `task request -h` or `agent release -h`. Choose one `--cause` for fix, redo or dropped, `--aspects` when they help, and `--note` for one line on what went wrong (required for `other`). When stopping a child and dropping its result, include `--decision dropped` and `--cause` on that stop. Taking a review's advice is adopting the review. Use `alpacawork run summary --run <ID>` when you need to verify what a Run tested or produced.
+
+- Use `task request --decision adopted` to accept the result and give another instruction.
+- Use `task request --decision continue` to ask for more work or a different task while leaving the result undecided.
 
 - You receive a child's result after its request closes, together with everything else that has arrived by then. Receipt does not wait for other requests to close. For acceptance, verify before you report the end whether the results of your children and members meet your done conditions (for how to verify, see ["Checking a result against the request" in the main skill](../SKILL.md#checking-a-result-against-the-request)). If something is missing, have the same agent fix it with `task request`.
 - A request to a child also stays open while that child has a question open ([Waking](lifecycle.md#waking)).
