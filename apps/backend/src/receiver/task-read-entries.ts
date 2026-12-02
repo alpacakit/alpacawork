@@ -1,6 +1,7 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
-import { taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
+import { z } from 'zod';
+import { taskIdSchema, taskRunStatsInput, taskTurnsInput, turnKeySchema } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
@@ -8,6 +9,7 @@ import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedHistory, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
+import { askText, requestText } from './history-request-words.js';
 import { historyWindowInput } from './task-read-inputs.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
@@ -91,6 +93,23 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     const frame = await requireReadFrame(context);
     requireListedTask(frame, values.task);
     return historyReads.work(frame, values.task, values.turns, tallyCache(context, frame.generation));
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const turnRequestInput = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, job: z.string().min(1).max(512) });
+const turnRequestEntry = defineEntry({ name: 'turn-request',
+  parameters: [query('task', 'Task ID'), query('turn', 'History turn key'), query('job', 'Request ID')],
+  project: ({ values }) => values });
+export const turnRequest = withAct(defineEntryEndpoint(turnRequestEntry, {
+  handler: async (input: ReturnType<typeof turnRequestEntry.project>, context: Context) => {
+    const { task, turn, job } = parseInput(turnRequestInput, input);
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, task);
+    const index = historyReads.turnRecords(frame, task), request = index.jobs.get(job);
+    if (request && request.turn === turn && request.request) return requestText(request.request.author.kind, request.request.body);
+    const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
+    if (ask) return askText(ask);
+    throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn');
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 

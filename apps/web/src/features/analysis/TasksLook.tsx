@@ -76,7 +76,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
       ever={ever && format("prs", ever.accepted.prs)} />
   </Leads>;
 
-  const points = view.series.points, today = view.head.today;
+  const points = view.series?.points ?? [], today = view.head.today;
   const at = (i: number) => points[i]!;
   const spent = (i: number) => { const time = at(i).accepted.time; return [analysisUserWaitMs(time), time.ai, time.other] as const; };
   const total_ = (i: number) => analysisTimeMs(at(i).accepted.time);
@@ -156,7 +156,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
           { color: "bg-stopped-part", name: t("outcome.stopped"), ...part("tasks", now.stopped, { set: "stopped", value: null }) }]}
           line={{ name: t("chart.share"), value: <ShareValue value={now.share} onOpen={now.accepted ? () => open({ set: "accepted", value: null }) : undefined} />,
             gap: before && gap(now.share, before.share, "pt", "up") }} />
-        <div className="mt-6 narrow:mt-4"><Grass from={view.grass.from} counts={view.grass.finished} firstDay={analysisRecordStart(view.head)} today={today} span={days} /></div>
+        {view.grass && <div className="mt-6 narrow:mt-4"><Grass from={view.grass.from} counts={view.grass.finished} firstDay={analysisRecordStart(view.head)} today={today} span={days} /></div>}
       </>}>
         <BarChart row={0} height="h-76 narrow:h-32" scale={scales.finished} grow overlay={overlays.share}
           values={i => [["bg-done", at(i).counts.passed, 0], ["bg-reworked", at(i).counts.reworked, 1], ["bg-stopped-part", at(i).counts.stopped, 2]]} />

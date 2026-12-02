@@ -159,10 +159,10 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal(turns.head.project, project);
   assert.ok(turns.rows.every((row: { project: string }) => row.project === project));
   assert.equal(text(await call(read('analysis turns', { period: 'all', project: foreign!.id }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
-  assert.equal(text(await call(read('analysis turn', { task: foreignTask!.id, turn: 'ask' }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(read('analysis turns', { task: foreignTask!.id, turn: 'ask' }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
   const ownTurn = turns.rows.find((row: { task: string }) => row.task === task!.id);
   assert.ok(ownTurn);
-  assert.equal(text(await call(read('analysis turn', { task: task!.id, turn: ownTurn.turn }), runHeaders)).turn, ownTurn.turn);
+  assert.equal(text(await call(read('analysis turns', { task: task!.id, turn: ownTurn.turn }), runHeaders)).turn, ownTurn.turn);
   const malformed = await call(read('guide', { name: '../package.json' }));
   assert.equal(text(malformed).error.code, PROBLEM_CODE.invalidInput);
 

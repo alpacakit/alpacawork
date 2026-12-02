@@ -6,7 +6,7 @@ import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './f
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, TAKEN, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { turnJobSchema, turnKeySchema, turnReasonSchema, turnSeatSchema, turnVerdictSchema, turnWorkSchema } from './history-turns.js';
+import { turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
 
@@ -29,7 +29,7 @@ export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
 const analysisAxisBySchema = z.enum(['model', 'effort']);
 export const analysisUsageBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
-export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'summary', 'breakdown', 'history-breakdown']);
+export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown']);
 export type AnalysisTallyBy = z.infer<typeof analysisTallyBySchema>;
 export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is AnalysisTallyBy =>
   analysisTallyBySchema.options.some(option => option === by);
@@ -72,11 +72,11 @@ function validateAlone(input: { view?: string | undefined; by?: string | undefin
   if (isBreakdownView(input.view) && !input.by) ctx.addIssue({ code: 'custom', path: ['by'], message: 'This view requires a breakdown' });
 }
 export const analysisTasksInput = z.strictObject({
-  ...scope, ...dates.shape, bucket: analysisBucketSchema, by: analysisTaskBySchema.optional(),
+  ...scope, ...dates.shape, bucket: analysisBucketSchema.optional(), by: analysisTaskBySchema.optional(),
   view: z.literal('breakdown').optional(),
 }).superRefine(validateDates).superRefine(validateAlone);
 export const analysisUsageInput = z.strictObject({
-  ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema, by: analysisUsageBySchema.optional(),
+  ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema.optional(), by: analysisUsageBySchema.optional(),
   view: analysisUsageProjectionSchema.optional(),
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine(validateAlone);
 export const analysisListInput = z.strictObject({
@@ -98,29 +98,35 @@ export const analysisListInput = z.strictObject({
 });
 export const analysisTaskInput = z.strictObject({ ...scope, task: taskIdSchema });
 
-export const analysisTurnBySchema = z.enum(['model', 'effort', 'agent', 'project', 'taken', 'skill', 'mcp']);
+export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'taken', 'skill', 'mcp']);
+export const analysisTurnRoleSchema = z.enum(['owner', 'member', 'coordinator']);
 export const analysisTurnValueSchema = z.enum(['tokens', 'output', 'runMs', 'wall', 'launches']);
 export const analysisTurnTakenSchema = z.enum([...TAKEN, 'none']);
-const turnPaging = { cursor: z.string().min(1).max(2048).optional() };
-export const analysisTurnsInput = z.strictObject({
-  ...scope, ...dates.shape, ...usageFilters.shape, ...turnPaging,
-  task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional(),
+const turnPaging = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
+const turnScope = { ...scope, task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional() };
+const turnListFields = {
+  ...dates.shape, ...usageFilters.shape,
+  role: analysisTurnRoleSchema.optional(), minTokens: z.number().int().nonnegative().optional(),
   skill: z.string().min(1).optional(), mcp: z.string().min(1).optional(),
-  taken: analysisTurnTakenSchema.extract(['adopted', 'fix', 'redo', 'dropped', 'none']).optional(),
-  reason: turnReasonSchema.optional(),
+  taken: analysisTurnTakenSchema.optional(), reason: turnReasonSchema.optional(),
   by: analysisTurnBySchema.optional(), key: z.string().min(1).max(512).optional(), value: analysisTurnValueSchema.optional(),
-  limit: z.number().int().min(1).max(100).optional(),
+};
+export const analysisTurnsInput = z.strictObject({
+  ...turnScope, ...turnPaging, ...turnListFields,
+  turn: turnKeySchema.optional(), job: z.string().min(1).max(512).optional(),
 }).superRefine((input, ctx) => {
-  if (!input.task || input.period || input.from || input.to || input.end) validateDates(input, ctx);
-  if (input.scope && !input.task) ctx.addIssue({ code: 'custom', path: ['scope'], message: 'Scope requires a task' });
-  if (input.key && !input.by) ctx.addIssue({ code: 'custom', path: ['key'], message: 'A key requires a breakdown' });
-}).superRefine(validateUsageFilters);
-export const analysisTurnInput = z.strictObject({
-  task: taskIdSchema, turn: turnKeySchema, job: z.string().min(1).max(512).optional(), ...turnPaging,
-  limit: z.number().int().min(1).max(200).optional(),
-}).superRefine((input, ctx) => {
-  if (input.job && (input.cursor || input.limit !== undefined))
-    ctx.addIssue({ code: 'custom', path: ['job'], message: 'Read a job or a page of work' });
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (input.scope && !input.task) issue('scope', 'Scope requires a task');
+  if (input.turn) {
+    const filter = Object.keys(turnListFields).find(key => input[key as keyof AnalysisTurnsInput] !== undefined);
+    if (filter) issue(filter, 'List filters cannot be used with a turn');
+    if (input.job && (input.cursor || input.limit !== undefined)) issue('job', 'Read one request or a page of work');
+    return;
+  }
+  if (input.job) issue('job', 'A job requires a turn');
+  if (input.period || input.from || input.to || input.end) validateDates(input, ctx);
+  if (input.key && !input.by) issue('key', 'A key requires a breakdown');
+  validateUsageFilters(input, ctx);
 });
 
 const count = z.number().int().nonnegative();
@@ -136,57 +142,66 @@ const turnTokensSchema = z.strictObject({ input: count, output: count, cacheRead
 export const analysisTurnUsageSchema = z.strictObject({
   launches: count, runMs: count, tokens: turnTokensSchema.nullable(), tokensUnknown: count, live: count,
 });
+/** History can place unlinked records on its visual timeline. Analysis uses recorded relationships only. */
 export const turnLinkSchema = z.enum(['request', 'caller', 'return', 'time']);
-const turnLinks = z.strictObject({ request: count, caller: count, return: count, time: count });
+export type TurnLink = z.infer<typeof turnLinkSchema>;
+const analysisTurnLinkSchema = z.enum(['request', 'caller', 'return', 'input', 'unknown']);
+export type AnalysisTurnLink = z.infer<typeof analysisTurnLinkSchema>;
+const turnAttribution = z.enum(['assigned', 'merged', 'unknown']);
 const turnTakenCounts = z.record(analysisTurnTakenSchema, count);
 const turnInstant = z.iso.datetime({ offset: true });
 const turnExcerpt = z.strictObject({ words: z.string(), more: z.boolean() });
-const turnAsker = z.enum(['user', 'coordinator', 'parent']).nullable();
+const turnOrigin = z.enum(['message', 'request', 'answer']);
+const turnModel = z.strictObject({ agent: z.string(), model: z.string(), effort: z.string().nullable() });
+const turnReply = turnExcerpt.extend({ task: taskIdSchema, at: turnInstant, id: z.string(), run: runIdSchema,
+  kind: z.enum(['message', 'report', 'review', 'question']) });
 const analysisTurnRowSchema = z.strictObject({
   task: taskIdSchema, project: projectIdSchema, title: z.string(), turn: turnKeySchema,
-  from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, asks: count, ...turnExcerpt.shape,
-  owner: z.strictObject({ agent: z.string(), model: z.string(), effort: z.string().nullable() }).nullable(),
-  launches: count, runMs: count, wall: count, tokens: count.nullable(), tokensUnknown: count, live: count, agents: count,
-  verdicts: z.array(turnVerdictSchema.pick({ code: true, cause: true })), reasons: z.array(turnReasonSchema),
-  merged: turnKeySchema.nullable(), value: count.nullable(),
+  from: turnInstant, resultAt: turnInstant.nullable(), origin: turnOrigin, ...turnExcerpt.shape,
+  owner: turnModel.nullable(), launches: count, runMs: count, wall: count.nullable(), tokens: count.nullable(), tokenParts: turnTokensSchema.nullable(),
+  tokensUnknown: count, live: count, verdicts: z.array(turnVerdictSchema.pick({ code: true, cause: true })),
+  reasons: z.array(turnReasonSchema),
 });
 const analysisTurnCountsSchema = z.strictObject({
-  turns: count, unanswered: count, oneRun: count, tokensMedian: measurement.nullable(), wallMedianMs: measurement.nullable(),
-  taken: turnTakenCounts, usage: analysisTurnUsageSchema, coordinator: analysisTurnUsageSchema, link: turnLinks,
+  turns: count, unanswered: count, oneRun: count, wallMedianMs: measurement.nullable(), tokensMedian: measurement.nullable(),
+  taken: turnTakenCounts, usage: analysisTurnUsageSchema, merged: analysisTurnUsageSchema, unknown: analysisTurnUsageSchema,
 });
-export const analysisTurnsViewSchema = z.strictObject({
+export const analysisTurnsListSchema = z.strictObject({
   head: analysisHeadSchema, counts: analysisTurnCountsSchema,
   breakdown: z.strictObject({ by: analysisTurnBySchema, usesUnknown: count.optional(), rows: z.array(z.strictObject({
-    key: z.string(), label: z.string(), turns: count, tokens: count.nullable(), fix: count,
+    key: z.string(), label: z.string(), turns: count, tokens: count.nullable(), oneRun: count,
+    tokensMedian: measurement.nullable(), taken: turnTakenCounts,
   })) }).nullable(),
   rows: z.array(analysisTurnRowSchema).nullable(), total: count, cursor: z.string().nullable(),
 });
-export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string() });
-const turnSkillCounts = z.array(z.strictObject({ name: z.string(), calls: count }));
-const continuation = z.literal(true).optional();
-const analysisTurnDetailSchema = turnWorkSchema.omit({ ms: true, tokens: true }).extend({
-  task: taskIdSchema, turn: turnKeySchema,
-  head: z.strictObject({ from: turnInstant, resultAt: turnInstant.nullable(), by: turnAsker, merged: turnKeySchema.nullable() }),
-  asks: z.array(turnExcerpt.extend({ id: z.string(), at: turnInstant, by: turnAsker })),
-  result: turnExcerpt.extend({ at: turnInstant, run: runIdSchema.nullable() }).nullable(),
-  wall: count, usage: analysisTurnUsageSchema, coordinator: analysisTurnUsageSchema,
-  seats: z.array(turnSeatSchema.omit({ ms: true, tokens: true }).extend({
-    usage: analysisTurnUsageSchema, skills: turnSkillCounts, continuation,
-  })),
-  jobs: z.array(turnJobSchema.omit({ runs: true, placement: true }).extend({ skills: turnSkillCounts, continuation,
-    assignments: z.array(z.strictObject({ run: runIdSchema, link: turnLinkSchema.nullable(), modelId: z.string().nullable() })) })),
-  total: count, cursor: z.string().nullable(),
+export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
+const turnRun = z.strictObject({ id: runIdSchema, task: taskIdSchema.nullable(), request: z.string(),
+  role: analysisTurnRoleSchema, ...turnModel.shape, state: z.string(), startedAt: turnInstant.nullable(), endedAt: turnInstant.nullable(),
+  usage: analysisTurnUsageSchema, attribution: turnAttribution, link: analysisTurnLinkSchema, includesEarlier: z.boolean(),
+  returns: z.array(z.string()),
 });
-export const analysisTurnViewSchema = z.union([analysisTurnDetailSchema, analysisTurnTextSchema]);
+const turnRequest = turnExcerpt.extend({ id: z.string(), task: taskIdSchema, at: turnInstant, placed: placedReasonSchema.optional() });
+const turnRecord = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('run'), run: turnRun }),
+  z.strictObject({ type: z.literal('request'), request: turnRequest }),
+  z.strictObject({ type: z.literal('reply'), reply: turnReply }),
+  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, run: runIdSchema.nullable() }),
+]);
+export const analysisTurnDetailSchema = z.strictObject({
+  turn: turnKeySchema, from: turnInstant, origin: turnOrigin, text: z.string().nullable(), resultAt: turnInstant.nullable(),
+  wall: count.nullable(), usage: analysisTurnUsageSchema, records: z.array(turnRecord), total: count, cursor: z.string().nullable(),
+});
+export const analysisTurnsViewSchema = z.union([analysisTurnsListSchema, analysisTurnDetailSchema, analysisTurnTextSchema]);
 export type AnalysisTurnsInput = z.infer<typeof analysisTurnsInput>;
-export type AnalysisTurnInput = z.infer<typeof analysisTurnInput>;
+export type AnalysisTurnListInput = Omit<AnalysisTurnsInput, 'turn' | 'job'>;
+export type AnalysisTurnInput = Pick<AnalysisTurnsInput, keyof typeof turnScope | keyof typeof turnPaging | 'job'> & { turn: string };
+export type AnalysisTurnRole = z.infer<typeof analysisTurnRoleSchema>;
 export type AnalysisTurnsView = z.infer<typeof analysisTurnsViewSchema>;
-export type AnalysisTurnView = z.infer<typeof analysisTurnViewSchema>;
+export type AnalysisTurnsList = z.infer<typeof analysisTurnsListSchema>;
 export type AnalysisTurnDetail = z.infer<typeof analysisTurnDetailSchema>;
 export type AnalysisTurnUsage = z.infer<typeof analysisTurnUsageSchema>;
 export type AnalysisTurnRow = z.infer<typeof analysisTurnRowSchema>;
 export type AnalysisTurnCounts = z.infer<typeof analysisTurnCountsSchema>;
-export type TurnLink = z.infer<typeof turnLinkSchema>;
 /**
  * The day the record is counted from. A project with nothing recorded yet is counted as if its record began today: the
  * span chosen keeps its days and every count is zero, while `firstDay` stays null so the reader can tell nothing is
@@ -282,7 +297,7 @@ export type AnalysisWork = z.infer<typeof analysisWorkSchema>;
 export const analysisTasksViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisTaskCountsSchema), accepted: pair(analysisAcceptedTotalsSchema),
   ever: z.strictObject(taskTotals).nullable(),
-  series: series(point.extend(taskTotals)), grass: z.strictObject({ from: analysisDaySchema, finished: z.array(count) }),
+  series: series(point.extend(taskTotals)).optional(), grass: z.strictObject({ from: analysisDaySchema, finished: z.array(count) }).optional(),
   breakdown: tasksBreakdown.nullable(),
   /** Analysis and improvement work open now in the project scope, regardless of the selected dates. */
   activeWork: z.array(analysisWorkSchema),
@@ -323,7 +338,7 @@ const usageBreakdown = z.strictObject({
 });
 export const analysisUsageViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisUsageCountsSchema), ever: analysisUsageCountsSchema.nullable(),
-  series: series(point.extend({ counts: analysisUsageCountsSchema })),
+  series: series(point.extend({ counts: analysisUsageCountsSchema })).optional(),
   breakdown: usageBreakdown.nullable(),
 });
 /** With `--view breakdown`: the head (its days) and the one breakdown, without the totals and trends around it. */

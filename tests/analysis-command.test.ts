@@ -11,7 +11,7 @@ import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, 
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
-import { analysisTasksViewSchema, analysisTurnViewSchema, analysisTurnsViewSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+import { analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
@@ -94,6 +94,9 @@ function setup(root: string) {
       db.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify(record), id);
     }
     db.prepare("UPDATE runs SET record=json_set(record,'$.ended_at',?) WHERE id=6").run(instant(120));
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
+      SELECT 'analysis-lighter',task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,?
+      FROM requests WHERE id='fixture-request-1'`).run(JSON.stringify({ placed: { code: 'lighter' } }));
     db.exec('COMMIT');
   } finally { db.close(); }
 
@@ -162,7 +165,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       const acceptanceRange = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC', bucket: 'day' };
       const daily = await read<AnalysisTasksView>('tasks', acceptanceRange);
-      const points = daily.series.points.filter(point => point.from >= acceptanceRange.from && point.to <= acceptanceRange.to);
+      const points = daily.series!.points.filter(point => point.from >= acceptanceRange.from && point.to <= acceptanceRange.to);
       assert.deepEqual(points.map(point => point.counts.accepted), [1, 1]);
       const accepted = points.map(point => point.accepted);
       for (const key of ['submits', 'questions'] as const)
@@ -194,11 +197,11 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const medians = accepted.map(point => point.leadMedianMs);
       assert.deepEqual(medians, [rowId(2), rowId(3)].map(id => lead.rows.find(row => row.id === id)!.value));
       assert.equal(daily.accepted.value.leadMedianMs, (medians[0]! + medians[1]!) / 2);
-      assert.deepEqual(daily.series.points.find(point => point.from === '2026-09-24')?.accepted,
+      assert.deepEqual(daily.series!.points.find(point => point.from === '2026-09-24')?.accepted,
         { leadMedianMs: null, submits: 0, questions: 0, prs: 0, time: { review: 0, answer: 0, ai: 0, other: 0 },
           waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
           rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } });
-      assert.equal(tasks.grass.finished.reduce((a, b) => a + b, 0), 2);
+      assert.equal(tasks.grass!.finished.reduce((a, b) => a + b, 0), 2);
       for (const set of ['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished'] as const)
         assert.equal((await read<AnalysisUnitList>('list', { ...base, set })).total, tasks.counts.value[set]);
       assert.equal((await read<AnalysisUnitList>('list', { ...base, set: 'unfinished' })).total, tasks.unfinished.tasks);
@@ -252,91 +255,73 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal(counts.tasks, 2);
       assert.equal(counts.runMs, 69_000);
       assert.deepEqual(counts.tokens, { input: 40, output: 10, cache: 20 });
-      await t.test('all-time turns count each launch once and page from previews to original requests', async () => {
-        const turns = async (params: Record<string, string> = {}) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
+      await t.test('turns page from compact rows to original words on CLI, REST and MCP', async () => {
+        const turns = async (params: Record<string, string> = {}) => analysisTurnsListSchema.parse(await read('turns', { ...base, ...params }));
         const first = await turns({ limit: '1' });
-        const { usage, link } = first.counts;
-        assert.deepEqual(usage, { launches: counts.launches, runMs: counts.runMs, tokensUnknown: counts.tokensUnknown,
-          tokens: { input: counts.tokens.input, output: counts.tokens.output, cacheRead: 8, cacheWrite: 12 }, live: 0 });
-        assert.equal(Object.values(link).reduce((sum, entries) => sum + entries, 0), counts.launches);
         assert.ok(first.cursor);
         const next = await turns({ limit: '100', cursor: first.cursor });
         const rows = [...first.rows!, ...next.rows!];
-        assert.equal(new Set(rows.map(row => JSON.stringify([row.task, row.turn]))).size, first.total);
-        const seen: string[] = [];
-        for (const { task, turn } of rows) {
-          const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn }));
-          assert.ok('jobs' in detail);
-          for (const job of detail.jobs) seen.push(...job.assignments.map(assignment => assignment.run));
-        }
-        assert.deepEqual(seen.filter(id => ['R1', 'R2', 'R3', 'R4'].includes(id)).sort(), ['R1', 'R2', 'R3', 'R4']);
-
+        assert.equal(new Set(rows.map(row => row.turn)).size, first.total);
+        assert.equal(first.counts.usage.launches + first.counts.merged.launches + first.counts.unknown.launches, 3);
+        assert.equal(first.counts.usage.tokensUnknown, 1); // The provider's first delta includes earlier work.
         const chosen = rows.find(row => row.turn === 'analysis-answer')!;
-        assert.equal(chosen.asks, 1);
         assert.equal(chosen.words.length, 120);
         assert.equal(chosen.more, true);
         const { task, turn } = chosen;
-        const detail = analysisTurnViewSchema.parse(await read('turn', { task, turn, limit: '1' }));
-        assert.ok('asks' in detail);
-        assert.equal(detail.asks[0]?.words.length, 200);
-        assert.deepEqual(await read('turn', { task, turn, job: 'analysis-answer' }), { source: 'user', text: longAnswer });
-        const initial = { task, turn: 'fixture-request-1' };
-        const jobPage = analysisTurnViewSchema.parse(await read('turn', { ...initial, limit: '1' }));
-        assert.ok('jobs' in jobPage && jobPage.cursor);
-        const nextJobs = analysisTurnViewSchema.parse(await read('turn', { ...initial, cursor: jobPage.cursor }));
-        assert.ok('jobs' in nextJobs);
-        assert.ok(nextJobs.jobs.every(job => job.id !== jobPage.jobs[0]?.id));
-        const outdated = new URL(commandPath('analysis/turn'), app.url);
-        outdated.search = new URLSearchParams({ task, turn, cursor: jobPage.cursor }).toString();
+        const detail = analysisTurnDetailSchema.parse(await read('turns', { task, turn }));
+        assert.equal(detail.text, longAnswer);
+
+        const initial = { turn: 'fixture-request-1' };
+        const work = analysisTurnDetailSchema.parse(await read('turns', { ...initial, limit: '1' }));
+        assert.ok(work.cursor);
+        const nextWork = analysisTurnDetailSchema.parse(await read('turns', { ...initial, cursor: work.cursor }));
+        assert.ok(nextWork.records.length);
+        const outdated = new URL(commandPath('analysis/turns'), app.url);
+        outdated.search = new URLSearchParams({ task, turn, cursor: work.cursor }).toString();
         const restart = await fetch(outdated);
         assert.equal(restart.status, 400);
         assert.match((await restart.json()).error.message, /Start again without a cursor/);
-        const original = analysisTurnViewSchema.parse(await read('turn', { ...initial, job: 'fixture-request-1' }));
-        assert.ok('source' in original);
-        assert.equal(original.source, 'user');
-        assert.match(original.text, /^Synthetic instruction 1\.\nFictional work item\./);
-        const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
-        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, by: 'skill' }).toString();
-        assert.equal((await fetch(wrongCursor)).status, 400);
-        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turn',
-          '--task', task, '--turn', turn, '--job', 'analysis-answer'], { env });
-        assert.deepEqual(JSON.parse(cli.stdout), { source: 'user', text: longAnswer });
-      });
-      await t.test('turn reasons select counts, breakdowns and cursor pages on every command surface', async () => {
-        const reason = 'trigger:found';
-        const turns = async (params: Record<string, string>) => analysisTurnsViewSchema.parse(await read('turns', { ...base, ...params }));
-        const first = await turns({ reason, limit: '1' });
-        assert.ok(first.cursor);
-        const next = await turns({ reason, cursor: first.cursor });
-        assert.deepEqual([...first.rows!, ...next.rows!].map(row => row.turn), ['analysis-answer', 'fixture-request-1']);
-        assert.equal(first.total, 2);
-        assert.equal(first.counts.turns, 2);
-        assert.deepEqual(next.counts, first.counts);
 
-        const narrow = await turns({ reason: 'placed:lighter' });
-        assert.deepEqual(narrow.rows?.map(row => row.turn), ['fixture-request-1']);
-        const breakdown = await turns({ reason: 'placed:lighter', by: 'project' });
-        assert.equal(breakdown.counts.turns, 1);
-        assert.deepEqual(breakdown.breakdown?.rows.map(row => [row.key, row.turns]), [[project, 1]]);
+        const reason = 'placed:lighter';
+        const selected = await turns({ reason, limit: '1' });
+        assert.deepEqual(selected.rows?.map(row => row.turn), ['analysis-lighter']);
+        assert.deepEqual((await turns({ reason, by: 'project' })).breakdown?.rows.map(row => [row.key, row.turns]), [[project, 1]]);
         assert.deepEqual((await turns({ reason: 'placed:light' })).rows, []);
         const wrongCursor = new URL(commandPath('analysis/turns'), app.url);
-        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, reason: 'placed:lighter' }).toString();
+        wrongCursor.search = new URLSearchParams({ ...base, cursor: first.cursor, reason }).toString();
         assert.equal((await fetch(wrongCursor)).status, 400);
 
-        const cli = await promisify(execFile)(process.execPath, ['apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turns',
-          '--period', base.period, '--time-zone', base.timeZone, '--reason', reason, '--limit', '1'], { env });
-        assert.deepEqual(JSON.parse(cli.stdout), first);
-        const mcp = await fetch(new URL('/mcp', app.url), {
-          method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-            name: mcpReadTool, arguments: { command: 'analysis turns', input: { ...base, reason, limit: 1 } },
-          } }),
-        });
-        assert.equal(mcp.status, 200);
-        const reply = await mcp.json();
-        assert.ok(reply.result?.content[0]?.text, JSON.stringify(reply));
-        const { restoreId: _restoreId, ...mcpView } = JSON.parse(reply.result.content[0].text);
-        assert.deepEqual(analysisTurnsViewSchema.parse(mcpView), first);
+        const cli = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath, [
+          'apps/cli/dist/cli.js', '--server', app.url, 'analysis', 'turns', ...args,
+        ], { env })).stdout);
+        assert.deepEqual(await cli('--period', base.period, '--time-zone', base.timeZone, '--reason', reason, '--limit', '1'), selected);
+        assert.deepEqual(await cli('--task', task, '--turn', turn), detail);
+        for (const [input, expected] of [[{ ...base, reason, limit: 1 }, selected], [{ task, turn }, detail]]) {
+          const mcp = await fetch(new URL('/mcp', app.url), {
+            method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+              name: mcpReadTool, arguments: { command: 'analysis turns', input },
+            } }),
+          });
+          assert.equal(mcp.status, 200);
+          const reply = await mcp.json();
+          assert.ok(reply.result?.content[0]?.text, JSON.stringify(reply));
+          const { restoreId: _restoreId, ...mcpView } = JSON.parse(reply.result.content[0].text);
+          assert.deepEqual(mcpView, expected);
+        }
+      });
+      await t.test('tasks and usage keep their totals and breakdowns when a bucket is omitted', async () => {
+        const by = 'project', summary = { ...base, by };
+        const { series, grass, ...totals } = await read<AnalysisTasksView>('tasks', { ...summary, bucket: 'week' });
+        assert.ok(series?.points.length && grass?.finished.length);
+        assert.deepEqual(analysisTasksViewSchema.parse(await read('tasks', summary)), totals);
+        const withBucket = await read<AnalysisUsageView>('usage', { ...base, by: 'model', bucket: 'day' });
+        const withoutBucket = analysisUsageViewSchema.parse(await read('usage', { ...base, by: 'model' }));
+        assert.ok(withBucket.breakdown?.series?.length);
+        assert.deepEqual(withoutBucket.breakdown?.rows, withBucket.breakdown.rows);
+        assert.deepEqual(withoutBucket.counts, withBucket.counts);
+        assert.equal(withoutBucket.breakdown?.series, null);
+        assert.equal(withoutBucket.series, undefined);
       });
       assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value });
       assert.deepEqual(customUsage.ever, counts);
@@ -358,7 +343,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal(localTools?.breakdown?.since, '2026-09-24');
       assert.deepEqual(localTools?.breakdown?.counted?.value, { calls: 4, launches: 2 });
       for (const by of ['skill', 'mcp'])
-        assert.equal(analysisTurnsViewSchema.parse(await read('turns', { ...base, by })).breakdown?.usesUnknown, 2);
+        assert.equal(analysisTurnsListSchema.parse(await read('turns', { ...base, by })).breakdown?.usesUnknown, 2);
       await t.test('model series, period rows and drill-down agree across efforts and channels', async () => {
         const by = 'model';
         const [usageView, taskView, detailView] = await Promise.all([
@@ -394,15 +379,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(series.points.at(-1)?.launches, 0);
         assert.deepEqual(series.points.at(-1)?.counts, []);
         assert.equal(series.points.reduce((sum, point) => sum + point.launches, 0), series.total);
-        const card = await read<AnalysisUsageView>('usage', { ...range, by, view: 'summary' });
+        const card = await read<AnalysisUsageView>('usage', { from: range.from, to: range.to, timeZone: range.timeZone, by });
         assert.deepEqual(card.breakdown?.rows[0], usageRows[0]);
         assert.deepEqual(card.counts.value, (await read<AnalysisUsageView>('usage', { ...range, by })).counts.value);
         const cardScope = { ...range, project, by };
-        const firstCard = await read<AnalysisUsageView>('usage', { ...cardScope, view: 'summary' });
+        const firstCard = await read<AnalysisUsageView>('usage', { from: range.from, to: range.to, timeZone: range.timeZone, project, by });
         const cardHistory = await read<AnalysisUsageView>('usage', { ...cardScope, view: 'history' });
         assert.deepEqual(firstCard.counts, cardHistory.counts);
         assert.deepEqual(firstCard.breakdown?.rows, cardHistory.breakdown?.rows);
-        assert.deepEqual(firstCard.breakdown?.series, []);
+        assert.equal(firstCard.breakdown?.series, null);
         for (const point of series.points) {
           assert.equal(point.counts.reduce((sum, [, count]) => sum + count, 0), point.launches);
           for (const [index, count] of point.counts) {
@@ -415,18 +400,19 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const filtered = await readSeries(cross);
         assert.deepEqual(filtered.groups.map(group => [group.value, group.total]), [['medium', 1]]);
         assert.deepEqual(filtered.points.map(({ from, to, complete }) => [from, to, complete]), [['2026-09-24', '2026-09-27', false]]);
-        const usage = await read<AnalysisUsageView>('usage', { ...cross, view: 'summary' });
+        const { bucket: _bucket, ...crossSummary } = cross;
+        const usage = await read<AnalysisUsageView>('usage', crossSummary);
         assert.equal(usage.counts.value.launches, filtered.total);
         assert.equal(usage.breakdown?.rows[0]?.effort, 'medium');
-        assert.deepEqual(usage.series.points, []);
+        assert.equal(usage.series, undefined);
         assert.equal(usage.ever, null);
         const measured = await read<AnalysisUsageView>('usage', cross);
         assert.deepEqual(measured.counts, usage.counts);
-        assert.deepEqual(measured.series.points.map(point => [point.from, point.to, point.counts.launches]),
+        assert.deepEqual(measured.series!.points.map(point => [point.from, point.to, point.counts.launches]),
           filtered.points.map(point => [point.from, point.to, point.launches]));
         const history = await read<AnalysisUsageView>('usage', { ...cross, view: 'history' });
         assert.deepEqual(history.counts, measured.counts);
-        assert.ok(history.series.points.length > measured.series.points.length);
+        assert.ok(history.series!.points.length > measured.series!.points.length);
         assert.ok(history.ever);
         const filteredList = await read<AnalysisUnitList>('list', { from: cross.from, to: cross.to, timeZone: cross.timeZone,
           set: 'used', value: 'launches', by: cross.by, key: filtered.groups[0]!.key, model: cross.model, effort: cross.effort });
@@ -481,7 +467,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(split.head.previous);
       assert.deepEqual(split.breakdown?.counted, { value: { calls: 0, launches: 0 }, previous: null });
       assert.deepEqual(split.breakdown?.series?.slice(0, 3).map(totalsOf), [null, toolTotals, { calls: 0, launches: 0 }]);
-      for (const [view, points] of [['breakdown', 2], ['history-breakdown', split.series.points.length]] as const) {
+      for (const [view, points] of [['breakdown', 2], ['history-breakdown', split.series!.points.length]] as const) {
         const projected = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
           ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view,
         });

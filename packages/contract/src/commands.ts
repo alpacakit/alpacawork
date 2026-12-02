@@ -6,7 +6,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
-import { analysisTurnInput, analysisTurnsInput, analysisTurnViewSchema, analysisTurnsViewSchema } from './analysis.js';
+import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -292,12 +292,12 @@ const runListResultSchema = z.object({
 const analysisScope = [text('project', 'Project ID (nested projects included for people and the coordinator)'), text('timeZone', 'IANA zone (default: server zone)')];
 const analysisPeriodOptions = [text('period', 'Calendar preset (today, 7d, 28d, all)'), text('end', 'Last day of the preset (YYYY-MM-DD)'),
   text('from', 'First local day of a custom range (YYYY-MM-DD)'), text('to', 'Last local day of a custom range (YYYY-MM-DD)')];
-const analysisBucket = text('bucket', 'Trend bucket (day, week, month)');
+const analysisBucket = text('bucket', 'Include trends grouped by day, week or month');
 const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope', 'What a trace or an instant lists: self, the task\'s own (default); subtree, with every task under it'),
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (totals and trends of the selected days, default), history (trends of the whole record), summary (period totals and rows), breakdown (the --by breakdown alone) or history-breakdown (that, with trends of the whole record)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone) or history-breakdown (that, with trends of the whole record)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -315,7 +315,7 @@ const definitions = {
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
-    text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
+    text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
   ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
@@ -328,38 +328,28 @@ const definitions = {
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
-  'analysis/turns': command('read', 'Count and list History turns, or show a breakdown by who worked on them, what they used, or how the result was taken',
+  'analysis/turns': command('read', 'List user turns, break down their usage, or read one turn’s original words and work',
     analysisTurnsInput, [
-      ...analysisScope, ...analysisPeriodOptions, text('task', 'Show this task’s turns; omitting the period then selects all time'),
-      text('scope', 'With --task: count its own Runs (self, default) or include descendants (subtree)'),
-      text('model', 'Exact model of the first owner Run in the turn'), text('effort', 'Exact effort of that Run'),
-      boolean('effortMissing', 'First owner Runs without a recorded effort, or turns without an owner Run'),
+      ...analysisScope, ...analysisPeriodOptions, text('task', 'Restrict work to this task; its default period is all time'),
+      text('scope', 'With --task: show its own work (self, default) or include descendants (subtree)'),
+      text('model', 'Select turns with a Run using this exact model'), text('effort', 'Exact effort, on the same Run as other launch filters'),
+      boolean('effortMissing', 'Select turns with a Run without recorded effort'),
+      text('role', 'Select turns with an owner, member or coordinator Run'),
+      number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
-      text('taken', 'Recorded outcome (adopted, fix, redo, dropped, none)'),
+      text('taken', 'Recorded outcome (adopted, fix, redo, addition, new_request, dropped, none)'),
       text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
-      text('by', 'Breakdown (model, effort, agent, project, taken, skill, mcp)'),
+      text('by', 'Breakdown (model, effort, role, agent, project, taken, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
       text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
-      text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (default 20, maximum 100)'),
+      text('turn', 'Read this turn key as listed, including its original words and related records'),
+      text('job', 'With --turn: read the full text of this request ID from the detail'),
+      text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (up to 100; default 20 for lists or 50 for details)'),
     ], { output: analysisTurnsViewSchema, help: help(
-      'A turn falls on the local day it began (the request or answer). Analysis usage dates each Run by its start. ' +
-      'When the period is restricted the two totals can differ; across all time, each task Run counts once and Coordinator usage is separate.',
-      'Assignment counts (link): request uses an instruction, caller follows the calling Run, return uses the instruction in effect when a return woke the Run, and time uses timestamps alone.',
-      'Tokens include input, output, cache reads and cache writes. tokensUnknown counts ended Runs without token measurements.',
-      'A turn may appear in several --by taken groups. Each group counts a turn once for that outcome. Rows list the recorded outcomes in verdicts.',
-      'For a running turn, --value wall measures time through the latest recorded event.',
-      'Skill and MCP breakdowns report usesUnknown, the number of ended Runs without usable tool tallies.') }),
-  'analysis/turn': command('read', 'Read one History turn’s work, or a single job’s original request',
-    analysisTurnInput, [
-      text('task', 'Task ID (T<number>) from analysis turns'), text('turn', 'Turn key from analysis turns'),
-      text('job', 'Return the original words for this job or ask ID'),
-      text('cursor', 'Cursor from the previous page of this turn'), number('limit', 'Maximum jobs per page (default 50, maximum 200)'),
-    ], { output: analysisTurnViewSchema, help: help(
-      'Request and report previews are limited to 200 characters. Use --job with a job or ask ID for the entire request and its source, or run get for a Run’s result.',
-      'The turn and each job list verdicts oldest first. A verdict may name the question it answers and the work that followed.',
-      'Pages share a byte budget across requests, seats, jobs, notes and working intervals. Follow the cursor to read the rest.',
-      'Run assignments follow a request, the calling Run, or the instruction in effect at a return. A time assignment uses timestamps alone.',
-      'An assignment link is null for a Run with no task-turn attribution, such as a Coordinator Run.') }),
+      'Each user message, direct instruction or answer opens a turn. Runs follow recorded requests, callers, delivered returns and taken inputs.',
+      'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals. Measurements that include earlier Runs are excluded from tokens.',
+      'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, taken, skill and MCP groups can share turns.',
+      'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),

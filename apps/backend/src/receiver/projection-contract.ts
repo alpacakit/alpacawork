@@ -138,6 +138,8 @@ export interface RecordsReader {
   /** A new tally published in this workspace session; older files are read on demand. */
   tallyReady?(run: RunId): boolean;
   coordinatorRequestOfRun?(run: RunId): string | undefined;
+  screenMessage?(id: string): { at: string; text: string } | undefined;
+  coordinatorTrials?(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
   /** The schema a project's Tasks use and the project it comes from (null for the default). */
