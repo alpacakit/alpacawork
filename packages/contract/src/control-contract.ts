@@ -208,23 +208,31 @@ function checkPlacement(placement: Pick<z.infer<typeof placementRecordSchema>, '
   if (placement.active === (placement.endedAt !== null))
     ctx.addIssue({ code: 'custom', path: ['endedAt'], message: 'Active and endedAt disagree' });
 }
-export const placementSchema = z.object({
+const placementFields = {
   ...placementRecordFields,
   headRunId: runIdSchema.nullable(),
   /** The head Run's values when its session can be continued; null when none can, absent if unreadable. */
   previousValues: selectionSchema.nullable().optional(),
   /** The latest compaction of its conversation (task request --compact); absent where it is not read. */
   compaction: compactionSchema.nullable().optional(),
-  /** How full its conversation last was, as its agent said, with the model's window; kept after the Run ends (task get). */
-  context: contextViewSchema.nullable().optional(),
   runtime: placementRuntimeSchema,
-}).strict().superRefine(checkPlacement);
-export const taskGetPlacementSchema = placementSchema.safeExtend({
+};
+export const placementSchema = z.strictObject({
+  ...placementFields,
+  context: contextViewSchema.nullable().optional(),
+}).superRefine(checkPlacement);
+export const taskGetPlacementSchema = z.strictObject({
+  ...placementFields,
   context: contextViewSchema.extend({
+    /** Null until this model has reported its first reading. */
+    observedAt: contextViewSchema.shape.observedAt.nullable(),
     /** Percentage of the context window used, present when both token counts are known. */
     usedPercent: z.number().min(0).max(100).optional(),
+    /** Shared conversation boundary, and whether the last measured fill reached it. */
+    compactionThresholdTokens: z.number().int().positive().nullable(),
+    compactionThresholdReached: z.boolean().nullable(),
   }).nullable().optional(),
-});
+}).superRefine(checkPlacement);
 export const controlRunSchema = z.object({
   id: runIdSchema, taskId: taskIdSchema, placementId: z.string().min(1),
   agent: agentNameSchema, modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable(),

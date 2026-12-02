@@ -12,7 +12,7 @@ import type { z } from 'zod';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
-import { DEFAULT_LIMITS } from '@alpacawork/contract';
+import { DEFAULT_LIMITS, conversationBoundaryPolicy } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { coordinatorRunRecordSchema, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
@@ -111,7 +111,7 @@ export class CoordinatorConversation {
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues } : null,
       context: run ? readRunActivityView(this.root, run)?.context ?? null : null,
-      autoReset: { tokens: limits.coordinator_reset_tokens, percent: limits.coordinator_reset_percent } };
+      autoReset: conversationBoundaryPolicy(limits) };
   }
   /** Only this small projection is sampled for stdout changes. */
   work(): ControlIndexDTO['coordinatorWork'] {

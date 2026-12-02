@@ -177,7 +177,7 @@ test('an unsaved coordinator stack starts with the task default and includes oth
 });
 
 test('the automatic reset uses a known fill', () => {
-  const limits = { coordinator_reset_tokens: 200_000, coordinator_reset_percent: 50 };
+  const limits = { context_compaction_tokens: 200_000, context_compaction_percent: 50 };
   const at = '2026-11-01T00:00:00Z';
   const context = (usedTokens: number | null, windowTokens: number | null) =>
     ({ observedAt: at, usedTokens, windowTokens, windowFrom: null, compacted: false });

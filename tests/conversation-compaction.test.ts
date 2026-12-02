@@ -174,7 +174,7 @@ test('a return wakes the owner on the configured model when the resume command c
   assert.deepEqual(resumed.newConversation, { because: 'unresumable' });
 });
 
-test('task get shows the last conversation fill and its percentage when the window is known', async t => {
+test('task get shows the last fill and its compaction boundary, with or without a known window', async t => {
   const h = await handlingFixture(t);
   writeFileSync(join(h.root, 'config.yaml'), stringify({
     agents: { fake: { ...launchSetting, params: { ...launchSetting.params, model: ['fixture-model', 'next-model'] } } },
@@ -191,13 +191,22 @@ test('task get shows the last conversation fill and its percentage when the wind
   };
   const unknown = await context();
   assert.equal(unknown.usedTokens, 420_000);
+  assert.equal(unknown.compactionThresholdTokens, 300_000);
+  assert.equal(unknown.compactionThresholdReached, true);
   assert.equal(unknown.windowTokens, null);
   assert.equal(Object.hasOwn(unknown, 'usedPercent'), false);
   recordReportedContext(h.root, 'claude', 'fixture-model', { windowTokens: 500_000 });
-  assert.equal((await context()).usedPercent, 84);
+  const known = await context();
+  assert.equal(known.usedPercent, 84);
+  assert.equal(known.compactionThresholdTokens, 250_000);
+  assert.equal(known.compactionThresholdReached, true);
   const resumed = accepted(await request(h, { aiStack: [{ agent: 'fake', values: { model: 'next-model' } }] }));
   assert.equal(h.store.get(resumed.runId)?.resumes, first.runId);
-  assert.equal(await context(), null, 'the previous model’s reading does not stand in for the new model');
+  const changed = await context();
+  assert.equal(changed.usedTokens, null, 'the previous model’s reading does not stand in for the new model');
+  assert.equal(changed.observedAt, null);
+  assert.equal(changed.compactionThresholdTokens, 300_000);
+  assert.equal(changed.compactionThresholdReached, null);
 });
 
 test('an agent that cannot compact as asked is refused with its reason', () => {

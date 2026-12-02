@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
-import { contextPercent, type ContextView } from '@alpacawork/contract/agent-context';
+import { compileAgentSetting, conversationBoundaryPolicy, type AiRow } from '@alpacawork/contract';
+import { contextPercent, conversationBoundary, type ContextView } from '@alpacawork/contract/agent-context';
 import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
 import { compareRunIds, coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
@@ -179,13 +179,12 @@ export function prepareCoordinatorStart(db: DatabaseSync, conversation: string, 
   return [intro, history, current].filter(Boolean).join('\n\n');
 }
 
-export function automaticCoordinatorReset(context: ContextView | null, limits: Pick<AgentsSettings['limits'],
-  'coordinator_reset_tokens' | 'coordinator_reset_percent'>): CoordinatorResetReason | null {
+export function automaticCoordinatorReset(context: ContextView | null, limits: Parameters<typeof conversationBoundaryPolicy>[0]): CoordinatorResetReason | null {
   if (!context || context.usedTokens === null) return null;
-  const { coordinator_reset_tokens: tokens, coordinator_reset_percent: percent } = limits;
-  if (tokens > 0 && context.usedTokens >= tokens) return { kind: 'context', over: { tokens: context.usedTokens } };
-  const used = contextPercent(context);
-  return percent > 0 && used !== null && used >= percent ? { kind: 'context', over: { percent: used } } : null;
+  const boundary = conversationBoundary(conversationBoundaryPolicy(limits), context.windowTokens, context.usedTokens);
+  if (!boundary?.reached) return null;
+  const percent = boundary.source === 'percent' ? contextPercent(context) : null;
+  return { kind: 'context', over: percent === null ? { tokens: context.usedTokens } : { percent } };
 }
 
 

@@ -1,6 +1,8 @@
 import { coordinatorInputSession } from '../coordinator/continuation.js';
 import { activeCoordinatorRuns } from '../coordinator/requests.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { contextLimitsFor } from '../agents/context-limits.js';
+import { conversationBoundary } from '@alpacawork/contract/agent-context';
 import { taskInputSession } from './session-continuation.js';
 import { existsSync } from 'node:fs';
 import { controlSchemaState, inspectDatabaseHistory, inTransaction, touch } from '@alpacawork/db';
@@ -12,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { aiStackSchema, type Limits } from '@alpacawork/contract';
+import { aiStackSchema, conversationBoundaryPolicy, DEFAULT_LIMITS, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { inputUnsettled, launchSchema, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
 import { RUN_ENDED_STATES, runNumber, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -57,8 +59,12 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   const runMinutes = coordinator ? limits.coordinator_run_minutes : limits.run_minutes;
   const attemptId = randomUUID();
   const compaction = coordinator ? null : claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString());
+  const settings = readAgentsSettings(store.root);
+  const { windowTokens } = contextLimitsFor(store.root, run, undefined, settings);
+  const boundary = conversationBoundary(conversationBoundaryPolicy(settings.ok ? settings.config.limits : DEFAULT_LIMITS), windowTokens);
+  const autoCompaction = boundary ? { tokens: boundary.tokens, windowTokens } : undefined;
   const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,
-    attemptId, compaction, cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
+    attemptId, compaction, ...(autoCompaction && { autoCompaction }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) });
   const { prompt: _prompt, ...storedLaunch } = launch;

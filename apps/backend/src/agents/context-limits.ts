@@ -7,15 +7,15 @@
 import { AGENT_ADAPTERS, builtinAdapterIdSchema } from '@alpacawork/contract/agent-adapters';
 import { modelKey, resolveContextLimits, type ContextLimits } from '@alpacawork/contract/agent-context';
 import { runFolder, type ReadRunRecord, type RunActivityView } from '@alpacawork/contract/run';
-import { readAgentsSettings } from '../agents-settings.js';
+import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
 import { readRunActivity } from '../runs/activity.js';
 import { readReportedContexts } from './context-reported.js';
 
 /** A Run's model's limits: what a person wrote, else what its agent reported, else what ships. */
-export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' | 'launch'>, reportedWindowTokens?: number | null): ContextLimits {
+export function contextLimitsFor(root: string, run: Pick<ReadRunRecord, 'agent' | 'launch'>,
+  reportedWindowTokens?: number | null, settings: AgentsSettingsResult = readAgentsSettings(root)): ContextLimits {
   const key = modelKey(run.launch.values.model);
   const adapter = builtinAdapterIdSchema.safeParse(run.launch.adapter);
-  const settings = readAgentsSettings(root);
   return resolveContextLimits({
     setting: settings.ok ? settings.config.agents[run.agent]?.context?.[key] : undefined,
     reported: reportedWindowTokens === undefined ? readReportedContexts(root)[run.launch.adapter]?.[key]

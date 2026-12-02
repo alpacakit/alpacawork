@@ -4,6 +4,7 @@ import { closeSync, constants } from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
 import { join } from 'node:path';
+import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
 import { agentLaunchSchema, externalBridgeCommand, resolveAgentLaunchArgv, type AgentLaunch } from '@alpacawork/contract/agent-launch';
 import { requireRuntimeAdapter } from '../agents/registry.js';
@@ -33,10 +34,21 @@ export type AgentInvocation = Pick<RunRecord, 'session'> & { launch: AgentLaunch
 export const invocationForRun = (run: Pick<RunRecord, 'launch' | 'session' | 'resumes'>): AgentInvocation =>
   ({ launch: agentLaunchSchema.parse(run.launch), session: run.session, mode: run.resumes === null ? 'start' : 'resume' });
 
-export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session'>, folder: string): string[] {
-  return resolveAgentLaunchArgv(invocation.launch, {
+export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session'>, folder: string,
+  autoCompaction?: LaunchSnapshot['autoCompaction']): string[] {
+  const argv = resolveAgentLaunchArgv(invocation.launch, {
     session: invocation.session?.id, result: join(folder, RUN_FILES.resultTemp),
   });
+  if (!autoCompaction) return argv;
+  const { tokens, windowTokens } = autoCompaction;
+  if (invocation.launch.adapter === 'codex') {
+    // A resume may end with `-- SESSION`. Put the override after configured options and before positional arguments.
+    const end = argv.indexOf('--');
+    argv.splice(end === -1 ? argv.length : end, 0, '-c', `model_auto_compact_token_limit=${tokens}`);
+  } else if (invocation.launch.adapter === 'copilot' && windowTokens !== null) {
+    argv.push('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
+  }
+  return argv;
 }
 
 /** An agent this process started: its child, its exit, and its stdin when the agent takes input. */
@@ -51,12 +63,38 @@ function agentCommandUnavailable(error: unknown, cwd: string): boolean {
   return workingDirectoryIssue(cwd) === null;
 }
 
+function openCodeCompactionConfig(buffer: number, inline: string | undefined): Record<string, string> {
+  try {
+    const config = inline ? JSON.parse(inline) : {};
+    // Leave invalid inline configuration for OpenCode to diagnose.
+    if (!config || typeof config !== 'object' || Array.isArray(config) ||
+        config.compaction !== undefined && (!config.compaction || typeof config.compaction !== 'object' || Array.isArray(config.compaction))) return {};
+    return { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, compaction: { ...config.compaction, buffer } }) };
+  } catch { return {}; }
+}
+
+function autoCompactionEnvironment(adapter: string, boundary: LaunchSnapshot['autoCompaction'], env: Readonly<Record<string, string>>): Record<string, string> {
+  if (!boundary) return {};
+  const { tokens, windowTokens } = boundary;
+  switch (adapter) {
+    // Claude applies its own minimum window and response headroom to this per-process override.
+    case 'claude': return { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) };
+    case 'agy': return { AGY_CLI_AUTO_COMPACT_OVERRIDE: String(tokens) };
+    case 'grok': return windowTokens === null ? {} : {
+      GROK_AUTO_COMPACT_THRESHOLD_PERCENT: String(Math.min(100, Math.max(1, Math.floor(100 * tokens / windowTokens)))),
+    };
+    case 'opencode': return windowTokens !== null && windowTokens > tokens
+      ? openCodeCompactionConfig(windowTokens - tokens, env.OPENCODE_CONFIG_CONTENT) : {};
+    default: return {};
+  }
+}
+
 export async function launchAgent<Id extends string>(input: {
   invocation: AgentInvocation; folder: string; root: string; cwd: string;
-  env?: Record<string, string>; release?: string | null;
+  env?: Record<string, string>; release?: string | null; autoCompaction?: LaunchSnapshot['autoCompaction'];
 }): Promise<LaunchedAgent<Id>> {
-  const { invocation, folder, root, cwd } = input;
-  const argv = launchArgv(invocation, folder);
+  const { invocation, folder, root, cwd, autoCompaction } = input;
+  const argv = launchArgv(invocation, folder, autoCompaction);
   const adapter = requireRuntimeAdapter(invocation.launch.adapter);
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;
@@ -76,15 +114,16 @@ export async function launchAgent<Id extends string>(input: {
       throw new AgentCommandUnavailable(error.message, { cause: error });
     throw error;
   }
+  const env = { ...agentEnvironment(process.env, effectivePath, process.env.ALPACAWORK_SERVER, invocation.launch.env),
+    ALPACAWORK_WORKSPACE: root, ...input.env,
+    ...(release ? { ALPACAWORK_RUN_CLI: entries.alpacawork! } : {}) };
   const stdout = openRunFile(folder, RUN_FILES.stdout, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
     const child = platform.run.spawnDetached(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
-      env: { ...agentEnvironment(process.env, effectivePath, process.env.ALPACAWORK_SERVER, invocation.launch.env),
-        ALPACAWORK_WORKSPACE: root, ...input.env,
-        ...(release ? { ALPACAWORK_RUN_CLI: entries.alpacawork! } : {}) },
+      env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
     });
     const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
     try {

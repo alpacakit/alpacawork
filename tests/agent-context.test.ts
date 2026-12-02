@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { contextPercent, resolveContextLimits } from '@alpacawork/contract/agent-context';
+import { contextPercent, conversationBoundary, resolveContextLimits } from '@alpacawork/contract/agent-context';
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { agentSettingSchemaFor } from '@alpacawork/contract/agent-settings';
 import { readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -89,6 +89,17 @@ test('each bridge reads its agent\'s own report of the fill', () => {
   assert.deepEqual(piStatsContext({ contextUsage: { tokens: null, contextWindow: 272_000, percent: null } }),
     { windowTokens: 272_000, windowPending: false });
   assert.deepEqual(grokContext({ input_tokens: 10, cache_read_input_tokens: 200, cache_creation_input_tokens: 0, output_tokens: 5 }), { usedTokens: 215, compacted: false });
+});
+
+test('the shared conversation boundary uses the first whole token at either enabled limit', () => {
+  const policy = { tokens: 300_000, percent: 50 };
+  assert.deepEqual(conversationBoundary(policy, 1_000_000), { tokens: 300_000, source: 'tokens', reached: null });
+  assert.deepEqual(conversationBoundary(policy, 475_000, 237_499), { tokens: 237_500, source: 'percent', reached: false });
+  assert.deepEqual(conversationBoundary(policy, 475_000, 237_500), { tokens: 237_500, source: 'percent', reached: true });
+  assert.deepEqual(conversationBoundary(policy, null, 300_000), { tokens: 300_000, source: 'tokens', reached: true });
+  assert.equal(conversationBoundary({ tokens: 0, percent: 50 }, 201)?.tokens, 101);
+  assert.equal(conversationBoundary({ tokens: 0, percent: 50 }, null), null);
+  assert.equal(conversationBoundary({ tokens: 0, percent: 0 }, 475_000), null);
 });
 
 test('a model\'s window: what a person wrote, else what its agent reported, else what ships', () => {

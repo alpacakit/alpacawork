@@ -12,7 +12,7 @@ import { TONE_FILL, TONE_TEXT, UsageRing } from "@/components/ui/usage-ring";
 import { useWriteDisabled } from "@/data/queries";
 import { launchName, modelLabel } from "@/domain/agent-label";
 import { agentShortName } from "@/domain/agent-names";
-import { autoResetAt } from "@/domain/context";
+import { conversationBoundary } from "@alpacawork/contract/agent-context";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { useContextWords } from "@/features/people/ContextMeter";
 import { countUse } from "@/features/telemetry/count";
@@ -97,7 +97,7 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
       .catch(error => recordFailure(error, "coordinator clear"));
   };
   const { figure } = words, used = context?.usedTokens ?? null, window = context?.windowTokens ?? null;
-  const resetsAt = autoResetAt(conversation.autoReset, window);
+  const resetsAt = conversationBoundary(conversation.autoReset, window)?.tokens ?? null;
   const line = resetsAt !== null && window !== null && resetsAt < window ? resetsAt / window * 100 : null;
   const tokens = used === null ? t("coordinatorCard.context.waiting")
     : window === null ? t("coordinatorCard.context.noWindow") : t("coordinatorCard.context.tokens", { used: compactCount(used), window: compactCount(window) });

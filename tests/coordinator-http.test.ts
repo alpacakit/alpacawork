@@ -467,7 +467,7 @@ test('a completion publication fault is classified separately and records its ca
 });
 
 test('a completed reply crossing the context threshold reserves the next session', async t => {
-  const h = await fixture(t, false, 'limits: {coordinator_reset_tokens: 100, coordinator_reset_percent: 0}\n');
+  const h = await fixture(t, false, 'limits: {context_compaction_tokens: 100, context_compaction_percent: 0}\n');
   const conversationId = (await h.get()).id;
   const send = async (used: number) => {
     const id = crypto.randomUUID();

@@ -99,7 +99,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
   try {
     // Without a Run credential the agent calls as the conversation it speaks for, with the server alone.
     launched = await launchAgent<string>({ invocation: snapshot.invocation, folder, root, cwd: snapshot.cwd,
-      release: snapshot.release, env: { ...(snapshot.credential === null ? {} : { ALPACAWORK_RUN: id, ALPACAWORK_RUN_TOKEN: snapshot.credential }),
+      release: snapshot.release, autoCompaction: snapshot.autoCompaction, env: { ...(snapshot.credential === null ? {} : { ALPACAWORK_RUN: id, ALPACAWORK_RUN_TOKEN: snapshot.credential }),
         ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
   } catch (error) {
     console.error('Invocation launch failed', error);
