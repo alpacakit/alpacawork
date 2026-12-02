@@ -2,7 +2,7 @@ import { readQuery, readIndex, serverReadFacts, getReadProof, subscribeReads } f
 import { readWriteBasis } from './connection';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { TaskRowDTO } from '@alpacawork/contract/control';
-import { noticeStateResponseSchema } from '@alpacawork/contract';
+import { noticeReadAckSchema, noticeStateResponseSchema, withNoticeRead, type NoticeRead } from '@alpacawork/contract';
 import { isCancelledError } from '@tanstack/react-query';
 import { createStore } from 'zustand/vanilla';
 import { createApi, retryOf } from './client';
@@ -84,13 +84,18 @@ export function createNoticeStore() {
       if (force) await queryClient.invalidateQueries({ queryKey: options.queryKey, exact: true, refetchType: 'none' });
       return fetchAcceptedResource(queryClient, options);
     };
-    const saveState = async (state: NoticeSaved, expectedRevision: string | null) => {
+    const saveState = async (target: NoticeSaved, expectedRevision: string | null, read?: NoticeRead) => {
       const root = get().root;
-      const started = captureResourceRead(queryClient, resources.notices(root ?? '').queryKey);
-      const response = await api.request('person/notices/save', noticeStateResponseSchema, undefined, { state, expectedRevision }, undefined, readWriteBasis(resources.notices(root ?? '').queryKey, expectedRevision));
-      const adopted = !!root && get().root === root && [expectedRevision, response.revision].includes(get().revision)
-        && acceptPersonalRead(queryClient, resources.notices(root).queryKey, response, started);
-      return { saved: response as { state: NoticeSaved; revision: string }, adopted };
+      const key = resources.notices(root ?? '').queryKey;
+      const started = captureResourceRead(queryClient, key);
+      const basis = readWriteBasis(key, expectedRevision);
+      const saved = read
+        ? { state: target, ...await api.request('person/notices/save', noticeReadAckSchema, undefined, { state: read, expectedRevision }, undefined, basis) }
+        : await api.request('person/notices/save', noticeStateResponseSchema, undefined, { state: target, expectedRevision }, undefined, basis) as { state: NoticeSaved; revision: string };
+      // The server compares the exact base revision before applying a read. Its ack certifies the locally derived target.
+      const adopted = !!root && get().root === root && [expectedRevision, saved.revision].includes(get().revision)
+        && acceptPersonalRead(queryClient, key, saved, started);
+      return { saved, adopted };
     };
     const refreshDirect = async (force: boolean) => {
       const root = get().root;
@@ -118,8 +123,7 @@ export function createNoticeStore() {
       queue = result.then(() => undefined, () => undefined);
       return result;
     };
-    const apply = (state: NoticeSaved, action: NoticeAction): NoticeSaved => {
-      if (action.kind === 'read') return { ...state, reads: { ...state.reads, [action.task.id]: taskBaseline(action.task) } };
+    const apply = (state: NoticeSaved, action: Exclude<NoticeAction, { kind: 'read' }>): NoticeSaved => {
       if (action.kind === 'confirm') return { version: NOTICE_VERSION, checkpoint: { at: new Date().toISOString(), tasks: {
         ...state.checkpoint.tasks, ...state.reads, ...baselinesFor(action.tasks),
       } }, reads: {} };
@@ -171,9 +175,10 @@ export function createNoticeStore() {
           // The same news predicate owns normal reads, conflict recovery and uncertain delivery.
           if (satisfied(latest.state)) return true;
           if (action.kind === 'undo' && action.revision !== latest.revision) { set({ undo: undefined }); return false; }
-          const target = apply(latest.state, action);
+          const read = action.kind === 'read' ? { task: action.task.id, baseline: taskBaseline(action.task) } : undefined;
+          const target = action.kind === 'read' ? withNoticeRead(latest.state, read!) : apply(latest.state, action);
           try {
-            const receipt = await saveState(target, latest.revision);
+            const receipt = await saveState(target, latest.revision, read);
             if (left()) return 'cancelled';
             if (!receipt.adopted) return await verify(target);
             const saved = receipt.saved;

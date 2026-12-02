@@ -9,6 +9,7 @@ import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
 import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput, taskTimelineAxisInput, taskTimelineInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
+import { noticeReadSchema } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
@@ -259,13 +260,20 @@ const notices = withAct(defineEntryEndpoint(empty('notices'), {
   channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 const noticesSaveEntry = defineEntry({ name: 'save', parameters: [
-  defineParameter({ name: 'state', description: 'Notice checkpoint and reads', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'state', description: 'Notice checkpoint or one Task read', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
   defineParameter({ name: 'expectedRevision', description: 'Current notice revision', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
 ], project: ({ values }) => values });
+const noticeSaveInput = personNoticesSaveInput.extend({
+  state: z.union([personNoticesSaveInput.shape.state, noticeReadSchema]),
+}).refine(({ state, expectedRevision }) => !('task' in state) || !!expectedRevision, {
+  path: ['expectedRevision'], message: 'A Task read requires a saved notice revision',
+});
 const noticesSave = withAct(withRequestLimit(defineEntryEndpoint(noticesSaveEntry, {
   handler: async (input: ReturnType<typeof noticesSaveEntry.project>, context: Context) => {
-    const valid = parseInput(personNoticesSaveInput, input);
-    const result = await context.noticeState!.save(valid.state, valid.expectedRevision);
+    const valid = parseInput(noticeSaveInput, input);
+    const result = 'task' in valid.state
+      ? await context.noticeState!.markRead(valid.state, valid.expectedRevision!)
+      : await context.noticeState!.save(valid.state, valid.expectedRevision);
     context.personChanged?.('notices', result.revision);
     return result;
   }, channels: [bindHttpEntry({ method: 'POST' })],

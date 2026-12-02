@@ -1,9 +1,10 @@
+import { withNoticeRead } from "@alpacawork/contract";
 import { useConnection } from '../src/data/connection';
 import { seedNotices, fixtureReceipt } from './read-fixtures';
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
-import { NOTICE_VERSION, taskBaseline, taskEvents } from "../src/data/notice-model";
+import { NOTICE_VERSION, taskBaseline, taskEvents, type NoticeSaved } from "../src/data/notice-model";
 import { createNoticeStore } from "../src/data/notice-store";
 import { queryClient } from "../src/data/query-client";
 import { receiveFullIndex, indexKey, resources, startRequiredReadSession } from "../src/data/resources";
@@ -95,15 +96,17 @@ test("a question asked of the user is news by its asking record, and its turn by
 });
 
 test('first server snapshot creates a checkpoint and two views share reads', async () => {
-  let saved: import('../src/data/notice-model').NoticeSaved | null = null;
+  let saved: NoticeSaved | null = null;
   let revision = 0;
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url).endsWith('/notices')) return new Response(JSON.stringify({ state: saved, revision: revision ? String(revision) : null }));
     const input = JSON.parse(String(init?.body));
     if (input.expectedRevision !== (revision ? String(revision) : null))
       return problemResponse('conflict');
-    saved = input.state; revision++;
-    return new Response(JSON.stringify({ state: saved, revision: String(revision) }));
+    const read = 'task' in input.state;
+    saved = read ? withNoticeRead(saved!, input.state) : input.state;
+    revision++;
+    return new Response(JSON.stringify(read ? { revision: String(revision) } : { state: saved, revision: String(revision) }));
   });
   observeRequired();
   const first = viewedStore();
@@ -120,15 +123,17 @@ test('first server snapshot creates a checkpoint and two views share reads', asy
 });
 
 test('concurrent reads merge after revision conflict, while stale undo cannot erase another view', async () => {
-  let saved: import('../src/data/notice-model').NoticeSaved | null = null;
+  let saved: NoticeSaved | null = null;
   let revision = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url).endsWith('/notices')) return new Response(JSON.stringify({ state: saved, revision: revision ? String(revision) : null }));
     const input = JSON.parse(String(init?.body));
     if (input.expectedRevision !== (revision ? String(revision) : null))
       return problemResponse('conflict');
-    saved = input.state; revision++;
-    return new Response(JSON.stringify({ state: saved, revision: String(revision) }));
+    const read = 'task' in input.state;
+    saved = read ? withNoticeRead(saved!, input.state) : input.state;
+    revision++;
+    return new Response(JSON.stringify(read ? { revision: String(revision) } : { state: saved, revision: String(revision) }));
   });
   observeRequired();
   const a = viewedStore(), b = viewedStore();
@@ -138,9 +143,9 @@ test('concurrent reads merge after revision conflict, while stale undo cannot er
   await vi.waitFor(() => expect(b.getState().status).toBe('ready'));
   expect(await a.getState().confirm([task])).toBe(true);
   expect(await b.getState().read(row({ values: { notes: 'changed' } }))).toBe(true);
-  expect((saved as unknown as import('../src/data/notice-model').NoticeSaved).reads["T5"]?.body).toBe(taskBaseline(row({ values: { notes: 'changed' } })).body);
+  expect((saved as unknown as NoticeSaved).reads["T5"]?.body).toBe(taskBaseline(row({ values: { notes: 'changed' } })).body);
   expect(await a.getState().undoAllRead()).toBe(false);
-  expect((saved as unknown as import('../src/data/notice-model').NoticeSaved).reads["T5"]).toBeDefined();
+  expect((saved as unknown as NoticeSaved).reads["T5"]).toBeDefined();
 });
 
 test('an initializing checkpoint does not admit an opening read during its first revision change', async () => {
@@ -180,11 +185,12 @@ for (const language of ['en', 'ja'] as const) test(`a refused read tells the rea
 test('opening a finished task records its end once, so a push for it closes, though it never carried a mark', async () => {
   const state = { version: NOTICE_VERSION, checkpoint: { at: '2026-10-02T00:00:00.000Z', tasks: { T5: taskBaseline(task) } }, reads: {} };
   seedNotices(useReadStore, { root: '/synthetic', status: 'ready', revision: 'r1', checkpoint: state.checkpoint, reads: {}, tasks: [task] });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
-    new Response(JSON.stringify({ state: JSON.parse(String(init?.body)).state, revision: 'r2' })));
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: 'r2' })));
   const ended = row({ state: 'stopped', log: reports });
   expect(await useReadStore.getState().read(ended)).toBe(true);
-  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)).state.reads.T5).toEqual(taskBaseline(ended));
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+    state: { task: 'T5', baseline: taskBaseline(ended) }, expectedRevision: 'r1',
+  });
   expect(await useReadStore.getState().read(ended)).toBe(true);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -192,8 +198,7 @@ test('opening a finished task records its end once, so a push for it closes, tho
 test('opening a task that is already read saves nothing; a changed one saves once', async () => {
   const state = { version: NOTICE_VERSION, checkpoint: { at: '2026-10-02T00:00:00.000Z', tasks: { T5: taskBaseline(task) } }, reads: {} };
   seedNotices(useReadStore, { root: '/synthetic', status: 'ready', revision: 'r1', checkpoint: state.checkpoint, reads: {}, tasks: [task] });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
-    new Response(JSON.stringify({ state: JSON.parse(String(init?.body)).state, revision: 'r2' })));
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: 'r2' })));
   expect(await useReadStore.getState().read(task)).toBe(true);
   expect(fetcher).not.toHaveBeenCalled();
   const changed = row({ log: reports });
@@ -211,8 +216,7 @@ for (const source of ['checkpoint', 'reads'] as const) {
       seedNotices(store, { root: '/synthetic', status: 'ready', revision: 'r1', tasks: [current],
         checkpoint: { at: '2026-10-02T00:00:00.000Z', tasks: { [task.id]: baseline } },
         reads: source === 'reads' ? { [task.id]: baseline } : {} });
-      const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
-        new Response(JSON.stringify({ state: JSON.parse(String(init?.body)).state, revision: 'r2' })));
+      const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: 'r2' })));
       const read = (value: typeof task) => store.getState().read(value);
       expect(taskEvents([current], { [task.id]: baseline }).map(event => event.kind)).toEqual(['turn']);
       expect(await read(current)).toBe(true);
@@ -232,8 +236,7 @@ for (const source of ['checkpoint', 'reads'] as const) {
     seedNotices(store, { root: '/synthetic', status: 'ready', revision: 'r1', tasks: [task],
       checkpoint: { at: '2026-10-02T00:00:00.000Z', tasks: { [task.id]: taskBaseline(task) } } });
     let revision = 1;
-    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
-      new Response(JSON.stringify({ state: JSON.parse(String(init?.body)).state, revision: `r${++revision}` })));
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: `r${++revision}` })));
     const changes = [row({ values: { notes: 'changed' } }), row({ values: { notes: 'changed' }, state: 'waiting' }),
       row({ values: { notes: 'changed' }, state: 'waiting', log: reports })];
     for (const [index, current] of changes.entries()) {
@@ -264,8 +267,8 @@ for (const source of ['checkpoint', 'reads'] as const) {
       const input = JSON.parse(String(init?.body));
       attempts.push(input.expectedRevision);
       if (input.expectedRevision !== revision) return problemResponse('conflict');
-      saved = input.state; revision = 'r3';
-      return new Response(JSON.stringify({ state: saved, revision }));
+      saved = withNoticeRead(saved, input.state); revision = 'r3';
+      return new Response(JSON.stringify({ revision }));
     });
     expect(await store.getState().read(current)).toBe(true);
     expect(attempts).toEqual(['r1', 'r2']);
@@ -336,11 +339,12 @@ test('a committed read overtaken by a newer revision is not a failure', async ()
   const snapshot = indexOf(tree({ root: '/synthetic', tasks: [{ ...doc, log: reports }] }));
   receiveFullIndex(queryClient, { ...snapshot, person: { ...snapshot.person, notices: 'r1' } });
   const notice = vi.spyOn(notify, 'error');
-  let saved = { state, revision: 'r1' };
+  let saved: { state: NoticeSaved; revision: string } = { state, revision: 'r1' };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url).endsWith('/notices')) return new Response(JSON.stringify(saved));
-    const receipt = { state: JSON.parse(String(init?.body)).state, revision: 'r2' };
-    saved = { state: { ...receipt.state, reads: { ...receipt.state.reads, T6: taskBaseline(task) } }, revision: 'r3' };
+    const receipt = { revision: 'r2' };
+    const next = withNoticeRead(saved.state, JSON.parse(String(init?.body)).state);
+    saved = { state: { ...next, reads: { ...next.reads, T6: taskBaseline(task) } }, revision: 'r3' };
     // A newer authoritative read is already visible when the older POST response arrives.
     receiveFullIndex(queryClient, { ...snapshot, rev: snapshot.rev + 1, person: { ...snapshot.person, notices: 'r3' } });
     fixtureReceipt(resources.notices('/synthetic').queryKey, saved);
@@ -400,7 +404,7 @@ for (const recovery of ['read', 'scope'] as const) test(`a real read failure toa
   expect(useToasts.getState().toasts.some(toast => toast.id === 'read-failed')).toBe(true);
   if (recovery === 'scope') receiveFullIndex(queryClient, indexOf(tree({ root: '/elsewhere' })));
   else {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => new Response(JSON.stringify({ state: JSON.parse(String(init?.body)).state, revision: 'r2' })));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: 'r2' })));
     await markRead(task.id);
   }
   await vi.waitFor(() => expect(useToasts.getState().toasts.some(toast => toast.id === 'read-failed')).toBe(false));

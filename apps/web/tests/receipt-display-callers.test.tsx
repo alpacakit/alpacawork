@@ -108,12 +108,11 @@ function serve() {
     if (path === '/api/coordinator') return new Response(snapshotJson({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
     if (path === '/api/commands/settings/get') return new Response(snapshotJson({ values, revision: 'person-1' }));
     if (path === '/api/person/notices') return new Response(snapshotJson({ state: { version: NOTICE_VERSION, checkpoint, reads: {} }, revision: notices }));
-    // The fixture server keeps the notice revision the live index names and does not retain Task reads, so every
-    // admitted read attempt reaches it and the next attempt still has news to save. Admission is the screen's.
+    // Capture which Task reaches the save boundary. This fixture holds the live index's notice revision fixed.
     if (path === '/api/person/notices/save') {
       const input = JSON.parse(String(init?.body));
-      saves.push({ reads: Object.keys(input.state.reads) });
-      return new Response(snapshotJson({ state: { ...input.state, reads: {} }, revision: notices }));
+      saves.push({ reads: [input.state.task] });
+      return problemResponse('forbidden', 'This fixture observes admission without saving read marks');
     }
     if (path.startsWith('/api/task/timeline-axis?')) {
       const params = new URL(path, 'http://fixture/').searchParams;
