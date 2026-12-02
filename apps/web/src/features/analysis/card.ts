@@ -56,6 +56,7 @@ export function cardFacts(record: Answer<TasksView> | null, tasksAnswer: Answer<
 
 /** The calendar's latest weeks, each day by the levels the analysis's calendar takes over the whole record. */
 function grassWeeks(grass: TasksView["grass"], head: { today: string; firstDay: string | null }): (number | null)[][] {
+  if (!grass) return [];
   const level = grassLevels(grass.finished), columns = Math.ceil(grass.finished.length / 7), weeks: (number | null)[][] = [];
   for (let column = Math.max(0, columns - GRASS_WEEKS); column < columns; column++) weeks.push([0, 1, 2, 3, 4, 5, 6].map(row => {
     const at = column * 7 + row, day = addDays(grass.from, at);

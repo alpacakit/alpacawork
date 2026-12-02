@@ -17,7 +17,7 @@ import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { deriveEvents } from '@alpacawork/backend/test-dist/receiver/push.js';
 import { taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { defaultSettings, taskTurnsSchema } from '@alpacawork/contract';
-import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsViewSchema, analysisTurnViewSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
+import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsListSchema, analysisTurnDetailSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 
 async function fixture(t: Parameters<typeof taskFlow>[0]) {
@@ -159,7 +159,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.deepEqual([after?.later, after?.last.end, next.verdicts], [true, 'reported', []]);
   const followUp = read.task.log.find((entry: { runId?: string; title?: string }) => entry.runId === resumed.runId && entry.title === 'done report');
   assert.equal(after?.at, followUp.at);
-  const grouped = analysisTurnsViewSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
+  const grouped = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
   assert.equal(grouped.breakdown?.rows.find(row => row.key === 'fix')?.turns, 1);
   const unit = analysisUnitValuesSchema.parse(await call(h.server.url, ['analysis', 'task', '--task', task.id]));
   assert.equal(unit.decisions.total, 1);
@@ -175,7 +175,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.deepEqual(findings.findings[0]?.evidence.at(-1), { run: owner.runId });
   const adoption = ['--instruction-file', body, '--taken', 'adopted'];
   await call(h.server.url, ['task', 'request', '--task', task.id, '--answers', otherQuestion, ...adoption], coordinator);
-  const withBoth = analysisTurnsViewSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
+  const withBoth = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
   assert.deepEqual(withBoth.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]),
     [['adopted', 1], ['fix', 1]]);
   const allDecisions = analysisUnitValuesSchema.parse(await call(h.server.url, ['analysis', 'task', '--task', task.id]));
@@ -323,10 +323,10 @@ test('a result reported in a continuation is judged in its own turn', async t =>
 
   const reason = (await h.current(task.id, '--include', 'reasons')).reasons.find((entry: { log: string }) => entry.log === sent.outcome.opId);
   assert.deepEqual(reason?.taken.of, { request: reporterRequest, run: follow.runId });
-  const detail = analysisTurnViewSchema.parse(await call(h.server.url,
-    ['analysis', 'turn', '--task', task.id, '--turn', sent.outcome.opId]));
-  assert.ok('jobs' in detail);
-  assert.deepEqual(detail.jobs.find(job => job.id === sent.outcome.opId)?.request?.again, { at: report.at });
+  const previous = analysisTurnDetailSchema.parse(await call(h.server.url,
+    ['analysis', 'turns', '--task', task.id, '--turn', answer.outcome.opId]));
+  assert.ok(previous.records.some(record => record.type === 'decision' && record.taken.code === 'fix' && record.run === follow.runId));
+  assert.equal(previous.resultAt, report.at);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   const rework = findings.findings.find(finding => finding.id === `rework:${sent.outcome.opId}`);
   assert.deepEqual(rework?.evidence.at(-1), { run: follow.runId });

@@ -7,10 +7,11 @@ test("opening a share card shows its loading state and starts reading its number
     await cardCode;
     await route.continue();
   });
-  let usageView: string | null | undefined;
+  let totalsRequested = false;
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.pathname === "/api/commands/analysis/usage" && url.searchParams.get("by") === "model") usageView = url.searchParams.get("view");
+    if (url.pathname === "/api/commands/analysis/usage" && url.searchParams.get("by") === "model" && !url.searchParams.has("bucket"))
+      totalsRequested = true;
   });
 
   try {
@@ -20,7 +21,7 @@ test("opening a share card shows its loading state and starts reading its number
     await open.click();
     const card = page.getByRole("dialog", { name: "Share" });
     await expect(card.getByRole("status", { name: "Loading" })).toBeVisible();
-    await expect.poll(() => usageView).toBe("summary");
+    await expect.poll(() => totalsRequested).toBe(true);
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(open).toBeFocused();
