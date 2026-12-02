@@ -16,7 +16,7 @@ import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisCha
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
-import { taskLogsOf } from '../control/task-history.js';
+import { taskLogs } from '../control/task-history.js';
 import { decisionAt, decisionsOf } from '../control/result-decisions.js';
 import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
 import { RunStore } from '@alpacawork/runs';
@@ -144,7 +144,21 @@ async function traceRun(root: string, record: RunRecord, tallySince: number | nu
     created: Date.parse(record.created_at), started: time(record.started_at), ended: time(record.ended_at),
     compactions: (record.compactions ?? []).map(({ at, windowTokens: _window, ...kept }) => ({ ...kept, at: Date.parse(at) })),
     summary: { ...summary, tests },
-    steps, stepsMissing: missing, conditions: readConditions(folder), stopped: stoppedCommands(folder) };
+    steps, stepsMissing: missing, ...folderFacts(root, record, folder) };
+}
+/**
+ * What an ended Run's folder says of how it was launched and which commands were stopped, read once: the Run's manager
+ * writes both before the Run gets `ended_at` (as endedSteps assumes). About 2,000 Runs (a large task family) at a few
+ * KB each; a larger family reads its folders again.
+ */
+const endedFolders = new Kept<string, Pick<TraceRun, 'conditions' | 'stopped'>>(2048);
+function folderFacts(root: string, record: RunRecord, folder: string): Pick<TraceRun, 'conditions' | 'stopped'> {
+  const key = `${root}\0${record.id}`, keep = record.ended_at !== null;
+  const cached = keep ? endedFolders.get(key) : undefined;
+  if (cached) return cached;
+  const facts = { conditions: readConditions(folder), stopped: stoppedCommands(folder) };
+  if (keep) endedFolders.set(key, facts);
+  return facts;
 }
 
 /**
@@ -199,7 +213,7 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
         update.direction ||= definition !== undefined && directionChanged(definition, change.before, change.after);
         valueChanges.set(change.changeLog, update);
       }
-      const internal = family.map(row => row.internal), logs = taskLogsOf(db, internal);
+      const internal = family.map(row => row.internal), logs = taskLogs(db, root, internal);
       const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
         .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
       return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
