@@ -540,15 +540,6 @@
     "moreRequests_other": " (and {{count}} more requests)",
     "moreSeats_one": "Show {{count}} more agent",
     "moreSeats_other": "Show {{count}} more agents",
-    "narrow": {
-      "all": "All turns",
-      "back": "Turns with a result sent back",
-      "clear": "Show all turns",
-      "label": "Turns shown",
-      "placed": "Why a model was chosen",
-      "taken": "Why a result was sent back",
-      "trigger": "Why the goal or policy changed"
-    },
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {

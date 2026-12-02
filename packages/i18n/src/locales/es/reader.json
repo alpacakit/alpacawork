@@ -576,15 +576,6 @@
     "moreSeats_many": "Mostrar {{count}} agentes más",
     "moreSeats_one": "Mostrar {{count}} agente más",
     "moreSeats_other": "Mostrar {{count}} agentes más",
-    "narrow": {
-      "all": "Todos los turnos",
-      "back": "Turnos con un resultado devuelto",
-      "clear": "Mostrar todos los turnos",
-      "label": "Turnos mostrados",
-      "placed": "Por qué se eligió el modelo",
-      "taken": "Por qué se devolvió",
-      "trigger": "Por qué cambió el objetivo o la política"
-    },
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {

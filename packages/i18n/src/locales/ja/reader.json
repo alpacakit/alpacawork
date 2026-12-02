@@ -505,15 +505,6 @@
     },
     "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当を表示（{{count}}件）",
-    "narrow": {
-      "all": "すべてのターン",
-      "back": "差し戻しのあったターン",
-      "clear": "絞り込みを解除",
-      "label": "ターンの絞り込み",
-      "placed": "モデルを選んだ理由",
-      "taken": "差し戻しの理由",
-      "trigger": "目的や方針を変えた理由"
-    },
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {
