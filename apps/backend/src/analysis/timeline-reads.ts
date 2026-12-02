@@ -146,8 +146,12 @@ async function traceRun(root: string, record: RunRecord, tallySince: number | nu
     summary: { ...summary, tests },
     steps, stepsMissing: missing, ...folderFacts(root, record, folder) };
 }
-/** What an ended Run's folder says of how it was launched and which commands were stopped: the Run wrote it, so it is read once. */
-const endedFolders = new Kept<string, Pick<TraceRun, 'conditions' | 'stopped'>>(8192);
+/**
+ * What an ended Run's folder says of how it was launched and which commands were stopped, read once: the Run's manager
+ * writes both before the Run gets `ended_at` (as endedSteps assumes). About 2,000 Runs (a large task family) at a few
+ * KB each; a larger family reads its folders again.
+ */
+const endedFolders = new Kept<string, Pick<TraceRun, 'conditions' | 'stopped'>>(2048);
 function folderFacts(root: string, record: RunRecord, folder: string): Pick<TraceRun, 'conditions' | 'stopped'> {
   const key = `${root}\0${record.id}`, keep = record.ended_at !== null;
   const cached = keep ? endedFolders.get(key) : undefined;
