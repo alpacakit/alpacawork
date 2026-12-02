@@ -136,7 +136,7 @@ export function recordEvents(...args: Parameters<typeof recordEventSteps>) {
 }
 
 function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: ControlTaskDTO, fromChild: boolean,
-  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false): RecordWork<HistoryEvent[]> {
+  viewId = fromChild ? task.parentId ?? task.id : task.id, withRequests = false, viewWords: ReadonlySet<string> = new Set()): RecordWork<HistoryEvent[]> {
   const { tree, placements, allRuns, actualRun, receivedBy, causesByRun } = context;
   const choices = (run: ControlRunDTO | undefined) => run ? { modelId: run.modelId, effort: run.effort } : {};
   const roleOf = (run: ControlRunDTO) => tree.historyFacts.runRoles[run.id] ?? tree.historyFacts.placementRoles[run.placementId] ?? 'owner';
@@ -232,8 +232,10 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   }
   // What was asked of a child is told by its parent's turn (its work), not by the child's record.
   // A project has no turns whose work says what was asked of the Tasks under it, so its History shows those requests;
-  // a Task's instructions to its own members are its work, read in its own History.
-  return fromChild ? events.filter(item => withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
+  // a Task's instructions to its own members are its work, read in its own History. What the Coordinator passed on to a
+  // child of words you said on the viewing Task is shown with those words, as what was passed on to the viewing Task is.
+  const passesOnViewWords = (item: HistoryEvent) => item.kind === 'request' && !!item.message && viewWords.has(item.message);
+  return fromChild ? events.filter(item => passesOnViewWords(item) || withRequests && item.kind === 'request' && item.recipient?.role !== 'member' || PARENT_VISIBLE_EVENTS.has(item.kind) && item.kind !== 'review' &&
     !(item.kind === 'question' && item.askedTo === 'user')) : events;
 }
 
@@ -482,7 +484,9 @@ export function recordedEvents(records: RecordsReader, id: string, fromChild = f
 
 function* recordedEventSteps(records: RecordsReader, id: string, fromChild = false, viewId = id, withRequests = false): RecordWork<HistoryEvent[]> {
   const context = yield* recordedHistorySteps(records, id);
-  const events = yield* recordEventSteps(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests);
+  // The words said on the viewing Task, which a child's request may pass on.
+  const viewWords = fromChild ? new Set(records.bundle(viewId)?.dialogues.map(dialogue => dialogue.messageId)) : undefined;
+  const events = yield* recordEventSteps(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests, viewWords);
   return events.sort(compareHistoryEvents);
 }
 

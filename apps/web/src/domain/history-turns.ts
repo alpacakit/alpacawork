@@ -22,7 +22,7 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   const words = new Map<string, string>();
   for (const { key, report } of rows) if (report.turn) {
     const name = (id: string) => `${report.turn!.key}\n${id}`;
-    if (report.kind === "dialogue" && !report.replyTo) { words.set(name(report.id), key); if (report.message) words.set(name(report.message), key); }
+    if (report.kind === "dialogue") { words.set(name(report.id), key); if (report.message) words.set(name(report.message), key); }
     else if (report.kind === "answer" && report.answers) words.set(name(report.answers), key);
   }
   /** The row of your words, held here, that a request or an answer of the Coordinator's only passes on. */

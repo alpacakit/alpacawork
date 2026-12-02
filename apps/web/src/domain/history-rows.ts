@@ -77,9 +77,6 @@ function above(high: FlowEnd, low: FlowEnd, taskOf: TaskLookup): boolean {
   return false;
 }
 
-/** The record a row's address stands for, as History reads and acquires it: a dialogue's reply is part of its dialogue. */
-export const recordKey = (address: string) => address.endsWith(':reply') ? address.slice(0, -':reply'.length) : address;
-
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
   if (!a || !b) return !a && !b;
@@ -87,7 +84,7 @@ function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
     && (a.profileKey ?? '') === (b.profileKey ?? '') && (a.modelId ?? null) === (b.modelId ?? null) && (a.effort ?? null) === (b.effort ?? null);
 }
 /** Two rows say the same words: the same kind from and to the same people, about the same Task, in the same words. */
-const sameWords = (a: Said, b: Said) => !!a.report.text && !a.report.replyTo && a.report.kind !== 'dialogue'
+const sameWords = (a: Said, b: Said) => !!a.report.text && a.report.kind !== 'dialogue'
   && a.report.kind === b.report.kind && a.report.taskId === b.report.taskId && a.report.text === b.report.text
   && sameWordEnd(a.flow.from, b.flow.from) && sameWordEnd(a.flow.to, b.flow.to);
 /**
@@ -154,19 +151,8 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   const flowOf = (report: ReportEvent) => reportFlow(report, open, taskOf);
   const shown: Said[] = [];
   const show = (report: ReportEvent) => shown.push({ report, flow: flowOf(report) });
-  /**
-   * A dialogue is one record of two people's words: the reply stands as the Coordinator's own row, above what it answers,
-   * and your words are the record's own row, whose body they are, read whole when it opens as any row whose words are its
-   * body. Each row is its own address (its key): the record's for your words, `:reply` added for the reply.
-   */
-  for (const report of reports) {
-    if (displayKind(report) === 'record') continue;
-    if (report.kind !== 'dialogue') show(report);
-    else {
-      if (report.description) show({ ...report, key: `${report.key}:reply`, replyTo: report.key, text: firstReportLine(report.description) });
-      show({ ...report, description: report.text || null });
-    }
-  }
+  // A dialogue is one row: your words, and the Coordinator's reply under them (its body).
+  for (const report of reports) if (displayKind(report) !== 'record') show(report);
   const answers = new Map<string, Said>();
   const questions = new Map<string, string>();
   // Oldest last: a later answer to a closed question is a Request, so the first answer that closed it is the oldest here.

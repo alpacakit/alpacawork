@@ -131,7 +131,7 @@ export const RecordRow = memo(function RecordRow({ row, to, named, track, readin
   const { t, clock, spaced } = useTurnWords();
   const [open, setOpen] = useState(named);
   useEffect(() => { if (named) setOpen(true); }, [named]);
-  const { report } = row, request = report.kind === "request", kind = t(`reportFeed.row.kind.${report.replyTo ? "reply" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  const { report } = row, request = report.kind === "request", kind = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const text = taskStatement((report.note?.title ?? (report.kind === "answer" ? report.answerText ?? report.quote ?? report.text : report.text)).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text, repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
   const inside = <><Lead at={clock(report.at)}><span className="text-soft">{request ? t(to ? "turns.askedTo" : "turns.asked.none", { who: spaced(to ?? "") }).replace(/<\/?b>/g, "") : to ? t("turns.saidTo", { who: spaced(to), what: kind }) : kind}</span></Lead>

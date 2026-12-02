@@ -380,7 +380,6 @@
         "error": "Parada",
         "expired": "Expirada",
         "question": "Pergunta",
-        "reply": "Resposta",
         "report": "Relatório",
         "request": "Solicitação",
         "review": "Relatório",
@@ -607,7 +606,6 @@
       "toNew": "Primeiro os mais antigos. Mostrar primeiro os mais recentes",
       "toOld": "Primeiro os mais recentes. Mostrar primeiro os mais antigos"
     },
-    "passed": "Repassado ao responsável",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
@@ -626,6 +624,9 @@
     },
     "saidTo": "{{what}} a {{who}}",
     "skills": "Skills",
+    "slip": {
+      "work": "Ver no trabalho"
+    },
     "stats": {
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",

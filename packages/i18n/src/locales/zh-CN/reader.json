@@ -345,7 +345,6 @@
         "error": "已停止",
         "expired": "已失效",
         "question": "提问",
-        "reply": "回复",
         "report": "报告",
         "request": "委托",
         "review": "报告",
@@ -536,7 +535,6 @@
       "toNew": "当前最早在前。改为最新在前",
       "toOld": "当前最新在前。改为最早在前"
     },
-    "passed": "已转告负责人",
     "people_other": "（{{count}} 人）",
     "placed": {
       "default": "按设置",
@@ -553,6 +551,9 @@
     },
     "saidTo": "向{{who}}：{{what}}",
     "skills": "技能",
+    "slip": {
+      "work": "在工作流程中查看"
+    },
     "stats": {
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",

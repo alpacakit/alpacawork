@@ -113,26 +113,49 @@ test("a hold and its restoration say only which state who set; what they recorde
   expect(document.querySelector('[data-report-key="log:T1:Lhold"]')?.textContent).toContain("Later");
 });
 
-test("a dialogue with the Coordinator about the task is a row of the user's words that opens the Markdown answer", async () => {
+test("a dialogue with the Coordinator is one row: your words, then its reply, which opens as Markdown", async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "turn-1", kind: "dialogue",
     title: "Have the fictional catalog cards been checked?", summary: "## Check results\n\n**Sample card** was read." }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  // Your words and the Coordinator's reply are a row each, each saying whose it is.
-  const words = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
-  expect(said(words)).toBe("From You to Coordinator · Message");
-  expect(words.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?");
-  const row = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1:reply"]')!;
-  expect(said(row)).toBe("From Coordinator to You · Reply");
+  const row = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
+  expect(said(row)).toBe("From You to Coordinator · Message");
+  expect(document.querySelectorAll("[data-report-key^='dialogue:']")).toHaveLength(1);
   const disclosure = row.querySelector("[data-disclosure-body]")!;
-  // With no report yet, it is the newest thing written to the task, so it stands open; a press folds and unfolds it.
+  // With no report yet, it is the newest thing written to the task, so it stands open: your words, then the reply whole.
   expect(disclosure.getAttribute("data-open")).toBe("true");
-  fireEvent.click(row.querySelector("button[aria-expanded]")!);
-  expect(disclosure.getAttribute("data-open")).toBe("false");
-  fireEvent.click(row.querySelector("button[aria-expanded]")!);
-  expect(disclosure.getAttribute("data-open")).toBe("true");
+  expect(row.querySelector("[data-row-said-words]")?.textContent).toBe("Have the fictional catalog cards been checked?");
   expect(within(row).getByRole("heading", { name: "Check results" })).toBeTruthy();
   expect(within(row).getByText("Sample card").tagName).toBe("STRONG");
+  // Folded, your words are its first line and the reply's first line stands under them.
+  fireEvent.click(row.querySelector("button[aria-expanded]")!);
+  expect(disclosure.getAttribute("data-open")).toBe("false");
+  await waitFor(() => expect(row.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
+  expect(row.querySelector("[data-row-reply]")?.textContent).toBe("Check results");
+});
+
+test("what the Coordinator asked of each Task for your words is a slip under them that opens what it asked", async () => {
+  await inEnglish();
+  const followed: string[] = [];
+  const turn = (part: "ask" | "covered") => ({ key: "D1", part });
+  const data = screenData(tree({ tasks: [dto({ title: "Parent" }), dto({ id: "T2", parentId: "T1", title: "Child" })], history: { T1: historyFixture([
+    { id: "R2", kind: "request", taskId: "T2", fromChild: true, at: "2026-09-24T15:00:30Z", by: "main", message: "D1", turn: turn("covered"),
+      title: "Skip the read when the field is empty", summary: "Skip the read when the field is empty.\n\nKeep the count at 0." },
+    { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked both Tasks.", turn: turn("ask") }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={id => followed.push(id)} /></TestWorkspace>);
+  const slips = await waitFor(() => document.querySelector<HTMLElement>("[data-request-slips]")!);
+  // Under your words, a slip for each Task asked, its first line closed; no separate rows for what was passed on.
+  expect(slips.closest("li")?.previousElementSibling?.getAttribute("data-report-key")).toBe("dialogue:T1:D1");
+  const slip = (id: string) => slips.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
+  expect(slip("R1").textContent).toContain("Show nothing for an empty search");
+  expect(slip("R2").textContent).toContain("T2");
+  // Pressed, it reads all it asked and leads to the other Task.
+  fireEvent.click(slip("R2").querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(slip("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
+  fireEvent.click(slip("R2").querySelector("[data-slip-task]")!);
+  expect(followed).toEqual(["T2"]);
+  expect(slip("R1").querySelector("[data-slip-task]")).toBeNull();
 });
 
 test("report disclosures share one height and arrow transition on the base motion step", () => {
@@ -338,7 +361,7 @@ test("each instruction opens its complete Markdown in the report column without 
     expect(said(row)).toBe("From You to Owner · Request");
   }
   // The dialogue is the newest thing written and no report has come, so it stands open; folded, it is one quiet line.
-  const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1:reply"]')!;
+  const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1"]')!;
   expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(dialogue.querySelector("button[aria-expanded]")!);
   expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-1");
@@ -458,30 +481,6 @@ test("your words to the Coordinator open like any row whose words are its body, 
     fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(row.querySelector("[data-disclosure-body]")?.textContent).toContain("It should also cover the card company's reason.");
-  } finally { view.unmount(); }
-});
-
-test("your words and the Coordinator's reply open each on their own, each its own address", async () => {
-  await inEnglish();
-  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "Is the notice done?\nAnd the reason?", summary: "Yes, both." },
-    { id: "Q1", kind: "request", at: "2026-09-24T09:00:00Z", by: "human", title: "First instruction", summary: "# First instruction\n\nBody" }]) } }));
-  const view = render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  try {
-    const head = (key: string) => document.querySelector<HTMLButtonElement>(`[data-report-key="${key}"] article > div > button[aria-expanded]`)!;
-    const reply = head("dialogue:T1:D9:reply"), words = head("dialogue:T1:D9");
-    const replyBefore = reply.getAttribute("aria-expanded");
-    fireEvent.click(words);
-    expect(words.getAttribute("aria-expanded")).toBe("true");
-    expect(reply.getAttribute("aria-expanded")).toBe(replyBefore);
-    expect(useViewStore.getState().event).toBe("dialogue:T1:D9");
-    // The reply stands open until a report comes: pressed, it closes; pressed again, it opens and is the address.
-    if (reply.getAttribute("aria-expanded") === "true") fireEvent.click(reply);
-    fireEvent.click(reply);
-    expect(reply.getAttribute("aria-expanded")).toBe("true");
-    expect(useViewStore.getState().event).toBe("dialogue:T1:D9:reply");
-    expect(words.getAttribute("aria-expanded")).toBe("true");
   } finally { view.unmount(); }
 });
 
