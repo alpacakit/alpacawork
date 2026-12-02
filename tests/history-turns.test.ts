@@ -46,6 +46,7 @@ test('History groups linked instructions and keeps an answer with its question',
     event('instruction', 2, 'request', { author: { kind: 'main' }, message: 'words' }),
     event('more', 3, 'request', { author: human }),
     event('failure', 4, 'error', { fromChild: true }),
+    event('member-stop', 4, 'run_end', { author: { kind: 'member', profileKey: 'fake' } }),
     event('waiting', 5, 'review', { author: { kind: 'owner', profileKey: 'fake' }, open: true }),
     event('question', 6, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user' }),
     event('answer', 7, 'answer', { author: human, answers: 'question' }),
@@ -58,7 +59,8 @@ test('History groups linked instructions and keeps an answer with its question',
   assert.deepEqual(turns.boundaries.map(turn => turn.key), ['before', 'words', 'parent']);
   assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, turns.parts.get(row)])), {
     before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
-    more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, waiting: { key: 'words', part: 'notice' },
+    more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, 'member-stop': { key: 'words', part: 'work' },
+    waiting: { key: 'words', part: 'notice' },
     question: { key: 'words', part: 'result' }, answer: { key: 'words', part: 'ask' }, follow: { key: 'words', part: 'covered' },
     parent: { key: 'parent', part: 'ask' }, 'child-job': { key: 'parent', part: 'told' }, note: { key: 'parent', part: 'work' },
   });
@@ -88,10 +90,12 @@ test('a recorded send-back follows its linked instructions through repeated corr
       judged(entry('then', 16, { actor: human, kind: 'answered', questionId: 'asked' }),
         { of: 'R4', code: 'later', cause: null, aspects: [] }),
     ] : [decision('then', 16, 'w3', 'adopted')];
-    const home = bundle('T2', 'P1', [...corrections, ...finalJudgments, report('done', 20, 'R1')]);
+    const home = bundle('T2', 'P1', [...corrections, ...(released ? [entry('release', 11, { kind: 'placement_changed',
+      placementId: 'worker', placementEffect: 'released', actor: owner })] : []), ...finalJudgments, report('done', 20, 'R1')]);
     const current = { ...home, placements: [place('T2', 'owner'), place('T2', 'worker', released ? at(11) : null)],
-      runs: released ? records.slice(0, 2) : lastRun ? [...records.slice(0, 3), { ...records[3]!, ...lastRun }] : records,
-      requests: released ? [ask, first, { ...fix, runId: null }] : [ask, first, fix, redo] };
+      runs: released ? [...records.slice(0, 2), ...(lastRun ? [{ ...records[2]!, ...lastRun }] : [])]
+        : lastRun ? [...records.slice(0, 3), { ...records[3]!, ...lastRun }] : records,
+      requests: released ? [ask, first, lastRun ? fix : { ...fix, runId: null }] : [ask, first, fix, redo] };
     const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current]));
     const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
     const work = taskTurnsSchema.parse(await history.work(point, 'T2', ['start'], tallies)).turns.start!;
@@ -111,6 +115,11 @@ test('a recorded send-back follows its linked instructions through repeated corr
   assert.equal(failed.find(job => job.id === 'w1')?.verdicts[0]?.next?.last.end, 'failed');
   assert.deepEqual((await read('released')).find(job => job.id === 'w1')?.verdicts[0]?.next?.last,
     { end: 'interrupted', at: at(11), interruption: { kind: 'cancelled' } });
+  const released = await read('released', { state: 'running', ended_at: null });
+  const interruption = { kind: 'stopped', by: 'self', started: true, replaced: false };
+  assert.deepEqual(released.find(job => job.id === 'w1')?.verdicts[0]?.next?.last,
+    { end: 'interrupted', at: at(11), interruption });
+  assert.deepEqual(released.find(job => job.id === 'w2')?.ending, { run: 'R3', at: at(11), outcome: interruption });
   for (const kind of ['stopped', 'timeout', 'launch', 'limit'] as const) {
     const fields: Partial<RunRecord> = kind === 'stopped' ? { state: 'cancelled', reason: 'stopped' }
       : kind === 'limit' ? { state: 'failed', reason: 'exit', availability: { cause: 'weekly_limit' } }
@@ -569,11 +578,11 @@ const placementChange = (id: string, n: number, placementId: string) =>
 
 test('stops and execution interruptions retain their recorded endings without being counted as failed results', async () => {
   const outcomes: [Partial<RunRecord>, TaskActor | null, unknown][] = [
-    [{ state: 'cancelled', reason: 'stopped' }, owner, { kind: 'stopped', by: 'self', replaced: true }],
-    [{ state: 'cancelled', reason: 'stopped' }, human, { kind: 'stopped', by: 'you', replaced: false }],
-    [{ state: 'cancelled', reason: 'stopped' }, coordinator, { kind: 'stopped', by: 'coordinator', replaced: false }],
-    [{ state: 'cancelled', reason: 'stopped' }, childActor, { kind: 'stopped', by: 'child', replaced: false }],
-    [{ state: 'cancelled', reason: 'stopped' }, null, { kind: 'stopped', by: 'other', replaced: false }],
+    [{ state: 'cancelled', reason: 'stopped' }, owner, { kind: 'stopped', by: 'self', started: true, replaced: true }],
+    [{ state: 'cancelled', reason: 'stopped', started_at: null }, human, { kind: 'stopped', by: 'you', started: false, replaced: false }],
+    [{ state: 'cancelled', reason: 'stopped' }, coordinator, { kind: 'stopped', by: 'coordinator', started: true, replaced: false }],
+    [{ state: 'cancelled', reason: 'stopped' }, childActor, { kind: 'stopped', by: 'child', started: true, replaced: false }],
+    [{ state: 'cancelled', reason: 'stopped' }, null, { kind: 'stopped', by: null, started: true, replaced: false }],
     [{ state: 'cancelled', reason: 'scope_invalidated' }, null, { kind: 'cancelled' }],
     [{ state: 'failed', reason: 'timeout' }, null, { kind: 'timeout' }],
     [{ state: 'failed', reason: 'launch' }, null, { kind: 'launch' }],
@@ -602,12 +611,35 @@ test('stops and execution interruptions retain their recorded endings without be
   }
 });
 
-test('a change of responsible placement appears even when the reason is ordinary policy', async () => {
-  const child = { ...bundle('T3', 'T2', [placementChange('assigned', 2, 'child'), placementChange('replacement', 6, 'replacement')]),
+test('an initial placement gives its reason and a replacement appears even under ordinary policy', async () => {
+  const assigned = { ...placementChange('assigned', 2, 'child'), reason: { placed: { code: 'lighter' as const } } };
+  const child = { ...bundle('T3', 'T2', [assigned, placementChange('replacement', 6, 'replacement')]),
     placements: [place('T3', 'child', at(6)), place('T3', 'replacement')] };
   const { turns } = await parentHistory(parentAsks(), child);
+  assert.deepEqual(turns.start!.notes.filter(note => note.kind === 'placed').map(note => [note.id, note.code]), [['assigned', 'lighter']]);
   assert.deepEqual(turns.start!.notes.filter(note => note.kind === 'responsible').map(note => [note.action, note.placement]),
     [['replaced', 'replacement']]);
+});
+
+test('a Task stop or handover identifies who stopped the work from the open Task', async () => {
+  const parentActor: TaskActor = { kind: 'placement', placementId: 'parent' };
+  const member: TaskActor = { kind: 'placement', placementId: 'worker' };
+  const upstream = { ...bundle('T1'), placements: [place('T1', 'parent')] };
+  const home = parentAsks({ task: bundle('T2', 'T1', [report('first', 8, 'R1')]).task,
+    placements: [place('T2', 'owner'), place('T2', 'worker')] });
+  const interrupted = run('R3', 'T3', 'child', 'child-work', 3, 7, { state: 'cancelled', reason: 'stopped', caller: { run: 'R1' } });
+  for (const [log, by, replaced] of [
+    [entry('task-stop', 6, { kind: 'linked', toState: 'stopped', causeAt: at(5), actor: parentActor }), 'parent', false],
+    [entry('task-stop', 6, { toState: 'stopped', actor: member }), 'member', false],
+    [{ ...placementChange('handover', 8, 'replacement'), actor: parentActor }, 'parent', true],
+  ] as const) {
+    const child = { ...bundle('T3', 'T2', [placementChange('assigned', 2, 'child'), log]),
+      placements: [place('T3', 'child', replaced ? at(8) : null), ...(replaced ? [place('T3', 'replacement')] : [])],
+      runs: [interrupted], requests: [request('child-work', 'T3', 'child', 3, owner, 'R3')] };
+    const { turns } = await parentHistory(upstream, home, child);
+    assert.deepEqual(turns.start!.jobs.find(job => job.id === 'child-work')?.ending?.outcome,
+      { kind: 'stopped', by, started: true, replaced });
+  }
 });
 
 test('child reports preserve their delivery time independently of a subsequent execution failure', async () => {

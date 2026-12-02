@@ -11,7 +11,7 @@ import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn
 import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
-import { settlesResult, type TaskLog } from '@alpacawork/raw';
+import { settlesResult, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequest } from '@alpacawork/runs';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
@@ -50,11 +50,8 @@ function outcome(index: HistoryTurnRecords, job: TurnJobRecords, run: TurnRun | 
   const released = placementOf(index, job)?.endedAt;
   const ending = run && runEnding(index, run);
   if (ending?.kind === 'failed') return { end: 'failed', at: run!.ended_at };
-  if (run && ending) {
-    const at = ending.kind === 'cancelled' ? released ?? run.ended_at : run.ended_at ?? released ?? null;
-    return { end: 'interrupted', at: at ?? duration(run), interruption: ending };
-  }
-  if (released && (!run || !isRunEnded(run.state))) return { end: 'interrupted', at: released, interruption: { kind: 'cancelled' } };
+  if (run && ending) return { end: 'interrupted', at: endingAt(index, run), interruption: ending };
+  if (released && !run) return { end: 'interrupted', at: released, interruption: { kind: 'cancelled' } };
   // Asking for more says nothing of the result: it ends as reported, never as adopted.
   if (decision && settlesResult(decision.taken.code))
     return { end: sentBack(decision.taken) ? 'sentBack' : decision.taken.code === 'dropped' ? 'dropped' : 'adopted', at: decision.entry.at };
@@ -107,29 +104,63 @@ function after(index: HistoryTurnRecords, decision: Decision, turn: string, depe
 }
 
 type RunEnding = TurnInterruption | ({ kind: 'failed' } & NonNullable<NonNullable<TurnJob['report']>['failure']>);
+type Stopped = Extract<TurnInterruption, { kind: 'stopped' }>;
+
+function stoppingParty(index: HistoryTurnRecords, actor: TaskActor | undefined): Stopped['by'] {
+  if (!actor) return null;
+  if (actor.kind === 'human') return 'you';
+  if (actor.kind === 'main') return 'coordinator';
+  const placement = index.placements.get(actor.placementId);
+  if (!placement) return index.records.placementOwner(actor.placementId) ? 'other' : null;
+  if (placement.taskId === index.home) return placement.responsible ? 'self' : 'member';
+  if (placement.responsible && placement.taskId === index.parent?.task.id) return 'parent';
+  if (placement.responsible && index.records.parent(placement.taskId) === index.home) return 'child';
+  return 'other';
+}
+
+/** A Task stop applies to work that existed then, except the Run writing the report itself. */
+function taskStopOf(index: HistoryTurnRecords, run: TurnRun): TaskLog | undefined {
+  let earliest: TaskLog | undefined;
+  const time = (log: TaskLog) => log.causeAt ?? log.at;
+  for (let task = run.task; task !== null; task = index.records.parent(task)) {
+    const source = index.sources.get(task);
+    if (!source) break;
+    for (const stop of source.taskStops) if (stop.runId !== run.id && sameInstant(time(stop), run.created_at) >= 0 &&
+      (!run.ended_at || sameInstant(time(stop), run.ended_at) <= 0) && (!earliest || sameInstant(time(stop), time(earliest)) < 0)) earliest = stop;
+  }
+  return earliest;
+}
+
+/** A placement ending interrupts work still attached to it, including a scope cancellation made when closing it. */
+function endedByPlacementAt(index: HistoryTurnRecords, run: TurnRun): string | null {
+  const at = run.placementId && index.placements.get(run.placementId)?.endedAt;
+  return at && sameInstant(at, started(run)) >= 0 && (!run.ended_at || sameInstant(at, run.ended_at) <= 0) &&
+    (!isRunEnded(run.state) || isRunStopped(run) || run.state === 'cancelled' && run.reason === 'scope_invalidated') ? at : null;
+}
+
 /** A Run's stop, interruption, or failure as recorded. Successes and work in progress have no such ending. */
 function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
   const bundle = run.task ? index.bundles.get(run.task) : undefined;
+  const source = run.task ? index.sources.get(run.task) : undefined;
+  const placementEnd = run.placementId ? source?.placementEnds.get(run.placementId) : undefined;
+  const endedInPlacement = endedByPlacementAt(index, run);
+  const stopped = isRunStopped(run);
+  if (stopped || endedInPlacement) {
+    if (!stopped && !run.started_at) return { kind: 'cancelled' };
+    const stop = source?.stops.get(run.id) ?? taskStopOf(index, run);
+    // For a handover after the stop, only the last work on the former placement belongs to that handover.
+    const replaced = run.role === 'owner' && placementEnd?.action === 'replaced' && (endedInPlacement !== null ||
+      sameInstant(placementEnd.log.at, stop?.causeAt ?? stop?.at ?? duration(run)) >= 0 &&
+      !bundle?.runs.some(later => later.placementId === run.placementId && later.id !== run.id && later.started_at &&
+        sameInstant(later.started_at, duration(run)) >= 0 && sameInstant(later.started_at, placementEnd.log.at) < 0));
+    const cause = stop ?? (endedInPlacement !== null || replaced ? placementEnd?.log : undefined);
+    return { kind: 'stopped', by: stoppingParty(index, cause?.actor), started: run.started_at !== null, replaced };
+  }
   if (run.state === 'needs_review') return { kind: 'needs_review', reason: run.reason };
   if (run.reason === 'conversation_busy') return { kind: 'busy' };
   if (run.state === 'queued' && run.placementId && bundle?.inputs.uncertain.get(run.placementId)?.has(run.id))
     return { kind: 'unconfirmed' };
-  if (run.state === 'cancelled') {
-    if (!isRunStopped(run)) return { kind: 'cancelled' };
-    const source = run.task ? index.sources.get(run.task) : undefined;
-    const stop = source?.stops.get(run.id);
-    const actor = stop?.actor;
-    const placement = actor?.kind === 'placement' ? index.placements.get(actor.placementId) : undefined;
-    const actingTask = placement?.responsible ? placement.taskId : undefined;
-    const by = actor?.kind === 'human' ? 'you' : actor?.kind === 'main' ? 'coordinator' :
-      actingTask === index.home ? 'self' : actingTask && index.records.parent(actingTask) === index.home ? 'child' : 'other';
-    const replaced = run.role === 'owner' && [...source?.responsible.values() ?? []].some(({ log, previous }) =>
-      previous === run.placementId && log.placementEffect === 'responsible' && log.placementId !== previous &&
-      sameInstant(log.at, stop?.at ?? duration(run)) >= 0 &&
-      !bundle?.runs.some(later => later.placementId === previous && later.id !== run.id && later.started_at &&
-        sameInstant(later.started_at, duration(run)) >= 0 && sameInstant(later.started_at, log.at) < 0));
-    return { kind: 'stopped', by, replaced };
-  }
+  if (run.state === 'cancelled') return { kind: 'cancelled' };
   if (run.state !== 'failed') return null;
   if (run.reason === 'timeout' || run.reason === 'launch') return { kind: run.reason };
   const cause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause)?.cause;
@@ -139,10 +170,14 @@ function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
 }
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;
+const endingAt = (index: HistoryTurnRecords, run: TurnRun) => endedByPlacementAt(index, run) ?? duration(run);
 const cappedAt = (at: string, to: string | null) => to && sameInstant(at, to) > 0 ? to : at;
 /** A child lane can charge only time elapsed before the next turn. */
-const childEnd = (run: TurnRun, to: string | null) =>
-  to && run.state === 'running' && run.started_at && run.pids.agent !== null ? to : cappedAt(duration(run), to);
+const childEnd = (index: HistoryTurnRecords, run: TurnRun, to: string | null) => {
+  const ended = endedByPlacementAt(index, run);
+  return to && !ended && run.state === 'running' && run.started_at && run.pids.agent !== null
+    ? to : cappedAt(ended ?? duration(run), to);
+};
 const emptyUses = () => ({ skills: [], mcp: [] });
 const seatKey = (role: Lane, task: string | null, run?: TurnRun, profile?: string) =>
   JSON.stringify([role, task, ...(role === 'child' ? [] : [run?.agent ?? profile ?? null, runModel(run), runEffort(run)])]);
@@ -226,8 +261,8 @@ const noteLane = (index: HistoryTurnRecords, home: string, { task, log }: { task
   const acting = noteWriter(index, log)?.run;
   return acting ? workerRole(index, home, acting.task, acting.role === 'worker') : workerRole(index, home, task, log.placementEffect === 'member');
 };
-const noteOf = ({ kind, reason }: Pick<TaskLog, 'kind' | 'reason'>) =>
-  kind === 'responsible_changed' || !!reason && (!!reason.trigger && noteSpeaks({ kind: 'trigger', code: reason.trigger.code, note: reason.trigger.note ?? null }) ||
+const noteOf = ({ action, log: { reason } }: IndexedTurn['notes'][number]) =>
+  action !== null || !!reason && (!!reason.trigger && noteSpeaks({ kind: 'trigger', code: reason.trigger.code, note: reason.trigger.note ?? null }) ||
     !!reason.placed && noteSpeaks({ kind: 'placed', code: reason.placed.code, note: reason.placed.note ?? null }));
 
 /** The facts shared by the compact analysis index and the expanded History rows. */
@@ -252,7 +287,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     // Work inside a child takes the turn's time, and nothing of its own: what was decided in it is the child's History.
     if (role === 'inside') {
       if (run && (!turn.to || sameInstant(started(run), turn.to) < 0)) {
-        mark(childEnd(run, turn.to));
+        mark(childEnd(index, run, turn.to));
       }
       continue;
     }
@@ -261,7 +296,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     const markJob = (at: string) => mark(role === 'child' ? cappedAt(at, turn.to) : at);
     for (const request of job.requests) markJob(request.submittedAt);
     if (run) {
-      markJob(role === 'child' ? childEnd(run, turn.to) : duration(run));
+      markJob(role === 'child' ? childEnd(index, run, turn.to) : endingAt(index, run));
       for (const change of index.sources.get(run.task)?.changes.get(run.id) ?? []) markJob(change.at);
       runDecisions(index, run, false).forEach(addVerdict);
       if (role === 'child') index.verdicts.answers.get(run.id)?.forEach(addVerdict);
@@ -274,7 +309,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     if (noteLane(index, id, note) === 'inside') continue;
     if (log.reason?.trigger) reasons.add(`trigger:${log.reason.trigger.code}`);
     if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
-    if (noteOf(log)) mark(log.at);
+    if (noteOf(note)) mark(log.at);
   }
   const decisions = ownDecisions(index, turn);
   decisions.forEach(addVerdict);
@@ -303,7 +338,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   let live = false;
   const observe = (run: TurnRun) => {
     mark(runMark(run));
-    if (!isRunEnded(run.state)) live = true;
+    if (!isRunEnded(run.state) && !endedByPlacementAt(index, run)) live = true;
     else if (run.pids.agent !== null) {
       const ready = index.records.tallyReady?.(run.id) ?? false;
       readiness.set(run.id, ready);
@@ -374,12 +409,11 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const role = workerRole(index, id, task, log.placementEffect === 'member');
     if (actingJob) dependencies.add(actingJob.id);
     // A reason that says nothing of its own adds no line for somebody who did nothing here.
-    if (noteOf(log)) {
+    if (noteOf(note)) {
       if (acting) addSeat(workerRole(index, id, acting.task, acting.role === 'worker'), acting.task, acting);
       else if (!seated(role, task).length) addSeat(role, task);
     }
-    mark([log.id, log.at, log.reason, log.launchValues, log.placementEffect, log.placementId,
-      index.sources.get(task)?.responsible.get(log.id)?.previous]);
+    mark([log.id, log.at, log.reason, log.launchValues, log.placementEffect, log.placementId, note.action]);
   }
   const resultJob = boundary.result?.runId && index.jobOfRun.get(boundary.result.runId);
   if (resultJob) dependencies.add(resultJob.id);
@@ -470,7 +504,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       if (run) {
         lane.runs.push(run);
         lane.placements.add(run.placementId);
-        if (run.started_at && run.pids.agent !== null) working.push({ seat: lane.row.key, from: run.started_at, to: run.ended_at, back: false });
+        if (run.started_at && run.pids.agent !== null)
+          working.push({ seat: lane.row.key, from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at, back: false });
       }
       continue;
     }
@@ -492,7 +527,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       // Every seat's line is drawn while one of its Runs works, whichever request that Run was on.
       if (run.started_at && run.pids.agent !== null) {
         const verdict = recorded(index, run)?.taken;
-        working.push({ seat: lane.row.key, from: run.started_at, to: run.ended_at, back: sentBack(verdict) || verdict?.code === 'dropped' });
+        working.push({ seat: lane.row.key, from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at,
+          back: sentBack(verdict) || verdict?.code === 'dropped' });
       }
     }
     const placed = request?.reason?.placed;
@@ -537,27 +573,26 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       request: requests[0] ?? null, requests,
       report: hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
         ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || logReport && !!log?.description) } : null,
-      ending: run && ending && ending.kind !== 'failed' ? { run: run.id, at: duration(run), outcome: ending } : null,
+      ending: run && ending && ending.kind !== 'failed' ? { run: run.id, at: endingAt(index, run), outcome: ending } : null,
       verdicts: [...decisions].sort(inOrder).map(decision => verdictOf(decision, after(index, decision, key))), runs: run ? [run.id] : [], ...emptyUses(), conversation, placed: placedValue,
     });
     if (run) jobRuns.set(job.id, [run]);
   }
   for (const task of turn.questionTasks) seat('child', task);
   for (const note of turn.notes) {
-    const { task, log } = note;
+    const { task, log, action } = note;
     if (noteLane(index, id, note) === 'inside') continue;
     const acting = noteWriter(index, log)?.run;
     const member = log.placementEffect === 'member';
     const held = acting ? seats.get(seatKey(roleOf(acting.task, acting.role === 'worker'), acting.task, acting)) : laneAt(roleOf(task, member), task);
-    const says = noteOf(log);
+    const says = noteOf(note);
     if (!held && !says) continue;
     const lane = held ?? (acting ? forRun(acting) : seat(roleOf(task, member), task));
     if (log.reason?.trigger) {
       const { code, fields, note } = log.reason.trigger;
       notes.push({ kind: 'trigger', id: log.id, at: log.at, seat: lane.row.key, code, fields, note: note ?? null });
     }
-    if (log.kind === 'responsible_changed' && log.placementId) {
-      const action = log.placementEffect === 'released' ? 'released' : 'replaced';
+    if (action && log.placementId) {
       const placed = log.reason?.placed;
       notes.push({ kind: 'responsible', id: log.id, at: log.at, seat: lane.row.key, action, placement: log.placementId,
         placed: placed ? { code: placed.code, note: placed.note ?? null } : null });
@@ -573,7 +608,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     value.row.ms = value.row.role === 'child' && turn.to
       ? value.runs.reduce((ms, run) => {
         const usage = turnLaunch(run);
-        return usage ? ms + Math.max(0, Date.parse(childEnd(run, turn.to)) - usage.started) : ms;
+        return usage ? ms + Math.max(0, Date.parse(childEnd(index, run, turn.to)) - usage.started) : ms;
       }, 0)
       : sum.runMs;
     value.row.tokens = tokenTotal(sum);

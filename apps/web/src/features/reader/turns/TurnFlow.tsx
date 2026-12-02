@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
+import { runPhaseKey } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { reducedMotion } from "@/lib/motion";
 import { useNarrow } from "@/state/view-store";
@@ -47,7 +48,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState<FlowFilter>(null);
   const root = useRef<HTMLDivElement>(null);
   const work = useMemo(() => seatsOfWork(told, records), [told, records]);
-  const items = useMemo(() => workItems(work, records), [work, records]);
+  const items = useMemo(() => {
+    const endings = new Set(work.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
+    return workItems(work, records.filter(({ report }) =>
+      report.kind !== "run_end" || report.author?.kind !== "member" || !endings.has(report.key)));
+  }, [work, records]);
   /** Questions whose answers here say how they took a result: the work they judged does not say it again. */
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work]);
   const pick = only ?? (filter === "@jobs" ? null : filter);

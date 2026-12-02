@@ -23,11 +23,14 @@ export type TurnJobRecords = {
 
 type Source = {
   reports: Map<RunId, TaskLog>;
-  notes: readonly TaskLog[];
+  notes: readonly RecordedNote[];
   changes: ReadonlyMap<RunId, readonly ConversationChange[]>;
   stops: ReadonlyMap<string, TaskLog>;
-  responsible: ReadonlyMap<string, { log: TaskLog; previous: string | null }>;
+  taskStops: readonly TaskLog[];
+  placementEnds: ReadonlyMap<string, { log: TaskLog; action: PlacementEnd }>;
 };
+type PlacementEnd = 'released' | 'replaced';
+type RecordedNote = { log: TaskLog; action: PlacementEnd | null };
 
 const logFacts = new WeakMap<TaskBundle['task']['meta']['log'], Omit<Source, 'changes'>>();
 const runChanges = new WeakMap<TaskBundle['runs'], { log: TaskBundle['task']['meta']['log']; changes: Source['changes'] }>();
@@ -36,19 +39,28 @@ function sourceOf(bundle: TaskBundle): Source {
   const log = bundle.task.meta.log;
   let facts = logFacts.get(log);
   if (!facts) {
-    const reports = new Map<RunId, TaskLog>(), notes: TaskLog[] = [], stops = new Map<string, TaskLog>();
-    const responsible = new Map<string, { log: TaskLog; previous: string | null }>();
+    const reports = new Map<RunId, TaskLog>(), notes: RecordedNote[] = [], stops = new Map<string, TaskLog>();
+    const taskStops: TaskLog[] = [], placementEnds = new Map<string, { log: TaskLog; action: PlacementEnd }>();
     let current: string | null = null;
     for (const entry of log) {
       if (entry.runId && entry.kind === 'reported' && ['report', 'review'].includes(eventOf(entry) ?? '')) reports.set(entry.runId, entry);
       if (entry.kind === 'run_stop_requested') for (const id of entry.runIds ?? []) if (!stops.has(id)) stops.set(id, entry);
-      if (entry.kind === 'responsible_changed' && entry.placementId) {
-        responsible.set(entry.id, { log: entry, previous: current });
-        if (entry.placementEffect === 'released' || current !== null && current !== entry.placementId) notes.push(entry);
-        current = entry.placementEffect === 'released' ? null : entry.placementId;
-      } else if (entry.reason?.trigger || entry.reason?.placed && !isRequestLog(entry.kind)) notes.push(entry);
+      if (entry.toState === 'stopped' && (entry.kind === 'reported' || entry.kind === 'linked' && !entry.stage?.boundary)) taskStops.push(entry);
+      const { placementId, placementEffect } = entry;
+      let action: PlacementEnd | null = null;
+      if (placementId && placementEffect === 'released') {
+        placementEnds.set(placementId, { log: entry, action: 'released' });
+        if (entry.kind === 'responsible_changed') { action = 'released'; current = null; }
+      } else if (placementId && entry.kind === 'responsible_changed') {
+        if (current !== null && current !== placementId) {
+          action = 'replaced';
+          placementEnds.set(current, { log: entry, action });
+        }
+        current = placementId;
+      }
+      if (action || entry.reason?.trigger || entry.reason?.placed && !isRequestLog(entry.kind)) notes.push({ log: entry, action });
     }
-    facts = { reports, notes, stops, responsible };
+    facts = { reports, notes, stops, taskStops, placementEnds };
     logFacts.set(log, facts);
   }
   let cached = runChanges.get(bundle.runs);
@@ -74,7 +86,7 @@ type TurnRecords = {
   to: string | null;
   jobs: TurnJobRecords[];
   coordinator: CoordinatorExecution[];
-  notes: { task: string; log: TaskLog }[];
+  notes: (RecordedNote & { task: string })[];
   answers: Decision[];
   questionTasks: Set<string>;
 };
@@ -104,7 +116,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     if (event.fromChild && (event.kind === 'question' || event.kind === 'answer')) turns.get(part.key)!.questionTasks.add(event.taskId);
   }
   const logByRun = new Map<RunId, TaskLog>();
-  const placedById = new Map(family.flatMap(bundle => bundle.placements.map(placement => [placement.id, placement] as const)));
+  const placedById = new Map(subjects.flatMap(bundle => bundle.placements.map(placement => [placement.id, placement] as const)));
   const reportOf = (run: ReadRunRecord) => logByRun.get(run.id) ?? sources.get(run.task)?.reports.get(run.id);
   const returned = new Map<string, RunId>();
   const answerNotices = new Map<string, StoredReturn>();
@@ -174,9 +186,10 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
       }
     }
   }
-  for (const [task, source] of sources) if (bundles.has(task)) for (const log of source.notes) {
+  for (const [task, source] of sources) if (bundles.has(task)) for (const note of source.notes) {
+    const { log } = note;
     const key = (log.runId ? ofRun(log.runId, log.at) : undefined) ?? eventTurn.get(log.id) ?? atTime(log.at);
-    if (key) turns.get(key)!.notes.push({ task, log });
+    if (key) turns.get(key)!.notes.push({ task, ...note });
     yield;
   }
   /** The Run that sent a request: the one that called the Run made for it, a Run that joined another's included. */

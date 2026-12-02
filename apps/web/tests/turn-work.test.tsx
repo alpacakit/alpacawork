@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
+import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import { historyRows } from "@/domain/history-rows";
@@ -60,6 +61,18 @@ test("a row opened stays open and the same when work arrives above it", () => {
   rerender(ui(work([one, job("2", 3)])));
   expect(container.querySelector('[data-turn-job="1"]')).toBe(row);
   expect(row.querySelector("[data-turn-whole]")).not.toBeNull();
+});
+
+test("a member's stop is drawn once and its standalone record stays when no job shows it", () => {
+  const piece = job("1", 1);
+  piece.ending = { run: "R1", at: at(2), outcome: { kind: "stopped", started: false, by: null, replaced: false } };
+  const stopped = (id: string, minute: number): ReportEvent => ({ key: runPhaseKey(id, "finished"), id, at: at(minute),
+    kind: "run_end", taskId: task.id, text: "stopped", description: null, mark: null, author: { kind: "member", profileKey: "fake" } });
+  const rows = historyRows([stopped("R2", 3), stopped("R1", 2)], { id: task.id, parentId: null }, () => undefined);
+  const { container } = render(page(client(), <TurnFlow work={work([piece])} records={rows} named={null} only={null}
+    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
+  expect(container.querySelector('[data-turn-run="R1"]')).toBeTruthy();
+  expect([...container.querySelectorAll("[data-turn-record]")].map(row => row.getAttribute("data-turn-record"))).toEqual([runPhaseKey("R2", "finished")]);
 });
 
 test("each instruction in the same job opens its own words, including a reply to a question", async () => {

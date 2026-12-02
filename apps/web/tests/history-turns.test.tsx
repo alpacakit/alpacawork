@@ -60,7 +60,7 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
 });
 
 test("joined instructions count individually, while a stopped execution adds no failure or report", () => {
-  const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "you", replaced: false } } });
+  const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "you", started: true, replaced: false } } });
   stopped.requests.push({ ...stopped.requests[0]!, id: "joined", at: at(2) });
   const adopted = job("2", 5, { verdicts: [verdict("adopted")] });
   const result = work([stopped, adopted]);

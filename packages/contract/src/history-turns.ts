@@ -64,7 +64,8 @@ export const turnSeatSchema = z.object({
 }).strict();
 
 const turnInterruptionSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('stopped'), by: z.enum(['you', 'coordinator', 'self', 'child', 'other']), replaced: z.boolean() }),
+  z.strictObject({ kind: z.literal('stopped'), by: z.enum(['you', 'coordinator', 'self', 'parent', 'member', 'child', 'other']).nullable(),
+    started: z.boolean(), replaced: z.boolean() }),
   z.strictObject({ kind: z.enum(['limit', 'unavailable']), cause: runErrorCauseSchema }),
   z.strictObject({ kind: z.literal('needs_review'), reason: runReasonSchema.nullable() }),
   z.strictObject({ kind: z.enum(['cancelled', 'timeout', 'launch', 'busy', 'unconfirmed']) }),

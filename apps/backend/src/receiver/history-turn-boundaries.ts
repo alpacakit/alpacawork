@@ -155,8 +155,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       }
       else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
       turn ??= open(event, true);
-      // A member's Run that failed is told by the work it was doing; one that waits for a decision still says so itself.
-      if (event.kind === 'error' && event.author?.kind === 'member') part = 'work';
+      // A member's Run ending belongs with its work; one that waits for a decision still says so itself.
+      if ((event.kind === 'error' || event.kind === 'run_end') && event.author?.kind === 'member') part = 'work';
       // A child's urgent report is for this Task's owner to read: the work between.
       else if (notices.has(event.kind) && !(event.fromChild && event.kind === 'urgent')) part = 'notice';
       else if (isResult(event) || !event.fromChild &&
