@@ -63,7 +63,7 @@ export const TASK_POLICY = {
     ['AC02', f => f.baseState !== 'stopped', keep('report_done')],
     ['AC03', f => f.baseState === 'done' && f.userRequested, keep('submit_review')],
     ['AC04', f => f.baseState === 'waiting' || f.baseState === 'doing' && !!f.openUserQuestion, keep('confirm')],
-    ['AC05', f => f.hold || !terminal(f.baseState), keep('stop')],
+    ['AC05', f => !terminal(f.baseState), keep('stop')],
     ['AC06', f => f.baseState === 'stopped', keep('resume')],
     ['AC07', f => !f.hold, keep('hold')],
     ['AC08', f => f.hold, keep('unhold')],
@@ -178,9 +178,9 @@ export const TASK_POLICY = {
       f.end!.questions === 0 && f.end!.requests === 0 && !f.end!.awaitingAtEnd, change('no_report', { baseState: 'error' })],
     ['T15', f => ['run_no_report', 'answer', 'withdraw', 'hold', 'unhold'].includes(f.action), keep('base_unchanged')],
   ]),
-  // Who may lift a hold or stop a Task is command-access's (restore and stop grants): whoever may lift a hold may also
-  // stop the held Task, and the stop lifts it. Explicit still protects the user's own decisions: holding, resuming a
-  // stopped Task, and accepting a held review.
+  // Who may lift a hold or stop a Task is command-access's (restore and stop grants); a hold does not change who may
+  // stop, and a stop lifts it. Explicit still protects the user's own decisions: holding, resuming a stopped Task, and
+  // accepting a held review.
   hold: table<OperationFacts>([
     ['H01', f => (['hold', 'resume'].includes(f.action) || f.hold && f.action === 'confirm') && !f.explicit, reject('explicit_user_decision_required')],
     ['H02', f => f.action === 'hold', change('hold', { hold: true })],
