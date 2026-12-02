@@ -160,7 +160,8 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.deepEqual(verdict, { code: 'fix', cause: 'shortfall', aspects: ['look_feel'], note,
     at: read.task.log.find((entry: { id: string }) => entry.id === answerId).at, by: 'coordinator', origin: 'answer' });
   assert.deepEqual(answeredQuestion, { id: question, title: (await h.current(task.id, '--question', question)).question.title, askedTo: null });
-  assert.deepEqual([after?.later, after?.last.end, previous.verdicts.length], [false, 'reported', 1]);
+  // The send-back was answered by the work its answer started: that work is the answer's own turn.
+  assert.deepEqual([after?.later, after?.last.end, previous.verdicts.length], [true, 'reported', 1]);
   const followUp = read.task.log.find((entry: { runId?: string; title?: string }) => entry.runId === resumed.runId && entry.title === 'done report');
   assert.equal(after?.at, followUp.at);
   const grouped = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'decision']));
@@ -236,9 +237,10 @@ test('late answers use the same acceptance rules and check the verdict when repl
   const reasons = (await h.current(task.id, '--include', 'reasons')).reasons;
   assert.deepEqual(reasons.map(({ on, taken }: { on: string; taken: { code: string; of: unknown } }) => [on, taken.code, taken.of]),
     [['answer', 'fix', { run: owner.runId, request: initial, result: owner.runId }], ['request', 'adopted', { run: follow.runId, request, result: (await h.f.get(task.id)).meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id }]]);
-  const turns = await h.turns(task.id, initial);
-  assert.deepEqual(turns[initial]?.verdicts.map(verdict => [verdict.code, verdict.question?.askedTo]),
-    [['fix', h.top.id], ['adopted', undefined]]);
+  // The late answer opens a turn of its own, and the result it led to is taken there.
+  const turns = await h.turns(task.id, initial, accepted.outcome.opId);
+  assert.deepEqual([initial, accepted.outcome.opId].map(key => turns[key]?.verdicts.map(verdict => [verdict.code, verdict.question?.askedTo])),
+    [[['fix', h.top.id]], [['adopted', undefined]]]);
   const parentTurn = h.f.run(h.parent).requestId;
   const parentWork = (await h.turns(h.top.id, parentTurn))[parentTurn]!;
   const childJobs = parentWork.jobs.filter(job => [initial, request].includes(job.id));
@@ -306,7 +308,7 @@ test('ordinary send-back has no target while the latest instruction is asking fo
   assert.deepEqual((await h.current(task.id, '--include', 'reasons')).reasons, []);
 });
 
-test('a result reported in a continuation is judged in the turn of the question it answered', async t => {
+test('a result reported in a continuation is judged in the turn its answer opened', async t => {
   const h = await fixture(t), task = await h.f.task('Decide how to proceed');
   const owner = await h.f.work(task);
   const question = await h.f.ask(owner, 'user');
@@ -327,8 +329,8 @@ test('a result reported in a continuation is judged in the turn of the question 
   const revised = await h.f.get(task.id);
   const verdict = revised.meta.log.find(entry => entry.id === sent.outcome.opId)?.decisions?.[0];
   assert.equal(verdict?.subjectRequest, reporterRequest);
-  const turns = await h.turns(task.id, original);
-  assert.deepEqual(turns[original]?.verdicts.map(item => item.code), ['fix']);
+  const turns = await h.turns(task.id, original, answer.outcome.opId);
+  assert.deepEqual([original, answer.outcome.opId].map(key => turns[key]?.verdicts.map(item => item.code)), [[], ['fix']]);
 
   const reason = (await h.current(task.id, '--include', 'reasons')).reasons.find((entry: { log: string }) => entry.log === sent.outcome.opId);
   assert.deepEqual(reason?.taken.of, { request: reporterRequest, run: follow.runId, result: revised.meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id });
