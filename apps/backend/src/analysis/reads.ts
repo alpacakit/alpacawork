@@ -218,10 +218,10 @@ function usageBuckets(head: AnalysisHead, range: AnalysisDays | null, bucket: An
   return buckets(from, range.to, bucket).map(point => ({ ...point, complete: point.complete && point.to < head.today }));
 }
 
-function usageChart(head: AnalysisHead, bucket: AnalysisBucket, view: AnalysisUsageInput['view'] = 'period') {
+function usageChart(head: AnalysisHead, bucket: AnalysisBucket | undefined, view: AnalysisUsageInput['view'] = 'period') {
   const history = view === 'history' || view === 'history-breakdown' ? { from: analysisChartStart(head), to: head.today } : null;
-  const range = history ?? (view === 'summary' ? null : head.period);
-  return { bucket, history, points: usageBuckets(head, range, bucket) };
+  const range = history ?? head.period;
+  return { history, trend: bucket ? { bucket, points: usageBuckets(head, range, bucket) } : null };
 }
 type UsageChart = ReturnType<typeof usageChart>;
 
@@ -468,7 +468,7 @@ class ScopedAnalysis {
   }
 
   /** Launches by model or effort: the groups over the chart's days, and each bin's counts by group. */
-  private async axisSeries(by: AnalysisAxisBy, filters: AnalysisUsageFilters, { bucket, points }: UsageChart, slices: Slices) {
+  private async axisSeries(by: AnalysisAxisBy, filters: AnalysisUsageFilters, { bucket, points }: NonNullable<UsageChart['trend']>, slices: Slices) {
     const cells = points.map(point => ({ point, counts: new Map<string | null, number>(), launches: 0 }));
     const byBucket = new Map(cells.map(cell => [bucketStart(cell.point.from, bucket), cell]));
     const totals = new Map<string | null, number>();
@@ -550,17 +550,21 @@ class ScopedAnalysis {
     }
     const value = taskTotals(current), before = previous && taskTotals(previous);
     const ever = lifetime && (input.period === 'all' ? value : taskTotals(within(units, lifetime)));
-    const series = makeSeries(input.bucket, head, units, taskTotals);
+    return { head, counts: { value: value.counts, previous: before?.counts ?? null },
+      accepted: { value: value.accepted, previous: before?.accepted ?? null }, ever,
+      ...(input.bucket && { series: makeSeries(input.bucket, head, units, taskTotals), grass: this.finishedDays(head) }),
+      unfinished: this.unfinished(),
+      breakdown: input.by ? this.taskBreakdown(input.by, current.filter(item => isFinished(item.unit))) : null };
+  }
+
+  private finishedDays(head: AnalysisHead) {
     const counts = new Map<string, number>();
     for (const { day, unit } of this.datedUnits) if (isFinished(unit)) counts.set(day, (counts.get(day) ?? 0) + 1);
-    // The calendar shows at least its last four weeks, from Monday, so a young record still reads as a calendar.
+    // The calendar shows at least its last four weeks, from Monday.
     const start = analysisChartStart(head), weeksBack = addDays(head.today, -27);
     const from = monday(start < weeksBack ? start : weeksBack), finished: number[] = [];
     for (let day = from; day <= head.today; day = addDays(day, 1)) finished.push(counts.get(day) ?? 0);
-    return { head, counts: { value: value.counts, previous: before?.counts ?? null },
-      accepted: { value: value.accepted, previous: before?.accepted ?? null }, ever, series, grass: { from, finished },
-      unfinished: this.unfinished(),
-      breakdown: input.by ? this.taskBreakdown(input.by, current.filter(item => isFinished(item.unit))) : null };
+    return { from, finished };
   }
 
   async usage(input: AnalysisUsageInput, slices: Slices): Promise<AnalysisUsageView> {
@@ -568,20 +572,20 @@ class ScopedAnalysis {
     const filtered = hasAnalysisUsageFilters(input);
     let daily: DailyUsage | undefined;
     if (filtered) {
-      if (input.view !== 'summary') {
+      if (chart.trend) {
         const comparison = head.period && { from: head.previous?.from ?? head.period.from, to: head.period.to };
         daily = await DailyUsage.of(this.launchesIn(chart.history ?? comparison, input), this.facts.first, slices);
       }
     } else {
-      if (input.view !== 'summary') view.daily ??= DailyUsage.of(this.datedLaunches, this.facts.first, slices);
+      if (chart.trend) view.daily ??= DailyUsage.of(this.datedLaunches, this.facts.first, slices);
       daily = await view.daily;
     }
     const count = (range: AnalysisDays | null) => daily?.count(range, this.now) ?? this.useCounts([...this.launchesIn(range, input)]);
     const value = count(head.period);
     const ever = chart.history && head.firstDay !== null ? input.period === 'all' ? value : count(chart.history) : null;
-    const series = { bucket: input.bucket, points: daily ? chart.points
+    const series = chart.trend && { bucket: chart.trend.bucket, points: daily ? chart.trend.points
       .map(point => ({ ...point, counts: daily.count(point, this.now) })) : [] };
-    return { head, counts: { value, previous: head.previous && count(head.previous) }, ever, series,
+    return { head, counts: { value, previous: head.previous && count(head.previous) }, ever, ...(series && { series }),
       breakdown: input.by ? await this.usageBy(input.by, head, input, chart, slices) : null };
   }
 
@@ -601,11 +605,11 @@ class ScopedAnalysis {
     const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
       : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
         .filter(row => row.counts.launches > 0).sort((a, b) => b.counts.launches - a.counts.launches || compareKey(a, b));
-    const trends = isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart, slices) : { groups: null, series: null };
+    const trends = chart.trend && isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart.trend, slices) : { groups: null, series: null };
     return { by, since: null, filters, counted: null, ...trends, rows };
   }
 
-  private countedBreakdown(by: AnalysisTallyBy, head: AnalysisHead, filters: AnalysisUsageFilters, { bucket, history, points }: UsageChart) {
+  private countedBreakdown(by: AnalysisTallyBy, head: AnalysisHead, filters: AnalysisUsageFilters, { history, trend }: UsageChart) {
     const launches = this.collectedLaunches(this.datedLaunches);
     if (!launches.length) return { by, since: null, counted: null, groups: null, series: null, rows: [] };
     const filtered = hasAnalysisUsageFilters(filters);
@@ -614,12 +618,12 @@ class ScopedAnalysis {
     const since = this.tallyDay;
     const current = within(selected, head.period);
     const previous = head.previous && head.previous.from >= since ? within(selected, head.previous) : null;
-    const indexed = points.length ? byBucket(selected, bucket) : null;
+    const indexed = trend ? byBucket(selected, trend.bucket) : null;
     // Each bin's count by name, every name a group of the chart's whole days, the most counted first.
     const groups = new Map<string, { key: string; label: string; total: number }>();
-    const binned = points.map(point => {
+    const binned = trend?.points.map(point => {
       if (point.to < since) return null;
-      const items = within(indexed?.get(bucketStart(point.from, bucket))?.items ?? [], point);
+      const items = within(indexed?.get(bucketStart(point.from, trend.bucket))?.items ?? [], point);
       const byName = new Map<string, number>();
       for (const item of items) for (const { key, label } of this.usageKeys(item, by)) {
         const value = this.calls(item.run, by, key);
@@ -633,9 +637,9 @@ class ScopedAnalysis {
     const order = [...groups.values()].sort((a, b) => b.total - a.total || compareKey(a, b));
     const at = new Map(order.map((group, index) => [group.key, index]));
     return { by, since, counted: { value: countedTotals(current, by), previous: previous && countedTotals(previous, by) },
-      groups: order,
-      series: binned.map(bin => bin && { from: bin.from, to: bin.to, complete: bin.complete, calls: bin.calls, launches: bin.launches,
-        counts: [...bin.byName].map(([key, value]) => [at.get(key)!, value] as [number, number]).sort((a, b) => a[0] - b[0]) }),
+      groups: trend ? order : null,
+      series: binned?.map(bin => bin && { from: bin.from, to: bin.to, complete: bin.complete, calls: bin.calls, launches: bin.launches,
+        counts: [...bin.byName].map(([key, value]) => [at.get(key)!, value] as [number, number]).sort((a, b) => a[0] - b[0]) }) ?? null,
       rows: this.usageGroups(current, by) };
   }
 

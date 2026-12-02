@@ -15,9 +15,9 @@ import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-con
 import { replyOf, withoutActivity } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
-import { historyTurnBoundaries, turnBoundarySteps } from './history-turn-boundaries.js';
-import { turnCauses, turnCauseSteps, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
-import { advanceTurnRuns, historyTurnRecords, turnRecordSteps } from './history-turn-records.js';
+import { historyTurnBoundaries } from './history-turn-boundaries.js';
+import { turnCauses, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
+import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
 import { runStatsVersions } from './history-run-stats.js';
 import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -484,18 +484,6 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
   const context = yield* recordedHistorySteps(records, id);
   const events = yield* recordEventSteps(context, context.tree.tasks.find(task => task.id === id)!, fromChild, viewId, withRequests);
   return events.sort(compareHistoryEvents);
-}
-
-/** Analysis builds the same turn index without retaining the screen's event windows. */
-export function* recordedTurnSteps(records: RecordsReader, id: string) {
-  const events = yield* recordedEventSteps(records, id);
-  for (const child of records.children(id)) {
-    if (records.bundle(child)?.task.meta.kind !== 'task') continue;
-    for (const event of yield* recordedEventSteps(records, child, true, id)) events.push(event);
-  }
-  const causes = yield* turnCauseSteps(records, id);
-  const boundaries = yield* turnBoundarySteps(events.sort(compareHistoryEvents), causes);
-  return yield* turnRecordSteps(records, id, boundaries, causes);
 }
 
 type ObservedRead = { method: keyof RecordsReader; args: unknown[]; value: unknown };

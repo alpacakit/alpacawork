@@ -726,6 +726,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const record = this.runs.get(id)?.record;
     return record?.role === 'coordinator' ? record.requestId : undefined;
   }
+  screenMessage(id: string) {
+    const row = this.coordinatorRequests.get(id);
+    if (!row || row.coordinator_turn_no == null || row.delivery_state === 'aborted') return undefined;
+    return { at: String(row.submitted_at), text: String(row.body) };
+  }
+  coordinatorTrials(message: string) {
+    return this.values('runByRequest', message).flatMap(id => {
+      const run = this.runs.get(id as RunId)?.record;
+      return run?.role === 'coordinator' ? [run] : [];
+    });
+  }
   coordinatorRun(message: string): CoordinatorRunFact | undefined {
     const id = this.runByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
     if (run?.role !== 'coordinator') return undefined;

@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { TaskActor, TaskKind, TaskState, TaskBaseState } from '@alpacawork/raw';
-import { decide, type Caller, type Action, type Decision, type Quote, type TaskFacts } from '@alpacawork/contract/command-access';
+import { decide, type Caller, type Action, type Decision, type Quote, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { projectsAbove, readTask } from './task-store.js';
 export * from '@alpacawork/contract/command-access';
@@ -10,7 +10,7 @@ export * from '@alpacawork/contract/command-access';
 /**
  * What an entry names: the Task acted on and optional words and screen Request to record.
  */
-export type Target = { task: string | null; quote: Quote | null; message?: string };
+export type Target = { task: string | null; quote: Quote | null; message?: string; isInstalledAddon?: Facts['isInstalledAddon'] };
 /** A file write's grant: the actor decided for it and the Task whose files it may write. */
 export type AuthorizedWriter = { actor: TaskActor; task: string };
 
@@ -49,7 +49,7 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
   const decision = decide(caller, action, { task, runProject: own?.project ?? null,
     runProjectsAbove: own === null ? [] : projectsAbove(db, own.project), runState: own?.state ?? null,
-    quote: target.quote, message: target.message });
+    quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });
   if (decision instanceof Problem) throw decision;
   if (action.name !== 'file.write') return decision;
   if (target.task === null) throw new Error('A file write names the Task whose files it writes');

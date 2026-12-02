@@ -18,6 +18,7 @@ import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contr
 import { mcpReadTool, mcpSourceHeader, mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { PROBLEM_CODE, tryLock, unlock } from '@alpacawork/core';
+import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { RunStore } from '@alpacawork/runs';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
@@ -109,7 +110,16 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   const runHeaders = { Authorization: 'Alpacawork-Run ' + run.id + ':' + token };
   const runEnv = { ALPACAWORK_RUN: run.id, ALPACAWORK_RUN_TOKEN: token };
 
-  server = await startServer(root, 0, { mcp: true });
+  const addon = 'alpacawork-betterquality', addonFolder = `addons/${addon}`;
+  const home = join(root, 'home'), skill = join(managedSkillsRoot(home), addon);
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), '# Fixture add-on');
+  const originalHome = process.env.HOME;
+  process.env.HOME = home;
+  server = await startServer(root, 0, { mcp: true }).finally(() => {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+  });
   const url = server.url;
   const call = async (message: ReturnType<typeof rpc>, headers?: HeadersInit) => {
     const response = await send(url, message, headers);
@@ -159,10 +169,10 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal(turns.head.project, project);
   assert.ok(turns.rows.every((row: { project: string }) => row.project === project));
   assert.equal(text(await call(read('analysis turns', { period: 'all', project: foreign!.id }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
-  assert.equal(text(await call(read('analysis turn', { task: foreignTask!.id, turn: 'ask' }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(read('analysis turns', { task: foreignTask!.id, turn: 'ask' }), runHeaders)).error.code, PROBLEM_CODE.forbidden);
   const ownTurn = turns.rows.find((row: { task: string }) => row.task === task!.id);
   assert.ok(ownTurn);
-  assert.equal(text(await call(read('analysis turn', { task: task!.id, turn: ownTurn.turn }), runHeaders)).turn, ownTurn.turn);
+  assert.equal(text(await call(read('analysis turns', { task: task!.id, turn: ownTurn.turn }), runHeaders)).turn, ownTurn.turn);
   const malformed = await call(read('guide', { name: '../package.json' }));
   assert.equal(text(malformed).error.code, PROBLEM_CODE.invalidInput);
 
@@ -193,10 +203,15 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal((await call(update, runHeaders)).result.isError, undefined);
   assert.equal(text(await call(read('task file get', { ...destination, version: range.version }))).error.code, PROBLEM_CODE.conflict);
 
+  const ledger = { task: project, path: `${addonFolder}/ledger.md`, content: 'Survey complete' };
+  assert.equal(text(await call(write('task file put', identity, ledger, randomUUID()), runHeaders)).path, ledger.path);
+  const outside = await call(write('task file put', identity, { ...ledger, task: foreign!.id }, randomUUID()), runHeaders);
+  assert.equal(text(outside).error.code, PROBLEM_CODE.forbidden);
+
   const source = join(root, 'synthetic-upload.bin');
   const largeSize = 8 * 1024 * 1024 + 1;
   writeFileSync(source, Buffer.alloc(largeSize, 0x51));
-  const fileInput = { task: task!.id, path: 'large.bin', file: source };
+  const fileInput = { task: project, path: `${addonFolder}/large.bin`, file: source };
   const largeId = randomUUID();
   const relay = async (endpoint: string, messages: ReturnType<typeof rpc>[], useRun = true) => {
     const reply = await cliRun(endpoint, useRun ? ['mcp', '--run'] : ['mcp'], useRun ? runEnv : {},
@@ -209,8 +224,8 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.match(runInit.result.instructions, /Task placement/);
   assert.equal(text(sent).bytes, largeSize);
   assert.deepEqual(text(replayed), text(sent));
-  assert.equal(text(await call(read('task file get', { task: task!.id, path: fileInput.path }))).size, largeSize);
-  const encoded = text(await call(read('task file get', { task: task!.id, path: fileInput.path, encoding: 'base64' })));
+  assert.equal(text(await call(read('task file get', { task: project, path: fileInput.path }), runHeaders)).size, largeSize);
+  const encoded = text(await call(read('task file get', { task: project, path: fileInput.path, encoding: 'base64' }), runHeaders));
   assert.equal(Buffer.from(encoded.contentBase64, 'base64').length, 24 * 1024);
 
   let inspections = 0;
@@ -232,9 +247,10 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   const formerlyEnabled = await send(server.url, initialize());
   assert.equal(formerlyEnabled.status, 404);
   assert.match((await formerlyEnabled.json()).error.message, /setup --mcp on/);
-  const [disabled] = await relay(server.url, [write('task file put', identity, { ...fileInput, path: 'blocked.bin' }, randomUUID())]);
+  const blocked = `${addonFolder}/blocked.bin`;
+  const [disabled] = await relay(server.url, [write('task file put', identity, { ...fileInput, path: blocked }, randomUUID())]);
   assert.match(disabled.error.message, /setup --mcp on/);
-  const absent = await fetch(new URL('/api/tasks/' + task!.id + '/file?path=blocked.bin', server.url), { headers: runHeaders });
+  const absent = await fetch(new URL(`/api/tasks/${project}/file?path=${encodeURIComponent(blocked)}`, server.url), { headers: runHeaders });
   assert.equal(absent.status, 404);
   await absent.arrayBuffer();
 });

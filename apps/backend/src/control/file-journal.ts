@@ -113,6 +113,18 @@ export class FileJournal {
     try { return store.read(db => `${this.task(db, id, write).folder}/${name}`); }
     finally { store.close(); }
   }
+  /** A delegated write must stay in the named Task folder, even when locally created file paths contain aliases. */
+  assertDirectTaskPath(id: string, name: string): void {
+    let path = this.root;
+    for (const part of pathParts(`${taskFolder(id)}/${name}`)) {
+      path = join(path, part);
+      const entry = lstatSync(path, { throwIfNoEntry: false });
+      if (!entry) return;
+      if (entry.isSymbolicLink())
+        throw new Problem(PROBLEM_CODE.unsafePath, 'A delegated file write cannot follow a symbolic link', undefined,
+          { reason: { kind: 'delegated_file_write_symlink' } });
+    }
+  }
   assertAvailable(path: string) {
     this.withAvailablePath(path, () => undefined);
   }

@@ -61,7 +61,7 @@ export function useTasksView(project: string | null, span: Span, bucket: Bucket,
   return useQuery({ ...resources.analysisView(root, "tasks", { ...scope(project, span), bucket, by }, tasksViewSchema), enabled });
 }
 
-export function useUsageView(project: string | null, span: Span, bucket: Bucket, by: Group | null, enabled = true, view: "history" | "summary" = "history") {
+export function useUsageView(project: string | null, span: Span, bucket: Bucket | null, by: Group | null, enabled = true, view: "history" | null = "history") {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisView(root, "usage", { ...scope(project, span), bucket, by, view }, usageViewSchema), enabled });
 }
@@ -73,7 +73,7 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
   // both reads can start without it. Reuse the face's answer when the query is the same.
   const days = cardDays(card, face?.current ? face.data.head.firstDay : null);
   const tasks = useTasksView(project, days ?? span, bucket, null, days !== null);
-  const usage = useUsageView(project, days ?? span, bucket, "model", days !== null, "summary");
+  const usage = useUsageView(project, days ?? span, null, "model", days !== null, null);
   return { face, tasks, usage };
 }
 
