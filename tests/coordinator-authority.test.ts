@@ -5,6 +5,7 @@ import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { reconcileLinks } from './return-handling.fixture.ts';
@@ -57,7 +58,7 @@ test('the coordinator quoting the user answers the user\'s question', async t =>
   const shown = await call(url, ['task', 'get', '--task', asked.task]);
   const owner = shown.agents.find((agent: { active: boolean; responsible: boolean }) => agent.active && agent.responsible);
   assert.ok(owner);
-  const result = await call(url, ['task', 'request', '--task', asked.task, '--answers', asked.question,
+  const result = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
     '--instruction-file', w.file('answer.md', 'Option A'), '--quote', words], asCoordinator);
   assert.equal(result.outcome.kind, 'answered');
   assert.deepEqual(await quoteOf(w.root, result.task), words);
@@ -70,8 +71,8 @@ test('a coordinator confirms the shown Run or receives a target conflict, never 
   writeFileSync(join(h.root, 'config.yaml'), NO_AGENT_CONFIG);
   let url: string;
   const words = 'Approve the result I saw';
-  const confirm = (hash = h.expectedTaskHash, extra: string[] = []) => run(url, ['task', 'report', '--task', h.task.id,
-    '--state', 'done', '--about-run', h.reviewRun, '--expected-task-hash', hash,
+  const confirm = (hash = h.expectedTaskHash, extra: string[] = []) => run(url, ['task', 'decide', '--task', h.task.id,
+    '--decision', 'adopted', '--result', h.reviewRun, '--expected-task-hash', hash,
     '--expected-placement-revision', String(h.expectedPlacementRevision), ...extra], asCoordinator);
   const refused = async (hash: string, code: string, reason: string) => {
     const before = await call(url, ['task', 'get', '--task', h.task.id, '--log', '100']);
@@ -87,9 +88,9 @@ test('a coordinator confirms the shown Run or receives a target conflict, never 
     expectedTaskHash: h.expectedTaskHash, expectedPlacementRevision: h.expectedPlacementRevision },
   { kind: 'human' }, { kind: 'human' });
   const tasks = new ControlTaskStore(h.root);
-  const direct = (hash: string) => new TaskReportService(h.root).report({ task: h.task.id, state: 'done',
-    aboutRun: h.reviewRun, opId: randomUUID(), expectedTaskHash: hash,
-    expectedPlacementRevision: h.expectedPlacementRevision }, { kind: 'human' }, { kind: 'human' });
+  const direct = (hash: string) => decideTask(h.root, { task: h.task.id, decision: 'adopted',
+    result: h.reviewRun, expectedTaskHash: hash,
+    expectedPlacementRevision: h.expectedPlacementRevision }, randomUUID(), { kind: 'human' }, { kind: 'human' });
   await assert.rejects(direct(h.expectedTaskHash), { code: 'conflict' });
   await assert.rejects(direct((await tasks.get(h.task.id)).hash), { code: 'conflict' });
   const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
@@ -123,7 +124,7 @@ test('a confirmation stays idempotent over the real CLI after approval, while a 
   const { url } = await h.start();
   const words = 'Confirm this result';
 
-  const args = ['task', 'report', '--task', h.task.id, '--state', 'done', '--about-run', h.reviewRun,
+  const args = ['task', 'decide', '--task', h.task.id, '--decision', 'adopted', '--result', h.reviewRun,
     '--expected-task-hash', h.expectedTaskHash, '--expected-placement-revision', String(h.expectedPlacementRevision),
     '--quote', words];
   const opId = randomUUID();

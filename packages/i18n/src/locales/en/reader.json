@@ -644,12 +644,11 @@
       "failed_other": "{{count}} failed"
     },
     "took": {
-      "addition": "adopted (and asked for more)",
       "adopted": "adopted",
       "dropped": "set aside",
       "fix": "sent back",
-      "new_request": "adopted (and asked for other work)",
-      "redo": "sent back (to be redone)"
+      "redo": "sent back (to be redone)",
+      "later": "Decision deferred"
     },
     "total": "{{tokens}} tokens in all",
     "trigger": {
@@ -663,7 +662,8 @@
     "untilLast": "Request to last work: {{time}}",
     "untilResult": "Request to result: {{time}}",
     "verdict": {
-      "question": "Question “{{title}}”"
+      "question": "Question “{{title}}”",
+      "onCompletion": "On the completion report"
     },
     "whole": {
       "report": "Full report",
@@ -672,7 +672,12 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not read the work details",
-    "you": "you"
+    "you": "you",
+    "followup": {
+      "same_goal": "adopted and requested more",
+      "new_goal": "adopted and requested separate work",
+      "next_request": "adopted and sent another request"
+    }
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

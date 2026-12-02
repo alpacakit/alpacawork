@@ -92,7 +92,7 @@ function withInput(data: ReturnType<typeof screenData>, children: ReactNode, hol
   const json = (value: unknown) => new Response(snapshotJson(value), { status: 200 });
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     const path = String(url);
-    if (path === '/api/commands/task/report' && init?.method === 'POST') {
+    if ((path === '/api/commands/task/report' || path === '/api/commands/task/decide') && init?.method === 'POST') {
       const input = JSON.parse(String(init.body)); reports.push(input);
       const done = () => json({ task: headOf(dto({ id: input.task, state: input.state })), outcome: { kind: 'recorded' } });
       return holdReports ? new Promise<Response>(resolve => pending.push(result => resolve(result.refused.length
@@ -202,9 +202,9 @@ test("✔ sends Review OK of the reviewed Run directly with the versions shown",
   await waitFor(() => expect(reports).toHaveLength(1));
   // Its one line is the screen's; the intent carries the Run the review is about and the Task's and its responsible's
   // versions, as the screen showed them.
-  expect(reports[0]).toMatchObject({ task: "T12", state: "done", aboutRun: "R2", expectedTaskHash: "b".repeat(64), expectedPlacementRevision: 3 });
+  expect(reports[0]).toMatchObject({ task: "T12", decision: "adopted", result: "RET1", expectedTaskHash: "b".repeat(64), expectedPlacementRevision: 3 });
   // The Task changes only when the coordinator writes it, quoting the user: the screen sends no Task write.
-  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => String(url))).toEqual(["/api/commands/task/report"]);
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => String(url))).toEqual(["/api/commands/task/decide"]);
 });
 
 test("a ✔ the coordinator did not carry out (refused for an older version) brings its card back, with a notice to open it", async () => {
@@ -216,7 +216,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
   fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
   // Serve holds it: its card leaves, and the reader is on the next question.
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
-  expect(reports.map(({ state }) => state)).toEqual(["done"]);
+  expect(reports.map(({ decision }) => decision)).toEqual(["adopted"]);
   // Nothing waits behind T2 while T1's ✔ is held (the questions the reader goes on to, as it reads them ahead).
   const ahead = () => upNext(useSitting.getState().order, ["T1", "T2"].filter(id => !data.tasks.some(task => task.id === id && submittedReaderTurn(useDraftStore.getState().entries, useWriteIntentStore.getState().entries, data.info.root, readerTurn(task)))), "T2");
   expect(ahead()).toEqual([]);
@@ -252,7 +252,7 @@ test("the state form offers only stateChoices, and saving writes that state dire
   fireEvent.change(reportDescriptionField(), { target: { value: "The acceptance cases all passed." } });
   fireEvent.click(sendReport());
   await waitFor(() => expect(reports).toHaveLength(1));
-  expect(reports[0]).toMatchObject({ task: "T1", state: "done", expectedTaskHash: "a".repeat(64),
+  expect(reports[0]).toMatchObject({ task: "T1", decision: "adopted", expectedTaskHash: "a".repeat(64),
     title: "Verified all acceptance cases", description: "The acceptance cases all passed." });
   expect(useDialogStore.getState().dialog).toBeNull();
 });

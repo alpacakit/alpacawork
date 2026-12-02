@@ -598,12 +598,11 @@
       "failed_other": "失败 {{count}} 次"
     },
     "took": {
-      "addition": "采用并请求追加",
       "adopted": "采用",
       "dropped": "不采用",
       "fix": "退回",
-      "new_request": "采用并请求其他工作",
-      "redo": "退回（要求重做）"
+      "redo": "退回（要求重做）",
+      "later": "暂缓决定"
     },
     "total": "共 {{tokens}} 令牌",
     "trigger": {
@@ -617,7 +616,8 @@
     "untilLast": "从请求到最后的工作 {{time}}",
     "untilResult": "从请求到结果 {{time}}",
     "verdict": {
-      "question": "问题“{{title}}”"
+      "question": "问题“{{title}}”",
+      "onCompletion": "在完工报告中"
     },
     "whole": {
       "report": "报告全文",
@@ -626,7 +626,12 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "followup": {
+      "same_goal": "采纳并要求补充",
+      "new_goal": "采纳并另发任务",
+      "next_request": "采纳并发出下一项请求"
+    }
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

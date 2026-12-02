@@ -20,10 +20,11 @@ const ACTION_OPS: { readonly [Name in Action['name']]?: (action: Extract<Action,
   'task.new': action => action.kind === 'project' ? 'w.project' : 'w.task',
   'task.update': () => 'w.body',
   'task.request': () => 'w.message',
+  'task.decide': () => 'w.approve',
   'task.answer': () => 'w.message',
   'task.report': (action, task, caller) => {
     const facts = task();
-    return facts ? REPORT_OPS[reportIntent(facts, action.state, caller, !!action.confirmation).code] ?? 'w.report' : 'w.report';
+    return facts ? REPORT_OPS[reportIntent(facts, action.state, caller).code] ?? 'w.report' : 'w.report';
   },
   'task.withdraw': () => 'w.ask',
   'task.comment': () => 'w.comment',

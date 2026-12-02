@@ -336,7 +336,7 @@ test('a seat\'s own continuation is called by its last owner Run: it adds no dep
     const work = await h.service.request({ taskId: h.task.id, targetPlacementId: worker.id, body: 'Investigate',
       requestId: `W${round}`, expectedTaskHash: await hashOf(h.root, h.task.id),
       expectedPlacementRevision: worker.revision }, { ...fromRun(h.placement.id, owner),
-        ...(round > 1 && { reasons: { taken: 'addition' as const } }) });
+        ...(round > 1 && { reasons: { decision: 'adopted' as const } }) });
     start(work.runId); end(work.runId); end(owner);
     const woke = await route(h);
     assert.equal(woke.acceptedRequestIds.length, 1, `round ${round}`);

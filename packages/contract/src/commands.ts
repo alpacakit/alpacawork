@@ -36,11 +36,11 @@ import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportS
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
-  taskRequestInput, taskCommentInput, taskMoveInput, taskLifecycleInput, agentAssignInput,
+  taskRequestInput, taskAnswerInput, taskDecideInput, taskCommentInput, taskMoveInput, taskLifecycleInput, agentAssignInput,
   agentHandoverInput, agentReleaseInput, runGetInput, runListInput, runStepsInput, singleRunInput, runStopInput,
   fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
   fieldUseRules, taskGetIncludes, type InputRule,
-  ANSWER_TAKEN, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules,
+  ANSWER_DECISIONS, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules,
 } from './inputs.js';
 
 /** How an input is entered on the CLI. Its key is also the REST parameter name. */
@@ -167,9 +167,13 @@ const placementRevision = number('expectedPlacementRevision', 'The placement\'s 
 const causeOptions = [
   text('cause', `Main cause for fix, redo or dropped: ${CAUSES.join(', ')}`),
   list('aspects', `Aspects affected by fix, redo or dropped: ${ASPECTS.join(', ')}`),
-  text('causeNote', 'One line on what went wrong. Optional with a cause, required for other.'),
+  text('note', 'One line on what went wrong. Optional with a cause, required for other.'),
 ];
-const takenOptions = [text('taken', `How you took the result: ${TAKEN.join(', ')}`), ...causeOptions];
+const decisionOptions = (choices: readonly string[] = TAKEN) => [
+  text('decision', `How you took the result: ${choices.join(', ')}`),
+  text('result', 'Result ID (report, Run or return). When omitted, the server selects the current result.'),
+  ...causeOptions,
+];
 const placementOptions = [
   text('placedAs', `Why this agent or launch selection: ${PLACED_AS.join(', ')}`),
   text('placedNote', 'One line for a placement exception'),
@@ -181,14 +185,14 @@ const directionOptions = [
 const meanings = (flag: string, choices: Readonly<Record<string, string>>) =>
   Object.entries(choices).map(([choice, meaning]) => `--${flag} ${choice}: ${meaning}`);
 const causeMeanings = [...meanings('cause', REASON_MEANINGS.cause), ...meanings('aspects', REASON_MEANINGS.aspects)];
-const takenMeanings = [...meanings('taken', REASON_MEANINGS.taken), ...causeMeanings];
+const takenMeanings = [...meanings('decision', REASON_MEANINGS.taken), ...causeMeanings];
 const placementMeanings = meanings('placed-as', REASON_MEANINGS.placedAs);
 const directionGuide = [
   `An AI changing an existing direction field supplies --trigger. Default fields: ${DEFAULT_DIRECTION_FIELDS.join(', ')}. Updating only a done condition's status needs no trigger.`,
   CONDITION_STATUS_RULE,
   ...meanings('trigger', REASON_MEANINGS.trigger),
 ];
-const TAKEN_GUIDE = 'Did you use the result as it is? Yes → adopted (or addition / new_request when also asking for more work); no → fix, redo or dropped with --cause.';
+const TAKEN_GUIDE = 'Did you use the result as it is? Yes → adopted; no → fix, redo or dropped with --cause.';
 const quote = text('quote', 'Record the user’s words. The quote grants no permission.');
 const sourceRequest = text('sourceRequest', 'Screen message ID this write records; its own or a message delivered to the current Run');
 const fromUser = boolean('fromUser', 'Whether the user asked for this Task; only directly below a project, never a child Task');
@@ -210,9 +214,9 @@ const schemaTask = text('task', 'Task ID. Omit for the Run’s own Task, the res
 
 const taskReasonViewSchema = z.strictObject({
   log: z.string(), at: z.string(), by: z.enum(['human', 'main', 'placement']),
-  on: z.enum(['request', 'answer', 'placement', 'values', 'stop', 'review']), request: z.string().optional(),
+  on: z.enum(['request', 'answer', 'placement', 'values', 'stop', 'review', 'own_done', 'standalone']), request: z.string().optional(),
   taken: z.object({ ...takenReasonSchema.shape,
-    of: z.strictObject({ request: z.string(), run: runIdSchema.nullable() }).nullable() }).strict().optional(),
+    of: z.strictObject({ request: z.string().nullable(), run: runIdSchema.nullable(), result: z.string().nullable() }).nullable() }).strict().optional(),
   placed: placedReasonSchema.optional(), trigger: triggerReasonSchema.optional(),
   question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
@@ -337,7 +341,7 @@ const definitions = {
       text('role', 'Select turns with an attributed owner, member or coordinator Run'),
       number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
-      text('taken', 'Recorded outcome (adopted, fix, redo, addition, new_request, dropped, none, unknown)'),
+      text('decision', 'Recorded outcome (adopted, fix, redo, dropped, later, none, unknown)'),
       text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
       text('by', 'Breakdown (model, effort, role, agent, project, taken, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
@@ -454,11 +458,9 @@ const definitions = {
     { output: z.union([taskValuesAtSchema, taskValuesChangeSchema]), help: help(
       'values is null before the Task existed (reason not-created) and before earlier values began to be kept (reason not-recorded); recordedSince says from when they are known.',
       'Who changed the values and when is in the log (body_updated and reports with values: task get --task <ID> --log <count>).') }),
-  'task/request': command('write', 'Ask a Task\'s responsible to work: an instruction (to a member with --agent), ' +
-    'or an answer to its question (--answers)', taskRequestInput, [
+  'task/request': command('write', 'Ask a Task’s responsible or a member to work', taskRequestInput, [
     taskId,
-    file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction or answer'),
-    text('answers', 'ID of the question this answers'),
+    file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
     text('agent', 'Member placement receiving the instruction'),
     boolean('newConversation', 'Begin a new conversation'),
     boolean('compact', 'Compact the conversation before this instruction (it spends tokens; see below)'),
@@ -469,24 +471,25 @@ const definitions = {
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
     quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
-    text('taken', `How you took the result: ${ANSWER_TAKEN.join(', ')}. Use later only when answering an acceptance question.`),
-    ...causeOptions, ...placementOptions,
+    ...decisionOptions(), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
-    TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
-    'AI actors must give --taken if decideKinds in task get --task <task> --question <ID> includes accept. In a mixed question, choose based on the accept items. Use later to discuss or ask before deciding.',
-    'If acceptance items have different outcomes, give the more consequential one (send back over adopt) and explain each item in the answer.',
-    'AI actors provide --placed-as when using --selected or --ai-stack.',
-    'A late answer becomes an ordinary instruction and names the original question in its outcome. Expired questions refuse answers.',
+    TAKEN_GUIDE, ...takenMeanings, ...placementMeanings,
+    'When giving a follow-up on an AI result you have not judged, include your decision.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
-    'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
-      'including when a custom resume command cannot pass the new values.',
-    'For fields omitted from --selected, use the starting row of --ai-stack if one is named. Otherwise a continuation keeps the previous values.',
-    'If a request used values outside the placement and server AI order, the next request returns to configured starting values ' +
-      'after --ai-stack or a fallback. It also does so after --selected when Settings > Server has an AI order for tasks.',
-    'A fresh conversation starts with its configured row or first candidates. An implicit first request can also use the placement’s initial choices.',
-    'With --compact the agent summarizes this conversation with its own model before the instruction and goes on from the summary; --compact-focus names what the summary must keep. As with --new-conversation, it is refused for an unfinished Run; a first request has no conversation to compact.',
     COMPACTION_COST, COMPACTION_REFUSALS,
     'Check agents[].context.compactionThresholdReached in task get to decide whether to compact.') }),
+  'task/answer': command('write', 'Answer a question at its original destination', taskAnswerInput, [
+    text('question', 'ID of the question being answered'), taskId,
+    file('instruction', MAX_INSTRUCTION_BYTES, 'The answer'), ...decisionOptions(ANSWER_DECISIONS), quote, sourceRequest,
+  ], { output: taskRequestResultSchema, help: help(
+    'For an acceptance question, an AI supplies --decision based on its accept items. Use later to discuss or ask before deciding.',
+    'A late answer becomes a work instruction and names the original question. Expired questions refuse answers.',
+    ...takenMeanings) }),
+  'task/decide': command('write', 'Record a decision on a result, or accept a submission awaiting review', taskDecideInput, [
+    taskId, ...decisionOptions(), expectedTaskHash, placementRevision, reportTitle, descriptionFile, quote, sourceRequest,
+  ], { attachesDiffs: 'description', output: taskReportResultSchema, help: help(
+    'A person or coordinator accepts a review with --decision adopted. Use the result and version presented for review.',
+    'A parent can record a child’s result without changing its state or sending work.', ...takenMeanings) }),
   'task/report': command('write', 'Report Task state, ask the user or an ancestor Task, or withdraw a question',
     taskReportInput, [
       text('task', 'Task ID; a Run reports on its own Task when left out'),
@@ -499,8 +502,7 @@ const definitions = {
         '(the same conversation, compacted first)'),
       text('compactFocus', 'With --next-conversation compact: what the summary should keep in focus (Claude, Copilot and pi)'),
       urgent('this done report'), ...directionOptions,
-      ...causeOptions,
-      text('aboutRun', 'The Run whose review this done report confirms; omit for a Task snapshot review (task get)'),
+      ...decisionOptions(['dropped']),
       number('estimateMinutes', `Remaining work estimate in minutes (${ESTIMATE_MINUTES.min}–${ESTIMATE_MINUTES.max})`),
       quote, sourceRequest, expectedTaskHash, placementRevision,
     ], { attachesDiffs: 'description', rules: taskReportRules, output: taskReportResultSchema,
@@ -508,9 +510,9 @@ const definitions = {
         'An owner’s done report needs --title and a nonblank --description-file. User-requested Tasks go to review; internal Tasks become done.',
         'A Run asks with --state waiting, --ask-to, --title and --description-file. Put the full question in values.decide. Outside a Run, waiting submits a done user-requested Task for snapshot review.',
         'One question or review can be pending. Asking replaces it. An owner’s doing resumes work and closes it. Use task update to save values alone. Open questions to this Task block done. A successful done report closes its own question.',
-        'Confirm a review with --state done and --expected-task-hash. For a Run review also supply --about-run and --expected-placement-revision. Confirming and unholding need neither title nor description.',
+        'To accept a review, use task decide --decision adopted.',
         'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay.',
-        'Stopped stops the Task, its subtree and their Runs. When stopping a child and dropping its result, supply --cause and optionally --aspects. The stop records dropped.',
+        'Stopped stops the Task, its subtree and their Runs. When stopping a child and dropping its result, supply --decision dropped and --cause.',
         ...directionGuide, ...causeMeanings,
         'With --next-conversation compact the next conversation goes on compacted first, the agent summarizing it with its own model; --compact-focus names what the summary must keep. An instruction that arrives after the save cancels it, as for new.',
         COMPACTION_COST, COMPACTION_REFUSALS),
@@ -564,7 +566,7 @@ const definitions = {
     { output: taskPlacementResultSchema, help: help(...placementMeanings) }),
   'agent/release': command('write', 'End an idle placement without losing its history', agentReleaseInput, [
     taskId, text('agent', 'Placement ID'), expectedTaskHash, placementRevision,
-    number('expectedResponsibleRevision', 'Current responsible revision when releasing a member'), ...takenOptions, quote, sourceRequest,
+    number('expectedResponsibleRevision', 'Current responsible revision when releasing a member'), ...decisionOptions(), quote, sourceRequest,
   ], { output: taskPlacementResultSchema, help: help(TAKEN_GUIDE, ...takenMeanings, 'Releasing a member: --expected-responsible-revision required.',
     'A responsible is released only from a Task without children or work under way; replace any other ' +
       'by agent handover or agent assign --replace.') }),

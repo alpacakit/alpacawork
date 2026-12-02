@@ -36,7 +36,7 @@ export const ownerLookup: OwnerLookup = {
   task: ownTask, task_value: ownTask, dependency: ownTask, stop_epoch: ownTask, project_field: ownTask,
   log: single((db, id) => { const row = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(id);
     return row ? { task: String(row.external_id), coordinator: null } : undefined; }),
-  placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
+  decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
   input: single((db, id) => {
     const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
       JOIN runs r ON r.id=a.run_no WHERE i.input_id=?`).get(id);
@@ -79,7 +79,7 @@ export function recordKeys(db: DatabaseSync, keys: readonly ChangeKey[]): Change
 export function databaseKeys(db: DatabaseSync): ChangeKey[] {
   const sources: readonly [DatabaseChangeKind, string][] = [
     ['task', 'SELECT external_id AS id FROM tasks'], ['log', 'SELECT id FROM task_log'],
-    ['placement', 'SELECT id FROM placements'], ['wait_cycle', 'SELECT id FROM wait_cycles'],
+    ['decision', 'SELECT id FROM result_decisions'], ['placement', 'SELECT id FROM placements'], ['wait_cycle', 'SELECT id FROM wait_cycles'],
     ['request', 'SELECT id FROM requests'], ['run', "SELECT 'R'||id AS id FROM runs"],
     ['attempt', 'SELECT attempt_id AS id FROM run_attempts'], ['input', 'SELECT input_id AS id FROM run_inputs'], ['return', 'SELECT id FROM returns'],
     ['dialogue', "SELECT task_uuid||':'||request_id AS id FROM task_dialogues"],

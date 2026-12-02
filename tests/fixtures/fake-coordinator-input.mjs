@@ -61,9 +61,9 @@ for await (const line of createInterface({ input: process.stdin })) {
         if (!sourceRequest) throw Error('Approval fixture needs its explicit source Request');
         writeFileSync(join(workspace, 'approval-waiting'), sourceRequest);
         await wait(join(workspace, 'approval-release'));
-        const argv = ['task', 'report', '--task', action.task, '--state', 'done', '--op-id', randomUUID(),
+        const argv = ['task', 'decide', '--task', action.task, '--decision', 'adopted', '--op-id', randomUUID(),
           '--expected-task-hash', action.expectedTaskHash, '--source-request', sourceRequest,
-          ...(action.aboutRun ? ['--about-run', action.aboutRun] : []),
+          ...(action.result ? ['--result', action.result] : []),
           ...(action.expectedPlacementRevision ? ['--expected-placement-revision', String(action.expectedPlacementRevision)] : [])];
         const result = spawnSync(process.execPath, [new URL('../../apps/cli/dist/cli.js', import.meta.url).pathname, ...argv],
           { encoding: 'utf8', env: { ...process.env, [native ? 'CLAUDE_CODE_SESSION_ID' : 'CODEX_THREAD_ID']: session } });

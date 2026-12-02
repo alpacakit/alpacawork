@@ -24,7 +24,7 @@ function mount(changed:boolean){
  const review=logEntry({id:'submitted',kind:'reported',fromState:'doing',toState:'waiting',title:'Review',runId:'R3'});
  const data=screenData(tree({placements:[placement],tasks:[dto({id:'T1'}),taskFixture({id:'T3',parentId:'T1',state:'waiting',hash:changed?'d'.repeat(64):originalHash,log:[review],ball:userBall('review','submitted',at,{aboutRunId:'R3'})})]}));
  const source=data.tasks.find(task=>task.id==='T3')!,original={...source,hash:originalHash};
- const intent={task:'T3',action:'sendback' as const,aboutRun:'R3',expectedTaskHash:originalHash,expectedPlacementRevision:7};
+ const intent={task:'T3',action:'sendback' as const,result:'R3',expectedTaskHash:originalHash,expectedPlacementRevision:7};
  const doc=labelled(markReaderOperation(textDocument('Send the original result back')),source);
  setConversationState({root,conversation:{id:cid,nextLaunch: { agent: 'claude', values: {} },...SERVED,busy:false,cancelled:[],turns:[]},open:false,expanded:false,engaged:false,read:true,error:null});
  useSitting.setState({card:{taskId:'T1'},departures:{},sent:null,emptied:null} as never);

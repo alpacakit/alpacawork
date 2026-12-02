@@ -214,7 +214,7 @@ function intentLine(action: SentIntent['action'], id: string) {
  */
 export function intentAbout(task: Task, action: SentIntent['action'], people: PeopleIndex): SentIntent {
   const turn = userTurn(task.ball), revision = crewOf(task.id, people).responsible?.revision;
-  return { task: task.id, action, ...(turn?.aboutRunId ? { aboutRun: turn.aboutRunId } : {}),
+  return { task: task.id, action, ...(turn?.reason === 'review' ? { result: turn.key } : {}),
     ...(turn?.questionId ? { question: turn.questionId } : {}), expectedTaskHash: task.hash,
     ...(revision === undefined ? {} : { expectedPlacementRevision: revision }) };
 }

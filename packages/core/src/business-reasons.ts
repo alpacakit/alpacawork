@@ -390,7 +390,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('task_required_only_run_defaults_own_task') }).strict(),
   z.object({ kind: z.literal('only_task_s_responsible_run_asks_or_withdraws_question') }).strict(),
   z.object({ kind: z.literal('supply_state_or_withdraw') }).strict(),
-  z.object({ kind: z.literal('confirming_review_needs_about_run_reviewrun_task_get_shows_and_expected_placement_revision') }).strict(),
+  z.object({ kind: z.literal('reviewed_result_and_placement_must_still_be_current') }).strict(),
   z.object({ kind: z.literal('confirmation_not_urgent_urgent_for_done_report') }).strict(),
   z.object({ kind: z.literal('report_needs_title_and_description') }).strict(),
   z.object({ kind: z.literal('question_carries_no_estimate') }).strict(),

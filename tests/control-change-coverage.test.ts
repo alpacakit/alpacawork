@@ -132,8 +132,8 @@ test('seeded real operations cover writers and every committed row change has it
   await step('ask question', async () => new TaskReportService(root).report({ task: first.id, state: 'waiting', askTo: 'user',
     title: 'Choose a direction', description: 'Synthetic question', opId: question, expectedTaskHash: (await tasks.get(first.id)).hash },
   actor, caller), ['wait_cycle', 'return', 'delivery', 'resolution']);
-  await step('answer question with full text', () => new TaskRequestService(root).request({ task: first.id,
-    body: 'A synthetic answer with its full text', answers: question, opId: randomUUID() }, human, human),
+  await step('answer question with full text', () => new TaskRequestService(root).answer({ task: first.id,
+    body: 'A synthetic answer with its full text', question: question, opId: randomUUID() }, human, human),
   ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('stop Task', async () => new TaskReportService(root).report({ task: first.id, state: 'stopped',
     title: 'Stop synthetic work', opId: randomUUID(), expectedTaskHash: (await tasks.get(first.id)).hash }, human, human),

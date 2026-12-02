@@ -124,11 +124,9 @@ test('CLI and HTTP refuse alike', async t => {
       report('title', 'incompatible', { withdraw: 'L1', title: 'Report' }, ['--withdraw', 'L1', '--title', 'Report']),
       report('urgent', 'incompatible', { state: 'doing', title: 'Report', urgent: 'Read it now' },
         ['--state', 'doing', '--title', 'Report', '--urgent', 'Read it now']),
-      report('expectedPlacementRevision', 'required', { state: 'done', aboutRun: 'R1' }, ['--state', 'done', '--about-run', 'R1']),
       report('estimateMinutes', 'incompatible', { state: 'done', estimateMinutes: 30 }, ['--state', 'done', '--estimate-minutes', '30']),
     ];
     const requestCases = [
-      request('agent', 'incompatible', { answers: 'L1', agent: 'P1' }, ['--answers', 'L1', '--agent', 'P1']),
       request('expectedTaskHash', 'required', {}, []),
       request('compact', 'incompatible', { ...versions, newConversation: true, compact: true, expectedHeadRun: 'R1' },
         [...versionFlags, '--new-conversation', '--compact', '--expected-head-run', 'R1']),

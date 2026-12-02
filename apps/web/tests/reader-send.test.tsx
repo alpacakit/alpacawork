@@ -364,7 +364,7 @@ test('a rejected request ID with a new payload cannot confirm the old answer', (
 });
 
 test('an intent carries what the screen showed: the Run its review is about or the question it asks, and the versions of the Task and its responsible', () => {
-  expect(intentAbout(reviewing, 'continue', people)).toEqual({ task: 'T3', action: 'continue', aboutRun: 'R1',
+  expect(intentAbout(reviewing, 'continue', people)).toEqual({ task: 'T3', action: 'continue', result: 'L2',
     expectedTaskHash: task.hash, expectedPlacementRevision: 3 });
   expect(intentAbout(task, 'retry', people)).toEqual({ task: 'T3', action: 'retry', question: 'Q1',
     expectedTaskHash: task.hash, expectedPlacementRevision: 3 });
@@ -616,7 +616,7 @@ for (const code of ['conflict', 'forbidden', 'handoff_pending'] as const) test(`
  });
 
 test('a new retry refreshes only version guards, retaining the original review and question identity', () => {
- const original={...intentAbout(reviewing,'continue',people),question:'original-question',aboutRun:'original-run'};
+ const original={...intentAbout(reviewing,'continue',people),question:'original-question',result:'original-run'};
  const current={...reviewing,hash:'new-reviewed-hash',ball:userBall('review','new-turn',at,{aboutRunId:'different-run'})};
  const retried=retryReaderIntent(original,current,people);
  expect(retried).toEqual({...original,expectedTaskHash:'new-reviewed-hash'});

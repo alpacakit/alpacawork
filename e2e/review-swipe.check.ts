@@ -59,7 +59,7 @@ async function prepare(page: Page, runtime: Runtime, first: First = 'review') {
       patchTask(runtime.root, task.id, { state: 'doing' });
       seedQuestion(runtime.root, task.id, { to: 'user' });
     } else if (card !== 'todo') runs[task.id] = seedReview(runtime.root, task.id, { title: 'Validation is complete', description: 'Please review the results.' });
-    if (card === 'held') await post(page, runtime, 'commands/task/report', { task: task.id, state: 'held', opId: crypto.randomUUID(),
+    if (card === 'held') await post(page, runtime, 'commands/task/decide', { task: task.id, state: 'held', opId: crypto.randomUUID(),
       expectedTaskHash: (await view(page, runtime, task.id)).hash });
     ids.push(task.id);
   }
@@ -81,16 +81,16 @@ test(`right: a review's swipe writes a direct report, and the card and state cha
   const pressed = await versions(page, runtime, ids[0]!);
   // The screen writes no state of its own: the coordinator does.
   const reports: string[] = [];
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/report') reports.push(request.url()); });
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/decide') reports.push(request.url()); });
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
+  await page.route(url => url.pathname === '/api/commands/task/decide', async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
   try {
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);
     // The press means Approve of the review shown, with the versions shown, in the one line the screen says.
     expect(sent[0]).toMatchObject({ task: ids[0], state: 'done', ...pressed });
-    expect(sent[0]!.aboutRun).toBe(runs[ids[0]!]);
+    expect(sent[0]!.decision).toBe('adopted');
     // Local submission advances before serve holds it; only the coordinator changes Task state.
     await expect(shown(page)).toHaveText(ids[1]!);
     expect(await state(page, runtime, ids[0]!)).toBe('waiting');
@@ -106,7 +106,7 @@ test(`right: a review's swipe writes a direct report, and the card and state cha
 test("the reader's head and title are swiped as its reports are: right answers, left holds", async ({ page, runtime }) => {
   const { ids } = await prepare(page, runtime);
   const sent: Record<string, any>[] = [];
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/report') sent.push(request.postDataJSON()); });
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/commands/task/decide') sent.push(request.postDataJSON()); });
   // The head's row stands over the reports, outside them; the title is a sheet grip inside them.
   await pay(page, 'right', reader(page).locator('[data-reader-path]'));
   await expect(shown(page)).toHaveText(ids[1]!);
@@ -143,7 +143,7 @@ for (const mode of ['refused', 'saved-lost'] as const) test(`${mode}: a direct r
   const { ids } = await prepare(page, runtime);
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveCount(1);
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => {
+  await page.route(url => url.pathname === '/api/commands/task/decide', async route => {
     sent.push(route.request().postDataJSON());
     if (sent.length > 1) return route.continue();
     if (mode === 'refused') return route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Conflict', retry: 'reread' } } });
@@ -183,7 +183,7 @@ test('a ✔ with the version shown is refused once the task has changed, and its
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveCount(1);
   const pressed = await versions(page, runtime, ids[0]!);
   const sent: Record<string, any>[] = [];
-  await page.route(url => url.pathname === '/api/commands/task/report', async route => {
+  await page.route(url => url.pathname === '/api/commands/task/decide', async route => {
     sent.push(route.request().postDataJSON());
     // The Task changes after the press, before the coordinator writes.
     await post(page, runtime, 'commands/task/update', { task: ids[0], expectedTaskHash: pressed.expectedTaskHash, title: 'New review' });

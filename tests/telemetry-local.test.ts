@@ -459,7 +459,7 @@ test('a CLI write counts as the action authorization reads of it, by the way its
   assert.equal(report({ task: 'T1', state: 'held' }, person), 'w.hold');
   assert.equal(report({ task: 'T1', state: 'stopped' }, person), 'w.stop');
   assert.equal(report({ task: 'T1', state: 'doing' }, person, { baseState: 'doing', hold: true }), 'w.unhold');
-  assert.equal(report({ task: 'T1', state: 'done', aboutRun: 'R1' }, person, { baseState: 'waiting' }), 'w.approve');
+  assert.equal(report({ task: 'T1', state: 'done' }, person, { baseState: 'waiting' }), 'w.approve');
   // A confirmation of a result no Run submitted is the same confirmation.
   assert.equal(report({ task: 'T1', state: 'done' }, person, { baseState: 'waiting' }), 'w.approve');
   // A Run's own state report and question, and a withdrawn question, are the CLI's own.

@@ -8,7 +8,7 @@ Keep the ordinary review for this work. The trial reviewer is for the experiment
 
 1. Pass those settings in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
 2. Pass the same `--ai-stack` on the first `task request` to that placement, with `--placed-as lighter`. The request records the mark on the job.
-3. For follow-up requests to the same placement, use its stored settings. Record what you did with the previous result using `--taken` as usual.
+3. For follow-up requests to the same placement, use its stored settings. Record what you did with the previous result using `--decision` as usual.
 
 If a result under the marked rule needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the rule, task and concrete problem. This applies to follow-up requests as well.
 

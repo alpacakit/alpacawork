@@ -213,7 +213,7 @@ for (const scenario of ['closed', 'expired', 'missing', 'askedTo'] as const)
     }
     // Posting words never itself saves the answer. Exercise the sole save Owner through the person's CLI.
     const operation = crypto.randomUUID();
-    const cli = await cliRun(h.url(), ['task', 'request', '--task', task, '--answers', question,
+    const cli = await cliRun(h.url(), ['task', 'answer', '--task', task, '--question', question,
       '--instruction-file', '-', '--op-id', operation], {}, 'Actual answer words');
     if (scenario === 'closed') {
       assert.equal(cli.code, 0, cli.stderr);
@@ -240,13 +240,13 @@ test('consecutive replies to one Task keep their fixed question identity after t
   const input = (id: string) => ({ conversationId, id, text: 'Please proceed', attachments: [], answers: [{ task, question }] });
   const first = await h.post('/api/coordinator/messages', input(ids[0]!));
   assert.equal(first.status, 200);
-  const saved = await cliRun(h.url(), ['task', 'request', '--task', task, '--answers', question,
+  const saved = await cliRun(h.url(), ['task', 'answer', '--task', task, '--question', question,
     '--instruction-file', '-', '--op-id', crypto.randomUUID()], {}, 'First answer');
   assert.equal(saved.code, 0, saved.stderr);
   assert.equal(JSON.parse(saved.stdout).outcome.kind, 'answered');
   const second = await h.post('/api/coordinator/messages', input(ids[1]!));
   assert.equal(second.status, 200, await second.clone().text());
-  const followup = await cliRun(h.url(), ['task', 'request', '--task', task, '--answers', question,
+  const followup = await cliRun(h.url(), ['task', 'answer', '--task', task, '--question', question,
     '--instruction-file', '-', '--op-id', crypto.randomUUID()], {}, 'Second answer');
   assert.equal(followup.code, 0, followup.stderr);
   assert.deepEqual([JSON.parse(followup.stdout).outcome.kind, JSON.parse(followup.stdout).outcome.answers], ['request_accepted', question]);

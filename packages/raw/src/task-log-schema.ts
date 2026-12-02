@@ -1,6 +1,6 @@
 /** Public Task events. Request events are assembled at the repository boundary, never stored as logs. */
 import { z } from 'zod';
-import { actionReasonSchema } from './reasons.js';
+import { resultDecisionSchema, actionReasonSchema } from './reasons.js';
 import { conversationCheckpointSchema } from './conversation-context.js';
 import { LOG_KIND, TASK_STATE, TASK_BASE_STATES } from './task-enums.js';
 import { TASK_SEGMENT, MAX_TASK_ID_LENGTH } from './task-id.js';
@@ -103,6 +103,7 @@ export const taskLogSchema = z.object({
    * What the actor decided when writing this entry.
    */
   reason: actionReasonSchema.optional(),
+  decisions: z.array(resultDecisionSchema).optional(),
   /** An answer's items as read from its words when it came (contract readAnswerParts). */
   answerParts: answerPartsSchema.optional(),
   /** The 'asked' log an answer or a withdrawal closes. */
@@ -122,10 +123,6 @@ export const taskLogSchema = z.object({
     issue('toState', 'A dependency change keeps the state');
   if (entry.changedFields && entry.kind !== 'body_updated') issue('changedFields', 'Only body_updated records changed fields');
   const reason = entry.reason;
-  if (reason?.taken && !(isRequestLog(entry.kind) || entry.kind === 'answered' ||
-    (entry.kind === 'reported' && entry.stage?.action === 'stop' && reason.taken.code === 'dropped') ||
-    (entry.placementEffect === 'released')))
-    issue('reason', 'Taken belongs to a request, an answer, a release or a stop');
   if (reason?.placed && !(isRequestLog(entry.kind) ||
     (['placement_changed', 'responsible_changed'].includes(entry.kind) && entry.placementEffect !== 'released')))
     issue('reason', 'A placement reason belongs to a placement or request');
@@ -183,5 +180,5 @@ export type TaskLog = z.infer<typeof taskLogSchema>;
 
 /** Ordinary stored records cannot carry a Request's header or its derived estimate classification. */
 export const storedTaskLogSchema = taskLogSchema.refine(entry =>
-  !isRequestLog(entry.kind) && entry.startsEstimateRound === undefined,
+  !isRequestLog(entry.kind) && entry.startsEstimateRound === undefined && entry.decisions === undefined,
   'A Request is stored by reference, never as a log header');

@@ -52,12 +52,13 @@ for (const [action, width] of [['form-done', 1440]] as ['complete' | 'H' | 'form
       }
       await popup.getByRole('button', { name: 'Update', exact: true }).click();
     }
-    await expect.poll(() => posts.filter(post => post.path === '/api/commands/task/report').length).toBe(1);
-    const reportPost = posts.find(post => post.path === '/api/commands/task/report')!;
-    const report = reportPost.input;
     const state = action === 'H' || action === 'form-held' ? 'held' : action === 'form-restore' ? 'waiting' : action === 'form-stopped' ? 'stopped' : 'done';
-    expect(report).toMatchObject({ task: ids[0], state, expectedTaskHash: shown.task.hash, expectedPlacementRevision: revision });
-    if (state === 'done') expect(report.aboutRun).toBe(runs[0]); else expect(report).not.toHaveProperty('aboutRun');
+    const endpoint = state === 'done' ? '/api/commands/task/decide' : '/api/commands/task/report';
+    await expect.poll(() => posts.filter(post => post.path === endpoint).length).toBe(1);
+    const reportPost = posts.find(post => post.path === endpoint)!;
+    const report = reportPost.input;
+    expect(report).toMatchObject({ task: ids[0], expectedTaskHash: shown.task.hash, expectedPlacementRevision: revision });
+    expect(report).toMatchObject(state === 'done' ? { decision: 'adopted', result: shown.result } : { state });
     if (words) expect(report).toMatchObject(words);
     await expect.poll(async () => (await get()).task.state).toBe(state);
     expect(posts.filter(post => post.path === '/api/coordinator/messages')).toEqual([]);
@@ -98,7 +99,7 @@ for (const width of [390]) test(`direct report recovery keeps title/body and lea
   await form.getByRole('textbox', { name:'Title in History', exact:true }).fill('My report title');
   await form.getByRole('textbox', { name:'Description in History', exact:true }).fill('My report body');
   const reports: any[] = [], opIds: (string | undefined)[] = [];
-  await page.route('**/api/commands/task/report', async route => {
+  await page.route('**/api/commands/task/decide', async route => {
     reports.push(route.request().postDataJSON());
     opIds.push(route.request().headers()['x-alpacawork-op-id']);
     if (reports.length === 1) await post('commands/task/update', { task:task.id, title:'A newer displayed revision', expectedTaskHash:(await get()).task.hash });
@@ -117,7 +118,7 @@ for (const width of [390]) test(`direct report recovery keeps title/body and lea
   await expect.poll(async () => (await get()).task.state).toBe('done');
   expect(reports).toHaveLength(2); expect(opIds[1]).not.toBe(opIds[0]);
   expect(reports[1].expectedTaskHash).not.toBe(reports[0].expectedTaskHash);
-  expect(reports[1]).toMatchObject({title:'My report title',description:'My report body',aboutRun:reports[0].aboutRun});
+  expect(reports[1]).toMatchObject({title:'My report title',description:'My report body',result:reports[0].result});
   if (!await page.locator('[data-one-input]').isVisible()) await openCoordinator(page);
   await expect(page.locator('[data-one-input]')).toContainText('Keep these unsent conversation words');
 });
@@ -136,7 +137,7 @@ for (const failure of ['refused'] as const) {
     const reader = page.locator('aside[data-reader-mode]');
     await expect(reader.locator('header [data-reader-task-id]')).toHaveText(task.id);
     await settleMotion(page);
-    await page.route('**/api/commands/task/report', route => failure === 'refused'
+    await page.route('**/api/commands/task/decide', route => failure === 'refused'
       ? route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Task changed', retry: 'reread' } } })
       : route.abort('failed'));
     await page.locator('[data-task-done]').click();

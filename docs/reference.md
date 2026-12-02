@@ -222,7 +222,7 @@ identifies fewer than two origins and is incomplete, the Run is counted in `coun
 measured usage counts once per actual execution.
 
 Turns are selected by the local day they began. The merged and unknown totals select Runs by start day and
-the same Run filters. A turn-only filter such as `--taken` makes these totals null. Decisions on shared or
+the same Run filters. A turn-only filter such as `--decision` makes these totals null. Decisions on shared or
 incompletely linked work are marked `unknown`.
 `counts.usage` contains usage whose turn was determined and selected. Its four token counters keep input,
 output, cache reads and cache writes separate. List rows include the same split in `tokenParts`.
@@ -232,7 +232,7 @@ output, cache reads and cache writes separate. List rows include the same split 
 part of a turn. Add `--scope subtree` for descendants. Filter by `--model`, `--effort` or `--effort-missing`,
 and `--role owner|member|coordinator`. The same attributed Run must match those filters, `--skill` and
 `--mcp`. Use the exact skill name or the JSON pair `[provider, name]` for MCP. The resulting row shows the
-whole selected turn. Narrow it with `--min-tokens`, `--taken` or a `--reason`
+whole selected turn. Narrow it with `--min-tokens`, `--decision` or a `--reason`
 such as `placed:lighter`, `taken:shortfall` or `trigger:found`. Use
 `--value tokens|output|runMs|wall|launches` to order from the largest. `wall` is the time until the
 directly instructed tasks' first replies are all recorded. It is null while a reply is missing.

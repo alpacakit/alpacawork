@@ -1,3 +1,4 @@
+import { judged } from './helpers/result-decisions.ts';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +34,7 @@ const place = (taskId: string, id: string, endedAt: string | null = null): Store
   ({ id, taskId, agentId: id, profileKey: 'fake', responsible: !id.includes('worker'), active: endedAt === null, revision: 1, startedAt: at(0), endedAt });
 const report = (id: string, n: number, runId: string) => entry(id, n, { actor: owner, runId, fromState: 'doing', toState: 'done' });
 const decision = (id: string, n: number, of: string, code: 'fix' | 'redo' | 'adopted'): TaskLog =>
-  entry(id, n, { actor: owner, kind: 'request_accepted', reason: { taken: taken(of, code) } });
+  judged(entry(id, n, { actor: owner, kind: 'request_accepted' }), taken(of, code));
 const taken = (of: string, code: 'fix' | 'redo' | 'adopted') => ({ of, code, cause: code === 'adopted' ? null : 'shortfall' as const, aspects: [] });
 
 test('History groups linked instructions, keeps actionable records in view and opens a turn on an answer', () => {
@@ -71,8 +72,8 @@ test('a recorded send-back follows its linked instructions through repeated corr
   const home = bundle('T2', 'P1', [decision('w2', 8, 'w1', 'fix'), decision('w3', 12, 'w2', 'redo'), decision('then', 16, 'w3', 'adopted'), report('done', 20, 'R1')]);
   const ask = request('start', 'T2', 'owner', 1, human, 'R1');
   const first = request('w1', 'T2', 'worker', 4, owner, 'R2');
-  const fix = request('w2', 'T2', 'worker', 8, owner, 'R3', { reason: { taken: taken('w1', 'fix') } });
-  const redo = request('w3', 'T2', 'worker', 12, owner, 'R4', { reason: { taken: taken('w2', 'redo') } });
+  const fix = request('w2', 'T2', 'worker', 8, owner, 'R3');
+  const redo = request('w3', 'T2', 'worker', 12, owner, 'R4');
   const records = [run('R1', 'T2', 'owner', 'start', 1, 21), run('R2', 'T2', 'worker', 'w1', 4, 6),
     run('R3', 'T2', 'worker', 'w2', 8, 10, { newConversation: { because: 'asked' } }), run('R4', 'T2', 'worker', 'w3', 12, 14)];
   const tallies = new RunTallyCache(root);
@@ -284,12 +285,12 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   // A Run that took in the answer to its own question reports on the answer.
   const answered = await read({ ...bundle('T2', 'P1', [
     entry('asked', 6, { kind: 'asked', actor: owner, askedTo: null, title: 'Use it?', runId: 'R1', decide: [{ decide_kind: 'accept', decide_question: 'Use it?' }] }),
-    entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
+    judged(entry('answer', 8, { kind: 'answered', actor: human, questionId: 'asked' }), taken('R1', 'fix')),
     entry('asked-again', 16, { kind: 'asked', actor: owner, askedTo: null, title: 'Use the revision?', runId: 'R1',
       decide: [{ decide_kind: 'accept', decide_question: 'Use the revision?' }] }),
-    entry('answer-again', 18, { kind: 'answered', actor: human, questionId: 'asked-again', reason: { taken: taken('R1', 'adopted') } }),
+    judged(entry('answer-again', 18, { kind: 'answered', actor: human, questionId: 'asked-again' }), taken('R1', 'adopted')),
     says('done', 20, 'R1', 'done'),
-    entry('approved', 22, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
+    judged(entry('approved', 22, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' }), taken('start', 'adopted'))]),
   placements: [place('T2', 'owner'), place('T2', 'worker')],
   requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w', 'T2', 'worker', 4, owner, 'R3'),
     request('more', 'T2', 'owner', 9, human, 'R2'), request('wB', 'T2', 'worker', 12, owner, 'R4'),
@@ -310,7 +311,7 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   const replacedQuestion = await read({ ...bundle('T2', 'P1', [
     entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
     says('done', 8, 'R1', 'done'),
-    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } })]),
+    judged(entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked' }), taken('R1', 'fix'))]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 9, { supersededBy: 'R2' })] });
   assert.equal(replacedQuestion.part.done, 'start result');
@@ -319,8 +320,8 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   const approvedSince = await read({ ...bundle('T2', 'P1', [
     entry('asked', 5, { kind: 'asked', actor: owner, askedTo: null, title: 'Accept?', runId: 'R1', decide: [{ decide_kind: 'accept' }] }),
     says('done', 8, 'R1', 'done'),
-    entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked', reason: { taken: taken('R1', 'fix') } }),
-    entry('approved', 12, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' })]),
+    judged(entry('answer', 10, { kind: 'answered', actor: human, questionId: 'asked' }), taken('R1', 'fix')),
+    judged(entry('approved', 12, { kind: 'review_approved', actor: human, runId: 'R1', fromState: 'waiting', toState: 'done' }), taken('start', 'adopted'))]),
     placements: [place('T2', 'owner')], requests: [request('start', 'T2', 'owner', 1, human, 'R1')], runs: [run('R1', 'T2', 'owner', 'start', 1, 9)] });
   assert.deepEqual(approvedSince.turns.start!.verdicts.map(verdict => verdict.code), ['fix', 'adopted']);
 
@@ -345,11 +346,11 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
 
   // A correction another request joined is answered by the Run that took both in.
-  const reason = { taken: taken('w1', 'fix') };
-  const joined = await read({ ...bundle('T2', 'P1', [entry('w2', 8, { kind: 'request_accepted', actor: owner, reason })]),
+  const verdict = taken('w1', 'fix');
+  const joined = await read({ ...bundle('T2', 'P1', [judged(entry('w2', 8, { kind: 'request_accepted', actor: owner }), verdict)]),
     placements: [place('T2', 'owner'), place('T2', 'worker')],
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
-      request('w2', 'T2', 'worker', 8, owner, 'R3', { reason }), request('w3', 'T2', 'worker', 9, owner, 'R4')],
+      request('w2', 'T2', 'worker', 8, owner, 'R3'), request('w3', 'T2', 'worker', 9, owner, 'R4')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 30), run('R2', 'T2', 'worker', 'w1', 4, 6, { caller: { run: 'R1' } }),
       run('R3', 'T2', 'worker', 'w2', 8, 12, { caller: { run: 'R1' } }), run('R4', 'T2', 'worker', 'w3', 9, 9, { state: 'joined', into: 'R3', caller: { run: 'R1' } })] });
   assert.deepEqual(joined.turns.start!.jobs.find(job => job.id === 'w1')?.verdicts[0]?.next?.last, { end: 'reported', at: at(12) });
@@ -359,8 +360,8 @@ test('two questions from one Run are counted separately and name their original 
   const ask = (id: string, time: number) => entry(id, time, { kind: 'asked', actor: owner,
     askedTo: 'T2', runId: 'R3', decide: [{ decide_kind: 'accept', decide_question: id }] });
   const answer = (id: string, time: number, questionId: string, code: 'fix' | 'adopted') =>
-    entry(id, time, { kind: 'answered', questionId, actor: { kind: 'placement', placementId: 'grandparent' },
-      reason: { taken: taken('R3', code) } });
+    judged(entry(id, time, { kind: 'answered', questionId, actor: { kind: 'placement', placementId: 'grandparent' } }),
+      taken('R3', code), { actorTask: 'T2' });
   const target = { ...bundle('T4', 'T3', [ask('layout', 4), ask('wording', 5), report('done', 6, 'R3'),
     answer('fix', 7, 'layout', 'fix'), answer('adopt', 8, 'wording', 'adopted')]),
     placements: [place('T4', 'owner')],
@@ -373,7 +374,7 @@ test('two questions from one Run are counted separately and name their original 
   const reader = new AnalysisTurnReader();
   const grouped = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', by: 'taken' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(grouped.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]), [['adopted', 1], ['fix', 1]]);
-  const filtered = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', taken: 'fix' }, null, 'UTC', new Map(), new Map()));
+  const filtered = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', decision: 'fix' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
 });
 
@@ -527,7 +528,8 @@ test('analysis links a child return to the original words and accounts for share
   });
   const widget = { ...bundle('T2', 'P1', [report('reply-to-screen', 19, 'R6'), report('reply-to-answer', 24, 'R8'),
     entry('answer', 20, { kind: 'answered', questionId: 'question', actor: human }),
-    entry('approved-shared', 21, { kind: 'review_approved', runId: 'R4', actor: human })]),
+    judged(entry('approved-shared', 21, { kind: 'review_approved', runId: 'R4', actor: human }),
+      taken('new-words', 'adopted'), { origin: 'review', subjectRun: 'R4' })]),
     dialogues: [{ taskId: 'T2', messageId: 'screen-words', at: at(1), words: 'Do the original work.', answer: null }],
     answerTexts: { answer: 'Use the first option.' },
     requests: [request('start', 'T2', 'owner', 2, screenActor, 'R1'),
@@ -562,7 +564,7 @@ test('analysis links a child return to the original words and accounts for share
   assert.deepEqual([list.counts.usage, list.counts.merged, list.counts.unknown]
     .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [2, 13], [1, 7]]);
   const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read({ period: 'all', ...input })).counts;
-  const byTaken = await filtered({ taken: 'fix' });
+  const byTaken = await filtered({ decision: 'fix' });
   assert.deepEqual([byTaken.turns, byTaken.merged, byTaken.unknown], [0, null, null]);
   assert.equal(list.counts.taken.unknown, 2);
   assert.equal(list.counts.taken.adopted, 0);

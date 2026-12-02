@@ -1,19 +1,24 @@
 import type { HistoryEvent } from "@/domain/history";
 import { useContext } from "react";
+import { useViewStore } from "@/state/view-store";
 import { FeedTask } from "../WaitingReportActions";
 import type { TurnFollow, TurnVerdict } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { notUsed, sentBack } from "@/domain/history-turns";
-import { choiceWord } from "@alpacawork/contract";
+import { choiceWord, logKey } from "@alpacawork/contract";
 import { EndWord, Said, SENT_BACK_INK, useRowWords, useTurnWords, verdictIcon, verdictTone, type Ends } from "./turn-words";
 
 /** Who decided: whoever a question was put to, or else the one the caller names. */
 function useJudge(verdict: TurnVerdict, by: string | null, taskId: string) {
   const { t } = useTurnWords();
   const parent = useContext(FeedTask)?.parent;
-  const asked = verdict.question?.askedTo, parentName = parent ? t("turns.parentOf", { task: parent }) : t("reportFeed.row.party.parent");
-  return !verdict.question ? verdict.by === "asker" ? parentName : verdict.by === "user" ? t("turns.you") : by : asked === null ? t("turns.you") : asked === taskId ? t("reportFeed.row.party.self")
-    : asked === parent ? parentName : asked!;
+  const seat = verdict.actorTask ?? verdict.question?.askedTo;
+  if (verdict.by === "user") return t("turns.you");
+  if (verdict.by === "coordinator") return by ?? t("reportFeed.row.party.coordinator");
+  if (seat === taskId) return t("reportFeed.row.party.self");
+  if (seat || verdict.by === "asker") return seat || parent
+    ? t("turns.parentOf", { task: seat ?? parent }) : t("reportFeed.row.party.parent");
+  return by;
 }
 const ink = (verdict: TurnVerdict) => sentBack(verdict) ? SENT_BACK_INK : verdictTone(verdict);
 const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["reason"]) => notUsed(verdict)
@@ -22,10 +27,14 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
 export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
   const { t, clock } = useTurnWords();
-  const said = useRowWords()("verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
+  const said = useRowWords()("verdict", ends, { took: t(verdict.followup ? `turns.followup.${verdict.followup}` : `turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
   // The mark stays at the head of its words, which wrap beside it.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
-    <span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} />{at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span></span>;
+    <span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} />{verdict.origin === "own_done" && verdict.source && verdict.actorTask && <> · <button type="button"
+      className="rounded-sm text-soft underline decoration-muted underline-offset-4 hover:text-ink"
+      onClick={event => useViewStore.getState().openTask(verdict.actorTask!, {
+        reader: true, pane: "task", event: logKey(verdict.actorTask!, verdict.source!), returnTo: event.currentTarget,
+      })}>{t("turns.verdict.onCompletion")}</button></>}{at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span></span>;
 }
 /** Under a verdict: why a result was not used, and what came of a result sent back. */
 export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {

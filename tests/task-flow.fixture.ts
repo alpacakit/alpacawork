@@ -1,3 +1,4 @@
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { decideValues, seedValues } from './helpers/task-values.ts';
 import type { TaskValues } from '@alpacawork/contract';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -111,9 +112,9 @@ export async function taskFlow(t: { after(cleanup: () => void): unknown }) {
       expectedTaskHash: (await get(seat.id)).hash }, ...asRun(seat));
   /** Whom the question asked answers it: the asking Task's parent's Run, or a person for the user. */
   const answer = async (taskId: string, questionId: string, by?: Seat) => {
-    const input = { task: taskId, body: 'This way', answers: questionId, opId: randomUUID() };
+    const input = { task: taskId, body: 'This way', question: questionId, opId: randomUUID() };
     const service = new TaskRequestService(root);
-    return by === undefined ? service.request(input, human, human) : service.request(input, ...asRun(by));
+    return by === undefined ? service.answer(input, human, human) : service.answer(input, ...asRun(by));
   };
   /** A person, the user's proxy, holds Task `id`, returns it from the hold to its source, or stops it. */
   const person = async (id: string, reported: import('@alpacawork/raw').TaskState) =>
@@ -122,8 +123,8 @@ export async function taskFlow(t: { after(cleanup: () => void): unknown }) {
   /** A person confirms the review of Task `id`'s Run `aboutRun`, at its responsible's revision. */
   const confirm = async (id: string, aboutRun: string) => {
     const revision = store(runs => runs.readPlacements(reader => reader.responsiblePlacement(id))!.revision);
-    return new TaskReportService(root).report({ task: id, state: 'done', aboutRun, opId: randomUUID(),
-      expectedTaskHash: (await get(id)).hash, expectedPlacementRevision: revision }, human, human);
+    return decideTask(root, { task: id, decision: 'adopted', result: aboutRun, expectedTaskHash: (await get(id)).hash,
+      expectedPlacementRevision: revision }, randomUUID(), human, human);
   };
   /** The current turn ends awaiting its results; the router's real wake starts and its agent takes those results. */
   const receive = async (seat: Seat): Promise<Seat> => {

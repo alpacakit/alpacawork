@@ -2,7 +2,7 @@
  * What a unit shows about its three axes beyond its counts: where the user was while it waited for them, how the user
  * answered its questions, which questions an instruction replaced, and what the user's later instructions were.
  */
-import { ASPECTS, CAUSES, TAKEN, type TakenReason } from '@alpacawork/raw';
+import { ASPECTS, CAUSES, DECISION_CODES, type TakenReason } from '@alpacawork/raw';
 import type { AnalysisAcceptedTotals } from '@alpacawork/contract/analysis';
 import { finishedClock, type AnalysisFacts, type Unit } from './facts.js';
 import { addSplit, emptySplit, splitWaits, type Activity, type WaitSplit } from './presence.js';
@@ -22,7 +22,7 @@ class Decisions {
   counts() {
     const rows = <K extends string>(codes: readonly K[], counts: Map<string, number>) => codes
       .map(kind => ({ kind, count: counts.get(kind) ?? 0 })).filter(row => row.count > 0).sort((a, b) => b.count - a.count);
-    return { taken: rows(TAKEN, this.taken), causes: rows(CAUSES, this.causes), aspects: rows(ASPECTS, this.aspects) };
+    return { taken: rows(DECISION_CODES, this.taken), causes: rows(CAUSES, this.causes), aspects: rows(ASPECTS, this.aspects) };
   }
 }
 

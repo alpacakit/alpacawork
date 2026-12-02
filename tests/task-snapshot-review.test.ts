@@ -26,13 +26,15 @@ async function historical(w: Workspace, title = 'Earlier review equivalent', opt
     title: 'Historical completion', description: null, actor: human, fromState: 'todo', toState: 'done' }] });
   return new ControlTaskStore(w.root).get(task.id);
 }
-const reportHttp = (url: string, input: object, headers: Record<string, string> = {}) => {
+const reportHttp = (url: string, input: { state?: string } & Record<string, unknown>, headers: Record<string, string> = {}) => {
   const opId = randomUUID();
-  return post(url, '/api/commands/task/report', input, { ...headers, 'X-Alpacawork-Op-Id': opId });
+  const { state, ...fields } = input;
+  return post(url, state === 'done' ? '/api/commands/task/decide' : '/api/commands/task/report',
+    state === 'done' ? { ...fields, decision: 'adopted' } : input, { ...headers, 'X-Alpacawork-Op-Id': opId });
 };
 const get = (url: string, id: string) => call(url, ['task', 'get', '--task', id, '--log', '100']);
 const reportArgs = (id: string, state: string, hash: string) =>
-  ['task', 'report', '--task', id, '--state', state, '--expected-task-hash', hash];
+  ['task', ...(state === 'done' ? ['decide', '--decision', 'adopted'] : ['report', '--state', state]), '--task', id, '--expected-task-hash', hash];
 async function refused(url: string, args: string[], env = {}, code = 'conflict') {
   const result = await run(url, args, env);
   assert.notEqual(result.code, 0, result.stdout);
@@ -113,7 +115,7 @@ test('hash changes refuse submission and approval; a Task review rejects any sup
   const changed = await new ControlTaskCommands(w.root, human).update({ id: task.id, title: 'Revised historic result', expectedTaskHash: task.hash });
   await refused(url, reportArgs(task.id, 'waiting', task.hash));
   const waiting = await call(url, reportArgs(task.id, 'waiting', changed.task.hash));
-  await refused(url, [...reportArgs(task.id, 'done', waiting.task.hash), '--about-run', 'R999999', '--expected-placement-revision', '1']);
+  await refused(url, [...reportArgs(task.id, 'done', waiting.task.hash), '--result', 'R999999', '--expected-placement-revision', '1']);
   const updated = await new ControlTaskCommands(w.root, human).update({ id: task.id, title: 'Changed since shown', expectedTaskHash: waiting.task.hash });
   await refused(url, reportArgs(task.id, 'done', waiting.task.hash));
   assert.equal((await get(url, task.id)).task.hash, updated.task.hash);

@@ -1,6 +1,8 @@
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { taskFlow } from './task-flow.fixture.ts';
+import { call } from './helpers/cli-session.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
@@ -20,7 +22,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { readControlTree } from './helpers/control-tree.ts';
-import { writeDescription, reportViaCli, setupReview } from './review.fixture.ts';
+import { writeDescription, setupReview } from './review.fixture.ts';
 
 /** The user's proxy, as authorize decides it for a person: the actor and the caller. */
 const human = { kind: 'human' } as const;
@@ -29,9 +31,11 @@ const refusedWith = (code: string) => (error: { code: string }) => error.code ==
 /** A Run that is not the one under review. */
 const otherRun = 'R999999';
 
-/** The user's confirmation (task report --state done --about-run) on the versions the review showed them. */
-const confirmation = (h: Review) => ({ task: h.task.id, state: 'done' as const, aboutRun: h.reviewRun,
+/** The user's confirmation (task decide --decision adopted) on the versions the review showed them. */
+const confirmation = (h: Review): { task: string; decision: 'adopted'; result: string; opId: string; expectedTaskHash: string; expectedPlacementRevision: number } => ({ task: h.task.id, decision: 'adopted' as const, result: h.reviewRun,
   opId: randomUUID(), expectedTaskHash: h.expectedTaskHash, expectedPlacementRevision: h.expectedPlacementRevision });
+const approve = (h: Review, { opId, ...input }: ReturnType<typeof confirmation> & { title?: string; description?: string }) =>
+  decideTask(h.root, input, opId, human, human);
 /** Work after review is an ordinary request on the versions read, in a new conversation. */
 const sendBack = (h: Review, body: string) => ({ task: h.task.id, body, newConversation: true,
   opId: randomUUID(), expectedTaskHash: h.expectedTaskHash, expectedPlacementRevision: h.expectedPlacementRevision });
@@ -53,10 +57,10 @@ async function shownReview(root: string, taskId: string) {
 test('the user confirms a review once: a retry changes nothing and other words under its ID are refused', async t => {
   const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
   const input = { ...confirmation(h), title: 'Approved with a reason' };
-  const first = await reports.report(input, human, human);
-  assert.deepEqual(await reports.report(input, human, human), first);
+  const first = await approve(h, input);
+  assert.deepEqual(await approve(h, input), first);
   assert.deepEqual([first.task.state, first.outcome.kind], ['done', 'accepted']);
-  await assert.rejects(reports.report({ ...input, title: 'Different decision' }, human, human),
+  await assert.rejects(approve(h, { ...input, title: 'Different decision' }),
     refusedWith('idempotency_conflict'));
   const task = (await readControlTree(h.root)).tasks.find(item => item.id === h.task.id)!;
   assert.equal(task.log.filter(entry => entry.id === input.opId).length, 1);
@@ -69,7 +73,7 @@ test('the user confirms a review once: a retry changes nothing and other words u
 test('a confirmation ID is workspace-wide: another Task\'s review takes a fresh one', async t => {
   const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
   const first = confirmation(h);
-  const firstReceipt = await reports.report(first, human, human);
+  const firstReceipt = await approve(h, first);
   // A second Task the user asked for, whose responsible's Run reports done and ends: it waits for the user's review.
   const created = (await h.commands.create({ parentId: h.project, userRequested: true,
     tasks: [{ title: 'Second review target' }] })).tasks[0];
@@ -90,15 +94,15 @@ test('a confirmation ID is workspace-wide: another Task\'s review takes a fresh 
     { state: 'present', text: 'fixture reply' })); }
   finally { ended.close(); }
   assert.equal(waiting.state, 'waiting');
-  const second = { ...first, task: created.id, aboutRun: runId, expectedTaskHash: waiting.hash,
+  const second = { ...first, task: created.id, result: runId, expectedTaskHash: waiting.hash,
     expectedPlacementRevision: placement.revision };
   const before = await readControlTree(h.root);
-  await assert.rejects(reports.report(second, human, human), refusedWith('idempotency_conflict'));
+  await assert.rejects(approve(h, second), refusedWith('idempotency_conflict'));
   assert.deepEqual(await readControlTree(h.root), before);
-  assert.deepEqual(await reports.report(first, human, human), firstReceipt);
+  assert.deepEqual(await approve(h, first), firstReceipt);
   assert.deepEqual(await readControlTree(h.root), before);
   const freshId = randomUUID();
-  assert.equal((await reports.report({ ...second, opId: freshId }, human, human)).task.state, 'done');
+  assert.equal((await approve(h, { ...second, opId: freshId })).task.state, 'done');
   const tree = await readControlTree(h.root);
   assert.deepEqual(tree.tasks.flatMap(task => task.log.filter(entry => entry.id === first.opId)
     .map(entry => [task.id, entry.kind])), [[h.task.id, 'review_approved']]);
@@ -109,7 +113,7 @@ test('a confirmation ID is workspace-wide: another Task\'s review takes a fresh 
 test('a confirmation ID cannot become a Request on another Task', async t => {
   const h = await setupReview(t, { userRequested: true });
   const input = confirmation(h);
-  await new TaskReportService(h.root).report(input, human, human);
+  await approve(h, input);
   const created = (await h.commands.create({ parentId: h.project, userRequested: false,
     tasks: [{ title: 'Other request target' }] })).tasks[0];
   const placement = await assignResponsible(h.root, created, 'claude');
@@ -120,30 +124,18 @@ test('a confirmation ID cannot become a Request on another Task', async t => {
   assert.deepEqual(await readControlTree(h.root), before);
 });
 
-test('a confirmation names the reviewed Run and the responsible\'s revision, never filled in', async t => {
-  const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
-  const { aboutRun, expectedPlacementRevision, ...base } = confirmation(h);
-  await assert.rejects(reports.report({ ...base, aboutRun }, human, human),
-    (error: { code: string; message: string }) =>
-      error.code === 'invalid_input' && error.message.includes('--expected-placement-revision'));
-  await assert.rejects(reports.report({ ...base, expectedPlacementRevision }, human, human),
-    (error: { code: string; message: string }) =>
-      error.code === 'invalid_input' && error.message.includes('--about-run'));
-});
-
 test('a confirmation has the same Task report outcome through HTTP and CLI', async t => {
   const h = await setupReview(t, { userRequested: true });
   const server = await serve(h);
   const report = { ...confirmation(h), title: 'Accept review', description: 'The result is checked.' };
-  const response = await fetch(new URL('/api/commands/task/report', server.url), { method: 'POST',
+  const response = await fetch(new URL('/api/commands/task/decide', server.url), { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(report) });
   assert.equal(response.status, 200);
   const http = await response.json();
-  const cliResult = await reportViaCli(h.root, server.url, '--task', report.task, '--state', 'done',
+  const cliResult = await call(server.url, ['task', 'decide', '--task', report.task, '--decision', 'adopted',
     '--title', report.title, '--description-file', writeDescription(h.root, report.description),
     '--op-id', report.opId, '--expected-task-hash', report.expectedTaskHash,
-    '--expected-placement-revision', String(report.expectedPlacementRevision), '--about-run', report.aboutRun) as {
-      task: Record<string, unknown>; [key: string]: unknown };
+    '--expected-placement-revision', String(report.expectedPlacementRevision), '--result', report.result]);
   assert.deepEqual(cliResult, http);
 });
 
@@ -256,9 +248,9 @@ test('a done Task\'s work is sent back as an instruction naming the Run it sends
 
 for (const decision of ['confirmation', 'send-back'] as const) test(`a ${decision} on a Task, responsible or Run other than the one shown is refused without a write`, async t => {
   const h = await setupReview(t, { userRequested: true });
-  const decide = (shown: { expectedTaskHash?: string; expectedPlacementRevision?: number; aboutRun?: string; expectedHeadRun?: string },
+  const decide = (shown: { expectedTaskHash?: string; expectedPlacementRevision?: number; result?: string; expectedHeadRun?: string },
     opId: string) => decision === 'confirmation'
-    ? new TaskReportService(h.root).report({ ...confirmation(h), ...shown, opId }, human, human)
+    ? approve(h, { ...confirmation(h), ...shown, opId })
     : new TaskRequestService(h.root).request({ ...sendBack(h, 'Rework this'), ...shown, opId }, human, human);
   const edited = (await h.commands.update({ id: h.task.id, values: { notes: 'Changed while reviewing' },
     expectedTaskHash: h.expectedTaskHash })).task;
@@ -267,7 +259,7 @@ for (const decision of ['confirmation', 'send-back'] as const) test(`a ${decisio
   await assert.rejects(decide({ expectedTaskHash: edited.hash, expectedPlacementRevision: h.expectedPlacementRevision + 1 },
     refused[1]), refusedWith('conflict'));
   await assert.rejects(decide({ expectedTaskHash: edited.hash, ...(decision === 'confirmation'
-    ? { aboutRun: otherRun } : { expectedHeadRun: otherRun }) }, refused[2]), refusedWith('conflict'));
+    ? { result: otherRun } : { expectedHeadRun: otherRun }) }, refused[2]), refusedWith('conflict'));
   const tree = await readControlTree(h.root);
   assert.equal(tree.requests.some(request => (refused as readonly string[]).includes(request.id)), false);
   assert.equal(tree.tasks.some(task => task.log.some(entry => (refused as readonly string[]).includes(entry.id))), false);
@@ -300,14 +292,14 @@ test('the ball, task get and the check keep the submitted Run and never replace 
     caller: null, cwd: h.root, launch: { adapter: 'codex', env: [], argv: ['never-launched'],
       path: '/bin', values: {} } }, 'record only')).id;
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: null, taskGet: null });
-  await assert.rejects(reports.report(confirmation(h), human, human), refusedWith('handoff_pending'));
+  await assert.rejects(approve(h, confirmation(h)), refusedWith('handoff_pending'));
   // Stopped before it started, it ends as the head while the report that began the review still names the first Run.
   store.write(tx => tx.update({ ...tx.get(later)!, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() }));
   const task = (await readControlTree(h.root)).tasks.find(item => item.id === h.task.id)!;
   assert.equal(task.log.find(entry => entry.toState === 'waiting')?.runId, h.reviewRun);
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: null, taskGet: null });
-  await assert.rejects(reports.report(confirmation(h), human, human), refusedWith('conflict'));
-  await assert.rejects(reports.report({ ...confirmation(h), aboutRun: later }, human, human), refusedWith('conflict'));
+  await assert.rejects(approve(h, confirmation(h)), refusedWith('conflict'));
+  await assert.rejects(approve(h, { ...confirmation(h), result: later }), refusedWith('conflict'));
 });
 
 test('the reviewed Run is the seat\'s latest owner Run, as the ball reads it: a worker Run of its placement is not it', async t => {
@@ -325,7 +317,7 @@ test('the reviewed Run is the seat\'s latest owner Run, as the ball reads it: a 
     tx.finish({ ...tx.get(worker.id)!, state: 'succeeded', ended_at: at }, { state: 'present', text: 'worker reply' });
   });
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: h.reviewRun, taskGet: h.reviewRun });
-  assert.equal((await reports.report(confirmation(h), human, human)).task.state, 'done');
+  assert.equal((await approve(h, confirmation(h))).task.state, 'done');
 });
 
 test('over HTTP a review leaves waiting only by its confirmation or send-back', async t => {
@@ -355,7 +347,7 @@ for (const decision of ['confirmation', 'send-back'] as const) test(`a retitled 
   await assignResponsible(h.root, parent, 'claude');
   await assert.rejects(h.commands.move({ id: titled.id, parentId: parent.id, expectedTaskHash: titled.hash }), { code: 'conflict' });
   const result = decision === 'confirmation'
-    ? await new TaskReportService(h.root).report({ ...confirmation(h), expectedTaskHash: titled.hash }, human, human)
+    ? await approve(h, { ...confirmation(h), expectedTaskHash: titled.hash })
     : await requests.request({ ...sendBack(h, 'Please revise'), expectedTaskHash: titled.hash }, human, human);
   assert.equal(result.task.state, decision === 'confirmation' ? 'done' : 'doing');
   const last = (await new ControlTaskStore(h.root).get(titled.id)).meta.log.at(-1);
@@ -395,8 +387,7 @@ test('a change below a review sends it back to doing, so the review shown can no
   const task = (await readControlTree(h.root)).tasks.find(item => item.id === h.task.id)!;
   assert.deepEqual([task.state, task.log.at(-1)?.kind], ['doing', 'linked']);
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: null, taskGet: null });
-  await assert.rejects(new TaskReportService(h.root).report({ ...confirmation(h), expectedTaskHash: task.hash },
-    human, human), refusedWith('conflict'));
+  await assert.rejects(approve(h, { ...confirmation(h), expectedTaskHash: task.hash }), refusedWith('conflict'));
   assert.equal((await new TaskRequestService(h.root).request({ ...sendBack(h, 'Please revise'),
     expectedTaskHash: task.hash }, human, human)).outcome.kind, 'request_accepted');
 });
@@ -416,8 +407,7 @@ test('an accepted owner instruction supersedes a review even if its queued Run i
   } finally { runs.close(); }
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: null, taskGet: null });
   const current = await new ControlTaskStore(h.root).get(h.task.id);
-  await assert.rejects(new TaskReportService(h.root).report({ ...confirmation(h), expectedTaskHash: current.hash },
-    human, human), refusedWith('conflict'));
+  await assert.rejects(approve(h, { ...confirmation(h), expectedTaskHash: current.hash }), refusedWith('conflict'));
 });
 
 test('owner report doing after its review tail restores normal execution, and can submit again on the same Run', async t => {

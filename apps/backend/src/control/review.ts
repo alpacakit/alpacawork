@@ -2,6 +2,7 @@
  * The user's completion of a Task: TASK_POLICY decides whether its confirmation needs a review.
  * Only the user's proxy decides (authorize); the shown Task and any required review must still be current.
  */
+import { recordResultDecision } from './result-decisions.js';
 import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
 import { currentReview, isTaskReview, reviewTarget } from '@alpacawork/contract';
 import type { ReviewInput } from '@alpacawork/contract/control';
@@ -40,10 +41,10 @@ function reviewedRun(runs: RunTransaction, task: ControlTask, shown: Shown, need
   if (!needsReview) { assertNoRunTarget(shown); return null; }
   const snapshotReview = isTaskReview(task.meta);
   if (!snapshotReview && (shown.aboutRunId === undefined || shown.expectedPlacementRevision === undefined)) {
-    const message = 'Confirming a review needs --about-run (the reviewRun task get shows) and --expected-placement-revision';
+    const message = 'The reviewed result and placement must still be current';
     throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, {
-      reason: { kind: 'confirming_review_needs_about_run_reviewrun_task_get_shows_and_expected_placement_revision' },
-      issues: [{ path: 'aboutRun', code: 'invalid_combination', message }] });
+      reason: { kind: 'reviewed_result_and_placement_must_still_be_current' },
+      issues: [{ path: 'result', code: 'invalid_combination', message }] });
   }
   if (!currentReview(task.meta)) throw conflict('Task is not waiting for review', { kind: 'task_not_waiting_for_review' });
   if (snapshotReview) assertNoRunTarget(shown);
@@ -66,7 +67,7 @@ export class ReviewService {
 
   /**
    * Confirms the review in the caller's transaction: TaskTransition's confirm of the reviewed Run, recorded under the
-   * decision's ID; a retry with the same input changes nothing. TaskReportService calls it.
+   * decision's ID; a retry with the same input changes nothing. The decision and open-question completion paths call it.
    */
   approve(tx: ControlTx, input: Decision<'approve'>, actor: TaskActor): void {
     const task = tasksIn(tx).get(input.taskId);
@@ -90,8 +91,10 @@ export class ReviewService {
     const decision = evaluate(TASK_POLICY.transition, operationFacts(task.meta, 'confirm', actor));
     // Unknown/stale confirmations retain the review checks; only an admitted table row can omit them.
     const aboutRun = reviewedRun(tx.runs, task, input, decision.kind === 'reject' || decision.needsReview !== false);
-    new TaskTransition().apply(tx, { actor, taskId: task.id, at: now(), action: 'confirm', aboutRun,
+    const at = now(), report = currentReview(task.meta);
+    new TaskTransition().apply(tx, { actor, taskId: task.id, at, action: 'confirm', aboutRun,
       record: { id: input.operationId, title: input.title ?? null, description: input.description ?? null,
         operationFingerprint: fingerprint } });
+    if (report) recordResultDecision(tx, { task, source: input.operationId, at, actor }, { origin: 'review', report });
   }
 }

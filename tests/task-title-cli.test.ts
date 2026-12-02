@@ -48,7 +48,7 @@ test('a responsible retitles through CLI: persistence, history, conflicts, quest
   assert.ok(asked.question, 'the full frozen question was actually read');
   assert.deepEqual(afterQuestion.question, asked.question);
   assert.deepEqual(afterQuestion.questions, asked.questions);
-  const answer = await call(server.url, ['task', 'request', '--task', target.id, '--answers', question,
+  const answer = await call(server.url, ['task', 'answer', '--task', target.id, '--question', question,
     '--instruction-file', '-'], {}, 'Use the approved scope');
   assert.equal(answer.outcome.kind, 'answered');
 });
@@ -61,8 +61,7 @@ test('retitling a review preserves its Run and the person confirms that Run thro
   const review = await call(server.url, ['task', 'get', '--task', h.task.id]);
   assert.equal(review.reviewRun, h.reviewRun);
   assert.equal(review.task.state, 'waiting');
-  const confirmed = await call(server.url, ['task', 'report', '--task', h.task.id, '--state', 'done',
-    '--about-run', h.reviewRun, '--expected-task-hash', renamed.task.hash,
+  const confirmed = await call(server.url, ['task', 'decide', '--task', h.task.id, '--decision', 'adopted', '--result', h.reviewRun, '--expected-task-hash', renamed.task.hash,
     '--expected-placement-revision', String(h.expectedPlacementRevision)]);
   assert.equal(confirmed.task.state, 'done');
 });

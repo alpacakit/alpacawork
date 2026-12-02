@@ -127,7 +127,7 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
   /** The Run `runId`, of the Task the question asked, answers Task `taskId`'s question. */
   const answer = async (taskId: string, questionId: string, runId: string) => {
     const { actor, caller } = asRun(runId);
-    return new TaskRequestService(root).request({ task: taskId, answers: questionId, body: 'This way', opId: randomUUID() },
+    return new TaskRequestService(root).answer({ task: taskId, question: questionId, body: 'This way', opId: randomUUID() },
       actor, caller);
   };
   /** The Run `runId` records a comment on its Task, as task comment writes it; `urgent` sends it to the requester now. */
@@ -317,7 +317,7 @@ test('W2: a question to the parent wakes it at once while its cycle goes on; the
   assert.equal(woke.acceptedRequestIds.length, 1);
   const wake = h.store.getRequest(woke.acceptedRequestIds[0]!)!;
   assert.equal(wake.taskId, h.parent.id);
-  assert.ok(wake.body.includes(`--task ${child!.id} --answers ${question}`), 'its line says how to answer');
+  assert.ok(wake.body.includes(`--question ${question}`), 'its line says how to answer');
   // The notice carries the question's full text as an agent reads it: the fixed items, not the values as they are now.
   const text = ['### 1 Which layout?', '#### Sidebar Keep it', 'Nothing moves', 'Recommended: No retraining', '#### Tabs', '',
     'Both fit a phone', '', 'Stop: The redesign is dropped'].join('\n');
@@ -848,7 +848,7 @@ for (const answered of [false, true]) test(`B: pending results go together ${ans
   h.end(first.runId);
   assert.equal((await h.current(waiting.id)).meta.log.find(entry => entry.id === question)?.askedTo, null);
   assert.deepEqual((await h.pass()).acceptedRequestIds, [], 'a human question alone does not wake the parent');
-  if (answered) await new TaskRequestService(h.root).request({ task: waiting.id, answers: question,
+  if (answered) await new TaskRequestService(h.root).answer({ task: waiting.id, question: question,
     body: 'Proceed', opId: randomUUID() }, { kind: 'human' }, { kind: 'human' });
   await h.report(sent[2]!.runId, 'done'); h.end(sent[2]!.runId);
   h.end(work.runId);

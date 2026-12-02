@@ -69,12 +69,13 @@ export type Action =
   | { name: 'task.move'; to: readonly string[] }
   | { name: 'task.archive' | 'task.delete' | 'task.restore' }
   /** task report --state: waiting is an owner's question, the user's review submission, or a hold's return. */
-  | { name: 'task.report'; state: TaskState; checkpoint?: boolean; confirmation?: boolean }
+  | { name: 'task.report'; state: TaskState; checkpoint?: boolean }
   | { name: 'task.withdraw' }
   | { name: 'task.comment'; urgent: boolean }
   /** task request to the Task's responsible, or to a worker of the Task that --agent names. */
   | { name: 'task.request'; worker: boolean }
-  /** task request --answers: whom the question asked (null: the user). */
+  /** The original destination of a question (null: the user). */
+  | { name: 'task.decide' }
   | { name: 'task.answer'; askedTo: string | null; closed?: boolean }
   | { name: 'agent.assign' | 'agent.release'; worker: boolean }
   | { name: 'agent.handover' }
@@ -148,8 +149,7 @@ export const ACTIONS = {
   'task.review': { grants: [['user']] },
   'task.report.done': { grants: [['own']] },
   'task.checkpoint': { grants: [['own']] },
-  /** The user's proxy completes a Task awaiting review or an answer to its own question to the user, held or not.
-   * An explicit review target retains its meaning; ReviewService checks freshness when a review is required. */
+  /** The user's proxy can complete a Task with an open user question. Review approval uses task decide. */
   'task.confirm': { grants: [['user']] },
   'task.report.stopped': { grants: [['own'], ['parent'], ['user']] },
   'task.report.restore': { grants: [['parent', 'held'], ['user', 'held']] },
@@ -166,6 +166,7 @@ export const ACTIONS = {
    */
   'task.request.user': { grants: [['user']] },
   'task.report.stopped.user': { grants: [['user']] },
+  'task.decide': { grants: [['own'], ['parent'], ['user']] },
   'task.answer': { grants: [['asked']] },
   'agent.assign': { grants: [['parent'], ['user']] },
   'agent.handover': { grants: [['parent'], ['user']] },
@@ -226,9 +227,7 @@ export function actsOf(action: Action, task: TaskFacts | null, caller: Caller): 
       return [action.kind === 'project' ? 'task.new.project' : action.userRequested === true ? 'task.new.from_user' : task?.kind === 'task' ? 'task.new.child' : 'task.new'];
     case 'task.update': return action.fields.map(field => `task.update.${field}` as const);
     case 'task.report': {
-      const intent = task ? reportIntent(task, action.state, caller, !!action.confirmation).code : 'unknown';
-      // An explicit review target keeps its meaning after the Task leaves waiting.
-      // ReviewService checks its freshness; it never becomes an owner's done report or an unhold.
+      const intent = task ? reportIntent(task, action.state, caller, false).code : 'unknown';
       if (intent === 'confirm') return ['task.confirm'];
       if (action.checkpoint && (action.state === 'doing' || action.state === 'waiting' || action.state === 'done'))
         return ['task.checkpoint', `task.report.${action.state}` as const];
@@ -343,7 +342,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
 }
 
 /** Commands whose validated input determines an authorization action. */
-export type AccessCommand = 'task.new' | 'task.update' | 'task.report' | 'task.request' | 'task.comment' |
+export type AccessCommand = 'task.new' | 'task.update' | 'task.report' | 'task.request' | 'task.answer' | 'task.decide' | 'task.comment' |
   'task.move' | 'task.archive' | 'task.delete' | 'task.restore' | 'agent.assign' | 'agent.handover' | 'agent.release' | 'run.stop';
 export type CommandFacts = { worker?: boolean; askedTo?: string | null; closed?: boolean; to?: readonly string[] };
 const UPDATE_FIELDS: readonly UpdateField[] = ['title', 'values', 'cwd', 'color', 'userRequested', 'analysisSubject'];
@@ -362,16 +361,14 @@ export function commandAction(command: AccessCommand, input: Readonly<Record<str
       return { name: command, fields: [first, ...rest] };
     }
     case 'task.report': return input.state === undefined ? { name: 'task.withdraw' } :
-      { name: command, state: input.state as TaskState, checkpoint: input.values !== undefined,
-        confirmation: input.aboutRun !== undefined };
-    case 'task.request': {
-      if (input.answers !== undefined) {
-        if (facts.askedTo === undefined) throw new Error('An answer requires the question destination');
-        return { name: 'task.answer', askedTo: facts.askedTo, closed: facts.closed };
-      }
+      { name: command, state: input.state as TaskState, checkpoint: input.values !== undefined };
+    case 'task.request':
       if (input.agent !== undefined && facts.worker === undefined) throw new Error('A member instruction requires placement facts');
       return { name: command, worker: facts.worker ?? false };
-    }
+    case 'task.answer':
+      if (facts.askedTo === undefined) throw new Error('An answer requires the question destination');
+      return { name: command, askedTo: facts.askedTo, closed: facts.closed };
+    case 'task.decide': return { name: command };
     case 'task.comment': return { name: command, urgent: input.urgent !== undefined };
     case 'task.move': {
       if (input.parent !== 'none' && facts.to === undefined) throw new Error('A move requires destination ancestors');

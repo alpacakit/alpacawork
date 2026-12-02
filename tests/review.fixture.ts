@@ -42,7 +42,7 @@ async function reportViaCli(root: string, serverUrl: string, ...args: string[]):
  * A Task whose responsible's Run reported done and ended: with `userRequested` true it awaits the user's review, else
  * it is done. The user asked its responsible through task request; the Run's start and end are the store's, as its
  * manager writes them, and its done is task report's, as the Run's own. Returns the Task as task get shows it once the
- * Run's boundaries are applied, `reviewRun` (the Run a confirmation or a send-back names with --about-run) and the
+ * Run's boundaries are applied, `reviewRun` (the Run whose result is under review) and the
  * versions they are checked against. No process runs until the test starts a server.
  */
 async function setupReview(t: TestContext, { userRequested }: { userRequested: boolean }) {

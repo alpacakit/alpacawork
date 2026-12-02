@@ -215,7 +215,7 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
   };
   /** Whom the question asked answers it: the Run `runId` of the requesting Task, or, without one, a person for the user. */
   const answer = async (taskId: string, questionId: string, runId?: string) =>
-    call(root, ['task', 'request', '--task', taskId, '--answers', questionId, '--instruction-file', '-'],
+    call(root, ['task', 'answer', '--task', taskId, '--question', questionId, '--instruction-file', '-'],
       runId === undefined ? {} : asRun(root, runId), 'This way');
   /** The responsible Run `runId` withdraws its question `questionId` on Task `taskId`. */
   const withdraw = async (runId: string, taskId: string, questionId: string) =>
@@ -241,7 +241,7 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
   const confirm = async (taskId: string, aboutRun: string, words = 'Please mark this complete') => {
 
     const revision = store.readPlacements(reader => reader.responsiblePlacement(taskId))!.revision;
-    return call(root, ['task', 'report', '--task', taskId, '--state', 'done', '--about-run', aboutRun,
+    return call(root, ['task', 'decide', '--task', taskId, '--decision', 'adopted', '--result', aboutRun,
       '--expected-task-hash', await hashOf(taskId), '--expected-placement-revision', String(revision), '--quote', words],
     { CODEX_THREAD_ID: COORDINATOR });
   };

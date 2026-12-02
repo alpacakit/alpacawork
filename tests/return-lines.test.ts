@@ -26,22 +26,22 @@ const long = 'あ'.repeat(Math.ceil(MAX_INSTRUCTION_BYTES / 3) + 1);
 const bytes = (text: string) => Buffer.byteLength(text);
 
 test('a question goes with its full text and how to answer it, and with the command reading the text once it does not fit', () => {
-  const answerWith = 'alpacawork task request --task T3 --answers L-ask --instruction-file -';
+  const answerWith = 'alpacawork task answer --question L-ask --instruction-file -';
   const full = returnLines([question('Pick A or B.\nA keeps the sidebar.')], MAX_INSTRUCTION_BYTES);
   assert.deepEqual(full.ids, ['RETq']);
   assert.ok(full.body.includes('"Which layout?":\nPick A or B.\nA keeps the sidebar.\n'), full.body);
   assert.ok(full.body.includes(answerWith), full.body);
-  assert.doesNotMatch(full.body, /--question/);
+  assert.doesNotMatch(full.body, /task get --task T3 --question/);
   const cut = returnLines([question(long)], MAX_INSTRUCTION_BYTES);
   assert.deepEqual(cut.ids, ['RETq'], 'the question is delivered, its text read by the command');
   assert.ok(bytes(cut.body) <= MAX_INSTRUCTION_BYTES);
   assert.ok(!cut.body.includes(long.slice(0, 100)));
   assert.ok(cut.body.includes('full text: alpacawork task get --task T3 --question L-ask'), cut.body);
   assert.ok(cut.body.includes(answerWith), 'how to answer stays in the shorter form');
-  assert.doesNotMatch(full.body + cut.body, /--taken/);
+  assert.doesNotMatch(full.body + cut.body, /--decision/);
   for (const text of ['Use this layout?', long]) {
     const accepted = returnLines([question(text, true)], MAX_INSTRUCTION_BYTES);
-    assert.match(accepted.body, /--taken <adopted\|fix\|redo\|addition\|new_request\|dropped\|later>/);
+    assert.match(accepted.body, /--decision <adopted\|fix\|redo\|dropped\|later>/);
     assert.match(accepted.body, /also give --cause/);
   }
 });

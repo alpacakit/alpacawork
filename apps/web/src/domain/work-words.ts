@@ -7,7 +7,9 @@ export function workWords(command: WorkCommand): string {
     case 'task.new': return i18n.t('ui:work.taskNew');
     case 'task.update': return i18n.t('ui:work.taskUpdate');
     case 'task.move': return i18n.t('ui:work.taskMove');
+    case 'task.answer':
     case 'task.request': return i18n.t('ui:work.taskRequest');
+    case 'task.decide':
     case 'task.report': return i18n.t('ui:work.taskReport');
     case 'task.comment': return i18n.t('ui:work.taskComment');
     case 'task.get':
@@ -28,7 +30,9 @@ export function workNameWords(name: WorkName): string {
     case 'task.new': return i18n.t('ui:workName.taskNew');
     case 'task.update': return i18n.t('ui:workName.taskUpdate');
     case 'task.move': return i18n.t('ui:workName.taskMove');
+    case 'task.answer':
     case 'task.request': return i18n.t('ui:workName.taskRequest');
+    case 'task.decide':
     case 'task.report': return i18n.t('ui:workName.taskReport');
     case 'task.comment': return i18n.t('ui:workName.taskComment');
     case 'task.get':

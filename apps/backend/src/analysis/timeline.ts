@@ -2,6 +2,7 @@ import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import type { TestObservation } from '../runs/step-evidence.js';
+import { decisionAt } from '../control/result-decisions.js';
 import { recordedVerdicts, resultAnswers } from '../control/recorded-verdicts.js';
 /**
  * One task's timeline (analysis trace) and the situation at one instant (analysis at), built from the records as they
@@ -301,7 +302,7 @@ function takenByRun(records: TraceRecords) {
     const recorded = verdicts.of(run) ?? verdicts.answers.get(run.id)?.at(-1);
     if (recorded) {
       const { code, cause, aspects } = recorded.taken;
-      return { code, cause, aspects, source: 'recorded', log: recorded.entry.id };
+      return { code, cause, aspects, source: 'recorded', log: recorded.fact.source };
     }
     if (!request || request.resultRun && request.resultRun !== run.id || request.answers || request.purpose === 'return' || !['succeeded', 'needs_review'].includes(run.state))
       return undefined;
@@ -381,22 +382,22 @@ export function marks(records: TraceRecords): AnalysisMark[] {
         result.push({ ...base, kind: 'instruction', request: entry.id,
           by: answer ? answer.question.askedTo === null ? 'user' : 'parent' : request?.by ?? (speaksForUser(entry.actor) ? 'user' : 'parent'),
           purpose: entry.kind === 'review_sent_back' ? 'send-back' : request?.purpose ?? 'instruction',
-          taken: entry.reason?.taken ?? null, ...(answer && { answeredBy: answer.question.askedTo ?? 'user' }),
+          taken: decisionAt(entry)?.taken ?? null, ...(answer && { answeredBy: answer.question.askedTo ?? 'user' }),
           placed: entry.reason?.placed ?? null, answers: entry.answers ?? null, firstLine: request?.firstLine ?? null });
       } else if (entry.kind === 'answered' && entry.questionId) {
         const question = asked.get(entry.questionId);
-        const taken = entry.reason?.taken;
+        const taken = decisionAt(entry)?.taken;
         result.push({ ...base, kind: 'answer', question: entry.questionId,
           by: answer ? answer.question.askedTo ?? 'user' : speaksForUser(entry.actor) ? 'user' : question?.askedTo ?? 'user',
           ...(taken && { taken }) });
       } else if (entry.kind === 'question_withdrawn' && entry.questionId)
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });
       else if (entry.kind === 'reported')
-        result.push({ ...base, kind: 'report', log: entry.id, state: stateAfter(entry), title: entry.title, taken: entry.reason?.taken ?? null });
+        result.push({ ...base, kind: 'report', log: entry.id, state: stateAfter(entry), title: entry.title, taken: decisionAt(entry)?.taken ?? null });
       else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed')
         result.push({ ...base, kind: 'assigned', log: entry.id, role: entry.placementEffect === 'responsible' ? 'owner' : entry.placementEffect ?? null,
           model: entry.launchValues?.model ?? null, effort: entry.launchValues?.effort ?? null,
-          placed: entry.reason?.placed ?? null, taken: entry.reason?.taken ?? null });
+          placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
       else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });
       const trigger = entry.reason?.trigger ?? null;
       const { fields, direction } = records.valueChanges.get(entry.id) ?? { fields: [], direction: false };

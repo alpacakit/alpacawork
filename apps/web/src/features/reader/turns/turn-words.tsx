@@ -45,7 +45,7 @@ export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? ""
 
 /** What a verdict is to the eye: sent back, set aside, or used. */
 export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
-export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => verdict.code === "later" ? "dot" : sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 

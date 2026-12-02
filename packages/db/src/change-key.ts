@@ -2,7 +2,7 @@
  * What a committed write or an outside observation touched, named by the record it touched. The screen's projection
  * maps each key to the Tasks it affects; a writer never decides that mapping.
  */
-export const DATABASE_CHANGE_KINDS = ['task', 'log', 'task_value', 'dependency', 'placement', 'wait_cycle', 'request',
+export const DATABASE_CHANGE_KINDS = ['task', 'log', 'decision', 'task_value', 'dependency', 'placement', 'wait_cycle', 'request',
   'start_grant', 'stop_epoch', 'run', 'attempt', 'input', 'return', 'delivery', 'resolution', 'dialogue',
   'conversation', 'refusal', 'field_def', 'project_field'] as const;
 /** Changes outside the control database, observed by serve itself. */
