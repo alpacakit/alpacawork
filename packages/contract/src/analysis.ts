@@ -164,7 +164,7 @@ const analysisTurnRowSchema = z.strictObject({
 });
 const analysisTurnCountsSchema = z.strictObject({
   turns: count, unanswered: count, oneRun: count, wallMedianMs: measurement.nullable(), tokensMedian: measurement.nullable(),
-  taken: turnTakenCounts, usage: analysisTurnUsageSchema, merged: analysisTurnUsageSchema, unknown: analysisTurnUsageSchema,
+  taken: turnTakenCounts, usage: analysisTurnUsageSchema, merged: analysisTurnUsageSchema.nullable(), unknown: analysisTurnUsageSchema.nullable(),
 });
 export const analysisTurnsListSchema = z.strictObject({
   head: analysisHeadSchema, counts: analysisTurnCountsSchema,

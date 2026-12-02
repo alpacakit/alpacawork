@@ -50,7 +50,7 @@ export const turnResources = {
   /** A request's whole words, read when it is opened: an accepted request never changes. */
   request: (root: string, task: string, turn: string, job: string) => queryOptions({
     queryKey: ['history-turn-request', root, task, turn, job] as const,
-    queryFn: ({ signal }) => api.request(`task/turn-request?${new URLSearchParams({ task, turn, job })}`, analysisTurnTextSchema, signal),
+    queryFn: ({ signal }) => api.request(`task/turns?${new URLSearchParams({ task, turns: turn, job })}`, analysisTurnTextSchema, signal),
     staleTime: Infinity, retry: false,
   }),
   /** The Task's figures over its ended Runs, read again for each `version` of what they used. */

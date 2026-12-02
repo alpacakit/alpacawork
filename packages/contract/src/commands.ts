@@ -347,7 +347,8 @@ const definitions = {
       text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (up to 100; default 20 for lists or 50 for details)'),
     ], { output: analysisTurnsViewSchema, help: help(
       'Each user message, direct instruction or answer opens a turn. Runs follow recorded requests, callers, delivered returns and taken inputs.',
-      'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals. Measurements that include earlier Runs are excluded from tokens.',
+      'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals; those totals are null when the selection only applies to turns.',
+      'Measurements that include earlier Runs are excluded from tokens. A decision on shared work is counted only when the record identifies one turn.',
       'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, taken, skill and MCP groups can share turns.',
       'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +

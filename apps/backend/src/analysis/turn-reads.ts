@@ -120,7 +120,6 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
 type Group = { key: string; label: string };
 type Taken = keyof AnalysisTurnCounts['taken'];
 const alone = (key: string, label = key): Group[] => [{ key, label }];
-const hasFilters = (input: AnalysisTurnListInput) => !!(input.role || input.model || input.effort || input.effortMissing);
 
 function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Set<AnalysisTurnRole>,
   codes: Set<Taken>, tallies: ReadonlyMap<string, Tally>, runs: readonly LinkedRun[], records: RecordsReader): Group[] {
@@ -190,10 +189,20 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
   const head = makeHead(project, zone, today, Number.isFinite(first) ? date(Math.min(now, first)) : null, range);
   const { limit, cursor, ...filters } = input;
   const selection = ['turns', project, ownProject, zone, head.period, Object.entries(filters).sort()];
+  const roleKey = input.by === 'role' ? input.key : undefined;
+  const turnOnly = input.taken !== undefined || input.reason !== undefined || input.minTokens !== undefined ||
+    input.key !== undefined && roleKey === undefined;
+  const otherUsage = turnOnly ? null : { merged: usageOf([], now), unknown: usageOf([], now) };
   const counts: AnalysisTurnCounts = { turns: 0, unanswered: 0, oneRun: 0, wallMedianMs: null, tokensMedian: null,
-    taken: takenCounts(), usage: usageOf([], now), merged: usageOf([], now), unknown: usageOf([], now) };
-  const runMatches = (run: LinkedRun['run']) =>
-    (!input.role || roleOf(run) === input.role) && matchesUsage(usageIdentity(modelRun(run), models), input);
+    taken: takenCounts(), usage: usageOf([], now), merged: otherUsage?.merged ?? null, unknown: otherUsage?.unknown ?? null };
+  const launchFilters = !!(input.role || input.model || input.effort || input.effortMissing || input.skill || input.mcp || roleKey);
+  const runMatches = (item: LinkedRun) => {
+    const { run } = item, role = roleOf(run);
+    return (!input.role || role === input.role) && (!roleKey || role === roleKey) &&
+      matchesUsage(usageIdentity(modelRun(run), models), input) &&
+      (!input.skill || toolGroups([item], 'skill', tallies).has(input.skill)) &&
+      (!input.mcp || toolGroups([item], 'mcp', tallies).has(input.mcp));
+  };
   const entries: { row: AnalysisTurnRow; value: number | null }[] = [], tokens: number[] = [], wall: number[] = [];
   const grouped = new Map<string, Group & { turns: number; oneRun: number; tokens: number | null; samples: number[]; taken: ReturnType<typeof takenCounts> }>();
   const missingTallies = input.by === 'skill' || input.by === 'mcp' ? new Set<string>() : undefined;
@@ -202,10 +211,8 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     if (!inDays(date(at), head.period)) continue;
     const runs = turn.runs.filter(({ run }) => run.task === null || includes(run.task));
     const launched = runs.filter(item => contribution(item) !== null);
-    if (hasFilters(input) && !launched.some(({ run }) => runMatches(run))) continue;
-    const considered = launched.filter(({ run }) => runMatches(run));
-    if (input.skill && !toolGroups(considered, 'skill', tallies).has(input.skill)) continue;
-    if (input.mcp && !toolGroups(considered, 'mcp', tallies).has(input.mcp)) continue;
+    const considered = launchFilters ? launched.filter(runMatches) : launched;
+    if (launchFilters && !considered.length) continue;
     const assigned = launched.filter(({ link }) => attribution(link) === 'assigned');
     const usage = usageOf(assigned.map(contribution), now), sum = tokenTotal(usage);
     if (input.minTokens !== undefined && (sum ?? -1) < input.minTokens) continue;
@@ -224,12 +231,13 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
       from: turn.origin.at, resultAt: reply.resultAt, origin: turn.origin.kind, ...excerpt(heading.words, 120, heading.more),
       owner, launches: usage.launches, runMs: usage.runMs, wall: reply.wall, tokens: sum, tokenParts: usage.tokens, tokensUnknown: usage.tokensUnknown,
       live: usage.live, verdicts, reasons };
-    const roles = new Set(considered.map(item => roleOf(item.run)));
+    const roles = new Set(considered.filter(({ link }) => attribution(link) === 'assigned').map(item => roleOf(item.run)));
     const keys = groupKeys(input, row, roles, codes, tallies, considered, records);
     if (input.key && !keys.some(key => key.key === input.key)) continue;
     counts.turns++;
     counts.unanswered += Number(reply.resultAt === null);
-    counts.oneRun += Number(launched.length === 1);
+    const oneRun = Number(launched.length === 1 && assigned.length === 1);
+    counts.oneRun += oneRun;
     for (const code of codes) counts.taken[code]++;
     addUsage(counts.usage, usage);
     if (sum !== null) tokens.push(sum);
@@ -241,9 +249,10 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
       }
       for (const key of keys) {
         const group = grouped.get(key.key) ?? { ...key, turns: 0, oneRun: 0, tokens: null, samples: [], taken: takenCounts() };
-        const amount = input.by === 'role' ? tokenTotal(usageOf(assigned.filter(item => roleOf(item.run) === key.key).map(contribution), now)) : sum;
+        const amount = input.by === 'role' ? tokenTotal(usageOf(assigned.filter(item =>
+          roleOf(item.run) === key.key && runMatches(item)).map(contribution), now)) : sum;
         group.turns++;
-        group.oneRun += Number(launched.length === 1);
+        group.oneRun += oneRun;
         if (amount !== null) { group.tokens = (group.tokens ?? 0) + amount; group.samples.push(amount); }
         for (const code of codes) group.taken[code]++;
         grouped.set(key.key, group);
@@ -251,12 +260,12 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     } else entries.push({ row, value: orderValue(row, input.value, usage) });
   }
   // A Run without one proved origin belongs here once, using its own start day instead of any candidate turn's day.
-  for (const item of index.runs) {
+  if (otherUsage) for (const item of index.runs) {
     if (slices.due) await slices.pause();
-    const { link, run } = item, status = attribution(link);
-    if (status === 'assigned' || !inScope(item) || !runMatches(run)) continue;
+    const status = attribution(item.link);
+    if (status === 'assigned' || !inScope(item) || !runMatches(item)) continue;
     const usage = contribution(item);
-    if (usage && inDays(date(usage.started), head.period)) addUsage(counts[status], usageOf([usage], now));
+    if (usage && inDays(date(usage.started), head.period)) addUsage(otherUsage[status], usageOf([usage], now));
   }
   counts.tokensMedian = median(tokens);
   counts.wallMedianMs = median(wall);

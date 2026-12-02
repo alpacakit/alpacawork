@@ -262,7 +262,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const next = await turns({ limit: '100', cursor: first.cursor });
         const rows = [...first.rows!, ...next.rows!];
         assert.equal(new Set(rows.map(row => row.turn)).size, first.total);
-        assert.equal(first.counts.usage.launches + first.counts.merged.launches + first.counts.unknown.launches, 3);
+        assert.equal(first.counts.usage.launches + first.counts.merged!.launches + first.counts.unknown!.launches, 3);
         assert.equal(first.counts.usage.tokensUnknown, 1); // The provider's first delta includes earlier work.
         const chosen = rows.find(row => row.turn === 'analysis-answer')!;
         assert.equal(chosen.words.length, 120);

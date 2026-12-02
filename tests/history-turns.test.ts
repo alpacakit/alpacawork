@@ -505,7 +505,12 @@ test('analysis links a child return to the original words and accounts for share
     ['answer', 8, at(24)], ['joined-words', null, null], ['new-words', null, null], ['screen-words', 12, at(19)],
   ]);
   assert.deepEqual([list.counts.usage, list.counts.merged, list.counts.unknown]
-    .map(usage => [usage.launches, usage.tokens?.input]), [[5, 20], [1, 4], [1, 7]]);
+    .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [1, 4], [1, 7]]);
+  const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read(input)).counts;
+  const byTaken = await filtered({ taken: 'fix' });
+  assert.deepEqual([byTaken.turns, byTaken.merged, byTaken.unknown], [0, null, null]);
+  const byRoleKey = await filtered({ by: 'role', key: 'member' });
+  assert.deepEqual([byRoleKey.turns, byRoleKey.merged?.launches, byRoleKey.unknown?.launches], [0, 0, 0]);
   const detail = async (turn: string) => analysisTurnDetailSchema.parse(await read({ turn }));
   const screen = await detail('screen-words');
   assert.equal(screen.text, 'Do the original work.');

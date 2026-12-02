@@ -17,7 +17,7 @@ export type Turn = {
 export type LinkedRun = { run: TurnRun; link: Link };
 const unknown: Link = { origins: [], basis: 'unknown', incomplete: true };
 const only = (id: string): Link => ({ origins: [id], basis: 'request', incomplete: false });
-const isMessage = (actor: TaskActor) => actor.kind === 'main' && actor.message || undefined;
+const isMessage = (actor: TaskActor) => actor.kind === 'main' ? actor.message : undefined;
 const isDirect = (actor: TaskActor) => actor.kind === 'human' || actor.kind === 'main' && actor.quote !== undefined;
 
 function combine(links: readonly Link[], basis: AnalysisTurnLink): Link {
@@ -27,7 +27,7 @@ function combine(links: readonly Link[], basis: AnalysisTurnLink): Link {
 }
 
 export const attribution = (link: Link) =>
-  link.incomplete ? 'unknown' : link.origins.length > 1 ? 'merged' : 'assigned';
+  link.origins.length > 1 ? 'merged' : link.incomplete ? 'unknown' : 'assigned';
 
 /**
  * Canonical analysis attribution. A Request, an input taken into a Run, or a delivered return is an edge.
@@ -150,59 +150,83 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
     yield;
   }
 
-  const resolving = new Set<string>(), resolved = new Map<string, Link>();
-  function resolve(key: string, read: () => Link): Link {
-    if (resolving.has(key)) return unknown;
-    const cached = resolved.get(key);
-    if (cached) return cached;
-    resolving.add(key);
-    const link = read();
-    resolving.delete(key); resolved.set(key, link);
-    return link;
-  }
-  function fromLog(log: TaskLog): Link {
+  type Node = { kind: 'request'; id: string } | { kind: 'run'; id: RunId; at?: string };
+  type Edge = Node | Link;
+  const traceRequest = (id: string): Node => ({ kind: 'request', id });
+  const traceRun = (id: RunId, at?: string): Node => ({ kind: 'run', id, at });
+  const keyOf = (node: Node) => node.kind === 'request'
+    ? `request:${node.id}` : `run:${node.id}:${node.at ?? ''}`;
+
+  const logEdge = (log: TaskLog): Edge => {
     const message = isMessage(log.actor);
     if (message) return messages.has(message) ? only(message) : unknown;
     if (log.kind === 'answered' && turns.has(log.id)) return only(log.id);
-    return log.runId ? fromRun(log.runId, log.at) : unknown;
-  }
-  function fromReturn(row: StoredReturn): Link {
+    return log.runId ? traceRun(log.runId, log.at) : unknown;
+  };
+  const returnEdge = (row: StoredReturn): Edge => {
     const log = row.causeLogId && logs.get(row.causeLogId);
-    if (row.outcome === 'answer' && log) return fromLog(log);
-    if (row.requestId) return fromRequest(row.requestId);
-    if (log) return fromLog(log);
-    return row.boundaryRunId ? fromRun(row.boundaryRunId) : unknown;
+    if (row.outcome === 'answer' && log) return logEdge(log);
+    if (row.requestId) return traceRequest(row.requestId);
+    if (log) return logEdge(log);
+    return row.boundaryRunId ? traceRun(row.boundaryRunId) : unknown;
+  };
+  function edges(node: Node): { edges: Edge[]; basis?: AnalysisTurnLink } {
+    if (node.kind === 'request') {
+      const request = requests.get(node.id);
+      if (request?.purpose === 'return_continuation')
+        return { edges: (returns.get(node.id) ?? []).map(returnEdge), basis: 'return' };
+      const message = request && isMessage(request.author);
+      if (message) return { edges: [messages.has(message) ? only(message) : unknown] };
+      if (turns.has(node.id)) return { edges: [only(node.id)] };
+      const caller = trials.get(node.id)?.[0]?.caller?.run;
+      return request && caller
+        ? { edges: [traceRun(caller, request.submittedAt)], basis: 'caller' }
+        : { edges: [unknown] };
+    }
+    const run = runs.get(node.id);
+    if (!run) return { edges: [unknown] };
+    const sources: Edge[] = [traceRequest(run.requestId)];
+    for (const trial of trials.get(run.requestId) ?? []) {
+      // A fallback's prompt contains the inputs taken by its earlier trials of the same Request.
+      if (compareRunIds(trial, run) > 0) break;
+      for (const input of feeds.get(trial.id) ?? []) {
+        if (node.at === undefined || input.ended_at !== null && Date.parse(input.ended_at) <= Date.parse(node.at))
+          sources.push(traceRequest(input.requestId));
+        else if (input.ended_at === null) sources.push(unknown);
+      }
+    }
+    return { edges: sources, basis: sources.length > 1 ? 'input' : undefined };
   }
-  function fromRequest(id: string): Link {
-    return resolve(`request:${id}`, () => {
-      if (turns.has(id)) return only(id);
-      const request = requests.get(id);
-      if (!request) return unknown;
-      if (request.purpose === 'return_continuation')
-        return combine((returns.get(id) ?? []).map(fromReturn), 'return');
-      const message = isMessage(request.author);
-      if (message) return messages.has(message) ? only(message) : unknown;
-      const caller = trials.get(id)?.[0]?.caller?.run;
-      return caller ? combine([fromRun(caller, request.submittedAt)], 'caller') : unknown;
-    });
-  }
-  function fromRun(id: RunId, at?: string): Link {
-    return resolve(`run:${id}:${at ?? ''}`, () => {
-      const run = runs.get(id);
-      if (!run) return unknown;
-      const base = fromRequest(run.requestId), links = [base];
-      for (const trial of trials.get(run.requestId) ?? []) {
-        // A fallback's prompt contains the inputs taken by its earlier trials of the same Request.
-        if (compareRunIds(trial, run) > 0) break;
-        for (const input of feeds.get(trial.id) ?? []) {
-          if (at === undefined || input.ended_at !== null && Date.parse(input.ended_at) <= Date.parse(at))
-            links.push(fromRequest(input.requestId));
-          else if (input.ended_at === null) links.push(unknown);
+
+  const resolved = new Map<string, Link>();
+  /** Walk dependencies without a call stack proportional to the return chain. */
+  function originOf(source: Edge): Link {
+    if ('origins' in source) return source;
+    const root = keyOf(source), cached = resolved.get(root);
+    if (cached) return cached;
+    const pending = [{ key: root, ...edges(source), links: [] as Link[] }], visiting = new Set([root]);
+    while (pending.length) {
+      const node = pending.at(-1)!;
+      const next = node.edges[node.links.length];
+      if (next === undefined) {
+        const link = node.basis ? combine(node.links, node.basis) : node.links[0] ?? unknown;
+        resolved.set(node.key, link);
+        visiting.delete(node.key); pending.pop();
+      } else if ('origins' in next) node.links.push(next);
+      else {
+        const key = keyOf(next), link = resolved.get(key);
+        if (link || visiting.has(key)) node.links.push(link ?? unknown);
+        else {
+          visiting.add(key);
+          pending.push({ key, ...edges(next), links: [] });
         }
       }
-      return links.length > 1 ? combine(links, 'input') : base;
-    });
+    }
+    return resolved.get(root)!;
   }
+  const fromRequest = (id: string) => originOf(traceRequest(id));
+  const fromRun = (id: RunId, at?: string) => originOf(traceRun(id, at));
+  const fromLog = (log: TaskLog) => originOf(logEdge(log));
 
   for (const request of requests.values()) {
     if (request.purpose === 'return_continuation') continue;
@@ -233,7 +257,9 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
     for (const decision of [verdicts.of({ id: run.id, request: run.requestId, supersededBy: run.supersededBy }),
       ...verdicts.answers.get(run.id) ?? []]) {
       if (!decision) continue;
-      for (const id of fromRun(run.id, decision.answer?.askedAt).origins) turns.get(id)!.decisions.set(decision.entry.id, { ...decision, task, run: run.id });
+      const judged = fromRun(run.id, decision.answer?.askedAt);
+      if (attribution(judged) === 'assigned')
+        turns.get(judged.origins[0]!)!.decisions.set(decision.entry.id, { ...decision, task, run: run.id });
     }
     yield;
   }

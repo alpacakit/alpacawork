@@ -217,7 +217,9 @@ delivered return to the request it closed or the recorded event that caused it. 
 inputs appears in each relevant detail, with its usage counted once in `counts.merged`. A Run with incomplete
 causal evidence is counted in `counts.unknown`. A retry's measured usage counts once per actual execution.
 
-Turns are selected by the local day they began. The merged and unknown totals select Runs by start day.
+Turns are selected by the local day they began. The merged and unknown totals select Runs by start day and
+the same Run filters. A turn-only filter such as `--taken` makes these totals null. Decisions are counted
+where they can be attributed to one turn.
 `counts.usage` contains usage whose turn was determined and selected. Its four token counters keep input,
 output, cache reads and cache writes separate. List rows include the same split in `tokenParts`. `tokensUnknown` includes ended Runs whose counts are missing
 or include earlier work.
@@ -233,7 +235,7 @@ directly instructed tasks' first replies are all recorded. It is null while a re
 
 Breakdowns support `model`, `effort`, `role`, `agent`, `project`, `taken`, `skill` and `mcp`. Model,
 effort and agent use the first assigned owner Run of a directly instructed task. A turn can appear in
-several role, skill, MCP or outcome groups. Tool breakdowns report `usesUnknown` for ended Runs without
+several role, skill, MCP or outcome groups. Role groups use assigned Runs. Tool breakdowns report `usesUnknown` for ended Runs without
 usable tallies. Use the group's `--key` with the same `--by` to open its turns.
 
 Pass a listed turn key to `analysis turns --turn <turn>`. Add the same project or task scope to restrict the
