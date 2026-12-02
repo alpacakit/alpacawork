@@ -92,7 +92,7 @@ function Answer({ turn, retry, handoff, quiet }: { turn: CoordinatorTurn; retry:
     const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
     return <div>
       <AnswerBody turn={turn} />
-      <HandoffLines handoff={handoff} quiet={quiet} />
+      <HandoffLines handoff={handoff} quiet={quiet} apart />
       <div data-coordinator-answer-meta className="mt-type-close flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
         <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
@@ -253,9 +253,9 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
         reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} quiet={quiet} />}<Attempts turn={turn} /></>} />
       : <div className="cursor-pointer" onClick={event => {
-        // A press opens it; a press on what it holds (a task's label, where its words went), or a drag that selects its
-        // words, does not.
-        if (!(event.target as Element).closest("button, a, [data-coordinator-handoff]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
+        // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
+        // its words), or a drag that selects its words, does not.
+        if (!(event.target as Element).closest("button, a, [data-handoff=\"handed\"]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
       }}>
         <MessageHead turn={turn} mark={mark} more={<>
           {!!joined.length && <span>· {t("coordinatorCard.joinedCount", { count: joined.length })}</span>}

@@ -211,7 +211,9 @@
     "working": "{{words}} {{seconds}}s",
     "you": "You",
     "handoff": {
-      "none": "No instruction went to a task",
+      "none": "No instruction to a task",
+      "openTask": "Open task",
+      "openTaskNamed": "Open task {{task}}",
       "refused": "{{task}} did not accept the instruction",
       "resend": "send it again"
     }

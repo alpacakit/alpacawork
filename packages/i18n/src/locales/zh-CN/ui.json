@@ -202,7 +202,9 @@
     "working": "{{words}} {{seconds}} 秒",
     "you": "你",
     "handoff": {
-      "none": "没有向任务发出指示",
+      "none": "未向任务发出指示",
+      "openTask": "打开任务",
+      "openTaskNamed": "打开任务 {{task}}",
       "refused": "{{task}} 未接受这条指示",
       "resend": "请重新发送"
     }
