@@ -59,10 +59,14 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   const runMinutes = coordinator ? limits.coordinator_run_minutes : limits.run_minutes;
   const attemptId = randomUUID();
   const compaction = coordinator ? null : claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString());
-  const settings = readAgentsSettings(store.root);
-  const { windowTokens } = contextLimitsFor(store.root, run, undefined, settings);
-  const boundary = conversationBoundary(conversationBoundaryPolicy(settings.ok ? settings.config.limits : DEFAULT_LIMITS), windowTokens);
-  const autoCompaction = boundary ? { tokens: boundary.tokens, windowTokens } : undefined;
+  // The coordinator resets at the end of a turn. An early provider compaction could hide the fill that triggers it.
+  let autoCompaction: LaunchSnapshot['autoCompaction'];
+  if (!coordinator) {
+    const settings = readAgentsSettings(store.root);
+    const { windowTokens } = contextLimitsFor(store.root, run, undefined, settings);
+    const boundary = conversationBoundary(conversationBoundaryPolicy(settings.ok ? settings.config.limits : DEFAULT_LIMITS), windowTokens);
+    if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
+  }
   const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,
     attemptId, compaction, ...(autoCompaction && { autoCompaction }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,

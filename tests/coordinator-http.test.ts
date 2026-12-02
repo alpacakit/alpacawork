@@ -466,8 +466,8 @@ test('a completion publication fault is classified separately and records its ca
   assert.equal(await httpStatus(new URL(`/api/coordinator/file?requestId=${id}&name=note.txt&area=answers`, h.url())), 404);
 });
 
-test('a completed reply crossing the context threshold reserves the next session', async t => {
-  const h = await fixture(t, false, 'limits: {context_compaction_tokens: 100, context_compaction_percent: 0}\n');
+test('the coordinator resets at the shared threshold even when the provider would compact earlier', async t => {
+  const h = await fixture(t, false, 'limits: {context_compaction_tokens: 300000, context_compaction_percent: 0}\n');
   const conversationId = (await h.get()).id;
   const send = async (used: number) => {
     const id = crypto.randomUUID();
@@ -476,14 +476,14 @@ test('a completed reply crossing the context threshold reserves the next session
     assert.equal((await h.done(id)).status, 'succeeded');
     return id;
   };
-  await send(40);
+  await send(275_000);
   let view = await h.get();
-  assert.equal(view.context?.usedTokens, 40);
+  assert.equal(view.context?.usedTokens, 275_000);
   assert.deepEqual(view.resets, []);
-  await send(100);
+  await send(300_000);
   view = await h.get();
   const reset = view.resets[0]!;
-  assert.deepEqual(reset.reason, { kind: 'context', over: { tokens: 100 } });
+  assert.deepEqual(reset.reason, { kind: 'context', over: { tokens: 300_000 } });
   assert.equal(reset.beforeRequestId, null);
   assert.equal(view.context, null);
   const id = await send(20);
