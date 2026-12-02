@@ -58,7 +58,7 @@ export function useTurnWords() {
   const clock = useFeedClock(true);
   /** Japanese and Chinese set a space between Latin letters and their own particles. */
   const spaced = (word: string) => (locale.startsWith("ja") || locale.startsWith("zh")) && /[\x21-\x7e]$/.test(word) ? `${word} ` : word;
-  const role = (seat: TurnSeat) => seat.role === "child" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}` 
+  const role = (seat: TurnSeat) => seat.role === "child" ? `${t("reportFeed.row.party.child")} ${seat.task ?? ""}`
     : t(`reportFeed.row.party.${seat.role === "user" ? "you" : seat.role === "owner" ? "self" : seat.role}`);
   const length = (ms: number) => {
     const minutes = Math.round(ms / 60_000);

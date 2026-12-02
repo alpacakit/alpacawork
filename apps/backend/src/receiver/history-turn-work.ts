@@ -315,7 +315,8 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     }
     const reported = report ? index.reportOf(report) : undefined;
     mark([report?.id ?? null, reported ? [reported.at, reported.title, !!reported.description] : null, report && failureOf(index, report)]);
-    if (role === 'owner') continue;
+    // Who asked for work inside a child is no line of this turn's, as the expanded work has none for them either.
+    if (role === 'owner' || role === 'inside') continue;
     const caller = jobCaller(index, job);
     if (caller.job) dependencies.add(caller.job.id);
     if (caller.run) {

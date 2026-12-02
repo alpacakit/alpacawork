@@ -138,6 +138,7 @@ export const taskRunStatsSchema = z.object({
   ms: count, runs: count, tokens: tokenCounts, tokensUnknown: count,
   /** Runs whose use of skills and MCP is not recorded. */
   usesUnknown: count,
+  /** Every Run counted, by who ran it: unlike a turn's lines, the figures of the subtree name a child's members apart. */
   models: z.array(z.object({ role: z.enum(['owner', 'member', 'child', 'childMember']), agent: z.string(),
     modelId: z.string().nullable(), effort: z.string().nullable(), runs: count, ms: count, output: count, tokens: count,
     /** What it was used for: each request's (a member's) or report's (an owner's) first words, newest first for an owner. */

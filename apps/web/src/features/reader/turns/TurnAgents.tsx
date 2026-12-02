@@ -126,7 +126,7 @@ function SeatDetails({ seat, outcome }: { seat: TurnSeat; outcome: SeatOutcome |
   const { t } = useTurnWords();
   const used = seat.skills.length > 0 || seat.mcp.length > 0 || seat.anew + seat.compacted > 0;
   if (!outcome && !used) return null;
-  return <div data-turn-details className={`flex flex-col gap-1 pr-4 pb-3 narrow:pr-3 pl-9 narrow:pl-8`}>
+  return <div data-turn-details className="flex flex-col gap-1 pr-4 pb-3 narrow:pr-3 pl-9 narrow:pl-8">
     {outcome && <OutcomeLines outcome={outcome} seat={seat} />}
     {used && <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-soft"><Uses skills={seat.skills} mcp={seat.mcp} />
       {seat.anew > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap"><Icon name="chat" className="size-3.5 text-conversation" />{t("turns.anewTimes", { count: seat.anew })}</span>}

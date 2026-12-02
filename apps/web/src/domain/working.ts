@@ -19,8 +19,8 @@ export function working(taskId: string, people: PeopleIndex): ControlRunDTO[] {
   return [...byPlacement.values()].sort((a, b) => lead(a) - lead(b));
 }
 
-/** One child of the open Task where someone runs now, in it or below it: those Runs, its own people first. */
-export type ChildWork = { id: string; title: string; runs: ControlRunDTO[] };
+/** One child of the open Task where someone runs now, in it or below it: those Runs, its own people's first (`own`: it has any). */
+export type ChildWork = { id: string; title: string; runs: ControlRunDTO[]; own: boolean };
 
 /**
  * The open Task's children where someone works now, in them or anywhere below them: a Task lists its own people and
@@ -32,9 +32,9 @@ export function childWork(taskId: string, people: PeopleIndex): ChildWork[] {
   // closing and whether or not this screen has read its view. What is under it is read as before.
   const at = (id: string): ControlRunDTO[] => (people.children.get(id) ?? []).flatMap(child => [...isFinished(child.state) ? [] : working(child.id, people), ...at(child.id)]);
   const work = (people.children.get(taskId) ?? []).flatMap(child => {
-    const runs = [...isFinished(child.state) ? [] : working(child.id, people), ...at(child.id)];
-    return runs.length ? [{ id: child.id, title: child.title, runs }] : [];
+    const own = isFinished(child.state) ? [] : working(child.id, people), runs = [...own, ...at(child.id)];
+    return runs.length ? [{ id: child.id, title: child.title, runs, own: own.length > 0 }] : [];
   });
-  // Folded or not, one order.
+  // Folded or not, one order: by when the Run each line goes by started, the latest first.
   return work.sort((a, b) => b.runs[0]!.startedAt!.localeCompare(a.runs[0]!.startedAt!));
 }

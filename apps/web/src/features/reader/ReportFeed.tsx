@@ -1007,7 +1007,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   const work = childWork(taskId, people);
   const shownWork = unfolded ? work : work.slice(0, 1);
   const names = [...historyNames, ...runs.map(run => agentModelName(run.modelId, run.effort, run.agent)),
-    ...shownWork.map(item => { const run = item.runs[0]!; return agentModelName(run.modelId, run.effort, run.agent); })];
+    ...shownWork.flatMap(item => { const run = item.runs[0]!; return item.own ? [agentModelName(run.modelId, run.effort, run.agent)] : []; })];
   // Runtime activity updates do not change the set, so memoized History tags only redraw when their names change.
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
@@ -1202,16 +1202,16 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
 }
 
 /**
- * One Task below at work, read as this Task's own people are: how long, then which Task (a child, or Grandchild for any deeper
- * one, its path from here said in its label) and the model working on it, then what it is. The row it stands in already
+ * One child at work, in it or below it, read as this Task's own people are: how long, then which child and the model its
+ * own people work on (none when only the work below it goes on: who that is is the child's to show), then what it is. The row it stands in already
  * says this is work going on: only its first line (the one with the mark, when this Task itself does not work) says so. A press
  * opens it in place, as every other row of the card does: the way to the Task, then its part of the turn's work.
  */
 function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: boolean; live: LiveTurn; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const duration = useDuration();
-  const run = item.runs[0]!;
-  const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
+  const run = item.runs[0]!, names = useContext(AgentNames);
+  const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
   const others = item.runs.length - 1;
   const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = `@task:${item.id}`, open = live.people.has(key);
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
@@ -1222,7 +1222,7 @@ function ChildWorkLine({ item, mark, live, onFollow }: { item: ChildWork; mark: 
       <span data-row-end="child" className="party-tag inline-flex items-baseline gap-1 font-medium">
         <PartyMark party="child" />
         <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
-      <AgentLabel data-child-work-model label={model} mark={false} />{mark && <span>{t("reportFeed.row.working")}</span>}
+      {model && <AgentLabel data-child-work-model label={model} mark={false} />}{mark && <span>{t("reportFeed.row.working")}</span>}
       {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
       </span>
       {run.activity?.context && <CapCentred><ContextMeter context={run.activity.context} press={false} /></CapCentred>}</span>
