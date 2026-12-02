@@ -625,6 +625,7 @@
     "saidTo": "{{what}} a {{who}}",
     "skills": "Skills",
     "slip": {
+      "to": "Pedido al responsable de {{task}}",
       "work": "Verlo en el trabajo"
     },
     "stats": {

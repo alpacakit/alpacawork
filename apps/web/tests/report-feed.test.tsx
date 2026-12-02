@@ -481,6 +481,8 @@ test("your words to the Coordinator open like any row whose words are its body, 
     fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(row.querySelector("[data-disclosure-body]")?.textContent).toContain("It should also cover the card company's reason.");
+    // With no reply yet, the words are said once: the closed line gives way to the body.
+    await waitFor(() => expect(row.querySelector("[data-row-words]")).toBeNull());
   } finally { view.unmount(); }
 });
 

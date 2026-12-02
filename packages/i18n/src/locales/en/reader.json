@@ -588,6 +588,7 @@
     "saidTo": "{{what}} to {{who}}",
     "skills": "Skills",
     "slip": {
+      "to": "Asked {{task}}'s owner",
       "work": "See it in the work"
     },
     "stats": {

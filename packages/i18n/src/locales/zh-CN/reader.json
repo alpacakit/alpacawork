@@ -552,6 +552,7 @@
     "saidTo": "向{{who}}：{{what}}",
     "skills": "技能",
     "slip": {
+      "to": "已请 {{task}} 的负责人",
       "work": "在工作流程中查看"
     },
     "stats": {

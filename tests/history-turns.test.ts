@@ -385,7 +385,11 @@ test('what the Coordinator passed on of your words to a child stands in the pare
     placements: [place('T2', 'owner')], requests: [request('mine', 'T2', 'owner', 2, said('here'), null)] };
   const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child-owner')],
     requests: [request('passed', 'T3', 'child-owner', 2, said('here'), null), request('other', 'T3', 'child-owner', 3, said('elsewhere'), null)] };
-  const page = new ProjectedHistory().read(frame(new FakeRecords([bundle('P1'), parent, child])), 'T2');
+  const history = new ProjectedHistory();
+  // Before the words are recorded here, the child's request is the child's own; once they are, the same History shows it.
+  const before = history.read(frame(new FakeRecords([bundle('P1'), { ...parent, dialogues: [] }, child])), 'T2');
+  assert.equal(before.events.some(event => event.id === 'passed'), false);
+  const page = history.read(frame(new FakeRecords([bundle('P1'), parent, child], pv(2))), 'T2');
   const requests = page.events.filter(event => event.kind === 'request');
   assert.deepEqual(requests.map(event => [event.taskId, event.id, event.turn?.part]).sort(), [['T2', 'mine', 'covered'], ['T3', 'passed', 'covered']]);
 });

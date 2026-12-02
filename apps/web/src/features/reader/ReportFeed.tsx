@@ -583,6 +583,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     openWork(turnKey, EVERYONE);
     const work = feedList.current?.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(turnKey)}"]`);
     if (!work) return;
+    // Focus goes with the eye, so the keys and a screen reader go on from the work, not from the slip left behind.
+    if (!work.hasAttribute("tabindex")) work.setAttribute("tabindex", "-1");
+    work.focus({ preventScroll: true });
     // Once there, its edge lights for a moment, as a row a jump lands on does (lightRow), keeping its own ground.
     scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
   }, [openWork]);
@@ -651,18 +654,20 @@ function TurnLine({ reach, inside = false, end = "bottom-0" }: { reach: TurnReac
 const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, gallery, onFollow, onWork }: { rows: readonly HistoryRow[]; chosen: ReadonlyMap<string, boolean>;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void; onWork?: () => void }) {
   const { reader: t } = useFeedWords();
-  return <li data-request-slips className="relative -mt-1 pb-3 pl-(--gutter)"><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
+  // They hang from the reply: their edge is where its words start, past its mark, and they follow it closely.
+  return <li data-request-slips className="relative -mt-1.5 pb-3 pl-[calc(var(--gutter)+--spacing(5))]"><ul className="m-0 list-none overflow-clip rounded-md bg-well p-0 text-xs [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)]">
     {rows.map(row => {
       const open = chosen.get(row.key) ?? false, name = rowEnds(row), to = "ends" in name ? name.ends[1] : name.own;
-      const elsewhere = to.taskId && to.party !== "self" ? to.taskId : null;
+      const asked = row.report.taskId, elsewhere = asked !== task.id ? asked : null;
+      // Who was asked is what the slip says; what was asked, its first line, follows quietly (on a phone, under it).
       return <li key={row.key} data-report-key={row.key} data-motion-key={row.key} data-history-keep={open ? row.key : undefined} className="border-t border-rule first:border-t-0">
-        <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className="group/row flex min-h-9 w-full items-baseline gap-2 px-3 py-2 text-left text-soft hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">
+        <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className="group/row flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-4 py-2 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">
           <TextMark><Icon name="plane" className="size-3.5 text-muted" /></TextMark>
-          <span className="flex-none">{t("reportFeed.row.kind.request")}</span>
-          <PartyTag end={to} whole />
-          <span dir="auto" className={`min-w-0 flex-1 truncate text-sm text-ink ${open ? "invisible" : ""}`}>{taskStatement(row.report.text, row.report.taskId) || row.report.text}</span>
-          <span className="flex self-center"><DisclosureChevron open={open} /></span></button>
-        <DisclosureBody open={open}><div className="min-w-0 px-3 pt-1 pb-1.5 pl-8.5 text-sm text-ink">
+          <PartyMark party={to.party} />
+          <span data-slip-to className="flex-none font-semibold text-ink">{t("turns.slip.to", { task: asked })}</span>
+          <span dir="auto" className={`min-w-0 flex-1 truncate text-soft narrow:order-last narrow:basis-full narrow:pl-5.5 ${open ? "invisible narrow:hidden" : ""}`}>{taskStatement(row.report.text, row.report.taskId) || row.report.text}</span>
+          <span className="ml-auto flex self-center"><DisclosureChevron open={open} /></span></button>
+        <DisclosureBody open={open}><div className="min-w-0 px-4 pt-1 pb-1.5 pl-9.5 text-sm text-ink narrow:px-3 narrow:pl-8.5">
           <RecordBody report={row.report} task={task} gallery={gallery} onFollow={onFollow} beside={(onWork || elsewhere) && <div className="flex flex-wrap gap-x-4 text-xs">
             {onWork && <button type="button" data-slip-work onClick={onWork} className={SLIP_WAY}>{t("turns.slip.work")}<Icon name="right" className="size-3" /></button>}
             {elsewhere && <button type="button" data-slip-task onClick={event => followReference(event.currentTarget, elsewhere, () => onFollow(elsewhere))} className={SLIP_WAY}>
@@ -671,7 +676,7 @@ const RequestSlips = memo(function RequestSlips({ rows, chosen, onToggle, task, 
     })}</ul></li>;
 }, (a, b) => a.rows.length === b.rows.length && a.rows.every((row, at) => sameRow(row, b.rows[at]!)) && a.rows.every(row => a.chosen.get(row.key) === b.chosen.get(row.key))
   && a.task === b.task && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && !a.onWork === !b.onWork);
-const SLIP_WAY = "inline-flex min-h-7 items-center gap-1 text-soft underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
+const SLIP_WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
@@ -727,7 +732,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
     : taskStatement(plain, home) || kindWord;
   // An instruction's, an answer's or a dialogue's words (yours or the reply) are its body's first line: open, the body says them once.
   const dialogue = report.kind === "dialogue", firstLine = request || report.kind === "answer" || dialogue;
-  const handsOver = !report.note && !!report.description && firstLine, bodySaysIt = open && handsOver;
+  const handsOver = !report.note && (!!report.description || dialogue) && firstLine, bodySaysIt = open && handsOver;
   const wordsLine = useRef<HTMLSpanElement>(null);
   const leaving = useHandOver(bodySaysIt, wordsLine);
   // The head's words are its open heading only where they stay in it; handed over, they are always the closed line.
@@ -750,7 +755,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow }: Recor
       heading ? "text-ink" : faint || dialogue ? "text-soft group-hover/row:text-ink group-data-lit/row:text-ink" : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>}
     {/* A dialogue's reply is what the row is read for: under your words, the Coordinator's, as its main words. */}
     {dialogue && report.description && (!bodySaysIt || leaving) && <span data-row-reply aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-1 flex min-w-0 items-baseline gap-1.5 text-base text-ink">
-      <PartyMark party="coordinator" /><span dir="auto" className="line-clamp-2 min-w-0">{firstReportLine(report.description)}</span></span>}
+      <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -802,7 +807,7 @@ function RecordBody({ report, task, gallery, onFollow, beside, children }: { rep
   const openTaskFile = useViewStore(state => state.openTaskFile);
   // A dialogue's body is your words whole, then the reply.
   const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap text-soft">{report.text}</p> : null;
-  if (!report.description) return <>{yours}{children}</>;
+  if (!report.description) return <>{yours}{children}{yours && <BodyCopy text={() => report.text} beside={beside} />}</>;
   const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
   const sent = request ? splitAttachments(report.description, taskFileUrl(home, "")) : null;

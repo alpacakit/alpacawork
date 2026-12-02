@@ -552,6 +552,7 @@
     "saidTo": "{{who}}へ{{what}}",
     "skills": "スキル",
     "slip": {
+      "to": "{{task}} の責任者へ依頼",
       "work": "作業の流れで見る"
     },
     "stats": {
