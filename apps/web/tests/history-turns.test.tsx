@@ -5,7 +5,7 @@ import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const row = (key: string, minute: number, kind: string, turn?: { key: string; part: string }, more: object = {}) => ({ key, report: { key, id: key, kind, at: at(minute), text: key, taskId: "T1", ...(turn ? { turn } : {}), ...more },
-  flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, way: "by", older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
+  flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
 const head = (version: string): TurnHead => ({ from: at(0), to: null, seats: 1, version, live: false, reasons: [] });
 
 test("a turn's records are its end, its work and what was asked; what waits on somebody is never folded into the work", () => {

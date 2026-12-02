@@ -70,7 +70,7 @@ export const FINISH_MARK = { kind: "approve", tone: "done" } as const satisfies 
 export const STOP_MARK = { kind: "error", tone: "error" } as const satisfies NonNullable<ReportEvent["mark"]>;
 
 /**
- * A record's one colour in the column, said by what it did to the work and never by which way it went: its rail
+ * A record's one colour in the column, said by what it did to the work: its rail
  * mark and the line drawn beside it when it is pointed at or jumped to agree. In the state colours (tone.ts):
  * stopped by a failure (error), finished (done), waiting on you (turn, only while your turn waits on it; once
  * answered it is quiet), or set to work: an instruction or an answer, which wake the one they go to, or a record that
