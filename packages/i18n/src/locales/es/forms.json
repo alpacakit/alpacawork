@@ -90,6 +90,7 @@
     "reportDescriptionHint": "Detalles e imágenes en Markdown",
     "reportTitle": "Título en el Historial",
     "reportTitleHint": "Lo esencial del informe, en una línea",
+    "restoreChoice": "Quitar la pausa (vuelve a {{state}})",
     "restoreDescription": "Vuelve al estado que tenía antes de la pausa.",
     "restoreTitle": "Reanudada",
     "statePick": "Cambiar estado",

@@ -31,9 +31,10 @@ import { FormField, useServerForm } from "./server-form";
 const leadsTo = (task: Task, choice: StateChoice): TaskState =>
   choice === "unhold" ? task.baseState : REPORT_STATE[choice];
 
-/** A state's word, as the state label says it. */
-function StateWord({ state }: { state: TaskState }) {
-  return <span className="min-w-0 flex-1 truncate">{useStateLook(state).word}</span>;
+/** A choice's word: the state it leads to, as the state label says it; lifting a hold says so and where it returns. */
+function StateWord({ state, unhold }: { state: TaskState; unhold: boolean }) {
+  const { t } = useTranslation("forms"), word = useStateLook(state).word;
+  return <span className="min-w-0 flex-1 truncate">{unhold ? t("reportForm.restoreChoice", { state: word }) : word}</span>;
 }
 
 /** The choices as a menu's rows (components/ui/menu-rows): the picked one ticked and filled; ↑ ↓ move it. */
@@ -59,7 +60,7 @@ function StateChoices({ task, choices, value, onChange, disabled }: {
             tabIndex={checked ? 0 : -1} disabled={disabled} onClick={() => onChange(choice)} className={menuRow(checked)}>
             <MenuTick checked={checked} />
             <StateIcon state={state} className="size-3.5 flex-none" />
-            <StateWord state={state} />
+            <StateWord state={state} unhold={choice === "unhold"} />
           </button>
         );
       })}

@@ -90,6 +90,7 @@
     "reportDescriptionHint": "Detalhes e imagens em Markdown",
     "reportTitle": "Título no Histórico",
     "reportTitleHint": "O ponto principal do relatório, em uma linha",
+    "restoreChoice": "Retirar o adiamento (volta a {{state}})",
     "restoreDescription": "Volta ao status de antes do adiamento.",
     "restoreTitle": "Retomada",
     "statePick": "Mudar status",

@@ -136,3 +136,23 @@ for (const manager of ['parent', 'human'] as const) test(`${manager} CLI restori
     assert.equal((await f.get(child.id)).hash, before.hash);
   } finally { await server.close(); release(); }
 });
+
+test('the parent ends a held child by stopping it, which lifts the hold; the held child is told who can lift it', async t => {
+  const f = await taskFlow(t), parent = await f.task('Parent'), own = await f.work(parent);
+  const child = await f.task('Child', { parentId: parent.id }), target = await f.work(child, own);
+  const releases = [own, target].map(run => lock(f.root, run.runId));
+  await f.person(child.id, 'held');
+  const server = await startServer(f.root, 0);
+  try {
+    const as = (run: typeof own) => ({ ALPACAWORK_RUN: run.runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(f.root, run.runId) });
+    const done = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'done', '--title', 'Done', '--description-file', '-',
+      '--expected-task-hash', (await f.get(child.id)).hash], as(target), 'Finished');
+    assert.notEqual(done.code, 0);
+    assert.match(JSON.parse(done.stderr).error.message, /owner of the parent Task, the coordinator or a person can take the hold off/);
+    const stop = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'stopped',
+      '--expected-task-hash', (await f.get(child.id)).hash], as(own));
+    assert.equal(stop.code, 0, stop.stderr);
+    const after = await f.get(child.id);
+    assert.deepEqual([after.meta.baseState, after.meta.hold], ['stopped', false]);
+  } finally { await server.close(); releases.forEach(release => release()); }
+});

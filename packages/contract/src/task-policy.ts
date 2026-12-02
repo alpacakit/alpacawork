@@ -178,9 +178,11 @@ export const TASK_POLICY = {
       f.end!.questions === 0 && f.end!.requests === 0 && !f.end!.awaitingAtEnd, change('no_report', { baseState: 'error' })],
     ['T15', f => ['run_no_report', 'answer', 'withdraw', 'hold', 'unhold'].includes(f.action), keep('base_unchanged')],
   ]),
-  // Unhold authority belongs to command-access's restore grant; explicit still protects user-only decisions.
+  // Who may lift a hold or stop a Task is command-access's (restore and stop grants): whoever may lift a hold may also
+  // stop the held Task, and the stop lifts it. Explicit still protects the user's own decisions: holding, resuming a
+  // stopped Task, and accepting a held review.
   hold: table<OperationFacts>([
-    ['H01', f => (['hold', 'resume'].includes(f.action) || f.hold && ['confirm', 'stop'].includes(f.action)) && !f.explicit, reject('explicit_user_decision_required')],
+    ['H01', f => (['hold', 'resume'].includes(f.action) || f.hold && f.action === 'confirm') && !f.explicit, reject('explicit_user_decision_required')],
     ['H02', f => f.action === 'hold', change('hold', { hold: true })],
     ['H03', f => f.action === 'unhold', change('unhold', { hold: false })],
     ['H04', f => ['resume', 'confirm', 'stop'].includes(f.action), change('explicit_release', { hold: false })],

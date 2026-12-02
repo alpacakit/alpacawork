@@ -330,7 +330,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
   for (const act of acts) {
     const row: Row = ACTIONS[act];
     if (caller.kind === 'run' && facts.runState === 'held' && !row.whileHeld)
-      return new Problem(PROBLEM_CODE.forbidden, `${act} is not for a Run while its own Task is held`, { action: act },
+      return new Problem(PROBLEM_CODE.forbidden, `${act} is not for a Run while its own Task is held. The owner of the parent Task, the coordinator or a person can take the hold off (task report --task <ID> --state <baseState>); until then, report doing, ask a question or add a record`, { action: act },
         { reason: { kind: 'not_for_run_while_own_task_held', action: String(act) } });
     if (!row.grants.some(([seat, ...conditions]) => seated(seat, caller, actor, action, facts.task) &&
         conditions.every(condition => meets(condition, caller, action, facts))))

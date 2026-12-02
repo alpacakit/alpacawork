@@ -90,6 +90,7 @@
     "reportDescriptionHint": "詳しい内容や画像を Markdown で",
     "reportTitle": "履歴に残す題",
     "reportTitleHint": "報告の要点を1行で",
+    "restoreChoice": "保留を外す（{{state}}に戻る）",
     "restoreDescription": "保留前の状態に戻します。",
     "restoreTitle": "保留を解除",
     "statePick": "状態を変更",
