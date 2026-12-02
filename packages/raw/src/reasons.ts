@@ -4,7 +4,8 @@ export const TAKEN = ['adopted', 'fix', 'redo', 'dropped'] as const;
 export const REQUEST_DECISIONS = [...TAKEN, 'continue'] as const;
 export const ANSWER_DECISIONS = [...TAKEN, 'later'] as const;
 export const DECISION_CODES = [...REQUEST_DECISIONS, 'later'] as const;
-export const settlesResult = (code: typeof DECISION_CODES[number]) => code !== 'later' && code !== 'continue';
+export const settlesResult = (code: typeof DECISION_CODES[number]) =>
+  (TAKEN as readonly typeof DECISION_CODES[number][]).includes(code);
 export const CAUSES = ['unclear_request', 'misread', 'shortfall', 'premise_changed', 'external', 'other'] as const;
 export const ASPECTS = ['look_feel', 'behavior', 'wording', 'speed', 'scope', 'presentation'] as const;
 export const PLACED_AS = ['default', 'policy', 'lighter', 'exception'] as const;
@@ -58,7 +59,7 @@ export const aspectsSchema = z.array(z.enum(ASPECTS)).max(ASPECTS.length)
   .refine(aspects => new Set(aspects).size === aspects.length, 'Name each aspect once');
 const id = z.string().min(1).max(128);
 export const takenReasonSchema = z.strictObject({ code: z.enum(DECISION_CODES), cause: z.enum(CAUSES).nullable(), aspects: aspectsSchema,
-  note: reasonNoteSchema.optional(), of: id.nullable() })
+  note: reasonNoteSchema.optional() })
   .refine(taken => needsCause(taken.code) === (taken.cause !== null), 'Only fix, redo and dropped take a cause')
   .refine(taken => needsCause(taken.code) || !taken.aspects.length, 'Only fix, redo and dropped take aspects')
   .superRefine(({ cause, note }, ctx) => {
@@ -81,11 +82,12 @@ export type TakenReason = z.infer<typeof takenReasonSchema>;
 export type PlacedReason = z.infer<typeof placedReasonSchema>;
 export type TriggerReason = z.infer<typeof triggerReasonSchema>;
 
+export const decisionOriginSchema = z.enum(['request', 'answer', 'release', 'stop', 'review', 'own_done', 'standalone']);
 export const resultDecisionSchema = z.strictObject({
-  id: id, task: id, source: id, at: z.string(), origin: z.enum(['request', 'answer', 'release', 'stop', 'review', 'own_done', 'standalone']),
+  id: id, task: id, source: id, at: z.string(), origin: decisionOriginSchema,
   actor: z.enum(['user', 'coordinator', 'agent']), actorTask: id.nullable(), actorPlacement: id.nullable(),
   actorRun: id.nullable(), actorContext: z.strictObject({ kind: z.literal('main'), provider: z.enum(['claude', 'codex', 'mcp']),
     conversationId: z.string(), quote: z.string().optional(), message: z.string().optional() }).nullable(), subjectRequest: id.nullable(), subjectRun: id.nullable(), subjectLog: id.nullable(),
-  question: id.nullable(), followup: z.enum(['same_goal', 'new_goal', 'next_request']).nullable(), taken: takenReasonSchema,
+  question: id.nullable(), taken: takenReasonSchema,
 });
 export type ResultDecision = z.infer<typeof resultDecisionSchema>;

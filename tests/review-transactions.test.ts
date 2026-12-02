@@ -336,17 +336,18 @@ test('the reviewed Run is the seat\'s latest owner Run, as the ball reads it: a 
 
 test('over HTTP a review leaves waiting only by its confirmation or send-back', async t => {
   const h = await setupReview(t, { userRequested: true }), server = await serve(h);
-  const post = async (body: Record<string, unknown>) => {
-    const response = await fetch(new URL('/api/commands/task/report', server.url), { method: 'POST',
+  const post = async (body: Record<string, unknown>, command = 'report') => {
+    const response = await fetch(new URL(`/api/commands/task/${command}`, server.url), { method: 'POST',
       headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return [response.status, (await response.json() as { error: { code: string } }).error.code];
   };
   const base = { task: h.task.id, expectedTaskHash: h.expectedTaskHash };
-  const refused = [randomUUID(), randomUUID(), randomUUID()];
+  const refused = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   assert.deepEqual(await post({ ...base, state: 'waiting', title: 'Clear wait',
     description: 'Try to clear the review reason.', opId: refused[0] }), [409, 'conflict']);
   assert.deepEqual(await post({ ...base, state: 'doing', opId: refused[1] }), [403, 'forbidden']);
   assert.deepEqual(await post({ ...base, state: 'done', title: 'Done', description: 'The result is ready for review.', opId: refused[2] }), [400, 'invalid_input']);
+  assert.deepEqual(await post({ ...base, decision: 'fix', cause: 'shortfall', opId: refused[3] }, 'decide'), [400, 'invalid_input']);
   const task = (await readControlTree(h.root)).tasks.find(item => item.id === h.task.id)!;
   assert.equal(task.state, 'waiting');
   assert.equal(task.log.some(entry => (refused as readonly string[]).includes(entry.id)), false);

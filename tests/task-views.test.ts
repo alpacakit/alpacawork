@@ -132,7 +132,7 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     const h = await setup(t);
     const plain = (await cli(h.root, ['task', 'get', '--task', h.child.id]));
     assert.equal(plain.code, 0);
-    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'decisionsMade', 'dependencies', 'errors', 'incomingQuestions',
+    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'answersGiven', 'decisionsMade', 'dependencies', 'errors', 'incomingQuestions',
         'questions', 'relevantAnswers', 'requestedByUser', 'result', 'reviewRun', 'shelf', 'task']);
     assert.deepEqual(plain.json.shelf, { listed: true, shelvedBy: [], restoreTarget: null });
     assert.deepEqual(plain.json.dependencies, { after: [], started: false, waiting: false });
@@ -229,11 +229,11 @@ test('an instruction without a prior result reports an ignored decision', async 
     const sent = await send();
     assert.equal(sent.outcome.kind, 'request_accepted');
     const read = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--include', 'reasons'])).json;
-    assert.equal(sent.ignoredTaken, true);
+    assert.equal(sent.ignoredDecision, true);
     await t.test('retrying the same instruction returns the same receipt with its ignored decision', async () => {
         const replay = await send();
         assert.deepEqual(replay.outcome, sent.outcome);
-        assert.equal(replay.ignoredTaken, true);
+        assert.equal(replay.ignoredDecision, true);
     });
     assert.deepEqual(read.reasons, []);
     // The question the instruction came instead of an answer to names it.
@@ -963,6 +963,6 @@ test('a follow-up to a returned member result needs a decision and links it to t
         const followUp = randomUUID();
         await send(followUp, 'fix');
         const reason = (await tasks.get(h.top.id)).meta.log.find(entry => entry.id === followUp)?.decisions?.[0];
-        assert.deepEqual(reason?.taken, { code: 'fix', cause: 'shortfall', aspects: ['behavior'], of: first });
+        assert.deepEqual([reason?.taken, reason?.subjectRequest], [{ code: 'fix', cause: 'shortfall', aspects: ['behavior'] }, first]);
     });
 });

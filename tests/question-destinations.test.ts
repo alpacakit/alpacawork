@@ -105,7 +105,10 @@ test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separa
   assert.deepEqual(top.userQuestions?.map(q => [q.taskId, q.id]), [[h.top.id, q2]], 'Q1 is not a human question');
   await h.answer(h.top.id, q2);
   assert.equal((await h.current(h.child.id)).questions[0].id, q1, 'Q2 answer cannot close Q1');
-  await h.answer(h.child.id, q1, parent);
+  const answered = await h.answer(h.child.id, q1, parent);
+  const parentView = await h.current(h.top.id);
+  assert.deepEqual(parentView.answersGiven.map(({ answerId }: { answerId: string }) => answerId), [answered.outcome.opId]);
+  assert.deepEqual(parentView.decisionsMade, []);
   const records = (await h.current(h.child.id, '--include', 'closedQuestions')).questions;
   assert.deepEqual(records.map(q=>q.state), ['answered']);
   const returns = h.f.store(store => store.readReturns());
@@ -136,7 +139,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.equal(missing.code, 2);
   assert.match(JSON.parse(missing.stderr).error.message, /still deciding.*also give --cause/);
   assert.deepEqual(JSON.parse(missing.stderr).error.reason,
-    { kind: 'answer_taken_required', choices: 'adopted|fix|redo|dropped|later' });
+    { kind: 'answer_decision_required', choices: 'adopted|fix|redo|dropped|later' });
   const note = 'The toolbar covers the title.';
   const flags = ['--decision', 'fix', '--cause', 'shortfall', '--aspects', 'look_feel', '--note'];
   const saved = await call(h.server.url, [...args, ...flags, note], coordinator);
@@ -156,12 +159,12 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.notEqual(previous.version, before.version);
   const [{ next: after, question: answeredQuestion, ...verdict }] = previous.verdicts;
   assert.deepEqual(verdict, { code: 'fix', cause: 'shortfall', aspects: ['look_feel'], note,
-    at: read.task.log.find((entry: { id: string }) => entry.id === answerId).at, by: 'coordinator' });
+    at: read.task.log.find((entry: { id: string }) => entry.id === answerId).at, by: 'coordinator', origin: 'answer' });
   assert.deepEqual(answeredQuestion, { id: question, title: (await h.current(task.id, '--question', question)).question.title, askedTo: null });
   assert.deepEqual([after?.later, after?.last.end, next.verdicts], [true, 'reported', []]);
   const followUp = read.task.log.find((entry: { runId?: string; title?: string }) => entry.runId === resumed.runId && entry.title === 'done report');
   assert.equal(after?.at, followUp.at);
-  const grouped = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
+  const grouped = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'decision']));
   assert.equal(grouped.breakdown?.rows.find(row => row.key === 'fix')?.turns, 1);
   const unit = analysisUnitValuesSchema.parse(await call(h.server.url, ['analysis', 'task', '--task', task.id]));
   assert.equal(unit.decisions.total, 1);
@@ -169,7 +172,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   const trace = analysisTraceViewSchema.parse(await call(h.server.url, ['analysis', 'trace', '--task', task.id]));
   const judged = trace.marks.find(mark => mark.kind === 'answer' && mark.question === question);
   assert.ok(judged?.kind === 'answer');
-  assert.deepEqual([judged.taken?.of, judged.taken?.note], [initial, note]);
+  assert.equal(judged.taken?.note, note);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   assert.equal(findings.total, 1);
   assert.equal(findings.findings[0]?.taken?.note, note);
@@ -177,7 +180,7 @@ test('a coordinator’s CLI answer records a send-back in History, follows its n
   assert.deepEqual(findings.findings[0]?.evidence.at(-1), { run: owner.runId });
   const adoption = ['--instruction-file', body, '--decision', 'adopted'];
   await call(h.server.url, ['task', 'answer', '--task', task.id, '--question', otherQuestion, ...adoption], coordinator);
-  const withBoth = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'taken']));
+  const withBoth = analysisTurnsListSchema.parse(await call(h.server.url, ['analysis', 'turns', '--task', task.id, '--by', 'decision']));
   assert.deepEqual(withBoth.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]),
     [['adopted', 1], ['fix', 1]]);
   const allDecisions = analysisUnitValuesSchema.parse(await call(h.server.url, ['analysis', 'task', '--task', task.id]));
@@ -197,7 +200,7 @@ test('late answers use the same acceptance rules and check the verdict when repl
   const answerArgs = (task: string, question: string) =>
     ['task', 'answer', '--task', task, '--question', question, '--instruction-file', textFile('Keep the layout.'), '--op-id', randomUUID()];
   const invalid = await run(h.server.url, [...answerArgs(h.child.id, consult), '--decision', 'later'], h.env(h.parent));
-  assert.equal(JSON.parse(invalid.stderr).error.reason.kind, 'answer_taken_needs_accept_question');
+  assert.equal(JSON.parse(invalid.stderr).error.reason.kind, 'answer_decision_needs_accept_question');
   const task = await h.f.task('Accept a result', { parentId: h.top.id, values: {
     decide: [{ decide_kind: 'accept', decide_question: 'Keep the layout?' }],
   } });
@@ -226,13 +229,17 @@ test('late answers use the same acceptance rules and check the verdict when repl
   const required = await run(h.server.url, ordinary, env);
   assert.equal(required.code, 2);
   assert.ok(JSON.parse(required.stderr).error.message.includes(`for request ${request} (Run ${follow.runId})`));
-  await call(h.server.url, [...ordinary, '--decision', 'adopted'], env);
+  const adopted = await call(h.server.url, [...ordinary, '--decision', 'adopted'], env);
+  const parent = await h.current(h.top.id);
+  assert.deepEqual(parent.decisionsMade.map(({ source, origin }: { source: string; origin: string }) => [source, origin]),
+    [[accepted.outcome.opId, 'answer'], [adopted.outcome.opId, 'request']]);
   const initial = h.f.run(owner).requestId;
   const reasons = (await h.current(task.id, '--include', 'reasons')).reasons;
   assert.deepEqual(reasons.map(({ on, taken }: { on: string; taken: { code: string; of: unknown } }) => [on, taken.code, taken.of]),
     [['answer', 'fix', { run: owner.runId, request: initial, result: owner.runId }], ['request', 'adopted', { run: follow.runId, request, result: (await h.f.get(task.id)).meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id }]]);
   const turns = await h.turns(task.id, initial, request);
-  assert.deepEqual([turns[initial]?.verdicts[0]?.code, turns[initial]?.verdicts[0]?.question?.askedTo, turns[request]?.verdicts[0]?.code], ['fix', h.top.id, 'adopted']);
+  assert.deepEqual([turns[initial]?.verdicts[0]?.code, turns[initial]?.verdicts[0]?.question?.askedTo,
+    turns[request]?.verdicts[0]?.code, turns[request]?.verdicts[0]?.origin], ['fix', h.top.id, 'adopted', 'request']);
   const parentTurn = h.f.run(h.parent).requestId;
   const parentWork = (await h.turns(h.top.id, parentTurn))[parentTurn]!;
   const childJobs = parentWork.jobs.filter(job => [initial, request].includes(job.id));
@@ -296,7 +303,7 @@ test('ordinary send-back has no target while the latest instruction is asking fo
   const sent = await call(h.server.url, [...await h.requestArgs(task.id), '--decision', 'fix', '--cause', 'shortfall'],
     { CODEX_THREAD_ID: 'synthetic-coordinator' });
   assert.equal(sent.outcome.kind, 'request_accepted');
-  assert.equal(sent.ignoredTaken, true);
+  assert.equal(sent.ignoredDecision, true);
   assert.deepEqual((await h.current(task.id, '--include', 'reasons')).reasons, []);
 });
 
@@ -319,8 +326,8 @@ test('a result reported in a continuation is judged in its own turn', async t =>
   const sent = await call(h.server.url, [...await h.requestArgs(task.id), '--decision', 'fix', '--cause', 'shortfall']);
   const original = h.f.run(owner).requestId, reporterRequest = h.f.run(follow).requestId;
   const revised = await h.f.get(task.id);
-  const verdict = revised.meta.log.find(entry => entry.id === sent.outcome.opId)?.decisions?.[0]?.taken;
-  assert.equal(verdict?.of, reporterRequest);
+  const verdict = revised.meta.log.find(entry => entry.id === sent.outcome.opId)?.decisions?.[0];
+  assert.equal(verdict?.subjectRequest, reporterRequest);
   const turns = await h.turns(task.id, original, answer.outcome.opId);
   assert.deepEqual(turns[original]?.verdicts, []);
   assert.deepEqual(turns[answer.outcome.opId]?.verdicts.map(item => item.code), ['fix']);
@@ -335,7 +342,7 @@ test('a result reported in a continuation is judged in its own turn', async t =>
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   const rework = findings.findings.find(finding => finding.id === `rework:${sent.outcome.opId}`);
   assert.deepEqual(rework?.evidence.at(-1), { run: follow.runId });
-  assert.deepEqual(laterInstructions(revised.meta.log, [revised.meta.log]).decisions, [{ by: 'user', taken: verdict }]);
+  assert.deepEqual(laterInstructions(revised.meta.log, [revised.meta.log]).decisions, [{ by: 'user', taken: verdict?.taken }]);
 });
 
 test('a second result one Run reports is judged apart from the first', async t => {
@@ -349,8 +356,8 @@ test('a second result one Run reports is judged apart from the first', async t =
   await h.f.report(owner, 'done');
   h.f.end(owner);
   const sent = await call(h.server.url, [...await h.requestArgs(task.id), '--decision', 'fix', '--cause', 'shortfall']);
-  const verdict = (await h.f.get(task.id)).meta.log.find(entry => entry.id === sent.outcome.opId)?.decisions?.[0]?.taken;
-  assert.deepEqual([verdict?.code, verdict?.of], ['fix', h.f.run(owner).requestId]);
+  const verdict = (await h.f.get(task.id)).meta.log.find(entry => entry.id === sent.outcome.opId)?.decisions?.[0];
+  assert.deepEqual([verdict?.taken.code, verdict?.subjectRequest], ['fix', h.f.run(owner).requestId]);
 });
 
 test('a late send-back taken into a running conversation follows the receiving Run', async t => {
@@ -404,7 +411,7 @@ test('an acceptance question without a Run can receive a plain AI answer and ref
   const args = ['task', 'answer', '--task', h.child.id, '--question', id, '--instruction-file', textFile('Please revise.')];
   const env = h.env(h.parent);
   const refused = await run(h.server.url, [...args, '--decision', 'fix', '--cause', 'shortfall'], env);
-  assert.equal(JSON.parse(refused.stderr).error.reason.kind, 'answer_taken_needs_run');
+  assert.equal(JSON.parse(refused.stderr).error.reason.kind, 'answer_decision_needs_run');
   assert.equal((await call(h.server.url, args, env)).outcome.kind, 'answered');
 });
 

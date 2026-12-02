@@ -59,7 +59,7 @@ test('the reason migration preserves legacy fix topics and restores immutable hi
   } finally { db.close(); }
 });
 
-test('the decision migration retains undecided follow-ups, unknowable targets, and non-decision reasons', () => {
+test('the decision migration keeps the result known at the decision time and preserves unrelated reasons', () => {
   const db = new DatabaseSync(':memory:');
   db.function('alpacawork_data_migration', name => {
     if (name === 'result-decisions-v1') migrateResultDecisions(db);
@@ -79,10 +79,16 @@ test('the decision migration retains undecided follow-ups, unknowable targets, a
       VALUES ('placement','T2','agent','codex',1,1,?)`).run(at);
     const request = db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
       VALUES (?,'T2','placement',1,?,'new','Continue','instruction','{"kind":"human"}',?,'queued',?)`);
-    for (const [id, code] of [['Q2', 'new_request'], ['Q3', 'addition']])
-      request.run(id!, 'b'.repeat(64), at, JSON.stringify({ taken: { code, cause: null, aspects: [], of: null }, placed: { code: 'policy' } }));
+    request.run('Q1', 'b'.repeat(64), '2026-12-01T23:00:00.000Z', null);
+    for (const [id, code, of] of [['Q2', 'new_request', 'Q1'], ['Q3', 'addition', null], ['Q4', 'adopted', 'Q1']] as const)
+      request.run(id, 'b'.repeat(64), at, JSON.stringify({ taken: { code, cause: null, aspects: [], of }, placed: { code: 'policy' } }));
+    const run = db.prepare('INSERT INTO runs(id,record) VALUES (?,?)');
+    for (const [attempt, ended_at] of ['2026-12-01T23:30:00.000Z', '2026-12-02T00:30:00.000Z'].entries())
+      run.run(attempt + 1, JSON.stringify({ id: `R${attempt + 1}`, attempt, state: 'succeeded', role: 'owner',
+        task: 'T2', placementId: 'placement', requestId: 'Q1', ended_at }));
     const actor = { kind: 'human' };
     const rows = [
+      { id: 'first-result', kind: 'reported', fromState: 'doing', toState: 'done', runId: 'R1', at: '2026-12-01T23:25:00.000Z' },
       { id: 'submission', kind: 'reported', fromState: 'done', toState: 'waiting' },
       { id: 'approval', kind: 'review_approved', fromState: 'waiting', toState: 'done' },
       { id: 'adjust', kind: 'reported', fromState: 'done', toState: 'done', reason: {
@@ -93,12 +99,14 @@ test('the decision migration retains undecided follow-ups, unknowable targets, a
     for (const [i, row] of rows.entries()) db.prepare("INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,'task',?,?)")
       .run(row.id, i, JSON.stringify({ actor, at, title: null, description: null, ...row }));
     db.exec(sql(migration));
-    assert.deepEqual(db.prepare(`SELECT source_id,code,followup,subject_log_id,actor_task_id,actor_run_id FROM result_decisions ORDER BY rowid`)
+    assert.deepEqual(db.prepare(`SELECT source_id,code,subject_request_id,subject_run_id,subject_log_id,actor_task_id,actor_run_id
+      FROM result_decisions ORDER BY rowid`)
       .all().map(Object.values), [
-      ['Q2', 'continue', 'new_goal', null, null, null],
-      ['Q3', 'continue', 'same_goal', null, null, null],
-      ['approval', 'adopted', null, 'submission', null, null],
-      ['adjust', 'dropped', null, null, 'T2', null],
+      ['Q2', 'continue', 'Q1', 'R1', 'first-result', null, null],
+      ['Q3', 'continue', null, null, null, null, null],
+      ['Q4', 'adopted', 'Q1', 'R1', 'first-result', null, null],
+      ['approval', 'adopted', null, null, 'submission', null, null],
+      ['adjust', 'dropped', null, null, null, 'T2', null],
     ]);
     assert.deepEqual(JSON.parse(String(db.prepare("SELECT reason FROM requests WHERE id='Q2'").get()?.reason)), { placed: { code: 'policy' } });
     assert.deepEqual(JSON.parse(String(db.prepare("SELECT entry FROM task_log WHERE id='adjust'").get()?.entry)).reason, {

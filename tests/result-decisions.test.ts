@@ -7,6 +7,7 @@ import { readTaskView } from '@alpacawork/backend/test-dist/control/task-views.j
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { autoAdoptChildren, recordResultDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
+import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
@@ -113,7 +114,7 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   const childView = await readTaskView(f.root, use!.id, { include: ['reasons'] }, null);
   assert.ok(childView.reasons?.some(reason => reason.on === 'own_done' && reason.log === done.outcome.opId));
   const parentView = await readTaskView(f.root, parent.id, {}, null);
-  assert.ok(parentView.decisionsMade?.some(decision => 'origin' in decision && decision.origin === 'own_done'));
+  assert.ok(parentView.decisionsMade?.some(decision => decision.origin === 'own_done'));
 
   const { frame } = await readWorkspaceProjection(f.root);
   const history = new ProjectedHistory();
@@ -152,7 +153,9 @@ test('a person accepts a submitted snapshot without a Run and no child decision 
   const ready = parent;
   await f.report(ready, 'done');
   f.end(ready);
-  const approval = { task: ready.id, decision: 'adopted', result: ready.runId } as const;
+  const submitted = await readTaskView(f.root, ready.id, {}, null);
+  assert.ok(submitted.result);
+  const approval = { task: ready.id, decision: 'adopted', result: submitted.result } as const;
   await assert.rejects(decideTask(f.root, approval, randomUUID(), human, human), { code: 'invalid_input',
     reason: { kind: 'review_requires_expected_task_hash' } });
   const expectedTaskHash = (await f.get(ready.id)).hash;
@@ -178,9 +181,42 @@ test('a person accepts a submitted snapshot without a Run and no child decision 
   await f.ask(continued, 'user');
   f.end(continued);
   await new ReturnRouter(f.root).pass(undefined, { project: f.project });
-  await assert.rejects(decideTask(f.root, { task: asking.id, decision: 'adopted' }, randomUUID(), human, human), { code: 'conflict' });
+  await assert.rejects(decideTask(f.root, { task: asking.id, decision: 'adopted' }, randomUUID(), human, human),
+    { code: 'conflict', message: /task report --state done/ });
   assert.equal(await f.state(asking.id), 'doing');
   await f.person(asking.id, 'done');
   assert.equal(await f.state(asking.id), 'done');
   assert.equal(f.store(runs => runs.connection.prepare('SELECT 1 FROM result_decisions WHERE task_id=?').get(child.id)), undefined);
+});
+
+test('accepting a review enforces the same decision already recorded for the user seat', async t => {
+  const f = await taskFlow(t), owner = await f.work(await f.task('Review', { userRequested: true }));
+  await f.report(owner, 'done');
+  f.end(owner);
+  const task = await f.get(owner.id);
+  const coordinator = { kind: 'main', provider: 'codex', conversationId: 'synthetic-coordinator' } as const;
+  const legacy = randomUUID();
+  await withControlWrite(f.root, tx => recordResultDecision(tx,
+    { task, source: legacy, at: new Date().toISOString(), actor: coordinator },
+    { origin: 'standalone', options: { decision: 'fix', cause: 'shortfall' } }));
+  await assert.rejects(decideTask(f.root, { task: task.id, decision: 'adopted', result: owner.runId,
+    expectedTaskHash: task.hash, expectedPlacementRevision: 1 }, randomUUID(), human, human), { code: 'conflict' });
+  assert.deepEqual([(await f.get(task.id)).hash, await f.state(task.id)], [task.hash, 'waiting']);
+  assert.deepEqual(f.store(store => store.connection.prepare('SELECT source_id FROM result_decisions').all().map(row => row.source_id)), [legacy]);
+});
+
+test('a user can stop and set aside an available result, and a retry keeps the original decision', async t => {
+  const f = await taskFlow(t), reports = new TaskReportService(f.root);
+  const owner = await f.work(await f.task('Review', { userRequested: true }));
+  await f.report(owner, 'done');
+  f.end(owner);
+  const input = { task: owner.id, state: 'stopped', decision: 'dropped', cause: 'other', note: 'The work no longer applies.',
+    expectedTaskHash: (await f.get(owner.id)).hash, opId: randomUUID() } as const;
+  const stopped = await reports.report(input, human, human);
+  assert.deepEqual([stopped.task.state, stopped.ignoredDecision], ['stopped', undefined]);
+  assert.deepEqual(await reports.report(input, human, human), stopped);
+  await assert.rejects(reports.report({ ...input, note: 'Different reason.' }, human, human), { code: 'idempotency_conflict' });
+  const view = await readTaskView(f.root, owner.id, { include: ['reasons'] }, null);
+  assert.deepEqual(view.reasons?.map(reason => [reason.log, reason.on, reason.taken?.code, reason.taken?.of?.run]),
+    [[input.opId, 'stop', 'dropped', owner.runId]]);
 });

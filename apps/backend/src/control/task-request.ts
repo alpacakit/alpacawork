@@ -36,7 +36,7 @@ export class TaskRequestService {
         if (!isAnswer) assertQuestionReplyApplicable(task.id, question, questionSnapshot(tasks.related(task.id).tasks));
         // The same answer replay stays an answer, even though its first commit closed the question.
         if (isAnswer) {
-          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, asked: question.asked, decision: input, actorRun: caller.kind === 'run' ? caller.runId : null },
+          answer(tx, { actor, taskId: input.task, questionId, body: input.body, opId: input.opId, decision: input, actorRun: caller.kind === 'run' ? caller.runId : null },
             screenAnswer(db, actor, task.id, questionId));
           return { task: controlTaskHead(tasks.get(input.task)), outcome: { kind: 'answered' as const, opId: input.opId } };
         }
@@ -65,7 +65,7 @@ export class TaskRequestService {
 
   async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
     const { expectedTaskHash, expectedPlacementRevision } = input;
-    const { ignoredTaken, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
+    const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
       targetPlacementId: input.agent, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
@@ -74,7 +74,7 @@ export class TaskRequestService {
       reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
-    return { task: controlTaskHead(task), ...(ignoredTaken && { ignoredTaken: true }),
+    return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
       outcome: { kind: 'request_accepted', opId: input.opId, request } };
   }
 }

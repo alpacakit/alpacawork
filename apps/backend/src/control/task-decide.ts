@@ -23,8 +23,12 @@ export async function decideTask(root: string, input: z.output<typeof taskDecide
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to different input');
       return { task: controlTaskHead(task), outcome: { kind: 'recorded' as const, opId: source } };
     }
+    const pendingReview = speaksForUser(actor) && currentReview(task.meta);
+    if (pendingReview && input.decision !== 'adopted')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Use task request --decision fix to send the result back, or task report --state stopped to stop.',
+        undefined, { reason: { kind: 'review_requires_adopted_decision' } });
     const review = speaksForUser(actor) && input.decision === 'adopted' && (existing?.origin === 'review' ||
-      currentReview(task.meta) || input.result !== undefined && submittedReview(tx, task, input.result));
+      pendingReview || input.result !== undefined && submittedReview(tx, task, input.result));
     if (review) {
       new ReviewService(root).approve(tx, { taskId: task.id, operationId: source,
         expectedTaskHash: input.expectedTaskHash, expectedPlacementRevision: input.expectedPlacementRevision,

@@ -1,5 +1,4 @@
 import type { ActionReason } from '@alpacawork/raw';
-import type { AskedLog } from '@alpacawork/raw/questions';
 import { recordResultDecision, type AnswerDecisionOptions } from './result-decisions.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 /**
@@ -98,12 +97,10 @@ export function ask(tx: ControlTx, input: { actor: TaskActor; runId: RunId; task
  * Run. TaskRequestService calls it for task answer.
  */
 export function answer(tx: ControlTx, input: { actor: TaskActor; taskId: string; questionId: string; body: string;
-  opId: string; asked: AskedLog; decision: AnswerDecisionOptions; actorRun: string | null }, userWords: string | null = null): void {
+  opId: string; decision: AnswerDecisionOptions; actorRun: string | null }, userWords: string | null = null): void {
   const tasks = tasksIn(tx), task = tasks.get(input.taskId);
-  const { actor, taskId, questionId, body, opId, decision: { decision: taken, cause, aspects, note: causeNote, result } } = input;
-  const fingerprint = operationFingerprint({ actor, taskId, questionId, body, opId, ...(result === undefined ? {} : { result }),
-    taken: taken === undefined ? undefined : { code: taken, cause: cause ?? null, aspects: aspects ?? [],
-      of: input.asked.runId, ...(causeNote === undefined ? {} : { note: causeNote }) } });
+  const { actor, taskId, questionId, body, opId, decision: { decision, cause, aspects, note, result } } = input;
+  const fingerprint = operationFingerprint({ actor, taskId, questionId, body, opId, decision, cause, aspects: aspects ?? [], note, result });
   if (replayed(tx, task, input.opId, 'answered', fingerprint)) return;
   assertWritable(task);
   const { asked } = assertQuestionOpen(task.id, task.meta.log, input.questionId);

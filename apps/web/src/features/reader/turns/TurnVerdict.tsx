@@ -27,8 +27,8 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
 export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
   const { t, clock } = useTurnWords();
-  const took = verdict.code === "adopted" && verdict.followup === "next_request" ? t("turns.followup.next_request") : t(`turns.took.${verdict.code}`);
-  const rowWords = useRowWords(), fallback = `turns.took.${verdict.code}`;
+  const fallback = verdict.code === "adopted" && verdict.origin === "request" ? "turns.followup.next_request" : `turns.took.${verdict.code}` as const;
+  const rowWords = useRowWords(), took = t(fallback);
   const said = verdict.code === "continue" ? rowWords("record", ends, { what: took }, fallback)
     : rowWords("verdict", ends, { took }, fallback);
   // The mark stays at the head of its words, which wrap beside it.

@@ -6,13 +6,14 @@ CREATE TABLE result_decisions (
   actor_task_id TEXT, actor_placement_id TEXT, actor_run_id TEXT,
   actor_context TEXT CHECK(actor_context IS NULL OR json_type(actor_context)='object'),
   subject_request_id TEXT, subject_run_id TEXT, subject_log_id TEXT, question_id TEXT,
-  followup TEXT CHECK(followup IN ('same_goal','new_goal','next_request')),
   code TEXT NOT NULL CHECK(code IN ('adopted','fix','redo','dropped','continue','later')),
   cause TEXT, aspects TEXT NOT NULL CHECK(json_type(aspects) = 'array'), note TEXT,
   UNIQUE(source_id, task_id)
 ) STRICT;
 --> statement-breakpoint
 CREATE INDEX result_decisions_task ON result_decisions(task_id,at,id);
+--> statement-breakpoint
+CREATE INDEX result_decisions_actor_task ON result_decisions(actor_task_id);
 --> statement-breakpoint
 SELECT alpacawork_data_migration('result-decisions-v1');
 --> statement-breakpoint

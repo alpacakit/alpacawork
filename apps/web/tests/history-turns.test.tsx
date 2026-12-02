@@ -38,7 +38,7 @@ test("a History read again keeps the turns it did not change", () => {
   expect(after[0]).not.toBe(before[0]);
 });
 
-const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, next: null, by: "asker" });
+const verdict = (code: TurnVerdict["code"], cause: TurnVerdict["cause"] = null): TurnVerdict => ({ code, cause, aspects: [], note: null, at: null, next: null, by: "asker", origin: "request" });
 const job = (id: string, minute: number, more: Partial<TurnJob> = {}): TurnJob => ({ id, seat: "m", asker: "o", request: { id: `q${id}`, at: at(minute), words: "", more: false, again: null },
   report: { run: "R1", at: at(minute + 1), words: "", more: false, failure: null }, verdicts: [], runs: [], skills: [], mcp: [], conversation: [], placed: null, ...more });
 const seat = (key: string, role: TurnSeat["role"], task = "T1"): TurnSeat => ({ key, role, task, title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });

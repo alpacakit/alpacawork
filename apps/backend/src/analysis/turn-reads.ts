@@ -63,7 +63,7 @@ function reasonKeys(turn: Turn, decisions: Iterable<Decision>, includes: (task: 
     if (log.reason?.trigger) reasons.add(`trigger:${log.reason.trigger.code}`);
     if (log.reason?.placed) reasons.add(`placed:${log.reason.placed.code}`);
   }
-  for (const { taken } of decisions) if (taken.cause) reasons.add(`taken:${taken.cause}`);
+  for (const { taken } of decisions) if (taken.cause) reasons.add(`decision:${taken.cause}`);
   return [...reasons].sort();
 }
 
@@ -105,7 +105,7 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
   }
   for (const { entry, fact, taken, task, run, attribution } of turn.decisions.values()) {
     if (!includes(task)) continue;
-    work.push({ at: entry.at, id: fact.id, entry: { type: 'decision', id: fact.id, at: entry.at, taken, followup: fact.followup,
+    work.push({ at: entry.at, id: fact.id, entry: { type: 'decision', id: fact.id, at: entry.at, taken, origin: fact.origin,
       run, attribution } });
   }
   work.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id) || a.entry.type.localeCompare(b.entry.type));
@@ -137,7 +137,7 @@ function groupKeys(input: AnalysisTurnListInput, row: AnalysisTurnRow, roles: Se
     }
     case 'role': return [...roles].map(role => ({ key: role, label: role }));
     case 'project': return alone(row.project, records.bundle(row.project)?.task.meta.title ?? row.project);
-    case 'taken': return [...codes].map(code => ({ key: code, label: code }));
+    case 'decision': return [...codes].map(code => ({ key: code, label: code }));
     case 'skill': case 'mcp': return [...toolGroups(runs, input.by, tallies).values()];
     default: return [];
   }

@@ -58,7 +58,7 @@ export class TaskReportService {
       return { task: controlTaskHead(tasks.get(taskId)), outcome: result.confirmed
         ? { kind: 'accepted' as const, opId: input.opId } : { kind: 'recorded' as const, opId: input.opId },
         ...(result.ignoredTrigger && { ignoredTrigger: true as const }),
-        ...(result.ignoredTaken && { ignoredTaken: true as const }) };
+        ...(result.ignoredDecision && { ignoredDecision: true as const }) };
     });
   }
 
@@ -81,14 +81,10 @@ export class TaskReportService {
       invalid('askTo', 'Only a Run asking a question chooses --ask-to', { kind: 'only_question_run_chooses_ask_to' });
     const trigger = replayed ? prior.reason?.trigger : directionReason(tx.store.connection, task, written, input, actor);
     const ignoredTrigger = trigger === undefined && input.trigger !== undefined;
-    if (input.decision !== undefined && (caller.kind !== 'run' || task.meta.parentId !== caller.taskId))
-      invalid('decision', 'Only a parent stopping a child can include a decision', { kind: 'decision_requires_child_stop' });
-    const recorded = { confirmed: false, ignoredTrigger, ignoredTaken: false };
+    const recorded = { confirmed: false, ignoredTrigger, ignoredDecision: false };
     const reason = trigger ? { trigger } : undefined;
     const reasonInput = { trigger: input.trigger, triggerNote: input.triggerNote,
-      cause: input.cause, aspects: input.aspects, causeNote: input.note,
-      ...(input.decision === undefined ? {} : { decision: input.decision }),
-      ...(input.result === undefined ? {} : { result: input.result }) };
+      decision: input.decision, cause: input.cause, aspects: input.aspects, note: input.note, result: input.result };
     const report = { actor, taskId: task.id, opId: input.opId, expectedTaskHash: input.expectedTaskHash };
     if (input.withdraw !== undefined) {
       withdraw(tx, { ...report, runId: reportingRun(caller), questionId: input.withdraw });
@@ -131,6 +127,6 @@ export class TaskReportService {
       title: input.title, description: input.description, estimateMinutes: input.estimateMinutes,
       urgentReason: input.urgent, values: input.values, written, reason, reasonInput,
       decision: input.decision === undefined ? undefined : input, nextConversation: input.nextConversation, compactFocus: input.compactFocus, checkpoint });
-    return { ...recorded, ignoredTaken: input.decision !== undefined && !sourceDecision(tx.store.connection, input.opId, task.id) };
+    return { ...recorded, ignoredDecision: input.decision !== undefined && !sourceDecision(tx.store.connection, input.opId, task.id) };
   }
 }

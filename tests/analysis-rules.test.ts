@@ -34,7 +34,7 @@ test('ordinary decisions stay on their original request and approvals still take
     assert.equal(verdicts(log).of(other), undefined);
   }
   const approval = judged(event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' }), { code: 'adopted', cause: null, aspects: [], of: initial.id });
-  const addition = judged(event('addition', 'request_accepted', 30), { code: 'adopted', cause: null, aspects: [], of: initial.id }, { followup: 'same_goal' });
+  const addition = judged(event('addition', 'request_accepted', 30), { code: 'adopted', cause: null, aspects: [], of: initial.id });
   const log = [initial, approval, addition];
   assert.equal(verdicts(log).of(original)?.taken.code, 'adopted');
   assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
@@ -387,7 +387,7 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   assert.equal(taskOutcome([early, initial, start, submit, approved], 'done', initial.at, userQuestions([early])).submits, 1);
   // A decision on the initial request does not classify a later instruction.
   const later = event('later', 'request_accepted', 30, { fromState: 'doing' });
-  const decidedInitial: TaskLog = judged(initial, { code: 'adopted', cause: null, aspects: [], of: null }, { followup: 'new_goal' });
+  const decidedInitial: TaskLog = judged(initial, { code: 'adopted', cause: null, aspects: [], of: null });
   const decidedLater: TaskLog = judged(later, { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
   assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
   assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);

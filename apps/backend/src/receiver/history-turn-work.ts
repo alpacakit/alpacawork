@@ -46,8 +46,7 @@ function verdictOf(decision: Decision, next: TurnFollow | null): TurnVerdict {
   const { taken, fact, answer } = decision;
   return { code: taken.code, cause: taken.cause, aspects: taken.aspects, note: taken.note ?? null, at: fact.at, next,
     by: by(fact.actor), ...(fact.actorTask && { actorTask: fact.actorTask }),
-    ...(fact.origin === 'own_done' && { origin: fact.origin, source: fact.source }),
-    ...(fact.followup && { followup: fact.followup }),
+    origin: fact.origin, ...(fact.origin === 'own_done' && { source: fact.source }),
     ...(answer && { question: answer.question }) };
 }
 
@@ -214,7 +213,7 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
   const mark = (at: string) => { last = latest(last, at); };
   const reasons = new Set<TurnHead['reasons'][number]>();
   const addVerdict = ({ taken }: Decision) => {
-    if (taken.cause) reasons.add(`taken:${taken.cause}`);
+    if (taken.cause) reasons.add(`decision:${taken.cause}`);
   };
   const runs = turn.jobs.flatMap(job => job.runs);
   for (const ask of boundary.asks) mark(ask.at);

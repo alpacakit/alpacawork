@@ -342,8 +342,8 @@ const definitions = {
       number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
       text('decision', 'Recorded outcome (adopted, fix, redo, dropped, continue, later, none, unknown)'),
-      text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
-      text('by', 'Breakdown (model, effort, role, agent, project, taken, skill, mcp)'),
+      text('reason', 'Exact reason from a turn’s reasons, such as decision:shortfall or placed:lighter'),
+      text('by', 'Breakdown (model, effort, role, agent, project, decision, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
       text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
       text('turn', 'Read this turn key as listed, including its original words and related records'),
@@ -353,7 +353,7 @@ const definitions = {
       'Each user message, direct instruction or answer opens a turn. Runs follow recorded requests, callers, delivered returns and taken inputs.',
       'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals; those totals are null when the selection only applies to turns.',
       'Measurements that include earlier Runs are excluded from tokens. Decisions on shared or incompletely linked work are marked unknown.',
-      'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, taken, skill and MCP groups can share turns.',
+      'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, decision, skill and MCP groups can share turns.',
       'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
     'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
@@ -417,6 +417,7 @@ const definitions = {
     text('question', 'A question\'s ID: its full text as asked, whether it is open, answered, withdrawn or expired, ' +
       'and its answer\'s full text once answered'),
   ], { output: taskGetResultSchema, help: help(
+    'answersGiven lists questions this Task answered and closed. decisionsMade lists its recorded decisions on results.',
     'Each placement in agents has its latest conversation context when available. context.compactionThresholdTokens gives the shared boundary in tokens, and context.compactionThresholdReached says whether the last measured fill reached it. context.usedPercent is present when both token counts are known.') }),
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [
@@ -476,6 +477,7 @@ const definitions = {
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
     'Use --decision adopted to accept the previous result and send another instruction.',
     'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',
+    'If you have decided to use the result as delivered, choose adopted. If you are still deciding, choose continue.',
     'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
     'AI actors provide --placed-as when using --selected or --ai-stack.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
@@ -525,7 +527,7 @@ const definitions = {
         'To accept a review, use task decide --decision adopted. The user can close their open question and finish with --state done.',
         'Completing a question and unholding need neither title nor description.',
         'Managers return a hold with --state <current baseState>. This only lifts the hold. A held Task’s own progress and questions keep the hold; Runs, requests and children stay.',
-        'Stopped stops the Task, its subtree and their Runs. When stopping a child and dropping its result, supply --decision dropped and --cause.',
+        'Stopped stops the Task, its subtree and their Runs. To set aside its result as part of the stop, supply --decision dropped and --cause.',
         ...directionGuide, ...causeMeanings,
         'With --next-conversation compact the next conversation goes on compacted first, the agent summarizing it with its own model; --compact-focus names what the summary must keep. An instruction that arrives after the save cancels it, as for new.',
         COMPACTION_COST, COMPACTION_REFUSALS),

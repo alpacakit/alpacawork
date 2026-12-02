@@ -5,9 +5,9 @@ import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/in
 import { compareRunIds } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
-import { REQUEST_DECISIONS, resultDecisionSchema, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
+import { DECISION_CODES, REQUEST_DECISIONS, resultDecisionSchema, settlesResult, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
   type TakenReason, type TaskActor, type TaskLog } from '@alpacawork/raw';
-import { asksToAccept, canJudgeAnswer, type AskedLog } from '@alpacawork/raw/questions';
+import { asksToAccept, canJudgeAnswer, hasOpenUserQuestion, type AskedLog } from '@alpacawork/raw/questions';
 import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 
@@ -27,8 +27,8 @@ const rowDecision = (row: Record<string, unknown>) => resultDecisionSchema.parse
   actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: clean(row.actor_run_id),
   actorContext: row.actor_context == null ? null : JSON.parse(String(row.actor_context)),
   subjectRequest: clean(row.subject_request_id), subjectRun: clean(row.subject_run_id), subjectLog: clean(row.subject_log_id),
-  question: clean(row.question_id), followup: clean(row.followup),
-  taken: { code: row.code, cause: clean(row.cause), aspects: JSON.parse(String(row.aspects)), of: clean(row.subject_request_id),
+  question: clean(row.question_id),
+  taken: { code: row.code, cause: clean(row.cause), aspects: JSON.parse(String(row.aspects)),
     ...(row.note == null ? {} : { note: row.note }) },
 });
 
@@ -116,11 +116,13 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   return { subject, returned: !reviewing && !!request && awaitsClosure(request) && fromSeat };
 }
 
+const settlingCodes = DECISION_CODES.filter(settlesResult);
+
 function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?: ResultDecision['actor'], seat?: string | null): boolean {
-  return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code NOT IN ('later','continue')
+  return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code IN (${settlingCodes.map(() => '?').join(',')})
     AND (subject_log_id=? OR (subject_log_id IS NULL AND (? IS NOT NULL AND subject_run_id=? OR subject_run_id IS NULL AND subject_request_id=?)))
     AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IS ? ELSE ? IS NULL END)) LIMIT 1`)
-    .get(task, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
+    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
 }
 
 function answerSubject(tx: ControlTx, actor: TaskActor, asked: AskedLog, code: AnswerDecisionOptions['decision']) {
@@ -128,15 +130,15 @@ function answerSubject(tx: ControlTx, actor: TaskActor, asked: AskedLog, code: A
     if (code === undefined && actor.kind !== 'human') {
       const choices = ANSWER_DECISIONS.join('|');
       throw new Problem(PROBLEM_CODE.invalidInput, `Choose --decision ${choices}. ${ANSWER_DECISION_GUIDE}`,
-        { question: asked.id }, { reason: { kind: 'answer_taken_required', choices } });
+        { question: asked.id }, { reason: { kind: 'answer_decision_required', choices } });
     }
   } else if (code !== undefined) {
     if (!asksToAccept(asked.decide))
       throw new Problem(PROBLEM_CODE.invalidInput, '--decision requires an answer to a question asking whether to accept a result',
-        { question: asked.id }, { reason: { kind: 'answer_taken_needs_accept_question' } });
+        { question: asked.id }, { reason: { kind: 'answer_decision_needs_accept_question' } });
     if (code !== 'later')
       throw new Problem(PROBLEM_CODE.invalidInput, 'This question has no Run whose result can be judged. Send the answer without a verdict.',
-        { question: asked.id }, { reason: { kind: 'answer_taken_needs_run' } });
+        { question: asked.id }, { reason: { kind: 'answer_decision_needs_run' } });
   }
   return code === undefined ? undefined : { ...subjectOf(tx, asked, asked.id), subjectLog: null };
 }
@@ -154,7 +156,10 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
     case 'review': case 'own_done':
       subject = subjectOf(tx, input.report);
       options = { decision: 'adopted' };
-      if (origin === 'own_done' && alreadyDecided(db, task.id, subject)) return undefined;
+      if (alreadyDecided(db, task.id, subject, origin === 'review' ? kind : undefined, seat)) {
+        if (origin === 'review') throw unavailableResult(subject.subjectLog ?? undefined);
+        return undefined;
+      }
       break;
     case 'answer':
       options = input.options;
@@ -163,9 +168,10 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
     default: {
       options = input.options;
       const result = previousResult(tx, context, input, seat);
-      if (options.result !== undefined) assertDecisionTarget(db, options.result, result?.subject);
+      const adviseCompletion = origin === 'standalone' && speaksForUser(actor) && options.decision === 'adopted' && hasOpenUserQuestion(task.meta.log);
+      if (options.result !== undefined) assertDecisionTarget(db, options.result, result?.subject, adviseCompletion);
       if (!result || alreadyDecided(db, task.id, result.subject, kind, seat)) {
-        if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result);
+        if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result, adviseCompletion);
         return undefined;
       }
       if (!options.decision && origin !== 'stop' && kind !== 'user' && result.returned) {
@@ -182,20 +188,21 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
   if (actor.kind === 'placement' && (!acting || !seat || acting.placementId !== actor.placementId))
     throw new Error('An agent decision needs its authorized Run and placement');
   const taken = takenReasonSchema.parse({ code: options.decision, cause: options.cause ?? null, aspects: options.aspects ?? [],
-    of: subject.subjectRequest, ...(options.note !== undefined && { note: options.note }) });
+    ...(options.note !== undefined && { note: options.note }) });
   const decision = { id: randomUUID(), task: task.id, source, at, origin, actor: kind, actorTask: seat,
-    actorPlacement: actor.kind === 'placement' ? actor.placementId : null, actorRun: kind === 'agent' ? actorRun! : null, actorContext: actor.kind === 'main' ? actor : null, ...subject, followup: followupOf(db, source, origin, taken.code), taken } satisfies ResultDecision;
+    actorPlacement: actor.kind === 'placement' ? actor.placementId : null, actorRun: kind === 'agent' ? actorRun! : null, actorContext: actor.kind === 'main' ? actor : null, ...subject, taken } satisfies ResultDecision;
   insertDecision(db, decision);
   touch(db, { kind: 'decision', id: decision.id });
   return decision;
 }
 
-function unavailableResult(result?: string) {
-  return new Problem(PROBLEM_CODE.conflict, 'The result is absent, has changed, or has already been decided. Read the latest result.',
+function unavailableResult(result?: string, adviseCompletion = false) {
+  const message = 'The result is absent, has changed, or has already been decided. Read the latest result.';
+  return new Problem(PROBLEM_CODE.conflict, message + (adviseCompletion ? ' To close an open question and complete the task, use task report --state done.' : ''),
     { result: result ?? null });
 }
 
-export function assertDecisionTarget(db: DatabaseSync, named: string, subject?: Subject) {
+function assertDecisionTarget(db: DatabaseSync, named: string, subject?: Subject, adviseCompletion = false) {
   if (subject && (named === subject.subjectLog || named === subject.question)) return;
   if (named === subject?.subjectRun && (subject.subjectLog === null || db.prepare(`SELECT count(*) AS n FROM task_log
     WHERE kind='reported' AND json_extract(entry,'$.runId')=? AND (json_extract(entry,'$.toState')='done' OR
@@ -203,20 +210,15 @@ export function assertDecisionTarget(db: DatabaseSync, named: string, subject?: 
   const returned = db.prepare('SELECT request_id,cause_log_id,boundary_run_id FROM returns WHERE id=?').get(named);
   if (subject && returned && (subject.subjectLog !== null && returned.cause_log_id === subject.subjectLog ||
     subject.subjectLog === null && subject.subjectRun !== null && returned.boundary_run_id === subject.subjectRun)) return;
-  throw unavailableResult(named);
-}
-
-function followupOf(db: DatabaseSync, source: string, origin: ResultDecision['origin'], code: TakenReason['code']): ResultDecision['followup'] {
-  if (origin !== 'request' || code !== 'adopted') return null;
-  return db.prepare("SELECT 1 FROM requests WHERE id=? AND purpose IN ('instruction','review_send_back')").get(source) ? 'next_request' : null;
+  throw unavailableResult(named, adviseCompletion);
 }
 
 export function insertDecision(db: DatabaseSync, { id, task, source, at, origin, actor, actorTask, actorPlacement, actorRun, actorContext,
-  subjectRequest, subjectRun, subjectLog, question, followup, taken }: ResultDecision) {
+  subjectRequest, subjectRun, subjectLog, question, taken }: ResultDecision) {
   db.prepare(`INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context,
-    subject_request_id,subject_run_id,subject_log_id,question_id,followup,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(id, task, source, at, origin, actor, actorTask, actorPlacement, actorRun, actorContext ? JSON.stringify(actorContext) : null, subjectRequest, subjectRun, subjectLog,
-      question, followup, taken.code, taken.cause, JSON.stringify(taken.aspects), taken.note ?? null);
+      question, taken.code, taken.cause, JSON.stringify(taken.aspects), taken.note ?? null);
 }
 
 export function autoAdoptChildren(tx: ControlTx, children: readonly ControlTask[], parent: string, source: string, at: string, actor: TaskActor, actorRun: string) {

@@ -129,7 +129,7 @@ export class PlacementCommands {
         const logId = record(candidate.responsible ? 'responsible_changed' : 'placement_changed', result, 'released');
         decided = take(logId, input, actorRun, candidate.responsible ? undefined : candidate.id);
       });
-      return releaseAgentReceiptSchema.parse({ placement, ...(input.decision !== undefined && !decided && { ignoredTaken: true }) });
+      return releaseAgentReceiptSchema.parse({ placement, ...(input.decision !== undefined && !decided && { ignoredDecision: true }) });
     });
   }
   placeMember(input: PlaceMemberInput & PlacementOptions, actor: TaskActor) {
@@ -157,7 +157,7 @@ export class PlacementCommands {
       const released = store.release(placement.id, input.expectedPlacementRevision, result => {
         decided = take(record('placement_changed', result, 'released'), input, actorRun, placement.id);
       });
-      return releaseMemberReceiptSchema.parse({ placement: released, ...(input.decision !== undefined && !decided && { ignoredTaken: true }) });
+      return releaseMemberReceiptSchema.parse({ placement: released, ...(input.decision !== undefined && !decided && { ignoredDecision: true }) });
     });
   }
 }

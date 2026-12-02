@@ -66,6 +66,7 @@ When following up on the result of a member or a child's owner, or releasing a m
 
 - Use `task request --decision adopted` to accept the result and give another instruction.
 - Use `task request --decision continue` to ask for more work or a different task while leaving the result undecided.
+- If you have decided to use the result as delivered, choose `adopted`. If you are still deciding, choose `continue`.
 
 - You receive a child's result after its request closes, together with everything else that has arrived by then. Receipt does not wait for other requests to close. For acceptance, verify before you report the end whether the results of your children and members meet your done conditions (for how to verify, see ["Checking a result against the request" in the main skill](../SKILL.md#checking-a-result-against-the-request)). If something is missing, have the same agent fix it with `task request`.
 - A request to a child also stays open while that child has a question open ([Waking](lifecycle.md#waking)).

@@ -91,7 +91,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
   };
   const adopted = await read('adopted');
   const firstJob = adopted.find(job => job.id === 'w1')!;
-  assert.deepEqual(firstJob.verdicts, [{ code: 'fix', cause: 'shortfall', aspects: [], note: null, at: at(8), by: 'asker',
+  assert.deepEqual(firstJob.verdicts, [{ code: 'fix', cause: 'shortfall', aspects: [], note: null, at: at(8), by: 'asker', origin: 'request',
     next: { end: 'sentBack', at: at(12), job: 'w2', later: false, last: { end: 'adopted', at: at(16) } } }]);
   assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6) });
   assert.deepEqual(adopted.find(job => job.id === 'w2')?.conversation, [{ at: at(8), change: { change: 'new', because: 'asked' } }]);
@@ -372,9 +372,9 @@ test('two questions from one Run are counted separately and name their original 
   assert.deepEqual(work.verdicts.map(verdict => [verdict.code, verdict.question]),
     [['fix', { id: 'layout', title: 'layout', askedTo: 'T2' }], ['adopted', { id: 'wording', title: 'wording', askedTo: 'T2' }]]);
   const reader = new AnalysisTurnReader();
-  const grouped = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', by: 'taken' }, null, 'UTC', new Map(), new Map()));
+  const grouped = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', by: 'decision' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(grouped.breakdown?.rows.filter(row => row.key !== 'none').map(({ key, turns }) => [key, turns]), [['adopted', 1], ['fix', 1]]);
-  const filtered = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', decision: 'fix' }, null, 'UTC', new Map(), new Map()));
+  const filtered = analysisTurnsListSchema.parse(await reader.read(point, { task: 'T4', reason: 'decision:shortfall' }, null, 'UTC', new Map(), new Map()));
   assert.deepEqual(filtered.rows?.[0]?.verdicts, [{ code: 'fix', cause: 'shortfall' }, { code: 'adopted', cause: null }]);
 });
 

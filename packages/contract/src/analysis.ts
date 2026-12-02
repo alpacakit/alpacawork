@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, DECISION_CODES, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
@@ -98,7 +98,7 @@ export const analysisListInput = z.strictObject({
 });
 export const analysisTaskInput = z.strictObject({ ...scope, task: taskIdSchema });
 
-export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'taken', 'skill', 'mcp']);
+export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'decision', 'skill', 'mcp']);
 export const analysisTurnRoleSchema = z.enum(['owner', 'member', 'coordinator']);
 export const analysisTurnValueSchema = z.enum(['tokens', 'output', 'runMs', 'wall', 'launches']);
 export const analysisTurnTakenSchema = z.enum([...DECISION_CODES, 'none', 'unknown']);
@@ -185,7 +185,7 @@ const turnRecord = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), run: turnRun }),
   z.strictObject({ type: z.literal('request'), request: turnRequest }),
   z.strictObject({ type: z.literal('reply'), reply: turnReply }),
-  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, followup: z.enum(['same_goal', 'new_goal', 'next_request']).nullable(), run: runIdSchema, attribution: turnAttribution }),
+  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, origin: decisionOriginSchema, run: runIdSchema, attribution: turnAttribution }),
 ]);
 export const analysisTurnDetailSchema = z.strictObject({
   turn: turnKeySchema, from: turnInstant, origin: turnOrigin, text: z.string().nullable(), resultAt: turnInstant.nullable(),

@@ -66,13 +66,13 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
     (input.mode === undefined || saved.mode === input.mode) && saved.body === input.body;
 }
-type AdmissionReceipt = RequestReceipt & { ignoredTaken?: true };
+type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true };
 function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync): AdmissionReceipt {
   const result = requestReceiptSchema.parse({ requestId: saved.id, placementId: saved.placementId, runId: run.id,
     deliveryState: saved.deliveryState, conversationRef: { provider: run.session?.provider ?? null,
       sessionId: run.session?.id ?? null, headRunId: saved.headRunId }, acceptedAt: saved.submittedAt });
-  const ignoredTaken = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
-  return { ...result, ...(ignoredTaken && { ignoredTaken: true }) };
+  const ignoredDecision = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
+  return { ...result, ...(ignoredDecision && { ignoredDecision: true }) };
 }
 /**
  * The Run of a saved Request, when `input` is a replay of it: the same input, author and launch choices. Anything else

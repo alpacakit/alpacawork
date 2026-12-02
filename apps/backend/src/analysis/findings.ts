@@ -289,8 +289,9 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     const runByRequest = new Map(records.runs.filter(run => !run.supersededBy && run.state !== 'joined').map(run => [run.request, run]));
     const classified = [...explicit].flatMap(([id, { task, entry, fact, taken, answer }]): Found[] => {
       if (!needsCause(taken.code)) return [];
-      const witness = fact.subjectRun ?? (taken.of === null ? null : records.requests.get(taken.of)?.resultRun);
-      const judged = witness ? runById.get(witness) : taken.of === null ? undefined : runByRequest.get(taken.of);
+      const { subjectRequest } = fact;
+      const witness = fact.subjectRun ?? (subjectRequest === null ? null : records.requests.get(subjectRequest)?.resultRun);
+      const judged = witness ? runById.get(witness) : subjectRequest === null ? undefined : runByRequest.get(subjectRequest);
       const resumed = records.answerRuns?.get(entry.id);
       const followUp = answer ? resumed && runById.get(resumed) : isRequestLog(entry.kind) ? runByRequest.get(entry.id) : undefined;
       const instruction = isRequestLog(entry.kind) ? records.requests.get(entry.id) : undefined;

@@ -7,7 +7,7 @@ import { dependencyStatus } from './dependencies.js';
 import { ProjectShelf } from './project-shelf.js';
 import { questionSnapshot } from './question-rules.js';
 import { decisionAt, decisionsOf, latestResult } from './result-decisions.js';
-import { questionView, incomingQuestions, relevantAnswers, decisionsMade } from './question-views.js';
+import { questionView, incomingQuestions, relevantAnswers, answersGiven } from './question-views.js';
 import { taskReasons } from './action-reasons.js';
 /**
  * The only read views of `task get` and `task list`. The CLI and the start text
@@ -157,7 +157,7 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
 }
 /**
  * The Tasks whose histories a read of `id` shows: its own, those with a question asked of it (incomingQuestions,
- * decisionsMade), and those below it that asked anything (relevantAnswers reads a question on its way up through it).
+ * answersGiven), those below it that asked anything (relevantAnswers), and those whose results it decided (decisionsMade).
  */
 function questionHistories(db: DatabaseSync, id: string): string[] {
   const rows = db.prepare(`WITH RECURSIVE below(id) AS (SELECT id FROM tasks WHERE external_id = ?
@@ -285,13 +285,12 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
       ...(include.has('files') ? { files: folderFiles(source, task) } : {}) },
     questions,
     incomingQuestions: source.errors.length ? null : incomingQuestions(task.id, questionTasks),
-    decisionsMade: source.errors.length ? null : [
-      ...decisionsMade(task.id, questionTasks),
-      ...[...source.questions.values()].flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)),
-    ],
+    answersGiven: source.errors.length ? null : answersGiven(task.id, questionTasks),
+    decisionsMade: source.errors.length ? null : [...source.questions.values()]
+      .flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)),
     relevantAnswers: source.errors.length ? null : relevantAnswers(task.id, questionTasks),
-    // The Run a review shows, as the ball and the approval check read it.
     result: latestResult(task.log)?.id ?? null,
+    // The Run a review shows, as the ball and the approval check read it.
     reviewRun: reviewTarget(task, head, source.runRecords.some(run => run.task === task.id && !isRunEnded(run.state))),
     requestedByUser: requestedByUser(task.log, message => source.said.get(message)),
     ...(options.question === undefined ? {} : { question: questionDetail(source, task, options.question) }),
