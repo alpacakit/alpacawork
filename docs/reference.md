@@ -76,6 +76,9 @@ Run these in a terminal (on Windows, inside Ubuntu). The other commands are for 
 | `alpacawork --version` | Show the installed version |
 | `alpacawork telemetry off` | Stop sending usage data |
 
+Installed alpacawork add-ons can keep shared records in the project's Files tab under `addons/<add-on name>/`.
+Runs in that project can read and write them with `task file get` and `task file put --task <project ID>`. Pass the SHA-256 of the file you read as `--expected-digest` when replacing it.
+
 ### Analysis
 
 Set an analysis or improvement Task's subject on `task new` or `task update` with `--analysis-subject '<JSON>'`.

@@ -92,6 +92,7 @@ import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { taskFolder } from '../control/task-store.js';
+import { FileJournal } from '../control/file-journal.js';
 import { installTaskFileRoutes, installAttachmentFileRoutes } from './file-routes.js';
 import { installCoordinatorRoutes } from './coordinator-routes.js';
 import { installRunStepsRoutes } from './run-steps-routes.js';
@@ -667,11 +668,18 @@ export async function startServer(root: string, port: number, options: ServerOpt
      * A write is file.write: refused here before its bytes are read, and asked again, for the caller identified again,
      * in the transaction FileJournal reserves it in (its grant), so that an upload outliving its Run writes nothing.
      */
-    authorizeWrite: (request: Request, task: string) => {
-      authorizeRead(callerOf(request), { name: 'file.write' }, task);
+    authorizeWrite: (request: Request, task: string, path?: string) => {
+      const grant = (db: DatabaseSync, caller: Caller) => {
+        const writer = authorize(db, caller, { name: 'file.write', path }, { task, quote: null,
+          isInstalledAddon: name => firstRunSkills.isInstalledAddon(name) });
+        if (path !== undefined && caller.kind === 'run' && caller.taskId !== task)
+          new FileJournal(root).assertDirectTaskPath(task, path);
+        return writer;
+      };
+      const caller = callerOf(request);
+      readControl(db => grant(db, caller));
       const { claim } = scopeOf(request);
-      return (db: DatabaseSync) =>
-        authorize(db, identifyIn(root, db, claim), { name: 'file.write' }, { task, quote: null });
+      return (db: DatabaseSync) => grant(db, identifyIn(root, db, claim));
     },
     mcpRead: (request: Request, task: string, path: string) => {
       const read = mcpReads.get(request);

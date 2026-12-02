@@ -2,7 +2,7 @@
  * Who may do what: the one table of grants and the pure decisions shared by authorization and command help.
  * Callers supply facts; this module neither reads the database nor identifies the caller.
  */
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, type FaultReason } from '@alpacawork/core';
 import { TASK_POLICY, evaluate } from './task-policy.js';
 import { speaksForUser, type TaskActor, type TaskKind, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 
@@ -48,6 +48,8 @@ export type Facts = {
   runProjectsAbove?: readonly string[];
   /** The state of a Run caller's own Task (held keeps its Runs to the acts a row lets while held); null for any other. */
   runState: TaskState | null;
+  /** Check the installed add-on named by a project file write. */
+  isInstalledAddon?: (name: string) => boolean;
   /** Optional record fields; neither changes permission. */
   quote: Quote | null;
   message?: string;
@@ -78,7 +80,7 @@ export type Action =
   | { name: 'agent.handover' }
   /** run stop: the Task acted on is the Run's. */
   | { name: 'run.stop' }
-  | { name: 'file.write' }
+  | { name: 'file.write'; path?: string }
   /** field list reads the workspace's field definitions; field set and field delete change them. */
   | { name: 'field.list' | 'field.set' | 'field.delete' }
   /** field use: the Task acted on is the project whose own schema it replaces. */
@@ -100,10 +102,10 @@ export type Action =
  * Run of a current placement of the Task. asked: whoever the question asked. responsible: the responsible Run of any
  * Task. user: a person or coordinator (raw speaksForUser).
  */
-export type Seat = 'own' | 'parent' | 'placement' | 'asked' | 'responsible' | 'run' | 'user' | 'human' | 'screen_coordinator';
+type Grant = Extract<FaultReason, { kind: 'authorization_required' }>['grants'][number];
+export type Seat = Grant[0];
 /** What a grant also requires: of the Task, or (within) that a move keeps it below the Run's own Task. */
-type Condition = 'held' | 'same_project' | 'project_above' | 'within';
-type Grant = readonly [Seat, ...Condition[]];
+type Condition = Exclude<Grant[number], Seat>;
 /**
  * One act: who may do it, and whether a Run whose own Task is held may do it too (whatever Task it acts on).
  */
@@ -171,7 +173,7 @@ export const ACTIONS = {
   'agent.assign.worker': { grants: [['own'], ['user']] },
   'agent.release.worker': { grants: [['own'], ['user']] },
   'run.stop': { grants: [['parent'], ['user']] },
-  'file.write': { grants: [['placement'], ['human']], whileHeld: true },
+  'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
   'field.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */
   'field.set': { grants: [['user']] },
@@ -282,6 +284,11 @@ function meets(condition: Condition, caller: Caller, action: Action, facts: Fact
     case 'held': return task?.hold === true;
     case 'same_project': return task !== null && task.project === facts.runProject;
     case 'project_above': return task?.kind === 'project' && (facts.runProjectsAbove ?? []).includes(task.id);
+    case 'project_addon': {
+      if (task?.kind !== 'project' || action.name !== 'file.write' || !action.path) return false;
+      const [directory, addon, file] = action.path.split('/');
+      return directory === 'addons' && !!addon && !!file && facts.isInstalledAddon?.(addon) === true;
+    }
     case 'within': return caller.kind === 'run' && action.name === 'task.move' && action.to.includes(caller.taskId);
   }
 }
@@ -301,6 +308,7 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   held: 'while the Task is held',
   same_project: 'in its own project',
   project_above: 'reading a project above its own',
+  project_addon: 'writing under addons/<installed add-on>/ in that project',
   within: "keeping the Task below the Run's own",
 };
 const describeGrant = ([seat, ...conditions]: Grant) =>

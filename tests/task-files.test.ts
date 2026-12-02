@@ -1,6 +1,6 @@
 import { commandFetchWith } from './helpers/command-fetch.ts';
 import { fetchBuffered } from './helpers/buffered-http.ts';
-import { initializeControlFixture } from './helpers/control-fixture.ts';
+import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { test } from 'node:test';
 import { get as httpGet } from 'node:http';
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ import { fileDigest } from '@alpacawork/backend/test-dist/control/file-journal.j
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { createFixtureRun } from './helpers/run-fixture.ts';
+import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, managedSkillsRoot } from '@alpacawork/core/installed-skills';
 
 /** The test project (`project`) and a Task below it whose folder, tasks/<T>, the test fills. */
 async function fixture(t: { after: (fn: () => Promise<void> | void) => void }) {
@@ -105,6 +106,60 @@ test('a Run credential changes files only on its current Task', async t => {
     assert.equal(response.status, 403, `${method} ${url.pathname}`);
   }
   assert.equal((await fetch(fileUrl(server.url, other.id, 'attachments/draft1/a.txt'))).status, 200);
+});
+
+test('child Runs share installed add-on files only in their own project', async t => {
+  const { root, project, task: parent, start } = await fixture(t);
+  const child = seedFixtureTask(root, parent.id, 'First survey');
+  const writer = runningOn(root, child.id);
+  const reader = runningOn(root, parent.id);
+  const addon = 'alpacawork-betterquality';
+  const uninstalled = BUNDLED_SKILL_NAMES.find(name => name !== REQUIRED_MANAGED_SKILL && name !== addon)!;
+  const home = join(root, 'home');
+  for (const name of [addon, REQUIRED_MANAGED_SKILL, 'unregistered']) {
+    const directory = join(managedSkillsRoot(home), name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'SKILL.md'), '# Fixture skill');
+  }
+  const priorHome = process.env.HOME;
+  process.env.HOME = home;
+  const server = await start().finally(() => {
+    if (priorHome === undefined) delete process.env.HOME;
+    else process.env.HOME = priorHome;
+  });
+  const bytes = 'Surveyed through May';
+  const name = `addons/${addon}/survey/ledger.md`;
+  const put = (task: string, path: string, body = bytes, expectedDigest?: string) => fetch(fileUrl(server.url, task, path), {
+    method: 'PUT', body,
+    headers: { ...operation(), ...writer.auth, 'X-Alpacawork-Content-Digest': fileDigest(Buffer.from(body)),
+      ...(expectedDigest === undefined ? {} : { 'X-Alpacawork-Expected-Digest': expectedDigest }) },
+  });
+  assert.equal((await put(project, name)).status, 200);
+  const read = () => fetch(fileUrl(server.url, project, name), { headers: reader.auth });
+  const first = await read();
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), bytes);
+  assert.deepEqual((await filesOf(root, { id: project })).map(file => file.name), [name]);
+
+  const updated = 'Surveyed through June';
+  assert.equal((await put(project, name, updated)).status, 409);
+  assert.equal((await put(project, name, updated, fileDigest(Buffer.from(bytes)))).status, 200);
+  assert.equal(await (await read()).text(), updated);
+
+  for (const [task, path] of [
+    [project, 'ledger.md'],
+    [project, `addons/${addon}`],
+    [project, `addons/${REQUIRED_MANAGED_SKILL}/ledger.md`],
+    [project, `addons/${uninstalled}/ledger.md`],
+    [project, 'addons/unregistered/ledger.md'],
+    [parent.id, name],
+    ['P1', name],
+  ] as const) assert.equal((await put(task, path)).status, 403, `${task}/${path}`);
+
+  const linked = `addons/${addon}/linked`;
+  symlinkSync(join(root, 'tasks', parent.id), join(root, 'tasks', project, linked));
+  assert.equal((await put(project, `${linked}/ledger.md`)).status, 400);
+  assert.equal(existsSync(join(root, 'tasks', parent.id, 'ledger.md')), false);
 });
 
 test('an upload whose caller stops being one while its bytes came writes nothing: it is identified again where it is reserved', async t => {

@@ -57,7 +57,7 @@ type FileRouteOptions = {
    * Refuses a write of the Task's files before its bytes are read, or returns the grant the write is authorized by
    * again where it is reserved.
    */
-  authorizeWrite: (request: Request, task: string) => WriteGrant | Promise<WriteGrant>;
+  authorizeWrite: (request: Request, task: string, path?: string) => WriteGrant | Promise<WriteGrant>;
   mcpRead?: (request: Request, task: string, path: string) => Promise<unknown> | undefined;
   changed: (task: string) => void | Promise<void>;
   mutate?: Mutate;
@@ -148,7 +148,7 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
   api.on(uploadFile.method, uploadFile.path, async c => {
     const { task, name } = parseInput(taskFileInput,
       { task: c.req.param('task'), name: queryOf(c.req.raw, uploadFile.query!).get('path') ?? '' });
-    const grant = await options.authorizeWrite(c.req.raw, task);
+    const grant = await options.authorizeWrite(c.req.raw, task, name);
     const opId = requiredOpId(c.req.raw);
     const bytes = await boundedBytes(c.req.raw, attachmentLimit(root));
     const digest = fileDigest(bytes);
