@@ -5,7 +5,7 @@ import { fstatSync,lstatSync } from 'node:fs';
 import { bootIdentity, digestBytes, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
-import { AgentCommandUnavailable, launchAgent, launchArgv, runScope } from './launch-agent.js';
+import { AgentCommandUnavailable, launchAgent, runScope } from './launch-agent.js';
 import { EventJournal, executionFolder, identityOf, readLaunch, readCommands, names } from './execution-files.js';
 import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js';
 import { OutputActivityReader } from './activity.js';
@@ -20,7 +20,6 @@ import { releaseForEntry } from '@alpacawork/core';
 import { fileURLToPath } from 'node:url';
 import { readImmutable, strictJson } from '@alpacawork/core';
 
-export { launchArgv };
 function localStop(root: string, launch: LaunchSnapshot): string | null {
   const folder = join(root, '.alpacawork', 'local-stops');
   for (const name of names(folder)) {

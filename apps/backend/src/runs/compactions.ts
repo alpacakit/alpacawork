@@ -119,7 +119,7 @@ export function recordCompaction(tx: RunTransaction, db: DatabaseSync, root: str
   const { automatic, reportedWindowTokens, ...reported } = fill;
   const asked = automatic !== true && !run.compactions?.some(item => item.trigger === 'asked') && !!db.prepare("SELECT 1 FROM compactions WHERE run_no=? AND state IN ('sent','compacted')")
     .get(runNumber(run.id));
-  const compaction: RunCompaction = { at, ...reported, windowTokens: contextLimitsFor(root, run, reportedWindowTokens).windowTokens,
+  const compaction: RunCompaction = { at, ...reported, windowTokens: contextLimitsFor(root, run, { reportedWindowTokens }).windowTokens,
     trigger: asked ? 'asked' : 'agent' };
   const history = [...run.compactions ?? [], compaction];
   const recent = history.slice(-RUN_COMPACTION_LIMIT);

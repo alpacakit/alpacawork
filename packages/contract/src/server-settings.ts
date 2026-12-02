@@ -1,4 +1,4 @@
-import { modelContextSchema, type ConversationBoundaryPolicy } from './agent-context.js';
+import { modelContextSchema } from './agent-context.js';
 import { aiStackSchema } from './ai-stack.js';
 import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, optionsBase } from './agent-adapters.js';
@@ -40,9 +40,6 @@ export const MAX_FILE_BYTES = attachmentBytes({ attachment_mib: LIMIT_MAXIMUM.at
 export const limitsShape = Object.fromEntries(LIMIT_KEYS.map(key => [key, limit(key)])) as
   Record<keyof typeof DEFAULT_LIMITS, z.ZodNumber>;
 export type Limits = { [K in keyof typeof DEFAULT_LIMITS]: number };
-export function conversationBoundaryPolicy(limits: Pick<Limits, 'context_compaction_tokens' | 'context_compaction_percent'>): ConversationBoundaryPolicy {
-  return { tokens: limits.context_compaction_tokens, percent: limits.context_compaction_percent };
-}
 /** The product's name: what the screen is called when no one top project names it. */
 export const DEFAULT_PROJECT_NAME = 'alpacawork';
 /** The part of config.yaml a config/set writes besides the agents block. */

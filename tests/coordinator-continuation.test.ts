@@ -177,16 +177,15 @@ test('an unsaved coordinator stack starts with the task default and includes oth
 });
 
 test('the automatic reset uses a known fill', () => {
-  const limits = { context_compaction_tokens: 200_000, context_compaction_percent: 50 };
+  const policy = { tokens: 200_000, percent: 50 };
   const at = '2026-11-01T00:00:00Z';
   const context = (usedTokens: number | null, windowTokens: number | null) =>
     ({ observedAt: at, usedTokens, windowTokens, windowFrom: null, compacted: false });
-  assert.equal(automaticCoordinatorReset(context(null, 100), limits), null);
-  assert.equal(automaticCoordinatorReset(context(49, 100), limits), null);
-  assert.deepEqual(automaticCoordinatorReset(context(50, 100), limits), { kind: 'context', over: { percent: 50 } });
-  assert.equal(automaticCoordinatorReset(context(199_999, null), limits), null);
-  assert.deepEqual(automaticCoordinatorReset(context(200_000, null), limits), { kind: 'context', over: { tokens: 200_000 } });
-
+  assert.equal(automaticCoordinatorReset(context(null, 100), policy), null);
+  assert.equal(automaticCoordinatorReset(context(49, 100), policy), null);
+  assert.deepEqual(automaticCoordinatorReset(context(50, 100), policy), { kind: 'context', over: { percent: 50 } });
+  assert.equal(automaticCoordinatorReset(context(199_999, null), policy), null);
+  assert.deepEqual(automaticCoordinatorReset(context(200_000, null), policy), { kind: 'context', over: { tokens: 200_000 } });
 });
 
 test('the DB decision keeps a plan limit only until the reported reset or the default cooldown', t => {

@@ -1,7 +1,7 @@
 import { coordinatorInputSession } from '../coordinator/continuation.js';
 import { activeCoordinatorRuns } from '../coordinator/requests.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { contextLimitsFor } from '../agents/context-limits.js';
+import { contextLimitsFor, conversationBoundaryPolicy } from '../agents/context-limits.js';
 import { conversationBoundary } from '@alpacawork/contract/agent-context';
 import { taskInputSession } from './session-continuation.js';
 import { existsSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { aiStackSchema, conversationBoundaryPolicy, DEFAULT_LIMITS, type Limits } from '@alpacawork/contract';
+import { aiStackSchema, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { inputUnsettled, launchSchema, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
 import { RUN_ENDED_STATES, runNumber, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -63,8 +63,8 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   let autoCompaction: LaunchSnapshot['autoCompaction'];
   if (!coordinator) {
     const settings = readAgentsSettings(store.root);
-    const { windowTokens } = contextLimitsFor(store.root, run, undefined, settings);
-    const boundary = conversationBoundary(conversationBoundaryPolicy(settings.ok ? settings.config.limits : DEFAULT_LIMITS), windowTokens);
+    const { windowTokens } = contextLimitsFor(store.root, run, { settings });
+    const boundary = conversationBoundary(conversationBoundaryPolicy(settings), windowTokens);
     if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
   }
   const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,

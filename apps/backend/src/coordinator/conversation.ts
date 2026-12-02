@@ -12,7 +12,7 @@ import type { z } from 'zod';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
-import { DEFAULT_LIMITS, conversationBoundaryPolicy } from '@alpacawork/contract';
+import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { coordinatorRunRecordSchema, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
@@ -37,7 +37,7 @@ import { admittedMessageDigest, completedAnswer, coordinatorBusy, failedRun, han
 import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
-import { readRunActivityView } from '../agents/context-limits.js';
+import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 import { runFolder, tookSteps } from '@alpacawork/contract/run';
 import type { ControlIndexDTO } from '@alpacawork/contract/control';
 
@@ -102,7 +102,6 @@ export class CoordinatorConversation {
     this.running = active.find(run => run.state === 'running') ?? null;
     const history = view(db, store, conversation, this.seen(conversation.id), active);
     const next = settings.ok ? coordinatorLaunchFor(db, settings.config, conversation.id) : null;
-    const limits = settings.ok ? settings.config.limits : DEFAULT_LIMITS;
     const ended = pendingCoordinatorReset(db, conversation.id) ? null : db.prepare(`SELECT r.record FROM requests q
       JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.conversation_id=?
       AND ${visible} AND q.coordinator_turn_no>=?
@@ -110,8 +109,8 @@ export class CoordinatorConversation {
       .get(conversation.id, coordinatorBoundary(db, conversation.id));
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues } : null,
-      context: run ? readRunActivityView(this.root, run)?.context ?? null : null,
-      autoReset: conversationBoundaryPolicy(limits) };
+      context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
+      autoReset: conversationBoundaryPolicy(settings) };
   }
   /** Only this small projection is sampled for stdout changes. */
   work(): ControlIndexDTO['coordinatorWork'] {
