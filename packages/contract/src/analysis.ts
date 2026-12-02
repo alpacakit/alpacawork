@@ -101,7 +101,7 @@ export const analysisTaskInput = z.strictObject({ ...scope, task: taskIdSchema }
 export const analysisTurnBySchema = z.enum(['model', 'effort', 'role', 'agent', 'project', 'taken', 'skill', 'mcp']);
 export const analysisTurnRoleSchema = z.enum(['owner', 'member', 'coordinator']);
 export const analysisTurnValueSchema = z.enum(['tokens', 'output', 'runMs', 'wall', 'launches']);
-export const analysisTurnTakenSchema = z.enum([...TAKEN, 'none']);
+export const analysisTurnTakenSchema = z.enum([...TAKEN, 'none', 'unknown']);
 const turnPaging = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
 const turnScope = { ...scope, task: taskIdSchema.optional(), scope: z.enum(['self', 'subtree']).optional() };
 const turnListFields = {
@@ -185,7 +185,7 @@ const turnRecord = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), run: turnRun }),
   z.strictObject({ type: z.literal('request'), request: turnRequest }),
   z.strictObject({ type: z.literal('reply'), reply: turnReply }),
-  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, run: runIdSchema.nullable() }),
+  z.strictObject({ type: z.literal('decision'), id: z.string(), at: turnInstant, taken: takenReasonSchema, run: runIdSchema, attribution: turnAttribution }),
 ]);
 export const analysisTurnDetailSchema = z.strictObject({
   turn: turnKeySchema, from: turnInstant, origin: turnOrigin, text: z.string().nullable(), resultAt: turnInstant.nullable(),

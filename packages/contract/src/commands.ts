@@ -332,12 +332,12 @@ const definitions = {
     analysisTurnsInput, [
       ...analysisScope, ...analysisPeriodOptions, text('task', 'Restrict work to this task; its default period is all time'),
       text('scope', 'With --task: show its own work (self, default) or include descendants (subtree)'),
-      text('model', 'Select turns with a Run using this exact model'), text('effort', 'Exact effort, on the same Run as other launch filters'),
+      text('model', 'Select turns with an attributed Run using this exact model'), text('effort', 'Exact effort, on the same Run as other launch filters'),
       boolean('effortMissing', 'Select turns with a Run without recorded effort'),
-      text('role', 'Select turns with an owner, member or coordinator Run'),
+      text('role', 'Select turns with an attributed owner, member or coordinator Run'),
       number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
-      text('taken', 'Recorded outcome (adopted, fix, redo, addition, new_request, dropped, none)'),
+      text('taken', 'Recorded outcome (adopted, fix, redo, addition, new_request, dropped, none, unknown)'),
       text('reason', 'Exact reason from a turn’s reasons, such as placed:lighter'),
       text('by', 'Breakdown (model, effort, role, agent, project, taken, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
@@ -348,7 +348,7 @@ const definitions = {
     ], { output: analysisTurnsViewSchema, help: help(
       'Each user message, direct instruction or answer opens a turn. Runs follow recorded requests, callers, delivered returns and taken inputs.',
       'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals; those totals are null when the selection only applies to turns.',
-      'Measurements that include earlier Runs are excluded from tokens. A decision on shared work is counted only when the record identifies one turn.',
+      'Measurements that include earlier Runs are excluded from tokens. Decisions on shared or incompletely linked work are marked unknown.',
       'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, taken, skill and MCP groups can share turns.',
       'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
   'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +

@@ -12,7 +12,7 @@ type Link = { origins: readonly string[]; basis: AnalysisTurnLink; incomplete: b
 type Reply = { task: string; at: string; id: string; run: RunId; kind: 'message' | 'report' | 'review' | 'question'; text: string };
 export type Turn = {
   origin: Origin; tasks: Set<string>; direct: Set<string>; requests: StoredRequest[];
-  runs: LinkedRun[]; replies: Reply[]; notes: { task: string; log: TaskLog }[]; decisions: Map<string, Decision & { task: string; run: RunId }>;
+  runs: LinkedRun[]; replies: Reply[]; notes: { task: string; log: TaskLog }[]; decisions: Map<string, Decision & { task: string; run: RunId; attribution: ReturnType<typeof attribution> }>;
 };
 export type LinkedRun = { run: TurnRun; link: Link };
 const unknown: Link = { origins: [], basis: 'unknown', incomplete: true };
@@ -258,8 +258,8 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
       ...verdicts.answers.get(run.id) ?? []]) {
       if (!decision) continue;
       const judged = fromRun(run.id, decision.answer?.askedAt);
-      if (attribution(judged) === 'assigned')
-        turns.get(judged.origins[0]!)!.decisions.set(decision.entry.id, { ...decision, task, run: run.id });
+      for (const id of judged.origins) turns.get(id)!.decisions.set(decision.entry.id,
+        { ...decision, task, run: run.id, attribution: attribution(judged) });
     }
     yield;
   }

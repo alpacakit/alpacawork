@@ -474,19 +474,22 @@ test('analysis links a child return to the original words and accounts for share
     resolution: null,
   });
   const widget = { ...bundle('T2', 'P1', [report('reply-to-screen', 19, 'R6'), report('reply-to-answer', 24, 'R8'),
-    entry('answer', 20, { kind: 'answered', questionId: 'question', actor: human })]),
+    entry('answer', 20, { kind: 'answered', questionId: 'question', actor: human }),
+    entry('approved-shared', 21, { kind: 'review_approved', runId: 'R4', actor: human })]),
     dialogues: [{ taskId: 'T2', messageId: 'screen-words', at: at(1), words: 'Do the original work.', answer: null }],
     answerTexts: { answer: 'Use the first option.' },
     requests: [request('start', 'T2', 'owner', 2, screenActor, 'R1'),
       request('new-words', 'T2', 'owner', 7, human, 'R4'),
       request('joined-words', 'T2', 'owner', 8, human, 'R5'),
+      request('shared-member', 'T2', 'worker', 11, owner, 'R9'),
       request('wake', 'T2', 'owner', 15, owner, 'R6', { purpose: 'return_continuation' }),
       request('lost', 'T2', 'owner', 17, owner, 'R7'),
       request('wake-answer', 'T2', 'owner', 21, owner, 'R8', { purpose: 'return_continuation' })],
     runs: [used(1, 'T2', 'start', 2, 6), used(4, 'T2', 'new-words', 7, 13),
       used(5, 'T2', 'joined-words', 8, 10, { state: 'joined', into: 'R4' }),
       used(6, 'T2', 'wake', 16, 20, { caller: { run: 'R4' } }),
-      used(7, 'T2', 'lost', 17, 18), used(8, 'T2', 'wake-answer', 21, 25, { caller: { run: 'R6' } })],
+      used(7, 'T2', 'lost', 17, 18), used(8, 'T2', 'wake-answer', 21, 25, { caller: { run: 'R6' } }),
+      used(9, 'T2', 'shared-member', 11, 13, { role: 'worker', placementId: 'worker', caller: { run: 'R4' } })],
     returns: [delivery('child-return', 'wake', { requestId: 'child' }), delivery('answer-return', 'wake-answer', { causeLogId: 'answer' })] };
   const child = { ...bundle('T3', 'T2', [report('child-result', 13, 'R3')]),
     requests: [request('child', 'T3', 'owner', 4, owner, 'R3')],
@@ -505,12 +508,15 @@ test('analysis links a child return to the original words and accounts for share
     ['answer', 8, at(24)], ['joined-words', null, null], ['new-words', null, null], ['screen-words', 12, at(19)],
   ]);
   assert.deepEqual([list.counts.usage, list.counts.merged, list.counts.unknown]
-    .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [1, 4], [1, 7]]);
-  const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read(input)).counts;
+    .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [2, 13], [1, 7]]);
+  const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read({ period: 'all', ...input })).counts;
   const byTaken = await filtered({ taken: 'fix' });
   assert.deepEqual([byTaken.turns, byTaken.merged, byTaken.unknown], [0, null, null]);
+  assert.equal(list.counts.taken.unknown, 2);
+  assert.equal(list.counts.taken.adopted, 0);
   const byRoleKey = await filtered({ by: 'role', key: 'member' });
-  assert.deepEqual([byRoleKey.turns, byRoleKey.merged?.launches, byRoleKey.unknown?.launches], [0, 0, 0]);
+  assert.deepEqual(await filtered({ role: 'member' }), byRoleKey);
+  assert.deepEqual([byRoleKey.turns, byRoleKey.merged?.launches, byRoleKey.unknown?.launches], [0, 1, 0]);
   const detail = async (turn: string) => analysisTurnDetailSchema.parse(await read({ turn }));
   const screen = await detail('screen-words');
   assert.equal(screen.text, 'Do the original work.');
@@ -523,6 +529,6 @@ test('analysis links a child return to the original words and accounts for share
     [['R1', 'request', []], ['R2', 'caller', []], ['R3', 'caller', []], ['R6', 'return', ['child-return']]]);
   for (const turn of ['new-words', 'joined-words']) {
     const runs = (await detail(turn)).records.flatMap(item => item.type === 'run' ? [item.run] : []);
-    assert.deepEqual(runs.map(run => [run.id, run.attribution]), [['R4', 'merged']]);
+    assert.deepEqual(runs.map(run => [run.id, run.attribution]), [['R4', 'merged'], ['R9', 'merged']]);
   }
 });

@@ -214,29 +214,30 @@ is a change; the first conditions recorded are not.
 A turn starts with one user message, direct task instruction or answer. A screen message keeps the same key
 across the tasks it instructs. A child request inherits its caller's turn. A return continuation follows the
 delivered return to the request it closed or the recorded event that caused it. A Run that took several turns'
-inputs appears in each relevant detail, with its usage counted once in `counts.merged`. A Run with incomplete
-causal evidence is counted in `counts.unknown`. A retry's measured usage counts once per actual execution.
+inputs appears in each relevant detail, with its usage counted once in `counts.merged`. If the evidence
+identifies fewer than two origins and is incomplete, the Run is counted in `counts.unknown`. A retry's
+measured usage counts once per actual execution.
 
 Turns are selected by the local day they began. The merged and unknown totals select Runs by start day and
-the same Run filters. A turn-only filter such as `--taken` makes these totals null. Decisions are counted
-where they can be attributed to one turn.
+the same Run filters. A turn-only filter such as `--taken` makes these totals null. Decisions on shared or
+incompletely linked work are marked `unknown`.
 `counts.usage` contains usage whose turn was determined and selected. Its four token counters keep input,
-output, cache reads and cache writes separate. List rows include the same split in `tokenParts`. `tokensUnknown` includes ended Runs whose counts are missing
-or include earlier work.
+output, cache reads and cache writes separate. List rows include the same split in `tokenParts`.
+`tokensUnknown` includes ended Runs whose counts are missing or include earlier work.
 
 `analysis turns` defaults to 28 days, newest first. With `--task` it defaults to all time and shows that task's
 part of a turn. Add `--scope subtree` for descendants. Filter by `--model`, `--effort` or `--effort-missing`,
-and `--role owner|member|coordinator`. The same launched Run must match those filters. The resulting row
-shows the whole selected turn. Filter by `--min-tokens`, `--skill`, `--mcp`, `--taken` or `--reason` to
-narrow the candidates. Use the exact skill name, the JSON pair `[provider, name]` for MCP or a reason
+and `--role owner|member|coordinator`. The same attributed Run must match those filters, `--skill` and
+`--mcp`. Use the exact skill name or the JSON pair `[provider, name]` for MCP. The resulting row shows the
+whole selected turn. Narrow it with `--min-tokens`, `--taken` or a `--reason`
 such as `placed:lighter`, `taken:shortfall` or `trigger:found`. Use
 `--value tokens|output|runMs|wall|launches` to order from the largest. `wall` is the time until the
 directly instructed tasks' first replies are all recorded. It is null while a reply is missing.
 
 Breakdowns support `model`, `effort`, `role`, `agent`, `project`, `taken`, `skill` and `mcp`. Model,
 effort and agent use the first assigned owner Run of a directly instructed task. A turn can appear in
-several role, skill, MCP or outcome groups. Role groups use assigned Runs. Tool breakdowns report `usesUnknown` for ended Runs without
-usable tallies. Use the group's `--key` with the same `--by` to open its turns.
+several role, skill, MCP or outcome groups. Role, skill and MCP groups use assigned Runs. Tool breakdowns
+report `usesUnknown` for ended Runs without usable tallies. Use the group's `--key` with the same `--by` to open its turns.
 
 Pass a listed turn key to `analysis turns --turn <turn>`. Add the same project or task scope to restrict the
 detail. It returns the original words, with request, reply, decision and Run records in chronological order.

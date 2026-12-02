@@ -18,7 +18,7 @@ import { attribution, turnIndex, type LinkedRun, type Turn, type TurnIndex } fro
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
 
 const takenCounts = (): AnalysisTurnCounts['taken'] =>
-  ({ adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0 });
+  ({ adopted: 0, fix: 0, redo: 0, addition: 0, new_request: 0, dropped: 0, none: 0, unknown: 0 });
 const roleOf = (run: LinkedRun['run']): AnalysisTurnRole => run.role === 'worker' ? 'member' : run.role;
 const modelOf = (run: LinkedRun['run'], models: ReadonlyMap<string, string>) => {
   const { name, effort } = usageIdentity(modelRun(run), models);
@@ -103,10 +103,10 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     const words = reportWords(text);
     work.push({ at: reply.at, id: reply.id, entry: { type: 'reply', reply: { ...reply, ...excerpt(words.words, 200, words.more) } } });
   }
-  for (const { entry, taken, task, run } of turn.decisions.values()) {
+  for (const { entry, taken, task, run, attribution } of turn.decisions.values()) {
     if (!includes(task)) continue;
     work.push({ at: entry.at, id: entry.id, entry: { type: 'decision', id: entry.id, at: entry.at, taken,
-      run } });
+      run, attribution } });
   }
   work.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id) || a.entry.type.localeCompare(b.entry.type));
   const version = createHash('sha256').update(JSON.stringify(work.map(({ entry }) => entry.type === 'run'
@@ -211,9 +211,9 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     if (!inDays(date(at), head.period)) continue;
     const runs = turn.runs.filter(({ run }) => run.task === null || includes(run.task));
     const launched = runs.filter(item => contribution(item) !== null);
-    const considered = launchFilters ? launched.filter(runMatches) : launched;
-    if (launchFilters && !considered.length) continue;
     const assigned = launched.filter(({ link }) => attribution(link) === 'assigned');
+    const considered = launchFilters ? assigned.filter(runMatches) : assigned;
+    if (launchFilters && !considered.length) continue;
     const usage = usageOf(assigned.map(contribution), now), sum = tokenTotal(usage);
     if (input.minTokens !== undefined && (sum ?? -1) < input.minTokens) continue;
     const ownerRun = assigned.map(({ run }) => run)
@@ -221,17 +221,20 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
       .sort((a, b) => Date.parse(a.started_at!) - Date.parse(b.started_at!) || compareRunIds(a, b))[0];
     const owner = ownerRun ? modelOf(ownerRun, models) : null;
     const decisions = [...turn.decisions.values()].filter(decision => includes(decision.task)).sort((a, b) => a.entry.at.localeCompare(b.entry.at));
-    const verdicts = decisions.map(({ taken: { code, cause } }) => ({ code, cause }));
-    const codes = new Set<Taken>(verdicts.length ? verdicts.map(v => v.code) : ['none']);
+    const known = decisions.filter(decision => decision.attribution === 'assigned');
+    const verdicts = known.map(({ taken: { code, cause } }) => ({ code, cause }));
+    const codes = new Set<Taken>(verdicts.map(v => v.code));
+    if (known.length !== decisions.length) codes.add('unknown');
+    if (!codes.size) codes.add('none');
     if (input.taken && !codes.has(input.taken)) continue;
-    const reasons = reasonKeys(turn, decisions, includes);
+    const reasons = reasonKeys(turn, known, includes);
     if (input.reason && !reasons.includes(input.reason)) continue;
     const reply = repliesOf(turn, includes), heading = requestHeading(turn.origin.text ?? '');
     const row = { task, project: records.projectOf(task), title: records.bundle(task)!.task.meta.title, turn: turn.origin.id,
       from: turn.origin.at, resultAt: reply.resultAt, origin: turn.origin.kind, ...excerpt(heading.words, 120, heading.more),
       owner, launches: usage.launches, runMs: usage.runMs, wall: reply.wall, tokens: sum, tokenParts: usage.tokens, tokensUnknown: usage.tokensUnknown,
       live: usage.live, verdicts, reasons };
-    const roles = new Set(considered.filter(({ link }) => attribution(link) === 'assigned').map(item => roleOf(item.run)));
+    const roles = new Set(considered.map(item => roleOf(item.run)));
     const keys = groupKeys(input, row, roles, codes, tallies, considered, records);
     if (input.key && !keys.some(key => key.key === input.key)) continue;
     counts.turns++;
@@ -249,8 +252,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
       }
       for (const key of keys) {
         const group = grouped.get(key.key) ?? { ...key, turns: 0, oneRun: 0, tokens: null, samples: [], taken: takenCounts() };
-        const amount = input.by === 'role' ? tokenTotal(usageOf(assigned.filter(item =>
-          roleOf(item.run) === key.key && runMatches(item)).map(contribution), now)) : sum;
+        const amount = input.by === 'role' ? tokenTotal(usageOf(considered.filter(item => roleOf(item.run) === key.key).map(contribution), now)) : sum;
         group.turns++;
         group.oneRun += oneRun;
         if (amount !== null) { group.tokens = (group.tokens ?? 0) + amount; group.samples.push(amount); }
