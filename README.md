@@ -6,10 +6,10 @@ and WebPs from that directory. Write links and pictures as inline Markdown links
 srcset or href attributes. Image descriptors in srcset are preserved.
 Other forms of relative path are not rewritten for npm.
 npm resolves no relative path, so the release rewrites each one in the packaged copy
-(apps/backend/src/release/npm-readme.ts): a file the package carries opens from
-https://unpkg.com/alpacawork@<version>/<path>. Pictures outside the package are served from
-https://raw.githubusercontent.com/alpacakit/alpacawork/<release-commit>/<path>.
-Other links outside the package open https://github.com/alpacakit/alpacawork/blob/main/<path>.
+(apps/backend/src/release/npm-readme.ts): pictures are served from
+https://raw.githubusercontent.com/alpacakit/alpacawork/<release-commit>/<path>. A linked file the
+package carries opens from https://unpkg.com/alpacawork@<version>/<path>.
+Other links open https://github.com/alpacakit/alpacawork/blob/main/<path>.
 The setup guide an AI downloads uses a GitHub raw URL so the AI can read the Markdown directly.
 GitHub plays a video only from the URL it gives when the file is uploaded on github.com, written on
 a line of its own; it drops a <video> tag that points anywhere else. The packaged copy turns that
