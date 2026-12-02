@@ -423,11 +423,14 @@
       "stopped": {
         "child": "子タスクの責任者が止めました",
         "coordinator": "コーディネーターが止めました",
+        "member": "作業者が止めました",
         "other": "別のタスクから止めました",
+        "parent": "親タスクの責任者が止めました",
         "self": "このタスクの責任者が止めました",
         "unknown": "途中で止まりました",
         "you": "あなたが止めました"
-      }
+      },
+      "stoppedBeforeStart": "始まる前に止めました"
     },
     "responsible": {
       "replaced": "責任者が替わりました",

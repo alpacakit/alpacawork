@@ -460,11 +460,14 @@
       "stopped": {
         "child": "O responsável da subtarefa parou",
         "coordinator": "O Coordenador parou",
+        "member": "Um colaborador parou",
         "other": "Foi parado a partir de outra tarefa",
+        "parent": "O responsável da tarefa pai parou",
         "self": "O responsável desta tarefa parou",
         "unknown": "Parou no meio",
         "you": "Você parou"
-      }
+      },
+      "stoppedBeforeStart": "Parado antes de começar"
     },
     "responsible": {
       "replaced": "O responsável mudou",

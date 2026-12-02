@@ -441,11 +441,14 @@
       "stopped": {
         "child": "The child task's owner stopped it",
         "coordinator": "The Coordinator stopped it",
+        "member": "A member stopped it",
         "other": "Stopped from another task",
+        "parent": "The parent task's owner stopped it",
         "self": "This task's owner stopped it",
         "unknown": "Stopped partway",
         "you": "You stopped it"
-      }
+      },
+      "stoppedBeforeStart": "Stopped before it began"
     },
     "responsible": {
       "replaced": "The owner was changed",

@@ -423,11 +423,14 @@
       "stopped": {
         "child": "子任务的负责人停止了它",
         "coordinator": "协调者停止了它",
+        "member": "协作者停止了它",
         "other": "从其他任务停止",
+        "parent": "父任务的负责人停止了它",
         "self": "本任务的负责人停止了它",
         "unknown": "中途停止",
         "you": "你停止了它"
-      }
+      },
+      "stoppedBeforeStart": "开始前已停止"
     },
     "responsible": {
       "replaced": "负责人已更换",

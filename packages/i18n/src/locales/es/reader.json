@@ -460,11 +460,14 @@
       "stopped": {
         "child": "Lo detuvo el responsable de la subtarea",
         "coordinator": "Lo detuvo el Coordinador",
+        "member": "Lo detuvo un colaborador",
         "other": "Se detuvo desde otra tarea",
+        "parent": "Lo detuvo el responsable de la tarea padre",
         "self": "Lo detuvo el responsable de esta tarea",
         "unknown": "Se detuvo a mitad",
         "you": "Lo detuviste tú"
-      }
+      },
+      "stoppedBeforeStart": "Se detuvo antes de empezar"
     },
     "responsible": {
       "replaced": "Cambió el responsable",
