@@ -6,7 +6,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { currentControlConnection, inTransaction, openControlDatabase, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { taskId, taskState, text, type TaskState, type TaskBaseState } from '@alpacawork/raw';
-import { UNFINISHED_SQL, parseStoredAgent, parseStoredPlacement, runsUnavailable, type StoredAgent, type StoredPlacement } from '@alpacawork/runs';
+import { RunStore, UNFINISHED_SQL, parseStoredAgent, parseStoredPlacement, runsUnavailable, type StoredAgent, type StoredPlacement } from '@alpacawork/runs';
+
+import { resolveUncertainInputs } from '../runs/execution-control.js';
 
 type AgentRecord = StoredAgent;
 export type PlacementRecord = StoredPlacement;
@@ -183,12 +185,16 @@ export class PlacementStore {
         .map(row => ({ taskId: String(row.external_id), hasChildren: Boolean(row.has_children), state: taskState(row.state) }));
     } catch (error) { if (error instanceof Problem) throw error; throw runsUnavailable(error); }
   }
-  /** The one way a placement ends: its next revision, stopped now. Returns it as ended. */
+  /** The one way a placement ends. No one can resend input to it after it closes. */
   private endPlacement(placement: PlacementRecord): PlacementRecord {
-    const endedAt = new Date().toISOString();
-    this.db.$client.prepare('UPDATE placements SET revision = revision + 1, ended_at = ? WHERE id = ?')
+    const db = this.db.$client, endedAt = new Date().toISOString();
+    db.prepare('UPDATE placements SET revision = revision + 1, ended_at = ? WHERE id = ?')
       .run(endedAt, placement.id);
-    touch(this.db.$client, { kind: 'placement', id: placement.id });
+    touch(db, { kind: 'placement', id: placement.id });
+
+    const runs = new RunStore(this.root, { busyTimeoutMs: 10_000 }, false, db);
+    try { runs.write(tx => resolveUncertainInputs(db, tx, placement.id)); }
+    finally { runs.close(); }
     return { ...placement, active: false, revision: placement.revision + 1, endedAt };
   }
   /** A responsible hands over only while none of its Runs is unfinished. */

@@ -6,10 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { digestBytes, publishImmutable, readImmutable, strictJson } from '@alpacawork/core';
+import { controlSchemaManifest } from '@alpacawork/db';
+import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
+import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { switchNeedsNoRuns } from '@alpacawork/backend/test-dist/release/switch.js';
 import { ServeLifecycle } from '@alpacawork/backend/test-dist/receiver/lifecycle.js';
 import { setup } from './runs-runtime.fixture.ts';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
-import { attemptOf, enqueueCommand, publishCommands } from '@alpacawork/backend/test-dist/runs/execution-control.js';
+import { attemptOf, enqueueCommand, inspectExecution, publishCommands } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { EventJournal, executionFolder, identityOf } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { settle, settleTransaction, closeLaunches } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -84,10 +88,42 @@ test('import cursor and input receipt commit together, cancellation stays cancel
   assert.equal(held.next_seq, 6); assert.match(String(held.diagnostic), /execution_fault/);
 });
 
+test('replacing a responsible placement clears its uncertain input from the FORMAT check', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  const run = h.create();
+  const decision = await settleTransaction(h.store, readAgentsSettings(h.root));
+  closeLaunches(decision.launches);
+  const launch = attemptOf(h.store, run.id)!;
+  const journal = new EventJournal(executionFolder(h.root, run.id, launch.attemptId), identityOf(launch));
+  journal.append('claimed', { managerPid: process.pid, managerStarted: 'test', bootId: 'test' });
+  journal.append('spawn_intent', { initialInputId: launch.initialInputId });
+  journal.append('input_attempt', { inputId: launch.initialInputId, instructionRunId: run.id, contentDigest: digestBytes(launch.prompt) });
+  journal.append('input_uncertain', { inputId: launch.initialInputId, receipt: { evidence: 'process_ended_without_receipt' } });
+  journal.append('completed', { outcome: { state: 'cancelled', reason: 'stopped' }, session: null, measuredUsage: null,
+    exit: null, result: { state: 'missing', digest: null, size: 0 } });
+  new RunEventImporter(h.store).pass();
+  assert.equal(h.store.get(run.id)?.state, 'cancelled');
+  const input = () => h.store.connection.prepare('SELECT state,receipt_json FROM run_inputs WHERE input_id=?')
+    .get(launch.initialInputId)!;
+  const original = input();
+  assert.equal(original.state, 'uncertain');
+
+  const target = { format: 'f'.repeat(64), schema: { control: controlSchemaManifest(), host: [] } };
+  const needsNoRuns = () => switchNeedsNoRuns(inspectExecution(h.store), target, null);
+  assert.equal(needsNoRuns(), 'format');
+
+  const task = await new ControlTaskStore(h.root).get(h.taskId);
+  await new PlacementCommands(h.root).placeNewResponsible({ taskId: task.id, expectedTaskHash: task.hash,
+    profileKey: 'claude', replacePlacementId: run.placementId, expectedPlacementRevision: 1 }, { kind: 'human' });
+  assert.equal(needsNoRuns(), null);
+  assert.equal(input().state, 'resolved');
+  assert.equal(input().receipt_json, original.receipt_json);
+});
+
 test('a manager that provably never spawned releases only its untransferred initial input', async t => {
   const h=await setup(t),run=h.create();
   const {launch}=await import('@alpacawork/backend/test-dist/runs/scheduler.js');
-  const {inspectExecution}=await import('@alpacawork/backend/test-dist/runs/execution-control.js');
   const decision=await settleTransaction(h.store,readAgentsSettings(h.root));
   await launch(h.store,decision,{script:join(h.root,'absent-manager.js')});
   const input=h.store.connection.prepare('SELECT state,receipt_json FROM run_inputs WHERE instruction_run_no=?').get(Number(run.id.slice(1)))!;
