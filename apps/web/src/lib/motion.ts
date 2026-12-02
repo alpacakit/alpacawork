@@ -8,7 +8,25 @@ import { continuesDrawing, type DrawingSource } from "./drawing";
 type Step = "fast" | "base" | "slow" | "tint" | "read" | "stamp" | "fling";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move";
 
-const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/**
+ * The sheet's values, each read once until reduced motion is switched: reading one works out the page's style, and an
+ * element animated in a commit that has just changed the page would otherwise pay for that once per element.
+ */
+const tokens = new Map<string, string>();
+let reduceQuery: MediaQueryList | undefined;
+function token(name: string) {
+  if (!reduceQuery) {
+    reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
+    reduceQuery.addEventListener?.("change", () => tokens.clear());
+  }
+  let value = tokens.get(name);
+  if (value === undefined) {
+    value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    // Not yet in the sheet (it has not loaded): read again next time.
+    if (value) tokens.set(name, value);
+  }
+  return value;
+}
 /** A step's length in ms (reduced motion has already shortened it); the built sheet may say it in seconds (".2s"). */
 export function duration(step: Step) {
   const value = token(`--motion-${step}`);
