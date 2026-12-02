@@ -9,6 +9,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import { taskStatement } from "@alpacawork/contract/coordinator";
+import { choiceWord } from "@alpacawork/contract";
 import { causeReason } from "@/domain/run-labels";
 import { duration, reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
@@ -75,7 +76,7 @@ export const JobRow = memo(function JobRow({ job, seat, place, track, judged, re
     {oldFirst && judge}
     {full[last] && panel(last, true)}</li>;
 }, (a, b) => a.job === b.job && a.seat === b.seat && a.lines === b.lines && a.reading === b.reading && sameFields(a.place, b.place));
-/** Its place, but its jump only by whether there is one, and the ends it is told by, which follow from its job and lines. */
+/** Its place, but its jump only by whether there is one, and the ends it is told by, which its lines carry. */
 const sameFields = (a: JobPlace, b: JobPlace) => (Object.keys({ ...a, ...b }) as (keyof JobPlace)[]).every(key => key === "ends" || (key === "jump" ? !a[key] === !b[key] : a[key] === b[key]));
 
 const Clock = ({ at }: { at: string }) => <span className="w-9 flex-none tabular-nums text-soft">{at}</span>;
@@ -127,6 +128,12 @@ export const NoteRow = memo(function NoteRow({ note, track }: { note: TurnNote; 
         <span className="text-ink">{t(note.kind === "placed" ? `turns.placed.${note.code}` : `turns.trigger.${note.code}`)}</span>{note.note && <span className="text-row-words">{t("turns.noted", { note: note.note })}</span>}</span>}</div></li>;
 });
 
+/** An answer's words after the labels of the choices it was read as naming, which its row says above them. */
+const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => (picks ?? []).reduce((left, pick) => {
+  const label = `${pick.n}-${choiceWord(pick.choice)}`;
+  return left.trimStart().startsWith(label) ? left.trimStart().slice(label.length).replace(/^[。、，．.,]?\s*/, "") : left;
+}, words);
+
 /** A record of the Task between: a comment, a question to another Task, the Coordinator's words. Its whole words open under it. */
 export const RecordRow = memo(function RecordRow({ row, ends, verdict, jump, named, track, reading }: { row: HistoryRow; ends: Ends | null; /** How the answer it is took a result, said here and not on that work. */ verdict?: TurnVerdict; jump?: () => void; named: boolean; track: ReactNode; reading: Reading }) {
   const { t, clock } = useTurnWords();
@@ -134,10 +141,10 @@ export const RecordRow = memo(function RecordRow({ row, ends, verdict, jump, nam
   const [open, setOpen] = useState(named);
   useEffect(() => { if (named) setOpen(true); }, [named]);
   const { report } = row, answer = report.kind === "answer", kind = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
-  const text = taskStatement((report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text)).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
+  const text = taskStatement(withoutPicks((report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text)), report.picks).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text, repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
   const head = verdict ? <VerdictHead verdict={verdict} ends={ends} /> : <span className="text-soft"><Said {...answer ? words("answer", ends, {}, `reportFeed.row.kind.answer`) : words("record", ends, { what: kind }, `reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`)} /></span>;
-  const inside = <><Lead at={clock(report.at)}>{head}{report.picks && <AnswerPicks picks={report.picks} />}</Lead>
+  const inside = <><Lead at={clock(report.at)}>{head}</Lead>{report.picks && <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm"><AnswerPicks picks={report.picks} /></span>}
     {verdict && <VerdictRest verdict={verdict} jump={jump} />}
     <DisclosureBody open={!repeats} className="mr-0 pr-0"><span className="line-clamp-3 text-sm text-row-words">{text}</span></DisclosureBody></>;
   return <li data-turn-record={row.key} data-report-key={row.key} className="turn-row flex flex-col"><div className="flex w-full gap-2">{track}<div data-turn-said="" className="flex min-w-0 flex-1 flex-col py-2.5">

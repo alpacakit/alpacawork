@@ -21,13 +21,20 @@ export function endsOf(from: TurnSeat | undefined, to: TurnSeat | undefined, nam
   if (!from && !to) return null;
   if (from?.role === "owner") return { side: "out", who: to ? name(to) : "", from: "" };
   if (to?.role === "owner") return { side: "in", who: from ? name(from) : "", from: "" };
-  return { side: "between", who: to ? name(to) : "", from: from ? name(from) : "" };
+  // Between others, both ends are named, or the row keeps its short word.
+  return from && to ? { side: "between", who: name(to), from: name(from) } : null;
 }
 /** A row's words by its way: `fallback` where it has nobody at its other end. */
 export function useRowWords() {
   const { t, spaced } = useTurnWords();
-  return (kind: "request" | "again" | "report" | "verdict" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") =>
-    ends && ends.who ? { k: `turns.row.${kind}.${ends.side === "between" && !ends.from ? "out" : ends.side}`, values: { ...values, who: spaced(ends.who), from: spaced(ends.from) } } : { k: fallback, values };
+  return (kind: "request" | "again" | "report" | "verdict" | "answer" | "record", ends: Ends | null, values: Record<string, string> = {}, fallback = "") => {
+    if (!ends?.who) return { k: fallback, values };
+    const k = `turns.row.${kind}.${ends.side}`;
+    // Japanese and Chinese set a space beside Latin letters: before a name too, where the sentence runs into it.
+    const form = t(k as "turns.work", { who: "\u0001", from: "\u0002", took: "", what: "" }), spacing = spaced("A") !== "A";
+    const set = (name: string, slot: string) => spacing && form.indexOf(slot) > 0 && /^[\x21-\x7e]/.test(name) ? ` ${spaced(name)}` : spaced(name);
+    return { k, values: { ...values, who: set(ends.who, "\u0001"), from: set(ends.from, "\u0002") } };
+  };
 }
 /** A model's one word for a narrow place: its family, without its maker and version. */
 export function shortModel(model: string): string {

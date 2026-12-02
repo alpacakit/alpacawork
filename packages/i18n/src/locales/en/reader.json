@@ -555,7 +555,7 @@
       "toNew": "Oldest first. Show newest first",
       "toOld": "Newest first. Show oldest first"
     },
-    "parentOf": "Parent ({{task}})",
+    "parentOf": "Parent {{task}}",
     "people_one": " ({{count}} agent)",
     "people_other": " ({{count}} agents)",
     "pick": {
@@ -583,7 +583,7 @@
       "answer": {
         "between": "{{from}} answered {{who}}",
         "in": "Answer from {{who}}",
-        "out": "Answered {{who}}'s question"
+        "out": "Answered {{who}}"
       },
       "record": {
         "between": "{{what}} from {{from}} to {{who}}",
@@ -601,8 +601,8 @@
         "out": "Asked {{who}}"
       },
       "verdict": {
-        "between": "{{from}} <b>{{took}}</b> {{who}}'s result",
-        "in": "{{who}} <b>{{took}}</b> the result",
+        "between": "{{who}}'s result <b>{{took}}</b> by {{from}}",
+        "in": "Result <b>{{took}}</b> by {{who}}",
         "out": "{{who}}'s result <b>{{took}}</b>"
       }
     },

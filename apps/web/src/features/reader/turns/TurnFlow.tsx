@@ -137,7 +137,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
             const place: JobPlace = { asker: naming(job.asker), told: toldHere, bare: rails, rails, oldFirst,
               ends: { request: ends(job.asker, job.seat), report: ends(job.seat, job.asker), verdict: each => ends(judgeSeat(job, each, work), job.seat) },
               jump: targets.length ? id => targets.includes(id) ? () => jump(id) : undefined : undefined };
-            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()} ${JSON.stringify(targets)}`} track={track} reading={reading}
+            return <JobRow key={item.key} job={job} seat={seat} place={place} lines={`${rails} ${JSON.stringify([place.ends.request, place.ends.report, job.verdicts.map(place.ends.verdict)])} ${columns.map(each => each.key).join()} ${working(item).map(span => `${span.seat}${span.back}`).join()} ${JSON.stringify(targets)}`} track={track} reading={reading}
               judged={verdict && (rails ? <RailMark verdict={verdict} oldFirst={oldFirst} /> : column(judge) >= 0 ? <JudgeMark verdict={verdict} at={column(judge)} working={working(item)} {...lines} /> : <Track item={null} working={working(item)} {...lines} />)}
 />;
           })}</ol></div></section>)}
@@ -148,7 +148,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
 const touches = (item: WorkItem, seat: string) => item.seat === seat || item.kind === "job" && item.job.asker === seat || item.kind === "record" && item.to === seat;
 /** Whose line a judgment is drawn on: whoever asked, or the Coordinator that recorded the user's. */
 const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork) => verdict.question?.askedTo
-  ? work.seats.find(seat => seat.task === verdict.question?.askedTo)?.key ?? null : verdict.by === "asker" ? job.asker
+  // The Task a question was put to answers it by its responsible: never by a member of that Task.
+  ? work.seats.find(seat => seat.task === verdict.question?.askedTo && seat.role !== "member" && seat.role !== "childMember")?.key ?? null : verdict.by === "asker" ? job.asker
   : verdict.by ? work.seats.find(seat => seat.role === verdict.by)?.key ?? null : null;
 
 function Heads({ columns }: { columns: readonly Column[] }) {

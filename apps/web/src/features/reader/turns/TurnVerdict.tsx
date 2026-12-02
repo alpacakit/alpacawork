@@ -25,7 +25,7 @@ export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends:
   const said = useRowWords()("verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
   return <span data-verdict={verdict.code} className="min-w-0 [word-break:auto-phrase]"><span className="mr-1 inline-block align-[-0.15em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
     <span className="inline-block first-letter:uppercase"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
-    {at && <span className="tabular-nums text-soft"> · {clock(at)}</span>}</span>;
+    {at && <span className="whitespace-nowrap tabular-nums text-soft"> · {clock(at)}</span>}</span>;
 }
 /** Under a verdict: why a result was not used, and what came of a result sent back. */
 export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {
@@ -41,7 +41,7 @@ export function AnswerPicks({ picks }: { picks: NonNullable<HistoryEvent["picks"
   const { t } = useTurnWords();
   const many = picks.length > 1;
   return <>{picks.map(pick => { const word = choiceWord(pick.choice), rest = pick.choice.trim().slice(word.length).trim();
-    return <span key={pick.n} className="contents"><span aria-hidden className="text-soft">·</span>
+    return <span key={pick.n} className="contents">{pick.n > picks[0]!.n && <span aria-hidden className="text-soft">·</span>}
       <span className="whitespace-nowrap font-semibold text-ink"><span className="mr-1 inline-block align-[-0.15em]"><Icon name="dot" className="size-3.5" /></span>{many ? `${pick.n} ${word}` : word}</span>
       {rest && <span className="text-ink [word-break:auto-phrase]">{rest}</span>}
       {pick.recommended !== null && <><span aria-hidden className="text-soft">·</span><span className={pick.recommended ? "text-soft" : "text-ink"}>{t(pick.recommended ? "turns.pick.recommended" : "turns.pick.other")}</span></>}</span>; })}</>;

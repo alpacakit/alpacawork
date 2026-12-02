@@ -591,7 +591,7 @@
       "toNew": "Primeiro os mais antigos. Mostrar primeiro os mais recentes",
       "toOld": "Primeiro os mais recentes. Mostrar primeiro os mais antigos"
     },
-    "parentOf": "Tarefa pai ({{task}})",
+    "parentOf": "Tarefa pai {{task}}",
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
@@ -613,14 +613,14 @@
     },
     "row": {
       "again": {
-        "between": "{{from}} <b>pediu a {{who}} a correção</b>",
+        "between": "<b>Correção pedida</b> por {{from}} a {{who}}",
         "in": "<b>Correção pedida</b> por {{who}}",
-        "out": "<b>Pediu a {{who}} a correção</b>"
+        "out": "<b>Correção pedida</b> a {{who}}"
       },
       "answer": {
         "between": "Resposta de {{from}} a {{who}}",
         "in": "Resposta de {{who}}",
-        "out": "Resposta à pergunta de {{who}}"
+        "out": "Resposta a {{who}}"
       },
       "record": {
         "between": "{{what}} de {{from}} a {{who}}",
@@ -638,9 +638,9 @@
         "out": "Solicitação a {{who}}"
       },
       "verdict": {
-        "between": "{{from}} <b>{{took}}</b> o resultado de {{who}}",
-        "in": "De {{who}}: <b>{{took}}</b>",
-        "out": "<b>{{took}}</b> o resultado de {{who}}"
+        "between": "Resultado de {{who}} <b>{{took}}</b> por {{from}}",
+        "in": "Resultado <b>{{took}}</b> por {{who}}",
+        "out": "Resultado de {{who}} <b>{{took}}</b>"
       }
     },
     "skills": "Skills",
@@ -698,12 +698,12 @@
       "failed_other": "{{count}} falhas"
     },
     "took": {
-      "addition": "adotou (e pediu mais)",
-      "adopted": "adotou",
-      "dropped": "descartou",
-      "fix": "devolveu",
-      "new_request": "adotou (e pediu outro trabalho)",
-      "redo": "devolveu (para refazer)"
+      "addition": "adotado (com pedido de mais)",
+      "adopted": "adotado",
+      "dropped": "descartado",
+      "fix": "devolvido",
+      "new_request": "adotado (com pedido de outro trabalho)",
+      "redo": "devolvido (para refazer)"
     },
     "total": "{{tokens}} tokens no total",
     "trigger": {

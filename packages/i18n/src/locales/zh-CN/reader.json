@@ -520,7 +520,7 @@
       "toNew": "当前最早在前。改为最新在前",
       "toOld": "当前最新在前。改为最早在前"
     },
-    "parentOf": "父任务（{{task}}）",
+    "parentOf": "父任务 {{task}}",
     "people_other": "（{{count}} 人）",
     "pick": {
       "other": "非推荐项",
@@ -547,7 +547,7 @@
       "answer": {
         "between": "{{from}}回答{{who}}",
         "in": "来自{{who}}的回答",
-        "out": "回答{{who}}的提问"
+        "out": "回答{{who}}"
       },
       "record": {
         "between": "{{from}}向{{who}}：{{what}}",

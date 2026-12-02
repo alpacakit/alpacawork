@@ -520,7 +520,7 @@
       "toNew": "古い順に並んでいます。新しい順にする",
       "toOld": "新しい順に並んでいます。古い順にする"
     },
-    "parentOf": "親（{{task}}）",
+    "parentOf": "親タスク {{task}}",
     "people_other": "（{{count}}人）",
     "pick": {
       "other": "おすすめと別の案",
@@ -547,7 +547,7 @@
       "answer": {
         "between": "{{from}}から{{who}}に回答",
         "in": "{{who}}から回答",
-        "out": "{{who}}の問いに回答"
+        "out": "{{who}}に回答"
       },
       "record": {
         "between": "{{from}}から{{who}}に{{what}}",
@@ -565,9 +565,9 @@
         "out": "{{who}}に依頼"
       },
       "verdict": {
-        "between": "{{from}}が{{who}}を<b>{{took}}</b>",
-        "in": "{{who}}から<b>{{took}}</b>",
-        "out": "{{who}}を<b>{{took}}</b>"
+        "between": "{{from}}が{{who}}の結果を<b>{{took}}</b>",
+        "in": "{{who}}が<b>{{took}}</b>",
+        "out": "{{who}}の結果を<b>{{took}}</b>"
       }
     },
     "skills": "スキル",
