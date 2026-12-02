@@ -350,7 +350,8 @@
         "review": "报告",
         "run_end": "已停止",
         "urgent": "紧急",
-        "withdrawn": "已撤回"
+        "withdrawn": "已撤回",
+        "instruction": "指示"
       },
       "older": "显示更早的 {{n}} 条",
       "openTask": "打开“{{task}}”",
@@ -382,7 +383,8 @@
     "working": {
       "others_other": "还有 {{count}} 个",
       "tookOver": "因 {{agent}} 达到{{reason}}而接手"
-    }
+    },
+    "legend": "最新的在上。↑ 表示交给下一位的地方（颜色为交出者）"
   },
   "ruleTab": {
     "more": "显示更多（{{shown}}/{{total}}）",
@@ -485,6 +487,7 @@
       "working": "正在修改"
     },
     "everyone": "一起查看所有人的工作",
+    "everyoneOne": "一起查看工作",
     "field": {
       "conditions": "完成条件",
       "forbidden": "禁止事项",
@@ -660,7 +663,15 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "head": {
+      "asked": "<v>{{at}}</v> 的请求",
+      "report": "{{at}} 已报告",
+      "question": "{{at}} 已提问",
+      "working": "工作中",
+      "tokens": "令牌 <v>{{tokens}}</v>",
+      "and": "・"
+    }
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

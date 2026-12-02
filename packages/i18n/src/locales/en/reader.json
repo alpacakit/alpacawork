@@ -367,7 +367,8 @@
         "review": "Report",
         "run_end": "Stopped",
         "urgent": "Urgent",
-        "withdrawn": "Withdrawn"
+        "withdrawn": "Withdrawn",
+        "instruction": "Instruction"
       },
       "older": "Show {{n}} earlier",
       "openTask": "Open “{{task}}”",
@@ -400,7 +401,8 @@
       "others_one": "+{{count}} more",
       "others_other": "+{{count}} more",
       "tookOver": "took over from {{agent}}, stopped on {{reason}}"
-    }
+    },
+    "legend": "Newest on top. ↑ marks where one passed it on to the next (in the colour of who passed it)"
   },
   "ruleTab": {
     "more": "Show more ({{shown}}/{{total}})",
@@ -505,6 +507,7 @@
       "working": "Being fixed"
     },
     "everyone": "See everyone's work together",
+    "everyoneOne": "See the work together",
     "field": {
       "conditions": "the done conditions",
       "forbidden": "what is forbidden",
@@ -706,7 +709,15 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not read the work details",
-    "you": "you"
+    "you": "you",
+    "head": {
+      "asked": "Request at <v>{{at}}</v>",
+      "report": "Reported at {{at}}",
+      "question": "Asked at {{at}}",
+      "working": "Working",
+      "tokens": "<v>{{tokens}}</v> tokens",
+      "and": " · "
+    }
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

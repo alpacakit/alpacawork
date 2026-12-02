@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, feedTurns, listedSeats, seatOutcome, seatsOfWork, takenLine, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, feedTurns, handedUp, turnEnd, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -101,18 +101,24 @@ test("the Coordinator that answered a child in the work has a line and its arrow
   expect(seatsOfWork(drawn, [answered])).toBe(drawn);
 });
 
-test("a turn keeps the line of how its result was last settled: adopted green, sent back orange; asking to go on or holding says nothing", () => {
-  const v = (...codes: TurnVerdict["code"][]) => codes.map(code => ({ code }));
-  expect(takenLine(v("adopted"))).toBe("adopted");
-  expect(takenLine(v("fix", "continue"))).toBe("back");
-  expect(takenLine(v("redo", "adopted"))).toBe("adopted");
-  expect(takenLine(v("continue"))).toBeNull();
-  expect(takenLine(v("later"))).toBeNull();
-  expect(takenLine(v("dropped"))).toBeNull();
-});
-
 test("a turn's records stand in time order, newest first, whatever part of the turn each is", () => {
   const rows = (keys: [string, number][]) => keys.map(([key, minute]) => row(key, minute, "report") as unknown as HistoryRow);
   const turn = { above: rows([["done", 13], ["error", 5]]), asks: rows([["again", 8], ["asked", 1]]) };
   expect(turnRows(turn).map(each => each.key)).toEqual(["done", "again", "error", "asked"]);
+});
+
+test("a row hands up only to the row above that wrote to whoever it went to, and a member's report does not end the turn", () => {
+  const you = { party: "you" } as const, coordinator = { party: "coordinator", modelId: "m" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  // Your words to the Coordinator, its instruction to the owner, the owner's report to you, and your confirmation.
+  expect(handedUp({ from: you, to: { party: "coordinator" } }, { from: coordinator, to: owner })).toBe(true);
+  expect(handedUp({ from: coordinator, to: { party: "self", taskId: "T1" } }, { from: owner, to: you })).toBe(true);
+  expect(handedUp({ from: owner, to: you }, { from: you, to: owner })).toBe(true);
+  // Two instructions in a row, a member's work under its owner's, and a row with no addressee hand nothing up.
+  expect(handedUp({ from: coordinator, to: owner }, { from: coordinator, to: owner })).toBe(false);
+  expect(handedUp({ from: coordinator, to: { ...owner, role: "member" } }, { from: owner, to: you })).toBe(false);
+  expect(handedUp({ from: owner, to: null }, { from: you, to: owner })).toBe(false);
+  const said = (key: string, minute: number, kind: string, from: object) => ({ ...row(key, minute, kind), flow: { from, to: null } }) as unknown as HistoryRow;
+  const above = [said("confirm", 9, "confirm", you), said("later", 8, "report", owner), said("first", 7, "question", owner), said("member", 6, "report", { ...owner, role: "member" })];
+  expect(turnEnd({ above })?.key).toBe("first");
+  expect(turnEnd({ above: [above[0]!, above[3]!] })).toBeNull();
 });

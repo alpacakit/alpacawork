@@ -115,9 +115,3 @@
 .party-tag .party-mark { color: var(--party); }
 .party-tag[data-row-end="you"] { --party: var(--party-you); }
 .party-tag[data-row-end="coordinator"] { --party: var(--party-coordinator); }
-
-/* A turn whose result was adopted or sent back keeps its line in that colour, pointed at or not, read or not: from the
-   result down past how it was taken and its work (the turn's head says how, as data-taken; ReportFeed's lines). */
-[data-turn][data-taken="adopted"] { --taken: var(--color-done); }
-[data-turn][data-taken="back"] { --taken: var(--sent-back); }
-[data-turn][data-taken] :is([data-turn-lead] :is([data-report-line], [data-hover-line]), [data-turn-line]) { visibility: visible; color: var(--taken); }

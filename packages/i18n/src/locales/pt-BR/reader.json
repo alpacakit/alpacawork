@@ -385,7 +385,8 @@
         "review": "Relatório",
         "run_end": "Parada",
         "urgent": "Urgente",
-        "withdrawn": "Retirada"
+        "withdrawn": "Retirada",
+        "instruction": "Instrução"
       },
       "older": "Mostrar {{n}} anteriores",
       "openTask": "Abrir “{{task}}”",
@@ -419,7 +420,8 @@
       "others_many": "mais {{count}}",
       "others_other": "mais {{count}}",
       "tookOver": "assumiu de {{agent}}, parado por {{reason}}"
-    }
+    },
+    "legend": "O mais novo no topo. ↑ marca onde foi passado ao próximo (na cor de quem passou)"
   },
   "ruleTab": {
     "more": "Mostrar mais ({{shown}}/{{total}})",
@@ -526,6 +528,7 @@
       "working": "Em correção"
     },
     "everyone": "Ver o trabalho de todos junto",
+    "everyoneOne": "Ver o trabalho junto",
     "field": {
       "conditions": "as condições de conclusão",
       "forbidden": "o que é proibido",
@@ -753,7 +756,15 @@
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você"
+    "you": "você",
+    "head": {
+      "asked": "Solicitação às <v>{{at}}</v>",
+      "report": "Relatou às {{at}}",
+      "question": "Perguntou às {{at}}",
+      "working": "Trabalhando",
+      "tokens": "<v>{{tokens}}</v> tokens",
+      "and": " · "
+    }
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

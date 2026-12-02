@@ -350,7 +350,8 @@
         "review": "報告",
         "run_end": "停止",
         "urgent": "緊急",
-        "withdrawn": "取り下げ"
+        "withdrawn": "取り下げ",
+        "instruction": "指示"
       },
       "older": "前の{{n}}回を表示",
       "openTask": "「{{task}}」を開く",
@@ -382,7 +383,8 @@
     "working": {
       "others_other": "ほか{{count}}人",
       "tookOver": "{{agent}} が{{reason}}で止まったため引き継ぎ"
-    }
+    },
+    "legend": "新しいものが上。↑ は次の人へ渡した所（色は渡した人）"
   },
   "ruleTab": {
     "more": "続きを読む（{{shown}}/{{total}}件）",
@@ -485,6 +487,7 @@
       "working": "手直し中"
     },
     "everyone": "全員の作業をまとめて見る",
+    "everyoneOne": "作業をまとめて見る",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -660,7 +663,15 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "head": {
+      "asked": "<v>{{at}}</v> の依頼",
+      "report": "{{at}} に報告",
+      "question": "{{at}} に質問",
+      "working": "作業中",
+      "tokens": "トークン <v>{{tokens}}</v>",
+      "and": "・"
+    }
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",
