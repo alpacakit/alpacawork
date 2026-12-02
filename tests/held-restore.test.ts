@@ -63,7 +63,7 @@ for (const [manager, base] of restores) test(`${manager} CLI explicitly restores
       // Stopping a held review is the user's; the parent is told it can lift the hold instead.
       const stop = await cliRun(server.url, ['task', 'report', '--task', child.id, '--state', 'stopped', '--expected-task-hash', before.hash], env);
       assert.notEqual(stop.code, 0);
-      assert.match(JSON.parse(stop.stderr).error.message, new RegExp(`you can take its hold off with task report --task ${child.id} --state waiting`));
+      assert.match(JSON.parse(stop.stderr).error.message, new RegExp(`you can take its hold off with task report --task ${child.id} --state waiting --expected-task-hash <task\\.hash from task get --task ${child.id}>`));
     }
     const args = ['task', 'report', '--task', child.id, '--state', base, '--expected-task-hash', before.hash, '--op-id', opId];
     const first = await cliRun(server.url, args, env), again = await cliRun(server.url, args, env);
@@ -102,8 +102,12 @@ test('CLI rejects held-parent, other branch, ancestor, bad base and stale hash; 
     assert.equal((await report(target, 'doing')).code, 0);
     assert.equal((await report(target, 'waiting', ['--ask-to', 'user', '--title', 'Question', '--description-file', '-'])).code, 0);
     assert.equal((await f.get(child.id)).meta.hold, true);
+    const hinted = async () => JSON.parse((await report(own, 'waiting', ['--ask-to', 'user'])).stderr).error.message as string;
+    assert.match(await hinted(), /you can take its hold off/);
     await f.person(parent.id, 'held');
     assert.notEqual((await report(own, 'doing')).code, 0);
+    // A held parent cannot lift its child's hold, so it is not told it can.
+    assert.doesNotMatch(await hinted(), /you can take its hold off/);
     assert.equal((await f.get(child.id)).meta.hold, true);
   } finally { await server.close(); releases.forEach(release => release()); }
 });

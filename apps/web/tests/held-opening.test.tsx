@@ -103,8 +103,8 @@ for (const publishedFirst of [true, false]) test(`held publication ${publishedFi
 
   // Restore from the state form, which offers it while held: no stamp, the card stays.
   act(() => openInput({ form: 'report', taskId: task, answerCard: card }));
-  expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Done', 'Take off hold (becomes In progress)', 'Stopped']);
-  fireEvent.click(screen.getByRole('radio', { name: 'Take off hold (becomes In progress)' }));
+  expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Done', 'Take off hold (state: In progress)', 'Stopped']);
+  fireEvent.click(screen.getByRole('radio', { name: 'Take off hold (state: In progress)' }));
   fireEvent.click(document.querySelector<HTMLElement>('[role=dialog] button[type=submit]')!);
   await waitFor(() => expect(sent).toHaveLength(2));
   await publish('restored');
