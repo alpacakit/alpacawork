@@ -157,6 +157,7 @@
       "output": "Não foi possível ler a saída do agente.",
       "scope_invalidated": "O escopo da tarefa mudou depois que a solicitação foi aceita, por isso este trabalho terminou sem começar.",
       "stopped": "Foi parado no meio do trabalho.",
+      "stopped_before_start": "Foi parado antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
     },

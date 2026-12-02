@@ -66,6 +66,10 @@ export function historyRunKind(run: Pick<ControlRunDTO, 'state' | 'reason'> | un
   return isRunStopped(run) || run.state === 'cancelled' && run.reason === 'scope_invalidated' ? 'run_end' : null;
 }
 
+/** Why a Run's own History row says it ended: a stop before the Run began is said apart from one partway through. */
+export const historyRunReason = (run: Pick<ControlRunDTO, 'state' | 'reason' | 'startedAt'>): string =>
+  isRunStopped(run) && !run.startedAt ? 'stopped_before_start' : run.reason ?? run.state;
+
 /** A row's facts as the index sends them: its own (projectRowFacts) with what the aggregate decides, its descendants' work and its position. */
 export const aggregateRowFacts = ({ id, row, placements, runs }: TaskDerived, aggregate: ScreenAggregate): RowFacts =>
   ({ ...projectRowFacts(row, placements, runs, aggregate.children(id)?.runningBelow ?? 0, aggregate.workingBelow(id), aggregate.runningRuns(id)),

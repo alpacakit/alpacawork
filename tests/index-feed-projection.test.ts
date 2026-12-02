@@ -168,6 +168,17 @@ test('History shows an intentional stop once as a Run end even when the Task ent
     [['error', 'R1'], ['error', 'LENDR2'], ['run_end', 'R3']]);
 });
 
+test('History says a Run stopped before it began apart from one stopped partway', async t => {
+  const h = await setup(t);
+  const tree = await readControlTree(h.root);
+  const child = tree.tasks.find(task => task.id === h.child.id)!;
+  const at = (minute: number) => `2026-10-07T09:0${minute}:00.000Z`;
+  const feed = snapshotReads();
+  feed.update(h.screen({ ...tree, runs: [runOf('R1', child.id, 'cancelled', at(0), at(1)), { ...runOf('R2', child.id, 'cancelled', at(2), at(3)), startedAt: null }] }));
+  assert.deepEqual(feed.events(child.id).filter(event => event.kind === 'run_end').map(event => [event.id, event.title]),
+    [['R2', 'stopped_before_start'], ['R1', 'stopped']]);
+});
+
 test('the time view\'s notes are the history events: Requests and dialogues too, as History shows them', async t => {
   const h = await setup(t);
   const tree = await readControlTree(h.root);

@@ -133,6 +133,7 @@
       "output": "无法读取智能体的输出。",
       "scope_invalidated": "委托被接受后任务范围发生了变化，因此这项工作未开始就结束了。",
       "stopped": "工作中途被停止。",
+      "stopped_before_start": "开始前已停止。",
       "timeout": "已达到时间上限。工作尚未完成。",
       "unknown": "没有记录停止原因。"
     },

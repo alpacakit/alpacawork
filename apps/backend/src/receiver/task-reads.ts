@@ -8,7 +8,7 @@ import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { errorRunReason, historyRunKind } from './row-facts.js';
+import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
@@ -223,7 +223,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     const kind = historyRunKind(run);
     // The Run that stopped is the row's writer.
     const successor = run.supersededBy ? allRuns.get(run.supersededBy) : undefined;
-    if (kind) events.push({ ...event(run.id, kind, run.endedAt ?? run.startedAt ?? run.createdAt, run.reason ?? run.state, ''),
+    if (kind) events.push({ ...event(run.id, kind, run.endedAt ?? run.startedAt ?? run.createdAt, historyRunReason(run), ''),
       ...(kind === 'error' && run.errorCause ? { cause: run.errorCause.cause } : {}),
       ...(successor ? { carriedOn: true, recipient: { role: roleOf(successor), profileKey: successor.agent, ...choices(successor) } } : {}),
       ...ranHere(run) });

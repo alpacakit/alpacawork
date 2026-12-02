@@ -145,6 +145,7 @@
       "output": "The agent output could not be read.",
       "scope_invalidated": "The task scope changed after the request was accepted, so this work ended without starting.",
       "stopped": "Stopped partway through the work.",
+      "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
     },

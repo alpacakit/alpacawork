@@ -157,6 +157,7 @@
       "output": "No se pudo leer la salida del agente.",
       "scope_invalidated": "El alcance de la tarea cambió después de aceptarse la solicitud, así que este trabajo terminó sin empezar.",
       "stopped": "Se detuvo a mitad del trabajo.",
+      "stopped_before_start": "Se detuvo antes de empezar.",
       "timeout": "Se alcanzó el límite de tiempo. El trabajo queda sin terminar.",
       "unknown": "No se registró el motivo de la detención."
     },
