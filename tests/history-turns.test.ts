@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { answerJudgment, compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnsViewSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -509,4 +509,21 @@ test('work a child went on with after an answer is asked by whoever sent the req
   assert.equal(more.report?.at, at(19));
   // The child's line is drawn for each of its Runs, from when each started.
   assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to]), [[at(2), at(5)], [at(7), at(20)]]);
+});
+
+test('an answer says what it decided only from its records: how it took the result, and the choices it was read as naming', () => {
+  const at = '2026-12-02T03:00:00.000Z', actor: TaskActor = { kind: 'placement', placementId: 'p1' };
+  const asked = { id: 'q1', kind: 'asked', at, title: 'May I ask the user?', description: null, actor, fromState: null, toState: null, askedTo: 'T1',
+    decide: [{ decide_question: 'Ask', decide_choices: [{ decide_choice: '問う この案のまま', decide_choice_recommended: 'clear' }, { decide_choice: '直す 先に' }] },
+      { decide_question: 'Name', decide_choices: [{ decide_choice: 'Atlas' }] }] } as TaskLog;
+  const answer = (extra: Partial<TaskLog>) => ({ id: 'a1', kind: 'answered', at, title: null, description: null, actor, fromState: null, toState: null, questionId: 'q1', ...extra }) as TaskLog;
+  // A choice not the recommended one, and a choice where nothing was recommended.
+  assert.deepEqual(answerJudgment(answer({ answerParts: { source: 'relay', words: true, items: [
+    { n: 1, kind: 'choice', choice: 2, recommended: false, words: true }, { n: 2, kind: 'choice', choice: 1, recommended: false, words: false }] } }), asked),
+  { taken: null, picks: [{ n: 1, choice: '直す 先に', recommended: false }, { n: 2, choice: 'Atlas', recommended: null }] });
+  // A result sent back, with its reason as recorded.
+  assert.deepEqual(answerJudgment(answer({ reason: { taken: { code: 'fix', cause: 'misread', aspects: ['behavior'], note: 'No index', of: null } } }), asked),
+    { taken: { code: 'fix', cause: 'misread', aspects: ['behavior'], note: 'No index' }, picks: [] });
+  // Words it was not read as naming a choice decide nothing.
+  assert.equal(answerJudgment(answer({ answerParts: { source: 'relay', words: true, items: [{ n: 1, kind: 'unmatched', words: true }] } }), asked), undefined);
 });

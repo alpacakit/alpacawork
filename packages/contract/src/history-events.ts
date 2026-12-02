@@ -12,6 +12,7 @@ import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { runErrorCauseSchema } from './run-failure.js';
 import { answerFilesSchema } from './coordinator-files.js';
 import { isReviewMark } from './review-target.js';
+import { ASPECTS, CAUSES, TAKEN } from '@alpacawork/raw/reasons';
 
 /** Launch choices come only from the linked historical Run; omitted when that Run cannot be resolved. */
 const historyAgentFields = {
@@ -76,6 +77,15 @@ export const historyEventSchema = z.object({
   dependencies: dependencyChangeSchema.optional(),
   /** Fixed answer text, and the user's words quoted by the Coordinator. */
   answerText: z.string().optional(), quote: z.string().optional(),
+  /**
+   * On an answer, what it decided as its record says, never read from its words: how it took the asking Task's result
+   * (`taken`), and each choice it named, by the question's item (`recommended`: whether it was the one the asker
+   * recommended, null when the asker recommended none). Absent when it recorded neither.
+   */
+  judgment: z.strictObject({
+    taken: z.strictObject({ code: z.enum(TAKEN), cause: z.enum(CAUSES).nullable(), aspects: z.array(z.enum(ASPECTS)), note: z.string().nullable() }).nullable(),
+    picks: z.array(z.strictObject({ n: z.number().int().positive(), choice: z.string().min(1), recommended: z.boolean().nullable() })),
+  }).optional(),
   /** On a dialogue, the copies kept of the local files the coordinator's answer links to, drawn as its conversation draws them. */
   answerFiles: answerFilesSchema.optional(),
   /** Records delivered to the writing Run, one level below a child's record. */
@@ -92,7 +102,8 @@ export const historyEventSchema = z.object({
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
-  event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event =>
+  event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event => event.judgment === undefined || event.kind === 'answer',
+  { path: ['judgment'], message: 'Only an answer has a judgment' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient !== undefined,
   { path: ['carriedOn'], message: 'A carried-on Run names the next agent' });
 export type HistoryEventKind = z.infer<typeof historyEventSchema>['kind'];
@@ -209,3 +220,23 @@ export const requestKey = (requestId: string) => `request:${requestId}`;
 export const historyEventKey = (event: Pick<HistoryEvent, "kind" | "taskId" | "id" | "state">): string =>
   event.kind === "request" ? requestKey(event.id) : event.kind === "run_end" || event.kind === "error" && event.state === null ? runPhaseKey(event.id, 'finished')
     : event.kind === "dialogue" ? `dialogue:${event.taskId}:${event.id}` : logKey(event.taskId, event.id);
+
+/**
+ * What an answer decided, as its records say (HistoryEvent `judgment`): how its `--taken` took the asking Task's result,
+ * and the choices its answer was read as naming when it came, each by its name in the question as it was asked.
+ * `asked` is that question's entry. Undefined when the answer recorded neither.
+ */
+export function answerJudgment(answer: TaskLog, asked: TaskLog | undefined): HistoryEvent['judgment'] {
+  const recorded = answer.reason?.taken;
+  const taken = recorded ? { code: recorded.code, cause: recorded.cause, aspects: [...recorded.aspects], note: recorded.note ?? null } : null;
+  const items = asked?.decide ?? [];
+  const picks = (answer.answerParts?.items ?? []).flatMap(part => {
+    if (part.kind !== 'choice') return [];
+    const choices = items[part.n - 1]?.decide_choices;
+    const all = Array.isArray(choices) ? choices as Record<string, unknown>[] : [];
+    const choice = String(all[part.choice - 1]?.decide_choice ?? '').trim();
+    const recommends = all.some(each => String(each.decide_choice_recommended ?? '').trim());
+    return choice ? [{ n: part.n, choice, recommended: recommends ? part.recommended : null }] : [];
+  });
+  return taken || picks.length ? { taken, picks } : undefined;
+}

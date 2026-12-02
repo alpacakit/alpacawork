@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyValues, canonicalValues, catalogProblems, DEFAULT_SCHEMA, fieldCatalog, hardLimit, OTHER_WORD, questionText, renderContext, renderItems, schemaOf,
-  readAnswerParts, schemaProblems, sizeNote, STOP_WORD, SYSTEM_FIELDS, PROJECT_SCHEMA, valuesJsonSchema, type FieldDef, type TaskValues,
+  answerWords, readAnswerParts, schemaProblems, sizeNote, STOP_WORD, SYSTEM_FIELDS, PROJECT_SCHEMA, valuesJsonSchema, type FieldDef, type TaskValues,
 } from '@alpacawork/contract';
 import { toIssues } from '@alpacawork/core';
 
@@ -165,4 +165,9 @@ test('an answer is read item by item against the question as asked: labels lead 
     { n: 1, kind: 'choice', choice: 1, recommended: false, words: false });
   assert.deepEqual(readAnswerParts([{ decide_question: 'Go', decide_choices: [{ decide_choice: 'stop!', decide_choice_recommended: 'safe' }] }], '1-stop!').items[0],
     { n: 1, kind: 'choice', choice: 1, recommended: true, words: false });
+  // Japanese puts no space after its full stop: the label still names its choice, and what follows is words.
+  const said = '1-問う。この2案のまま出してよい。';
+  assert.deepEqual(readAnswerParts([{ decide_question: 'Ask', decide_choices: [{ decide_choice: '問う この案のまま' }, { decide_choice: '直す' }] }], said).items[0],
+    { n: 1, kind: 'choice', choice: 1, recommended: false, words: true });
+  assert.equal(answerWords(said), 'この2案のまま出してよい。');
 });

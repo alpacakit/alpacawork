@@ -1,3 +1,4 @@
+import type { HistoryEvent } from "@/domain/history";
 import type { ReactNode } from "react";
 import { Trans } from "react-i18next";
 import type { TurnSeat, TurnVerdict } from "@alpacawork/contract";
@@ -20,8 +21,11 @@ export function shortModel(model: string): string {
 export const seatModel = (seat: TurnSeat) => isAsker(seat) && !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
 
 /** What a verdict is to the eye: sent back, set aside, or used. */
-export const verdictTone = (verdict: TurnVerdict) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
-export const verdictIcon = (verdict: TurnVerdict): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => sentBack(verdict) ? "var(--sent-back)" : setAside(verdict) ? "var(--stopped)" : "var(--done)";
+export const verdictIcon = (verdict: Pick<TurnVerdict, "code">): IconName => sentBack(verdict) ? "reply" : setAside(verdict) ? "close" : "check";
+/** An answer that decided something, to the eye: as its verdict, or in ink with a dot for the choices it named. */
+export const judgmentTone = (judgment: NonNullable<HistoryEvent["judgment"]>) => judgment.taken ? verdictTone(judgment.taken) : "var(--ink)";
+export const judgmentIcon = (judgment: NonNullable<HistoryEvent["judgment"]>): IconName => judgment.taken ? verdictIcon(judgment.taken) : "dot";
 /** The word itself stands on a tint and in small print: its colour goes halfway to the ink to be read. */
 export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";
 

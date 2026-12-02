@@ -14,7 +14,7 @@ export type ReportEvent = {
   /** Record links projected by the backend, never guessed from wording or nearby times. */
   id: string; taskId: string; author?: HistoryEvent["author"]; recipient?: HistoryEvent["recipient"]; coordinator?: HistoryEvent["coordinator"];
   answers?: string; message?: string; wordsKey?: string; askedTo?: HistoryEvent["askedTo"];
-  answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
+  answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; judgment?: HistoryEvent["judgment"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
   /** Membership in the server's userQuestions projection, including held questions. */
   userQuestion?: boolean;
   /** A card's mark: what a placement reported, asked or commented (reportMark). Null on a quiet row. */
@@ -117,6 +117,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
     answerText: event.answerText, quote: event.quote, wroteIn: event.runId, consumedBy: event.consumedBy, causes: event.causes,
     ...(event.note ? { note: event.note } : {}),
     ...(event.answerFiles ? { answerFiles: event.answerFiles } : {}),
+    ...(event.judgment ? { judgment: event.judgment } : {}),
     ...(event.cause ? { cause: event.cause } : {}),
     ...(event.carriedOn ? { carriedOn: true } : {}),
     ...(event.turn ? { turn: event.turn } : {}),

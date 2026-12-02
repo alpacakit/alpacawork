@@ -410,7 +410,6 @@
       "asked": "已请求修改",
       "label": "之后",
       "later": "下一轮 {{at}}",
-      "laterReport": "下一轮 {{at}} 修改后的报告",
       "report": "{{at}} 修改后的报告",
       "reported": "已收到修改后的报告",
       "result": "{{at}} 修改后的结果"
@@ -418,6 +417,7 @@
     "and": "、",
     "anew": "以新对话开始",
     "anewTimes_other": "以新对话开始 {{count}} 次",
+    "answered": "回答{{who}}的提问",
     "asked": {
       "by": "{{who}}请求",
       "none": "请求"
@@ -472,15 +472,6 @@
       "label": "显示内容",
       "only": "仅显示 {{who}}"
     },
-    "judge": {
-      "at": "{{at}} 将{{what}}<b>{{took}}</b>",
-      "by": "{{who}}将{{what}}<b>{{took}}</b>",
-      "byAt": "{{who}}于 {{at}} 将{{what}}<b>{{took}}</b>",
-      "contents": "这份报告的内容",
-      "none": "将{{what}}<b>{{took}}</b>",
-      "question": "问题“{{title}}”的成果",
-      "report": "这份报告"
-    },
     "list": {
       "adopted": {
         "all": {
@@ -525,7 +516,6 @@
       "taken": "退回的理由",
       "trigger": "目标或方针变更的理由"
     },
-    "noMore": "之后没有再请该成员修改",
     "noted": "：{{note}}",
     "nothing": "没有工作记录",
     "order": {
@@ -535,6 +525,10 @@
       "toOld": "当前最新在前。改为最早在前"
     },
     "people_other": "（{{count}} 人）",
+    "pick": {
+      "other": "不是推荐的选项",
+      "recommended": "与推荐一致"
+    },
     "placed": {
       "default": "按设置",
       "exception": "常规选择的例外",

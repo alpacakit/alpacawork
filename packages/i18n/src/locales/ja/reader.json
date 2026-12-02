@@ -410,7 +410,6 @@
       "asked": "手直しの依頼",
       "label": "その後",
       "later": "次のターンの {{at}}",
-      "laterReport": "次のターンの {{at}} に再報告",
       "report": "{{at}} に再報告",
       "reported": "再報告あり",
       "result": "{{at}} に手直し後の結果を報告"
@@ -418,6 +417,7 @@
     "and": "、",
     "anew": "新しい会話で開始",
     "anewTimes_other": "新しい会話で開始 {{count}}回",
+    "answered": "{{who}}の問いへ",
     "asked": {
       "by": "{{who}}が依頼",
       "none": "依頼"
@@ -472,15 +472,6 @@
       "label": "表示する内容",
       "only": "{{who}} だけを表示"
     },
-    "judge": {
-      "at": "{{at}} に {{what}}を<b>{{took}}</b>",
-      "by": "{{who}}が{{what}}を<b>{{took}}</b>",
-      "byAt": "{{who}}が {{at}} に {{what}}を<b>{{took}}</b>",
-      "contents": "この報告の内容",
-      "none": "{{what}}を<b>{{took}}</b>",
-      "question": "質問「{{title}}」の成果",
-      "report": "この報告"
-    },
     "list": {
       "adopted": {
         "all": {
@@ -525,7 +516,6 @@
       "taken": "差し戻しの理由",
       "trigger": "目的や方針を変えた理由"
     },
-    "noMore": "その後、この担当への手直しの依頼はありません",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {
@@ -535,6 +525,10 @@
       "toOld": "新しい順に並んでいます。古い順にする"
     },
     "people_other": "（{{count}}人）",
+    "pick": {
+      "other": "おすすめと別の案",
+      "recommended": "おすすめどおり"
+    },
     "placed": {
       "default": "設定どおり",
       "exception": "通常の選び方の例外",

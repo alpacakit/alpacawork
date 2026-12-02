@@ -60,9 +60,9 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   });
 }
 
-export const sentBack = (verdict: TurnVerdict | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
-export const setAside = (verdict: TurnVerdict | null | undefined) => verdict?.code === "dropped";
-export const notUsed = (verdict: TurnVerdict | null | undefined) => sentBack(verdict) || setAside(verdict);
+export const sentBack = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "fix" || verdict?.code === "redo";
+export const setAside = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "dropped";
+export const notUsed = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => sentBack(verdict) || setAside(verdict);
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);

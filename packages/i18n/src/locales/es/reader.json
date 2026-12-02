@@ -447,7 +447,6 @@
       "asked": "se pidió corregirlo",
       "label": "Después",
       "later": "en el turno siguiente a las {{at}}",
-      "laterReport": "informe corregido en el turno siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
       "reported": "informe corregido recibido",
       "result": "resultado corregido a las {{at}}"
@@ -457,6 +456,7 @@
     "anewTimes_many": "{{count}} conversaciones nuevas",
     "anewTimes_one": "{{count}} conversación nueva",
     "anewTimes_other": "{{count}} conversaciones nuevas",
+    "answered": "a la pregunta de {{who}}",
     "asked": {
       "by": "{{who}} lo pidió",
       "none": "Solicitud"
@@ -512,15 +512,6 @@
       "jobs": "Solo solicitudes y resultados",
       "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
-    },
-    "judge": {
-      "at": "Se <b>{{took}}</b> {{what}} a las {{at}}",
-      "by": "{{who}} <b>{{took}}</b> {{what}}",
-      "byAt": "{{who}} <b>{{took}}</b> {{what}} a las {{at}}",
-      "contents": "lo que dice este informe",
-      "none": "Se <b>{{took}}</b> {{what}}",
-      "question": "el resultado de «{{title}}»",
-      "report": "este informe"
     },
     "list": {
       "adopted": {
@@ -596,7 +587,6 @@
       "taken": "Por qué se devolvió",
       "trigger": "Por qué cambió el objetivo o la política"
     },
-    "noMore": "Después, no se le pidió a este agente que lo corrigiera",
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {
@@ -608,6 +598,10 @@
     "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
     "people_other": " ({{count}} agentes)",
+    "pick": {
+      "other": "no la recomendada",
+      "recommended": "la recomendada"
+    },
     "placed": {
       "default": "Según la configuración",
       "exception": "Excepción a la elección habitual",
