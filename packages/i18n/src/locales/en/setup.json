@@ -92,7 +92,7 @@
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
       },
-      "alpacawork-modelpickoptimization": {
+      "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
         "what": "Finds kinds of work in past Runs whose model or effort looks wrong, states a hypothesis for each, and replays past cases in an isolated copy to check it. When it holds up, the AI proposes the rule to change in the project policy. It runs when you ask for it, within a token cap you set."
       },

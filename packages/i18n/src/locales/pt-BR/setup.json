@@ -94,7 +94,7 @@
         "title": "Resultados melhores, do planejamento ao acabamento",
         "what": "Antes de construir, a IA define o propósito e o que conta como pronto, e nas decisões grandes compara versões preliminares antes de refinar. Depois, outra IA, que recebe só as suas palavras, verifica o resultado, e o que ela encontra é corrigido. Isso leva mais tempo e mais tokens (o trabalho leve é só conferido pela própria IA)."
       },
-      "alpacawork-modelpickoptimization": {
+      "alpacawork-modelpickoptimizer": {
         "title": "Escolha de modelo otimizada",
         "what": "Procura nas execuções passadas tipos de trabalho cujo modelo ou esforço parece inadequado, formula uma hipótese para cada um e refaz trabalhos passados em uma cópia isolada para verificá-la. Se ela se confirmar, a IA propõe a regra a mudar na política do projeto. Roda quando você pede, dentro do limite de tokens que você definir."
       },

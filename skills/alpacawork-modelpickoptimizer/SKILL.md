@@ -1,9 +1,9 @@
 ---
-name: alpacawork-modelpickoptimization
+name: alpacawork-modelpickoptimizer
 description: An alpacawork add-on that finds, in the records of past Runs, kinds of work whose model or effort looks wrong, states a hypothesis for each, replays only as many cases as it needs, and proposes the model rule to change. Use it when the user asks to optimize, test or review the choice of model and effort, when answering how such a trial went, and when proposing to add or change a model rule in the project policy. Skip it when doing or placing ordinary work (use the project policy's model rules as written).
 ---
 
-# alpacawork-modelpickoptimization (optimize the choice of model and effort)
+# alpacawork-modelpickoptimizer (optimize the choice of model and effort)
 
 These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper without growing. A run of it is one task in five steps: survey, hypothesis and plan, verification, report, policy update. State which kinds of work use the wrong setting and why, replay as many past turns as that needs, compare with what was accepted, and propose rule changes. Ordinary work is never the trial: it uses the rules as they are. The alpacawork skill's guardrails and approval rules hold throughout.
 
@@ -11,6 +11,7 @@ These rules are added on top of the alpacawork skill. The project policy may lis
 
 Read the records first; trials are paid for after. If the records alone settle a question, do not replay.
 
+- **Start from the ledger.** Each project keeps what this skill found in its folder, at `addons/alpacawork-modelpickoptimizer/ledger.md` (`task file get --task <project ID> --path …`). Read it before any other record: the period already surveyed, and each hypothesis with its state (dropped, tried, adopted, taken back), the reason in one line and the task holding the grounds. Survey only the time after it ends. Do not raise a dropped hypothesis again unless what dropped it has changed (the models offered, the policy line, the volume of the kind); say which.
 - **Check the last run's rules first.** For each `[trial …]` rule in the policy, read the work done under it since. When two of its first ten cases needed major rework, or tokens did not fall, propose to take it back.
 - **Current setting: the project policy.** The model and effort the rules give today for that kind of work, not what the old Run happened to use. Where no rule fits the kind, it is what most Runs of the kind used, and a pass proposes a new rule. The rules are also where an already adopted trial shows: do not try a kind whose rule already names a lighter builder and its reviewer.
 - **Choose by where the tokens are and what could be saved.** Start from `analysis turns` totals (`--by model`, `effort`, `role`, `taken`), then the rows behind the largest. Read tokens as a spread, not every turn. Turns whose result has no recorded verdict count as neither good nor bad; say how many there are.
@@ -97,3 +98,4 @@ Cases and criteria are rows, so that no table widens as cases are added. No two 
 - **Describe the work by its nature**: its scope, the weight of its judgment, how much it reads. Not a task's title. Widen an existing rule before adding a new one, and place a rule above any broader one it overlaps.
 - **Mark who and when** at the end of each rule whose assignment or limit is written or changed (not for wording alone): `[user 261130]` for one the user set, `[trial 261130]` for one the user agreed to after a trial, dated YYMMDD, in the policy's language. No names, reasons or task IDs: the policy's history holds the rest. An unmarked rule keeps no mark until its next change; do not guess its date.
 - **Stay within the limit** the policy states (15 bullets and 1500 characters if it states none), marks included. Merge rules of similar nature first, then drop notes on why a rule was chosen.
+- **Update the ledger last**, whether or not a rule changed, with `task file put` (the digest of the version you read): the period now surveyed, and one line per hypothesis touched (state, date, reason, task). Grounds stay in the task folder; the ledger only points to them. Keep it under about 60 lines by merging hypotheses on the same kind.
