@@ -184,11 +184,12 @@ const paths = {
   report: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
   /* The reader's History tab: a clock turned back, unlike the plain clock of an instruction not yet read. */
   history: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /><path d="M12 8v4l3 2" /></>,
-  /* History's arrows: from the one a record came from to the one it went to (ReportFeed's RowName), and on its rail
-     up to someone above them or down to someone under them (history-rows' rowWay). */
+  /* History's arrow: from the one a record came from to the one it went to (ReportFeed's RowName). */
   arrowRight: <path d="M5 12h13M13 7l5 5-5 5" />,
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
+  /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
+  dot: <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" />,
   /* Who a History row was between, by kind (ReportFeed's PartyTag): the open Task as its rail with the mark on it, and a
      Task above it, under it or beside it as the one of two that is filled. */
   /*

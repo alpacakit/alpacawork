@@ -6,15 +6,16 @@ import { TONE, type Tone } from "./tone";
  * The one set of event marks for every timeline (the list's time view and the reader's
  * History), drawn with the screen's own icons (components/ui/icon). The shape says what happened; the
  * colour is whose turn it is after it (components/ui/tone: working, turn, error, done, or quiet), the same
- * colour the list's line takes from there on.
+ * colour the list's line takes from there on. `said` is a History row's record, whatever it was: one plain dot, since the
+ * row's own words say what it was and who it was between.
  */
-export type MarkKind = "request" | "report" | "approve" | "error" | "wait" | "estimate" | "start" | "record" | "held" | "up" | "down" | "by";
+export type MarkKind = "request" | "report" | "approve" | "error" | "wait" | "estimate" | "start" | "record" | "held" | "said";
 /** Whose turn it is after an event: an agent's (working), yours (turn), nobody's because it stopped (error), finished (done), or unchanged (quiet). */
 export type MarkTone = Tone;
 
 const ICON: Record<MarkKind, IconName> = {
   request: "request", report: "report", approve: "done", error: "error",
-  wait: "waiting", held: "held", estimate: "doing", start: "run", record: "record", up: "arrowUp", down: "arrowDown", by: "record",
+  wait: "waiting", held: "held", estimate: "doing", start: "run", record: "record", said: "dot",
 };
 /**
  * What stands on a timeline's rail (a mark, the dot of a write being sent, the line of the row in view) is centred on
