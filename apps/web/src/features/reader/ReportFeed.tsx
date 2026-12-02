@@ -81,7 +81,7 @@ import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 
 /** A report: its row opens as the one card open, the newest standing open until one is pressed. A member's words are worked on, not reported. */
 const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) && report.author?.kind !== "member";
@@ -702,7 +702,7 @@ const HistoryItem = memo(function HistoryItem({ row, lead, pressed, flash, ...pr
   const yours = row.flow.from.party === "you" && report.kind === "dialogue";
   return <li data-report-key={row.key} data-turn-lead={lead || undefined} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
-    className="group/row relative pl-(--gutter)">
+    className="history-row group/row relative pl-(--gutter)">
     {yours && <span aria-hidden data-yours className={`${ON_RAIL} inset-y-0 w-0.5 bg-(--party-you) opacity-55`} />}
     <RecordRow row={row} line={line} {...props} />
   </li>;
@@ -1170,18 +1170,17 @@ const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inh
 
 /**
  * The lead's words, one copy open or folded: folded, its DisclosureBody keeps their first whole lines shown (up to
- * two, as useLineClip draws them), and opening unfolds the rest under them over the same step and curve as every History
+ * two, as useLineClip draws them), and opening unfolds the rest under them on the same curve as every History
  * disclosure, so no line is drawn twice on the way. The "…" goes as it opens and comes back once it has folded.
  */
 function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void; /** Told whether the words are more than the lines shown folded. */ cut: (more: boolean) => void }) {
   const [shut, setShut] = useState(!open);
   if (open && shut) setShut(false);
+  const clip = useLineClip(!shut, words);
   useEffect(() => {
     if (open || shut) return;
-    const timer = setTimeout(() => setShut(true), reducedMotion() ? 0 : duration("base"));
-    return () => clearTimeout(timer);
-  }, [open, shut]);
-  const clip = useLineClip(!shut, words);
+    return onArrival(clip.current?.parentElement, () => setShut(true));
+  }, [open, shut, clip]);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
   const [least, setLeast] = useState(0);
@@ -1243,7 +1242,7 @@ export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (i
 /**
  * A row whose body says its first line (an instruction, an answer, a dialogue) hands that line over as it
  * opens and takes it back as it closes, one move either way: the head's words fold to nothing as the body unfolds, and
- * come back from nothing as it folds, on DisclosureBody's own step and curve. The words stay drawn while they fold, so
+ * come back from nothing as it folds, on DisclosureBody's own curve. The words stay drawn while they fold, so
  * the line is never gone from the row: the body's own copy stands under who it was between, and its unfolding reaches
  * it only after them. Taken away at once, the line left an empty band for that time and then came back lower, which
  * read as the words blinking. The row only grows as it opens and only shrinks as it closes: the line and the
@@ -1267,10 +1266,10 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
     for (const each of line.getAnimations()) each.cancel();
     if (reducedMotion()) return;
     const full = line.offsetHeight, drawn = { height: `${full}px`, marginTop: getComputedStyle(line).marginTop }, gone = { height: "0px", marginTop: "0px" };
-    // Turned back, the line takes only the share of the step it has to go, as the body's own transition does when reversed.
+    // Turned back, the line takes only the share of its step it has to go.
     const at = from ? Number.parseFloat(from.height) : 0, share = from && full > 0 ? Math.min(1, (handed ? at : full - at) / full) : 1;
     const move = line.animate(handed ? [from ?? drawn, gone] : [from ?? gone, drawn],
-      { duration: duration("base") * share, easing: easing("in-out"), fill: handed ? "forwards" : "none" });
+      { duration: duration("base") * share, easing: easing("unfold"), fill: handed ? "forwards" : "none" });
     move.onfinish = () => { moving.current = null; if (handed) setLeaving(false); };
     moving.current = move;
   }, [handed, words]);

@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnNote, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
@@ -11,7 +11,7 @@ import { turnResources } from "@/data/turns";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 import { choiceWord } from "@alpacawork/contract";
 import { causeReason } from "@/domain/run-labels";
-import { duration, reducedMotion } from "@/lib/motion";
+import { reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
 import { verdictsOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -123,7 +123,7 @@ function Whole({ job, home, part, parts, reading, turn, close, below, say }: { j
       <button type="button" aria-label={t("turns.close")} onClick={close} className="ml-auto inline-flex size-7 items-center justify-center rounded-sm text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button></div>
     <div className="max-h-[70vh] overflow-y-auto px-4 py-2 narrow:max-h-none">{shown !== null ? <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><ReportBody text={shown} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" /></div>
       : !waiting ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} /> : <RegionSkeleton shape="text" />}</div>
-    {(shown?.length ?? 0) > 600 && <button type="button" onClick={event => { const row = event.currentTarget.closest("li"); close(); setTimeout(() => row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }), duration("base") + 40); }} className="min-h-9 border-t border-rule px-4 text-left text-xs text-soft hover:bg-hover hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}</div></div>;
+    {(shown?.length ?? 0) > 600 && <button type="button" onClick={event => { const row = event.currentTarget.closest("li"); close(); onArrival(event.currentTarget.closest("[data-disclosure-body]"), () => row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" })); }} className="min-h-9 border-t border-rule px-4 text-left text-xs text-soft hover:bg-hover hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}</div></div>;
 }
 
 /** A recorded reason that is of no one piece of work, or what happened to the owner's conversation. */

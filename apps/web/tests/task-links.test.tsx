@@ -295,10 +295,21 @@ test("Back lays the rows out as they were left: the newest report closed by hand
   readTo(89);
   openReference(document.querySelector<HTMLElement>('[data-report-key="log:T1:Lold"] [data-task-reference="T2"]')!); await flush();
   expect(param("task")).toBe("T2");
+  // A pixel is the same place only over the same heights: while it is put back, every record is drawn (reader.css),
+  // until the browser has reported their sizes (as a ResizeObserver here does at once).
+  const placed: boolean[] = [];
+  const marks = new MutationObserver(() => placed.push(content().hasAttribute("data-placing")));
+  marks.observe(content(), { attributes: true, attributeFilter: ["data-placing"] });
+  vi.stubGlobal("ResizeObserver", class { constructor(private told: ResizeObserverCallback) {}
+    observe() { queueMicrotask(() => this.told([], this as unknown as ResizeObserver)); } unobserve() {} disconnect() {} });
   await pressBack(); await flush();
+  vi.unstubAllGlobals();
+  marks.disconnect();
   expect(param("event")).toBe("log:T1:Lold");
   expect([opened("log:T1:Lnew"), opened("log:T1:Lold")]).toEqual(["false", "true"]);
   expect(content().scrollTop).toBe(89);
+  expect(placed).toContain(true);
+  expect(content().hasAttribute("data-placing")).toBe(false);
 });
 
 test("a reload lays the rows out as the step kept them with where it was read: the newest closed by hand stays closed", async () => {
