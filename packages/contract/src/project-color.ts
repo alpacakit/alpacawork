@@ -35,7 +35,7 @@ export function newProjectColor(used: readonly string[]): string {
     const left = oklab(color);
     let nearest = Infinity;
     for (const other of others) {
-      // A sparse hole previously spread as undefined into Math.min, making the minimum NaN.
+      // A hole in a sparse list counts as no colour at all: the minimum turns NaN and that swatch is never taken.
       nearest = Math.min(nearest, other ? Math.hypot(left[0] - other[0], left[1] - other[1], left[2] - other[2]) : NaN);
     }
     if (nearest > room + 1e-9) { best = color; room = nearest; }
