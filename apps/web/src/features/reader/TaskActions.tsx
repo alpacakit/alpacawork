@@ -16,6 +16,8 @@ import { notify } from '@/lib/notify';
 import { answeringTurn } from '@/features/coordinator/reader-send';
 import { setAutoSwipe, useAutoSwipe, useReaderCard } from './next-question';
 import { canComplete, ReviewApprove } from './TaskDone';
+import { useWorkspaceWritable } from '@/data/queries';
+import { taskInDraft } from '@/features/coordinator/editor/draft';
 
 /**
  * The reader's own task actions: Change state, which opens the reader's one state form, and Done, which reports
@@ -23,8 +25,8 @@ import { canComplete, ReviewApprove } from './TaskDone';
  * conversation's row over its input, Change state to the left of Done, in Done's shape; with their words where the row
  * has room for them, else (and on a phone) as marks alone. They
  * stand while the task is not finished, Done only while it waits for the person's review or answer. While the task waits
- * on the person, auto-swipe stands first, so Change state and Done keep their place. On hover each says what it
- * does; Change state and Done name the task they act on.
+ * on the person, auto-swipe stands first, so Change state and Done keep their place. A finished task has Continue in
+ * their place: more words to it carry on its work. On hover each says what it does and names the task it acts on.
  * The state form itself always stands in the same place, unseen at the reader's foot (R opens it), so what is typed in it
  * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
  * own window when it has gone into one).
@@ -34,7 +36,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
   const page = useTaskActionSlot(state => state.page);
   const opener = useRef<HTMLButtonElement>(null);
-  const shown = !isFinished(task.state);
+  const finished = isFinished(task.state), shown = !finished;
   const complete = shown && canComplete(task);
   const asks = shown && !!answeringTurn(task);
   // In the conversation's row, folded or open, on a computer they say their words where the row has room for them, else
@@ -47,6 +49,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
     </SurfaceDocument>
     {slot && createPortal(<>{shown && <>{asks && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={look} />}</>}
+      {finished && <ContinueTask task={task} look={look} />}
       {phone && folded && <SheetClose />}</>, slot)}
   </>;
 }
@@ -95,6 +98,24 @@ function AutoSwipe({ look }: { look: ActionLook }) {
     }}>
     <Icon name="autoSwipe" fill={on ? 'currentColor' : 'none'} className="size-4 flex-none" />
     {look !== 'mark' && <span>{t('nextQuestion.autoSwipe.label')}</span>}
+  </button>;
+}
+
+/**
+ * Continue: a finished task takes more instructions, which carry on its work. It puts the task's label in the input
+ * and brings the input up with focus after it, as the reader head's insert mark does (taskInDraft); the input's hint
+ * then says what sending does (inputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes it
+ * cannot be pressed, as that mark cannot.
+ */
+function ContinueTask({ task, look }: { task: Task; look: ActionLook }) {
+  const { t } = useTranslation('reader');
+  const writable = useWorkspaceWritable();
+  const tool = useRowTool();
+  return <button type="button" data-task-continue aria-label={t('taskActions.continue')} title={t('taskActions.continueHint', { id: task.id })}
+    disabled={!writable} className={cn(tool, look === 'mark' && markTool)}
+    onClick={(event) => { event.stopPropagation(); taskInDraft(task); }}>
+    <Icon name="enter" className="size-4 flex-none" />
+    {look !== 'mark' && <span>{t('taskActions.continue')}</span>}
   </button>;
 }
 

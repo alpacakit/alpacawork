@@ -28,7 +28,7 @@ const catalog = { status: 'ready' as const, profile: 'claude', skills: [] };
 function Harness({ disabled = false }: { disabled?: boolean }) {
   const { t } = useTranslation('ui');
   input = useInputDraft(); const editorRef = useRef<Editor | null>(null);
-  return <LabelEditor draft={input} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={inputPlaceholder(input.doc, t, () => false)} onLong={() => {}} editorRef={editorRef} />;
+  return <LabelEditor draft={input} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={inputPlaceholder(input.doc, t, () => 'task')} onLong={() => {}} editorRef={editorRef} />;
 }
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const hintText = () => document.querySelector('[data-draft-hint]')?.getAttribute('data-draft-hint')

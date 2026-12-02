@@ -321,6 +321,7 @@
     "openProject": "View in list",
     "openTask": "Open",
     "placeholder": "Manage tasks and request work, all from here",
+    "placeholderContinue": "Send more to continue from where it left off",
     "placeholderFolded": "Ask for anything here",
     "placeholderProject": "Instructions or questions about this project",
     "placeholderTask": "Instructions or questions about {{id}}",

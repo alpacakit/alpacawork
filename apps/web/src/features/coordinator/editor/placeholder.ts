@@ -1,11 +1,36 @@
 import type { TFunction } from 'i18next';
+import { isFinished } from '@alpacawork/contract/branch';
+import { useTranslation } from 'react-i18next';
+import { useReferenceRow } from '@/data/queries';
+import { useProjectMarks } from '@/data/project-marks';
 import type { Document } from './document';
+
+/** What a label in the draft names, as its hint says it: a project, a finished Task (more words continue it), or a Task. */
+export type LabelKind = 'project' | 'finished' | 'task';
+
+/**
+ * The input's hint for its draft, on either surface. The first label's kind is read as that label draws itself: a
+ * project by its mark, a Task by the row its face shows (useReferenceRow), which a finished Task the list no longer
+ * holds still has.
+ */
+export function useInputPlaceholder(doc: Document, folded = false): string {
+  const { t } = useTranslation('ui');
+  const marks = useProjectMarks();
+  const first = firstLabel(doc);
+  const { task } = useReferenceRow(first ?? '');
+  return inputPlaceholder(doc, t, (id) => marks.has(id) ? 'project'
+    : task?.id === id && isFinished(task.state) ? 'finished' : 'task', folded);
+}
+const firstLabel = (doc: Document) => {
+  for (const block of doc.content) for (const node of block.content ?? []) if (node.type === 'taskLabel') return node.attrs.id;
+  return undefined;
+};
 
 /**
  * Both input surfaces say the Task labels in the draft, independently of the task being viewed. One project says so:
- * its label already names it.
+ * its label already names it. One finished Task says that what is written continues it.
  */
-export function inputPlaceholder(doc: Document, t: TFunction<'ui'>, isProject: (id: string) => boolean, folded = false): string {
+export function inputPlaceholder(doc: Document, t: TFunction<'ui'>, kindOf: (id: string) => LabelKind, folded = false): string {
   let first: string | undefined;
   for (const block of doc.content) {
     for (const node of block.content ?? []) {
@@ -15,5 +40,9 @@ export function inputPlaceholder(doc: Document, t: TFunction<'ui'>, isProject: (
     }
   }
   if (first === undefined) return t(folded ? 'ui:input.placeholderFolded' : 'ui:input.placeholder');
-  return isProject(first) ? t('ui:input.placeholderProject') : t('ui:input.placeholderTask', { id: first });
+  switch (kindOf(first)) {
+    case 'project': return t('ui:input.placeholderProject');
+    case 'finished': return t('ui:input.placeholderContinue');
+    case 'task': return t('ui:input.placeholderTask', { id: first });
+  }
 }

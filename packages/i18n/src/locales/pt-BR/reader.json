@@ -443,6 +443,10 @@
     "write": "Escreva uma resposta para enviar",
     "writeAfterOther": "Escreva uma instrução depois de Outra"
   },
+  "taskActions": {
+    "continue": "Continuar",
+    "continueHint": "Adiciona {{id}} à caixa de entrada. Escreva e envie instruções, e esta tarefa continua de onde parou"
+  },
   "turns": {
     "after": {
       "asked": "correção solicitada",
