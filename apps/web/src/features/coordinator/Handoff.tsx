@@ -9,28 +9,30 @@ import type { Handoff, HandoffSlip } from "./handoff";
 
 /*
  * Hallmark · component: where an answered message's words went, under its answer (folded: under its first line) · states:
- * handed (History's slip words, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
- * quiet once a later message reached that Task) · none (said plainly, at full strength, so it stands out among the quiet
- * handed ones). A slip is History's box, its words centred in it, and only it grows to a finger's height on a phone; a
- * plain line starts on the words' edge, one line high, its mark level with its first line.
+ * handed (History's slip, filled, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
+ * quiet once a later message reached that Task) · none (said at full strength, so it stands out among the quiet handed
+ * ones). Every state is a slip, so none of them reads as one more line of the answer: a handed one is filled, one that
+ * reached no Task is only outlined. Only a pressed slip grows to a finger's height on a phone; an outlined one's mark
+ * stays level with its first line when its words wrap.
  */
-/** A slip pressed: History's box, its mark inset from the words' edge. A line said plainly starts on the words' edge. */
+/** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
-const PLAIN = "flex max-w-full items-start gap-1.5 text-left text-xs";
+const OUTLINED = "flex max-w-full items-start gap-1.5 rounded-md px-2.5 py-1.5 text-left text-xs outline -outline-offset-1";
 const MARK = "size-3.5 flex-none";
-/** A plain line's mark stands on its first line when the words wrap (a phone). */
+/** An outlined slip's mark stands on its first line when the words wrap (a phone). */
 const FirstLine = ({ children }: { children: ReactNode }) => <span className="flex h-lh flex-none items-center">{children}</span>;
 
-export function HandoffLines({ handoff, quiet }: { handoff: Handoff; quiet: boolean }) {
+/** `apart`: under a whole answer, it stands off the answer's words, nearer the answer's signature under it. */
+export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Handoff; quiet: boolean; apart?: boolean }) {
   const { t } = useTranslation("ui");
   if (!handoff) return null;
-  return <div data-coordinator-handoff className="mt-type-close flex flex-col items-start gap-1">
+  return <div data-coordinator-handoff className={cn(apart ? "mt-type-section" : "mt-type-close", "flex flex-col items-start gap-1")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} quiet={quiet} />
-        : <span key={slip.task} data-handoff="refused" className={cn(PLAIN, slip.resent ? "text-muted" : "font-medium text-turn")}>
+        : <span key={slip.task} data-handoff="refused" className={cn(OUTLINED, slip.resent ? "text-muted outline-muted/55" : "font-medium text-turn outline-turn/45")}>
           <FirstLine><Icon name="caution" className={MARK} /></FirstLine><span className="min-w-0">
             {t("coordinatorCard.handoff.refused", { task: slip.task })}{!slip.resent && <> · {t("coordinatorCard.handoff.resend")}</>}</span></span>)
-      : <span data-handoff="none" className={cn(PLAIN, "text-ink")}><FirstLine><Icon name="planeOff" className={cn(MARK, "text-muted")} /></FirstLine><span className="min-w-0">{t("coordinatorCard.handoff.none")}</span></span>}
+      : <span data-handoff="none" className={cn(OUTLINED, "text-ink outline-muted/55")}><FirstLine><Icon name="planeOff" className={cn(MARK, "text-muted")} /></FirstLine><span className="min-w-0">{t("coordinatorCard.handoff.none")}</span></span>}
   </div>;
 }
 

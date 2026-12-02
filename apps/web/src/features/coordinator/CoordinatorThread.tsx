@@ -92,7 +92,7 @@ function Answer({ turn, retry, handoff, quiet }: { turn: CoordinatorTurn; retry:
     const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
     return <div>
       <AnswerBody turn={turn} />
-      <HandoffLines handoff={handoff} quiet={quiet} />
+      <HandoffLines handoff={handoff} quiet={quiet} apart />
       <div data-coordinator-answer-meta className="mt-type-close flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
         <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>

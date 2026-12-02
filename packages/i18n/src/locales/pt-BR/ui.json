@@ -220,7 +220,7 @@
     "working": "{{words}} {{seconds}}s",
     "you": "Você",
     "handoff": {
-      "none": "Nenhuma instrução foi enviada a uma tarefa",
+      "none": "Sem instrução a uma tarefa",
       "refused": "{{task}} não aceitou a instrução",
       "resend": "envie de novo"
     }

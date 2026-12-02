@@ -202,7 +202,7 @@
     "working": "{{words}} {{seconds}}s",
     "you": "あなた",
     "handoff": {
-      "none": "タスクへの指示はありません",
+      "none": "タスクへの指示なし",
       "refused": "{{task}} への指示は受け付けられませんでした",
       "resend": "送り直してください"
     }
