@@ -62,6 +62,9 @@
    Reshape  the coordinator at the foot (its one line, its input brought up, its sheet on a phone) is one surface changing
            shape, not one dismissed: what takes the other's place grows or shrinks from the other's height and corners
            over --motion-base out, both ways (lib/motion.ts `reshape`). Only a clip moves: nothing is laid out on the way
+   Room     a phone's conversation moving to the lower half as a task rises behind it: its top edge glides there over
+           --motion-slow out, the task's own rise, by a clip alone; what it shows stays where it is (the place pressed does
+           not move), and its grip fades in where the edge lands (lib/motion.ts `glideTop`)
    Light    what moves on its own moves only what the compositor draws (transform, translate, scale, opacity, clip-path),
            so it goes on smoothly while script runs and lays nothing out each frame; a size is set once, where it lands
    Entrance the list coming back in the analysis's place: the headings and rows in sight come in from the top in turn,

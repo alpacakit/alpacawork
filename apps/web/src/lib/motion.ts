@@ -648,6 +648,41 @@ export function reshape(element: HTMLElement | null, from: Shape, { anchor = "bo
 }
 
 /**
+ * A sheet standing on its foot whose top edge goes to another height that no hand gave it (the conversation making room
+ * for the task rising behind it): it is laid out as tall as the taller of the two heights, and a clip moves its top edge
+ * from `from` px to `to` px over --motion-slow (out), the time and curve of a sheet rising, so the two move as one. Only
+ * the clip moves. What stands at its top (`riders`: its grip, its head) is not drawn on the way, as the edge would cut it:
+ * a translate beside a moving clip runs ahead of it by a frame or two, showing what the head covers; it fades in where it
+ * lands (fadeIn). What it shows (`content`) moves `from` px to `to` px on the way: the part of the edge's way its scroll
+ * cannot take up, so it is where it will be laid out when the edge lands, and never jumps there. `landed` is called once
+ * the edge is there; the caller then lays it out at `to` and ends the glide. Returns the ending. Reduced motion: it does
+ * not move.
+ */
+export function glideTop(element: HTMLElement, from: number, to: number, riders: Element[],
+  content: { element: Element | null; from: number; to: number }, landed: () => void): () => void {
+  // Its layout height, not its drawn one: a clip's inset is in its own untransformed box (it may still be scaled as it arises).
+  const tall = element.offsetHeight;
+  if (reducedMotion() || !canAnimate(element) || Math.abs(from - to) < 2) { landed(); return () => {}; }
+  const radii = corners(surfaceShape(element).radii);
+  const timing = { duration: duration("slow"), easing: easing("out"), fill: "forwards" as const };
+  const move = element.animate([{ clipPath: `inset(${tall - from}px 0px 0px round ${radii})` }, { clipPath: `inset(${tall - to}px 0px 0px round ${radii})` }], timing);
+  const away = riders.filter(canAnimate).map(rider => rider.animate([{ opacity: 0 }, { opacity: 0 }], timing));
+  const shifts = canAnimate(content.element) && (content.from || content.to)
+    ? [content.element.animate([{ translate: `0 ${content.from}px` }, { translate: `0 ${content.to}px` }], timing)] : [];
+  let over = false;
+  const stop = () => {
+    if (over) return;
+    over = true;
+    move.cancel();
+    for (const other of [...away, ...shifts]) other.cancel();
+    riders.forEach(fadeIn);
+  };
+  // Cancelled from elsewhere (every animation on it ended at once), it lands all the same rather than stay where it was.
+  void move.finished.then(() => { if (!over) landed(); }, () => { if (!over) { stop(); landed(); } });
+  return stop;
+}
+
+/**
  * A surface coming up over what is under it rises a little into place and fades in over --motion-base (out): the
  * coordinator's conversation over its input; the diff into the room the reader leaves, over --motion-slow (`step`)
  * after `delay` (styles.css, Panel); going, it sinks back the same way from wherever it is drawn (in-out) and stays
