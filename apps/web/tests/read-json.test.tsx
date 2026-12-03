@@ -70,6 +70,20 @@ test.each([false, true])('budgeting and saving reuse ordinary JSON while preserv
   } finally { stringify.mockRestore(); encode.mockRestore(); }
 });
 
+test('sizing consecutive snapshots of shared rows agrees with the stored budget and text', () => {
+  const rows = [{ id: 'one', body: '日本語😀\n', zeros: [-0] }, { id: 'two', body: 'longer words "quoted"' }];
+  const before = { rows, 'escaped\nkey': 'value', empty: [] };
+  const after = { ...before, rows: [rows[0], { ...rows[1], body: 'new words' }] };
+  for (const data of [before, after]) {
+    freezeReadJson(data);
+    const wrap = (value: unknown) => ({ data: value });
+    expect(readDataSize(data, wrap, 2)).toBe(bytes(wrap(data)));
+    const stored = readPayload(data);
+    expect(stored.bytes).toBe(bytes(data));
+    expect(JSON.parse(stored.text)).toEqual(data);
+  }
+});
+
 test('text matching distinguishes signed zero, whitespace, key order, semantic keys and prototype proof', () => {
   const data = { a: -0, b: 'text -0' }; readPayload(data);
   expect(reuseReadPayload(['task', 'root', 'T1'], '{"a":-0,"b":"text -0"}', [{ key: ['task', 'root', 'T1'], data }])).toBe(data);

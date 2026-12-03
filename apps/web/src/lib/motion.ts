@@ -844,9 +844,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const keys = keysOf(item);
       if (now.has(keys[0]!)) continue;
       // A move under way is under each of its item's keys alike.
-      const drawn = item.getBoundingClientRect().top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
+      const { top, height, left, width } = item.getBoundingClientRect();
+      const drawn = top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
-      const { height, left, width } = item.getBoundingClientRect();
       for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
     }
     if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
@@ -981,11 +981,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const resized = (item: HTMLElement) => {
       const spot = spots.current?.get(keysOf(item)[0]!);
       if (!spot) return true;
+      const height = item.getBoundingClientRect().height;
+      // Only a box present at the last measurement can contribute a height difference.
+      if (!boxes.current.size) return Math.abs(height - spot.height) >= 0.5;
       const inside = new Set([...heightMoving(item), ...[...boxes.current.keys()].filter(box => item.contains(box))]);
       let own = 0;
       for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected)
         own += box.getBoundingClientRect().height - (boxes.current.get(box) ?? box.getBoundingClientRect().height);
-      return Math.abs(item.getBoundingClientRect().height - spot.height - own) >= 0.5;
+      return Math.abs(height - spot.height - own) >= 0.5;
     };
     const observer = new MutationObserver((records) => {
       const redrawn = new Set<HTMLElement>();
