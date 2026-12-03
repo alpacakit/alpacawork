@@ -739,6 +739,7 @@
       },
       "howHere": "How this project checks it: ",
       "howLabel": "How it's checked: ",
+      "log": "Log",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",

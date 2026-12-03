@@ -786,6 +786,7 @@
       },
       "howHere": "Cómo lo comprueba este proyecto: ",
       "howLabel": "Se comprueba con: ",
+      "log": "Registro",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",

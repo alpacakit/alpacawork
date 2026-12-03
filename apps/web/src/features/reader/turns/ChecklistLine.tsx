@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
@@ -16,10 +17,11 @@ type Senders = TaskChecklistView["senders"];
 
 /** An item's state in the colour the rest of the screen gives it: passed, sent back, still to check, set aside. */
 const TONE = { ok: "text-done", ng: "text-(--sent-back)", unchecked: "text-soft", excluded: "text-muted" } as const satisfies Record<CheckStatus, string>;
-const MARK = { ok: "✓", ng: "✕", unchecked: "○", excluded: "–" } as const satisfies Record<CheckStatus, string>;
+/** Drawn as one family with the task states (done, to do): a ring, and what became of the check inside it. */
+const MARK = { ok: "done", ng: "failed", unchecked: "todo", excluded: "setAside" } as const satisfies Record<CheckStatus, IconName>;
 /** What is to be checked: everything but what was set aside. */
 const counted = (summary: ChecklistSummary) => summary.ok + summary.ng + summary.unchecked;
-const ROW = "group/row flex w-full min-w-0 items-center gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
+const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
 
 /**
  * The Task's checklist under its figures: one line of how far its checks are, opened to its folders and their checks,
@@ -41,7 +43,7 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
   const behind = read.isError && read.data?.of !== last;
   const { summary } = list;
   return <div data-checklist>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 border-b border-rule py-1.5 text-xs text-soft`}>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 items-center border-b border-rule py-1.5 text-xs text-soft`}>
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
       <Tally summary={summary} />
       <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
@@ -76,23 +78,27 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
   return <li>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-8 pl-3 text-soft narrow:min-h-11`}>
-      <span aria-hidden className={`w-3 flex-none text-center ${TONE[item.status]}`}>{MARK[item.status]}</span>
+    {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
+        its count where they were; the padding centres one line in the row's height. */}
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((2rem-1lh)/2)] pl-3 text-soft narrow:py-[calc((2.75rem-1lh)/2)]`}>
+      <span className={`flex h-lh flex-none items-center ${TONE[item.status]}`}><Icon name={MARK[item.status]} className="size-4" /></span>
       <span className="sr-only">{t(`turns.checklist.status.${item.status}`)}</span>
-      <span className={`min-w-0 flex-1 ${open ? "break-words py-1.5" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
+      <span className={`min-w-0 flex-1 ${open ? "break-words" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
       {item.ngs > 0 && <span className={`flex-none tabular-nums ${item.status === "ng" ? "text-(--sent-back)" : "text-soft"}`}>{t("turns.checklist.ngs", { n: item.ngs })}</span>}
-      <span className="flex-none rounded-xs border border-line px-1.5 text-xs text-soft">{t(`turns.checklist.how.${item.how}`)}</span>
-      <DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><div className="pb-2 pl-8 pr-5.5 text-row-words">
+      <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
+    <DisclosureBody open={open}><div className="pb-3 pl-9 pr-5.5 text-row-words">
       {global && <p className="m-0 mb-2 text-soft">{t("turns.checklist.follows", { check: global })}</p>}
-      <p className="m-0 text-soft">{t("turns.checklist.pass")}</p>
-      <p className="m-0 mb-2 whitespace-pre-wrap text-ink">{item.pass}</p>
+      {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
+      {item.pass.trim() !== item.text.trim() && <>
+        <p className="m-0 text-soft">{t("turns.checklist.pass")}</p>
+        <p className="m-0 mb-2 whitespace-pre-wrap text-ink">{item.pass}</p></>}
       <p className="m-0 mb-2 text-soft">{t("turns.checklist.howLabel")}<span className="text-ink">{t(`turns.checklist.how.${item.how}`)}</span></p>
       {global && (item.howText || item.command) && <p className="m-0 mb-2 text-soft">{t("turns.checklist.howHere")}
         {item.howText && <span className="whitespace-pre-wrap text-ink">{item.howText}</span>}
         {item.command && <code className={`${item.howText ? "block " : ""}font-mono break-all whitespace-pre-wrap text-ink`}>{item.command}</code>}</p>}
       {item.reason && <p className="m-0 mb-2 text-soft">{t("turns.checklist.reason", { reason: item.reason })}</p>}
-      <ol className="m-0 flex list-none flex-col gap-1 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
+      <p className="m-0 text-soft">{t("turns.checklist.log")}</p>
+      <ol className="m-0 flex list-none flex-col gap-1.5 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
 }
 
@@ -104,13 +110,15 @@ export const globalCheck = (source: Item["source"]) =>
 function Sent({ event, senders }: { event: Event; senders: Senders }) {
   const { t, clock } = useTurnWords();
   const who = useSender(event.run, senders);
-  const what = event.kind === "ok" || event.kind === "ng" ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  const tone = event.uncounted ? "text-soft" : event.kind === "ok" ? "text-done" : event.kind === "ng" ? "text-(--sent-back)" : "text-ink";
-  const detail = event.kind === "ok" || event.kind === "ng" ? event.detail : undefined;
+  const sent = event.kind === "ok" || event.kind === "ng";
+  const what = sent ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
+  // A result stands out in its state's colour; what was done to the item itself (added, reopened, set aside) reads as plain words.
+  const tone = event.uncounted ? "text-soft" : event.kind === "ok" ? "font-semibold text-done" : event.kind === "ng" ? "font-semibold text-(--sent-back)" : "text-ink";
+  const detail = sent ? event.detail : undefined;
   const trial = detail?.trial;
   const said = detail && !trial && detail.exitCode !== undefined;
   return <li className="flex flex-col">
-    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`font-semibold ${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
+    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
       {who && <span className="text-soft">{who}</span>}
       {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
       {event.uncounted && <span className="text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</span>

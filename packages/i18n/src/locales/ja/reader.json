@@ -687,18 +687,19 @@
       "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} に従う",
       "how": {
-        "review": "別の AI",
-        "self": "作業した AI",
-        "test": "試験"
+        "review": "別の AI が点検",
+        "self": "作業した AI が確認",
+        "test": "試験で確認"
       },
       "howHere": "このプロジェクトでの確かめ方: ",
       "howLabel": "確かめ方: ",
+      "log": "これまでの記録",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
       "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
-      "own": "このタスクだけ",
+      "own": "このタスク用",
       "pass": "合格の条件",
       "reason": "対象外の理由: {{reason}}",
       "status": {

@@ -687,12 +687,13 @@
       "exit": "退出码 {{code}}",
       "follows": "遵循全局检查 {{check}}",
       "how": {
-        "review": "另一个 AI",
-        "self": "负责执行的 AI",
+        "review": "另一个 AI 审查",
+        "self": "执行的 AI 自查",
         "test": "测试"
       },
       "howHere": "本项目的检查方式：",
       "howLabel": "检查方式：",
+      "log": "记录",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
