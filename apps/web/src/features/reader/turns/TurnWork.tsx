@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TurnHead } from "@alpacawork/contract";
+import type { TurnHead, TurnVerdict } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
@@ -22,6 +22,8 @@ import { TurnVerdicts } from "./TurnVerdict";
 /** What of a turn's work stands open: nothing, everyone's, or one seat's. */
 export type WorkOpen = string | null;
 export const EVERYONE = "@all";
+/** A work hung under its result stands unfolded with nothing in it open. */
+export const SHOWN = "@shown";
 
 /** What was pressed in the work stays where it was pressed; a part that takes its own button away is held by its row. */
 export const held = (event: MouseEvent<HTMLElement>) => {
@@ -39,7 +41,25 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 });
 
-export type TurnWorkProps = { turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It hangs under the report or question it produced, folded to its head line until opened. */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+
+/**
+ * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
+ * work itself makes (useTurnWork), so they ask nothing of their own.
+ */
+export function useHeldTurnWork(task: string, turn: string, worked: boolean) {
+  const root = useWorkspaceInfo(info => info.root);
+  const held = useQuery({ ...turnResources.work(root, task, turn), enabled: false });
+  return worked ? held.data?.work ?? undefined : undefined;
+}
+
+/** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
+export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result }: { task: string; turn: string; head: TurnHead; result?: string }) {
+  const { t } = useTurnWords();
+  const verdicts = useHeldTurnWork(task, turn, head.seats > 0)?.verdicts;
+  return verdicts?.length ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
+});
+const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
 
 /** One turn's work as it is read and opened, wherever it stands: in its turn, or in the card of the work going on. Absent, nothing is read. */
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false) {
@@ -78,7 +98,13 @@ const NONE: readonly HistoryRow[] = [];
  * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
  * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
  */
-export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
+export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
+  const { hang, setOpen } = props;
+  // Hung under its result, it stands open (SHOWN) or folded (null); closing what was open in it leaves it standing open.
+  // Anywhere else it always stands open, so SHOWN left from where it hung opens nothing in it.
+  const keepShown = useCallback((turn: string, what: WorkOpen) => setOpen(turn, what ?? SHOWN), [setOpen]);
+  const turn = { ...props, open: props.open === SHOWN ? null : props.open, setOpen: hang ? keepShown : setOpen };
+  const shown = !hang || props.open !== null;
   const { turnKey, head, records, open } = turn;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
@@ -88,15 +114,16 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
-  // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say.
-  const starting = head.live && head.seats === 1;
-  const frame = "my-2 ml-(--gutter) overflow-clip rounded-md bg-well text-xs";
-  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait className={`@container ${frame}`}>
+  // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded
+  // under its result, it is its head line alone too.
+  const oneLine = head.live && head.seats === 1 || !shown;
+  const frame = `${hang ? "mt-2.5 mb-1 ml-5" : "my-2 ml-(--gutter)"} overflow-clip rounded-md bg-well text-xs`;
+  if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? <div {...starting ? { className: "h-10 narrow:h-11" } : turnWorkRoom(roomOf(head.seats), folds(head.seats))} />
-      : starting ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
+      : !near ? <div {...oneLine ? { className: "h-10 narrow:h-11" } : turnWorkRoom(roomOf(head.seats), folds(head.seats))} />
+      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={roomOf(head.seats)} folded={folds(head.seats)} />}</div>;
   const { verdicts } = work, all = open === EVERYONE, total = work.tokens !== null && <Rising value={work.tokens} say={value => t("turns.total", { tokens: tokenText(value) })} />;
   const quiet = head.live && !verdicts.length && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.
@@ -108,20 +135,24 @@ export const TurnWork = memo(function TurnWork(turn: TurnWorkProps) {
   const setWhole = (next: boolean) => { if (!next && inRest) turn.setOpen(turnKey, null); setWide(next); };
   const everyone = <><button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)}
       className={`group/row flex min-h-10 w-full items-center justify-between gap-2 px-4 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${quiet ? "" : "border-t border-rule pb-px"}`}>
-      <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
+      <span className={quiet ? "font-semibold text-ink" : all ? "text-ink" : ""}>{t(quiet ? "turns.work" : rows.length === 1 ? "turns.everyoneOne" : "turns.everyone")}</span><DisclosureChevron open={all} /></button>
     <DisclosureBody release open={all} className="mr-0 overflow-clip pr-0">{flow(null)}</DisclosureBody></>;
-  const byOf = (verdict: (typeof verdicts)[number]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
-  // How its result was answered goes with that result, above the work: never as a part of it.
-  return <>{verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={byOf} result={turn.result} taskId={turn.task.id} />}
-    <div ref={box} data-turn-work={turnKey} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
-    {!quiet && <><div className={`flex items-end gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
+  // How its result was answered goes with that result, above the work: never as a part of it. Hung, the work is under
+  // the result and the verdicts stay under the record they were given on (HeldVerdicts).
+  const fold = () => setOpen(turnKey, shown ? null : SHOWN);
+  const columns = shown && <span aria-hidden className={`${FIGURES} ${hang ? "" : "mr-5.5"}`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>;
+  const line = <span className={`flex gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${shown ? "items-end" : "items-center"} ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
       <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 narrow:basis-full ${tally ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>
         <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>
         {total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
       {tally && <span data-turn-tally className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums narrow:basis-full"><Tallies counts={tally} said /></span>}
       {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
       <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>
-      <span aria-hidden className={`${FIGURES} mr-5.5`}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span></div>
-    <DisclosureBody open swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0"><LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></DisclosureBody></>}
+      {/* Hung, its ∨ stands where the rows' own do, past the columns' names. */}
+      {hang ? <span className="flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span> : columns}</span>;
+  return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={turn.result} taskId={turn.task.id} />}
+    <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
+    {!quiet && <>{hang ? <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="group/row block w-full text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button> : line}
+    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0"><LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></DisclosureBody></>}
     {quiet && everyone}</div></>;
 });

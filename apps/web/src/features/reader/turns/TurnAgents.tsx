@@ -107,7 +107,7 @@ const AgentRow = memo(function AgentRow({ seat, counts, asked, open, since, pick
   const model = <>{seatModel(seat)}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</>;
   const second = !!seat.aim || !!counts;
   return <button type="button" data-turn-seat={seat.key} aria-expanded={open} onClick={event => pick(seat.key, event.currentTarget)}
-    className={`flex w-full scroll-mt-20 items-start gap-2 px-4 py-2.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${open ? OPEN_EDGE : ""}`}>
+    className={`group/row flex w-full scroll-mt-20 items-start gap-2 px-4 py-2.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3 ${open ? OPEN_EDGE : ""}`}>
     <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex items-start gap-x-3"><span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="whitespace-nowrap font-semibold text-ink">{role(seat)}</span>
@@ -118,7 +118,7 @@ const AgentRow = memo(function AgentRow({ seat, counts, asked, open, since, pick
         {!open && more > 0 && <span className="flex-none whitespace-nowrap text-soft narrow:hidden">{t("turns.moreRequests", { count: more })}</span>}
         {!open && counts && <span className="ml-auto flex flex-none items-center gap-x-2.5 tabular-nums"><Tallies counts={counts} /></span>}</span>}
     </span>
-    <span className="flex h-4.5 w-3.5 flex-none items-center justify-end"><Icon name="right" className={`press-end size-3 [--edge-icon:--spacing(3)] [--edge-press:--spacing(3)] transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} /></span></button>;
+    <span className="flex h-4.5 w-3.5 flex-none items-center justify-end"><DisclosureChevron open={open} /></span></button>;
 });
 
 /** What an opened seat's row leaves out: how its reports were taken and why, and what it used. */

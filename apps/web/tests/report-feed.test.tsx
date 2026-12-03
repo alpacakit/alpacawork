@@ -23,6 +23,7 @@ import { TaskAbout } from "../src/features/reader/TaskAbout";
 import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
+import { turnResources } from "../src/data/turns";
 import { historyCursor } from "@alpacawork/contract";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
@@ -136,30 +137,70 @@ test("a dialogue with the Coordinator is one row: your words, then its reply, wh
   expect(row.querySelector("[data-row-said-lines] [data-row-reply]")).not.toBeNull();
 });
 
-test("what the Coordinator asked of each Task for your words is a slip under them that opens what it asked", async () => {
+test("what the Coordinator asked for your words is a row above them that reads its own words and leads to the other Task", async () => {
   await inEnglish();
   const followed: string[] = [];
   const turn = (part: "ask" | "covered") => ({ key: "D1", part });
   const data = screenData(tree({ tasks: [dto({ title: "Parent" }), dto({ id: "T2", parentId: "T1", title: "Child" })], history: { T1: historyFixture([
     { id: "R2", kind: "request", taskId: "T2", fromChild: true, at: "2026-09-24T15:00:30Z", by: "main", message: "D1", turn: turn("covered"),
       title: "Skip the read when the field is empty", summary: "Skip the read when the field is empty.\n\nKeep the count at 0." },
-    { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search",
+      summary: "> An empty search shows everything\n\nShow nothing for an empty search." },
     { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked both Tasks.", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={id => followed.push(id)} /></TestWorkspace>);
-  const slips = await waitFor(() => document.querySelector<HTMLElement>("[data-request-slips]")!);
-  // Under your words, a slip for each Task asked, its first line closed; no separate rows for what was passed on.
-  expect(slips.closest("li")?.previousElementSibling?.getAttribute("data-report-key")).toBe("dialogue:T1:D1");
-  // Your words' line runs on down beside them.
-  expect(slips.querySelector(":scope > [data-yours]")).not.toBeNull();
-  const slip = (id: string) => slips.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  expect(slip("R1").textContent).toContain("Show nothing for an empty search");
-  expect(slip("R2").textContent).toContain("T2");
-  // Pressed, it reads all it asked and leads to the other Task.
-  fireEvent.click(slip("R2").querySelector("button[aria-expanded]")!);
-  await waitFor(() => expect(slip("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
-  fireEvent.click(slip("R2").querySelector("[data-slip-task]")!);
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
+  await waitFor(() => expect(row("R2")).not.toBeNull());
+  // Each instruction stands above the words it came from, the newest first.
+  const keys = [...document.querySelectorAll("li[data-report-key]")].map(li => li.getAttribute("data-report-key")!.split(":").at(-1));
+  expect(keys.indexOf("R2")).toBeLessThan(keys.indexOf("R1"));
+  expect(keys.indexOf("R1")).toBeLessThan(keys.indexOf("D1"));
+  // Folded, it reads what the Coordinator asked, not your words it quotes.
+  expect(row("R1").textContent).toContain("Show nothing for an empty search.");
+  expect(row("R1").querySelector("button[aria-expanded]")?.textContent).not.toContain("An empty search shows everything");
+  // Opened, it reads all it asked and leads to the other Task; one asked of this Task has no way there.
+  fireEvent.click(row("R2").querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(row("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
+  fireEvent.click(row("R2").querySelector("[data-instruction-task]")!);
   expect(followed).toEqual(["T2"]);
-  expect(slip("R1").querySelector("[data-slip-task]")).toBeNull();
+  fireEvent.click(row("R1").querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(row("R1").querySelector("[data-disclosure-body]")).not.toBeNull());
+  expect(row("R1").querySelector("[data-instruction-task]")).toBeNull();
+});
+
+test("a turn's work folded under its report opens for the way to it from an instruction, and for an address into it", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const turn = (part: "ask" | "covered" | "work" | "result") => ({ key: "D1", part });
+  const events = historyFixture([
+    { id: "E1", kind: "report", at: "2026-09-24T15:09:00Z", title: "Empty searches show nothing", summary: "Done.", turn: turn("result") },
+    { id: "W1", kind: "comment", at: "2026-09-24T15:05:00Z", title: "Reading the search code", turn: turn("work") },
+    { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]);
+  const head = { from: "2026-09-24T15:00:00Z", to: null, seats: 1, version: "1", live: false, reasons: [] };
+  const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
+  const work = { version: "1", ms: 1000, toResult: true, tokens: null, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
+  const show = (event: string | null) => {
+    cleanup();
+    act(() => useViewStore.getState().setEvent(event));
+    const base = screenData(tree({ tasks: [dto()] }));
+    const data = { ...base, seed: () => { base.seed();
+      queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
+      queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
+    render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+    return () => document.querySelector<HTMLElement>('[data-turn-work="D1"]');
+  };
+  // Folded under the report it produced.
+  let box = show(null);
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("false"));
+  expect(box()!.closest("[data-report-key]")?.getAttribute("data-report-key")).toBe("log:T1:E1");
+  // The instruction's way to the work opens it.
+  const instruction = document.querySelector<HTMLElement>('[data-report-key$=":R1"]')!;
+  fireEvent.click(instruction.querySelector("button[aria-expanded]")!);
+  fireEvent.click(await waitFor(() => instruction.querySelector<HTMLElement>("[data-instruction-work]")!));
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  // An address of a record of the work opens it too.
+  box = show("log:T1:W1");
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
 });
 
 test("report disclosures share one height and arrow transition on the base motion step", () => {

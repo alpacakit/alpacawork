@@ -16,27 +16,22 @@
 /* The image viewer's video row too narrow for the time, its length and a seek one can drag (under 320px: a 320px phone).
    Asked of the row itself, so the video's size never changes it. */
 @custom-variant tightrow (@container media-row (width < 320px));
-/* What hangs from a row (the slips under your words): its line takes the row's lit colour while the row is pointed at,
-   jumped to or under the pointer, down to its own end. The row and what hangs from it are siblings (ReportFeed). */
-@custom-variant row-lit {
-  [data-report-key][data-lit] + [data-hangs] & {
-    @slot;
-  }
+/* What goes ink with the row round it (group/row): while that row is under the pointer or lit. A box that hangs in a row
+   and has rows of its own (data-row-cut: a turn's work under its report) is where the outer row stops; inside it, only
+   its own rows answer. */
+@custom-variant row-on {
   @media (hover: hover) {
-    [data-report-key]:hover + [data-hangs] & {
+    &:is(:where(.group\/row):hover *):not(:where([data-row-cut] *)) {
+      @slot;
+    }
+    &:is(:where([data-row-cut]) :where(.group\/row):hover *) {
       @slot;
     }
   }
-}
-/* A turn's line below the record it is of, while that record's own line shows: it is pointed at, jumped to or under the
-   pointer (ReportFeed's TurnLine). The record and what its line passes are siblings in the turn. */
-@custom-variant turn-lit {
-  [data-turn-lead][data-lit] ~ li & {
+  &:is(:where(.group\/row)[data-lit] *):not(:where([data-row-cut] *)) {
     @slot;
   }
-  @media (hover: hover) {
-    [data-turn-lead]:hover ~ li & {
-      @slot;
-    }
+  &:is(:where([data-row-cut]) :where(.group\/row)[data-lit] *) {
+    @slot;
   }
 }

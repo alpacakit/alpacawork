@@ -294,6 +294,7 @@
     "goQuestion": "答える: あなたへの質問 1件、{{title}}",
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
+    "legend": "新しいものが上。↑ は次の人へ渡した所（色は渡した人）",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
     "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み込めませんでした",
@@ -344,6 +345,7 @@
         "done": "完了",
         "error": "エラー",
         "expired": "失効",
+        "instruction": "指示",
         "question": "質問",
         "report": "報告",
         "request": "依頼",
@@ -485,6 +487,7 @@
       "working": "手直し中"
     },
     "everyone": "全員の作業をまとめて見る",
+    "everyoneOne": "作業をまとめて見る",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -499,6 +502,15 @@
       "label": "表示する内容",
       "only": "{{who}} だけを表示"
     },
+    "head": {
+      "and": "・",
+      "asked": "<v>{{at}}</v> の依頼",
+      "question": "{{at}} に質問",
+      "report": "{{at}} に報告",
+      "tokens": "トークン <v>{{tokens}}</v>",
+      "working": "作業中"
+    },
+    "instructionWork": "その後の作業を見る",
     "list": {
       "adopted": {
         "all": {
@@ -598,8 +610,7 @@
     },
     "skills": "スキル",
     "slip": {
-      "to": "{{task}} に指示が渡りました",
-      "work": "その後の作業を見る"
+      "to": "{{task}} に指示が渡りました"
     },
     "stats": {
       "cacheRead": "キャッシュ読み取り",

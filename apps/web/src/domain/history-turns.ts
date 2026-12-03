@@ -2,6 +2,7 @@ import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } fro
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { noteSpeaks, runPhaseKey } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
+import type { Flow, FlowEnd } from "./flow";
 
 /**
  * One turn of the feed, newest first inside: what it ended with and whatever may not be missed (`above`), the records of
@@ -75,11 +76,6 @@ export const notUsed = (verdict: Pick<TurnVerdict, "code"> | null | undefined) =
 export const continued = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => !!verdict && !settlesResult(verdict.code);
 /** Taken as it is. */
 export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) => verdict?.code === "adopted";
-/**
- * The colour a turn's line keeps, from its result down past its work, by how the result was last taken: adopted or sent
- * back. Asking for more, setting aside and no verdict keep no line of their own.
- */
-export { turnTakenLine as takenLine } from "@alpacawork/contract";
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
@@ -191,4 +187,47 @@ export function seatsOfWork(work: TurnWork, records: readonly HistoryRow[]): Tur
   const missing = [...roles].filter(role => !work.seats.some(seat => seat.role === role));
   return missing.length ? { ...work, seats: [...work.seats, ...missing.map((role): TurnSeat => ({ key: `@${role}`, role, task: null, title: null, agent: null, modelId: null,
     effort: null, agents: 0, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }))] } : work;
+}
+
+/** One end of a hand-over: the same party, the same Task, and its owner or one of its members. */
+const sameEnd = (a: FlowEnd, b: FlowEnd) => a.party === b.party && (a.taskId ?? null) === (b.taskId ?? null) && (a.role ?? "owner") === (b.role ?? "owner");
+/** What stands lower on the rail (earlier) handed what it says to what stands right above it: whoever wrote that is who it went to. */
+export const handedUp = (lower: Flow, upper: Flow) => !!lower.to && sameEnd(lower.to, upper.from);
+/** What ended a turn: the first report or question its Task's owner sent back. */
+export const turnEnd = (turn: Pick<FeedTurn, "above">): HistoryRow | null => [...turn.above].reverse().find(({ report, flow }) =>
+  (report.kind === "report" || report.kind === "review" || report.kind === "question") && flow.from.party === "self" && flow.from.role !== "member") ?? null;
+/** The record a turn's verdicts stand under: the one that waits on you, else what the turn ended with. */
+const verdictsRow = (turn: Pick<FeedTurn, "above">): HistoryRow | undefined => turn.above[Math.max(0, turn.above.findIndex(row => row.report.currentWait))];
+
+/**
+ * A place on a turn's rail, newest first. A record says whether what is right under it handed it what it says (`fed`:
+ * its line stops short there) and whether it handed what it says on to what is right above it (`hands`: its line runs up
+ * to that with a head); `passed` says it is the Coordinator's instruction passing on your words, `confirmedAbove` that
+ * your confirmation stands right above it, `work` that the turn's work hangs under it, and `verdicts` that how the turn's
+ * result was taken stands under it while the work hangs under another. With no record (`row` null), the turn's work
+ * stands on the rail itself, the owner's, until its report or question comes.
+ */
+export type RailPlace = { row: HistoryRow; passed: boolean; hands: boolean; fed: boolean; confirmedAbove: boolean; work: boolean; verdicts: boolean }
+  | { row: null; hands: boolean; fed: boolean };
+
+/**
+ * A turn on the rail: each record, what was passed on of your words right above the words, and, when the turn shows its
+ * work (`worked`), that work hung under the report or question it produced or, until one comes, standing right above the
+ * record it is of. `self` is the open Task's owner's flow, the one the standing work has.
+ */
+export function turnRail(turn: FeedTurn, self: Flow, worked: boolean): RailPlace[] {
+  const end = turn.head ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end;
+  const items: ({ row: HistoryRow; passed: boolean } | null)[] = [];
+  if (!turn.above.length && standing) items.push(null);
+  for (const row of turnRows(turn)) {
+    for (const each of [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at))) items.push({ row: each, passed: true });
+    items.push({ row, passed: false });
+    if (row === lead && standing) items.push(null);
+  }
+  const flows = items.map(each => each?.row.flow ?? self);
+  return items.map((each, at): RailPlace => {
+    const hands = at > 0 && handedUp(flows[at]!, flows[at - 1]!), fed = at + 1 < items.length && handedUp(flows[at + 1]!, flows[at]!);
+    if (!each) return { row: null, hands, fed };
+    return { ...each, hands, fed, confirmedAbove: items[at - 1]?.row.report.kind === "confirm", work: worked && each.row === end, verdicts: worked && !!end && each.row === lead };
+  });
 }

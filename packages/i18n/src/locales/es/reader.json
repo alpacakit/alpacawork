@@ -325,6 +325,7 @@
     "goQuestion": "Responder: 1 pregunta para ti, {{title}}",
     "goQuestionAt": "Responder: {{at}} {{title}}",
     "jumpToLatest": "Ir a lo más reciente",
+    "legend": "Lo más nuevo arriba. ↑ marca dónde se pasó al siguiente (en el color de quien lo pasó)",
     "listQuestions_one": "Lista de {{count}} pregunta para ti",
     "listQuestions_many": "Lista de {{count}} preguntas para ti",
     "listQuestions_other": "Lista de {{count}} preguntas para ti",
@@ -379,6 +380,7 @@
         "done": "Completada",
         "error": "Error",
         "expired": "Caducada",
+        "instruction": "Instrucción",
         "question": "Pregunta",
         "report": "Informe",
         "request": "Solicitud",
@@ -526,6 +528,7 @@
       "working": "En corrección"
     },
     "everyone": "Ver el trabajo de todos junto",
+    "everyoneOne": "Ver el trabajo junto",
     "field": {
       "conditions": "las condiciones de cierre",
       "forbidden": "lo prohibido",
@@ -540,6 +543,15 @@
       "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
     },
+    "head": {
+      "and": " · ",
+      "asked": "Solicitud de las <v>{{at}}</v>",
+      "question": "Preguntó a las {{at}}",
+      "report": "Informó a las {{at}}",
+      "tokens": "<v>{{tokens}}</v> tokens",
+      "working": "Trabajando"
+    },
+    "instructionWork": "Ver el trabajo que siguió",
     "list": {
       "adopted": {
         "all": {
@@ -671,8 +683,7 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pasado a {{task}}",
-      "work": "Ver el trabajo que siguió"
+      "to": "Pasado a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

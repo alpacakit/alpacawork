@@ -125,5 +125,5 @@ const SHORT = 160, LONG = 640;
 
 /** The disclosure's icon is centred with the other parts of its row's head. */
 export function DisclosureChevron({ open }: { open: boolean }) {
-  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted group-hover/row:text-ink group-data-lit/row:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
+  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }

@@ -65,6 +65,22 @@ serve refuses a workspace that differs from its installation record, so run it w
 HOME=/tmp/iso node --import ./e2e/guard-loader.mjs e2e/perf/detail-switch.ts --release <ビルド済みの checkout> --out /abs/new-dir [--rounds 2] [--cpu]
 ```
 
+## History read as turns
+
+`history-flow.ts` measures History drawn as turns, on the longest History of the common synthetic dummy (perf, about 4,900 records) with 24 turns added on top
+by `history-flow-scene.ts`: your instruction (every fifth time the Coordinator's, after a dialogue with it), the owner's Run, a member's work and note, and the owner's done report.
+The newest turn is still at work: the script holds its owner's and member's manager locks, so serve sees both Runs going, and nothing is launched.
+In each round it opens and closes a report and an instruction, opens and closes the work folded under a report (only where it folds; before, it stood open under every report and the step is skipped),
+lets the working Run write four outputs 300ms apart (`live`), sends your comment through serve's command while History is open (`report-arrival`; serve sees no write it did not make itself),
+and wheels the Reader down twelve steps of 400px (`scroll`). Every window is measured with `motion-probe.ts` and records the CSS transitions/animations that started.
+Widths are 1440×900 and 390×900 (touch). serve gets its own HOME on the copy. For before/after, run the same script alternately, switching `--release`; compare the medians of 3 rounds at CPU 1× and 4×.
+`--layers` records the composited layers and the element count once, before the rounds. `--counts` adds per-component renders (names in a profiling build), `--profile` the hottest functions of each window,
+and MOTION_TRACE=1 keeps a trace per window for paint; each of these three is a run of its own, apart from timing.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/history-flow.ts --release <built checkout> --out /abs/flow-t1.json --rounds 3 --throttle 1 [--widths 1440,390] [--layers] [--counts] [--profile]
+```
+
 ## Making a copy in the current format
 
 The copy includes files from `tasks/` and the Run directory. It backs up the control database through a read-only connection, disables agent profiles, and replaces saved Run launches with inert commands. Reuse the same copy for before and after measurements.

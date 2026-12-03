@@ -309,6 +309,7 @@
     "goQuestion": "Answer: 1 question for you, {{title}}",
     "goQuestionAt": "Answer: {{at}} {{title}}",
     "jumpToLatest": "Jump to latest",
+    "legend": "Newest on top. ↑ marks where one passed it on to the next (in the colour of who passed it)",
     "listQuestions_one": "List of {{count}} question for you",
     "listQuestions_other": "List of {{count}} questions for you",
     "questions_one": "Question for you · {{count}}",
@@ -361,6 +362,7 @@
         "done": "Done",
         "error": "Error",
         "expired": "Expired",
+        "instruction": "Instruction",
         "question": "Question",
         "report": "Report",
         "request": "Request",
@@ -505,6 +507,7 @@
       "working": "Being fixed"
     },
     "everyone": "See everyone's work together",
+    "everyoneOne": "See the work together",
     "field": {
       "conditions": "the done conditions",
       "forbidden": "what is forbidden",
@@ -519,6 +522,15 @@
       "label": "What to show",
       "only": "Show only {{who}}"
     },
+    "head": {
+      "and": " · ",
+      "asked": "Request at <v>{{at}}</v>",
+      "question": "Asked at {{at}}",
+      "report": "Reported at {{at}}",
+      "tokens": "<v>{{tokens}}</v> tokens",
+      "working": "Working"
+    },
+    "instructionWork": "See the work that followed",
     "list": {
       "adopted": {
         "all": {
@@ -634,8 +646,7 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Passed to {{task}}",
-      "work": "See the work that followed"
+      "to": "Passed to {{task}}"
     },
     "stats": {
       "cacheRead": "Cache read",
