@@ -5,6 +5,7 @@
 1. Read the latest task, request and project policy as described in [the main skill](../SKILL.md#when-you-start-or-resume).
 2. Before writing your first progress report or planning the work, use [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action) for those purposes. Open the matching skills now and apply them to the report and plan.
 3. Give the estimate for the end report as described below.
+4. Build the task's checklist as [Checklists](checklist.md) says, and after a send-back update it before fixing.
 
 ## Responsibilities
 
@@ -41,7 +42,7 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
 ## Asking a member
 
 1. Place it: `agent assign --task <your ID> --role member --expected-responsible-revision <your placement's revision> --expected-task-hash <hash>`, with the AI chosen as [the request procedure](request.md) says (`--ai-stack`, `--placed-as`). Take the member's placement ID and revision, and the next hash, from the reply.
-2. Ask it: `task request --task <your ID> --agent <placement ID> --instruction-file <file> --expected-placement-revision <revision> --expected-task-hash <hash>`. Write the request as [the request procedure](request.md) says. Members you need at the same time can each be placed and asked before you end the turn.
+2. Ask it: `task request --task <your ID> --agent <placement ID> --instruction-file <file> --expected-placement-revision <revision> --expected-task-hash <hash>`. Write the request as [the request procedure](request.md) says, and name the checklist items it reviews with `--review C5,C6` ([Checklists](checklist.md#send-results)). Members you need at the same time can each be placed and asked before you end the turn.
 3. End the turn ("Waking and waiting" below). When the member's Run ends, you are woken; read its result with the `run get` command in the launch prompt.
 4. Take the result as "Receiving a child's result" below says for `--decision`: send a fix or the next piece of work to the same member with `task request --agent`, or release it with `agent release` once you need it no more. When the next look must start without the earlier conversation, place another member or add `--new-conversation` ([the request procedure](request.md)).
 
@@ -57,7 +58,7 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
   - The decision is settled: remove the old question from `decide`, carry on with the work, and leave an end report, a new question or an open request. A withdrawal in itself is not evidence that a point was resolved.
 - If another point comes up while you work in the same Run, regroup the unresolved points into one question. Do not combine points that go to different recipients: ask the one whose answer is needed first, and leave the other in the "Remaining work" field. When a late answer arrives, likewise merge the reply to the original question into the latest points before you ask again; do not repeat the same question mechanically.
 - To save values only, use `task update --values-file`. After resuming you need a new question, an open request or an end report; do not end the turn leaving only a withdrawal. When an open question of yours is no longer needed, you can withdraw it with `task report --withdraw <question ID> --expected-task-hash <latest hash>`.
-- When saving a change to an existing goal, policy or forbidden rule, choose `--trigger` using the command’s help. Read required checks with `checklist get`.
+- When saving a change to an existing goal, policy or forbidden rule, choose `--trigger` using the command’s help.
 - Read the details of "Open work" in the launch prompt with `task get --task <ID> --include openObligations`, returns and notices with `task returns`, and a member's result with the `run get` command you were given. Keep receiving a notice distinct from answering and from accepting a result.
 - The per-child changes in the launch prompt tell you which children changed since you last reported together with values (children that are done, moved or deleted included). When the section is too large, it is replaced by a read command; in that case read the list with `task list` and fetch the children you need with a `task get` for each.
 - On the first turn of a task that has dependencies, read with `task get` how each dependency ended before you start.

@@ -19,7 +19,7 @@ This skill does not change the alpacawork skill's guardrails or its delivery mec
 ## Terms
 
 - **Frame**: what is written before building — who the result is for, its purpose, the checks and the gate ([references/frame.md](references/frame.md)), and per decision its weight, the options, who will look and the round cap ("Weight of a decision" below).
-- **Check**: one thing the result is judged on. **Gate**: the required pass conditions over the checks.
+- **Check**: one thing the result is judged on. **Gate**: the required pass conditions over the checks; in alpacawork they are the items of the task's checklist.
 - **Skeleton**: what comes first, the form, the idea the result rests on, the data shape, the unit and the information source. The **direction** is the skeleton you would otherwise start from: the existing version, the approach written in the request, or your own first idea.
 - **Reviewer**: a fresh AI that is given the user's words and judges whether the result is as asked and correct ([references/reviewer.md](references/reviewer.md)).
 - **Audience stand-in**: a fresh AI that plays the audience, is not told the intent, and shows where the result does not land ([references/showing.md](references/showing.md)). It does not read this skill.

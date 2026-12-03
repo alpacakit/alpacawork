@@ -7,6 +7,7 @@ You were asked to check whether a result is what the user asked for and is corre
 - Check the real thing, in the way that fits its medium: operate a screen at its actual width, read a document in the form the recipient gets, run a CLI or API with the user's input and check the output. The builder's explanation, a checklist or passing tests alone do not stand in for it. Results the builder already produced that are still valid for this version, such as a test run, need not be produced again. If the real thing cannot be checked, return it as unverified; do not pass it.
 - For a result people read or use, check it against the form limits too; a finding that something is missing says where it can go within them.
 - Look at the skeleton first (what comes first, the form, the idea it rests on, the data shape, the unit and the information source), including consistency across the affected area and misuse or duplication of existing mechanisms, and at the details next.
+- When the request names checklist items for you, give a verdict on each, and as a member of the task also send it ([alpacawork's Checklists](../../alpacawork/references/checklist.md#send-results)). A required condition missing from the checklist, or an item that is a step of the work rather than a state to check, is a finding.
 - Put the verdict first, as one of:
   - **Pass**: the required conditions are met.
   - **Fix**: the skeleton is right, and the findings can be fixed in place.
