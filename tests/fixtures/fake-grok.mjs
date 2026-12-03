@@ -12,6 +12,7 @@ emit({ type: 'available_commands', tools: [], commands: [] });
 if (prompt === '/compact') {
   if (process.env.FAKE_GROK_COMPACT === 'fail') { emit({ type: 'error', message: 'synthetic compaction failure' }); process.exit(1); }
   emit({ type: 'text', data: 'Conversation compacted.' });
+  emit({ type: 'usage', usage: { input_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 } });
   emit({ type: 'end', stopReason: 'end_turn', sessionId: session });
   process.exit(0);
 }

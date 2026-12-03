@@ -7,7 +7,7 @@ import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
 
 export const PROTOCOL = 1;
-export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, prompt: 256 * 1024 } as const;
+export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024 } as const;
 const runId = z.string().regex(/^R[1-9][0-9]*$/), uuid = z.uuid(), digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const identitySchema = z.object({ protocol: z.literal(PROTOCOL), workspaceId: uuid, runId, attemptId: uuid }).strict();
 export type ExecutionIdentity = z.infer<typeof identitySchema>;
@@ -59,6 +59,7 @@ const counters = z.object({ input: z.number().int().nonnegative().safe(), cacheR
 export const observationSchema = z.object({
   outcome: z.object({ state: z.enum(['succeeded', 'failed', 'cancelled', 'needs_review']), reason: z.string().nullable() }).strict(),
   session: z.string().nullable(), measuredUsage: z.object({ scope: z.enum(['conversation', 'run']), counters }).strict().nullable(),
+  usageEvidence: z.object({ digest, size: z.number().int().positive().max(PROTOCOL_LIMITS.usageEvidence) }).strict().optional(),
   availability: runAvailabilitySchema.optional(),
   handoffSafe: z.literal(true).optional(),
   exit: z.object({ code: z.number().int().nullable(), signal: z.string().nullable() }).strict().nullable(),
@@ -103,7 +104,7 @@ export function protocolFingerprint(): string {
     manager: { args: ['root','run','attempt'], managerLockFd: 3 },
     receipts: { taken: 'provider_started_same_id', notSent: 'transfer_not_started_or_write_not_called', uncertain: 'retain_reservation_allow_delayed_taken' },
     publication: 'exclusive_rename_file_fsync_directory_fsync_private_nofollow_nlink1_utf8_unique_keys',
-    paths: ['launch.json','claim.json','commands/12digit.json','events/12digit.json','results/sha256.bin','acks/seq-digest.json'],
+    paths: ['launch.json','claim.json','commands/12digit.json','events/12digit.json','results/sha256.bin','usage/sha256.json','acks/seq-digest.json'],
     activity: 1, connection: 1, runtime: 'installed-release-direct-v1',
     responsibleReport: { generation: 4, operationId: 'required', checkpoint: 'body-and-child-versions', nextConversation: 'prepared-owner-intent' },
   })).digest('hex');

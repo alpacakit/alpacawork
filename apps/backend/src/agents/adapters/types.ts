@@ -1,3 +1,4 @@
+import type { RunUsageEvidence } from '@alpacawork/contract/usage-observations';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import type { LimitsReport } from '@alpacawork/contract/agent-limits';
 import type { ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -18,7 +19,7 @@ export type InputProtocol = {
 };
 /** `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing. */
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
-  toolsSettled?: boolean; compaction: CompactionOutcome | null };
+  toolsSettled?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
 export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the
@@ -33,7 +34,7 @@ export type ModelOutputEvent =
   | { kind: 'call'; tokens: number; id?: string; startedSecond?: number };
 export type AgentAdapter = {
   input: InputProtocol;
-  read(invocation: AdapterInvocation, folder: string, exit: AgentExit): AdapterObservation;
+  read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;
   earlySession(invocation: Pick<AdapterInvocation, 'mode' | 'session'>, folder: string): string | null;
   activity(value: unknown, received: string): ActivityEvent[];
   modelOutputReader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;

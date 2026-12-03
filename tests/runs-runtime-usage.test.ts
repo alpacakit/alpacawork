@@ -1,3 +1,4 @@
+import { reconcileRunUsage } from '@alpacawork/contract/usage-observations';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /** Configured readers, activity and measured usage across real fake-agent invocations. */
 import { test } from 'node:test';
@@ -8,6 +9,7 @@ import { stringify } from 'yaml';
 import { randomUUID } from 'node:crypto';
 import { AGENTS_TEMPLATE, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
+import { ClaudeUsageObservations } from '@alpacawork/backend/test-dist/agents/adapters/claude-usage-observations.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { fake, setup, until } from './runs-runtime.fixture.ts';
 
@@ -174,4 +176,75 @@ test('an unwritable activity projection does not change the agent result', async
   await h.tick();
   await h.waitState(run, 'succeeded');
   assert.equal(h.store.getText(run.id)?.result, 'result');
+});
+
+test('Claude reports unobserved agent transcripts when a child starts or ends without its counterpart', () => {
+  const rows = [
+    { subtype: 'task_started', task_id: 'child', task_type: 'local_agent' },
+    { subtype: 'task_notification', task_id: 'child', tool_use_id: 'agent-tool' },
+  ];
+  for (const event of rows) {
+    const usage = new ClaudeUsageObservations('session', { cwd: process.cwd(), startedAt: new Date().toISOString() });
+    usage.observe({ type: 'system', session_id: 'session', ...event });
+    assert.ok(usage.finish(null).issues.includes('transcript_unavailable'));
+  }
+});
+
+test('a completed Run stores each closed Claude call once and reconciles its four counters', async t => {
+  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const at = new Date(Date.now() + 30_000).toISOString();
+  const session = { provider: 'claude', id: 'usage-session' };
+  const config = join(h.root, 'claude-config');
+  const previousConfig = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = config;
+  t.after(() => {
+    if (previousConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = previousConfig;
+  });
+  const childFolder = join(config, 'projects', 'synthetic-project', session.id, 'subagents');
+  mkdirSync(childFolder, { recursive: true });
+  const childFile = join(childFolder, 'agent-child.jsonl');
+  const child = (id: string, timestamp: string) => ({ type: 'assistant', isSidechain: true, sessionId: session.id, timestamp,
+    message: { id, stop_reason: 'end_turn', usage: { input_tokens: 1, cache_read_input_tokens: 3,
+      cache_creation_input_tokens: 1, output_tokens: 2 }, content: [{ type: 'tool_use', id: 'child-tool' }] } });
+  writeFileSync(childFile, [child('previous-run-call', '2000-01-01T00:00:00Z'), child('child-call', at)]
+    .map(row => JSON.stringify(row)).join('\n') + '\n');
+  const initial = { input_tokens: 2, cache_read_input_tokens: 45, cache_creation_input_tokens: 6, output_tokens: 1 };
+  const stream = (event: object, id = 'message') =>
+    ({ type: 'stream_event', parent_tool_use_id: null, api_message_id: id, event });
+  const assistant = (id: string) => ({ type: 'assistant', parent_tool_use_id: null, timestamp: at,
+    message: { id: 'message', usage: initial, content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'true' } }] } });
+  const run = h.create('claude', {
+    usage: { inputTokens: 3, cacheReadInputTokens: 49, cacheCreationInputTokens: 7, outputTokens: 23 },
+    beforeResult: [
+      stream({ type: 'message_start', message: { id: 'message', usage: initial } }),
+      assistant('tool-a'), assistant('tool-b'), assistant('tool-a'),
+      stream({ type: 'message_delta', usage: { output_tokens: 9 } }),
+      stream({ type: 'message_delta', usage: { output_tokens: 20 } }),
+      stream({ type: 'message_stop' }),
+      { type: 'system', subtype: 'task_started', task_id: 'child', task_type: 'local_agent', tool_use_id: 'tool-b' },
+      { type: 'system', subtype: 'task_notification', task_id: 'child', tool_use_id: 'tool-b', output_file: childFile },
+      { type: 'system', subtype: 'task_started', task_id: 'shell-done', task_type: 'local_bash', tool_use_id: 'tool-shell-done' },
+      { type: 'system', subtype: 'task_notification', task_id: 'shell-done', tool_use_id: 'tool-shell-done' },
+      { type: 'system', subtype: 'task_started', task_id: 'shell-open', task_type: 'local_bash', tool_use_id: 'tool-shell-open' },
+      stream({ type: 'message_start', message: { id: 'unfinished', usage: initial } }, 'unfinished'),
+    ],
+  }, { session });
+  assert.equal(h.store.usageEvidence(run.id), null);
+  await h.tick();
+  const ended = await h.waitState(run, 'succeeded');
+  const evidence = h.store.usageEvidence(run.id)!;
+  assert.deepEqual(evidence.issues, []);
+  assert.deepEqual(evidence.observations.map(({ id, parentId, time, stepIds, final, reason }) => ({ id, parentId, time, stepIds, final, reason })), [
+    { id: 'message', parentId: null, time: { at, source: 'provider', since: null }, stepIds: ['tool-a', 'tool-b'], final: true, reason: null },
+    { id: 'child-call', parentId: 'tool-b', time: { at, source: 'provider', since: null },
+      stepIds: ['child-tool'], final: true, reason: null },
+    { id: 'unfinished', parentId: null, time: null, stepIds: [], final: false, reason: 'incomplete_call' },
+  ]);
+  const comparison = reconcileRunUsage(evidence, ended.usage);
+  assert.deepEqual(Object.values(comparison).map(({ observed, unallocated }) => [observed, unallocated]),
+    [[3, 0], [48, 1], [7, 0], [22, 1]]);
+  const resumedWithoutBaseline = { run: ended.usage!.run, includesEarlier: true };
+  assert.deepEqual(reconcileRunUsage(evidence, resumedWithoutBaseline).output,
+    { observed: 22, run: null, unallocated: null, reason: 'includes_earlier' });
 });

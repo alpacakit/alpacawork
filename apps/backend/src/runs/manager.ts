@@ -91,6 +91,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     journal.append('input_attempt', { inputId, instructionRunId, contentDigest: digestBytes(text) });
     observedInputs.set(inputId, 'attempted');
   };
+  const startedAt = new Date().toISOString();
   let launched: Awaited<ReturnType<typeof launchAgent<string>>>;
   // What a Task's Run runs under, seen just before its agent starts (a coordinator's turns are the conversation's).
   if (!coordinator) recordConditions(folder, () => observeConditions({ adapter: snapshot.invocation.launch.adapter,
@@ -196,7 +197,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
       observedInputs.set(inputId, 'uncertain');
     }
-    const output = adapter.read(adapterInvocation, folder, exit);
+    const output = adapter.read(adapterInvocation, folder, exit, coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
     const end = readEnd({ outcome: endOutcome(cause, output.outcome), observed: output, exit, measured: true,
       interrupted: !!termination || groupLeft || unitLeft || !!commands?.interrupted });
     finishActivity(end.outcome.state === 'succeeded' ? 'done' : 'failed');

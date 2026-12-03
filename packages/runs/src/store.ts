@@ -1,3 +1,4 @@
+import { runUsageEvidenceSchema, type RunUsageEvidence } from '@alpacawork/contract/usage-observations';
 import { constants } from 'node:fs';
 import { resolve } from 'node:path';
 /** Owns the Run store's connections, transactions and writes; reads.ts owns what the tables say. Folders hold raw logs and live process exchange files only. */
@@ -98,6 +99,13 @@ export class RunStore {
   private readonly borrowed: boolean;
   private readonly reads: TransactionReads;
   private readonly storeReads: ReturnType<typeof storeReads>;
+  /** Null for a Run that has no observation record. The caller can reconcile it with the Run's committed usage. */
+  usageEvidence(id: RunId): RunUsageEvidence | null {
+    return storageOperation(() => {
+      const row = this.db.prepare('SELECT evidence FROM run_usage_observations WHERE run_no=?').get(runNumber(id));
+      return row ? runUsageEvidenceSchema.parse(JSON.parse(String(row.evidence))) : null;
+    });
+  }
   /** Borrow for another view of the same operation; the RunStore owns closing it. */
   get connection(): DatabaseSync { return this.db; }
   constructor(root: string, options: DatabaseOptions, readOnly = false, connection?: DatabaseSync) {

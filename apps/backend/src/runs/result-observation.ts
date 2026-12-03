@@ -1,3 +1,5 @@
+import type { RunUsageEvidence } from '@alpacawork/contract/usage-observations';
+import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 /** DB-free final observation, shared by the manager and the serve adapter. */
 import { join } from 'node:path';
 import { digestBytes, publishImmutable } from '@alpacawork/core';
@@ -15,6 +17,7 @@ type FinalResult = { state: 'present'; text: string } | { state: 'missing' | 'to
 export type EndObservation = { outcome: Outcome; finalResult: FinalResult; session: string | null;
   availability?: RunAvailability;
   handoffSafe?: true;
+  usageEvidence?: RunUsageEvidence;
   measuredUsage: { scope: 'conversation' | 'run'; counters: TokenCounters } | null; exit: AgentExit | null;
   /** What the agent said of the compaction its launch asked for. */
   compaction: CompactionOutcome | null };
@@ -31,6 +34,21 @@ export function appendReceipt(journal: EventJournal, receipt: InputReceipt<strin
   if (receipt.outcome === 'not_sent') journal.append('input_not_sent', { inputId: receipt.id, evidence: 'transfer_not_started', receipt: receipt.raw });
   else journal.append(receipt.outcome === 'taken' ? 'input_taken' : 'input_uncertain', { inputId: receipt.id, receipt: receipt.raw });
 }
+/** Fit a whole prefix without taking space from the completion event or losing the fact that evidence was omitted. */
+function encodeUsageEvidence(evidence: RunUsageEvidence): Buffer {
+  const parts: string[] = [];
+  const limit = PROTOCOL_LIMITS.usageEvidence - 256;
+  let bytes = 0, limited = false;
+  for (const observation of evidence.observations) {
+    const row = JSON.stringify(observation);
+    bytes += Buffer.byteLength(row) + 1;
+    if (bytes > limit) { limited = true; break; }
+    parts.push(row);
+  }
+  const issues = limited ? [...new Set([...evidence.issues, 'limit'])] : evidence.issues;
+  return Buffer.from(`{"observations":[${parts.join(',')}],"issues":${JSON.stringify(issues)}}`);
+}
+
 /** Publish how a Run ended: its reply first, then the completed event that names it. Only the Importer commits it. */
 export function publishCompletion(journal: EventJournal, end: EndObservation): void {
   let result: ResultObservation['result'] = { state: end.finalResult.state, digest: null, size: 0 };
@@ -39,8 +57,14 @@ export function publishCompletion(journal: EventJournal, end: EndObservation): v
     publishImmutable(join(journal.folder, 'results'), `${digest}.bin`, bytes);
     result = { state: 'present', digest, size: bytes.length };
   }
+  let usageEvidence: ResultObservation['usageEvidence'];
+  if (end.usageEvidence) {
+    const bytes = encodeUsageEvidence(end.usageEvidence), digest = digestBytes(bytes);
+    publishImmutable(join(journal.folder, 'usage'), `${digest}.json`, bytes);
+    usageEvidence = { digest, size: bytes.length };
+  }
   journal.append('completed', { outcome: { state: end.outcome.state, reason: end.outcome.state === 'succeeded' ? null : end.outcome.reason },
-    session: end.session, measuredUsage: end.measuredUsage, availability: end.availability, handoffSafe: end.handoffSafe, exit: end.exit, result,
+    session: end.session, measuredUsage: end.measuredUsage, usageEvidence, availability: end.availability, handoffSafe: end.handoffSafe, exit: end.exit, result,
     compaction: end.compaction });
 }
 /**
@@ -58,7 +82,7 @@ export function readEnd(ended: { outcome: Outcome;
   const known = failureAvailability(ended.observed.failure);
   const availability = ended.measured && known && outcome.state === 'failed' &&
     (outcome.reason === 'exit' || outcome.reason === 'output') ? known : undefined;
-  return { outcome, finalResult, session: ended.observed.session, availability,
+  return { outcome, finalResult, session: ended.observed.session, availability, usageEvidence: ended.observed.usageEvidence,
     ...(availability && !ended.interrupted && ended.observed.toolsSettled && ended.exit?.signal === null ? { handoffSafe: true as const } : {}),
     measuredUsage: ended.measured && outcome.state !== 'needs_review' ? ended.observed.usage : null, exit: ended.exit,
     compaction: ended.observed.compaction };

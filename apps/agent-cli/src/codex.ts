@@ -1,3 +1,5 @@
+import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
+import { CodexUsageObservations } from './codex-usage-observations.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import { boundaryItem, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -80,6 +82,7 @@ export class CodexRuntime implements Runtime {
   private lastMessage = '';
   private usage: AgentUsage | null = null;
   private previousOutput: number | null;
+  private readonly usageObservations: CodexUsageObservations;
   private readonly output = new ModelOutput();
   private turnCount = 0;
   private lastFailed = false;
@@ -89,6 +92,7 @@ export class CodexRuntime implements Runtime {
   constructor(args: string[], private readonly io: RuntimeIO, private readonly command: string) {
     this.options = withUsage(USAGE, () => parseOptions(args));
     this.previousOutput = this.options.resume === null ? 0 : null;
+    this.usageObservations = new CodexUsageObservations(this.options.resume !== null);
   }
 
   idle(): boolean { return this.turnId === null; }
@@ -226,6 +230,15 @@ export class CodexRuntime implements Runtime {
   }
   private notify(message: Message): void {
     const params = message.params ?? {};
+    // Capture the notification's time before the Run's output is read, including observations excluded from its cost.
+    if (message.method === 'thread/tokenUsage/updated' && typeof params.threadId === 'string') {
+      const scope = params.threadId !== this.threadId ? 'child_thread'
+        : this.compaction ? 'outside_turn'
+        : this.turnId !== null && params.turnId === this.turnId ? 'active'
+        : this.turnCount === 0 && this.options.resume !== null && this.turnId === null ? 'restored' : 'outside_turn';
+      this.io.emit({ type: 'usage.observed', observation: this.usageObservations.observe(
+        codexTokenCounters(params.tokenUsage?.total), scope, params.threadId, new Date().toISOString()) });
+    }
     // app-server also reports the threads of sub-agents this thread spawns; only this thread's turn is the Run's.
     if (params.threadId !== this.threadId) return;
     if (this.compaction && this.compacting(message.method, params)) return;
@@ -234,6 +247,7 @@ export class CodexRuntime implements Runtime {
       this.turnId = params.turn?.id ?? this.turnId;
       this.lastMessage = '';
       this.usage = null; // No fresh observation means unknown, never the previous turn's counters.
+      this.usageObservations.start(new Date().toISOString());
       this.io.emit({ type: 'turn.started' });
     } else if (message.method === 'item/started' || message.method === 'item/completed') {
       const item = params.item ?? {};
@@ -322,10 +336,14 @@ export function codexContext(value: unknown): ContextUpdate | null {
 
 /** App-server total includes cache reads/writes; output already includes reasoning. */
 export function codexUsage(value: unknown): AgentUsage | null {
+  return measuredUsage('conversation', codexTokenCounters(value));
+}
+
+function codexTokenCounters(value: unknown) {
   const total = usageRecord(value);
   const input = total.inputTokens, read = total.cachedInputTokens, write = total.cacheWriteInputTokens;
   const known = [input, read, write].every(n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0);
-  return measuredUsage('conversation', { input: known ? (input as number) - (read as number) - (write as number) : null,
+  return partialTokenCounters({ input: known ? (input as number) - (read as number) - (write as number) : null,
     cacheRead: read, cacheWrite: write, output: total.outputTokens });
 }
 
