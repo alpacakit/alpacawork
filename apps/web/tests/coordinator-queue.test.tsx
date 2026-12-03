@@ -84,6 +84,19 @@ test("send now is absent without a running turn, and a rejected action refreshes
   await waitFor(() => expect(document.querySelector('[data-coordinator-waiting]')).toBeNull());
 });
 
+test("an answer's slips stand midway between its words and its signature; with none, the signature keeps a head's room", () => {
+  const answered = (result: CoordinatorTurn["result"]) => message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z', result });
+  const rooms = () => ['[data-coordinator-handoff]', '[data-coordinator-answer-meta]']
+    .map(part => [...document.querySelector(part)?.classList ?? []].filter(name => name.startsWith('mt-')));
+  const view = render(<TestWorkspace><CoordinatorThread turns={[answered({ writes: [], refused: [] })]} retry={() => {}} /></TestWorkspace>);
+  expect(document.querySelector('[data-handoff="none"]')).not.toBeNull();
+  expect(rooms()).toEqual([['mt-type-block'], ['mt-type-block']]);
+  view.unmount();
+  // No receipt, so no slip: the signature stands under the answer's words.
+  render(<TestWorkspace><CoordinatorThread turns={[answered(null)]} retry={() => {}} /></TestWorkspace>);
+  expect(rooms()).toEqual([[], ['mt-type-close']]);
+});
+
 test("the thread groups joined instructions, shows image overflow in the existing viewer, and the reply's date and copy", async () => {
   const answered = message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z',
     attachments: ['1.png', '2.png', '3.png', '4.png', '5.png'] });
