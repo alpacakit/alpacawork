@@ -90,8 +90,8 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
           <span className={`min-w-0 flex-1 ${open ? "break-words" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
           {item.ngs > 0 && <span className={`flex-none tabular-nums ${item.status === "ng" ? "text-(--sent-back)" : "text-soft"}`}>{t("turns.checklist.ngs", { n: item.ngs })}</span>}</span>
         {/* What the result that stands said, so a reader sees why each check passed or failed without opening it;
-            opened, the same words are in the log below. */}
-        {!open && said && <span className="truncate text-soft">{said}</span>}</span>
+            opened, the same words are in the log below. It folds as the log unfolds, so the rows below move one way. */}
+        {said && <DisclosureBody open={!open}><span className="block truncate text-soft">{said}</span></DisclosureBody>}</span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open}><div className="pb-3 pl-9 pr-5.5 text-row-words">
       {global && <p className="m-0 mb-2 text-soft">{t("turns.checklist.follows", { check: global })}</p>}

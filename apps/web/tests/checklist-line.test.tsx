@@ -72,7 +72,7 @@ test("a check taken straight from the global list is the global check it follows
   expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
 });
 
-test("a row shows under its text what the result it stands on said, and only once when opened", async () => {
+test("a row shows under its text what the result it stands on said, and folds it away when opened", async () => {
   const words = ((key: string) => key) as never;
   const pin = { version: 1, generation: 1 };
   const sent = (seq: number, kind: "ok" | "ng", note: string | undefined, uncounted: "earlier" | null = null) => ({ seq, item: 1, at: "2026-12-04T00:00:00Z",
@@ -93,6 +93,7 @@ test("a row shows under its text what the result it stands on said, and only onc
   expect(second!.querySelector("button")!.textContent).not.toContain("Looked even");
   first!.querySelector("button")!.click();
   await waitFor(() => expect(first!.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
-  expect(first!.querySelector("button")!.textContent).not.toContain("Read it on the screen");
-  expect(first!.textContent!.split("Read it on the screen").length).toBe(2);
+  // Folded away in the row (hidden from reading out), the note is read once: in the opened log.
+  expect(first!.querySelector("button [data-disclosure-body]")!.getAttribute("aria-hidden")).toBe("true");
+  expect(first!.textContent!.split("Read it on the screen").length).toBe(3);
 });
