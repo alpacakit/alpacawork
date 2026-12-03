@@ -737,7 +737,10 @@ const APART = "mt-3";
  */
 function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
   const { runs, work } = useContext(WorkingView)!;
-  return children(runs.length > 0 || work.length > 0);
+  const carded = runs.length > 0 || work.length > 0;
+  // What the work going on says changes with every output, which only the card reads (WorkingView): the day under it is
+  // laid out again only when the card comes or goes, or when the Feed is drawn again (`children`).
+  return useMemo(() => children(carded), [children, carded]);
 }
 
 /**
@@ -746,7 +749,7 @@ function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
  * to its head line (`hang`); until one comes it stands open, above the record it is of. Who it went to is the owner
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  */
-function WorkRow({ at, hands, fed, apart, above, ...turn }: TurnWorkProps & RailPlace & { at: string }) {
+const WorkRow = memo(function WorkRow({ at, hands, fed, apart, above, ...turn }: TurnWorkProps & RailPlace & { at: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pl-(--gutter) ${apart ? APART : ""} ${DOT} ${TINT.self} ${RAIL_INK}`}>
@@ -756,6 +759,7 @@ function WorkRow({ at, hands, fed, apart, above, ...turn }: TurnWorkProps & Rail
     <article data-record className="group/row relative pb-1">
       <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
+ * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: t("reportFeed.row.party.self") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
@@ -765,7 +769,7 @@ function WorkRow({ at, hands, fed, apart, above, ...turn }: TurnWorkProps & Rail
       <TurnWork {...turn} />
     </article>
   </li>;
-}
+});
 
 /**
  * A turn's head over its records: when you asked, as a divider of its own (quieter than a day's), and under it how it
