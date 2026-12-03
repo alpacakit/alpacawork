@@ -383,6 +383,10 @@
     "working": {
       "others_other": "还有 {{count}} 个",
       "tookOver": "因 {{agent}} 达到{{reason}}而接手"
+    },
+    "lanes": {
+      "label": "每条线代表谁",
+      "task": "负责人、成员和其他任务"
     }
   },
   "ruleTab": {
@@ -452,6 +456,7 @@
     "asked": {
       "none": "请求"
     },
+    "redoTag": "返工",
     "askedAgain": {
       "none": "<b>请求修改</b>",
       "of": "（{{at}} 的报告）"

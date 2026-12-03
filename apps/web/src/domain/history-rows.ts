@@ -60,6 +60,29 @@ export function namesRecipient({ flow: { from, to }, report }: Pick<HistoryRow, 
   return to.party !== 'self' || to.role === 'member' || from.role === 'member';
 }
 
+/**
+ * Whether a row's head says who it went to where its line leads to no row (nobody's row took it up), though it names
+ * no recipient otherwise (namesRecipient): a report. Who a reply or a confirmation goes to its kind says; who a report
+ * went back to it does not, and with no row at its line's end nothing else on the screen says it either.
+ */
+export function namesUnmetRecipient({ flow: { to }, report }: Pick<HistoryRow, 'flow' | 'report'>): boolean {
+  return !!to && (report.kind === 'report' || report.kind === 'review');
+}
+
+/**
+ * The one rule for how History and the work in it take up what a record handed over, wherever its rows are drawn: a
+ * question is taken up by its answer, and a request, an answer or a confirmation by the next thing its receiver did.
+ * `null`: nothing takes it up as a hand-over.
+ */
+export function handOverOf(report: Pick<ReportEvent, 'kind'>): 'answer' | 'receiver' | null {
+  return report.kind === 'question' ? 'answer' : report.kind === 'request' || report.kind === 'answer' || report.kind === 'confirm' ? 'receiver' : null;
+}
+/** A hand-over nobody took and nobody will: a question let go or gone on without, an answer no Run received. */
+export function handOverOpen({ report, outcome }: Pick<HistoryRow, 'report' | 'outcome'>): boolean {
+  if (report.kind === 'answer') return report.recipient === null;
+  return report.kind === 'question' && !!outcome && outcome.kind !== 'answered' && outcome.kind !== 'confirmed' && outcome.kind !== 'waiting';
+}
+
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
   if (!a || !b) return !a && !b;

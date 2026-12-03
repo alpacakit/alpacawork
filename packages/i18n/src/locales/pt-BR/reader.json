@@ -420,6 +420,10 @@
       "others_many": "mais {{count}}",
       "others_other": "mais {{count}}",
       "tookOver": "assumiu de {{agent}}, parado por {{reason}}"
+    },
+    "lanes": {
+      "label": "Quem é cada linha",
+      "task": "Responsável, membros e outras tarefas"
     }
   },
   "ruleTab": {
@@ -491,6 +495,7 @@
     "asked": {
       "none": "Solicitação"
     },
+    "redoTag": "Revisão",
     "askedAgain": {
       "none": "<b>Correção solicitada</b>",
       "of": " (o relatório das {{at}})"

@@ -154,17 +154,27 @@ export type WorkItem = { key: string; at: string; seat: string | null }
 const speaks = (note: TurnNote) => noteSpeaks(note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
-  const seatFor = (party: string | undefined, task?: string): string | null => {
-    const role = party === "you" ? "user" : party === "self" ? "owner" : party;
-    return work.seats.find(seat => seat.role === role && (role !== "child" || seat.task === task))?.key ?? null;
+  // A record's end is the one seat of its role (and Task) here, or among several, the one whose Run ran with the model
+  // and effort the end records. None is guessed: where that still leaves two, the row names the end in words.
+  const seatFor = (end: FlowEnd | null): string | null => {
+    if (!end) return null;
+    const role = end.party === "you" ? "user" : end.party === "self" ? end.role === "member" ? "member" : "owner" : end.party;
+    const all = work.seats.filter(seat => seat.role === role && (role !== "child" && role !== "parent" || !seat.task || seat.task === end.taskId));
+    if (all.length < 2) return all[0]?.key ?? null;
+    const ran = all.filter(seat => (end.modelId == null || seat.modelId === end.modelId) && (end.effort == null || seat.effort === end.effort));
+    return ran.length === 1 ? ran[0]!.key : null;
   };
   const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
+  // A member's record is that member's whose work its Run was, or the one member's when the turn has one.
+  const ranBy = new Map(work.jobs.flatMap(job => job.runs.map(run => [run as string, job.seat])));
+  const members = work.seats.filter(seat => seat.role === "member");
+  const memberOf = (row: HistoryRow) => (row.report.wroteIn ? ranBy.get(row.report.wroteIn) : undefined) ?? (members.length === 1 ? members[0]!.key : seatFor(row.flow.from));
   return [
     ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
-      seat: row.flow.from.role === "member" ? null : seatFor(row.flow.from.party, row.flow.from.taskId), to: row.flow.to ? seatFor(row.flow.to.party, row.flow.to.taskId) : null })),
+      seat: row.flow.from.role === "member" ? memberOf(row) : seatFor(row.flow.from), to: seatFor(row.flow.to) })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }
 
@@ -220,9 +230,7 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
 }
 
 /**
- * A place on a turn's rail, newest first. Each says whether what is right under it handed it what it says (`fed`: its
- * line stops short there) and whether it handed what it says on to what is right above it (`hands`: its line runs up to
- * that with a head).
+ * A place on a turn's rail, newest first. `hands` keeps adjacent steps of the same exchange together.
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of), that your
  * confirmation stands right above it (`confirmedAbove`), and that how the turn's result was taken stands under it
@@ -230,7 +238,7 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
  */
-export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 
 /**
@@ -268,7 +276,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
   const hands = items.map((each, at) => { const above = items[at - 1];
     return at > 0 && handedUp(flows[at]!, flows[at - 1]!) || each.part === "reply" && above?.part === "record" && above.passed; });
   return items.map((each, at): RailPlace => {
-    const joins = { hands: hands[at]!, fed: !!hands[at + 1] };
+    const joins = { hands: hands[at]! };
     // The work starts when what is right under it handed it on, else when the turn did.
     if (each.part === "work") return { ...each, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { ...each, ...joins };

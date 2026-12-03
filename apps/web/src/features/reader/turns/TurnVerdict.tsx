@@ -33,20 +33,30 @@ export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends:
   // whole, never one mark of it alone on a line. Only the verdict word is bold, wherever it is shown.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
-      {verdict.origin === "own_done" && verdict.source && verdict.actorTask && <button type="button"
-        className="whitespace-nowrap rounded-sm text-soft underline decoration-muted underline-offset-4 hover:text-ink"
-        onClick={event => useViewStore.getState().openTask(verdict.actorTask!, {
-          reader: true, pane: "task", event: logKey(verdict.actorTask!, verdict.source!), returnTo: event.currentTarget,
-        })}>{t("turns.verdict.onCompletion")}</button>}
+      <VerdictCompletion verdict={verdict} />
       {at && <span className="whitespace-nowrap tabular-nums text-soft">{clock(at)}</span>}</span></span>;
 }
-/** Under a verdict: why a result was not used, and what came of a result sent back. */
-export function VerdictRest({ verdict, jump }: { verdict: TurnVerdict; jump?: () => void }) {
+export function VerdictCompletion({ verdict }: { verdict: TurnVerdict }) {
+  const { t } = useTurnWords();
+  const { origin, source, actorTask } = verdict;
+  if (origin !== "own_done" || !source || !actorTask) return null;
+  return <button type="button" className="whitespace-nowrap rounded-sm text-xs text-soft underline decoration-muted underline-offset-4 hover:text-ink"
+    onClick={event => useViewStore.getState().openTask(actorTask, {
+      reader: true, pane: "task", event: logKey(actorTask, source), returnTo: event.currentTarget,
+    })}>{t("turns.verdict.onCompletion")}</button>;
+}
+
+/** The short reason and any later result drawn beneath a verdict. */
+export function useVerdictDetails(verdict: TurnVerdict | null, jump?: (id: string) => void) {
   const { t, reason } = useTurnWords();
-  const why = whyOf(verdict, reason), next = sentBack(verdict) ? verdict.next : null;
-  return why || next ? <span className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
-    {why && <><span className="text-soft">{t("turns.reason")}</span><span className="min-w-0 text-ink [word-break:auto-phrase]">{why}</span></>}
-    {next && <><span className="text-soft">{t("turns.after.label")}</span><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-row-words"><After next={next} jump={jump} quiet /></span></>}</span> : null;
+  const next = verdict && sentBack(verdict) ? verdict.next : null;
+  return {
+    ink: verdict ? ink(verdict) : undefined,
+    reason: verdict ? whyOf(verdict, reason) : "",
+    after: next ? <span className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
+      <span>{t("turns.after.label")}</span><After next={next} jump={jump && next.job ? () => jump(next.job!) : undefined} quiet compact />
+    </span> : null,
+  };
 }
 
 /** The choices an answer named, after its words: each choice's own word first, and whether it was the one recommended. */
@@ -88,7 +98,7 @@ function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict
 }
 
 /** What came of a result sent back: the one put right, and how that was taken. `quiet`: beside the turn's own verdict, which it must not outweigh. */
-function After({ next, jump, quiet }: { next: TurnFollow; jump?: () => void; quiet?: boolean }) {
+function After({ next, jump, quiet, compact }: { next: TurnFollow; jump?: () => void; quiet?: boolean; compact?: boolean }) {
   const { t, clock } = useTurnWords();
   // Its time is when it ended so: a report's own only where nobody has taken it yet.
   const at = next.at && next.end !== "working" ? clock(next.at) : null;
@@ -97,6 +107,6 @@ function After({ next, jump, quiet }: { next: TurnFollow; jump?: () => void; qui
   const endingWords = useEndingWords();
   // The fix stopped or went wrong before its result: said as its Run's end is said, never as set aside.
   const ended = next.end === "interrupted" && next.interruption ? <span className={meantEnding(next.interruption) ? "text-soft" : "text-error"}>{endingWords(next.interruption)}</span> : null;
-  return <>{jump ? <button type="button" data-turn-jump onClick={jump} className="-mx-1 min-h-6 rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button>
+  return <>{jump ? <button type="button" data-turn-jump onClick={jump} className={`rounded-sm text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${compact ? "min-w-0 truncate" : "-mx-1 min-h-6 px-1 narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']"}`}>{words}</button>
     : <span className="tabular-nums">{words}</span>}{ended ?? <EndWord end={next.end} quiet={quiet} />}</>;
 }

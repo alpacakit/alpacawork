@@ -114,6 +114,11 @@
      and Tasks in grey, told apart by their mark. */
   --party-you: oklch(50% 0.09 195);
   --party-coordinator: oklch(52% 0.13 320);
+  /* How much of its party's colour a line of History's lanes has over its ground (LaneTrack): enough to be followed
+     from its dot to its head, and under the dots, which have it full. A little less on the dark ground, where it stands
+     out sooner. `--lane-guide`: the faint line of a lane nothing runs on, always weaker than a line that carries. */
+  --lane-strength: 75%;
+  --lane-guide: var(--rule);
   --scrim: #000;
   --paper: #fff;
   --stamp: #fff;
@@ -186,6 +191,8 @@
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
   --party-coordinator: oklch(78% 0.11 320);
+  --lane-strength: 70%;
+  --lane-guide: color-mix(in oklab, var(--ink) 13%, transparent);
   --scrim: #000;
   --paper: #fff;
   /* Opaque raised paper stays within sRGB; the existing theme owns all three stamp colors. */

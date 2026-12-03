@@ -5,27 +5,14 @@ import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { agentModelName } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
-import { isAsker, sentBack, setAside } from "@/domain/history-turns";
+import { sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
 
 const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask" };
-const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--ink)", member: "var(--muted)", child: "var(--muted)" };
+const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--muted)", member: "var(--muted)", child: "var(--muted)" };
 /** The same marks History's tags use for who is who. */
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
-export const seatTint = (seat: TurnSeat) => isAsker(seat) ? SEAT_TINT[seat.role] : undefined;
-
-/**
- * Which way a row of the work goes, told from the open Task's responsible: what it sends goes `out` to `who`, what it
- * takes comes `in` from `who`, and what passes between others goes from `from` to `who`. Its words follow this alone.
- */
 export type Ends = { side: "out" | "in" | "between"; who: string; from: string };
-export function endsOf(from: TurnSeat | undefined, to: TurnSeat | undefined, name: (seat: TurnSeat) => string): Ends | null {
-  if (!from && !to) return null;
-  if (from?.role === "owner") return { side: "out", who: to ? name(to) : "", from: "" };
-  if (to?.role === "owner") return { side: "in", who: from ? name(from) : "", from: "" };
-  // Between others, both ends are named, or the row keeps its short word.
-  return from && to ? { side: "between", who: name(to), from: name(from) } : null;
-}
 /** A row's words by its way: `fallback` where it has nobody at its other end. */
 export function useRowWords() {
   const { t, spaced } = useTurnWords();

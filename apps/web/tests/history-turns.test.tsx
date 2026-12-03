@@ -1,7 +1,7 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { askedOf, dialogueRows, feedTurns, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
-import { namesRecipient, type HistoryRow } from "../src/domain/history-rows";
+import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -126,6 +126,15 @@ test("the Coordinator that answered a child in the work has a line and its arrow
   expect(seatsOfWork(drawn, [answered])).toBe(drawn);
 });
 
+test("a member's record stands on the lane of the member whose Run wrote it, or of the one member there is", () => {
+  const note = (key: string, run?: string) => ({ ...row(key, 5, "comment", undefined, run ? { wroteIn: run } : {}), flow: { from: { party: "self", role: "member" }, to: null } }) as unknown as HistoryRow;
+  const two = work([job("1", 3, { seat: "m", runs: ["R1"] }), job("2", 3, { seat: "n", runs: ["R2"] })], [seat("o", "owner"), seat("m", "member"), seat("n", "member")]);
+  const seatOf = (value: TurnWork, records: HistoryRow[]) => workItems(value, records).filter(item => item.kind === "record").map(item => item.seat);
+  // The Run names its member; with two members and no Run to go by, the record has no lane rather than a guessed one.
+  expect(seatOf(two, [note("a", "R2"), note("b")])).toEqual(["n", null]);
+  expect(seatOf(work([job("1", 3)]), [note("b")])).toEqual(["m"]);
+});
+
 test("a turn's records stand in time order, newest first, whatever part of the turn each is", () => {
   const rows = (keys: [string, number][]) => keys.map(([key, minute]) => row(key, minute, "report") as unknown as HistoryRow);
   const turn = { above: rows([["done", 13], ["error", 5]]), asks: rows([["again", 8], ["asked", 1]]) };
@@ -158,14 +167,14 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   const rail = turnRail(ended!, self, true);
   // Your request hands up to the owner's work, the work to its report, the report to your confirmation.
   expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["confirm", "done", "work", "ask"]);
-  expect(rail.map(place => [place.hands, place.fed])).toEqual([[false, true], [true, true], [true, true], [true, false]]);
+  expect(rail.map(place => place.hands)).toEqual([false, true, true, true]);
   expect(rail[0]).toMatchObject({ verdicts: true });
   expect(rail[1]).toMatchObject({ verdicts: false, confirmedAbove: true });
   // The work starts when it was asked for: the time of what handed it on.
   expect(rail[2]).toMatchObject({ part: "work", at: at(1) });
   // Until the report comes the work stands on the rail above your words, the owner's: your words hand it on.
   const [going] = feedTurns([ask], new Map([["t", head("b")]]));
-  expect(turnRail(going!, self, true).map(place => [place.row?.key ?? place.part, place.hands, place.fed])).toEqual([["work", false, true], ["ask", true, false]]);
+  expect(turnRail(going!, self, true).map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["ask", true]]);
   // A turn that shows no work has no place for it.
   expect(turnRail(going!, self, false).map(place => place.row?.key)).toEqual(["ask"]);
 });
@@ -201,7 +210,6 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   expect(rail.map(place => place.part)).toEqual(["record", "record", "work", "record", "record", "reply", "record"]);
   // Your words hand up to the reply, the reply to the instruction, the instruction to the work and the work to its report.
   expect(rail.map(place => place.hands)).toEqual([false, false, true, true, false, true, true]);
-  expect(rail.map(place => place.fed)).toEqual([false, true, true, false, true, true, false]);
   // Each row is the record with only its own part: the reply is the Coordinator's to you, your words are yours alone.
   const { words, reply } = dialogueRows(ask)!;
   expect(reply).toMatchObject({ key: "reply:ask", report: { key: "ask", text: "", description: "I asked the owner." }, flow: { from: coordinator, to: you }, name: { ends: [{ party: "coordinator" }, { party: "you" }] } });
@@ -220,7 +228,7 @@ test("a turn's rail: work going on now is the newest of its turn, at its top, wh
   const [turn] = feedTurns([answer, asked, ask], new Map([["t", { ...head("a"), live: true }]]));
   const rail = turnRail(turn!, { from: owner, to: owner }, true, true);
   // Your answer hands the work on again: it stands over it, not under the question it answered.
-  expect(rail.map(place => [place.row?.key ?? place.part, place.hands, place.fed])).toEqual([["work", false, true], ["answer", true, true], ["asked", true, true], ["ask", true, false]]);
+  expect(rail.map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["answer", true], ["asked", true], ["ask", true]]);
   // How a result was taken waits for the work to end.
   expect(rail.some(place => place.part === "record" && place.verdicts)).toBe(false);
 });
@@ -234,4 +242,7 @@ test("a row's head names who it went to only where its kind does not say it", ()
   // To another Task, to a member, a member's report to its owner, and the AI a stopped Run was carried on to: always.
   expect([names(coordinator, child), names(owner, parent), names(you, member), names(member, owner), names(owner, owner, { carriedOn: true })]).toEqual([true, true, true, true, true]);
   expect(names(owner, null)).toBe(false);
+  // Where its line leads to no row, a report says who it went back to as well; a reply or a confirmation's kind says it.
+  const unmet = (kind: string, to: object | null = you) => namesUnmetRecipient({ flow: { from: owner, to }, report: { kind } } as never);
+  expect([unmet("report"), unmet("review"), unmet("dialogue"), unmet("confirm"), unmet("request"), unmet("report", null)]).toEqual([true, true, false, false, false, false]);
 });
