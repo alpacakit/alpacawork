@@ -168,6 +168,9 @@ test('Copilot counts descendant responses and automatic compaction once per mode
   h.child.stdin.end();
   assert.equal(await h.exited, 0, h.stderr());
   assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [7, 3]);
+  const observations = h.events().filter(event => event.type === 'usage.observed').map(event => event.observation);
+  assert.deepEqual(observations.map(row => [row.parentId, row.counters.input, row.counters.output]),
+    [['child', 8, 7], [null, 8, 3]]);
   assert.deepEqual(h.events().find(event => event.type === 'turn.completed').usage,
     { scope: 'run', counters: { input: 16, cacheRead: 4, cacheWrite: 0, output: 10 } });
 });

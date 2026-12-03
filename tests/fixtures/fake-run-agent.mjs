@@ -71,6 +71,7 @@ if (branch) {
       usage: { input_tokens: plan.compact.before, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 } } });
     emit({ type: 'system', subtype: 'compact_boundary', session_id: session, compact_metadata: { trigger: 'auto', post_tokens: plan.compact.after } });
   }
+  for (const event of plan.beforeResult ?? []) emit({ session_id: session, ...event });
   if (format !== 'claude' && format !== 'codex') emit({ type: 'input.taken', id: instruction.id });
   if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
   if (plan.receiveJoined) lines.close();

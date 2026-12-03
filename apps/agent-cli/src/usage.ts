@@ -1,3 +1,4 @@
+import { partialTokenCounters, usageObservationId, usageTimestamp, type PartialTokenCounters, type UsageObservation } from '@alpacawork/contract/usage-observations';
 import { agentUsageSchema, type AgentUsage, type BridgeEvent } from '@alpacawork/contract/agent-bridge';
 
 /** Validation only. Each provider owns field meaning and scope; absence never means zero. */
@@ -10,9 +11,7 @@ export const usageRecord = (value: unknown): Record<string, unknown> =>
 
 /** Disjoint native token counters for one instruction; missing counters stay unmeasured. */
 export function tokenUsage(value: unknown): AgentUsage | null {
-  const usage = usageRecord(value);
-  return measuredUsage('run', { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens,
-    cacheWrite: usage.cache_creation_input_tokens, output: usage.output_tokens });
+  return measuredUsage('run', nativeTokenCounters(value));
 }
 
 /**
@@ -26,5 +25,30 @@ export class ModelOutput {
     if (tokens === null || id !== null && this.counted.has(id)) return;
     if (id !== null && tokens > 0) this.counted.add(id);
     emit({ type: 'model.output', tokens });
+  }
+}
+
+
+/** Native Messages-style counters already have disjoint input buckets. */
+export function nativeTokenCounters(value: unknown): PartialTokenCounters {
+  const usage = usageRecord(value);
+  return partialTokenCounters({ input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens,
+    cacheWrite: usage.cache_creation_input_tokens, output: usage.output_tokens });
+}
+
+export class CallUsageReports {
+  private sequence = 0;
+
+  report(emit: (event: BridgeEvent) => void, counters: PartialTokenCounters, options: {
+    id?: unknown; parentId?: unknown; at?: unknown; final?: boolean;
+  } = {}): void {
+    const at = usageTimestamp(options.at);
+    const final = options.final ?? true;
+    const observation: UsageObservation = { unit: 'call', id: usageObservationId(options.id) ?? `call:${++this.sequence}`,
+      parentId: usageObservationId(options.parentId), time: at ? { at, source: 'provider', since: null }
+        : { at: new Date().toISOString(), source: 'notification', since: null }, counters, final,
+      scope: 'run', reason: !final ? 'incomplete_call' : Object.values(counters).includes(null) ? 'missing_counters' : null,
+      stepIds: [] };
+    emit({ type: 'usage.observed', observation });
   }
 }

@@ -52,7 +52,11 @@ export function captureAnswer(root: string, run: RuntimeRunRecord, succeeded: bo
  */
 export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, end: EndObservation,
   occurredAt = new Date().toISOString(), answer: AnswerCapture = undefined, supersededBy?: RuntimeRunRecord['id']): void {
-  const { outcome, session, measuredUsage } = end;
+  const { outcome, session, measuredUsage, usageEvidence } = end;
+  if (run.role !== 'coordinator' && usageEvidence) {
+    db.prepare('INSERT INTO run_usage_observations (run_no, evidence) VALUES (?, ?)')
+      .run(runNumber(run.id), JSON.stringify(usageEvidence));
+  }
   const latest = tx.runtimeGet(run.id);
   if (!latest) throw new Error(`Run disappeared: ${run.id}`);
   const ended = { ...answer === 'unsaved' ? { state: 'failed' as const, reason: 'attachment_save' as const }

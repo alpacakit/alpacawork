@@ -32,6 +32,9 @@ test('Pi live output counts each assistant call once before the turn totals', as
  assert.equal(await bridge.exited, 0, bridge.stderr());
  const events = bridge.events().filter(row => ['model.output', 'turn.completed'].includes(row.type));
  assert.deepEqual(events.map(row => row.type === 'model.output' ? row.tokens : row.usage?.counters.output), [4, 99999, 7]);
+ const observations = bridge.events().filter(row => row.type === 'usage.observed').map(row => row.observation);
+ assert.ok(observations.some(row => row.final && row.counters.output === 4 && row.reason === 'missing_counters'));
+ assert.ok(observations.some(row => !row.final && row.counters.output === null && row.reason === 'incomplete_call'));
 });
 
 test('Pi new/resume preserves complete session, provider/model with slashes, off versus default, final text and stats totals', async t => {

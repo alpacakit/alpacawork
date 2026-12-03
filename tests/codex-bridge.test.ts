@@ -49,7 +49,7 @@ test('exec options, JSONL, result file and exit; an instruction during a turn is
   assert.equal(await b.exited, 0);
   assertInputOutcomes(b.events(), { 'in-1': 'taken', 'in-2': 'taken' });
   assert.deepEqual(b.events().filter(event => event.type !== 'input.accepted').map(event => event.type),
-    ['thread.started', 'turn.started', 'input.taken', 'input.taken', 'item.started', 'item.completed', 'model.output', 'turn.completed']);
+    ['thread.started', 'turn.started', 'input.taken', 'input.taken', 'item.started', 'item.completed', 'usage.observed', 'model.output', 'turn.completed']);
   assert.equal(b.events().find(event => event.type === 'model.output').tokens, 2);
   assert.deepEqual(b.events()[0], { type: 'thread.started', thread_id: 'thread-new' });
   for (const id of ['in-1', 'in-2']) {
@@ -91,6 +91,12 @@ test('Codex live output counts new tokens across resumed and reset conversation 
     b.child.stdin.end();
     assert.equal(await b.exited, 0, b.stderr());
     assert.deepEqual(b.events().filter(event => event.type === 'model.output').map(event => event.tokens), added);
+    const observations = b.events().filter(event => event.type === 'usage.observed').map(event => event.observation);
+    assert.equal(observations[0].scope, 'outside');
+    assert.equal(observations[0].reason, restored ? 'restored' : 'baseline_missing');
+    assert.deepEqual(observations.slice(1).map(row => [row.counters.output, row.reason]),
+      [[added[0], restored ? 'missing_counters' : null], [0, null], [null, 'counter_reset'], [added[1], null]]);
+    assert.equal(observations[1].time.since, observations[0].time.at);
   }
 });
 
@@ -124,6 +130,10 @@ test('a sub-agent thread does not start, steer, answer or end the turn of the th
   assertInputOutcomes(b.events(), { 'in-1': 'taken', 'in-2': 'taken' });
   assert.deepEqual(b.events().filter(event => event.type.startsWith('turn.')).map(event => event.type), ['turn.started', 'turn.completed']);
   assert.equal(b.events().some(event => event.item?.id === 'm-child-turn-1'), false);
+  const child = b.events().find(event => event.type === 'usage.observed' && event.observation.reason === 'child_thread')!.observation;
+  assert.match(child.id, /^thread-child:notification:/);
+  assert.equal(child.parentId, null);
+  assert.equal(child.scope, 'outside');
   assert.equal(b.events().find(event => event.type === 'turn.completed').usage.counters.input, 5);
   assert.equal(readFileSync(result, 'utf8'), 'reply turn-1');
   assert.equal(h.server().find(item => item.method === 'turn/steer').params.expectedTurnId, 'turn-1');

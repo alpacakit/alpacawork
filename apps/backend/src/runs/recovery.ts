@@ -59,7 +59,8 @@ function observeLostAttempt(store: RunStore, run: RuntimeRunRecord, launch: Laun
     finalResult: { state: 'present', text: unavailableRuntimeMessage(launch.invocation.launch.adapter) },
     session: run.session?.id ?? null, measuredUsage: null, exit: null, compaction: null };
   // The exit status was lost with the manager. Preserve the declared reply without inventing success.
-  const output = adapter.read(adapterInvocation, store.folder(run.id), { code: null, signal: null });
+  const output = adapter.read(adapterInvocation, store.folder(run.id), { code: null, signal: null },
+    run.role === 'coordinator' || !run.started_at ? undefined : { cwd: launch.cwd, startedAt: run.started_at });
   const end = readEnd({
     // A stop outranks a timeout here.
     outcome: endOutcome(run.stop_requested ? 'stopped' : timedOut ? 'timeout' : null, output.outcome),
