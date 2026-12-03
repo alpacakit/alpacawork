@@ -403,7 +403,8 @@ test("settings that cannot be read leave the bar the index's project name, with 
   expect(heading.title).toBe("Alpaca screen");
   expect(within(bar).queryByText("alpacawork")).toBeNull();
   expect(within(bar).queryByRole("button", { name: i18n.t("retry") })).toBeNull();
-  expect(configReads(fetcher)).toBe(0);
+  // The one read is the agent mark's (which kind of AI the coordinator is); the bar adds none and nothing reads again.
+  expect(configReads(fetcher)).toBe(1);
 });
 
 test("before the first snapshot, the offline mark's Reconnect after a refused opening brings the list", async () => {
@@ -874,18 +875,18 @@ test('a serve that does not answer yet is waited for without a retry button', as
 
 test('a page from another version than serve opens itself again once, then offers the reload', async () => {
   await i18n.changeLanguage('en');
-  sessionStorage.removeItem('alpacawork:reloaded-for-version');
+  sessionStorage.removeItem('alpacawork:reload-attempt:unknown');
   refuseFirstReads(() => new Response(JSON.stringify({ error: { code: 'not_found', message: 'Unknown endpoint', retry: 'fix', reason: { kind: 'unknown_endpoint' } } }), { status: 404 }));
   mount(); await feed();
   await waitFor(() => expect(document.querySelector('[data-message-size="page"]')?.textContent).toContain(i18n.t('panels:workspaceStop.reloading')));
-  expect(sessionStorage.getItem('alpacawork:reloaded-for-version')).not.toBeNull();
+  expect(sessionStorage.getItem('alpacawork:reload-attempt:unknown')).not.toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   // The page opened again within the minute still does not match: it does not loop, it offers the one press.
   cleanup(); queryClient.clear(); stopRequired?.(); stopRequired = startRequiredReadSession(queryClient);
   useReadStore.setState(useReadStore.getInitialState(), true); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   mount(); await feed();
   expect(await screen.findByRole('button', { name: i18n.t('panels:update.reload') })).toBeTruthy();
-  sessionStorage.removeItem('alpacawork:reloaded-for-version');
+  sessionStorage.removeItem('alpacawork:reload-attempt:unknown');
 });
 
 for (const lang of ['en', 'ja'] as const) test(`mark all read failure uses the adopted honest ${lang} notice`, async () => {

@@ -37,6 +37,7 @@ const OWN = new Map([
   ["features/coordinator/label-style.ts", ["leading-none"]],
   ["features/tree/TimeTree.tsx", ["leading-none"]],
   ["features/reader/TaskMedia.tsx", ["leading-none"]],
+  ["features/reader/turns/TurnFlow.tsx", ["leading-none"]],
 ]);
 /** The stylesheet's own type declarations: the body's step, the external link's mark (a size of the letter it follows), the
  * label's strut (the text's size). */
