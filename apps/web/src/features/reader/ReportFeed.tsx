@@ -626,7 +626,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...joins} {...work!} hang={end} />;
       if (place.part === "reply") return item(place.row, { ...joins, frame: place.frame, reply: true, passed: false, answers: false, workTurn: null, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { ...joins, frame: place.frame, reply: false, passed: place.passed, answers: place.answers, workTurn: place.passed && turn.head ? turn.key : null,
-        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && place.row.key === endRow?.key ? turn : null });
+        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0 } : null });
     });
   };
   /** A day's turns, each its divider over its rail: the rail runs on from the turn above, across the divider, to its first mark. */
@@ -867,19 +867,21 @@ const TurnHeadLine = memo(function TurnHeadLine({ head, carded, above, hands }: 
 });
 /**
  * How long a turn took from its request to the record it ended with, and the tokens its work took (the work's own
- * total, read with the work), said under that record's words. The time says it is from the request; what each figure
+ * total, read with the work), said under that record's words once the turn's work is over (until then the divider
+ * says it is at work, and the tokens are still growing). The time says it is from the request; what each figure
  * is in whole (request to question, in all) is said to a screen reader. What is not known is not said.
  */
-function TurnFigures({ taskId, turn, end }: { taskId: string; turn: FeedTurn; end: ReportEvent }) {
+type TurnSpan = { turn: string; from: string; worked: boolean };
+const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.turn === b.turn && a.from === b.from && a.worked === b.worked;
+const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: string; span: TurnSpan; end: { kind: string; at: string } }) {
   const { t, length } = useTurnWords();
-  const head = turn.head!;
-  const tokens = useHeldTurnWork(taskId, turn.key, head.seats > 0)?.tokens ?? null;
-  const took = length(Date.parse(end.at) - Date.parse(head.from));
-  return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums">
+  const tokens = useHeldTurnWork(taskId, span.turn, span.worked)?.tokens ?? null;
+  const took = length(Date.parse(end.at) - Date.parse(span.from));
+  return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums group-hover/row:text-ink group-data-lit/row:text-ink">
     <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{t("turns.head.since", { time: took })}</span></span>
     {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
   </span>;
-}
+}, (a, b) => a.taskId === b.taskId && sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
 /** How long since `from`, kept up to date: a turn still at work. */
 function Since({ from }: { from: string }) {
   const { t, length } = useTurnWords(), now = useNow();
@@ -914,7 +916,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, f
     <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.frame === b.frame && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && a.workTurn === b.workTurn
-  && a.verdicts === b.verdicts && a.endAbove === b.endAbove && a.figures === b.figures && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
+  && a.verdicts === b.verdicts && a.endAbove === b.endAbove && sameSpan(a.figures, b.figures) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && a.onWork === b.onWork);
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
@@ -925,9 +927,10 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
  * the Coordinator's reply of a dialogue, on its own row over your words. `passed`: an instruction the Coordinator passed
  * on of your words, with `workTurn` the turn whose work it opens. `verdicts`: the turn whose verdicts stand under it.
  * `endAbove`: what ended it (your confirmation, or the answer framed with it) stands right above it, so it does not say it
- * again. `figures`: the turn it ended, whose time and tokens it says under its words (TurnFigures).
+ * again. `figures`: the turn it ended (its key, when it was asked and whether it has work), whose time and tokens it
+ * says under its words (TurnFigures).
  */
-type RowPlace = RailPlace & { frame: Frame | null; reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; endAbove: boolean; figures: FeedTurn | null };
+type RowPlace = RailPlace & { frame: Frame | null; reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace | "frame">;
 type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
@@ -999,7 +1002,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   const heading = open && !handsOver;
   const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you";
   // How it ended, unless what ended it stands right above it and says so.
-  const ended = outcome && !(endAbove && (outcome.kind === "confirmed" || outcome.kind === "answered")) ? outcome : null;
+  const ended = outcome && !endAbove ? outcome : null;
   // Closed, weight says what is yours to do; open, the words are the head of what is read under them.
   const strong = yours || report.kind === "urgent";
   const faint = same || report.released;
@@ -1031,7 +1034,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} turn={figures} end={report} />}</span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="peer/record relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}

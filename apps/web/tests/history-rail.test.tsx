@@ -22,7 +22,7 @@ async function inEnglish() {
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
  * newer one's work (1.2M tokens) hangs folded under its report.
  */
-async function twoTurns() {
+async function twoTurns({ live = false } = {}) {
   await inEnglish();
   onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
@@ -39,7 +39,7 @@ async function twoTurns() {
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D1: head("2026-09-24T05:00:00Z"), D0: head("2026-09-24T04:00:00Z") } }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") } }], pageParams: [null] });
     for (const key of ["D1", "D0"]) queryClient.setQueryData(turnResources.work(base.info.root, "T1", key).queryKey, { work } as never); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -72,6 +72,12 @@ test("a turn's divider says only when it was asked; how long the turn took and i
   expect(figures.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
   // Only the record a turn ended with says them.
   expect(row("R1").querySelector("[data-turn-figures]")).toBeNull();
+});
+
+test("while a turn is still at work, the record it ended with says no time or tokens yet", async () => {
+  const { row } = await twoTurns({ live: true });
+  await waitFor(() => expect(row("E0").querySelector("[data-turn-figures]")).not.toBeNull());
+  expect(row("E1").querySelector("[data-turn-figures]")).toBeNull();
 });
 
 test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {

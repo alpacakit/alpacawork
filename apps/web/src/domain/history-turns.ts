@@ -337,8 +337,9 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     // The work starts when what is right under it handed it on, else when the turn did.
     if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, ...joins };
-    // A question's answer stands over it in its frame (grouped by the question's row); a review's confirmation right above it.
-    const over = items[at - 1], endAbove = over?.row?.report.kind === "confirm" || !!each.group && each.group === `answer:${each.row.key}` && over?.group === each.group;
+    // How it ended stands right above it: a review's confirmation, or a question's answer in its frame (grouped by the question's row).
+    const over = items[at - 1], ended = each.row.outcome?.kind;
+    const endAbove = ended === "confirmed" ? over?.row?.report.kind === "confirm" : ended === "answered" && each.group === `answer:${each.row.key}` && over?.group === each.group;
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, moved: each.moved, ...joins, endAbove, verdicts: worked && !!end && each.row === lead };
   });
 }

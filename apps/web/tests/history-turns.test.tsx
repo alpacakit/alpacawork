@@ -162,7 +162,7 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string) =>
     ({ ...row(key, minute, kind, { key: "t", part }), flow: { from, to } }) as unknown as HistoryRow;
   const self = { from: owner, to: owner };
-  const ask = said("ask", 1, "request", you, owner, "ask"), done = said("done", 5, "report", owner, you, "result"), confirm = said("confirm", 6, "confirm", you, owner, "after");
+  const ask = said("ask", 1, "request", you, owner, "ask"), done = { ...said("done", 5, "report", owner, you, "result"), outcome: { kind: "confirmed", who: "you", at: at(6) } } as HistoryRow, confirm = said("confirm", 6, "confirm", you, owner, "after");
   const [ended] = feedTurns([confirm, done, ask], new Map([["t", head("a")]]));
   const rail = turnRail(ended!, self, true);
   // Your request hands up to the owner's work, the work to its report, the report to your confirmation.
@@ -224,7 +224,7 @@ test("a turn's rail: each exchange is framed as one, and your answer stands over
   const you = { party: "you" } as const, coordinator = { party: "coordinator", modelId: "m" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
   const said = (key: string, minute: number, kind: string, from: object, to: object | null, more: object = {}) =>
     ({ ...row(key, minute, kind, undefined, more), flow: { from, to }, name: { ends: [{ party: (from as { party: string }).party }, { party: (to as { party: string } | null)?.party }] } }) as unknown as HistoryRow;
-  const ask = said("ask", 1, "request", you, owner), asked = said("q", 3, "question", owner, you);
+  const ask = said("ask", 1, "request", you, owner), asked = { ...said("q", 3, "question", owner, you), outcome: { kind: "answered", who: "you", at: at(5) } } as HistoryRow;
   const words = said("w", 5, "dialogue", you, coordinator, { description: "I passed your answer on." });
   const passes = said("a", 6, "answer", coordinator, owner, { answers: "q" }), done = said("done", 9, "report", owner, you);
   const lower: FeedTurn = { key: "t", at: 0, head: head("a"), above: [asked], work: [], asks: [ask], passed: new Map(), told: [] };
@@ -253,6 +253,8 @@ test("a turn's rail: each exchange is framed as one, and your answer stands over
   // An answer given to the Task itself, right over its question, is framed with it.
   const direct = said("direct", 4, "answer", you, owner, { answers: "q" });
   expect(turnRail({ ...lower, above: [direct, asked] }, self, false).map(place => [place.row?.key, place.frame, place.part === "record" && place.endAbove])).toEqual([["direct", "first", false], ["q", "last", true], ["ask", "only", false]]);
+  // A confirmation right above an answered question is not its answer: the question still says who answered it.
+  expect(turnRail({ ...lower, above: [said("c", 4, "confirm", you, owner), asked] }, self, false)[1]).toMatchObject({ row: { key: "q" }, endAbove: false });
 });
 
 test("an answer hands up across a divider only to the turn right above that took those very words up", () => {
