@@ -325,7 +325,7 @@
     "goQuestion": "Responder: 1 pregunta para ti, {{title}}",
     "goQuestionAt": "Responder: {{at}} {{title}}",
     "jumpToLatest": "Ir a lo más reciente",
-    "legend": "Lo más nuevo arriba. ↑ marca dónde se pasó al siguiente (en el color de quien lo pasó)",
+    "legend": "Lo más nuevo arriba. <hand>↑</hand> marca dónde se pasó al siguiente (en el color de quien lo pasó)",
     "listQuestions_one": "Lista de {{count}} pregunta para ti",
     "listQuestions_many": "Lista de {{count}} preguntas para ti",
     "listQuestions_other": "Lista de {{count}} preguntas para ti",

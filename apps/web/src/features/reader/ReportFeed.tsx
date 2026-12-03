@@ -802,11 +802,17 @@ function Since({ from }: { from: string }) {
 const RailLegend = memo(function RailLegend() {
   const { reader: t } = useFeedWords();
   return <p data-rail-legend className="m-0 ml-2 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 pl-4.25 text-xs text-soft">
-    <span>{t("reportFeed.legend")}</span>
+    <span><Trans t={t} i18nKey="reportFeed.legend" components={{ hand: <LegendHand /> }} /></span>
     {(["you", "coordinator", "self"] as const).map(party => <span key={party} className={`inline-flex items-center gap-1.5 ${TINT[party]}`}>
       <span aria-hidden className="size-1.75 flex-none rounded-full bg-(--tint)" />{t(`reportFeed.row.party.${party}`)}</span>)}
   </p>;
 });
+
+/** The hand-over's head as the legend shows it: the rail's own head on a short piece of its line; read aloud, the arrow it stands for. */
+function LegendHand({ children }: { children?: ReactNode }) {
+  return <><span aria-hidden data-legend-hand className="mx-0.5 inline-block h-3 w-2 align-[-1px]">
+    <RailHead className="block" /><span className="mx-auto -mt-px block h-1.75 w-0.5 rounded-b-[1px] bg-current" /></span><span className="sr-only">{children}</span></>;
+}
 
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of

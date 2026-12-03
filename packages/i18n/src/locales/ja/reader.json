@@ -294,7 +294,7 @@
     "goQuestion": "答える: あなたへの質問 1件、{{title}}",
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
-    "legend": "新しいものが上。↑ は次の人へ渡した所（色は渡した人）",
+    "legend": "新しいものが上。<hand>↑</hand> は次の人へ渡した所（色は渡した人）",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
     "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み込めませんでした",

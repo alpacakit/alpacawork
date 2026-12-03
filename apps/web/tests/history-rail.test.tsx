@@ -110,6 +110,14 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-5 pb-2");
 });
 
+test("the legend shows the hand-over's head as the rail draws it, and still says the arrow aloud", async () => {
+  await twoTurns();
+  const legend = document.querySelector<HTMLElement>("[data-rail-legend]")!;
+  expect(legend.querySelector("[data-legend-hand][aria-hidden] [data-rail-hand] path")?.getAttribute("fill")).toBe("currentColor");
+  expect(legend.querySelector(".sr-only")?.textContent).toBe("↑");
+  expect(legend.textContent).toContain("Newest on top. ↑ marks where");
+});
+
 test("a row pointed at says its own line and words more strongly, not its state's colour, and the work under it is a row apart", async () => {
   const { row } = await twoTurns();
   const report = row("E1");
