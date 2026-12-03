@@ -20,8 +20,7 @@ const assistantMarker = Buffer.from('"type":"assistant"');
 export class ClaudeUsageObservations {
   private readonly evidence = new UsageEvidence();
   private readonly streams = new Map<string, Call>();
-  private readonly transcripts = new Set<string>();
-  private readonly reportedSpawns = new Set<string>();
+  private readonly backgroundTasks = new Map<string, { agent: boolean; terminal: boolean }>();
 
   constructor(private readonly session: string, private readonly run: { cwd: string; startedAt: string }) {}
 
@@ -32,11 +31,19 @@ export class ClaudeUsageObservations {
     if (row.type === 'assistant') this.assistant(row, parentId, false);
     if (row.type === 'stream_event') this.stream(row, parentId);
     if (row.type === 'system' && row.subtype === 'task_started' && typeof row.task_id === 'string') {
-      this.reportedSpawns.add(row.task_id);
+      if (!this.backgroundTasks.has(row.task_id)) {
+        this.backgroundTasks.set(row.task_id, { agent: row.task_type === 'local_agent', terminal: false });
+      }
     }
     if (row.type === 'system' && row.subtype === 'task_notification') {
       const parent = usageObservationId(row.tool_use_id);
-      if (parent) this.child(row, parent);
+      const task = typeof row.task_id === 'string' ? this.backgroundTasks.get(row.task_id) : undefined;
+      if (task && !task.agent) return;
+      if (!task || !parent) this.evidence.issue('transcript_unavailable');
+      else if (!task.terminal) {
+        task.terminal = true;
+        this.child(row, parent);
+      }
     }
   }
 
@@ -93,9 +100,8 @@ export class ClaudeUsageObservations {
 
   private child(row: Raw, parentId: string): void {
     const task = row.task_id;
-    if (typeof task !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(task) || this.transcripts.has(task)) return;
-    this.transcripts.add(task);
-    if (!this.reportedSpawns.has(task) || typeof row.output_file !== 'string' || !isAbsolute(row.output_file)) {
+    if (typeof task !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(task) ||
+      typeof row.output_file !== 'string' || !isAbsolute(row.output_file)) {
       this.evidence.issue('transcript_unavailable');
       return;
     }
@@ -131,7 +137,7 @@ export class ClaudeUsageObservations {
   }
 
   finish(rejection: Rejection | null) {
-    if ([...this.reportedSpawns].some(task => !this.transcripts.has(task))) this.evidence.issue('transcript_unavailable');
+    if ([...this.backgroundTasks.values()].some(task => task.agent && !task.terminal)) this.evidence.issue('transcript_unavailable');
     return this.evidence.finish(rejection);
   }
 }

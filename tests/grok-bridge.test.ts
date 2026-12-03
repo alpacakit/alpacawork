@@ -143,6 +143,8 @@ for (const outcome of ['ok', 'fail']) test(`Grok ${outcome === 'ok' ? 'compacts 
   if (outcome === 'fail') assert.match(h.events().find(row => row.type === 'compaction.failed').message, /synthetic compaction failure/);
   // History keeps each compaction once: the bridge says it compacted once, and nothing when it did not.
   assert.equal(h.events().filter(event => event.type === 'context.updated' && event.context?.compacted === true).length, outcome === 'ok' ? 1 : 0);
+  assert.deepEqual(h.events().filter(event => event.type === 'usage.observed' && event.observation.scope === 'outside')
+    .map(event => [event.observation.counters.output, event.observation.reason]), outcome === 'ok' ? [[1, 'outside_turn']] : []);
   assertInputOutcomes(h.events(), { one: 'taken' });
   assert.equal(readFileSync(join(h.area, 'result'), 'utf8'), 'answer hello');
 });

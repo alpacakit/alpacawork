@@ -352,6 +352,10 @@ test('Codex\'s own compaction inside a turn is told with the compacted fill, so 
   assert.deepEqual(b.events().filter(event => event.type === 'context.updated').map(event => event.context), [
     { usedTokens: 450_659, compacted: false, windowTokens: 475_000 },
     { usedTokens: 54_296, compacted: true, windowTokens: 475_000 }]);
+  const observations = b.events().filter(event => event.type === 'usage.observed').map(event => event.observation);
+  assert.deepEqual(observations.map(row => [row.counters.output, row.scope, row.reason]), [
+    [0, 'outside', 'outside_turn'], [1, 'outside', 'outside_turn'], [1, 'run', 'missing_counters'],
+  ]);
 });
 
 test('a structured result past the outcome reader\'s line limit leaves the Run succeeded, its step read with what was left out said', async t => {

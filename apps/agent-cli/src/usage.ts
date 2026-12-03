@@ -40,14 +40,15 @@ export class CallUsageReports {
   private sequence = 0;
 
   report(emit: (event: BridgeEvent) => void, counters: PartialTokenCounters, options: {
-    id?: unknown; parentId?: unknown; at?: unknown; final?: boolean;
+    id?: unknown; parentId?: unknown; at?: unknown; final?: boolean; outsideTurn?: boolean;
   } = {}): void {
     const at = usageTimestamp(options.at);
     const final = options.final ?? true;
     const observation: UsageObservation = { unit: 'call', id: usageObservationId(options.id) ?? `call:${++this.sequence}`,
       parentId: usageObservationId(options.parentId), time: at ? { at, source: 'provider', since: null }
         : { at: new Date().toISOString(), source: 'notification', since: null }, counters, final,
-      scope: 'run', reason: !final ? 'incomplete_call' : Object.values(counters).includes(null) ? 'missing_counters' : null,
+      scope: options.outsideTurn ? 'outside' : 'run',
+      reason: options.outsideTurn ? 'outside_turn' : !final ? 'incomplete_call' : Object.values(counters).includes(null) ? 'missing_counters' : null,
       stepIds: [] };
     emit({ type: 'usage.observed', observation });
   }

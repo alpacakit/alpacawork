@@ -102,7 +102,9 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       }
     } else if (event.type === 'usage') {
       const usage = usageRecord(event.usage);
-      this.observations.report(value => this.io.emit(value), nativeTokenCounters(usage), { id: event.messageId });
+      this.observations.report(value => this.io.emit(value), nativeTokenCounters(usage), {
+        id: event.messageId, outsideTurn: active.purpose.kind === 'compaction',
+      });
       this.output.report(output => this.emit(active, output), callTokens(usage.output_tokens),
         typeof event.messageId === 'string' && event.messageId ? event.messageId : null);
       const context = grokContext(usage);

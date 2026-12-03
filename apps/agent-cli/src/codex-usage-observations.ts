@@ -21,8 +21,9 @@ export class CodexUsageObservations {
     thread: unknown, at: string): UsageObservation {
     const previous = this.previous;
     if (scope !== 'child_thread') this.previous = { counters, at };
-    const delta = scope === 'active' && previous ? Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => {
-      const before = previous.counters[key], after = counters[key];
+    const baseline = scope === 'active' || scope === 'outside_turn' ? previous : null;
+    const delta = baseline ? Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => {
+      const before = baseline.counters[key], after = counters[key];
       return [key, before === null || after === null ? null : after - before];
     })) as PartialTokenCounters : unknown;
     const reset = Object.values(delta).some(n => n !== null && n < 0);
@@ -33,8 +34,8 @@ export class CodexUsageObservations {
     const id = sourceThread ? usageObservationId(`${sourceThread}:${key}`) ?? key : key;
     return { unit: 'notification', id,
       parentId: null,
-      time: { at, source: 'notification', since: scope === 'active' && previous?.at && previous.at <= at ? previous.at : null },
-      counters: usage, final: scope === 'active' && previous !== null, scope: scope === 'active' && previous !== null ? 'run' : 'outside',
+      time: { at, source: 'notification', since: baseline?.at && baseline.at <= at ? baseline.at : null },
+      counters: usage, final: baseline !== null, scope: scope === 'active' && baseline !== null ? 'run' : 'outside',
       reason: scope !== 'active' ? scope : !previous ? 'baseline_missing' : reset ? 'counter_reset'
         : Object.values(usage).includes(null) ? 'missing_counters' : null, stepIds: [] };
   }

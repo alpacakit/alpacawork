@@ -21,6 +21,7 @@ const keyOf: Record<string, (row: Row) => ChangeKey> = {
   task_start_grants: r => ({ kind: 'start_grant', id: String(r.request_id) }),
   task_stop_epochs: r => ({ kind: 'stop_epoch', id: String(r.task_id) }),
   runs: r => ({ kind: 'run', id: `R${r.id}` }),
+  run_usage_observations: r => ({ kind: 'run', id: `R${r.run_no}` }),
   run_attempts: r => ({ kind: 'attempt', id: String(r.attempt_id) }),
   run_inputs: r => ({ kind: 'input', id: String(r.input_id) }),
   returns: r => ({ kind: 'return', id: String(r.id) }),

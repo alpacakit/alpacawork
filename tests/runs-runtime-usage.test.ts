@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { randomUUID } from 'node:crypto';
 import { AGENTS_TEMPLATE, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
+import { ClaudeUsageObservations } from '@alpacawork/backend/test-dist/agents/adapters/claude-usage-observations.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { fake, setup, until } from './runs-runtime.fixture.ts';
 
@@ -177,6 +178,18 @@ test('an unwritable activity projection does not change the agent result', async
   assert.equal(h.store.getText(run.id)?.result, 'result');
 });
 
+test('Claude reports unobserved agent transcripts when a child starts or ends without its counterpart', () => {
+  const rows = [
+    { subtype: 'task_started', task_id: 'child', task_type: 'local_agent' },
+    { subtype: 'task_notification', task_id: 'child', tool_use_id: 'agent-tool' },
+  ];
+  for (const event of rows) {
+    const usage = new ClaudeUsageObservations('session', { cwd: process.cwd(), startedAt: new Date().toISOString() });
+    usage.observe({ type: 'system', session_id: 'session', ...event });
+    assert.ok(usage.finish(null).issues.includes('transcript_unavailable'));
+  }
+});
+
 test('a completed Run stores each closed Claude call once and reconciles its four counters', async t => {
   const h = await setup(t, {}, '/alpacawork-fake-only');
   const at = new Date(Date.now() + 30_000).toISOString();
@@ -209,8 +222,11 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
       stream({ type: 'message_delta', usage: { output_tokens: 9 } }),
       stream({ type: 'message_delta', usage: { output_tokens: 20 } }),
       stream({ type: 'message_stop' }),
-      { type: 'system', subtype: 'task_started', task_id: 'child', tool_use_id: 'tool-b' },
+      { type: 'system', subtype: 'task_started', task_id: 'child', task_type: 'local_agent', tool_use_id: 'tool-b' },
       { type: 'system', subtype: 'task_notification', task_id: 'child', tool_use_id: 'tool-b', output_file: childFile },
+      { type: 'system', subtype: 'task_started', task_id: 'shell-done', task_type: 'local_bash', tool_use_id: 'tool-shell-done' },
+      { type: 'system', subtype: 'task_notification', task_id: 'shell-done', tool_use_id: 'tool-shell-done' },
+      { type: 'system', subtype: 'task_started', task_id: 'shell-open', task_type: 'local_bash', tool_use_id: 'tool-shell-open' },
       stream({ type: 'message_start', message: { id: 'unfinished', usage: initial } }, 'unfinished'),
     ],
   }, { session });
@@ -218,6 +234,7 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
   await h.tick();
   const ended = await h.waitState(run, 'succeeded');
   const evidence = h.store.usageEvidence(run.id)!;
+  assert.deepEqual(evidence.issues, []);
   assert.deepEqual(evidence.observations.map(({ id, parentId, time, stepIds, final, reason }) => ({ id, parentId, time, stepIds, final, reason })), [
     { id: 'message', parentId: null, time: { at, source: 'provider', since: null }, stepIds: ['tool-a', 'tool-b'], final: true, reason: null },
     { id: 'child-call', parentId: 'tool-b', time: { at, source: 'provider', since: null },

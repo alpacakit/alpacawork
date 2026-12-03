@@ -50,7 +50,7 @@ async function run(id, plan) {
   // `autoCompact`: [fill, compacted fill]. Codex's own compaction inside the turn tells the compacted fill before it ends.
   if (plan.autoCompact) {
     const fill = totalTokens => notify('thread/tokenUsage/updated', { tokenUsage: { modelContextWindow: 475_000,
-      total: { outputTokens: 0 }, last: { totalTokens } } });
+      total: { outputTokens: totalTokens === plan.autoCompact[0] ? 0 : 1 }, last: { totalTokens } } });
     fill(plan.autoCompact[0]);
     notify('item/started', { item: { type: 'contextCompaction', id: `k-${id}` } });
     fill(plan.autoCompact[1]);
