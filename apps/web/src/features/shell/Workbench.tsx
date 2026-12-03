@@ -152,7 +152,7 @@ export function Workbench() {
       <Bar inert={covered || listAway} away={listAway}>
         <AppBar docked={docked} />
         <div className={cn("@container px-6 has-[[data-workspace-notice]]:pb-2 narrow:px-3", docked && "pr-[calc(var(--window-reserve)+36px)]")}>
-          <NarrowSearchRow />{ready && <WorkspaceNotice />}
+          <NarrowSearchRow docked={docked} />{ready && <WorkspaceNotice />}
         </div>
       </Bar>
       {/* Above the bar, shown or hidden, and above the full text: the feed's state is the whole screen's. */}
@@ -232,8 +232,10 @@ function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
   // While a diff or a file stands beside the docked reader, the reader stands on the screen's left and it right of the
   // reader (readerBox, ViewerPanel, the reader's edge): this mark is the one place that says so.
   return <div data-page data-view-beside={viewing ? "" : undefined} style={{ ...barVars(barHeight, barHidden),
-    ...docked ? { "--window-fit": `${page}px`, "--window-reserve": `${readerListReservation(page, screen)}px`,
-      "--strip-hidden": `${stripHidden(page, screen)}px` } : {} } as CSSProperties}
+    // The open state belongs to the consumers. Keep the shared width values in place so opening
+    // a reader at the same width does not invalidate inherited styles throughout the page.
+    "--window-fit": `${page}px`, "--window-reserve": `${readerListReservation(page, screen)}px`,
+    "--strip-hidden": `${docked ? stripHidden(page, screen) : 0}px` } as CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col">{children}</div>;
 }
 

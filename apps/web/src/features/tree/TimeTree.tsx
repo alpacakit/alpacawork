@@ -232,7 +232,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
   // The days turn at the reader's midnight, not with every tick.
   const today = new Date(now).setHours(23, 59, 59, 999);
-  const { tree, sections, selectedAt, lanes } = useMemo(() => {
+  const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
     const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
     for (const row of home.rows) {
@@ -249,13 +249,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     }
     const daysBySection = new Map(HOME_SECTIONS.map((section) => [section, sectionDays(section, listed[section],
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
-    // Where the task open in the detail is listed, so its section, and its rows past the first few, open for it. A row of
-    // Done is so before its page brings it.
-    let selectedAt: { section: HomeSection; at: number; fold: Fold | null } | null = openedDone ? { section: "done", at: 0, fold: null } : null;
-    if (!selectedAt && selectedHere) for (const section of HOME_SECTIONS) {
-      const at = listed[section].findIndex(({ task }) => task.id === selectedHere);
-      if (at >= 0) { selectedAt = { section, at, fold: daysBySection.get(section)?.find(({ days }) => days.some(({ rows }) => rows.includes(listed[section][at]!)))?.fold ?? null }; break; }
-    }
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
     // shelved ones at its end. One of day folds is drawn over a list holding any, so that nothing waits on you is said.
     const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
@@ -283,8 +276,21 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     // opening or closing a day moves rows up and down, not the time beside them.
     const lanes = sections.flatMap(({ nodes, folds }) =>
       [...nodes, ...folds.flatMap(({ days }) => days.flatMap(({ rows }) => rows))].map(({ task }) => task.id)).join();
-    return { tree: { nodes: sections.flatMap(partNodes) }, sections, selectedAt, lanes };
-  }, [place, welcome, index, home, stored, opened, more, selectedHere, closedCounts, finishedPageIds, finishedRows, finishedDated, openedDone, today]);
+    return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
+  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today]);
+  // The row to reveal depends on selection. The list itself changes only if revealing it opens a fold.
+  const selectedAt = useMemo(() => {
+    if (openedDone) return { section: "done" as const, at: 0, fold: null };
+    if (!selectedHere) return null;
+    for (const section of HOME_SECTIONS) {
+      const rows = listed[section];
+      const at = rows.findIndex(({ task }) => task.id === selectedHere);
+      if (at < 0) continue;
+      const fold = daysBySection.get(section)?.find(({ days }) => days.some(day => day.rows.includes(rows[at]!)))?.fold ?? null;
+      return { section, at, fold };
+    }
+    return null;
+  }, [openedDone, selectedHere, listed, daysBySection]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -369,10 +375,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Hold newly published activity while reading back in time or manipulating the strip. Window reads never feed this.
   const axisSnapshot = useRef<{ busy: Busy | undefined; earliest: number | null } | null>(null);
   const onNow = useRef<() => boolean>(() => true);
-  if (!strips || !axisSnapshot.current?.busy || onNow.current())
+  const heldAxis = axisSnapshot.current;
+  // Checking the live scroll position can force layout. Only read it if there is a new axis to adopt.
+  if (!heldAxis || ((heldAxis.busy !== axis.busy || heldAxis.earliest !== axis.earliest)
+    && (!strips || !heldAxis.busy || onNow.current()))) {
     axisSnapshot.current = { busy: axis.busy, earliest: axis.earliest };
-  const axisBusy = axisSnapshot.current.busy ?? [];
-  const earliest = axisSnapshot.current.earliest ?? now - DAY;
+  }
+  const axisBusy = axisSnapshot.current?.busy ?? [];
+  const earliest = axisSnapshot.current?.earliest ?? now - DAY;
   /** The strip reaches back to 5 minutes before the oldest history, or before a screen at the zoom if that is further. */
   const startAt = (ms: number) => Math.min(earliest, now - ms) - 5 * MINUTE;
   const list = useListWidth(box, 1200), { width: sheet, zoomWidth } = list;
@@ -383,11 +393,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // The width the zoom is for (useStrip): a reader past half the screen only hides the strip's oldest part.
   const laid = Math.max(sheet, zoomWidth) - lead;
   // Hidden strips need only the clock-width minimum, not each row's end prediction.
-  const futureLabels: FutureWords[] = [];
-  if (strips) rowNodes.forEach((node) => {
-    const label = futureWords(stripFinish(node, finishWordsFor(node.task.id, index, people, now, pt, i18n.language)), now);
-    if (label) futureLabels.push(label);
-  });
+  const futureLabels = useMemo(() => {
+    const labels: FutureWords[] = [];
+    if (strips) rowNodes.forEach(node => {
+      const label = futureWords(stripFinish(node, finishWordsFor(node.task.id, index, people, now, pt, i18n.language)), now);
+      if (label) labels.push(label);
+    });
+    return labels;
+  }, [strips, rowNodes, index, people, now, pt, i18n.language]);
   const futureWidth = futureBandWidth(futureLabels);
   // All of time is drawn from the zoom that shows the history; the strip zooms out from it until all of it is in sight.
   const viewMs = chosen === "all" ? showZoom(earliest, now, Math.max(LEAST_STRIP, sheet - lead), Math.max(LEAST_STRIP, laid), futureWidth).viewMs
@@ -663,8 +676,8 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
     (x.selected === id) !== (y.selected === id) ||
     (a.visibleRows?.has(id) ?? true) !== (b.visibleRows?.has(id) ?? true)) return false;
   // Node props and viewport membership live outside Shared and must be checked first.
-  // With the same Shared, its subtree, counts and chronology are the same inputs.
-  if (x === y) return true;
+  // Selection can change the shared props without changing any input to this row's subtree.
+  if (x.index === y.index && x.timePeople === y.timePeople) return true;
   // A home row's own subtree supplies its progress and rolled-up marks. A change
   // elsewhere in the index does not change its label or its strip.
   const before = [a.node.task, ...descendants(id, x.index)];

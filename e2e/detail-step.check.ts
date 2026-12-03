@@ -1,12 +1,19 @@
 import { projectRows, questionRow } from './fixture/list-rows.ts';
+import { patchTask } from './fixture/task-state.ts';
 import { labelLayer } from './editor-surface.ts';
 import { test, expect, open, keepShot, settleMotion, writeCoordinator } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { commandPost } from './command-post.ts';
 
-// Navigation mixes top rows with a genuine child whose explicit user question exposes its row.
-test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => { questionRow(root, 'T112'); projectRows(root, ['T114', 'T117']); }); } });
+// The parent is in an open section before its child, whose question exposes its own row.
+test.use({ isolated: true, runtimePrepare: async ({}, use) => {
+  await use(root => {
+    patchTask(root, 'T11', { state: 'error' });
+    questionRow(root, 'T112');
+    projectRows(root, ['T114', 'T117']);
+  });
+} });
 
 const reader = (page: Page) => page.locator('aside[data-reader-mode]:visible');
 const head = (page: Page) => reader(page).locator('[data-reader-head-row]');
@@ -14,7 +21,7 @@ const ids = (page: Page) => page.locator('[data-row]').evaluateAll(rows => [...n
 const shown = async (page: Page, id: string) => {
   await expect(head(page).locator('[data-reader-task-id]')).toHaveText(id);
   await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe(id);
-  await settleMotion(page);
+  await settleMotion(page, undefined, true);
 };
 const previous = (page: Page) => head(page).locator('[data-list-previous]');
 const next = (page: Page) => head(page).locator('[data-list-next]');

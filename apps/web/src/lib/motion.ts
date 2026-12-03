@@ -469,22 +469,21 @@ export function crossfade(surface: HTMLElement | null, { content, ready, drawn }
   requestAnimationFrame(look);
 }
 
+type PanelEdge = "left" | "right" | "below";
+
 /**
- * A panel coming in from the side it lives on (`side`, the reader) or up from below on a phone (`below`): it travels
+ * A panel coming in from its side of the screen or up from below: it travels
  * --motion-shift-far over --motion-slow, ease-out, solid by the first half of the way, so it is seen arriving rather than
  * fading (styles.css, Panel).
  */
-export function appear(element: HTMLElement | null, from: "side" | "below") {
+export function appear(element: HTMLElement | null, from: PanelEdge) {
   if (!canAnimate(element)) return;
-  element.animate([{ opacity: 0, translate: offPlace(element, from) }, { opacity: 1, offset: distance("shift-far") ? 0.5 : 1 }, { opacity: 1, translate: "0 0" }],
+  element.animate([{ opacity: 0, translate: panelOffset(from) }, { opacity: 1, offset: distance("shift-far") ? 0.5 : 1 }, { opacity: 1, translate: "0 0" }],
     { duration: duration("slow"), easing: easing("out") });
 }
-/** Where a panel comes in from and goes back to: --motion-shift-far toward the screen's edge it stands by (`side`), or down. */
-function offPlace(element: HTMLElement, way: "side" | "below") {
+function panelOffset(edge: PanelEdge) {
   const far = distance("shift-far");
-  if (way === "below") return `0 ${far}px`;
-  const box = element.getBoundingClientRect();
-  return `${box.left + box.width / 2 < innerWidth / 2 ? -far : far}px 0`;
+  return edge === "below" ? `0 ${far}px` : `${edge === "left" ? -far : far}px 0`;
 }
 /**
  * A still copy of `element` (stillCopy) that, where the element is fixed on the screen, is pinned at the box it is drawn
@@ -509,7 +508,9 @@ function pinnedCopy(element: HTMLElement, put: (copy: HTMLElement) => void) {
  */
 export function leave(element: HTMLElement | null, to: "side" | "below" | "sink") {
   if (!canAnimate(element) || !element.isConnected) return;
-  const away = to === "sink" ? "" : offPlace(element, to);
+  const box = to === "side" ? element.getBoundingClientRect() : null;
+  const edge = box ? (box.left + box.width / 2 < innerWidth / 2 ? "left" : "right") : "below";
+  const away = to === "sink" ? "" : panelOffset(edge);
   // In the page's frame: what held it (the reader's own frame) may be taken off the page with it.
   const copy = pinnedCopy(element, (copy) => (element.closest("[data-page]") ?? document.body).append(copy));
   const going = to === "sink" ? sink(copy)

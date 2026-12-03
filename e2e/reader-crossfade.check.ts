@@ -59,9 +59,8 @@ test("quick presses never pile up copies or leave one behind: the reader ends on
   }
   await expect(copies(page)).toHaveCount(0);
   await expect(shown(page)).toHaveText("T113");
-  // The row marked as the one shown, the address and the reader agree. The mark is the ring on the row's label;
-  // its colour is a design choice that may change, so only the ring itself is read.
-  const marked = page.locator("[data-row] [data-row-label].ring-1");
+  // The marked desktop row, the address and the reader agree.
+  const marked = page.locator("[data-row-head].bg-row-picked");
   await expect(marked).toHaveCount(1);
   await expect(marked.locator("[data-read]")).toHaveAttribute("data-read", "T113");
   await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe("T113");
