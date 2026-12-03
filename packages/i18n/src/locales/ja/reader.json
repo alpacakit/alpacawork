@@ -615,8 +615,8 @@
     "stats": {
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
-      "calledBy": "{{role}}が呼んだ AI",
-      "calledTime": "呼んだ AI の作業時間は、呼んだ側の作業時間に含まれます。",
+      "calledIncluded": "呼んだ AI のトークンは呼んだ側の行に含まれ、その作業時間は呼んだ側の作業時間に含まれます。",
+      "calledShare": "うち {{model}}（呼んだ AI）",
       "ended": "作業時間は実行中の分も含みます。ほかの数値は終了した実行の合計です。",
       "fewer": "閉じる",
       "input": "入力",

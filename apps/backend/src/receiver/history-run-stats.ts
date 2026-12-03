@@ -7,7 +7,7 @@ import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
-import { runEffort, runMark, runModel, sumRuns } from './history-turn-work.js';
+import { runEffort, runMark, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
 
 /** What an ended Run brings to the figures is fixed, but for when its tally is here. */
 const counted = (run: ReadRunRecord) => isRunEnded(run.state) && !!runUsage(runUsageSource(run));
@@ -38,34 +38,26 @@ export function runStatsVersions(records: RecordsReader, task: string, generatio
 export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
   const family = scope === 'subtree' ? turnFamily(records, task) : own ? [own] : [];
-  type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words'>;
-    runs: ReadRunRecord[]; tokens: TokenCounters | null; words: { at: string; text: string }[] };
+  type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words' | 'called'>;
+    runs: ReadRunRecord[]; called: Map<string, TokenCounters>; words: { at: string; text: string }[] };
   const groups = new Map<string, Group>(), ended: ReadRunRecord[] = [];
-  const groupOf = (model: Group['model']) => {
-    const key = JSON.stringify(model), group = groups.get(key) ?? { model, runs: [], tokens: null, words: [] };
-    groups.set(key, group);
-    return group;
-  };
   for (const bundle of family) {
     const requests = new Map(bundle.requests.map(request => [request.id, request]));
     for (const run of bundle.runs) {
       if (!counted(run)) continue;
       ended.push(run);
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
-      const shares = runTokenShares(run.usage);
-      const group = groupOf({ role, agent: run.agent, modelId: runModel(run), effort: runEffort(run), called: false });
+      const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;
+      const key = JSON.stringify(model);
+      const group: Group = groups.get(key) ?? { model, runs: [], called: new Map(), words: [] };
       group.runs.push(run);
-      if (shares.own) group.tokens = addTokenCounters(group.tokens, shares.own);
-      // What it called inside its conversation stands as its own line, under the same role: its time is the caller's.
-      for (const { model, tokens } of shares.called) {
-        const called = groupOf({ role, agent: run.agent, modelId: model, effort: null, called: true });
-        called.runs.push(run);
-        called.tokens = addTokenCounters(called.tokens, tokens);
-      }
+      for (const { model: called, tokens } of runTokenShares(run.usage).called)
+        group.called.set(called, addTokenCounters(group.called.get(called) ?? null, tokens));
       const head = resultHeadOf(run), request = requests.get(run.requestId);
       const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
         : request ? excerpt(requestHeading(request.body).words, historyRequestLength).words : '';
       if (words) group.words.push({ text: words, at: run.ended_at ?? run.created_at });
+      groups.set(key, group);
     }
   }
   const uses = await cache.read(ended, records);
@@ -79,8 +71,10 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   const total = sumRuns(ended);
   return { runs: total.runs, ms: total.runMs, tokens: total.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     tokensUnknown: total.tokensUnknown, usesUnknown, skills: rankedUses(skills), mcp: rankedUses(mcp),
-    models: [...groups.values()].map(({ model, runs, tokens, words }) => ({ ...model, runs: runs.length,
-      ms: model.called ? 0 : sumRuns(runs).runMs, output: tokens?.output ?? 0, tokens: tokens ? totalTokenCounters(tokens) : 0,
-      words: [...new Set(words.sort((a, b) => b.at.localeCompare(a.at)).map(word => word.text))] }))
-      .sort((a, b) => Number(a.called) - Number(b.called) || b.runs - a.runs || a.agent.localeCompare(b.agent)) };
+    models: [...groups.values()].map(({ model, runs, called, words }) => {
+      const group = sumRuns(runs);
+      return { ...model, runs: group.runs, ms: group.runMs, output: group.tokens?.output ?? 0, tokens: tokenTotal(group) ?? 0,
+        called: [...called].map(([modelId, tokens]) => ({ modelId, tokens: totalTokenCounters(tokens) })).sort((a, b) => b.tokens - a.tokens),
+        words: [...new Set(words.sort((a, b) => b.at.localeCompare(a.at)).map(word => word.text))] };
+    }).sort((a, b) => b.runs - a.runs || a.agent.localeCompare(b.agent)) };
 }
