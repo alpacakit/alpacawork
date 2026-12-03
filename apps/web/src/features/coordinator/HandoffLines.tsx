@@ -47,11 +47,22 @@ export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Hando
   </div>;
 }
 
+/**
+ * The slip itself: that a request (or an answer) was passed on to a Task, which it names. The same slip under the
+ * Coordinator's answer in the conversation and at the head of what it passed on in the Task's History, so the one act
+ * reads the same in both; it says the word the History row says (a request, or an answer to a question).
+ */
+const SlipWords = ({ task, answer }: { task: string; answer?: boolean }) => {
+  const { t } = useTranslation("reader");
+  return <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t(answer ? "turns.slip.answer" : "turns.slip.to", { task })}</span></>;
+};
+export const TaskSlip = ({ task, answer, quiet = false }: { task: string; answer?: boolean; quiet?: boolean }) =>
+  <span data-task-slip className={cn(SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} /></span>;
+
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true }>; quiet: boolean }) {
-  const { t } = useTranslation("reader");
   const [open, setOpen] = useState(false);
-  const words = <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t("turns.slip.to", { task: slip.task })}</span></>;
+  const words = <SlipWords task={slip.task} answer={slip.answer} />;
   const tone = quiet ? "text-soft" : "text-muted";
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
     <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
@@ -59,7 +70,7 @@ function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true
         ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className={cn(SLIP, tone, REACH, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
           {words}<DisclosureChevron open={open} /></button>
-        : <span className={cn(SLIP, tone)}>{words}</span>}
+        : <TaskSlip task={slip.task} answer={slip.answer} quiet={quiet} />}
       <OpenTask task={slip.task} quiet={quiet} />
     </div>
     {slip.words && <DisclosureBody open={open} className="w-full">

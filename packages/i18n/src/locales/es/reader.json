@@ -325,7 +325,6 @@
     "goQuestion": "Responder: 1 pregunta para ti, {{title}}",
     "goQuestionAt": "Responder: {{at}} {{title}}",
     "jumpToLatest": "Ir a lo más reciente",
-    "legend": "Lo más nuevo arriba. <hand>↑</hand> marca dónde se pasó al siguiente (en el color de quien lo pasó)",
     "listQuestions_one": "Lista de {{count}} pregunta para ti",
     "listQuestions_many": "Lista de {{count}} preguntas para ti",
     "listQuestions_other": "Lista de {{count}} preguntas para ti",
@@ -376,11 +375,9 @@
         "changed": "Cambio",
         "comment": "Nota",
         "confirm": "Revisión",
-        "dialogue": "Conversación",
         "done": "Completada",
         "error": "Error",
         "expired": "Caducada",
-        "instruction": "Instrucción",
         "question": "Pregunta",
         "reply": "Contestación",
         "report": "Informe",
@@ -547,8 +544,6 @@
     },
     "head": {
       "asked": "Solicitud de las <v>{{at}}</v>",
-      "question": "Preguntó a las {{at}}",
-      "report": "Informó a las {{at}}",
       "since": "Desde la solicitud: {{time}}",
       "toQuestion": "De la solicitud a la pregunta: {{time}}",
       "toReport": "De la solicitud al informe: {{time}}",
@@ -686,7 +681,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pasado a {{task}}"
+      "answer": "Respuesta pasada a {{task}}",
+      "to": "Solicitud pasada a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

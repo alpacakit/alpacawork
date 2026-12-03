@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
-import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { useViewStore } from "../src/state/view-store";
@@ -47,16 +47,28 @@ async function twoTurns() {
   return { row, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
 }
 
-test("a turn's summary says each figure with its label, in one colour and weight", async () => {
+test("a turn's divider is one line set to the right: a rule, when it was asked, how long it took and its tokens, in one colour, size and weight", async () => {
   const { turn } = await twoTurns();
-  const summary = await waitFor(() => {
-    const found = turn("D1").querySelector<HTMLElement>("[data-turn-summary]");
-    expect(found?.textContent).toContain("tokens in all");
+  const head = await waitFor(() => {
+    const found = turn("D1").querySelector<HTMLElement>(":scope > [data-turn-head]");
+    expect(found?.querySelector("[data-turn-tokens]")).not.toBeNull();
     return found!;
   });
-  expect(summary.textContent).toMatch(/^Reported at .+Request to report: 9 min.*1\.2M tokens in all$/);
-  // No figure stands out from its words: nothing in it takes the ink or a weight of its own.
-  expect(summary.querySelector(".text-ink, [class*='font-']")).toBeNull();
+  // One line: the rule first (it takes the room left and gives way first), then the words, set to the right.
+  const line = head.querySelector<HTMLElement>(":scope > p")!;
+  expect(head.querySelectorAll(":scope > p")).toHaveLength(1);
+  expect([...line.children].map(part => part.hasAttribute("data-turn-rule") ? "rule" : "words")).toEqual(["rule", "words"]);
+  expect(line.querySelector("[data-turn-rule]")?.className).toContain("min-w-0 flex-1");
+  expect(line.querySelector("[data-turn-line]")?.className).toContain("justify-end");
+  // Seen, the figures stand bare; what each is is said to a screen reader alone. The summary's lines are gone.
+  const seen = (part: Element) => [...part.childNodes].filter(node => !(node instanceof HTMLElement && node.classList.contains("sr-only"))).map(node => node.textContent).join("");
+  expect([...line.querySelectorAll("[data-turn-line] > span")].map(seen)).toEqual([expect.stringMatching(/^Request at /), "9 min", "1.2M tokens"]);
+  expect(head.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
+  expect(head.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
+  expect(head.querySelector("[data-turn-summary]")).toBeNull();
+  expect(head.textContent).not.toContain("Reported at");
+  // Nothing in it stands out: the time takes neither the ink nor a size or weight of its own.
+  expect(head.querySelector(".text-ink, .text-sm, [class*='font-']")).toBeNull();
 });
 
 test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {
@@ -65,7 +77,7 @@ test("the rail runs unbroken from mark to mark, across a turn's divider, and bre
   // reply stands on its own row above them).
   const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
   expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
-  expect(join.className).toContain("-top-2 bottom-0");
+  expect(join.className).toContain("-top-1 bottom-0");
   // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
   const first = row("E0");
   expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
@@ -106,19 +118,18 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
   expect(turn("D0").querySelector("li.mt-3")).toBeNull();
-  // The divider stands further from the turn above than rows do from each other (that turn's 8px foot and 14px here),
-  // and as far from its first row as its figures stand under it leaves room for: 14px under them.
-  expect(turn("D1").className).toMatch(/(^| )pb-2( |$)/);
-  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-3.5 pb-3.5");
-  expect(turn("D1").querySelector("[data-turn-summary]")?.className).toContain("mt-1.5");
+  // The divider is a line of its own between two turns and takes no room but its line: the turn above ends 4px under
+  // its last row (18px under that row's words), and the first row under it keeps its own 10px.
+  expect(turn("D1").className).toMatch(/(^| )pb-1( |$)/);
+  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).not.toMatch(/(^| )p[tby]-/);
 });
 
-test("the legend shows the hand-over's head as the rail draws it, and still says the arrow aloud", async () => {
+test("History has no legend: the turns start right under its head", async () => {
   await twoTurns();
-  const legend = document.querySelector<HTMLElement>("[data-rail-legend]")!;
-  expect(legend.querySelector("[data-legend-hand][aria-hidden] [data-rail-hand] path")?.getAttribute("fill")).toBe("currentColor");
-  expect(legend.querySelector(".sr-only")?.textContent).toBe("↑");
-  expect(legend.textContent).toContain("Newest on top. ↑ marks where");
+  expect(document.querySelector("[data-rail-legend], [data-legend-hand]")).toBeNull();
+  expect(document.querySelector("[data-report-feed]")?.textContent).not.toContain("Newest on top");
+  const list = document.querySelector<HTMLElement>("[data-history-head] + ol")!;
+  expect(list.className).toContain("pt-4");
 });
 
 test("a row pointed at says its own line and words more strongly, not its state's colour, and the work under it is a row apart", async () => {
@@ -164,4 +175,41 @@ test("an address naming a dialogue opens its reply's row with your words", async
   act(() => useViewStore.getState().setEvent(key));
   await waitFor(() => expect(head(words).getAttribute("aria-expanded")).toBe("true"));
   expect(head(reply).getAttribute("aria-expanded")).toBe("true");
+});
+
+test("one word for one act: your words and what the Coordinator passes on are a request, and both are an answer when they answer a question", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
+  const events = historyFixture([
+    { id: "R2", kind: "request", at: "2026-09-24T06:00:40Z", by: "main", answers: "Q1", title: "The second one", summary: "The second one.", ...part("D2", "covered") },
+    { id: "A2", kind: "answer", at: "2026-09-24T06:00:20Z", by: "main", message: "D2", answers: "Q1", title: "The second one", ...part("D2", "ask") },
+    { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "The second one", summary: "I passed your answer on.", ...part("D2", "ask") },
+    { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
+    { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
+  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const base = screenData(tree({ tasks: [dto()] }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
+      { pages: [{ events, nextBefore: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
+  const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
+    [row.dataset.reportKey!.replace(/^.*:(?=[^:]+$)/, "").replace(/^reply:.*:/, "reply "), row.querySelector("[data-row-kind]")?.textContent]));
+  // The words that answered the question, and what carried them to the Task: an answer.
+  expect(kinds).toMatchObject({ D2: "Answer", A2: "Answer", R2: "Answer" });
+  // Words that answer nothing, and what was passed on of them: a request. The question and the Coordinator's reply keep their words.
+  expect(kinds).toMatchObject({ D1: "Request", R1: "Request", Q1: "Question" });
+  // What the Coordinator passed on says first where it went, in the conversation's slip, with the row's own word; it
+  // stands in the head on a line of its own, so the words under it keep their two lines, closed and open alike.
+  const slip = (id: string) => document.querySelector(`[data-report-key$=":${id}"] [data-row-slip] [data-task-slip]`)?.textContent ?? null;
+  expect([slip("R2"), slip("A2"), slip("R1")]).toEqual(["Answer passed to T1", "Answer passed to T1", "Request passed to T1"]);
+  expect([slip("D2"), slip("D1"), slip("Q1")]).toEqual([null, null, null]);
+  const passedRow = document.querySelector<HTMLElement>('[data-report-key$=":R1"]')!;
+  expect(passedRow.querySelector("[data-row-slip] + [data-row-said-lines] [data-row-words]")?.className).toContain("line-clamp-2");
+  fireEvent.click(passedRow.querySelector("button[aria-expanded]")!);
+  expect(passedRow.querySelector("button[aria-expanded='true'] [data-row-slip]")?.textContent).toBe("Request passed to T1");
+  expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Conversation"]));
+  expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Instruction"]));
 });

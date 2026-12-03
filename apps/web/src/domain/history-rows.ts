@@ -1,4 +1,5 @@
 import { OTHER_WORD } from '@alpacawork/contract';
+import { taskStatement } from '@alpacawork/contract/coordinator';
 import { recordedAgent, type EndAgent } from './end-agent';
 import { reportFlow, type Flow, type FlowEnd, type OpenTask, type Party, type TaskLookup } from './flow';
 import { displayKind, reportTone, type Released, type ReportEvent } from './report-events';
@@ -200,6 +201,39 @@ export function sameRow(a: HistoryRow, b: HistoryRow): boolean {
   };
   return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.name, b.name) && same(a.outcome, b.outcome)
     && a.older.length === b.older.length && a.older.every((each, at) => fields(each, b.older[at]!)) && fields(a.report, b.report) && same(a.flow, b.flow);
+}
+
+/**
+ * What Markdown or the reader would draw as more than the plain words: a link, code, emphasis, a table, a path, an
+ * address, a character reference, or a Task's number (drawn as a way to that Task).
+ */
+const DRAWN = /[[\]<>*_`~|\\$&/]|www\.|[TtＴｔPpＰｐ][0-9０-９]/;
+/** One line of plain words: drawn as Markdown it reads exactly as written. */
+const plainLine = (text: string) => { const line = text.trim(); return !line.includes('\n') && firstReportLine(line) === line && !DRAWN.test(line); };
+
+/**
+ * The one rule for a row with nothing more to open: its closed words (`words`, as the row draws them) are everything its
+ * open state would show, so opening it would only repeat them. Such a row does not open (no toggle, no chevron) as long
+ * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
+ * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
+ *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
+ *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, the work an instruction passed
+ *   on asked for, another Task it names);
+ * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
+ *   carried on), the open row is the same words under the same head: nothing more;
+ * - with a body (a report's, an instruction's, an answer's, the Coordinator's reply, your words to it), only when the
+ *   closed words are that body whole, letter for letter, and it is one plain line: a first line, a title over its body,
+ *   a preview, words whose line breaks the closed row ran together, or anything drawn as more than text (a link, a
+ *   picture, an attached file, a Task's number) are more.
+ */
+export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean): boolean {
+  const { report } = row;
+  if (leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
+  if (report.description) return words === report.description.trim() && plainLine(report.description);
+  // Your words to the Coordinator are drawn whole under the head, as written. The address they open with when sent to
+  // this Task (its number and title) is where they went, which the row's place already says, not more of what they say.
+  const yours = report.kind === 'dialogue' ? report.text.trim() : '';
+  return !yours || words === yours || words === taskStatement(yours, report.taskId);
 }
 
 /**

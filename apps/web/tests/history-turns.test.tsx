@@ -31,6 +31,30 @@ test("your words and the Coordinator's reply stand outside the work, and what wa
   expect(turn!.work.map(each => each.key)).toEqual(["o"]);
 });
 
+test("your words are an answer when what was passed on of them answers a question, and a request otherwise; nothing is told from the times", () => {
+  const byCoordinator = { from: { party: "coordinator" }, to: { party: "self" } }, self = { from: { party: "self" }, to: null } as never;
+  const passes = (key: string, kind: string, turn: string, more: object) => ({ ...row(key, 4, kind, { key: turn, part: kind === "answer" ? "ask" : "covered" }, more), flow: byCoordinator }) as unknown as HistoryRow;
+  const rows = [
+    // An answer: the Coordinator's answer record passes the words on, and its request carries that answer to the Task.
+    passes("r", "request", "w", { answers: "q" }), passes("a", "answer", "w", { message: "w", answers: "q" }), row("w", 1, "dialogue", { key: "w", part: "ask" }),
+    // A request: what was passed on answers nothing, though a question stands right before it.
+    passes("s", "request", "v", { message: "v" }), row("v", 1, "dialogue", { key: "v", part: "ask" }), row("q", 0, "question", { key: "v", part: "result" }, { question: "q" }),
+    // Words nothing was passed on of.
+    row("u", 1, "dialogue", { key: "u", part: "ask" })];
+  const said = feedTurns(rows, new Map(["w", "v", "u"].map(key => [key, head("1")]))).flatMap(turn => turnRail(turn, self, false))
+    .flatMap(place => place.part === "record" ? [[place.row.key, place.passed, place.answers]] : []);
+  expect(said).toEqual(expect.arrayContaining([["r", true, true], ["a", true, true], ["w", false, true], ["s", true, false], ["v", false, false], ["q", false, false], ["u", false, false]]));
+  expect(said).toHaveLength(7);
+});
+
+test("words that answer a question and ask for more at once are an answer; each record passed on of them says what it is", () => {
+  const byCoordinator = { from: { party: "coordinator" }, to: { party: "self" } }, self = { from: { party: "self" }, to: null } as never;
+  const passes = (key: string, minute: number, kind: string, more: object) => ({ ...row(key, minute, kind, { key: "w", part: kind === "answer" ? "ask" : "covered" }, more), flow: byCoordinator }) as unknown as HistoryRow;
+  const rows = [passes("more", 5, "request", { message: "w" }), passes("a", 4, "answer", { message: "w", answers: "q" }), row("w", 1, "dialogue", { key: "w", part: "ask" })];
+  const said = feedTurns(rows, new Map([["w", head("1")]])).flatMap(turn => turnRail(turn, self, false)).flatMap(place => place.part === "record" ? [[place.row.key, place.answers]] : []);
+  expect(said).toEqual([["more", false], ["a", true], ["w", true]]);
+});
+
 test("a History read again keeps the turns it did not change", () => {
   const read = (words: string) => [row("b", 5, "review", { key: "new", part: "result" }, { text: words }), row("a", 1, "review", { key: "old", part: "result" })];
   const before = feedTurns(read("one"), new Map([["new", head("1")], ["old", head("1")]]));

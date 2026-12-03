@@ -294,7 +294,6 @@
     "goQuestion": "答える: あなたへの質問 1件、{{title}}",
     "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
-    "legend": "新しいものが上。<hand>↑</hand> は次の人へ渡した所（色は渡した人）",
     "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
     "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み込めませんでした",
@@ -341,11 +340,9 @@
         "changed": "変更",
         "comment": "記録",
         "confirm": "確認",
-        "dialogue": "会話",
         "done": "完了",
         "error": "エラー",
         "expired": "失効",
-        "instruction": "指示",
         "question": "質問",
         "reply": "返事",
         "report": "報告",
@@ -506,8 +503,6 @@
     },
     "head": {
       "asked": "<v>{{at}}</v> の依頼",
-      "question": "{{at}} に質問",
-      "report": "{{at}} に報告",
       "since": "依頼から {{time}}",
       "toQuestion": "依頼から質問まで {{time}}",
       "toReport": "依頼から報告まで {{time}}",
@@ -613,7 +608,8 @@
     },
     "skills": "スキル",
     "slip": {
-      "to": "{{task}} に指示が渡りました"
+      "answer": "{{task}} に回答が渡りました",
+      "to": "{{task}} に依頼が渡りました"
     },
     "stats": {
       "cacheRead": "キャッシュ読み取り",

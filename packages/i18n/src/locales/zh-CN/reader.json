@@ -294,7 +294,6 @@
     "goQuestion": "回答：给你的 1 个提问，{{title}}",
     "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
-    "legend": "最新的在上。<hand>↑</hand> 表示交给下一位的地方（颜色为交出者）",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问",
@@ -341,11 +340,9 @@
         "changed": "更改",
         "comment": "记录",
         "confirm": "验收",
-        "dialogue": "对话",
         "done": "已完成",
         "error": "错误",
         "expired": "已失效",
-        "instruction": "指示",
         "question": "提问",
         "reply": "回复",
         "report": "报告",
@@ -506,8 +503,6 @@
     },
     "head": {
       "asked": "<v>{{at}}</v> 的请求",
-      "question": "{{at}} 已提问",
-      "report": "{{at}} 已报告",
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
       "toReport": "从请求到报告 {{time}}",
@@ -613,7 +608,8 @@
     },
     "skills": "技能",
     "slip": {
-      "to": "已转交给 {{task}}"
+      "answer": "回答已转交给 {{task}}",
+      "to": "委托已转交给 {{task}}"
     },
     "stats": {
       "cacheRead": "缓存读取",

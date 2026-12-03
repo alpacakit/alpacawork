@@ -309,7 +309,6 @@
     "goQuestion": "Answer: 1 question for you, {{title}}",
     "goQuestionAt": "Answer: {{at}} {{title}}",
     "jumpToLatest": "Jump to latest",
-    "legend": "Newest on top. <hand>↑</hand> marks where one passed it on to the next (in the colour of who passed it)",
     "listQuestions_one": "List of {{count}} question for you",
     "listQuestions_other": "List of {{count}} questions for you",
     "questions_one": "Question for you · {{count}}",
@@ -358,11 +357,9 @@
         "changed": "Change",
         "comment": "Note",
         "confirm": "Review",
-        "dialogue": "Conversation",
         "done": "Done",
         "error": "Error",
         "expired": "Expired",
-        "instruction": "Instruction",
         "question": "Question",
         "reply": "Reply",
         "report": "Report",
@@ -526,8 +523,6 @@
     },
     "head": {
       "asked": "Request at <v>{{at}}</v>",
-      "question": "Asked at {{at}}",
-      "report": "Reported at {{at}}",
       "since": "Since the request: {{time}}",
       "toQuestion": "Request to question: {{time}}",
       "toReport": "Request to report: {{time}}",
@@ -649,7 +644,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Passed to {{task}}"
+      "answer": "Answer passed to {{task}}",
+      "to": "Request passed to {{task}}"
     },
     "stats": {
       "cacheRead": "Cache read",

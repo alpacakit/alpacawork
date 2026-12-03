@@ -301,7 +301,7 @@ test("Back lays the rows out as they were left: the newest report closed by hand
   const marks = new MutationObserver(() => placed.push(content().hasAttribute("data-placing")));
   marks.observe(content(), { attributes: true, attributeFilter: ["data-placing"] });
   vi.stubGlobal("ResizeObserver", class { constructor(private told: ResizeObserverCallback) {}
-    observe(target: Element) { queueMicrotask(() => this.told([{ target, borderBoxSize: [{ blockSize: target.getBoundingClientRect().height, inlineSize: 0 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver)); } unobserve() {} disconnect() {} });
+    observe(target: Element) { queueMicrotask(() => this.told([{ target, contentRect: target.getBoundingClientRect(), borderBoxSize: [{ blockSize: target.getBoundingClientRect().height, inlineSize: 0 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver)); } unobserve() {} disconnect() {} });
   await pressBack(); await flush();
   vi.unstubAllGlobals();
   marks.disconnect();

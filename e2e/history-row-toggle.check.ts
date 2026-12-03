@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, open, settleMotion } from './fixtures.ts';
+import { test, expect, open, readOnlyTest, settleMotion } from './fixtures.ts';
+import { seedInstruction } from './fixture/instruction.ts';
+import { patchTask } from './fixture/task-state.ts';
 
 /**
  * Opening and closing a History row moves nothing in its head (its time, kind, who and ⌄), whether its words stay
@@ -40,8 +42,16 @@ const frames = (page: Page, row: Locator) => row.evaluate(item => new Promise<{ 
 /** The largest step against the way the row goes (down while it opens, up while it closes). */
 const against = (seen: number[], opening: boolean) => Math.max(0, ...seen.slice(1).map((height, at) => (opening ? -1 : 1) * (height - seen[at]!)));
 
+// Rows that say more than their closed words, so they open (a row with nothing more to show is no toggle): an
+// instruction with a body under its first line, and a report with a body under its title.
+const REPORT = 'said-more';
+const openingRows = readOnlyTest(root => {
+  seedInstruction(root);
+  patchTask(root, 'T111', { logs: [{ id: REPORT, kind: 'reported', at: '2026-10-19T09:30:00.000Z', actor: { kind: 'human' }, fromState: null, toState: null,
+    title: 'Checked the originals', description: 'Two invoices need another look.\n\nThe reissued one repeats the number of the original.' }] });
+});
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`a History row's head stays still and the row moves one way as it opens and closes, at ${width}px`, async ({ page, runtime }) => {
+  openingRows(`a History row's head stays still and the row moves one way as it opens and closes, at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
     await open(page, runtime, '?agent=1&task=T111');
     const reader = page.locator('aside[data-reader-mode]:visible');
@@ -50,9 +60,9 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     for (const each of await head(rows).all()) if (await each.getAttribute('aria-expanded') === 'true') await each.click();
     await settleMotion(page);
     // An instruction, whose words go to its body, and a report, whose words stay in its head.
-    // Pinned by key: the instruction's head loses its words as it opens.
-    const keyOf = (prefix: string) => rows.filter({ has: page.locator('[data-row-words]') }).and(reader.locator(`li[data-report-key^="${prefix}"]`)).first().getAttribute('data-report-key');
-    const cases = [[await keyOf('request:'), true], [await keyOf('log:'), false]] as const;
+    // Pinned by key: the instruction's head loses its words as it opens. Both are rows that open.
+    const cases = [['request:review-instruction', true], [`log:T111:${REPORT}`, false]] as const;
+    for (const [key] of cases) await expect(head(reader.locator(`li[data-report-key="${key}"]`))).toHaveAttribute('aria-expanded', 'false');
     for (const [key, handed] of cases) {
       const row = reader.locator(`li[data-report-key="${key}"]`);
       await row.scrollIntoViewIfNeeded(); await settleMotion(page);
