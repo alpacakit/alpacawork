@@ -112,6 +112,48 @@
     "status": "maintenance"
   },
   {
+    "file": "apps/backend/src/control/check-catalog.ts",
+    "sql": "INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id) VALUES (?,?,?,?,?,?,?,?,?)",
+    "table": "check_catalog_events",
+    "line": 127,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/checklist-commands.ts",
+    "sql": "INSERT INTO checklist_reviews(request_id,item,version,generation) VALUES (?,?,?,?)",
+    "table": "checklist_reviews",
+    "line": 48,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/checklist-events.ts",
+    "sql": "INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)",
+    "table": "checklist_events",
+    "line": 11,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/checklist-events.ts",
+    "sql": "INSERT INTO checklist_submissions(log_id,task_id,through) WITH RECURSIVE branch(id) AS ( SELECT id FROM tasks WHERE external_id=? UNION ALL SELECT t.id FROM tasks t JOIN branch b ON t.parent_id=b.id ) SELECT ?,branch.id,coalesce((SELECT max(seq) FROM checklist_events e WHERE e.task_id=branch.id),0) FROM branch",
+    "table": "checklist_submissions",
+    "line": 56,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/checklist-migration.ts",
+    "sql": "INSERT INTO task_value_versions(task_id,field_id,replaced_at,value) VALUES (?,'conditions',?,?)",
+    "table": "task_value_versions",
+    "line": 46,
+    "status": "maintenance"
+  },
+  {
+    "file": "apps/backend/src/control/checklist-migration.ts",
+    "sql": "DELETE FROM task_values WHERE field_id='conditions'; DELETE FROM project_fields WHERE field_id='conditions'; DELETE FROM field_defs WHERE id='conditions';",
+    "table": "task_values",
+    "line": 64,
+    "status": "maintenance"
+  },
+  {
     "file": "apps/backend/src/control/dependencies.ts",
     "sql": "DELETE FROM task_dependencies WHERE task_id=?",
     "table": "task_dependencies",

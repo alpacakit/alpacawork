@@ -53,11 +53,11 @@ export function checklistPreview(items: readonly ChecklistItem[], includeOk = fa
 }
 
 export function captureChecklistSubmission(db: DatabaseSync, task: string, log: string): void {
-  db.prepare(`WITH RECURSIVE branch(id) AS (
+  db.prepare(`INSERT INTO checklist_submissions(log_id,task_id,through)
+    WITH RECURSIVE branch(id) AS (
       SELECT id FROM tasks WHERE external_id=?
       UNION ALL SELECT t.id FROM tasks t JOIN branch b ON t.parent_id=b.id
     )
-    INSERT INTO checklist_submissions(log_id,task_id,through)
     SELECT ?,branch.id,coalesce((SELECT max(seq) FROM checklist_events e WHERE e.task_id=branch.id),0) FROM branch`)
     .run(task, log);
 }
