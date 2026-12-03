@@ -44,7 +44,9 @@ if (prompt === 'measured') {
   usage('reply-1', 4);
   usage('reply-1', 4);
   usage('reply-2', 4);
+  // Through the daemon a tool-calling reply reads 0 until the daemon reports per-call counts.
   usage('reply-3', 0);
+  usage('reply-3', 5);
 }
 if (prompt === 'disconnect') process.exit(1);
 if (prompt === 'no-end') process.exit(0);

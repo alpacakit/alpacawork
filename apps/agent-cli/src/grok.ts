@@ -109,7 +109,9 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       const usage = usageRecord(event.usage);
       const tokens = callTokens(usage.output_tokens);
       const messageId = typeof event.messageId === 'string' && event.messageId ? event.messageId : null;
-      if (tokens !== null && (messageId === null || !active.measuredResponses.has(messageId))) {
+      // A reply is counted once, by the first nonzero count of its ID: through the daemon a tool-calling reply reads 0
+      // until per-call counts arrive, so a 0 neither counts nor closes its ID.
+      if (tokens && (messageId === null || !active.measuredResponses.has(messageId))) {
         if (messageId !== null) active.measuredResponses.add(messageId);
         this.emit(active, { type: 'model.output', tokens });
       }
