@@ -120,15 +120,17 @@ export function OpenTask({ task, onFollow }: { task: string; onFollow: (id: stri
 
 /**
  * The way to everything that was done for the turn, at the top of the card: what is read there most. Its last state is
- * kept while it is read, so what comes after it stays where it is.
+ * kept while it is read, so what comes after it stays where it is. `inTurn`: the card stands in its turn, under the
+ * divider and over the words it is for, so its way to the whole work is the work's details.
  */
-export function LiveFlow({ live, ask }: { live: LiveTurn; ask: { at: string; words: string } | null }) {
+export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: string; words: string } | null; inTurn?: boolean }) {
   const { t, clock } = useTurnWords();
   const { turn, read, work, all, any, pickAll, flow } = live;
   const end = useRef<HTMLDivElement>(null);
   useFadeIn(end, live.waiting);
   if (!turn || read.isError && !work) return null;
-  const foot = <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
+  const foot = inTurn ? <span className="min-w-0 flex-1">{t("turns.work")}</span>
+    : <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
   return <div data-live-flow className="overflow-clip rounded-t-md text-xs">
     <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-b border-rule *:h-9.75 narrow:*:h-10.75" />
       : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-b border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>

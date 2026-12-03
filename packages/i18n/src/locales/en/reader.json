@@ -309,7 +309,7 @@
     "goQuestion": "Answer: 1 question for you, {{title}}",
     "goQuestionAt": "Answer: {{at}} {{title}}",
     "jumpToLatest": "Jump to latest",
-    "legend": "Newest on top. ↑ marks where one passed it on to the next (in the colour of who passed it)",
+    "legend": "Newest on top. <hand>↑</hand> marks where one passed it on to the next (in the colour of who passed it)",
     "listQuestions_one": "List of {{count}} question for you",
     "listQuestions_other": "List of {{count}} questions for you",
     "questions_one": "Question for you · {{count}}",
@@ -364,12 +364,14 @@
         "expired": "Expired",
         "instruction": "Instruction",
         "question": "Question",
+        "reply": "Reply",
         "report": "Report",
         "request": "Request",
         "review": "Report",
         "run_end": "Stopped",
         "urgent": "Urgent",
-        "withdrawn": "Withdrawn"
+        "withdrawn": "Withdrawn",
+        "work": "Work"
       },
       "older": "Show {{n}} earlier",
       "openTask": "Open “{{task}}”",
@@ -523,11 +525,12 @@
       "only": "Show only {{who}}"
     },
     "head": {
-      "and": " · ",
       "asked": "Request at <v>{{at}}</v>",
       "question": "Asked at {{at}}",
       "report": "Reported at {{at}}",
-      "tokens": "<v>{{tokens}}</v> tokens",
+      "since": "Since the request: {{time}}",
+      "toQuestion": "Request to question: {{time}}",
+      "toReport": "Request to report: {{time}}",
       "working": "Working"
     },
     "instructionWork": "See the work that followed",

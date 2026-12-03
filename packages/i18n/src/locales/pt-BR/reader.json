@@ -325,7 +325,7 @@
     "goQuestion": "Responder: 1 pergunta para você, {{title}}",
     "goQuestionAt": "Responder: {{at}} {{title}}",
     "jumpToLatest": "Ir para o mais recente",
-    "legend": "O mais novo no topo. ↑ marca onde foi passado ao próximo (na cor de quem passou)",
+    "legend": "O mais novo no topo. <hand>↑</hand> marca onde foi passado ao próximo (na cor de quem passou)",
     "listQuestions_one": "Lista com {{count}} pergunta para você",
     "listQuestions_many": "Lista com {{count}} perguntas para você",
     "listQuestions_other": "Lista com {{count}} perguntas para você",
@@ -382,12 +382,14 @@
         "expired": "Expirada",
         "instruction": "Instrução",
         "question": "Pergunta",
+        "reply": "Retorno",
         "report": "Relatório",
         "request": "Solicitação",
         "review": "Relatório",
         "run_end": "Parada",
         "urgent": "Urgente",
-        "withdrawn": "Retirada"
+        "withdrawn": "Retirada",
+        "work": "Trabalho"
       },
       "older": "Mostrar {{n}} anteriores",
       "openTask": "Abrir “{{task}}”",
@@ -544,11 +546,12 @@
       "only": "Mostrar só {{who}}"
     },
     "head": {
-      "and": " · ",
       "asked": "Solicitação às <v>{{at}}</v>",
       "question": "Perguntou às {{at}}",
       "report": "Relatou às {{at}}",
-      "tokens": "<v>{{tokens}}</v> tokens",
+      "since": "Desde a solicitação: {{time}}",
+      "toQuestion": "Da solicitação à pergunta: {{time}}",
+      "toReport": "Da solicitação ao relato: {{time}}",
       "working": "Trabalhando"
     },
     "instructionWork": "Ver o trabalho que se seguiu",

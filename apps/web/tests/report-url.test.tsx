@@ -92,7 +92,9 @@ test("a URL's event opens that row, scrolls to it and flashes it, once", async (
   expect(toggle("request:Q1").getAttribute("aria-expanded")).toBe("true");
   expect(row("request:Q1").textContent).toContain("Instruction continued");
   expect(scrolled).toEqual(["request:Q1"]);
-  expect(row("request:Q1").querySelector("[data-report-line]")).not.toBeNull();
+  // Lit as a row pointed at is: its own line goes full, and no line is laid over it.
+  expect(row("request:Q1").querySelector<HTMLElement>("[data-record]")?.dataset.lit).toBe("true");
+  expect(row("request:Q1").querySelector("[data-report-line]")).toBeNull();
   // The jump is used up: a later redraw of the column does not scroll back to it.
   expect(useTimeView.getState().picked).toBeNull();
   expect(event()).toBe("request:Q1");
@@ -192,8 +194,8 @@ test("a failed first History page keeps the jump, so the retry button's reading 
   expect(useTimeView.getState().picked).toEqual({ taskId: "T1", key: "request:Q1" });
 });
 
-/** A question waiting on you is drawn in your colour; once answered, whichever way, it is quiet. The column's line
- * when it is jumped to and the list's mark for the same record take that one colour. */
+/** A question waiting on you is drawn in your colour; once answered, whichever way, it is quiet. Jumped to, the column's
+ * line takes the colour its mark has: the wait's while it waits on you as the list's mark does, its party's once quiet. */
 test.each([
   { answer: "none", state: "doing", reason: "question", after: [] },
   { answer: "a choice", state: "doing", reason: "question", after: [{ id: "Q3", kind: "answered" as const, questionId: "L3", description: "1-Option1 Check the original" }] },
@@ -215,20 +217,21 @@ test.each([
     placements: [placement], requests: reply ? [reply] : [],
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
-  const tone = waiting ? "turn" : "quiet";
-  expect(row("log:T1:L3").querySelector("[data-report-line]")?.getAttribute("class")).toContain(TONE[tone]);
+  expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   const mark = laneMarks(history).find(each => each.event.key === "log:T1:L3");
   // On the list it is marked only while it waits on you; the column keeps it as a quiet row.
   expect(mark && compactMark(mark.event)?.tone).toBe(waiting ? "turn" : undefined);
 });
 
-test("a progress report's line stays in the working colour, and the list does not mark it", async () => {
+test("a progress report's line stays in its party's colour as its mark does, and the list does not mark it", async () => {
   const progress = logEntry({ id: "L3", kind: "reported", at: "2026-10-10T13:00:00Z", actor: owner, fromState: "doing", toState: "doing", title: "Checking" });
   const data = screenData(tree({ tasks: [dto({ state: "doing", log: [progress] })], placements: [placement], requests: [],
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
-  expect(row("log:T1:L3").querySelector("[data-report-line]")?.getAttribute("class")).toContain(TONE.working);
+  expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   expect(laneMarks(history)).toEqual([]);
 });

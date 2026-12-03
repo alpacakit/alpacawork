@@ -294,7 +294,7 @@
     "goQuestion": "回答：给你的 1 个提问，{{title}}",
     "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
-    "legend": "最新的在上。↑ 表示交给下一位的地方（颜色为交出者）",
+    "legend": "最新的在上。<hand>↑</hand> 表示交给下一位的地方（颜色为交出者）",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问",
@@ -347,12 +347,14 @@
         "expired": "已失效",
         "instruction": "指示",
         "question": "提问",
+        "reply": "回复",
         "report": "报告",
         "request": "委托",
         "review": "报告",
         "run_end": "已停止",
         "urgent": "紧急",
-        "withdrawn": "已撤回"
+        "withdrawn": "已撤回",
+        "work": "工作"
       },
       "older": "显示更早的 {{n}} 条",
       "openTask": "打开“{{task}}”",
@@ -503,11 +505,12 @@
       "only": "仅显示 {{who}}"
     },
     "head": {
-      "and": "・",
       "asked": "<v>{{at}}</v> 的请求",
       "question": "{{at}} 已提问",
       "report": "{{at}} 已报告",
-      "tokens": "令牌 <v>{{tokens}}</v>",
+      "since": "自请求起 {{time}}",
+      "toQuestion": "从请求到提问 {{time}}",
+      "toReport": "从请求到报告 {{time}}",
       "working": "工作中"
     },
     "instructionWork": "查看之后的工作",

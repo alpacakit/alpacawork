@@ -40,7 +40,7 @@ for (const [language, width] of [['en', 1440]] as ['en' | 'ja', number][]) test.
     expect(words.scroll).toBeLessThanOrEqual(words.client);
     const request = page.locator(`[data-report-key="request:${h.requestId}"]`);
     await expect(request).toContainText('Do the work');
-    const api = await (await page.request.get(runtime.origin + `/api/task/history?task=${h.y.id}&children=1&limit=80`)).json();
+    const api = await (await page.request.get(runtime.origin + `/api/task/history?task=${h.y.id}&mode=latest`)).json();
     expect(api.events.filter((e: { id: string }) => e.id === h.child.runId)).toEqual([
       // The Run that ended writes its row: the Task's responsible, by what it ran with (none recorded here).
       { id: h.child.runId, kind: 'run_end', taskId: h.y.id, fromChild: false, at: h.f.run(h.child).ended_at,

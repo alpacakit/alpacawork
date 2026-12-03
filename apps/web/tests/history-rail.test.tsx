@@ -1,0 +1,167 @@
+import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { useViewStore } from "../src/state/view-store";
+import { useTimeView } from "../src/state/time-view";
+import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
+import { turnResources } from "../src/data/turns";
+import { dto, historyFixture, screenData, TestWorkspace, tree } from "./fixtures";
+
+beforeAll(() => startI18n());
+afterEach(cleanup);
+
+async function inEnglish() {
+  const was = i18n.language;
+  await i18n.changeLanguage("en");
+  onTestFinished(async () => { await i18n.changeLanguage(was); });
+}
+
+/**
+ * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
+ * newer one's work (1.2M tokens) hangs folded under its report.
+ */
+async function twoTurns() {
+  await inEnglish();
+  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
+  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
+  const events = historyFixture([
+    { id: "E1", kind: "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
+    { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
+    { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
+    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
+  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
+  const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
+  const base = screenData(tree({ tasks: [dto()] }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
+      { pages: [{ events, nextBefore: null, turns: { D1: head("2026-09-24T05:00:00Z"), D0: head("2026-09-24T04:00:00Z") } }], pageParams: [null] });
+    for (const key of ["D1", "D0"]) queryClient.setQueryData(turnResources.work(base.info.root, "T1", key).queryKey, { work } as never); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
+  await waitFor(() => expect(row("D0")).not.toBeNull());
+  return { row, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
+}
+
+test("a turn's summary says each figure with its label, in one colour and weight", async () => {
+  const { turn } = await twoTurns();
+  const summary = await waitFor(() => {
+    const found = turn("D1").querySelector<HTMLElement>("[data-turn-summary]");
+    expect(found?.textContent).toContain("tokens in all");
+    return found!;
+  });
+  expect(summary.textContent).toMatch(/^Reported at .+Request to report: 9 min.*1\.2M tokens in all$/);
+  // No figure stands out from its words: nothing in it takes the ink or a weight of its own.
+  expect(summary.querySelector(".text-ink, [class*='font-']")).toBeNull();
+});
+
+test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {
+  const { row, turn } = await twoTurns();
+  // The divider of the older turn carries on the line the newer one ends in (your words to the Coordinator: yours; its
+  // reply stands on its own row above them).
+  const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
+  expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
+  expect(join.className).toContain("-top-2 bottom-0");
+  // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
+  const first = row("E0");
+  expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
+  expect(first.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
+  // The newest turn of the day has nothing on the rail above it to carry on.
+  expect(turn("D1").querySelector("[data-rail-join]")).toBeNull();
+});
+
+test("a hand-over is one line in one colour from the row's foot through its mark to a filled head, and the line above stops short of it", async () => {
+  const { row } = await twoTurns();
+  // The instruction handed what it says to the work above it: its line rises from its foot to its top, with no line
+  // carried on, and ends in a head 4px into the room above.
+  const instruction = row("R0"), line = instruction.querySelector<HTMLElement>(":scope > [data-rail-line]")!, head = instruction.querySelector<SVGElement>(":scope > [data-rail-hand]")!;
+  expect(instruction.querySelector(":scope > [data-rail-join]")).toBeNull();
+  expect(line.className).toContain("top-px");
+  expect(head.getAttribute("class")).toContain("-top-1");
+  // The head is filled, and it and the line take the one colour the row sets (--rail-ink).
+  expect(head.querySelector("path")?.getAttribute("fill")).toBe("currentColor");
+  expect(head.getAttribute("class")).toContain("text-(--rail-ink)");
+  expect(line.className).toContain("bg-(--rail-ink)");
+  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]");
+  // The mark stands on the line: no disc of the ground is cut out round it.
+  const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
+  expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
+  expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
+  // The work above it was handed that: its line stops 8px short of its foot, 4px clear of the head, and it hands on too.
+  const work = document.querySelector<HTMLElement>('[data-work-row="D0"]')!;
+  expect(work.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  expect(work.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  // Your words under the instruction were handed nothing by a row under them: their line runs to their foot.
+  expect(row("D0").querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-0");
+});
+
+test("rows keep room after what they say, and a row that starts a new exchange in its turn stands further down", async () => {
+  const { row, turn } = await twoTurns();
+  // 14px after a closed row's words: its head's 10px and 4px of its own.
+  expect(row("R0").className).toMatch(/(^| )pb-1( |$)/);
+  expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
+  // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
+  expect(turn("D0").querySelector("li.mt-3")).toBeNull();
+  // The divider stands further from the turn above than rows do from each other (that turn's 8px foot and 14px here),
+  // and as far from its first row as its figures stand under it leaves room for: 14px under them.
+  expect(turn("D1").className).toMatch(/(^| )pb-2( |$)/);
+  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-3.5 pb-3.5");
+  expect(turn("D1").querySelector("[data-turn-summary]")?.className).toContain("mt-1.5");
+});
+
+test("the legend shows the hand-over's head as the rail draws it, and still says the arrow aloud", async () => {
+  await twoTurns();
+  const legend = document.querySelector<HTMLElement>("[data-rail-legend]")!;
+  expect(legend.querySelector("[data-legend-hand][aria-hidden] [data-rail-hand] path")?.getAttribute("fill")).toBe("currentColor");
+  expect(legend.querySelector(".sr-only")?.textContent).toBe("↑");
+  expect(legend.textContent).toContain("Newest on top. ↑ marks where");
+});
+
+test("a row pointed at says its own line and words more strongly, not its state's colour, and the work under it is a row apart", async () => {
+  const { row } = await twoTurns();
+  const report = row("E1");
+  act(() => useTimeView.getState().hover("T1", report.dataset.reportKey!));
+  const record = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
+  await waitFor(() => expect(record.dataset.lit).toBe("true"));
+  // Nothing is laid over the rail: no line for the pointer, none for a state.
+  expect(document.querySelector("[data-hover-line]")).toBeNull();
+  expect(document.querySelector("[data-report-line]")).toBeNull();
+  // The row's line goes full while its record is pointed at or lit, on the line alone, by a sibling rule: the row's own
+  // colour (--rail-ink) stays, so nothing else in the row is styled again. The work under the report is a row of its own,
+  // so pointing at it lights only its own line and head.
+  const article = report.querySelector<HTMLElement>(":scope > article")!;
+  expect(article.dataset.lit).toBe("true");
+  expect(article.className).toContain("peer/record");
+  expect(report.querySelector(":scope > article ~ [data-rail-line]")?.className).toContain("peer-data-lit/record:bg-(--tint)");
+  expect(report.className).not.toContain("has-[");
+  expect(report.querySelectorAll(":scope > [data-rail-line]")).toHaveLength(1);
+  expect(report.querySelector("[data-turn-work]")).toBeNull();
+  const work = document.querySelector<HTMLElement>('[data-work-row="D1"]')!;
+  expect(work.querySelector(":scope > article[data-record] [data-turn-work]")).not.toBeNull();
+  expect(work.querySelector(":scope > article.peer\\/record ~ [data-rail-line]")?.className).toContain("peer-hover/record:bg-(--tint)");
+});
+
+test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
+  const { row } = await twoTurns();
+  // The newest report stands open.
+  const report = row("E1");
+  const copy = within(report).getByRole("button", { name: "Copy" });
+  expect(copy.closest("[data-disclosure-body]")).toBeNull();
+  expect(copy.parentElement?.querySelector(":scope > button[aria-expanded='true']")).not.toBeNull();
+  expect(within(row("R1")).queryByRole("button", { name: "Copy" })).toBeNull();
+});
+
+test("an address naming a dialogue opens its reply's row with your words", async () => {
+  const { row } = await twoTurns();
+  const words = row("D0"), key = words.dataset.reportKey!;
+  const reply = document.querySelector<HTMLElement>(`li[data-reply-of="${key}"]`)!;
+  const head = (li: HTMLElement) => li.querySelector(":scope > article > [data-record] > div > button[aria-expanded]")!;
+  expect(head(reply).getAttribute("aria-expanded")).toBe("false");
+  act(() => useViewStore.getState().setEvent(key));
+  await waitFor(() => expect(head(words).getAttribute("aria-expanded")).toBe("true"));
+  expect(head(reply).getAttribute("aria-expanded")).toBe("true");
+});

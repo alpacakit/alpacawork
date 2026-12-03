@@ -7,7 +7,7 @@ import { test, expect, open, settleMotion } from './fixtures.ts';
  * grows while it opens and only shrinks while it closes, so the rows under it never jump one way and glide back. Its words
  * are drawn on every frame of the way, in the head or in the body.
  */
-const head = (row: Locator) => row.locator('article > div > button[aria-expanded]');
+const head = (row: Locator) => row.locator('article > [data-record] > div > button[aria-expanded]');
 const parts = (row: Locator) => row.evaluate(item => {
   const top = item.getBoundingClientRect().top, at = (selector: string) => {
     const part = item.querySelector(`article button[aria-expanded] ${selector}`);
@@ -86,7 +86,8 @@ test("a closed History row's tags draw their words whole, each mark on its words
   await settleMotion(page);
   const tags = await ends.evaluateAll(rows => rows.flatMap(row => [...row.querySelectorAll('[data-row-end]')].flatMap(tag => {
     // The open Task's own tag is only its mark where its Run has no agent.
-    const words = [...tag.querySelectorAll<HTMLElement>('[data-agent-name], [data-row-party], [data-row-task]')];
+    // Between two ends a phone's row draws neither's agent: what is not drawn is not measured.
+    const words = [...tag.querySelectorAll<HTMLElement>('[data-agent-name], [data-row-party], [data-row-task]')].filter(word => word.getClientRects().length > 0);
     if (!words.length) return [];
     // What clips round the words: every box up to the row that cuts what overflows it up or down.
     let top = -Infinity, bottom = Infinity;

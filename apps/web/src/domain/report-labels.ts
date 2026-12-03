@@ -49,3 +49,13 @@ export function ownWords(text: string): string {
   }
   return rest?.trim() || text;
 }
+
+/**
+ * An instruction's words as its closed row says them, on one run of text: what the Coordinator asked in its own words
+ * (ownWords). An instruction that is your words alone, all of it a Markdown quote, says those words: the quote's marks
+ * (`>` at each line's start) are how it was written, not what it says. A `>` right before anything
+ * else (">= 3") is the text's own and stays.
+ */
+export function previewWords(text: string): string {
+  return ownWords(text).replace(/^[ \t]*(?:>(?!=)[ \t]?)+/gm, '').replace(/\s+/g, ' ').trim();
+}

@@ -30,12 +30,13 @@ const REACH = "relative narrow:before:absolute narrow:before:inset-x-0 narrow:be
 const Outlined = ({ mark, children }: { mark: ReactNode; children: ReactNode }) =>
   <><TextMark>{mark}</TextMark><span className="min-w-0 cap-box pb-[calc((--spacing(3.5)-1cap)/2)]">{children}</span></>;
 
-/** `apart`: under a whole answer, a slip is a part, not a line of its words: it stands off them by the room round a part (more
- * than between paragraphs), nearer the answer's signature under it. */
+/** `apart`: under a whole answer, the slips are a block of it, as a paragraph is: they stand off its words by the room
+ * between blocks, and the answer's signature stands off them by the same (ANSWER_FOOT), so a slip sits midway between
+ * the two rather than on the signature. */
 export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Handoff; quiet: boolean; apart?: boolean }) {
   const { t } = useTranslation("ui");
   if (!handoff) return null;
-  return <div data-coordinator-handoff className={cn(apart ? "mt-4" : "mt-type-close", "flex flex-col items-start gap-1.5 narrow:gap-3")}>
+  return <div data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", "flex flex-col items-start gap-1.5 narrow:gap-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} quiet={quiet} />
         : <span key={slip.task} data-handoff="refused" className={cn(OUTLINED, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>

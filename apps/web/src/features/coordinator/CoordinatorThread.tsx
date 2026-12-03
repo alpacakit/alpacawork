@@ -83,6 +83,12 @@ function Exchange({ turn, open, skills, joined, mark, fold, reply }: { turn: Sen
     <div data-coordinator-reply className="mt-type-block">{reply}</div>
   </>;
 }
+/**
+ * The room over an answer's signature. Under the answer's words it is a head's room, as "you" keeps over a message. Under
+ * the answer's slips (HandoffLines) it is the room between blocks, the room the slips keep from the words: a slip's box
+ * has no leading of its own to stand it off, so a head's room would set the signature against it.
+ */
+const ANSWER_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
 /** On its way or at work: said on the message's one delivery line, not an answer yet. */
 const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.status === "sending" || turn.status === "running";
 function Answer({ turn, retry, handoff, quiet }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; handoff: Handoff; quiet: boolean }) {
@@ -93,7 +99,7 @@ function Answer({ turn, retry, handoff, quiet }: { turn: CoordinatorTurn; retry:
     return <div>
       <AnswerBody turn={turn} />
       <HandoffLines handoff={handoff} quiet={quiet} apart />
-      <div data-coordinator-answer-meta className="mt-type-close flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+      <div data-coordinator-answer-meta className={cn(handoff ? ANSWER_FOOT.slips : ANSWER_FOOT.words, "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
         <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
         {turn.answeredAt && <><time dateTime={turn.answeredAt} className="cap-box tabular-nums">{messageTime(turn.answeredAt, i18n.language)}</time>

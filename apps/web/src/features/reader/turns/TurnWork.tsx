@@ -41,7 +41,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 });
 
-export type TurnWorkProps = { /** It hangs under the report or question it produced, folded to its head line until opened. */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It stands under the report or question it produced, folded to its head line until opened. */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
@@ -117,7 +117,10 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded
   // under its result, it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
-  const frame = `${hang ? "mt-2.5 mb-1 ml-5" : "my-2 ml-(--gutter)"} overflow-clip rounded-md bg-well text-xs`;
+  // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at.
+  // Its ground is the well's colour laid on the page's, not see-through: pointed at, its row takes a ground of its
+  // own (WorkRow) and the box stays the step lighter it is. The room under it is its row's.
+  const frame = "mt-2 overflow-clip rounded-md bg-[color-mix(in_oklab,var(--hover)_70%,var(--lit))] text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
@@ -152,7 +155,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       {hang ? <span className="flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span> : columns}</span>;
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={turn.result} taskId={turn.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
-    {!quiet && <>{hang ? <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="group/row block w-full text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button> : line}
+    {/* Folded, its head is what a press opens: pointed at, it takes the step the working card's rows take (ink 6%); the
+        app's hover ground is hardly a step over the well's own. */}
+    {!quiet && <>{hang ? <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="group/row block w-full text-left hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button> : line}
     <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0"><LiveAgents live={head.live} work={work} rows={rows} open={all ? null : open} wide={whole || inRest} setWide={setWhole} pick={pick} under={flow} foot={everyone} /></DisclosureBody></>}
     {quiet && everyone}</div></>;
 });

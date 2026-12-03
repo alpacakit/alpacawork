@@ -181,8 +181,8 @@ try {
           await page.addInitScript(target=>{(window as any).probe={armed:true,start:0,target};},listTarget);
           await measure(page,cdp,'list',round,device,listTarget,()=>page.goto(server!.url+'/?agent=1',{waitUntil:'domcontentloaded'}),true);
           const row=page.locator('[data-read="T2"]').first();await row.scrollIntoViewIfNeeded();
-          await measure(page,cdp,'detail',round,device,{visible:'[data-report-feed] [data-report-key] article > div > button',task:'T2',exists:'[data-history-ready=true]'},()=>tap(page,row,mobile));
-          const cards=page.locator('[data-report-key] article > div > button[aria-expanded="false"]');
+          await measure(page,cdp,'detail',round,device,{visible:'[data-report-feed] [data-report-key] article > [data-record] > div > button',task:'T2',exists:'[data-history-ready=true]'},()=>tap(page,row,mobile));
+          const cards=page.locator('[data-report-key] article > [data-record] > div > button[aria-expanded="false"]');
           const card=cards.first();await card.scrollIntoViewIfNeeded();
           const key=await card.evaluate(el=>el.closest('[data-report-key]')!.getAttribute('data-report-key'));
           const target={visible:`[data-report-key="${key}"] [data-report-card-open=""]`,textSelector:`[data-report-key="${key}"] [data-disclosure-body][data-open="true"] p`,text:'Fictional'};
