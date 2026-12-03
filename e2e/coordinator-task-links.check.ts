@@ -10,7 +10,8 @@ async function talking(page: Page, runtime: { root: string; origin: string }) {
   configureCoordinator(runtime.root);
   const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
   const sent = await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: {
-    conversationId: conversation.id, id: crypto.randomUUID(), text: 'T11 markdown-answer', attachments: [],
+    // Longer than half a phone's screen, so the conversation scrolls as a real one does.
+    conversationId: conversation.id, id: crypto.randomUUID(), text: `T11 markdown-answer${'\n\nA line of the message.'.repeat(12)}`, attachments: [],
   } });
   expect(sent.ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,
@@ -36,8 +37,10 @@ for (const screen of [
     await talking(page, runtime);
     const link = panel(page).locator('[data-ask-answer] [data-task-reference="T11"]');
     await expect(link).toHaveCount(1);
+    let pressedAt: number | undefined;
     const follow = async () => {
       await link.scrollIntoViewIfNeeded();
+      pressedAt = (await link.boundingBox())!.y;
       if (screen.phone) await openReference(link, { tap: true });
       else {
         await link.hover();
@@ -60,6 +63,8 @@ for (const screen of [
       const sheet = (await page.locator('[data-sheet]').boundingBox())!;
       expect(sheet.y).toBe(0); expect(sheet.height).toBe(screen.height);
       expect(Math.abs(geometry.panel.y - screen.height / 2)).toBeLessThanOrEqual(1);
+      // Making room for the task, the conversation's top edge comes down over it: what was pressed stays where it was.
+      expect(Math.abs((await link.boundingBox())!.y - pressedAt!)).toBeLessThanOrEqual(1);
       expect(geometry.input.bottom).toBe(screen.height);
       expect(geometry.panel.bottom).toBeLessThanOrEqual(geometry.input.top + 1);
       const hits = await page.evaluate(({ width, height }) => ({

@@ -176,9 +176,10 @@ const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
  * so the first line read is not pressed against them. On a computer its ground moves the frame, with the grip shown
  * near its top, by the pane's edge it moves. Its height is the surface's (--pane-head: on what scrolls on a computer,
  * on the whole sheet on a phone, whose grip reads it too), so what is placed under it in the thread reads it from there.
+ * On a phone it is not drawn while the sheet's top edge glides to the lower half (`data-sheet-top`, PhoneSheet).
  */
 function PanelHead({ grip, children }: { grip?: boolean; children?: React.ReactNode }) {
-  return <div data-card-grab data-frame-ground={grip || undefined} data-coordinator-panel-head
+  return <div data-card-grab data-frame-ground={grip || undefined} data-coordinator-panel-head data-sheet-top
     className={cn("pane-head-fade sticky top-0 z-10 h-(--pane-head) flex-none touch-none bg-raised", grip && "cursor-grab [[data-coordinator-held]_&]:cursor-grabbing")}>
     {grip && <FrameGrip className="top-0.5" touch />}
     {children}

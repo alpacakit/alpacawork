@@ -4,7 +4,7 @@ import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { duration, easing, reducedMotion } from "@/lib/motion";
+import { duration, easing, glideTop, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 
 import { leaveSheet } from "@/lib/sheet-motion";
@@ -46,9 +46,34 @@ export const conversationExtent = sheetExtent("alpacawork.coordinatorExtent");
 const HALF_SCREEN = "alpacawork:coordinator-half-screen";
 /** How long a tap's words on how a sheet is sized stay: two short lines, read through. */
 const HINT_MS = 4000;
-/** Ask the mounted phone sheet to keep the conversation and input in the lower half. */
+/**
+ * Ask the mounted phone sheet to keep the conversation and input in the lower half. Its top edge glides there (glideTop)
+ * as the task rises behind it, and what it shows stays where it is as far as its scroll allows: the place just pressed
+ * does not move.
+ */
 export function fitPhoneSheetToLowerHalf() {
   dispatchEvent(new Event(HALF_SCREEN));
+}
+
+/** How far what it shows could scroll were it laid out `height` px tall (measured so, then put back). */
+function scrollRoomAt(sheet: HTMLElement, scroll: HTMLElement, height: number) {
+  const was = sheet.style.height;
+  sheet.style.height = `${height}px`;
+  const room = scroll.scrollHeight - scroll.clientHeight;
+  sheet.style.height = was;
+  return room;
+}
+
+/**
+ * Laid out `grew` px taller at its top, what it shows moves as much down its scroll, so it stays where it is seen.
+ * Returns how far it could not: what it shows has moved that much up.
+ */
+function keepFoot(sheet: HTMLElement, grew: number) {
+  const scroll = sheet.querySelector<HTMLElement>("[data-card-scroll]");
+  if (!scroll || !grew) return 0;
+  const was = scroll.scrollTop;
+  scroll.scrollTop = was - grew;
+  return grew - (was - scroll.scrollTop);
 }
 
 /**
@@ -86,11 +111,19 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   const store = given ?? opening;
   const extent = useDeviceValue(store);
   const [roomyScreen, setRoomyScreen] = useState(roomyHeight);
+  // The height drawn when it was given one from elsewhere (the lower half), while its top edge glides from there.
+  const [glideFrom, setGlideFrom] = useState<number | null>(null);
   // Keep the same keyboard-free height basis as the sheet's default. Only rendering is capped by the current room.
   // Only the conversation is asked to keep to the lower half.
   useLayoutEffect(() => {
     if (store !== conversationExtent) return;
-    const half = () => conversationExtent.set(Math.round(roomyScreen / 2));
+    const half = () => {
+      const sheet = own.current;
+      // A glide to a height let go by the hand ends first, so the height it starts from stays where it is drawn.
+      settling.current?.cancel();
+      if (sheet && latest.current.expanded && !sheet.hasAttribute("data-sheet-sizing")) setGlideFrom(from => from ?? sheet.offsetHeight);
+      conversationExtent.set(Math.round(roomyScreen / 2));
+    };
     addEventListener(HALF_SCREEN, half);
     return () => removeEventListener(HALF_SCREEN, half);
   }, [roomyScreen, store]);
@@ -121,7 +154,8 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   const kept = extent === null ? roomyScreen * first : extent - below;
   const resting = within(kept);
   // Held, it follows the hand under its least too (down to nothing), so letting go there is seen before it happens.
-  const height = held === null ? resting : Math.round(Math.max(0, Math.min(held, most)));
+  // Gliding, it is laid out as tall as the taller end of the way, and a clip shows as much of it as the edge has come to.
+  const height = held !== null ? Math.round(Math.max(0, Math.min(held, most))) : glideFrom !== null ? Math.max(glideFrom, resting) : resting;
   const least = Math.min(LEAST, most);
   // As tall as it is drawn for a height: no more than the room over the input, under the entrance's room and the bar over the
   // list (while it is shown), so neither stands over the other's controls.
@@ -135,6 +169,35 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     settling.current?.cancel();
     latest.current.store.set(height + latest.current.below);
   };
+  // The glide under way (its ending) and the height it is laid out at meanwhile. Each change of the height it is laid out
+  // at moves what it shows by as much the other way (keepFoot), so its top edge alone moves, uncovering or covering.
+  const gliding = useRef<{ stop: () => void; tall: number; to: number; below: number; most: number } | null>(null);
+  useLayoutEffect(() => {
+    const sheet = own.current!;
+    if (glideFrom === null) {
+      const was = gliding.current;
+      gliding.current = null;
+      if (!was) return;
+      was.stop();
+      keepFoot(sheet, sheet.offsetHeight - was.tall);
+      return;
+    }
+    const tall = sheet.offsetHeight, scroll = sheet.querySelector<HTMLElement>("[data-card-scroll]");
+    // What its scroll cannot take up of the edge's way, what it shows moves with the edge: grown, from where it was down
+    // to where it is now laid out; to shrink, down to where it will be once laid out at its height.
+    const missed = keepFoot(sheet, tall - glideFrom);
+    const room = scroll && tall > resting ? scrollRoomAt(sheet, scroll, resting) - scroll.scrollTop : 0;
+    const content = { element: scroll, from: missed, to: Math.max(0, tall - resting - room) };
+    // Landed, it is laid out at its height (the ending above, in the render that follows, even when it does not move).
+    gliding.current = { tall, to: resting, below, most, stop: glideTop(sheet, glideFrom, resting, [...sheet.querySelectorAll("[data-sheet-grip], [data-sheet-top]")], content,
+      () => setGlideFrom(null)) };
+  }, [glideFrom]);
+  // The heights it goes by changing on the way (the keyboard closing, the input growing), it lands where it is at once:
+  // the clip was measured for the heights it started with.
+  useLayoutEffect(() => {
+    const was = gliding.current;
+    if (was && (was.to !== resting || was.below !== below || was.most !== most)) setGlideFrom(null);
+  }, [resting, below, most]);
   // What it holds is drawn into it from elsewhere in the tree (a portal), so React's handlers here never hear a press
   // on a part of it marked to size it: the sheet listens on its own element.
   useEffect(() => {
@@ -172,6 +235,8 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     // entrance's room and the bar it may be shorter than the height it keeps), so the hand moves it from where it is seen.
     // It takes the focus: a keyboard dismissed by that can enlarge the room, and it keeps following the height it took.
     const begin = (id: number, x: number, y: number, at: number, pull = false, gain = 1, tip = false) => {
+      // Taken on its glide, it is where the glide goes.
+      if (gliding.current) flushSync(() => setGlideFrom(null));
       const drawn = sheet.offsetHeight;
       drag = { id, x, y, from: drawn, to: null, far: 0, gain, trail: [[at, drawn]], opening: folds.current, pull, tip };
       take(drawn, Math.min(latest.current.least, drawn));
