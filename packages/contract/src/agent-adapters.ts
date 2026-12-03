@@ -69,16 +69,18 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
     defaultParams: { model: ['opus', 'fable', 'sonnet', 'haiku'], effort: ['medium', 'high', 'low', 'xhigh', 'max'] },
     prefix: ['claude'], fixedEnv: ['CLAUDE_CONFIG_DIR'], defaultEnv: ['ANTHROPIC_API_KEY'],
     system: { start: ['session'], resume: ['session'] },
+    // The agent's own subagents run outside alpacawork's placements, so the defaults leave them out.
     options: {
-      start: '[--model {model}] [--effort {effort}] -p --session-id {session} --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-mode bypassPermissions --permission-prompts none',
-      resume: '[--model {model}] [--effort {effort}] -p --resume {session} --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-mode bypassPermissions --permission-prompts none',
+      start: '[--model {model}] [--effort {effort}] -p --session-id {session} --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-mode bypassPermissions --permission-prompts none --disallowedTools Agent,Workflow',
+      resume: '[--model {model}] [--effort {effort}] -p --resume {session} --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-mode bypassPermissions --permission-prompts none --disallowedTools Agent,Workflow',
     }, referenceUrl: 'https://code.claude.com/docs/en/cli-reference',
   },
+  // `agents.enabled=false` leaves out Codex's own subagents, as `--disallowedTools` does for Claude.
   codex: bridge('codex', {
     model: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'],
-  }, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -s danger-full-access -o {result}',
-  '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -s danger-full-access resume -o {result} -- {session}',
+  }, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access -o {result}',
+  '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access resume -o {result} -- {session}',
   'https://learn.chatgpt.com/docs/cli/reference', ['OPENAI_API_KEY'], ['CODEX_HOME'],
   { auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
     compaction: { instructions: false, needsModel: false },
