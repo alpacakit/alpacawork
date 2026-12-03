@@ -48,10 +48,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       rememberedTop = area.scrollTop;
       anchor = null; pressed = null;
       takeBack();
-      if (placing.current || area.scrollTop <= 0) return;
+      const scrollTop = area.scrollTop;
+      if (placing.current || scrollTop <= 0) return;
+      const columnTop = layoutTop(area);
       for (const row of area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-report-key]")) {
-        const top = topIn(row);
-        if (top + row.offsetHeight > area.scrollTop) { anchor = { row, offset: top - area.scrollTop }; break; }
+        const top = layoutTop(row) - columnTop;
+        if (top + row.offsetHeight > scrollTop) { anchor = { row, offset: top - scrollTop }; break; }
       }
     };
     // The column's end pulled up under a pressed row (the browser keeps scrollTop within the content): no one moved it.
@@ -86,8 +88,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
     const sizes = new ResizeObserver(settle);
     const watched = new Set<Element>();
+    const feed = "[data-report-feed]";
+    const holdsFeed = (node: Node) => node instanceof Element && (node.matches(feed) || !!node.querySelector(feed));
     const watchLayout = () => {
-      const next = new Set<Element>([...area.children, ...area.querySelectorAll("[data-report-feed]")]);
+      const next = new Set<Element>([...area.children, ...area.querySelectorAll(feed)]);
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
@@ -107,7 +111,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     area.addEventListener("transitionrun", unfolding);
     area.addEventListener("transitionend", unfolded);
     area.addEventListener("transitioncancel", unfolded);
-    const mutations = new MutationObserver(() => { watchLayout(); settle(); });
+    const mutations = new MutationObserver(records => {
+      // Updates within an existing feed still settle its anchor. Only changed layout targets need a new watch.
+      if (records.some(({ target, addedNodes, removedNodes }) => target === area
+          || Array.from(addedNodes).some(holdsFeed) || Array.from(removedNodes).some(holdsFeed))) watchLayout();
+      settle();
+    });
     mutations.observe(area, { childList: true, subtree: true });
     watchLayout();
     area.addEventListener("scroll", scrolled, { passive: true });
