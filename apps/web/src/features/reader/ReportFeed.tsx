@@ -38,7 +38,7 @@ import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents } from "@/domain/end-agent";
 import { firstReportLine, previewWords } from "@/domain/report-labels";
-import { answerLine, closedSaysAll, historyRows, namesRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
+import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
@@ -67,7 +67,7 @@ import { ReportBody } from "./ReportBody";
 import { TaskSlip } from "@/features/coordinator/HandoffLines";
 import { dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
 import { FEED_LANES, dayKey, feedLanes, headKey, keptLanes, laneOf, NO_LANES, placeKey, workKey, type FeedRowLanes, type LaneTurn } from "./feed-lanes";
-import { LaneTrack, PITCH } from "./lanes";
+import { LaneTrack, PITCH, untaken } from "./lanes";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -702,9 +702,11 @@ const FEED_PITCH = { "--feed-pitch-wide": `${PITCH.outside.wide}px`, "--feed-pit
 const LANE_BACK = ["[--lane-back:calc(var(--lane-pitch)*2)]", "[--lane-back:var(--lane-pitch)]", "[--lane-back:0px]"] as const;
 /**
  * Where a row's lines meet its mark (`--lane-dot`, LaneTrack). A row that starts a new exchange in its turn (`apart`)
- * has 12px more room over it, inside its own box, so the lines that pass cross that room too.
+ * has 12px more room over it, inside its own box, so the lines that pass cross that room too. So has a row that handed
+ * over what nobody took up (`untaken`): its head stands on a straight line past its bend, short of the row's edge
+ * (REACH.last.room). No other row is any taller for it.
  */
-const laneRow = (apart: boolean) => apart ? "pt-3 [--lane-dot:calc(var(--dot)+--spacing(3))]" : "[--lane-dot:var(--dot)]";
+const laneRow = ({ apart, lanes }: RailPlace) => apart || untaken(lanes) ? "pt-3 [--lane-dot:calc(var(--dot)+--spacing(3))]" : "[--lane-dot:var(--dot)]";
 /**
  * Pointed at or lit, a row's record (its article, `peer/record`) gives the row's own line the full colour: each part
  * stands after it in the row and takes it on itself by a plain sibling rule. Changed on the row, or read through
@@ -783,7 +785,7 @@ const WorkRow = memo(function WorkRow({ at, agent, apart, lanes, ...turn }: Turn
   // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
   const shown = !turn.hang || turn.open !== null, names = useContext(AgentNames);
   const model = agent && !shown ? agent : undefined;
-  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pb-3.5 pl-(--row-in) ${DOT} ${laneRow(apart)} ${TINT.self}`}>
+  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pb-3.5 pl-(--row-in) ${DOT} ${laneRow({ apart, lanes })} ${TINT.self}`}>
     {/* The whole row is its record (data-record): pointed at anywhere on it, its line and head words go full and it
         takes the ground a record takes (RECORD), which ends where its work's box ends, at the sides and under it. The
         row keeps the room every row has after it (14px) under that. */}
@@ -857,8 +859,8 @@ const HistoryItem = memo(function HistoryItem({ row, apart, lanes, pressed, flas
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
-    className={`history-row relative pb-1 pl-(--row-in) ${DOT} ${laneRow(apart)} ${LANE_BACK[laneOf(row.flow.from)]} ${TINT[tintOf(row)]}`}>
-    <RecordRow row={row} lit={pointed} onPoint={point} {...props} />
+    className={`history-row relative pb-1 pl-(--row-in) ${DOT} ${laneRow({ apart, lanes })} ${LANE_BACK[laneOf(row.flow.from)]} ${TINT[tintOf(row)]}`}>
+    <RecordRow row={row} lit={pointed} onPoint={point} unmet={untaken(lanes)} {...props} />
     {/* After the record, so it lights them (LANE_FULL). */}
     <RowLanes lanes={lanes} />
   </li>;
@@ -876,13 +878,13 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace>;
-type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void };
+type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over reached nobody's row (lanes' `untaken`). */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, onFollow, onWork, reply, passed, answers, workTurn, verdicts, confirmedAbove }: RecordProps) {
+function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gallery, onFollow, onWork, reply, passed, answers, workTurn, verdicts, confirmedAbove }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
@@ -957,7 +959,7 @@ function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, o
   const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
   const lines = <>
     <RailTime tinted mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} />
+    <RowName row={row} kindWord={kindWord} unmet={unmet} />
     {/* Open, its copy stands just left of its ⌃ (HeadCopy): the head keeps that room free, so who said it and on which
         model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). */}
     <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${open && copy ? "pl-7 narrow:pl-6" : ""} ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
@@ -1127,12 +1129,15 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * down by kind. A screen reader hears it as words. It stays one line; where even short tags do not fit (larger text),
  * the two ends are cut at the line's end and what the record is stays whole. Open, the head says the same as closed, in
  * the same place: nothing of it moves when the row opens. Who it went to is named only where its kind does not say it
- * (namesRecipient): following the rail up says the rest, and a screen reader hears both.
+ * (namesRecipient): following the rail up says the rest, and a screen reader hears both. Where the rail leads to no row
+ * (`unmet`: nobody's row took it up, so its line ends on an empty stretch of the receiver's lane), who a report went to
+ * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
  */
-function RowName({ row, kindWord }: { row: HistoryRow; kindWord: string }) {
+function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; unmet: boolean }) {
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
+  const toward = unmet && !pair && "ends" in name && namesUnmetRecipient(row) ? name.ends[1] : null;
   const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent, end.title].filter(Boolean).join(" ");
   const said = "own" in name ? t("reportFeed.row.own", { who: words(name.own) })
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
@@ -1148,6 +1153,7 @@ function RowName({ row, kindWord }: { row: HistoryRow; kindWord: string }) {
       <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
       {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted group-hover/row:text-ink group-data-lit/row:text-ink" /></TextMark>
         <PartyTag end={name.ends[1]} pair /></>}
+      {toward && <TowardTag end={toward} />}
     </span>
   </span>;
 }
@@ -1191,6 +1197,21 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
     {word && <span data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>}
     {task && end.taskId && !kin && <span data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>}
     {agent && <AgentLabel data-row-agent label={agent} mark={false} className={`min-w-min grid-cols-[auto_minmax(3ch,1fr)_auto] ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
+  </span>;
+}
+
+/**
+ * Who a row went to, where its line leads to no row: an arrow and that party's mark, in its colour, and its word where
+ * the feed is not tight. It is lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it
+ * is cut first, as at any line's end.
+ */
+function TowardTag({ end }: { end: NameEnd }) {
+  const { reader: t } = useFeedWords();
+  const word = t(`reportFeed.row.tag.${end.party}`);
+  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:gap-0.5">
+    <TextMark><Icon name="arrowRight" className="size-3.5 narrow:size-3" /></TextMark>
+    <PartyMark party={end.party} />
+    <span className="group-data-feed-tight/feed:hidden">{word}</span>
   </span>;
 }
 
@@ -1283,7 +1304,7 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
   const said = [...asks].reverse().find(row => row.flow.from.party === "you") ?? asks.at(-1);
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
   // The rail finishes at the card's top. Opening work above the live lead never moves the card's lane mark.
-  return <li data-working-row data-motion-key="working" className={`relative pl-(--row-in) ${place ? `pb-3.5 [--dot:23px] ${laneRow(place.apart)}` : "pb-3"}`}>
+  return <li data-working-row data-motion-key="working" className={`relative pl-(--row-in) ${place ? `pb-3.5 [--dot:23px] ${laneRow(place)}` : "pb-3"}`}>
     <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
     <LiveFlow live={live} ask={ask} inTurn={!!place} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} onRail={!!place} />}

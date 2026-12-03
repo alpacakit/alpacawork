@@ -4,8 +4,8 @@
  * A lane is one party's upright line; a row's dot stands on the lane of whoever said it. What a row hands to another
  * party leaves its dot along its own lane and sways over into the receiver's lane, so a line is one stroke from the row
  * before to the row that takes it up. Its head stands on that line where it is straight: just before the dot of the row
- * that took it up, or, when nobody did, past the sway's end. Every length is in CSS pixels and is the same in both
- * places; only the distance between two lanes differs (PITCH).
+ * that took it up, or, when nobody did, on a short straight line past the sway's end. Every length is in CSS pixels and
+ * is the same in both places; only the distance between two lanes differs (PITCH).
  */
 export const LANE = {
   /** A line that carries what was said, and the faint line of a lane nothing runs on. */
@@ -14,8 +14,6 @@ export const LANE = {
   dot: 6, ring: 7, badge: 14,
   /** How far along the time a bend runs from the dot it leaves. Across, it always spans the lanes' own distance. */
   bend: 16,
-  /** A bend nobody took up is shorter: its head stands past its end, and both stay inside the row's own room over its dot. */
-  last: 13,
   /** The head, on the receiver's lane where the line is straight. */
   head: { width: 7, length: 6 },
   /** The ground laid behind a member's line while it worked on what was then judged: the result's colour, faint. */
@@ -38,21 +36,19 @@ export type Point = { x: number; y: number };
  * the whole length, so its turns are not pinched where it crosses several lanes.
  */
 const BEND = { stem: 4, from: 0.5, to: 0.75, wider: 0.1 } as const;
-/** The shorter bend nobody took up: its handle at the receiver's lane is nearly its whole sway, so its last pixels are upright under the head. */
-const LAST = { ...BEND, from: 0.4, to: 0.95 } as const;
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const at = (x: number, y: number) => `${round(x)} ${round(y)}`;
 
 /**
  * A hand-over's bend, one stroke from `from` (the sender's dot) to `to` (on the receiver's lane, `lanes` lanes away):
  * straight on along the sender's lane past the dot, then one sway that leaves that lane upright and arrives upright,
- * so the line it carries on as, or the head at its end, stands straight on the receiver's lane. Nowhere does it turn a
- * corner or run back along the time. `last`: nobody took it up (LANE.last long, wherever it is drawn).
+ * so the line it carries on as stands straight on the receiver's lane. Nowhere does it turn a corner or run back along
+ * the time.
  */
-export function bendPath(from: Point, to: Point, lanes = 1, last = false): string {
-  const shape = last ? LAST : BEND, stem = from.y + shape.stem / (last ? LANE.last : LANE.bend) * (to.y - from.y);
-  const handle = (least: number) => (to.y - stem) * Math.min(1, least + shape.wider * (lanes - 1));
-  return `M${at(from.x, from.y)}L${at(from.x, stem)}C${at(from.x, stem + handle(shape.from))} ${at(to.x, to.y - handle(shape.to))} ${at(to.x, to.y)}`;
+export function bendPath(from: Point, to: Point, lanes = 1): string {
+  const stem = from.y + BEND.stem * (to.y - from.y) / LANE.bend;
+  const handle = (least: number) => (to.y - stem) * Math.min(1, least + BEND.wider * (lanes - 1));
+  return `M${at(from.x, from.y)}L${at(from.x, stem)}C${at(from.x, stem + handle(BEND.from))} ${at(to.x, to.y - handle(BEND.to))} ${at(to.x, to.y)}`;
 }
 
 /**
@@ -60,9 +56,9 @@ export function bendPath(from: Point, to: Point, lanes = 1, last = false): strin
  * size (an `svg` with `preserveAspectRatio="none"` and a `non-scaling-stroke` path): the distance between lanes is a
  * CSS length, so no row reads its own layout to draw it. `right`: the receiver's lane is the one further right.
  */
-export function unitBend(flow: Flow, right: boolean, lanes = 1, last = false): string {
+export function unitBend(flow: Flow, right: boolean, lanes = 1): string {
   const from = { x: right ? 0 : 1, y: flow === "up" ? 1 : 0 };
-  return bendPath(from, { x: 1 - from.x, y: 1 - from.y }, lanes, last);
+  return bendPath(from, { x: 1 - from.x, y: 1 - from.y }, lanes);
 }
 
 /** The head as a path round `tip`, pointing the way time runs: as wide and as long as LANE.head. */
@@ -74,7 +70,7 @@ export function headPath(tip: Point, flow: Flow): string {
 /**
  * Where a hand-over's parts stand along the time, as distances from a row's dot (always positive: the flow turns
  * them). A row has 19px of its own over its dot at the least, and as much under it, and nothing of a hand-over is drawn
- * past its row's box.
+ * past its row's box: a row whose hand-over needs more is given it (REACH.last.room), and no other row is.
  */
 export const REACH = {
   /** Where a bend ends that a later row took up (the line runs straight on from it), or that is still open (inside its ring). */
@@ -82,10 +78,11 @@ export const REACH = {
   /** The middle of the ring an open hand-over ends in: the bend ends inside it, and it ends at the row's own room. */
   ring: 19 - LANE.ring / 2,
   /**
-   * Taken up by nobody: the bend is shorter, so its head stands past its end, where the line is upright, inside the
-   * row's own room. `bend`: where the bend ends and the head's base stands; `tip`: the head's tip.
+   * Taken up by nobody: the same bend, then the line runs straight on to the head's `base`, so the head stands clear of
+   * the sway, and its `tip` stops short of the row's edge. `room`: how much of its own the row has to have on that side
+   * of its dot, and is given where it has less (only such a row is).
    */
-  last: { bend: LANE.last, tip: LANE.last + LANE.head.length },
+  last: { base: LANE.bend + 4, tip: LANE.bend + 4 + LANE.head.length, room: 30 },
   /**
    * In the row that took it up, on the side it came from: the head's tip stops short of the dot, clear of a mark that
    * stands as the dot (LANE.badge), and its base is still inside the row.

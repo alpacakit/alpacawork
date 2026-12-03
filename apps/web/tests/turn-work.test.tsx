@@ -144,6 +144,10 @@ test("a hand-over names its receiver where its lines cannot tell who, and one na
   expect(container.querySelector('[data-turn-run="R1"] [data-turn-to]')).toBeNull();
   expect(container.querySelector('[data-turn-run="R2"] [data-turn-to]')?.textContent).toBe("→ reportFeed.row.party.self");
   expect(container.querySelector('[data-turn-job="3"] [data-turn-to]')?.textContent).toBe("→ reportFeed.row.party.member m");
+  // Only a row whose hand-over nobody took up is marked to have the room for its head past its bend, on the side time runs to.
+  const roomy = () => [...container.querySelectorAll<HTMLElement>("li.turn-row")].map(row => [!!row.querySelector(':scope > div > [data-lane-head="last"]'), row.querySelector(":scope > [data-lane-room]")?.getAttribute("data-lane-room") ?? null]);
+  expect(roomy().some(([last]) => last)).toBe(true);
+  expect(roomy().every(([last, room]) => room === (last ? "up" : null))).toBe(true);
   const heads = () => [...container.querySelectorAll("[data-lane-name-of]")].map(name => name.textContent);
   expect(heads()).toEqual(["reportFeed.row.party.self", "reportFeed.row.party.member m", "reportFeed.row.party.member opus"]);
   expect([...container.querySelectorAll("[data-lane-name-of]")].every(name => name.querySelector("svg"))).toBe(true);

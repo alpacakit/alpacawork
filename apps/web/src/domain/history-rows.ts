@@ -61,6 +61,15 @@ export function namesRecipient({ flow: { from, to }, report }: Pick<HistoryRow, 
 }
 
 /**
+ * Whether a row's head says who it went to where its line leads to no row (nobody's row took it up), though it names
+ * no recipient otherwise (namesRecipient): a report. Who a reply or a confirmation goes to its kind says; who a report
+ * went back to it does not, and with no row at its line's end nothing else on the screen says it either.
+ */
+export function namesUnmetRecipient({ flow: { to }, report }: Pick<HistoryRow, 'flow' | 'report'>): boolean {
+  return !!to && (report.kind === 'report' || report.kind === 'review');
+}
+
+/**
  * The one rule for how History and the work in it take up what a record handed over, wherever its rows are drawn: a
  * question is taken up by its answer, and a request, an answer or a confirmation by the next thing its receiver did.
  * `null`: nothing takes it up as a hand-over.

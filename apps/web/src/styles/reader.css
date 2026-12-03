@@ -111,6 +111,11 @@
 }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
+/* A row that handed over what nobody took up: its head stands on a straight line past its bend and short of the row's
+ * edge (lanes/geometry REACH.last.room), so it has that room on the side time runs to: over its dot newest first,
+ * under it oldest first. Only such a row is any taller. */
+.turn-row:has(> [data-lane-room="up"]) { --lane-dot: 30px; padding-top: 10px; }
+.turn-row:has(> [data-lane-room="down"]) { min-height: 50px; }
 [data-placing] .turn-row { content-visibility: visible; }
 .reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
@@ -129,8 +134,8 @@
  * on every row they stood before the words a row is read for. */
 .party-tag { --party: currentColor; }
 .party-tag .party-mark { color: var(--party); }
-.party-tag[data-row-end="you"] { --party: var(--party-you); }
-.party-tag[data-row-end="coordinator"] { --party: var(--party-coordinator); }
+.party-tag:is([data-row-end="you"], [data-row-toward="you"]) { --party: var(--party-you); }
+.party-tag:is([data-row-end="coordinator"], [data-row-toward="coordinator"]) { --party: var(--party-coordinator); }
 
 /* The lane labels stay at the top of History, by the day divider's own place (.day-head): on a stuck divider they
  * stand over its lanes, 21px down so their middle meets its middle, and with no divider at the same place. One set

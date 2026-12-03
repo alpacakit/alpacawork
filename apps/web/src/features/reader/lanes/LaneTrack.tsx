@@ -27,7 +27,7 @@ const past = (flow: Flow, near: number, far: number, side: "earlier" | "later" =
   (side === "later") === (flow === "up") ? `calc(var(--lane-dot) - ${far}px)` : `calc(var(--lane-dot) + ${near}px)`;
 /**
  * A hand-over's head on `lane`, between `base` and `tip` px from the dot on `side`, pointing the way time runs. `where`:
- * at the end of a bend nobody took up (`last`), or before the dot of the row that took it up (`arrives`).
+ * past the end of a bend nobody took up (`last`), or before the dot of the row that took it up (`arrives`).
  */
 function Head({ where, flow, lane, base, tip, side, ink, className = "" }: { where: "last" | "arrives"; flow: Flow; lane: number; base: number; tip: number; side: "earlier" | "later"; ink: LaneInk; className?: string }) {
   return <svg aria-hidden data-lane-head={where} viewBox={`${-LANE.head.width / 2 - 0.5} ${flow === "up" ? -0.5 : -LANE.head.length - 0.5} ${LANE.head.width + 1} ${LANE.head.length + 1}`}
@@ -62,11 +62,11 @@ export type LaneTrackProps = {
  */
 export const LaneTrack = memo(function LaneTrack({ row, count, flow, mark, dotInk, lineClass = "" }: LaneTrackProps) {
   const line = "pointer-events-none absolute w-0.5 -translate-x-1/2 bg-[color-mix(in_srgb,var(--lane-tint)_var(--lane-mix,var(--lane-strength)),var(--lane-ground,var(--lit)))]", own = `${line} ${lineClass}`;
-  const { out, arrives } = row, last = out?.kind === "bend" && out.end === "head", reach = last ? REACH.last.bend : REACH.bend;
+  const { out, arrives } = row;
   return <>
     {count > 0 && <span aria-hidden data-lane-guide className="pointer-events-none absolute inset-y-0"
       style={{ left: x(0, -LANE.guide / 2), width: `calc(var(--lane-pitch) * ${count - 1} + ${LANE.guide}px)`,
-        backgroundImage: `linear-gradient(to right, var(--rule) ${LANE.guide}px, transparent ${LANE.guide}px)`, backgroundSize: "var(--lane-pitch) 100%" }} />}
+        backgroundImage: `linear-gradient(to right, var(--lane-guide, var(--rule)) ${LANE.guide}px, transparent ${LANE.guide}px)`, backgroundSize: "var(--lane-pitch) 100%" }} />}
     {row.bands.map((band, at) => <span key={`b${at}`} aria-hidden data-lane-band={band.part} className="pointer-events-none absolute -translate-x-1/2"
       style={{ left: x(band.lane), width: LANE.band, background: `color-mix(in srgb, ${band.tone} 30%, transparent)`, ...band.part === "all" ? { top: 0, bottom: 0 } : span(flow, band.part === "into" ? "earlier" : "later", band.part === "out" ? REACH.bend - 2 : 0) }} />)}
     {row.through.map(each => <span key={`t${each.lane}`} aria-hidden data-lane-line="through" className={`${line} inset-y-0`} style={{ left: x(each.lane), ...tinted(each.ink) }} />)}
@@ -74,9 +74,12 @@ export const LaneTrack = memo(function LaneTrack({ row, count, flow, mark, dotIn
     {[out?.kind === "stay" ? out : null, row.stay].map((each, at) => each && <span key={`s${at}`} aria-hidden data-lane-line="stay" className={own} style={{ left: x(each.lane), ...span(flow, "later"), ...tinted(each.ink) }} />)}
     {out?.kind === "bend" && <>
       <svg aria-hidden data-lane-bend viewBox="0 0 1 1" preserveAspectRatio="none" className={`pointer-events-none absolute overflow-visible ${lineClass}`}
-        style={{ left: x(Math.min(out.from, out.to)), width: `calc(var(--lane-pitch) * ${Math.abs(out.to - out.from)})`, top: past(flow, 0, reach), height: reach, ...tinted(out.ink) }}>
-        <path d={unitBend(flow, out.to > out.from, Math.abs(out.to - out.from), last)} fill="none" stroke={INK} strokeWidth={LANE.line} vectorEffect="non-scaling-stroke" {...out.end === "ring" ? { strokeDasharray: "2 3", strokeLinecap: "round" as const } : {}} /></svg>
-      {out.end === "head" && <Head where="last" flow={flow} lane={out.to} base={REACH.last.bend} tip={REACH.last.tip} side="later" ink={out.ink} className={lineClass} />}
+        style={{ left: x(Math.min(out.from, out.to)), width: `calc(var(--lane-pitch) * ${Math.abs(out.to - out.from)})`, top: past(flow, 0, REACH.bend), height: REACH.bend, ...tinted(out.ink) }}>
+        <path d={unitBend(flow, out.to > out.from, Math.abs(out.to - out.from))} fill="none" stroke={INK} strokeWidth={LANE.line} vectorEffect="non-scaling-stroke" {...out.end === "ring" ? { strokeDasharray: "2 3", strokeLinecap: "round" as const } : {}} /></svg>
+      {out.end === "head" && <>
+        <span aria-hidden data-lane-line="last" className={own} style={{ left: x(out.to), top: past(flow, REACH.bend - 1, REACH.last.base + 1), height: REACH.last.base - REACH.bend + 2, ...tinted(out.ink) }} />
+        <Head where="last" flow={flow} lane={out.to} base={REACH.last.base} tip={REACH.last.tip} side="later" ink={out.ink} className={lineClass} />
+      </>}
       {out.end === "ring" && <span aria-hidden data-lane-ring className={`pointer-events-none absolute -translate-x-1/2 rounded-full border-[1.5px] bg-[var(--lane-ground,var(--lit))] ${lineClass}`}
         style={{ left: x(out.to), width: LANE.ring, height: LANE.ring, top: past(flow, REACH.ring - LANE.ring / 2, REACH.ring + LANE.ring / 2), borderColor: INK, ...tinted(out.ink) }} />}
       {out.carries && <span aria-hidden data-lane-line="carry" className={own} style={{ left: x(out.to), ...span(flow, "later", REACH.bend - 1), ...tinted(out.ink) }} />}

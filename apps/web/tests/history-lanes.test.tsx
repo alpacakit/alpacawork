@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { LANE, LaneTrack, REACH, bendPath, headPath, threadLanes, unitBend, type LaneAct, type LaneInk } from "../src/features/reader/lanes";
+import { LANE, LaneTrack, REACH, bendPath, headPath, threadLanes, unitBend, untaken, type LaneAct, type LaneInk } from "../src/features/reader/lanes";
 
 afterEach(cleanup);
 
@@ -46,13 +46,10 @@ test("the unit bend starts at the earlier side of its box and ends at the later 
     for (const value of numbers(path)) { expect(value).toBeGreaterThanOrEqual(0); expect(value).toBeLessThanOrEqual(1); }
 });
 
-test("a bend nobody took up is shorter, still passes its dot before it sways, and is upright sooner under its head", () => {
-  const [, stem, , arrive, end] = points(unitBend("up", true, 1, true)), [, , , usual] = points(unitBend("up", true));
-  expect(end).toEqual({ x: 1, y: 0 });
-  expect((1 - stem!.y) * LANE.last).toBeGreaterThan(LANE.dot / 2);
-  expect(LANE.last).toBeLessThan(LANE.bend);
-  // Its handle at the receiver's lane takes more of its sway than the usual bend's does.
-  expect(arrive!.y / stem!.y).toBeGreaterThan(usual!.y / (1 - 4 / LANE.bend));
+test("what nobody took up has a straight line of its own between its bend and its head, and room past the head's tip", () => {
+  expect(REACH.last.base - REACH.bend).toBeGreaterThanOrEqual(4);
+  expect(REACH.last.tip - REACH.last.base).toBe(LANE.head.length);
+  expect(REACH.last.room - REACH.last.tip).toBeGreaterThanOrEqual(3);
 });
 
 test("the head points the way time runs, its base as wide as LANE.head", () => {
@@ -62,9 +59,7 @@ test("the head points the way time runs, its base as wide as LANE.head", () => {
 
 test("a head stands where its line is straight, inside its row's own room, clear of the dot and of a mark in its place", () => {
   // A row has 19px over its dot at the least, and as much under it.
-  // Nobody took it up: the head's base is where the shorter bend ends, and its tip is still in the row.
-  expect(REACH.last.tip - REACH.last.bend).toBe(LANE.head.length);
-  expect(REACH.last.tip).toBeLessThanOrEqual(19);
+  // Nobody took it up: the head stands past that, in the room its row is given for it (REACH.last.room).
   expect(REACH.ring + LANE.ring / 2).toBeLessThanOrEqual(19);
   expect(REACH.bend).toBeLessThanOrEqual(19);
   // Taken up: before the taker's dot, its tip off the widest mark, its base off the row's edge.
@@ -160,10 +155,16 @@ test("a row draws its own lines in its own box: every lane's faint line, what pa
   expect(third.querySelectorAll('[data-lane-line="into"]')).toHaveLength(1);
   expect(third.querySelector<HTMLElement>('[data-lane-head="arrives"]')!.style.top).toBe(`calc(var(--lane-dot) + ${REACH.arrive.tip - 0.5}px)`);
   expect(drawn(2, "down").querySelector<HTMLElement>('[data-lane-head="arrives"]')!.style.top).toBe(`calc(var(--lane-dot) - ${REACH.arrive.base + 0.5}px)`);
-  // What it hands on, nobody took up: a shorter bend, and its head past the bend's end.
-  expect(third.querySelector<HTMLElement>("[data-lane-bend]")!.style.height).toBe(`${REACH.last.bend}px`);
-  expect(third.querySelector("[data-lane-bend] path")!.getAttribute("d")).toBe(unitBend("up", false, 1, true));
+  // What it hands on, nobody took up: the bend of any hand-over, a straight line on from its end, and the head on that.
+  expect(third.querySelector<HTMLElement>("[data-lane-bend]")!.style.height).toBe(`${REACH.bend}px`);
+  expect(third.querySelector("[data-lane-bend] path")!.getAttribute("d")).toBe(unitBend("up", false));
+  const straight = third.querySelector<HTMLElement>('[data-lane-line="last"]')!;
+  expect(straight.style.top).toBe(`calc(var(--lane-dot) - ${REACH.last.base + 1}px)`);
+  expect(straight.style.height).toBe(`${REACH.last.base - REACH.bend + 2}px`);
   expect(third.querySelector<HTMLElement>('[data-lane-head="last"]')!.style.top).toBe(`calc(var(--lane-dot) - ${REACH.last.tip + 0.5}px)`);
+  expect(drawn(2, "down").querySelector<HTMLElement>('[data-lane-line="last"]')!.style.top).toBe(`calc(var(--lane-dot) + ${REACH.bend - 1}px)`);
+  // Only that row is one that has to have the room for it.
+  expect(rows.map(untaken)).toEqual([false, false, true]);
   // Oldest on top, the bend falls from the dot.
   expect(drawn(0, "down").querySelector("[data-lane-bend] path")!.getAttribute("d")).toBe(unitBend("down", true, 2));
 });

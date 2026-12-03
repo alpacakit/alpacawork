@@ -97,3 +97,5 @@ export function threadLanes<Ink extends string, Tone extends string = string>(ac
 
 /** Whether two rows draw the same lines: a row drawn from it is drawn again only when this says no. */
 export const sameLanes = (a: RowLanes, b: RowLanes) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** The row handed over what nobody took up: its line ends in a head past its bend, and its row has to have the room for it (REACH.last.room). */
+export const untaken = (row: RowLanes) => row.out?.kind === "bend" && row.out.end === "head";

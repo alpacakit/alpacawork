@@ -113,12 +113,34 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   // 14px after a closed row's words: its head's 10px and 4px of its own.
   expect(row("R0").className).toMatch(/(^| )pb-1( |$)/);
   expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
-  // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
-  expect(turn("D0").querySelector("li.pt-3")).toBeNull();
+  // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange. Only a row whose hand-over
+  // nobody took up has more room over it, for the straight line and the head past its bend.
+  const roomy = [...turn("D0").querySelectorAll("li.pt-3")];
+  expect(roomy.length).toBeGreaterThan(0);
+  expect(roomy.every(each => each.querySelector(':scope > [data-lane-head="last"]'))).toBe(true);
+  expect([...turn("D0").querySelectorAll('li:not(.pt-3) > [data-lane-head="last"]')]).toHaveLength(0);
+  expect(row("R0").className).not.toMatch(/(^| )pt-3( |$)/);
   // The divider is a line of its own between two turns and takes no room but its line: the turn above ends 4px under
   // its last row (18px under that row's words), and the first row under it keeps its own 10px.
   expect(turn("D1").className).toMatch(/(^| )pb-1( |$)/);
   expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).not.toMatch(/(^| )p[tby]-/);
+});
+
+test("a report whose line leads to no row says who it went to after who said it, quietly; no other row does", async () => {
+  const { row } = await twoTurns();
+  // Nobody's row took the owner's report up: its line ends in a head on your lane, and its head names you by your mark.
+  expect(row("E0").querySelector(':scope > [data-lane-head="last"]')).not.toBeNull();
+  const toward = row("E0").querySelector<HTMLElement>("[data-row-name] [data-row-toward]")!;
+  expect(toward.getAttribute("data-row-toward")).toBe("you");
+  expect(toward.textContent).toBe("You");
+  expect(toward.querySelector(".party-mark")).not.toBeNull();
+  // The word gives way in a tight feed; the mark stays.
+  expect(toward.querySelector("span.group-data-feed-tight\\/feed\\:hidden")?.textContent).toBe("You");
+  // The sender's agent stays before it, and a screen reader hears both ends as before.
+  expect(row("E0").querySelector("[data-row-said]")?.textContent).toContain("You");
+  // The instruction the work took up, and your words the Coordinator took up, name nobody.
+  expect(row("R0").querySelector("[data-row-toward]")).toBeNull();
+  expect(row("D0").querySelector("[data-row-toward]")).toBeNull();
 });
 
 test("History has no legend: the turns start right under its head", async () => {

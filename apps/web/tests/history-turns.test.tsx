@@ -1,7 +1,7 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { askedOf, dialogueRows, feedTurns, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
-import { namesRecipient, type HistoryRow } from "../src/domain/history-rows";
+import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -242,4 +242,7 @@ test("a row's head names who it went to only where its kind does not say it", ()
   // To another Task, to a member, a member's report to its owner, and the AI a stopped Run was carried on to: always.
   expect([names(coordinator, child), names(owner, parent), names(you, member), names(member, owner), names(owner, owner, { carriedOn: true })]).toEqual([true, true, true, true, true]);
   expect(names(owner, null)).toBe(false);
+  // Where its line leads to no row, a report says who it went back to as well; a reply or a confirmation's kind says it.
+  const unmet = (kind: string, to: object | null = you) => namesUnmetRecipient({ flow: { from: owner, to }, report: { kind } } as never);
+  expect([unmet("report"), unmet("review"), unmet("dialogue"), unmet("confirm"), unmet("request"), unmet("report", null)]).toEqual([true, true, false, false, false, false]);
 });

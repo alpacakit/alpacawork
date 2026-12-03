@@ -17,7 +17,7 @@ import { tokenText } from "@/domain/tokens";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
-import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
+import { LaneTrack, LANE_TINT, sameLanes, untaken, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
@@ -48,7 +48,8 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const verdict = row.kind === "verdict" || row.kind === "record" ? row.verdict : null;
   const badge = verdict ? mark(verdictIcon(verdict), verdictTone(verdict))
     : row.kind === "report" && row.job.report?.failure ? mark("error", "var(--error)") : null;
-  const lines = <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-(--turn-track)">
+  // A row that handed over what nobody took up is given the room for its head (styles/reader.css), by this mark.
+  const lines = <div aria-hidden data-lane-room={untaken(track) ? flow : undefined} className="pointer-events-none absolute inset-y-0 left-0 w-(--turn-track)">
     <LaneTrack row={track} count={count} flow={flow} dotInk={dotInk} mark={badge} />
   </div>;
   if (row.kind === "note") {
