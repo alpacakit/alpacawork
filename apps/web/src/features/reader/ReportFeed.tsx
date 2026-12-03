@@ -657,6 +657,11 @@ const tintOf = (row: HistoryRow): keyof typeof TINT => row.report.finish ? "done
 const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
 
 /**
+ * A rail line's colour: its party's (`--tint`) a little faint over the ground, drawn opaque so lines meeting end to end
+ * never darken where they touch; full while its record (data-record) is pointed at or lit.
+ */
+const RAIL_INK = "bg-[color-mix(in_srgb,var(--tint)_55%,var(--lit))] group-has-[[data-record]:hover]/rail:bg-(--tint) group-has-[[data-record][data-lit]]/rail:bg-(--tint)";
+/**
  * A row's line on the rail in its sender's colour (`--tint`, 2px, a little faint), from its mark down to its end. What
  * handed it what it says stands right under it (`fed`): its line stops short of that one's head. What it says was handed to
  * what stands right above it (`hands`): its line runs up out of the row to just under that one's line, ending in a head
@@ -664,7 +669,7 @@ const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
  */
 function RailLine({ hands, fed }: { hands: boolean; fed: boolean }) {
   return <>
-    <span aria-hidden data-rail-line className={`${ON_RAIL} w-0.5 bg-(--tint) opacity-55 ${hands ? "-top-2" : "top-(--dot)"} ${fed ? "bottom-[calc(var(--dot)/2)]" : "bottom-0"}`} />
+    <span aria-hidden data-rail-line className={`${ON_RAIL} w-0.5 ${RAIL_INK} ${hands ? "-top-2" : "top-(--dot)"} ${fed ? "bottom-[calc(var(--dot)/2)]" : "bottom-0"}`} />
     {hands && <svg aria-hidden data-rail-hand viewBox="0 0 9 6" className={`${ON_RAIL} -top-2.5 h-1.5 w-2.25 overflow-visible text-(--tint)`}>
       <path d="M1 5 L4.5 1.5 L8 5" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>}
   </>;
@@ -688,9 +693,10 @@ function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
 function WorkRow({ at, hands, fed, ...turn }: TurnWorkProps & { at: string; hands: boolean; fed: boolean }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
-  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row group/row relative pl-(--gutter) ${DOT} ${TINT.self}`}>
+  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row group/rail relative pl-(--gutter) ${DOT} ${TINT.self}`}>
     <RailLine hands={hands} fed={fed} />
-    <article className="relative">
+    {/* The whole row is its record (data-record): pointed at anywhere on it, its line and head words go full. */}
+    <article data-record className="group/row relative">
       <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
@@ -748,19 +754,18 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, pressed, flash,
   const report = row.report, taskId = props.task.id;
   const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
   // A row is pointed at or jumped to, and darkens; one that is the current wait keeps its line and its own colours.
-  const pointed = flash || hovered, lit = report.currentWait || pointed;
-  const point = (key: string | null) => useTimeView.getState().hover(taskId, key);
-  // The existing lit/hover line follows the whole record, including its body while open.
-  const tone = reportTone(report);
-  const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
-    : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
+  const pointed = flash || hovered;
+  // A record with a mark on the list's line is pointed at there too while the pointer is on it.
+  const point = (on: boolean) => { if (report.mark || report.finish) useTimeView.getState().hover(taskId, on ? row.key : null); };
+  // The current wait, and the row a jump lands on, take their state's line over the whole record, as the list marks
+  // them; pointed at, a row only says its own line and words more strongly (RailLine, the record's group/row).
+  const line = report.currentWait || flash ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[reportTone(report)]}`} /> : null;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
-  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
-    onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
-    className={`history-row group/row relative pl-(--gutter) ${DOT} ${TINT[tintOf(row)]}`}>
+  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
+    className={`history-row group/rail relative pl-(--gutter) ${DOT} ${TINT[tintOf(row)]}`}>
     <RailLine hands={hands} fed={fed} />
-    <RecordRow row={row} line={line} {...props} />
+    <RecordRow row={row} line={line} lit={pointed} onPoint={point} {...props} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.reply === b.reply && a.passed === b.passed && a.workTurn === b.workTurn
   && a.verdicts === b.verdicts && a.confirmedAbove === b.confirmedAbove && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
@@ -777,13 +782,13 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowPlace = { hands: boolean; fed: boolean; reply: boolean; passed: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, "hands" | "fed">;
-type RecordProps = RowProps & { line: ReactNode };
+type RecordProps = RowProps & { line: ReactNode; lit: boolean; onPoint: (on: boolean) => void };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork, reply, passed, workTurn, verdicts, confirmedAbove }: RecordProps) {
+function RecordRow({ row, line, lit, onPoint, open, onToggle, task, gallery, onFollow, onWork, reply, passed, workTurn, verdicts, confirmedAbove }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
@@ -842,8 +847,11 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
   const ways = passed && (workTurn || elsewhere) ? <InstructionWays workTurn={workTurn} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} /> : received;
   return <article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {line}
+    {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
+    <div data-record data-lit={lit || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className="group/row">
     <div className="relative flex items-baseline gap-2">
-      <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_HEAD} items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
+      {/* Pointed at, its head takes the ground every pressable row of the app takes (bg-hover), a little out past its words. */}
+      <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_HEAD} -mx-1.5 items-center rounded-sm px-1.5 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
     </div>
     <DisclosureBody open={open}><div className="min-w-0 pb-2 font-normal text-ink">
@@ -866,7 +874,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
       {report.causes?.length ? <ul className="mt-2 m-0 list-none p-0 text-xs text-muted">{report.causes.map(cause => <li key={cause.id}>
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
-    </div></DisclosureBody>
+    </div></DisclosureBody></div>
     {/* How the turn's result was taken stands under the record it was taken on, a step in. */}
     {verdicts?.head && <div className="[--gutter:--spacing(5)]"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
   </article>;
