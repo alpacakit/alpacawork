@@ -183,8 +183,8 @@ function SeatName({ seat, pressed, choose }: { seat: TurnSeat | undefined; press
   const name = role(seat);
   return <button type="button" disabled={!choose} aria-pressed={pressed} aria-label={choose ? t("turns.filter.only", { who: `${role(seat)} ${seatModel(seat)}`.trim() }) : undefined} onClick={choose ?? undefined}
     className="-ml-1 mt-1.5 flex w-21 flex-none flex-col self-start rounded-sm px-1 py-1 text-left enabled:hover:bg-hover enabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:hidden">
-    <span className="flex items-start gap-1" style={{ color: seatTint(seat) }}><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span><span className="min-w-0 leading-tight">
-      <span className={`block py-px font-semibold [word-break:auto-phrase] ${seat.role === "coordinator" ? "text-micro leading-tight" : ""}`}>{name}</span>
+    <span className="flex items-start gap-1" style={{ color: seatTint(seat) }}><span className="flex h-4.5 items-center"><SeatMark role={seat.role} /></span><span className="min-w-0">
+      <span className={`block py-px font-semibold [word-break:auto-phrase] ${seat.role === "coordinator" ? "text-micro" : ""}`}>{name}</span>
       {seat.modelId && seat.role !== "coordinator" && <span className="block truncate text-soft">{shortModel(seat.modelId)}</span>}</span></span></button>;
 }
 

@@ -32,7 +32,7 @@ import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
 import { handoffs, settled, unsent, type Handoff } from "./handoff";
-import { HandoffLines } from "./Handoff";
+import { HandoffLines } from "./HandoffLines";
 
 /**
  * A message's head line: who and when, and what it was sent with. `mark` is its turn's mark on the rail: drawn here and

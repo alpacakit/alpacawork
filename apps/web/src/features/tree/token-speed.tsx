@@ -218,7 +218,7 @@ export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; co
     <span title={t("speed.totalTip", { count: tops.length })} className="contents">
       <RateNumber rate={total.rate} live={total.live} className="font-medium" />
     </span>
-    {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-[11px] text-muted">
+    {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-micro text-muted">
       <span title={t("speed.totalTip", { count: tops.length })}>{t("speed.unit")}</span>
       <SpeedHelp bars />
     </span>}
@@ -233,7 +233,7 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
   const { t } = useTranslation("tree");
   if (!useSpeedKey(totalKey(tops))) return null;
   // The help's strut takes the unit's size, so the mark centres on the unit's capitals.
-  return <span className="flex items-baseline gap-0.5 text-[10px]">
+  return <span className="flex items-baseline gap-0.5 text-micro">
     <span title={t("speed.totalTip", { count: tops.length })} className="text-muted">{t("speed.perSecond")}</span>
     <SpeedHelp bars={false} />
   </span>;
@@ -302,7 +302,7 @@ function NarrowTotal({ tops }: { tops: readonly Task[] }) {
   const key = useSpeedKey(totalKey(tops));
   const total = key ? JSON.parse(key) as TotalShown : null;
   return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-[0.85em]">{t("speed.perSecond")}</span></>}
+    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>}
   </span>;
 }
 
@@ -312,6 +312,6 @@ export function NarrowTokenSpeed({ task }: { task: Task }) {
   const key = useSpeedKey(rowKey(task));
   const row = key ? JSON.parse(key) as RowShown : null;
   return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-[0.85em] text-muted">{t("speed.perSecond")}</span></>}
+    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span></>}
   </span>;
 }
