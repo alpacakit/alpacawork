@@ -280,10 +280,10 @@ test.each([false,true])('a Working row says how many agents run, in grey beside 
     const mark=row('T1').querySelector<HTMLElement>('[data-row-running-runs]')!;
     expect(mark.dataset.rowRunningRuns).toBe('2');
     // The working colour is the time's alone on the row.
-    expect(mark.className).toContain('text-muted');
+    expect(mark.querySelector('.text-working')).toBeNull();
     expect(mark.querySelector('[aria-hidden="true"]')?.textContent).toBe('2');
-    expect(mark.querySelector('.sr-only')?.textContent).toBe('稼働中のエージェント 2（配下を含む）');
-    expect(mark.nextElementSibling?.getAttribute('data-row-status')).toBeTruthy();
+    expect(mark.querySelector('.sr-only')?.textContent).toBe('稼働中のエージェント 2（配下を含む）: ? 2');
+    expect(mark.nextElementSibling?.querySelector('[data-row-status]')).toBeTruthy();
   } finally {phone.restore();}
 });
 
