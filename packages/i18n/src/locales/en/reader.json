@@ -735,7 +735,7 @@
         "self": "Self-check",
         "test": "Test"
       },
-      "howLabel": "Checked by: ",
+      "howLabel": "How it's checked: ",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
@@ -752,7 +752,10 @@
       },
       "title": "Checks",
       "unchecked": "Not checked yet {{n}}",
-      "uncounted": "Not counted (sent for an earlier round)",
+      "uncounted": {
+        "earlier": "Not counted (for an earlier round)",
+        "excluded": "Not counted (sent after it was excluded)"
+      },
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Self-reported via API",

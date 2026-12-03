@@ -60,8 +60,8 @@ export const turnResources = {
       ({ of: version, stats: await api.request(`task/run-stats?${new URLSearchParams({ task, scope })}`, taskRunStatsSchema, signal) })),
     ...HELD, retry: false,
   }),
-  /** The Task's checklist with every result, read again for each last event History says it has. */
-  checklist: (root: string, task: string, last: number) => queryOptions({
+  /** The Task's checklist with every result, read again for each version History says it has. */
+  checklist: (root: string, task: string, last: string) => queryOptions({
     queryKey: ['history-checklist', root, task] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
       ({ of: last, checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),

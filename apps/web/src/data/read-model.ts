@@ -104,8 +104,8 @@ const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBr
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
-/** A Task's checklist with the last event History said it had when it was read. */
-export const heldChecklistSchema = z.object({ of: z.number(), checklist: taskChecklistViewSchema }).strict();
+/** A Task's checklist with the version History said it had when it was read. */
+export const heldChecklistSchema = z.object({ of: z.string(), checklist: taskChecklistViewSchema }).strict();
 export function readCodec(key: QueryKey): z.ZodType | undefined {
   const [kind, root, id, scope] = key;
   if (kind === 'index' && key.length === 1) return projectedIndexSchema;

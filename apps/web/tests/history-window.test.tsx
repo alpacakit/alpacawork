@@ -291,8 +291,8 @@ test('when nothing is left from the held oldest event on, the window starts agai
 });
 
 test("the checklist's last event a read says stays with the window, and a wider read keeps the newest one", () => {
-  const read = (checklist: number) => ({ generation: 'g', sourcePv: 1, events: [], oldestKey: null, hasOlder: false, checklist }) as unknown as TaskHistoryWindowDTO;
-  const held = historyWindow(replaceHistory(read(5)))!;
-  expect(held.checklist).toBe(5);
-  expect(historyWindow(widenHistory(held, read(3)))?.checklist).toBe(5);
+  const read = (checklist: string) => ({ generation: 'g', sourcePv: 1, events: [], oldestKey: null, hasOlder: false, checklist }) as unknown as TaskHistoryWindowDTO;
+  const held = historyWindow(replaceHistory(read('5:1')))!;
+  expect(held.checklist).toBe('5:1');
+  expect(historyWindow(widenHistory(held, read('3:1')))?.checklist).toBe('5:1');
 });

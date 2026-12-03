@@ -706,7 +706,10 @@
       },
       "title": "检查",
       "unchecked": "未检查 {{n}}",
-      "uncounted": "未计入（针对之前一轮的结果）",
+      "uncounted": {
+        "earlier": "未计入（属于之前一轮）",
+        "excluded": "未计入（在设为不适用之后发送）"
+      },
       "unread": "无法加载检查清单",
       "via": {
         "api": "通过 API 申报",

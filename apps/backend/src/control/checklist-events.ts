@@ -33,20 +33,22 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
   return foldChecklist(events).items;
 }
 
-/** The items the events leave, and which events counted: one pinned to an item's earlier version or generation does not. */
+/**
+ * The items the events leave, and why an event did not count: it came after the item was set aside, or it was pinned to
+ * an earlier round of the item (reopened or sent back since).
+ */
 function foldChecklist(events: readonly ChecklistEvent[]) {
   const items = new Map<number, ChecklistItem>();
-  const counted = new Set<number>();
+  const uncounted = new Map<number, 'excluded' | 'earlier'>();
   for (const event of events) {
     if (event.kind === 'added') {
       items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
-      counted.add(event.seq);
       continue;
     }
     const item = items.get(event.item);
     if (!item) throw new Error(`Checklist event ${event.seq} has no item`);
-    if (item.status === 'excluded' || item.version !== event.detail.version || item.generation !== event.detail.generation) continue;
-    counted.add(event.seq);
+    if (item.status === 'excluded') { uncounted.set(event.seq, 'excluded'); continue; }
+    if (item.version !== event.detail.version || item.generation !== event.detail.generation) { uncounted.set(event.seq, 'earlier'); continue; }
     switch (event.kind) {
       case 'dropped': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
       case 'reopened': item.status = 'unchecked'; item.generation++; break;
@@ -54,7 +56,7 @@ function foldChecklist(events: readonly ChecklistEvent[]) {
       case 'ng': item.status = 'ng'; item.generation++; break;
     }
   }
-  return { items: [...items.values()], counted };
+  return { items: [...items.values()], uncounted };
 }
 
 /** The list's two levels: a group per top folder of the catalog (null: this task only), in the order items were added. */
@@ -68,19 +70,34 @@ export function checklistGroups<Item extends ChecklistItem>(items: readonly Item
 }
 
 /**
- * What the screen shows of a checklist: each item with every event sent to it, marked whether it counted, and how many
- * counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
+ * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
+ * many counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
  */
-export function checklistView(events: readonly ChecklistEvent[], runs: readonly Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>[]) {
-  const { items, counted } = foldChecklist(events);
+export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[]) {
+  const { items, uncounted } = foldChecklist(events);
   const groups = checklistGroups(items.map(item => {
-    const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, counted: counted.has(event.seq) }));
-    return { ...item, ngs: own.filter(event => event.kind === 'ng' && event.counted).length, events: own };
+    const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, uncounted: uncounted.get(event.seq) ?? null }));
+    return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
   }));
-  const sent = new Set(events.map(event => event.run));
-  const senders = Object.fromEntries(runs.filter(run => sent.has(run.id)).map(run => [run.id, { role: run.role, agent: run.agent,
+  const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
     modelId: run.launch.values.model?.trim() || null, effort: run.launch.values.effort?.trim() || null }]));
   return { summary: checklistSummary(items), groups, senders };
+}
+
+type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>;
+/** The Runs that sent the events and can be named now. */
+const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]) => {
+  const sent = new Set(events.map(event => event.run));
+  return runs.filter(run => sent.has(run.id));
+};
+
+/**
+ * What `checklistView` answers changes with: the last event and how many senders it can name (a Run read back after a
+ * failed read names one more). Absent while there is no event.
+ */
+export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[]): string | undefined {
+  const last = events.at(-1);
+  return last && `${last.seq}:${sendersOf(events, runs).length}`;
 }
 
 export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {

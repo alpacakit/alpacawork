@@ -782,7 +782,7 @@
         "self": "Autoverificação",
         "test": "Teste"
       },
-      "howLabel": "Verificado por: ",
+      "howLabel": "Como se verifica: ",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
@@ -799,7 +799,10 @@
       },
       "title": "Verificações",
       "unchecked": "Não verificadas {{n}}",
-      "uncounted": "Não conta (enviado para uma rodada anterior)",
+      "uncounted": {
+        "earlier": "Não conta (de uma rodada anterior)",
+        "excluded": "Não conta (enviado após excluí-la)"
+      },
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Autodeclarado via API",

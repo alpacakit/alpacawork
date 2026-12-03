@@ -25,13 +25,13 @@ const ROW = "group/row flex w-full min-w-0 items-center gap-2 text-left hover:te
  * The Task's checklist under its figures: one line of how far its checks are, opened to its folders and their checks,
  * each check to its pass condition and every result sent to it. `last`: the checklist's last event History says.
  */
-export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { taskId: string; last: number | undefined }) {
+export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { taskId: string; last: string | undefined }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false);
-  const ready = last !== undefined && last > 0;
-  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? 0), enabled: ready });
-  useKeptUp(read, read.data?.of === undefined ? undefined : String(read.data.of), last === undefined ? undefined : String(last), ready);
+  const ready = last !== undefined;
+  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
+  useKeptUp(read, read.data?.of, last, ready);
   if (!ready) return null;
   const failure = <div className="flex min-h-11 items-center border-b border-rule py-1.5"><ReadFailure className="flex-1" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} /></div>;
   if (read.errorUpdateCount && !read.data) return failure;
@@ -41,7 +41,7 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
   const behind = read.isError && read.data?.of !== last;
   const { summary } = list;
   return <div data-checklist>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 border-b border-rule text-xs text-soft`}>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 border-b border-rule py-1.5 text-xs text-soft`}>
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
       <Tally summary={summary} />
       <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
@@ -54,12 +54,13 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
 function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
   const parts = [
-    <span key="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>,
-    summary.ng > 0 && <span key="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>,
-    summary.unchecked > 0 && <span key="unchecked">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
-    summary.excluded > 0 && <span key="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
+    <span key="ok" className="whitespace-nowrap text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>,
+    summary.ng > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>,
+    summary.unchecked > 0 && <span key="unchecked" className="whitespace-nowrap">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
+    summary.excluded > 0 && <span key="excluded" className="whitespace-nowrap text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
   ].filter(Boolean);
-  return <span className="cap-truncate min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
+  // Each count stays whole and the line wraps between them where a language's words do not fit the width.
+  return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
 function Folder({ group, senders }: { group: Group; senders: Senders }) {
@@ -95,27 +96,28 @@ function Sent({ event, senders }: { event: Event; senders: Senders }) {
   const { t, clock } = useTurnWords();
   const who = useSender(event.run, senders);
   const what = event.kind === "ok" || event.kind === "ng" ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  const tone = !event.counted ? "text-soft" : event.kind === "ok" ? "text-done" : event.kind === "ng" ? "text-(--sent-back)" : "text-ink";
+  const tone = event.uncounted ? "text-soft" : event.kind === "ok" ? "text-done" : event.kind === "ng" ? "text-(--sent-back)" : "text-ink";
   const detail = event.kind === "ok" || event.kind === "ng" ? event.detail : undefined;
   const trial = detail?.trial;
   const said = detail && !trial && detail.exitCode !== undefined;
   return <li className="flex flex-col">
-    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`font-semibold ${tone} ${event.counted ? "" : "line-through"}`}>{what}</span>
+    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`font-semibold ${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
       {who && <span className="text-soft">{who}</span>}
       {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
-      {!event.counted && <span className="text-soft">{t("turns.checklist.uncounted")}</span>}</span>
-    {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono break-all text-ink">{trial.argv.map(shellWord).join(" ")}</code>
+      {event.uncounted && <span className="text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</span>
+    {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono break-all whitespace-pre-wrap text-ink">{trial.argv.map(shellWord).join(" ")}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span className="whitespace-nowrap">{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
       <span className={`whitespace-nowrap ${trial.dirty === true ? "font-semibold text-ink" : ""}`}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
     {said && <span className="text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</span>}
     {detail?.note && <span className="whitespace-pre-wrap text-ink">{detail.note}</span>}
-    {event.kind === "dropped" && <span className="text-soft">{event.detail.reason}</span>}
   </li>;
 }
 
-/** An argument as a shell would need it typed, so spaces and empty ones keep their bounds. */
-const shellWord = (word: string) => /^[\w@%+=:,./-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+/** Words a shell reads as its own syntax wherever they stand, so typed bare they would not run as the test did. */
+const RESERVED = new Set(["!", "[[", "]]", "{", "}", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while"]);
+/** An argument as a shell would need it typed, so spaces, empty ones and reserved words keep what they were. */
+export const shellWord = (word: string) => /^[\w@%+=:,./-]+$/u.test(word) && !RESERVED.has(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 
 /** Who sent an event, as the Run was launched: its seat then and its model. */
 function useSender(run: string | null, senders: Senders): string | null {

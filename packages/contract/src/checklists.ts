@@ -148,13 +148,14 @@ export const checklistAddResultSchema = checklistListSchema.extend({
 });
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
 /**
- * The screen's checklist of a Task: each item with every event sent to it, whether the event counted (one pinned to an
- * earlier version or generation stays only as history), and how many counted NGs it has; and who sent each, by its Run.
+ * The screen's checklist of a Task: each item with every event sent to it, why one did not count (sent after the item
+ * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
+ * sent each, by its Run.
  */
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
-    events: z.array(eventSchema({ counted: z.boolean() })) })),
+    events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
 })), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;

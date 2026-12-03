@@ -799,7 +799,10 @@
       },
       "title": "Comprobaciones",
       "unchecked": "Sin comprobar {{n}}",
-      "uncounted": "No cuenta (enviado para una ronda anterior)",
+      "uncounted": {
+        "earlier": "No cuenta (de una ronda anterior)",
+        "excluded": "No cuenta (enviado tras excluirla)"
+      },
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
         "api": "Autodeclarado por API",
