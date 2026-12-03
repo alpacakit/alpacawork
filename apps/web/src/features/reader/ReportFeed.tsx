@@ -742,7 +742,7 @@ function WorkRow({ at, hands, fed, above, ...turn }: TurnWorkProps & { at: strin
     <article data-record className="group/row relative">
       <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
-        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
+        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: t("reportFeed.row.party.self") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
           <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5 narrow:text-micro"><PartyTag end={{ party: "self" }} /></span>
