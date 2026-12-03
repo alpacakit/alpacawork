@@ -27,7 +27,8 @@ export class OutputLedger {
     }
 
     const previous = event.id === undefined ? undefined : this.calls.get(event.id);
-    if (previous?.tokens === event.tokens) return false;
+    // A call's count only grows: a smaller one for the same call is a copy of an earlier count.
+    if (previous && event.tokens <= previous.tokens) return false;
     const to = Math.max(second, previous?.to ?? second);
     const start = event.startedSecond ?? Math.max(this.turnStarted ?? -1, this.lastCallEnded, this.lastToolEnded);
     // A call longer than the window keeps its whole span, so its recent seconds hold only their own share. A bridge's

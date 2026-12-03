@@ -38,12 +38,13 @@ export type AgentAdapter = {
   activity(value: unknown, received: string): ActivityEvent[];
   modelOutputReader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
   /**
-   * Model output the agent records outside stdout, such as its subagents' calls: a stdout row can name the folder whose
-   * JSONL files hold it, and each file is read by its own reader from where it stood when the folder was named.
+   * Model output the agent records outside stdout, such as its subagents' calls. A stdout row can say where it lies:
+   * `find` is asked on each read until it names the folder whose JSONL files hold it. Each file has its own reader, told
+   * the second the place was said: what was written before it is not this Run's.
    */
   nestedOutput?: {
-    folder(value: unknown): string | null;
-    reader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
+    locate(value: unknown): { key: string; find(): string | null } | null;
+    reader(since: number): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
   };
   /** Optional fast skips for ordinary readers and for the live reader that also needs model events. */
   skipOutputLine?(line: Buffer): boolean;

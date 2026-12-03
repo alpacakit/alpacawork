@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -197,32 +198,40 @@ function claudeModelOutputReader() {
   };
 }
 
-/** Recent call IDs a subagent record has counted: one call's rows can stand apart, with tool results between them. */
-const COUNTED_CALLS = 256;
 /**
  * Claude streams no counts for its subagents, and their rows on stdout carry only each call's first count. Each subagent
- * keeps its record beside the session's, and a record's call rows carry the call's final count.
+ * keeps a record beside the session's record, and its call rows carry the call's final count.
  */
 const claudeNestedOutput: NonNullable<AgentAdapter['nestedOutput']> = {
-  folder(value) {
+  locate(value) {
     const row = object(value), session = row.session_id, memory = object(row.memory_paths).auto;
-    if (row.type !== 'system' || row.subtype !== 'init' || typeof session !== 'string' || !/^[\w-]+$/.test(session)) return null;
-    // The session's folder holds its auto memory: the one place stdout names it.
-    return typeof memory === 'string' && isAbsolute(memory) ? join(dirname(memory), session, 'subagents') : null;
+    if (row.type !== 'system' || row.subtype !== 'init' || typeof session !== 'string' || !/^[\w-]+$/.test(session) ||
+      typeof memory !== 'string' || !isAbsolute(memory)) return null;
+    // Auto memory, the one path stdout names, lies in <config>/projects/<repository>/memory, which a repository's
+    // worktrees share; a session's record lies in the folder of the directory it runs in. That folder is found by the
+    // record, which appears with the session's first message.
+    const projects = dirname(dirname(memory.replace(/\/+$/, '')));
+    return {
+      key: join(projects, session),
+      find() {
+        let names: string[];
+        try { names = readdirSync(projects); } catch { return null; }
+        const name = names.find(name => existsSync(join(projects, name, `${session}.jsonl`)));
+        return name === undefined ? null : join(projects, name, session, 'subagents');
+      },
+    };
   },
-  reader() {
-    const counted = new Set<string>();
+  reader(since) {
     let previous: number | null = null;
     return (value) => {
       const row = object(value), at = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
       // A call starts when the row before it was written: the subagent's prompt or its last tool result.
       const startedSecond = previous;
       if (Number.isFinite(at)) previous = Math.floor(at / 1000);
-      if (row.type !== 'assistant') return null;
+      // A forked subagent's record opens with copies of the calls it was forked from, at their first times.
+      if (row.type !== 'assistant' || !Number.isFinite(at) || at < since * 1000) return null;
       const message = object(row.message), id = message.id, tokens = callTokens(object(message.usage).output_tokens);
-      if (typeof id !== 'string' || !id || counted.has(id) || tokens === null) return null;
-      counted.add(id);
-      if (counted.size > COUNTED_CALLS) counted.delete(counted.values().next().value!);
+      if (typeof id !== 'string' || !id || tokens === null) return null;
       return { kind: 'call', id, tokens, ...startedSecond === null ? {} : { startedSecond } };
     };
   },

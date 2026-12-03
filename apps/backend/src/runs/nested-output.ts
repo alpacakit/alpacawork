@@ -6,17 +6,25 @@ import { JsonlReader, MAX_LINE } from './readers/jsonl.js';
 type Nested = NonNullable<AgentAdapter['nestedOutput']>;
 type Reader = ReturnType<Nested['reader']>;
 const READ_BYTES = 8 * 1024 * 1024;
+/** Calls whose largest count is kept: a call's rows can stand apart, and a forked record copies earlier calls. */
+const KNOWN_CALLS = 4096;
 
 /**
- * Follows the JSONL files in a folder an agent's stdout named. A file already there when the folder was first read is
- * followed from its end, as it belongs to an earlier Run of the same session; a file that appears later from its start.
+ * Follows the JSONL files in the folder an agent's stdout pointed to. A file already there when the folder is first read
+ * belongs to an earlier Run of the same session and is followed from its end; a file that appears later, from its start.
+ * Within the Run a call is passed on only when its count grows, whichever file says it.
  */
 export class NestedOutput {
+  private folder: string | null = null;
   private readonly files = new Map<string, { lines: JsonlReader; read: Reader }>();
+  private readonly known = new Map<string, number>();
   private seen = false;
-  constructor(readonly folder: string, private readonly nested: Nested) {}
+  constructor(readonly key: string, private readonly find: () => string | null, private readonly nested: Nested,
+    private readonly since: number) {}
 
   read(second: number, onEvent: (event: ModelOutputEvent) => void): void {
+    this.folder ??= this.find();
+    if (this.folder === null) return;
     let names: string[] = [];
     // The folder appears with the first subagent.
     try { names = readdirSync(this.folder).filter(name => name.endsWith('.jsonl')); } catch { /* not yet */ }
@@ -29,10 +37,23 @@ export class NestedOutput {
         const stat = fstatSync(fd);
         if (!stat.isFile()) continue;
         let file = this.files.get(name);
-        if (!file) this.files.set(name, file = { lines: new JsonlReader(undefined, MAX_LINE, undefined, existing ? stat.size : 0), read: this.nested.reader() });
+        if (!file) {
+          file = { lines: new JsonlReader(undefined, MAX_LINE, undefined, existing ? stat.size : 0), read: this.nested.reader(this.since) };
+          this.files.set(name, file);
+        }
         const { read } = file;
-        file.lines.readFd(fd, value => { const event = read(value, second); if (event) onEvent(event); }, READ_BYTES);
+        file.lines.readFd(fd, value => { const event = read(value, second); if (event && this.grows(event)) onEvent(event); }, READ_BYTES);
       } finally { closeSync(fd); }
     }
+  }
+
+  private grows(event: ModelOutputEvent): boolean {
+    if (event.kind !== 'call' || event.id === undefined) return true;
+    const known = this.known.get(event.id);
+    if (known !== undefined && event.tokens <= known) return false;
+    this.known.delete(event.id);
+    this.known.set(event.id, event.tokens);
+    if (this.known.size > KNOWN_CALLS) this.known.delete(this.known.keys().next().value!);
+    return true;
   }
 }

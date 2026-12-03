@@ -66,10 +66,12 @@ test('Claude measures model delta usage from message start and keeps only recent
   assert.equal(output(), undefined);
 });
 
-test('Claude subagent output counts from its record beside the session, each call once and only from this Run', t => {
+test('Claude subagent output counts from its records beside the session, each call once and only from this Run', t => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const project = join(folder, 'projects', 'workspace'), records = join(project, 'session', 'subagents');
+  // In a worktree, auto memory lies with the repository and the session's records with the worktree.
+  const projects = join(folder, 'projects'), worktree = join(projects, 'worktree'), records = join(worktree, 'session', 'subagents');
+  mkdirSync(join(projects, 'repository', 'memory'), { recursive: true });
   mkdirSync(records, { recursive: true });
   const time = (second: number) => new Date(second * 1000).toISOString();
   const call = (id: string, tokens: number, at: number) =>
@@ -86,8 +88,11 @@ test('Claude subagent output counts from its record beside the session, each cal
     appendFileSync(join(folder, RUN_FILES.stdout), JSON.stringify(row) + '\n');
     reader.poll(folder);
   };
-  append(100, { type: 'system', subtype: 'init', session_id: 'session', memory_paths: { auto: join(project, 'memory') + '/' } });
+  const buckets = () => readRunActivity(folder)?.output?.buckets;
+  append(100, { type: 'system', subtype: 'init', session_id: 'session',
+    memory_paths: { auto: join(projects, 'repository', 'memory') + '/' } });
   append(100, { type: 'command_lifecycle', state: 'started' });
+  writeFileSync(join(worktree, 'session.jsonl'), '');
   // On stdout the subagent's call carries only its first count.
   append(101, { type: 'assistant', parent_tool_use_id: 'agent', session_id: 'session', message: { id: 'sub', usage: { output_tokens: 8 } } });
   record('agent-new.jsonl', { type: 'user', timestamp: time(101), message: { content: 'Write it' } },
@@ -97,11 +102,15 @@ test('Claude subagent output counts from its record beside the session, each cal
   second = 105;
   reader.poll(folder);
   // Spread from the prompt to the end of the call; the stdout count and the earlier Run's record are left out.
-  assert.deepEqual(readRunActivity(folder)?.output?.buckets, [[101, 8], [102, 8], [103, 8], [104, 8], [105, 8]]);
-  record('agent-old.jsonl', { type: 'user', timestamp: time(105), message: { content: 'More' } }, call('again', 12, 107));
+  assert.deepEqual(buckets(), [[101, 8], [102, 8], [103, 8], [104, 8], [105, 8]]);
+
+  // A fork copies the calls it was forked from: one from before this Run, and this Run's call with its first count.
+  record('agent-fork.jsonl', call('before-run', 70, 90), call('sub', 5, 105),
+    { type: 'user', timestamp: time(105), message: { content: 'Go on' } }, call('fork', 12, 107));
+  record('agent-old.jsonl', { type: 'user', timestamp: time(106), message: { content: 'More' } }, call('again', 6, 107));
   second = 107;
   reader.poll(folder);
-  assert.deepEqual(readRunActivity(folder)?.output?.buckets.slice(-3), [[105, 12], [106, 4], [107, 4]]);
+  assert.deepEqual(buckets()?.slice(-3), [[105, 8 + 4], [106, 4 + 3], [107, 4 + 3]]);
 });
 
 test('Claude partial stream leaves existing Run activity, receipts, outcome, steps and tally intact', async t => {

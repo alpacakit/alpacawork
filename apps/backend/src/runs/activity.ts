@@ -234,8 +234,8 @@ export class OutputActivityReader {
     if (live) {
       const second = Math.floor(now / 1000), output = this.modelOutput(value, second);
       if (output) this.observeOutput(output, second, now);
-      const nested = this.adapter.nestedOutput?.folder(value);
-      if (nested && nested !== this.nested?.folder) this.nested = new NestedOutput(nested, this.adapter.nestedOutput!);
+      const nested = this.adapter.nestedOutput?.locate(value);
+      if (nested && nested.key !== this.nested?.key) this.nested = new NestedOutput(nested.key, nested.find, this.adapter.nestedOutput!, second);
     }
     const update = this.readContext(value);
     if (update) this.observeContext(update, received);
