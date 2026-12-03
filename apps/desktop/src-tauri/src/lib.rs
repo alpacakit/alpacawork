@@ -18,7 +18,8 @@ use url::Url;
 const MAIN_WINDOW: &str = "main";
 const CONNECTION_WINDOW: &str = "connection";
 const CONNECTION_MENU: &str = "connection-settings";
-const INITIAL_BACKGROUND: Color = Color(36, 39, 43, 255);
+// Keep the webview's fallback error text readable before any server theme is known.
+const INITIAL_BACKGROUND: Color = Color(118, 118, 118, 255);
 
 /// Runs the app until its windows close.
 ///
