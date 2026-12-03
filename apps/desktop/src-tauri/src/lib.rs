@@ -93,7 +93,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 .initialization_script(include_str!("webview.js"))
                 .build()?;
             #[cfg(target_os = "linux")]
-            style_native_menu(&main)?;
+            {
+                style_native_menu(&main)?;
+                color_resize_surface(&main, INITIAL_BACKGROUND)?;
+            }
             #[cfg(not(target_os = "linux"))]
             let _ = main;
             if !issue.is_empty() {
@@ -120,6 +123,20 @@ fn style_native_menu(window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
         style.load_from_data(b"menubar { background-color: @theme_bg_color; }")?;
         menu.style_context()
             .add_provider(&style, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn color_resize_surface(window: &WebviewWindow, Color(r, g, b, _): Color) -> tauri::Result<()> {
+    use gtk::gdk::prelude::WindowExtManual;
+    use gtk::prelude::WidgetExt;
+
+    // X11 fills newly exposed pixels before GTK and WebKit paint.
+    if let Some(surface) = window.gtk_window()?.window() {
+        let channel = |value| f64::from(value) / 255.0;
+        let fill = gtk::cairo::SolidPattern::from_rgb(channel(r), channel(g), channel(b));
+        surface.set_background_pattern(Some(fill.as_ref()));
     }
     Ok(())
 }
@@ -192,8 +209,20 @@ async fn open_connection_settings(
 )]
 fn set_window_background(window: WebviewWindow, rgb: [u8; 3]) -> Result<(), String> {
     let [r, g, b] = rgb;
+    let color = Color(r, g, b, 255);
+    #[cfg(target_os = "linux")]
+    {
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Err(error) = color_resize_surface(&target, color) {
+                    report_error("tint resize background", &error);
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
     window
-        .set_background_color(Some(Color(r, g, b, 255)))
+        .set_background_color(Some(color))
         .map_err(|error| error.to_string())
 }
 
