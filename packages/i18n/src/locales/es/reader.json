@@ -765,8 +765,10 @@
     "workUnread": "No se pudieron leer los detalles del trabajo",
     "you": "ti",
     "checklist": {
+      "clean": "sin cambios sin confirmar",
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
+      "dirtyUnknown": "cambios sin confirmar: desconocido",
       "dot": " · ",
       "event": {
         "added": "Añadida",
@@ -776,30 +778,33 @@
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
       "how": {
-        "review": "Otra IA",
-        "self": "IA que trabajó",
+        "review": "Revisión por IA",
+        "self": "Autocomprobación",
         "test": "Prueba"
       },
-      "ng": "NG {{n}}",
-      "ngs": "NG ×{{n}}",
+      "howLabel": "Se comprueba con: ",
+      "ng": "Fallidas {{n}}",
+      "ngs": "Falló ×{{n}}",
+      "noCommit": "commit desconocido",
       "of": "{{ok}}/{{total}}",
-      "ok": "OK {{ok}}/{{total}}",
+      "ok": "Aprobadas {{ok}}/{{total}}",
       "own": "Solo esta tarea",
       "pass": "Condición para aprobar",
       "reason": "Excluida porque: {{reason}}",
       "status": {
         "excluded": "Excluida",
-        "ng": "NG",
-        "ok": "OK",
+        "ng": "Fallida",
+        "ok": "Aprobada",
         "unchecked": "Sin comprobar"
       },
       "title": "Comprobaciones",
       "unchecked": "Sin comprobar {{n}}",
+      "uncounted": "No cuenta (enviado para una ronda anterior)",
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
-        "api": "Declarado por API",
+        "api": "Autodeclarado por API",
         "migration": "Desde las condiciones de finalización",
-        "result": "Declarado",
+        "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
       }
     }

@@ -672,11 +672,13 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
+      "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
+      "dirtyUnknown": "未コミットの変更は不明",
       "dot": "・",
       "event": {
-        "added": "追加",
+        "added": "追加した",
         "dropped": "対象外にした",
         "reopened": "再確認に戻した"
       },
@@ -687,8 +689,10 @@
         "self": "作業した AI",
         "test": "試験"
       },
+      "howLabel": "確かめ方: ",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
+      "noCommit": "コミット不明",
       "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
       "own": "このタスクだけ",
@@ -702,6 +706,7 @@
       },
       "title": "チェック",
       "unchecked": "未確認 {{n}}",
+      "uncounted": "反映なし（再確認の前の版への結果）",
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "申告（API）",

@@ -765,8 +765,10 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
+      "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
-      "dirty": "alterações não confirmadas",
+      "dirty": "alterações sem commit",
+      "dirtyUnknown": "alterações sem commit: desconhecido",
       "dot": " · ",
       "event": {
         "added": "Adicionada",
@@ -776,30 +778,33 @@
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
       "how": {
-        "review": "Outra IA",
-        "self": "IA que trabalhou",
+        "review": "Revisão por IA",
+        "self": "Autoverificação",
         "test": "Teste"
       },
-      "ng": "NG {{n}}",
-      "ngs": "NG ×{{n}}",
+      "howLabel": "Verificado por: ",
+      "ng": "Reprovadas {{n}}",
+      "ngs": "Reprovou ×{{n}}",
+      "noCommit": "commit desconhecido",
       "of": "{{ok}}/{{total}}",
-      "ok": "OK {{ok}}/{{total}}",
+      "ok": "Aprovadas {{ok}}/{{total}}",
       "own": "Só esta tarefa",
       "pass": "Condição para passar",
       "reason": "Excluída porque: {{reason}}",
       "status": {
         "excluded": "Excluída",
-        "ng": "NG",
-        "ok": "OK",
+        "ng": "Reprovada",
+        "ok": "Aprovada",
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
       "unchecked": "Não verificadas {{n}}",
+      "uncounted": "Não conta (enviado para uma rodada anterior)",
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
-        "api": "Declarado via API",
+        "api": "Autodeclarado via API",
         "migration": "Das condições de conclusão",
-        "result": "Declarado",
+        "result": "Autodeclarado",
         "test": "Executou o teste"
       }
     }

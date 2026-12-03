@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
-import { usePeopleFor, useWorkspaceInfo } from "@/data/queries";
+import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
 import { keepPressedRow } from "../reading-position";
@@ -12,6 +12,7 @@ import { useTurnWords } from "./turn-words";
 type Group = TaskChecklistView["groups"][number];
 type Item = Group["items"][number];
 type Event = Item["events"][number];
+type Senders = TaskChecklistView["senders"];
 
 /** An item's state in the colour the rest of the screen gives it: passed, sent back, still to check, set aside. */
 const TONE = { ok: "text-done", ng: "text-(--sent-back)", unchecked: "text-soft", excluded: "text-muted" } as const satisfies Record<CheckStatus, string>;
@@ -32,16 +33,20 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
   const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? 0), enabled: ready });
   useKeptUp(read, read.data?.of === undefined ? undefined : String(read.data.of), last === undefined ? undefined : String(last), ready);
   if (!ready) return null;
-  if (read.errorUpdateCount && !read.data) return <div className="flex min-h-11 items-center border-b border-rule py-1.5"><ReadFailure className="flex-1" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} /></div>;
+  const failure = <div className="flex min-h-11 items-center border-b border-rule py-1.5"><ReadFailure className="flex-1" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} /></div>;
+  if (read.errorUpdateCount && !read.data) return failure;
   const list = read.data?.checklist;
   if (!list || !list.groups.length) return null;
+  // What is held is older than what History says, and reading it again failed: the counts above may no longer hold.
+  const behind = read.isError && read.data?.of !== last;
   const { summary } = list;
   return <div data-checklist>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 border-b border-rule text-xs text-soft`}>
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
       <Tally summary={summary} />
       <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open}><ul className="m-0 list-none border-b border-rule p-0 py-1 text-xs">{list.groups.map(group => <Folder key={group.path ?? ""} group={group} taskId={taskId} />)}</ul></DisclosureBody>
+    {behind && failure}
+    <DisclosureBody open={open}><ul className="m-0 list-none border-b border-rule p-0 py-1 text-xs">{list.groups.map(group => <Folder key={group.path ?? ""} group={group} senders={list.senders} />)}</ul></DisclosureBody>
   </div>;
 });
 
@@ -54,64 +59,70 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
     summary.unchecked > 0 && <span key="unchecked">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
     summary.excluded > 0 && <span key="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
   ].filter(Boolean);
-  return <span className="cap-truncate min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} aria-hidden className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
+  return <span className="cap-truncate min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
-function Folder({ group, taskId }: { group: Group; taskId: string }) {
+function Folder({ group, senders }: { group: Group; senders: Senders }) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
     <div className="flex min-h-9 items-center gap-2 font-semibold text-ink narrow:min-h-11"><span className="min-w-0 flex-1 truncate">{group.path ?? t("turns.checklist.own")}</span>
       <span className="flex-none font-normal tabular-nums text-soft">{t("turns.checklist.of", { ok: group.summary.ok, total: counted(group.summary) })}</span></div>
-    <ul className="m-0 list-none p-0 pb-1">{group.items.map(item => <Check key={item.id} item={item} taskId={taskId} />)}</ul></li>;
+    <ul className="m-0 list-none p-0 pb-1">{group.items.map(item => <Check key={item.id} item={item} senders={senders} />)}</ul></li>;
 }
 
-function Check({ item, taskId }: { item: Item; taskId: string }) {
+function Check({ item, senders }: { item: Item; senders: Senders }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
   return <li>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-8 pl-3 text-soft narrow:min-h-11`}>
       <span aria-hidden className={`w-3 flex-none text-center ${TONE[item.status]}`}>{MARK[item.status]}</span>
       <span className="sr-only">{t(`turns.checklist.status.${item.status}`)}</span>
-      <span className={`min-w-0 flex-1 truncate ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
-      {item.ngs > 0 && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
-      <span className="flex-none rounded-xs border border-rule px-1 text-micro text-soft">{t(`turns.checklist.how.${item.how}`)}</span>
+      <span className={`min-w-0 flex-1 ${open ? "break-words py-1.5" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
+      {item.ngs > 0 && <span className={`flex-none tabular-nums ${item.status === "ng" ? "text-(--sent-back)" : "text-soft"}`}>{t("turns.checklist.ngs", { n: item.ngs })}</span>}
+      <span className="flex-none rounded-xs border border-line px-1.5 text-xs text-soft">{t(`turns.checklist.how.${item.how}`)}</span>
       <DisclosureChevron open={open} /></button>
     <DisclosureBody open={open}><div className="pb-2 pl-8 pr-5.5 text-row-words">
       <p className="m-0 text-soft">{t("turns.checklist.pass")}</p>
       <p className="m-0 mb-2 whitespace-pre-wrap text-ink">{item.pass}</p>
+      <p className="m-0 mb-2 text-soft">{t("turns.checklist.howLabel")}<span className="text-ink">{t(`turns.checklist.how.${item.how}`)}</span></p>
       {item.reason && <p className="m-0 mb-2 text-soft">{t("turns.checklist.reason", { reason: item.reason })}</p>}
-      <ol className="m-0 flex list-none flex-col gap-1 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} taskId={taskId} />)}</ol>
+      <ol className="m-0 flex list-none flex-col gap-1 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
 }
 
-/** One event of an item: when, who sent it, what it said, and for a test the run it was. */
-function Sent({ event, taskId }: { event: Event; taskId: string }) {
+/** One event of an item: when, who sent it, what it said, and for a test the run it was. One that did not count is shown so. */
+function Sent({ event, senders }: { event: Event; senders: Senders }) {
   const { t, clock } = useTurnWords();
-  const who = useSender(event.run, taskId);
+  const who = useSender(event.run, senders);
   const what = event.kind === "ok" || event.kind === "ng" ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  const tone = event.kind === "ok" ? "text-done" : event.kind === "ng" ? "text-(--sent-back)" : "text-ink";
+  const tone = !event.counted ? "text-soft" : event.kind === "ok" ? "text-done" : event.kind === "ng" ? "text-(--sent-back)" : "text-ink";
   const detail = event.kind === "ok" || event.kind === "ng" ? event.detail : undefined;
   const trial = detail?.trial;
   const said = detail && !trial && detail.exitCode !== undefined;
   return <li className="flex flex-col">
-    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`font-semibold ${tone}`}>{what}</span>
+    <span className="flex flex-wrap items-baseline gap-x-2"><span className="tabular-nums text-soft">{clock(event.at)}</span><span className={`font-semibold ${tone} ${event.counted ? "" : "line-through"}`}>{what}</span>
       {who && <span className="text-soft">{who}</span>}
-      {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}</span>
-    {trial && <span className="text-soft"><code className="font-mono text-ink">{trial.argv.join(" ")}</code>{" "}{[t("turns.checklist.exit", { code: detail.exitCode }),
-      trial.commit && t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }), trial.dirty === true && t("turns.checklist.dirty")].filter(Boolean).join(t("turns.checklist.dot"))}</span>}
+      {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
+      {!event.counted && <span className="text-soft">{t("turns.checklist.uncounted")}</span>}</span>
+    {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono break-all text-ink">{trial.argv.map(shellWord).join(" ")}</code>
+      <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
+      <span className="whitespace-nowrap">{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
+      <span className={`whitespace-nowrap ${trial.dirty === true ? "font-semibold text-ink" : ""}`}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
     {said && <span className="text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</span>}
     {detail?.note && <span className="whitespace-pre-wrap text-ink">{detail.note}</span>}
     {event.kind === "dropped" && <span className="text-soft">{event.detail.reason}</span>}
   </li>;
 }
 
-/** Who sent an event, as History names an end: their seat on this Task and their model. */
-function useSender(run: string | null, taskId: string): string | null {
+/** An argument as a shell would need it typed, so spaces and empty ones keep their bounds. */
+const shellWord = (word: string) => /^[\w@%+=:,./-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+
+/** Who sent an event, as the Run was launched: its seat then and its model. */
+function useSender(run: string | null, senders: Senders): string | null {
   const { t } = useTurnWords();
-  const people = usePeopleFor(taskId);
   if (!run) return null;
-  const found = people.runs.get(run);
+  const found = senders[run];
   if (!found) return run;
-  const seat = people.placements.get(found.placementId)?.responsible ? t("reportFeed.row.party.self") : t("reportFeed.row.party.member");
+  const seat = found.role === "owner" ? t("reportFeed.row.party.self") : t("reportFeed.row.party.member");
   return `${seat} ${agentModelName(found.modelId, found.effort, found.agent).full}`;
 }
