@@ -741,7 +741,7 @@
       "howLabel": "How it's checked: ",
       "log": "Log",
       "ng": "Failed {{n}}",
-      "ngs": "Failed ×{{n}}",
+      "ngs": "Failed {{n}}× so far",
       "noCommit": "commit unknown",
       "of": "{{ok}}/{{total}}",
       "ok": "Passed {{ok}}/{{total}}",
@@ -763,7 +763,7 @@
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Self-reported via API",
-        "migration": "From done conditions",
+        "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
       }

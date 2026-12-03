@@ -687,15 +687,15 @@
       "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} に従う",
       "how": {
-        "review": "別の AI が点検",
-        "self": "作業した AI が確認",
-        "test": "試験で確認"
+        "review": "別の AI が点検する",
+        "self": "作業する AI が確かめる",
+        "test": "試験で確かめる"
       },
       "howHere": "このプロジェクトでの確かめ方: ",
       "howLabel": "確かめ方: ",
       "log": "これまでの記録",
       "ng": "NG {{n}}",
-      "ngs": "NG {{n}}回",
+      "ngs": "これまで NG {{n}}回",
       "noCommit": "コミット不明",
       "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
@@ -717,7 +717,7 @@
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "申告（API）",
-        "migration": "完了条件から移行",
+        "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
       }

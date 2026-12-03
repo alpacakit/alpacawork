@@ -788,7 +788,7 @@
       "howLabel": "Se comprueba con: ",
       "log": "Registro",
       "ng": "Fallidas {{n}}",
-      "ngs": "Falló ×{{n}}",
+      "ngs": "Falló ×{{n}} hasta ahora",
       "noCommit": "commit desconocido",
       "of": "{{ok}}/{{total}}",
       "ok": "Aprobadas {{ok}}/{{total}}",
@@ -810,7 +810,7 @@
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
         "api": "Autodeclarado por API",
-        "migration": "Desde las condiciones de finalización",
+        "migration": "Traída de las condiciones de finalización",
         "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
       }

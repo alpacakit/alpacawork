@@ -788,7 +788,7 @@
       "howLabel": "Como se verifica: ",
       "log": "Registro",
       "ng": "Reprovadas {{n}}",
-      "ngs": "Reprovou ×{{n}}",
+      "ngs": "Reprovou ×{{n}} até agora",
       "noCommit": "commit desconhecido",
       "of": "{{ok}}/{{total}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
@@ -810,7 +810,7 @@
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Autodeclarado via API",
-        "migration": "Das condições de conclusão",
+        "migration": "Trazida das condições de conclusão",
         "result": "Autodeclarado",
         "test": "Executou o teste"
       }

@@ -58,7 +58,7 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   const parts = [
     <span key="ok" className="whitespace-nowrap text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>,
     summary.ng > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>,
-    summary.unchecked > 0 && <span key="unchecked" className="whitespace-nowrap">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
+    summary.unchecked > 0 && <span key="unchecked" className="whitespace-nowrap text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
     summary.excluded > 0 && <span key="excluded" className="whitespace-nowrap text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
   ].filter(Boolean);
   // Each count stays whole and the line wraps between them where a language's words do not fit the width.
@@ -68,8 +68,9 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
 function Folder({ group, senders }: { group: Group; senders: Senders }) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
-    <div className="flex min-h-9 items-center gap-2 font-semibold text-ink narrow:min-h-11"><span className="min-w-0 flex-1 truncate">{group.path ?? t("turns.checklist.own")}</span>
-      <span className="flex-none font-normal tabular-nums text-soft">{t("turns.checklist.of", { ok: group.summary.ok, total: counted(group.summary) })}</span></div>
+    {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
+    <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.own")}</span>
+      <span className="flex-none font-normal tabular-nums">{t("turns.checklist.of", { ok: group.summary.ok, total: counted(group.summary) })}</span></div>
     <ul className="m-0 list-none p-0 pb-1">{group.items.map(item => <Check key={item.id} item={item} senders={senders} />)}</ul></li>;
 }
 
@@ -98,7 +99,7 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
         {item.command && <code className={`${item.howText ? "block " : ""}font-mono break-all whitespace-pre-wrap text-ink`}>{item.command}</code>}</p>}
       {item.reason && <p className="m-0 mb-2 text-soft">{t("turns.checklist.reason", { reason: item.reason })}</p>}
       <p className="m-0 text-soft">{t("turns.checklist.log")}</p>
-      <ol className="m-0 flex list-none flex-col gap-1.5 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
+      <ol className="m-0 flex list-none flex-col gap-2 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
 }
 
