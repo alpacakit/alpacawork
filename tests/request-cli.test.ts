@@ -11,7 +11,7 @@ import { controlDatabasePath } from '@alpacawork/db';
 import assert from 'node:assert/strict';
 import { closeSync, constants, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -25,6 +25,7 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { cliRun } from './helpers/http-cli.ts';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { tryLock } from '@alpacawork/core';
 import { commandFetch } from './helpers/command-fetch.ts';
@@ -271,12 +272,44 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     .map((event: { detail: { generation: number; receivedGeneration: number } }) =>
       [event.detail.generation, event.detail.receivedGeneration]), [[0, 0], [0, 1]]);
 
+  const revision = await new ControlTaskStore(h.root).get(task);
+  const another = await service.request({ task, body: 'Review the updated checklist item', opId: randomUUID(),
+    agent: member.id, review: ['C1'], expectedHeadRun: reviewRun,
+    expectedTaskHash: revision.hash, expectedPlacementRevision: member.revision }, actor, owner);
+  assert.equal(another.outcome.kind, 'request_accepted');
+  const joined = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    const joinedRun = another.outcome.request.runId;
+    assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 0);
+    joined.write(tx => {
+      const launch = reserveAttempt(joined, tx, tx.runtimeGet(reviewRun)!, resolve('apps/backend/dist/run-manager.js'),
+        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+      joined.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
+      joined.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
+        VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(joinedRun.slice(1)), 'a'.repeat(64));
+      const run = tx.get(joinedRun)!;
+      tx.finish({ ...run, state: 'joined', into: reviewRun, ended_at: new Date().toISOString() }, { state: 'missing', text: null });
+      tx.updateRequest(run.requestId, 'queued');
+    });
+    assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 1);
+    const joinedResult = await cli(['checklist', 'ok', 'C1'], memberEnv);
+    assert.equal(joinedResult.item.status, 'ok');
+    assert.equal(joinedResult.events.at(-1).because, null);
+    await cli(['checklist', 'reopen', 'C1'], ownerEnv);
+  } finally { joined.close(); }
+
   const folder = await cli(['check', 'folder', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
   const catalog = await cli(['check', 'add', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
     '--how', 'test', '--command', 'node --test', '--when', 'Code changes', '--from', task,
     '--expected-revision', String(folder.revision)], ownerEnv);
   const use = await cli(['checklist', 'add', catalog.entry], ownerEnv);
   assert.equal(use.groups[1].items[0].source.revision, catalog.revision);
+  const duplicate = await cli(['checklist', 'add', catalog.entry, '--source', 'instruction'], ownerEnv);
+  assert.deepEqual(duplicate.alreadyAdded, [{ check: catalog.entry, item: 'C2' }]);
+  assert.deepEqual(duplicate.groups, use.groups);
+  const unknownFolder = await cliRun(server.url, ['checklist', 'add', '--new', '--text', 'Names are clear',
+    '--pass', 'Names identify the checks', '--how', 'self', '--path', 'Unknown/Folder'], ownerEnv);
+  assert.equal(JSON.parse(unknownFolder.stderr).error.code, 'not_found');
   await cli(['check', 'set', catalog.entry, '--text', 'The focused tests pass', '--project', project,
     '--expected-revision', String(catalog.revision)]);
   const failed = await cliRun(server.url, ['checklist', 'test', 'C2', '--', process.execPath,
@@ -316,4 +349,37 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     assert.equal(sentBack.outcome.kind, 'request_accepted');
     assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
   } finally { completed.close(); }
+});
+
+test('excluding a checklist item requires approval when its source is a user instruction', async t => {
+  const h = await setup(t, true);
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task: h.task.id, body: 'Check the result', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const parent = { kind: 'run', runId: first.outcome.request.runId, taskId: h.task.id, placementId: h.owner.id,
+    role: 'owner', responsible: true } as const;
+  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: h.task.id, userRequested: false,
+    tasks: [{ title: 'Child check' }] })).tasks[0]!;
+  const member = await assignResponsible(h.root, child, 'codex');
+  const childTask = await new ControlTaskStore(h.root).get(child.id);
+  const delegated = await service.request({ task: child.id, body: 'Review the fixture', opId: randomUUID(),
+    expectedTaskHash: childTask.hash, expectedPlacementRevision: member.revision },
+  { kind: 'placement', placementId: h.owner.id }, parent);
+  assert.equal(delegated.outcome.kind, 'request_accepted');
+  const owner = { ...parent, taskId: child.id, placementId: member.id, runId: delegated.outcome.request.runId };
+  const actor = { kind: 'placement', placementId: member.id } as const;
+  const add = (wording: string, source?: 'instruction', because?: string) =>
+    writeChecklist(h.root, child.id, { kind: 'add', input: {
+      new: true, text: wording, pass: wording, how: 'self', source, because,
+    } }, actor, owner, randomUUID());
+  const drop = (item: string) => writeChecklist(h.root, child.id, { kind: 'drop', input: { item, reason: 'Outside the scope' } },
+    actor, owner, randomUUID());
+  const unassigned = add('Optional reading is finished');
+  assert.equal(unassigned.groups[0].items[0].source.kind, 'none');
+  add('The requested fixture is reviewed', 'instruction');
+  add('The user’s instruction is satisfied', 'instruction', first.outcome.opId);
+  assert.equal(drop('C1').item.status, 'excluded');
+  assert.equal(drop('C2').item.status, 'excluded');
+  assert.throws(() => drop('C3'), { code: 'forbidden' });
 });

@@ -1,7 +1,7 @@
 import { checkListInput, checkGetInput, checkFolderInput, checkAddInput, checkSetInput, checkDeleteInput,
   checklistGetInput, checklistAddInput, checklistDropInput, checklistReopenInput, checklistOkInput, checklistNgInput,
   checklistResultInput, checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
-  checklistReadResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
+  checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
@@ -714,7 +714,9 @@ const definitions = {
   'checklist/get': command('read', 'Read checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
   'checklist/add': command('write', 'Add catalog checks or one task-specific check', checklistAddInput,
     [checklistTask, list('checks', 'Catalog check IDs'), boolean('new', 'Add one task-specific check'),
-      ...checkDefinitionOptions, checkPath, text('source', 'Source: policy or instruction (default)'), checkCause], { output: checklistReadResultSchema }),
+      ...checkDefinitionOptions, text('path', 'Existing catalog folder for a task-specific check'),
+      text('source', 'Optional origin: policy or instruction'), checkCause], { output: checklistAddResultSchema,
+    help: help('Already-added catalog checks are returned with their checklist item IDs and are left unchanged.') }),
   'checklist/drop': command('write', 'Mark an item out of scope', checklistDropInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', 'Reason for a direction change'), checkCause], { output: checklistReadResultSchema }),
   'checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),

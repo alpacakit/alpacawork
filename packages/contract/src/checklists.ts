@@ -74,6 +74,7 @@ export const checklistDefinitionSchema = z.strictObject({ ...storedDefinition,
       revision: version, catalogRevision: version,
       authority: z.strictObject({ kind: z.enum(['policy', 'instruction']), id: z.string().nullable() }).optional() }),
     z.strictObject({ kind: z.enum(['policy', 'instruction']), id: z.string().nullable() }),
+    z.strictObject({ kind: z.literal('none') }),
     z.strictObject({ kind: z.literal('migration'), original: z.string() }),
   ]),
 });
@@ -112,5 +113,8 @@ export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: 
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
   similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional() });
+export const checklistAddResultSchema = checklistListSchema.extend({
+  alreadyAdded: z.array(z.strictObject({ check: checkIdSchema, item: checklistIdSchema })).optional(),
+});
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });

@@ -88,6 +88,10 @@ function assertFolder(folders: readonly Folder[], path: string): void {
     throw new Problem(PROBLEM_CODE.notFound, 'Create the folder and describe when it is needed before adding checks', { path });
 }
 
+export function requireCatalogFolder(db: DatabaseSync, project: string, path: string): void {
+  assertFolder(catalog(db, catalogProjects(db, project)).folders, path);
+}
+
 function checkSources(db: DatabaseSync, project: Project, entries: readonly string[]): string[] {
   const ids = [...new Set(entries)];
   for (const id of ids) {

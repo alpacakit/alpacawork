@@ -5,12 +5,13 @@ import { appendChecklistEvent } from './checklist-events.js';
 export const CHECKLIST_MIGRATION = 'task-checklists-v1';
 
 // The localized labels plus unambiguous completion words used in the retired field.
-const STATUS_END = '(?=$|[\\s(（:：、。.;；])';
+const STATUS_END = '(?=$|[\\s(（:：,，、。.;；—])';
 const statusWords = (...words: string[]) => new RegExp('^(?:' + words.join('|') + ')' + STATUS_END, 'iu');
 const LEGACY_OK = statusWords(
-  'met|satisfied|passed|complete(?:d)?|done|verified',
+  'met|satisfied|passed|complete(?:d)?|done|verified|ok|✅',
   'atendid[ao]|cumprid[ao]|satisfeit[ao]|cumplid[ao]|satisfech[ao]',
-  '充足を維持|充足|満たした|満たす|(?:合成試験で)?確認済み?|済み?|達成|合格|完了|守った',
+  '充足(?:を維持|済み?|した|・確認済み?)?|満たした|満たす|(?:合成試験で)?確認済み?|済み?|(?:対応|達成|完了)済み?|達成|合格|完了|守った',
+  '\\d+(?:項目|単位|件)(?:とも|すべて)充足|(?:試験|(?:再)?点検|審査)(?:に)?合格',
   '已[满滿]足|已完成|已[确確][认認]|通过|通過',
 );
 const LEGACY_UNCHECKED = statusWords(
@@ -28,9 +29,8 @@ export function legacyCondition(original: string) {
     if (LEGACY_OK.test(suffix)) return { text, status: 'ok' as const };
   }
   const separator = original.lastIndexOf(' — ');
-  const text = (separator < 0 ? original : original.slice(0, separator)).trim() || original.trim();
   const suffix = separator < 0 ? '' : original.slice(separator + 3).trim();
-  return { text, status: suffix ? 'unrecognized' as const : 'unchecked' as const };
+  return { text: original.trim(), status: suffix ? 'unrecognized' as const : 'unchecked' as const };
 }
 
 export function migrateChecklistConditions(db: DatabaseSync) {

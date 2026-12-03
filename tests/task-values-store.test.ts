@@ -154,18 +154,21 @@ test('the retired field migrates recognized status words and preserves every ori
   const verified = [
     ['Open the link', ' — met (browser — manual inspection)'], ['Inspect the output', ' —充足（記録済み）'],
     ['Read the file', '— 已满足'], ['Validate the result', ' — atendida'], ['Check the report', ' — cumplida'],
+    ['Read the test log', ' — met, see PR'], ['Inspect the change', ' — met — checked in the PR'],
+    ['Confirm the reply', ' — 対応済み'], ['Check the input', ' — 充足・確認済み'], ['Run the check', ' — ✅'],
   ];
-  const unverified = [['The result is stable', ' — not met'], ['The link works', ' — 未充足'],
-    ['Record the result', ''], ['Check the remaining item', ' — 一部だけ確認']];
+  const unverified = [['The result is stable', ' — not met, see PR'], ['The link works', ' — 未充足'],
+    ['Record the result', ''], ['Check these two details — keyboard access and labels', '']];
   const conditions = [...verified, ...unverified];
   db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)")
     .run(JSON.stringify(conditions.map(([text, suffix]) => text + suffix)));
   db.exec('BEGIN IMMEDIATE');
   migrateChecklistConditions(db);
   db.exec('COMMIT');
+  const summary = { ok: verified.length, unchecked: unverified.length, ng: 0, excluded: 0 };
   assert.deepEqual(readChecklist(db, 'T2'), {
-    task: 'T2', summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
-    groups: [{ path: null, summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
+    task: 'T2', summary,
+    groups: [{ path: null, summary,
       items: conditions.map(([text, suffix], index) => ({
         id: 'C' + (index + 1), text, pass: text,
         how: 'self', path: null, source: { kind: 'migration', original: text + suffix },
