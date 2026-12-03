@@ -112,7 +112,6 @@ function InsertButton({ task }: { task: Task }) {
  * the hidden line changes with the head's width, the text's size and the IDs, so changed steps or sizes recheck it.
  */
 function useClipInert(path: RefObject<HTMLElement | null>) {
-  const recheck = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const nav = path.current;
     if (!nav) return;
@@ -130,17 +129,15 @@ function useClipInert(path: RefObject<HTMLElement | null>) {
       steps = next;
       observer.observe(nav);
       for (const step of steps) observer.observe(step);
-      mark();
     };
-    recheck.current = watch;
     // A subscribed child (such as the project mark) can commit without rerendering this header.
     const children = new MutationObserver(watch);
     children.observe(nav, { childList: true });
     watch();
-    return () => { recheck.current = null; children.disconnect(); observer.disconnect(); };
+    // Every new observation delivers its size after layout, before paint. Read the positions then
+    // so mounting or switching the reader does not synchronously lay out the whole page for its path.
+    return () => { children.disconnect(); observer.disconnect(); };
   }, [path]);
-  // Parent state commits do not move the clip. Sizes belong to ResizeObserver; replaced steps are rebound here.
-  useLayoutEffect(() => { recheck.current?.(); });
 }
 
 /**

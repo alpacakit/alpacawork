@@ -39,7 +39,10 @@ test('a reader state commit keeps its path observer and does not measure unchang
 });
 
 test('a resized path updates hidden steps without replacing the observer', () => {
+  const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect');
   const view = render(<Head data={dataFor()} />);
+  expect(measure.mock.contexts.some(node => node instanceof HTMLElement && node.hasAttribute('data-reader-path'))).toBe(false);
+  act(() => resize?.());
   const parent = view.getByRole('button', { name: /^T2 /, hidden: true }).parentElement!;
   expect(parent.inert).toBe(true);
   const previous = observers.length;
@@ -50,11 +53,12 @@ test('a resized path updates hidden steps without replacing the observer', () =>
   expect(observers).toHaveLength(previous);
 });
 
-test('replacing an ancestor with the same size rebinds and clips the new node', () => {
+test('replacing an ancestor with the same size rebinds and clips the new node', async () => {
   const view = render(<Head data={dataFor()} />);
   const old = view.getByRole('button', { name: /^T2 /, hidden: true }).parentElement!;
   hidden = 'T3';
-  view.rerender(<Head data={dataFor('T3')} />);
+  await act(async () => { view.rerender(<Head data={dataFor('T3')} />); });
+  act(() => resize?.());
   const replacement = view.getByRole('button', { name: /^T3 /, hidden: true }).parentElement!;
   expect(replacement).not.toBe(old);
   expect(replacement.inert).toBe(true);
@@ -71,6 +75,7 @@ test('a child-only path update binds its new step without another header commit'
   hidden = 'T3';
   // Project marks can arrive through their own subscription, independently of the header's render.
   await act(async () => { nav.append(added); });
+  act(() => resize?.());
   expect(added.inert).toBe(true);
   expect(observers.some(observer => observer.targets.has(added))).toBe(true);
   await act(async () => { added.remove(); });

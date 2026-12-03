@@ -156,7 +156,11 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   usePanelGoing(box, mode === "sheet" ? null : (now, before) => before.reader.open && !now.reader.open, mode === "overlay" ? "below" : "side", [mode]);
   const wasOpen = useRef(open);
   useLayoutEffect(() => {
-    if (open && !wasOpen.current && readerOpenedByPress() && mode !== "sheet") appear(box.current, mode === "overlay" ? "below" : "side");
+    const surface = box.current;
+    if (open && !wasOpen.current && readerOpenedByPress() && mode !== "sheet") {
+      // The page already says which edge the docked reader stands on.
+      appear(surface, mode === "overlay" ? "below" : surface?.closest("[data-view-beside]") ? "left" : "right");
+    }
     wasOpen.current = open;
   }, [open]);
   // Another task shown in the open reader (a row pressed, a reference followed, Back), in a window or a phone's sheet: the
