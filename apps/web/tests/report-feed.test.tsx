@@ -545,7 +545,7 @@ test("your words to the Coordinator open like any row whose words are its body, 
   const view = render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   try {
     const row = document.querySelector('[data-report-key="dialogue:T1:D9"]')!;
-    const head = row.querySelector<HTMLButtonElement>("article > div > button[aria-expanded]")!;
+    const head = row.querySelector<HTMLButtonElement>("article > [data-record] > div > button[aria-expanded]")!;
     expect(head.getAttribute("aria-expanded")).toBe("false");
     expect(row.querySelector("[data-row-words]")?.className).toContain("line-clamp-1");
     fireEvent.click(head);
