@@ -230,7 +230,9 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
 }
 
 /**
- * A place on a turn's rail, newest first. `hands` keeps adjacent steps of the same exchange together.
+ * A place on a turn's rail, newest first. Each says whether it handed what it says on to what is right above it
+ * (`hands`: its line runs up to that with a head) and whether what is right under it handed it what it says (`fed`:
+ * its line stops short there, for that head), and its part of the frame round its exchange (`frame`).
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of), that your
  * confirmation stands right above it (`confirmedAbove`), and that how the turn's result was taken stands under it
@@ -238,15 +240,46 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
  */
-export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean; fed: boolean; frame: Frame | null } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean; /** Your answer, standing over the question it answers (AnswerMoves). */ moved: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
+/**
+ * A place's part of the frame round its exchange, newest first: the top of it, inside it, its foot, or all of it. One
+ * exchange is your words with the Coordinator's reply and what it passed on of them, or a question with your answer.
+ */
+export type Frame = "first" | "middle" | "last" | "only";
+
+/**
+ * Your words that answered a question stand right over that question, in the turn it was asked in, so the two read as
+ * one exchange; the turn those words started keeps what the Coordinator did with them. `away`: such words, by their
+ * row; `over`: them again, by the question's row. Which question a turn's words answered, the record that passed them
+ * on says (its `answers`); nothing is told from the order or the times. Only a question among the turns given is
+ * answered so: while its turn is not read yet, the words stay where they were said. Words whose question stands in
+ * their own turn stay where they are too.
+ */
+export type AnswerMoves = { away: ReadonlySet<string>; over: ReadonlyMap<string, HistoryRow> };
+const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
+export function answerMoves(turns: readonly FeedTurn[]): AnswerMoves {
+  const questions = new Map<string, { row: string; turn: string }>();
+  for (const turn of turns) for (const { key, report } of turn.above) if (report.kind === "question") questions.set(questionKey(report.taskId, report.id), { row: key, turn: turn.key });
+  const away = new Set<string>(), over = new Map<string, HistoryRow>();
+  if (questions.size) for (const turn of turns) for (const ask of turn.asks) {
+    const answer = turn.passed.get(ask.key)?.find(carriesAnswer)?.report;
+    const question = answer?.answers ? questions.get(questionKey(answer.taskId, answer.answers)) : undefined;
+    if (!question || question.turn === turn.key || over.has(question.row)) continue;
+    away.add(ask.key);
+    over.set(question.row, ask);
+  }
+  return { away, over };
+}
+const NO_MOVES: AnswerMoves = { away: new Set(), over: new Map() };
 
 /**
  * Whether what the Coordinator passed on is an answer to a question: the answer's own record, or the request that
  * carries it to the Task. The record says so itself; nothing is told from the times.
  */
 export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
-type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
+type Placed = ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; moved: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null })
+  & { /** The exchange it is framed with. */ group?: string; /** Your words under it stand in the turn of the question they answered, and hand up to it from there. */ fedAcross?: boolean };
 /**
  * A turn on the rail: each record; for your words, what was passed on of them and the Coordinator's reply right above
  * them, the reply nearest; and when the turn shows its work (`worked`), that work as the owner's row right under the
@@ -255,31 +288,53 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boole
  * Task's owner's flow, the one the work has. The reply hands up to what was passed on of the same words: both are the
  * Coordinator's answer to them, the reply telling you what it passed on, so following the rail up from your words goes
  * through the reply to the instruction and on to the work.
+ * Your answers that stand over their question in another turn (`moves`, AnswerMoves) leave the turn they started and
+ * stand in the question's: the question hands up to its answer, and at the foot of the turn the answer left, room is
+ * kept for the head of the answer handing up to it across the divider. Each exchange is framed as one (Frame): your
+ * words with the reply and what was passed on of them, and a question with the answer right over it.
  */
-export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
+export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false, moves: AnswerMoves = NO_MOVES): RailPlace[] {
   const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
   const work: Placed = { part: "work", row: null };
   const items: Placed[] = [];
+  const asked = new Set(turn.asks);
   if (worked && (now || !turn.above.length && standing)) items.push(work);
   for (const row of turnRows(turn)) {
     const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
-    for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each) });
+    const answered = moves.over.get(row.key), away = moves.away.has(row.key);
+    const group = answered ? `answer:${row.key}` : asked.has(row) ? row.key : undefined;
+    for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each), moved: false, group });
     // Your words are an answer when what was passed on of them is one. Words that answer and ask for more at once
     // (an answer and a new request passed on of the same message) are an answer too: the question they close is what
     // the reader looks for under it, and the request passed on says the rest on its own row.
     const answers = passed.some(carriesAnswer), dialogue = dialogueRows(row);
-    if (dialogue) items.push({ part: "reply", row: dialogue.reply }, { part: "record", row: dialogue.words, passed: false, answers });
-    else items.push({ part: "record", row, passed: false, answers });
+    if (answered) items.push({ part: "record", row: dialogueRows(answered)?.words ?? answered, passed: false, answers: true, moved: true, group });
+    if (dialogue) items.push({ part: "reply", row: dialogue.reply, group, fedAcross: away }, ...away ? [] : [{ part: "record", row: dialogue.words, passed: false, answers, moved: false, group } as const]);
+    else if (!away) items.push({ part: "record", row, passed: false, answers, moved: false, group });
+    else if (items.at(-1)?.group === group) items.at(-1)!.fedAcross = true;
     if (worked && (row === end || row === lead && standing)) items.push(work);
   }
+  // An answer given to the Task itself stands right over its question already: the two are one exchange as well.
+  items.forEach((each, at) => { const under = items[at + 1];
+    if (each.part !== "record" || each.group || each.row.report.kind !== "answer" || !each.row.report.answers) return;
+    if (under?.part !== "record" || under.group || under.row.report.kind !== "question" || under.row.report.id !== each.row.report.answers || under.row.report.taskId !== each.row.report.taskId) return;
+    each.group = under.group = `answer:${under.row.key}`; });
   const flows = items.map(each => each.row?.flow ?? self);
   const hands = items.map((each, at) => { const above = items[at - 1];
-    return at > 0 && handedUp(flows[at]!, flows[at - 1]!) || each.part === "reply" && above?.part === "record" && above.passed; });
+    // A question hands up to the answer standing over it, whoever the record says it was asked of.
+    return at > 0 && handedUp(flows[at]!, flows[at - 1]!) || each.part === "reply" && above?.part === "record" && above.passed || above?.part === "record" && above.moved; });
+  const framed = (at: number): Frame | null => {
+    const group = items[at]!.group;
+    if (!group) return null;
+    const top = items[at - 1]?.group !== group, foot = items[at + 1]?.group !== group;
+    return top && foot ? "only" : top ? "first" : foot ? "last" : "middle";
+  };
   return items.map((each, at): RailPlace => {
-    const joins = { hands: hands[at]! };
+    // Only the turn's foot leaves room for a head from the turn under it: further up, the next row carries the line on.
+    const joins = { hands: hands[at]!, fed: !!hands[at + 1] || !!each.fedAcross && at === items.length - 1, frame: framed(at) };
     // The work starts when what is right under it handed it on, else when the turn did.
-    if (each.part === "work") return { ...each, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
-    if (each.part === "reply") return { ...each, ...joins };
-    return { ...each, ...joins, confirmedAbove: items[at - 1]?.row?.report.kind === "confirm", verdicts: worked && !!end && each.row === lead };
+    if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
+    if (each.part === "reply") return { part: each.part, row: each.row, ...joins };
+    return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, moved: each.moved, ...joins, confirmedAbove: items[at - 1]?.row?.report.kind === "confirm", verdicts: worked && !!end && each.row === lead };
   });
 }

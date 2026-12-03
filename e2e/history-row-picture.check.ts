@@ -9,10 +9,10 @@ test.use({ isolated: true });
 
 /**
  * A closed History row with a picture keeps its ⌄ where every row has it (the head's right edge, on the time's
- * line) and the picture stands clear of it; opened, the lane guides span the row through the end of its body.
+ * line) and the picture stands clear of it; opened, the row's coloured line runs from its head to the end of its body.
  */
 for (const [width, height] of [[1440, 900]] as const) {
-  test(`a pictured row's ⌄ lines up with the others clear of its picture, and its lane guides run down its body, at ${width}px`, async ({ page, runtime }) => {
+  test(`a pictured row's ⌄ lines up with the others clear of its picture, and its line runs down its body, at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
     const picture = await page.evaluate(() => {
       const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 700;
@@ -54,21 +54,24 @@ for (const [width, height] of [[1440, 900]] as const) {
     expect(rows.map(row => row.offTimeLine)).toEqual(rows.map(() => 0));
     expect(rows.map(row => row.crossing)).toEqual(rows.map(() => 0));
 
-    // While the review is open, all three lane guides extend past the foot of its body.
+    // Opened, the review that waits on the user keeps its own line on the rail, from its mark to past the foot of its body.
     const row = reader.locator('[data-report-feed] li[data-report-key]').filter({ hasText: 'Shall we go on with the quieter input?' });
     await row.locator('article > [data-record] > div > button[aria-expanded]').click();
     await expect(row.getByText('The last paragraph.')).toBeVisible();
     await page.mouse.move(1, 1); await settleMotion(page);
     const drawn = await row.evaluate(item => {
       const box = (element: Element) => element.getBoundingClientRect();
-      const article = item.querySelector('article')!, line = item.querySelector(':scope > [data-lane-guide]')!, head = article.querySelector('button[aria-expanded]')!;
+      const article = item.querySelector('article')!, line = item.querySelector(':scope > [data-rail-line]')!, head = article.querySelector('button[aria-expanded]')!;
       const last = [...article.querySelectorAll('p')].at(-1)!;
       return { top: box(line).top - box(item).top, bottom: box(item).bottom - box(line).bottom, laidOver: item.querySelectorAll('[data-report-line], [data-hover-line]').length, belowHead: box(line).bottom - box(head).bottom,
         pastLastWords: box(line).bottom - box(last).bottom };
     });
     expect(drawn.laidOver).toBe(0);
-    expect(Math.round(drawn.top)).toBe(0);
-    expect(Math.round(drawn.bottom)).toBe(0);
+    // It starts at its mark, or at the row's top where the row hands on to the one above.
+    expect(Math.round(drawn.top)).toBeLessThanOrEqual(20);
+    // It stops at the row's foot, or 8px short of it for the head of a row handing on to it: either way well past the head
+    // and past the body's last words.
+    expect(Math.round(drawn.bottom)).toBeLessThanOrEqual(8);
     expect(drawn.belowHead).toBeGreaterThan(40);
     expect(drawn.pastLastWords).toBeGreaterThanOrEqual(0);
   });

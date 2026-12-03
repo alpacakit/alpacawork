@@ -420,10 +420,6 @@
       "others_many": "+{{count}} más",
       "others_other": "+{{count}} más",
       "tookOver": "tomó el relevo de {{agent}}, detenido por {{reason}}"
-    },
-    "lanes": {
-      "label": "Quién es cada línea",
-      "task": "Responsable, miembros y otras tareas"
     }
   },
   "ruleTab": {

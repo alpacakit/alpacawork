@@ -18,14 +18,13 @@ import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
 import type { ControlRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
-import { stateWord } from "@/components/ui/tone";
+import { TONE, stateWord } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -65,9 +64,7 @@ import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { TaskSlip } from "@/features/coordinator/HandoffLines";
-import { dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
-import { FEED_LANES, dayKey, feedLanes, headKey, keptLanes, laneOf, NO_LANES, placeKey, workKey, type FeedRowLanes, type LaneTurn } from "./feed-lanes";
-import { LaneTrack, PITCH, untaken } from "./lanes";
+import { answerMoves, dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Frame, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -575,7 +572,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
   // its own but stands on the head's first line, left of the ⌃ (ROW_HEAD, HeadCopy).
   // A nested group (earlier reports, waiting actions) opens 16px below the body as a line plus 12px, like a quote.
-  // The three lane centres are positioned relative to the list’s left edge and stay fixed as rows open.
+  // The rail is the list's 1px left border, its left edge a pixel left of a row's edge (--rail): what stands on it is
+  // centred on the border's centre, from a row's edge or a gutter further from inside its words (RailTime).
   // Placement needs the permitted pages already drawn, even if their refresh failed. A missing target is
   // exhausted only by a successful read; retained pages cannot complete that lookup on their own.
   const historyReady = !!pages && !catchingUp && !history.isFetching;
@@ -615,26 +613,31 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
   }, [openWork]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
-  /** Each row draws the lines allocated to it in the feed's lane plan. */
-  const railOf = (turn: FeedTurn, { places, carded }: LaneTurn, lanes: ReadonlyMap<string, FeedRowLanes>) => {
+  /**
+   * A turn's records, replies and work in their places on the rail (FeedDays' plan). While the card of the work going
+   * on holds a turn's work (`carded`), that card is its work: the owner's row at the top of the turn, going on now.
+   * Each place carries on the colour of the one right above it; the first, the one the rail ends in above the turn.
+   */
+  const railOf = ({ turn, places, carded, above }: TurnPlan) => {
     const work = workOf(turn), end = !!turnEnd(turn);
     return places.map((place, at) => {
-      const joins = { apart: at > 0 && !place.hands, lanes: lanes.get(placeKey(turn.key, place)) ?? NO_LANES };
-      if (place.part === "work") return carded ? <WorkingCard key={workKey(turn.key)} task={task} turn={work} asks={turn.asks} onFollow={onFollow} place={joins} />
-        : <WorkRow key={workKey(turn.key)} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...joins} {...work!} hang={end} />;
-      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, answers: false, workTurn: null, verdicts: null, confirmedAbove: false });
-      return item(place.row, { ...joins, reply: false, passed: place.passed, answers: place.answers, workTurn: place.passed && turn.head ? turn.key : null,
+      const joins = { hands: place.hands, fed: place.fed, apart: at > 0 && !place.hands, above: at === 0 ? above : placeTint(places[at - 1]!, carded) };
+      if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} place={joins} />
+        : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...joins} {...work!} hang={end} />;
+      if (place.part === "reply") return item(place.row, { ...joins, frame: place.frame, reply: true, passed: false, answers: false, workTurn: null, verdicts: null, confirmedAbove: false });
+      return item(place.row, { ...joins, frame: place.frame, reply: false, passed: place.passed, answers: place.answers, workTurn: place.passed && turn.head ? turn.key : null,
         verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove });
     });
   };
-  const drawDays = ({ layout, lanes }: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
-    <DayHead at={day.at} motionKey={dayKey(day.key)} lanes={lanes.get(dayKey(day.key)) ?? NO_LANES} />
-    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map(({ turn, ...plan }, at) => {
-      const passing = lanes.get(headKey(turn.key)) ?? NO_LANES;
+  /** A day's turns, each its divider over its rail: the rail runs on from the turn above, across the divider, to its first mark. */
+  const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
+    <DayHead at={day.at} motionKey={`day:${day.key}`} />
+    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) => {
+      const { turn } = plan;
       return <li key={turn.key} data-turn={turn.key} className={`relative pb-1 [&_article]:border-b-0 ${turn.head || at === 0 ? "" : "border-t border-line pt-3"}`}>
-        {turn.head ? <TurnHeadLine taskId={task.id} turnKey={turn.key} head={turn.head} end={turnEnd(turn)?.report ?? null} carded={plan.carded} lanes={passing} />
-          : <span aria-hidden data-turn-pass className={`pointer-events-none absolute -top-1 left-0 [--lane-dot:0px] ${at === 0 ? "h-1" : "h-[17px]"}`}><LaneTrack row={passing} count={FEED_LANES} flow="up" /></span>}
-        <ol className="m-0 flex list-none flex-col p-0">{railOf(turn, plan, lanes)}</ol></li>;
+        {turn.head ? <TurnHeadLine taskId={task.id} turnKey={turn.key} head={turn.head} end={turnEnd(turn)?.report ?? null} carded={plan.carded} above={plan.above} hands={plan.crosses} />
+          : plan.above && <RailJoin above={plan.above} className="-top-[5px] h-[17px]" />}
+        <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>;
     })}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -645,8 +648,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{pages && <ChecklistLine taskId={task.id} last={pages[0]?.checklist} />}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
       <div data-history-head><QuestionsBar task={task} /></div>
-      <ol ref={feedList} className={`m-0 ml-2 flex list-none flex-col border-l border-transparent p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] ${LANES}`} style={FEED_PITCH}>
-      {days.length > 0 && <LaneMarks />}
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
@@ -682,93 +684,120 @@ function opened(now: ReadonlyMap<string, boolean>, row: HistoryRow): ReadonlyMap
  * finished the Task its check's green.
  */
 const TINT = { you: "[--tint:var(--party-you)]", coordinator: "[--tint:var(--party-coordinator)]", self: "[--tint:var(--muted)]", member: "[--tint:var(--muted)]",
-  child: "[--tint:var(--muted)]", parent: "[--tint:var(--muted)]", other: "[--tint:var(--muted)]", done: "[--tint:var(--done)]" } as const;
+  child: "[--tint:var(--muted)]", parent: "[--tint:var(--muted)]", other: "[--tint:var(--muted)]", done: "[--tint:var(--done)]", live: "[--tint:var(--working)]" } as const;
 type Tint = keyof typeof TINT;
+/**
+ * Each party's colour itself, for a line carried on in the colour of what stands above it (RailLine's `above`, RailJoin):
+ * read from TINT, whose classes stay written out whole so the styles are found in them.
+ */
+const TINT_COLOUR = Object.fromEntries(Object.entries(TINT).map(([tint, set]) => [tint, set.slice("[--tint:".length, -1)])) as Record<Tint, string>;
 const tintOf = (row: HistoryRow): Tint => row.report.finish ? "done" : row.flow.from.role === "member" ? "member" : row.flow.from.party;
-/** Where a row's mark stands, from its top: its head's room above the time and half the time's line (RECORD_HEAD). */
+/** The colour a place's line is drawn in: its row's sender's; the work the owner's, or while its card stands for it (`carded`) the colour of work going on. */
+const placeTint = (place: { row: HistoryRow | null }, carded: boolean): Tint => place.row ? tintOf(place.row) : carded ? "live" : "self";
+/** Where a row's mark stands on the rail, from its top: its head's room above the time and half the time's line (RECORD_HEAD). */
 const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
 
 /**
- * History's lanes (lanes/, feed-lanes): three upright lines, you, the Coordinator and the Task's side, a pitch apart
- * (PITCH.outside), the first where the list's left edge is. Every row stands two pitches further in than its gutter
- * (`--row-in`), so the lanes have the room left of its time.
- */
-const LANES = "[--lane-pitch:var(--feed-pitch-wide)] narrow:[--lane-pitch:var(--feed-pitch-narrow)] [--lane-inset:-0.5px] [--row-in:calc(var(--gutter)+var(--lane-pitch)*2)]";
-const FEED_PITCH = { "--feed-pitch-wide": `${PITCH.outside.wide}px`, "--feed-pitch-narrow": `${PITCH.outside.narrow}px` } as CSSProperties;
-/**
- * How far left of the third lane a row's mark stands, by its lane: its mark is set from its time (RailTime), a gutter
- * back to the third lane and this much further.
- */
-const LANE_BACK = ["[--lane-back:calc(var(--lane-pitch)*2)]", "[--lane-back:var(--lane-pitch)]", "[--lane-back:0px]"] as const;
-/**
- * Where a row's lines meet its mark (`--lane-dot`, LaneTrack). A row that starts a new exchange in its turn (`apart`)
- * has 12px more room over it, inside its own box, so the lines that pass cross that room too. So has a row that handed
- * over what nobody took up (`untaken`): its head stands on a straight line past its bend, short of the row's edge
- * (REACH.last.room). No other row is any taller for it.
- */
-const laneRow = ({ apart, lanes }: RailPlace) => apart || untaken(lanes) ? "pt-3 [--lane-dot:calc(var(--dot)+--spacing(3))]" : "[--lane-dot:var(--dot)]";
-/**
- * Pointed at or lit, a row's record (its article, `peer/record`) gives the row's own line the full colour: each part
- * stands after it in the row and takes it on itself by a plain sibling rule. Changed on the row, or read through
- * `:has()`, the colour made the browser work out the styles of the whole History again on every row the pointer
+ * The colour of a row's own parts on the rail (its line and its hand-over head), set once on the row as `--rail-ink`: its
+ * party's (`--tint`) a little faint over the ground, mixed opaque so lines meeting end to end never darken where they
+ * touch. Nothing is laid over the rail to say a row is pointed at or lit.
+ * Pointed at or lit, its record (the row's article, `peer/record`) gives the line and the head alone the full colour
+ * (RAIL_FULL): they stand after it in the row, so a plain sibling rule reaches them. Changed on the row itself, or read
+ * through `:has()`, the colour made the browser work out the styles of the whole History again on every row the pointer
  * passes over as History scrolls under it.
  */
-const LANE_FULL = "peer-hover/record:[--lane-mix:100%] peer-data-lit/record:[--lane-mix:100%]";
-/** A row's place among the lanes: the room over it, and the lines it draws in its own box, after its record so it lights them. */
-type RailPlace = { apart: boolean; lanes: FeedRowLanes };
-const RowLanes = memo(function RowLanes({ lanes, mark = false }: { lanes: FeedRowLanes; mark?: ReactNode }) {
-  return <LaneTrack row={lanes} count={FEED_LANES} flow="up" mark={mark} lineClass={LANE_FULL} />;
-});
+const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
+const RAIL_FULL = { bg: "peer-hover/record:bg-(--tint) peer-data-lit/record:bg-(--tint)", text: "peer-hover/record:text-(--tint) peer-data-lit/record:text-(--tint)" } as const;
+/** A line carried on in the colour of what stands above it (`above`), as faint as that one's own. */
+function RailJoin({ above, className }: { above: Tint; className: string }) {
+  return <span aria-hidden data-rail-join style={{ "--above": TINT_COLOUR[above] } as CSSProperties}
+    className={`${ON_RAIL} w-0.5 bg-[color-mix(in_srgb,var(--above)_55%,var(--lit))] ${className}`} />;
+}
+/**
+ * The head of a hand-over: a small filled arrowhead, as wide as four of the line it ends, its corners rounded by its own
+ * stroke. It takes the colour of whatever it is set in (currentColor), so with its line it reads as one thing.
+ */
+function RailHead({ className }: { className: string }) {
+  return <svg aria-hidden data-rail-hand viewBox="0 0 8 6" className={`h-1.5 w-2 overflow-visible ${className}`}>
+    <path d="M4 .9 7.1 5.1H.9Z" fill="currentColor" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" /></svg>;
+}
 
 /**
- * The lanes' heads: each party's own mark, as its rows' heads have it and in its colour, over its lane. They stay in
- * sight while the rows pass under them: on a small ground at the top of the column that takes no room (`.lane-marks`),
- * standing over a stuck day's divider at its lanes (DayHead), so History has one of them however many days. The marks are one
- * button: pressed (a phone has no pointer to rest on them), it names each lane beside the same mark, and closes again,
- * so no key stands over the rows.
+ * A place's parts on the rail: one set in one colour (RAIL_INK), read from its foot up as line, mark, line, head. The
+ * rail runs unbroken from mark to mark down a day; only a hand-over breaks it, for its head. Every length is here:
+ * - Its own line runs from its mark down through what it says and the room after that to its foot (14px past its last
+ *   words), so it never ends level with them. Its mark stands on the line with nothing cut out round it.
+ * - What it says was handed to what stands right above it (`hands`): its line rises through its mark to its top, and
+ *   ends in a head 4px into the room above. The line above (`fed`) stops 8px short of its foot, so 4px of the ground
+ *   stand between it and the head, and it still runs 6px past its last words.
+ * - Where nothing is handed on, it carries on the line of what stands right above it down to its mark, in that one's
+ *   colour (`above`, RailJoin): the colour changes under the mark. A row that starts a new exchange in its turn
+ *   (`apart`) stands 12px lower, and the line carried on crosses that room too.
+ * `state`: a text colour its line and head take in place of its party's (a row whose mark says a state).
  */
-const LANE_PARTIES = ["you", "coordinator", "self"] as const;
-function LaneHeads() {
-  const { reader: t } = useFeedWords();
-  const name = (party: typeof LANE_PARTIES[number]) => party === "self" ? t("reportFeed.lanes.task") : t(`reportFeed.row.party.${party}`);
-  return <Popover>
-    <PopoverTrigger data-lane-key aria-label={t("reportFeed.lanes.label")} title={LANE_PARTIES.map(name).join(" · ")}
-      className={`pointer-events-auto absolute h-5 w-[calc(var(--lane-pitch)*3+8px)] rounded-sm ring-1 ring-line before:absolute before:-inset-y-3 before:inset-x-0 hover:bg-hover focus-visible:outline-2 focus-visible:outline-ink data-[state=open]:bg-hover -top-[19px]`}
-      style={{ left: "calc(var(--lane-inset) - var(--lane-pitch) / 2 - 4px)" }}>
-      {LANE_PARTIES.map((party, lane) => <span key={party} aria-hidden data-lane-label={party}
-        className={`absolute top-1/2 flex -translate-1/2 ${TINT[party]} text-(--tint)`} style={{ left: `calc(var(--lane-pitch) * ${lane + 0.5} + 4px)` }}><Icon name={PARTY_MARK[party]} className="size-3" /></span>)}
-    </PopoverTrigger>
-    <PopoverContent side="bottom" className="w-auto max-w-72 px-3 py-2 text-xs">
-      <ul data-lane-key-list className="m-0 flex list-none flex-col gap-1.5 p-0">{LANE_PARTIES.map(party =>
-        <li key={party} className="flex items-center gap-2"><span className={`flex flex-none ${TINT[party]} text-(--tint)`}><Icon name={PARTY_MARK[party]} className="size-3.5" /></span>{name(party)}</li>)}</ul>
-    </PopoverContent>
-  </Popover>;
+type RailPlace = { hands: boolean; fed: boolean; apart: boolean; above: Tint | null };
+function RailLine({ hands, fed, apart, above, state }: RailPlace & { state?: string }) {
+  return <>
+    {!hands && above && <RailJoin above={above} className={apart ? "-top-3 h-[calc(var(--dot)+--spacing(3))]" : "top-0 h-(--dot)"} />}
+    <span aria-hidden data-rail-line className={`${ON_RAIL} w-0.5 ${state ? `bg-current ${state}` : `bg-(--rail-ink) ${RAIL_FULL.bg}`} ${hands ? "top-px" : "top-(--dot)"} ${fed ? "bottom-2 rounded-b-[1px]" : "bottom-0"}`} />
+    {hands && <RailHead className={`${ON_RAIL} -top-1 ${state ?? `text-(--rail-ink) ${RAIL_FULL.text}`}`} />}
+  </>;
 }
-const LaneMarks = memo(function LaneMarks() {
-  return <li data-lane-marks className="lane-marks pointer-events-none h-0">
-    <span className="absolute -top-4 -right-2 -left-2 h-5 w-[calc(var(--lane-pitch)*2+--spacing(4))] bg-linear-to-b from-lit from-70% to-transparent" />
-    <LaneHeads /></li>;
-});
+/** The room over a row that starts a new exchange in its turn: nothing was handed to what stands above it. */
+const APART = "mt-3";
+
+/**
+ * A row's part of the frame round its exchange (Frame): a faint ground with a fainter edge, as wide as the record, so
+ * your words, the reply to them and what was passed on of them read as one thing, and a question with its answer.
+ * Each row draws its own part inside its own box and the parts meet edge to edge, so no element spans the rows and a
+ * row off screen is still skipped whole. The frame stands 2px inside the first record's top and the last one's foot
+ * (a row's foot is 4px under its record). A row standing apart inside it draws its part across that room as well.
+ * It lies under the record, whose own ground covers it when the row is pointed at.
+ */
+const FRAME = { first: "top-0.5 bottom-0 rounded-t-lg border-b-0", middle: "top-0 bottom-0 border-y-0", last: "top-0 bottom-1.5 rounded-b-lg border-t-0", only: "top-0.5 bottom-1.5 rounded-lg" } as const;
+const FRAME_APART = { first: FRAME.first, only: FRAME.only, middle: "-top-3 bottom-0 border-y-0", last: "-top-3 bottom-1.5 rounded-b-lg border-t-0" } as const;
+function ExchangeFrame({ part, apart }: { part: Frame; apart: boolean }) {
+  return <span aria-hidden data-exchange-frame={part}
+    className={`pointer-events-none absolute right-0 left-(--gutter) border border-[color-mix(in_oklab,var(--ink)_5%,transparent)] bg-[color-mix(in_oklab,var(--ink)_4.5%,transparent)] ${(apart ? FRAME_APART : FRAME)[part]}`} />;
+}
 
 type FeedDay = { key: string; at: number; rows: readonly FeedTurn[] };
-type FeedLayout = {
-  layout: { key: string; at: number; turns: (LaneTurn & { turn: FeedTurn })[] }[];
-  lanes: ReadonlyMap<string, FeedRowLanes>;
-};
+/**
+ * One turn as History draws it: its places newest first (turnRail), whether the card of the work going on is its work
+ * (`carded`), the colour the rail ends in right above it, which its divider and its first place carry on down (`above`),
+ * and whether its first row hands up across its divider (`crosses`).
+ */
+type TurnPlan = { turn: FeedTurn; carded: boolean; places: readonly TurnPlace[]; above: Tint | null; crosses: boolean };
+type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
 
-/** Lay out the places and their lines together. Opening a row does not change the plan, nor do live output updates. */
+/**
+ * Lay out every turn's places once. Opening a row does not change the plan, nor does what the work going on says with
+ * every output, which only its card reads (WorkingView): the days are laid out again only when the card comes or goes,
+ * or when the turns drawn are others.
+ * How a turn's rail meets the one above it in its day:
+ * - it runs on unbroken, across the divider, to the turn's first mark, in the colour it ends in above;
+ * - your answer standing at the top, over its question (`crosses`): it was handed to the turn right above, where it was
+ *   taken up, so the line across the divider is the answer's own and ends in a head over it. The turn above left room
+ *   for that head at its foot (its last place is `fed` with nothing under it);
+ * - a question at the top was not said to what stands above it: no line joins them.
+ */
 function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; children: (layout: FeedLayout) => ReactNode }) {
   const { runs, work } = useContext(WorkingView)!;
   const active = runs.length > 0 || work.length > 0 ? placed : undefined;
-  const drawn = useRef(new Map<string, FeedRowLanes>());
-  const plan = useMemo(() => {
-    const layout = days.map(({ key, at, rows }) => ({ key, at, turns: rows.map(turn => {
-      const carded = turn.key === active, worked = carded || !!turn.head?.seats;
-      return { turn, key: turn.key, passed: turn.passed, carded, places: turnRail(turn, self, worked, carded) };
-    }) }));
-    return { layout, lanes: keptLanes(feedLanes(layout, self), drawn.current) };
+  const plan = useMemo((): FeedLayout => {
+    const moves = answerMoves(days.flatMap(day => day.rows));
+    return days.map(({ key, at, rows }) => {
+      let foot: { tint: Tint; fed: boolean } | null = null;
+      return { key, at, turns: rows.map((turn): TurnPlan => {
+        const carded = turn.key === active, worked = carded || !!turn.head?.seats;
+        const places = turnRail(turn, self, worked, carded, moves), first = places[0], last = places.at(-1), over = foot;
+        foot = last ? { tint: placeTint(last, carded), fed: last.fed } : null;
+        const crosses = first?.part === "record" && first.moved && !!over?.fed;
+        const open = first?.part === "record" && !first.moved && first.row.report.kind === "question";
+        return { turn, carded, places, crosses, above: open ? null : crosses ? placeTint(first, false) : over?.tint ?? null };
+      }) };
+    });
   }, [days, active, self]);
-  useLayoutEffect(() => { drawn.current = plan.lanes; }, [plan]);
   return useMemo(() => children(plan), [children, plan]);
 }
 
@@ -779,13 +808,13 @@ function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; 
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
-const WorkRow = memo(function WorkRow({ at, agent, apart, lanes, ...turn }: TurnWorkProps & RailPlace & { at: string; /** The owner's agent when the work started. */ agent?: string }) {
+const WorkRow = memo(function WorkRow({ at, agent, hands, fed, apart, above, ...turn }: TurnWorkProps & RailPlace & { at: string; /** The owner's agent when the work started. */ agent?: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
   const shown = !turn.hang || turn.open !== null, names = useContext(AgentNames);
   const model = agent && !shown ? agent : undefined;
-  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pb-3.5 pl-(--row-in) ${DOT} ${laneRow({ apart, lanes })} ${TINT.self}`}>
+  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pb-3.5 pl-(--gutter) ${apart ? APART : ""} ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record): pointed at anywhere on it, its line and head words go full and it
         takes the ground a record takes (RECORD), which ends where its work's box ends, at the sides and under it. The
         row keeps the room every row has after it (14px) under that. */}
@@ -800,8 +829,8 @@ const WorkRow = memo(function WorkRow({ at, agent, apart, lanes, ...turn }: Turn
       </div>
       <TurnWork {...turn} />
     </article>
-    {/* After the record, so it lights them (LANE_FULL). */}
-    <RowLanes lanes={lanes} />
+    {/* After the record, so it lights them (RAIL_FULL). */}
+    <RailLine hands={hands} fed={fed} apart={apart} above={above} />
   </li>;
 });
 
@@ -816,19 +845,21 @@ const WorkRow = memo(function WorkRow({ at, agent, apart, lanes, ...turn }: Turn
  * Where the column is too narrow for it, the rule gives way first, down to nothing; then the words wrap by whole
  * figures, each line set to the right.
  */
-const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end, carded, lanes }: { taskId: string; turnKey: string; head: TurnHead; end: ReportEvent | null; carded: boolean;
-  /** The lines that pass it, from the turn under it on to the turn it heads. */ lanes: FeedRowLanes }) {
+const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end, carded, above, hands }: { taskId: string; turnKey: string; head: TurnHead; end: ReportEvent | null; carded: boolean;
+  /** The colour the rail ends in right above it. */ above: Tint | null; /** The turn's first row hands up across it (TurnPlan's `crosses`). */ hands: boolean }) {
   const { t, clock, length } = useTurnWords();
   const tokens = useHeldTurnWork(taskId, turnKey, head.seats > 0)?.tokens ?? null;
   const took = !head.live && end ? length(Date.parse(end.at) - Date.parse(head.from)) : null;
-  // The lanes pass it unbroken, from the foot of the turn above (its pb-1) on to this turn's first row.
+  // The rail passes it unbroken, from the foot of the turn above (its pb-1) on to this turn's first mark.
   // One rhythm with the rows (24px from a row's last words to the next row's head, 36px where a new exchange starts):
   // 18px from the last words of the turn above to its line (that turn's rows end 14px under their words, then its
   // foot's 4px), the line itself, and 10px on to its first row's head (the row's own), so it is nearer the rows it
   // heads, and a turn starts no further down than a line more than a new exchange does. The card of the work going on
   // has no room of its own over it as a row's head has: the line keeps those 10px for it.
-  return <div data-turn-head className={`relative pl-(--row-in) text-xs text-soft tabular-nums ${carded ? "pb-2.5" : ""}`}>
-    <span aria-hidden data-turn-pass className="pointer-events-none absolute -top-1 bottom-0 left-0 [--lane-dot:0px]"><LaneTrack row={lanes} count={FEED_LANES} flow="up" /></span>
+  return <div data-turn-head className={`relative pl-(--gutter) text-xs text-soft tabular-nums ${carded ? "pb-2.5" : ""}`}>
+    {/* Handed up across it (`hands`): the line is the first row's own, and ends in a head in the room the turn above left. */}
+    {above && <RailJoin above={above} className={hands ? "-top-0.5 bottom-0" : "-top-1 bottom-0"} />}
+    {above && hands && <span aria-hidden className={`contents ${TINT[above]} ${RAIL_INK} text-(--rail-ink)`}><RailHead className={`${ON_RAIL} -top-2`} /></span>}
     <p className={`m-0 flex items-center gap-x-2.5 ${INSET}`}>
       <span aria-hidden data-turn-rule className="min-w-0 flex-1 border-t border-rule" />
       <span data-turn-line className="flex min-w-0 flex-wrap justify-end gap-x-2.5">
@@ -849,36 +880,46 @@ function Since({ from }: { from: string }) {
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
  * the feed, so moving along a long History draws the two rows it moves between and no others.
  */
-const HistoryItem = memo(function HistoryItem({ row, apart, lanes, pressed, flash, ...props }: RowProps & RowPlace & { pressed: boolean; flash: boolean }) {
+const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, frame, pressed, flash, ...props }: RowProps & RowPlace & { pressed: boolean; flash: boolean }) {
   const report = row.report, taskId = props.task.id;
   const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
-  // A row is pointed at or jumped to: its words darken and its own line and head go full (LANE_FULL).
+  // A row is pointed at or jumped to: its words darken and its own line and head go full (RAIL_INK).
   const pointed = flash || hovered;
   // A record with a mark on the list's line is pointed at there too while the pointer is on it.
   const point = (on: boolean) => { if (report.mark || report.finish) useTimeView.getState().hover(taskId, on ? row.key : null); };
+  // The current wait, and the row a jump lands on, say it on their own line and head, not on a line laid over them: in the
+  // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
+  // party's, which a row jumped to takes full as a row pointed at does.
+  const tone = reportTone(report);
+  const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
-    className={`history-row relative pb-1 pl-(--row-in) ${DOT} ${laneRow({ apart, lanes })} ${LANE_BACK[laneOf(row.flow.from)]} ${TINT[tintOf(row)]}`}>
-    <RecordRow row={row} lit={pointed} onPoint={point} unmet={untaken(lanes)} {...props} />
-    {/* After the record, so it lights them (LANE_FULL). */}
-    <RowLanes lanes={lanes} />
+    className={`history-row relative pb-1 pl-(--gutter) ${apart ? APART : ""} ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
+    {/* Before the record, so the record stands over it. */}
+    {frame && <ExchangeFrame part={frame} apart={apart} />}
+    {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
+    <RecordRow row={row} lit={pointed} onPoint={point} unmet={!hands} {...props} />
+    {/* After the record, so it lights them (RAIL_FULL). */}
+    <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.apart === b.apart && a.lanes === b.lanes && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && a.workTurn === b.workTurn
+}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.frame === b.frame && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && a.workTurn === b.workTurn
   && a.verdicts === b.verdicts && a.confirmedAbove === b.confirmedAbove && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && a.onWork === b.onWork);
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 /**
- * Where a row stands in its turn. `apart`: it starts a new exchange under another row of its turn. `reply`:
+ * Where a row stands in its turn. `hands`/`fed`: whether it handed what it says to the row right above it, and whether the
+ * row right under it handed it what it says; `apart`: it starts a new exchange under another row of its turn; `above`: the
+ * colour the rail ends in right above it (RailLine). `frame`: its part of the frame round its exchange (ExchangeFrame). `reply`:
  * the Coordinator's reply of a dialogue, on its own row over your words. `passed`: an instruction the Coordinator passed
  * on of your words, with `workTurn` the turn whose work it opens. `verdicts`: the turn whose verdicts stand under it.
  * `confirmedAbove`: your confirmation stands right above it, so it does not say it again.
  */
-type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
+type RowPlace = RailPlace & { frame: Frame | null; reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
-  onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace>;
-type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over reached nobody's row (lanes' `untaken`). */ unmet: boolean };
+  onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace | "frame">;
+type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
@@ -1115,7 +1156,7 @@ const ROW_WORDS = "text-row-words group-hover/row:text-ink group-data-lit/row:te
  * card and a turn's divider end too. Its words stand 6px in from that edge on both sides, so they never touch the
  * ground's edge; its mark still stands on the rail, 6px further from its time (--gutter, RailTime).
  */
-const RECORD = "group/row relative rounded-md px-1.5 [--gutter:calc(--spacing(5.5)+var(--lane-back,0px))] hover:bg-hover data-lit:bg-hover";
+const RECORD = "group/row relative rounded-md px-1.5 [--gutter:--spacing(5.5)] hover:bg-hover data-lit:bg-hover";
 /** The room a record's words keep from the column's edge (RECORD), kept by what stands in the column with them. */
 const INSET = "px-1.5";
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
@@ -1130,7 +1171,7 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * the two ends are cut at the line's end and what the record is stays whole. Open, the head says the same as closed, in
  * the same place: nothing of it moves when the row opens. Who it went to is named only where its kind does not say it
  * (namesRecipient): following the rail up says the rest, and a screen reader hears both. Where the rail leads to no row
- * (`unmet`: nobody's row took it up, so its line ends on an empty stretch of the receiver's lane), who a report went to
+ * (`unmet`: nobody's row took it up, so its line ends at its own mark), who a report went to
  * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
  */
 function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; unmet: boolean }) {
@@ -1303,8 +1344,13 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
   // The turn's first words of yours, or else whatever asked for it.
   const said = [...asks].reverse().find(row => row.flow.from.party === "you") ?? asks.at(-1);
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
-  // The rail finishes at the card's top. Opening work above the live lead never moves the card's lane mark.
-  return <li data-working-row data-motion-key="working" className={`relative pl-(--row-in) ${place ? `pb-3.5 [--dot:23px] ${laneRow(place)}` : "pb-3"}`}>
+  // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
+  // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
+  // In its turn it stands 14px under the divider's words (their pb-3.5) and keeps a row's room after it. Its mark is
+  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, 23px
+  // down (the middle of the lead's head line), where its line starts (--dot, RailLine), so nothing that opens inside
+  // the card moves it off the rail's line.
+  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${place ? `pb-3.5 ${place.apart ? APART : ""} ${TINT.live} ${RAIL_INK} [--dot:23px]` : "pb-3 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-9.5 first:before:w-px first:before:bg-lit"}`}>
     <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
     <LiveFlow live={live} ask={ask} inTurn={!!place} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} onRail={!!place} />}
@@ -1322,7 +1368,7 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
     </ul>}
     <LiveRest live={live} />
     </div>
-    <RowLanes lanes={place?.lanes ?? NO_LANES} mark={place ? LIVE_MARK : false} />
+    {place && <><RailLine {...place} />{LIVE_DOT}</>}
   </li>;
 }
 
@@ -1566,8 +1612,8 @@ function HeadCopy({ text }: { text: () => string }) {
 
 /** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */
 const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNullable<ReportEvent["mark"]>;
-/** The working mark in a turn stays on its lane even when the card's disclosures move its contents. */
-const LIVE_MARK = <Icon name="thisTask" data-live-mark className="size-[17px] text-working motion-safe:*:animate-pulse" />;
+/** The same on the rail, where the card stands in its turn: the dot every row has, in the colour of work going on, pulsing, on the row's own line (--dot). */
+const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2 bg-transparent ring-0 text-(--tint)`} />;
 
 /**
  * Every row's time and the mark it puts on the column's rail, so each mark stands the same way beside its time.
@@ -1623,7 +1669,7 @@ function AssignedRow({ task }: { task: TaskDetail }) {
   if (!people || !owner || runs.length || work.length || beforeWork(task, true) !== "assigned") return null;
   // Before its first Run the owner has no effort yet: it is named alone, not "not started" beside "at work".
   const model = modelLabel(people.runsByPlacement.get(owner.id)?.length ? placementAgentLabel(owner, people) : owner.profileKey, names);
-  return <li data-assigned-row data-motion-key="working" className="relative pl-(--row-in)"><RowLanes lanes={NO_LANES} /><div className="border-b border-rule py-1">
+  return <li data-assigned-row data-motion-key="working" className="relative pl-(--gutter)"><div className="border-b border-rule py-1">
     <div className={`${RECORD_HEAD} items-baseline !py-1.5`}>
       <RailTime mark={WORKING_MARK} live>{duration(owner.startedAt)}</RailTime>
       <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
@@ -1677,13 +1723,13 @@ const feedDays = (turns: FeedTurn[]) => calendarDays(turns, turn => turn.at);
  * scrolling moves no layout and runs no script. The list's motion places it by its day (`data-motion-sticky`).
  * Today's rows open the timeline with no divider: one is drawn only where a day has turned, over yesterday's and older.
  */
-const DayHead = memo(function DayHead({ at, motionKey, lanes }: { at: number; motionKey: string; lanes: FeedRowLanes }) {
+const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey: string }) {
   const { t, i18n } = useTranslation("people");
   const today = useContext(Today);
   if (sameCalendarDay(at, today)) return null;
   const { name, date } = dayHeading(at, today, t, i18n.language);
   return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky className="day-head m-0">
-    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums"><span aria-hidden className="day-lanes absolute -top-3 bottom-0 left-0 [--lane-dot:0px]"><LaneTrack row={lanes} count={FEED_LANES} flow="up" /></span>{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
+    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
       <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span></span></h3>;
 });
 
