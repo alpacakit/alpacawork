@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCoarsePointer } from "@/lib/input-capabilities";
+import { useAppGuideAvailable } from "@/lib/desktop-app";
+import { desktopShell } from "@/lib/desktop-shell";
 import { FieldHint } from "@/components/ui/field";
 import { useDialogBack, useDialogStore, type SettingsFocus, type SettingsTab } from "@/state/dialog-store";
 import { BackButton } from "@/components/ui/back-button";
@@ -47,13 +48,13 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
-  const coarsePointer = useCoarsePointer();
+  const appGuide = useAppGuideAvailable();
+  const serverUpdate = desktopShell() && t("settings.desktopConnection.serverUpdate");
   const narrow = useNarrow();
   const updateMarked = useUpdateMarked();
   const back = useDialogBack();
   const { t: tt } = useTranslation();
-  // The guide is read at a computer: a phone that opens this is past every step of it.
-  const availableTabs = TABS.filter((value) => value !== "apps" || !coarsePointer);
+  const availableTabs = TABS.filter((value) => value !== "apps" || appGuide);
   const [selected, setTab] = useState<SettingsTab>(initialTab);
   // A later request for a tab (a host push tapped while the dialog is open) moves there; drafts in the other tabs stay.
   const [seen, setSeen] = useState(request);
@@ -96,7 +97,7 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
             {TABS.map((value) => availableTabs.includes(value) && <TabsTrigger key={value} value={value} className={cn(!narrow && "h-8 justify-start",
               // Update carries the gear's mark while something there waits for the person.
               value === "update" && updateMarked && "pe-5 before:absolute before:end-2 before:top-1/2 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-new")}>
-              {t(`settings.tabs.${value}`)}
+              {value === "update" && serverUpdate ? serverUpdate : t(`settings.tabs.${value}`)}
             </TabsTrigger>)}
           </TabsList>
         </div>
@@ -107,7 +108,7 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
       {!narrow && <div className={cn(HEAD_ROW, "gap-1 px-8 pe-5")}>
         {/* Opened from another dialog, Back leads to it, as every dialog's head does. */}
         {inDialog && back && <BackButton data-dialog-back label={tt("dialog.back")} onClick={back} className="-ms-2 me-1" />}
-        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
+        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{tab === "update" && serverUpdate ? serverUpdate : t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
       <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1 [--pane-side:--spacing(8)]")}>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>

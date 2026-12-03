@@ -375,7 +375,8 @@
     "title": "Notificaciones push",
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
-    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
+    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
+    "unsupportedDesktop": "Esta aplicación de escritorio no puede recibir notificaciones push."
   },
   "settings": {
     "apps": {
@@ -420,6 +421,13 @@
       "vpnLink": "Obtener Tailscale (ejemplo)",
       "vpnTitle": "Instala una app de VPN en tu PC y en tu teléfono",
       "vpnWindows": "En Windows, instálala en el propio Windows, no dentro de Ubuntu (WSL)."
+    },
+    "desktopConnection": {
+      "change": "Cambiar URL del servidor",
+      "label": "Conexión",
+      "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo.",
+      "serverUpdate": "Actualización del servidor",
+      "serverVersion": "Servidor {{version}}"
     },
     "discard": "Descartar cambios",
     "down": "Bajar",

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { SettingsBody } from "../src/features/panels/SettingsDialog";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -10,7 +10,7 @@ vi.mock("../src/data/mobile-access", () => ({ useMobileAccess: () => ({
   data: { status: "serving", publicUrl: null }, isPending: false, isError: false,
 }) }));
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); });
+afterEach(() => { cleanup(); queryClient.clear(); delete window.alpacaworkDesktop; });
 
 let coarse = false;
 let listeners: Set<() => void>;
@@ -76,4 +76,16 @@ test("a change in input preserves another selected tab", () => {
   expect(active()).toBe("Notifications");
   changePointer(false);
   expect(active()).toBe("Notifications");
+});
+
+
+test("the desktop window offers its connection settings in place of browser installation guidance", () => {
+  const openConnectionSettings = vi.fn(async () => {});
+  window.alpacaworkDesktop = { openConnectionSettings };
+  render(<TestWorkspace><SettingsBody initialTab="general" /></TestWorkspace>);
+
+  expect(screen.queryByRole("tab", { name: "App & phone" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Server update" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Change server URL" }));
+  expect(openConnectionSettings).toHaveBeenCalledWith("en");
 });

@@ -1,0 +1,5 @@
+# The Rust toolchain every machine and CI job uses for this repository.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
