@@ -720,7 +720,10 @@ test("the work going on stands in its turn, under the turn's divider, as the own
   expect(card.parentElement!.firstElementChild).toBe(card);
   expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
   expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  expect(card.className).toContain("--ink");
+  // Its line starts at its mark, in the colour of work going on as the mark is, and stops short of the head under it.
+  expect(card.className).toContain("[--tint:var(--working)]");
+  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
+  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
   // The divider says when it was asked; that it is at work and for how long, the card says once.
   const divider = card.closest("li[data-turn]")!.querySelector<HTMLElement>("[data-turn-head]")!;
   expect(divider.textContent).not.toContain("Working");

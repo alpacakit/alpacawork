@@ -65,20 +65,49 @@ test("the rail runs unbroken from mark to mark, across a turn's divider, and bre
   // reply stands on its own row above them).
   const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
   expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
+  expect(join.className).toContain("-top-3 bottom-0");
   // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
   const first = row("E0");
   expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
   expect(first.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
-  // The instruction handed what it says to the report above: its own line rises to its head (↑), with no line carried on,
-  // and the report's line stops short of that head.
-  const instruction = row("R0");
-  expect(instruction.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  expect(instruction.querySelector(":scope > [data-rail-join]")).toBeNull();
-  expect(first.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-1");
   // The newest turn of the day has nothing on the rail above it to carry on.
   expect(turn("D1").querySelector("[data-rail-join]")).toBeNull();
-  // Every row has room after what it says, which its line runs through.
-  expect(first.className).toContain("pb-2");
+});
+
+test("a hand-over is one line in one colour from the row's foot through its mark to a filled head, and the line above stops short of it", async () => {
+  const { row } = await twoTurns();
+  // The instruction handed what it says to the work above it: its line rises from its foot to its top, with no line
+  // carried on, and ends in a head 4px into the room above.
+  const instruction = row("R0"), line = instruction.querySelector<HTMLElement>(":scope > [data-rail-line]")!, head = instruction.querySelector<SVGElement>(":scope > [data-rail-hand]")!;
+  expect(instruction.querySelector(":scope > [data-rail-join]")).toBeNull();
+  expect(line.className).toContain("top-px");
+  expect(head.getAttribute("class")).toContain("-top-1");
+  // The head is filled, and it and the line take the one colour the row sets (--rail-ink).
+  expect(head.querySelector("path")?.getAttribute("fill")).toBe("currentColor");
+  expect(head.getAttribute("class")).toContain("text-(--rail-ink)");
+  expect(line.className).toContain("bg-(--rail-ink)");
+  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]");
+  // The mark stands on the line: no disc of the ground is cut out round it.
+  const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
+  expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
+  expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
+  // The work above it was handed that: its line stops 8px short of its foot, 4px clear of the head, and it hands on too.
+  const work = document.querySelector<HTMLElement>('[data-work-row="D0"]')!;
+  expect(work.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  expect(work.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  // Your words under the instruction were handed nothing by a row under them: their line runs to their foot.
+  expect(row("D0").querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-0");
+});
+
+test("rows keep room after what they say, and a row that starts a new exchange in its turn stands further down", async () => {
+  const { row, turn } = await twoTurns();
+  // 14px after a closed row's words: its head's 10px and 4px of its own.
+  expect(row("R0").className).toMatch(/(^| )pb-1( |$)/);
+  expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
+  // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
+  expect(turn("D0").querySelector("li.mt-3")).toBeNull();
+  // The divider stands further from the turn above than rows do from each other.
+  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-5 pb-2");
 });
 
 test("a row pointed at says its own line and words more strongly, not its state's colour, and the work under it is a row apart", async () => {
@@ -87,16 +116,17 @@ test("a row pointed at says its own line and words more strongly, not its state'
   act(() => useTimeView.getState().hover("T1", report.dataset.reportKey!));
   const record = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
   await waitFor(() => expect(record.dataset.lit).toBe("true"));
-  // No line in a state's colour is laid over the party's own.
+  // Nothing is laid over the rail: no line for the pointer, none for a state.
   expect(document.querySelector("[data-hover-line]")).toBeNull();
-  expect(report.querySelector("[data-report-line]")).toBeNull();
-  // The record's own line takes its full colour while its record is pointed at or lit; the work under the report is a row
-  // of its own, so pointing at it lights only its own line.
-  expect(report.querySelector(":scope > [data-rail-line]")?.className).toContain("group-has-[[data-record][data-lit]]/rail:bg-(--tint)");
+  expect(document.querySelector("[data-report-line]")).toBeNull();
+  // The row's own colour on the rail goes full while its record is pointed at or lit; the work under the report is a row
+  // of its own, so pointing at it lights only its own line and head.
+  expect(report.className).toContain("has-[[data-record][data-lit]]:[--rail-ink:var(--tint)]");
+  expect(report.querySelectorAll(":scope > [data-rail-line]")).toHaveLength(1);
   expect(report.querySelector("[data-turn-work]")).toBeNull();
   const work = document.querySelector<HTMLElement>('[data-work-row="D1"]')!;
   expect(work.querySelector(":scope > article[data-record] [data-turn-work]")).not.toBeNull();
-  expect(work.querySelector(":scope > [data-rail-line]")?.className).toContain("group-has-[[data-record]:hover]/rail:bg-(--tint)");
+  expect(work.className).toContain("has-[[data-record]:hover]:[--rail-ink:var(--tint)]");
 });
 
 test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
