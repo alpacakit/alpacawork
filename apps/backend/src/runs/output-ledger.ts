@@ -12,8 +12,7 @@ export class OutputLedger {
   private lastCallEnded = -1;
   private lastToolEnded = -1;
   private lastActivity = -1;
-  /** Something to say: a counted call or a tool started or ended, so a reader sees when the Run last moved. */
-  private seen = false;
+  private measured = false;
   private cutoff = 0;
 
   observe(event: ModelOutputEvent, second: number): boolean {
@@ -42,25 +41,24 @@ export class OutputLedger {
     if (event.id !== undefined) this.calls.set(event.id, next);
     this.lastCallEnded = Math.max(this.lastCallEnded, to);
     this.lastActivity = Math.max(this.lastActivity, to);
-    this.seen = true;
+    this.measured = true;
     return true;
   }
 
   tool(second: number, ended: boolean): void {
     if (ended) this.lastToolEnded = Math.max(this.lastToolEnded, second);
     this.lastActivity = Math.max(this.lastActivity, second);
-    this.seen = true;
   }
 
   snapshot(second: number): RunOutput | undefined {
-    if (!this.seen) return undefined;
+    if (!this.measured) return undefined;
     this.prune(second);
     return { buckets: [...this.buckets].sort(([a], [b]) => a - b), lastActivityAt: this.lastActivity };
   }
 
   discard(): boolean {
-    if (!this.seen) return false;
-    this.seen = false;
+    if (!this.measured) return false;
+    this.measured = false;
     this.buckets.clear();
     this.calls.clear();
     return true;

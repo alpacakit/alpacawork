@@ -40,7 +40,7 @@ export const runActivitySchema = z.object({
   note: z.object({ at: z.iso.datetime({ offset: true }), text: z.string().min(1).max(RUN_NOTE_LIMIT) }).strict().nullable(),
   /** How full the conversation is, as its agent last said; null before it has said. */
   context: agentContextSchema.nullable(),
-  /** Recent measured output and when the Run last moved. Absent until the agent has output a count or used a tool. */
+  /** Recent measured output. Absent until the agent has reported a usable count. */
   output: runOutputSchema.optional(),
   steps: runStepsSchema,
   /**

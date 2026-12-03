@@ -66,24 +66,6 @@ test('Claude measures model delta usage from message start and keeps only recent
   assert.equal(output(), undefined);
 });
 
-test('a tool before the first counted output still tells the screen when the Run last moved', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  writeFileSync(join(folder, RUN_FILES.stdout), '');
-  let second = 100;
-  const reader = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.claude, () => second * 1000);
-  const append = (at: number, row: object) => {
-    second = at;
-    appendFileSync(join(folder, RUN_FILES.stdout), JSON.stringify(row) + '\n');
-    reader.poll(folder);
-  };
-  append(100, { type: 'command_lifecycle', state: 'started' });
-  append(101, { type: 'assistant', parent_tool_use_id: null, session_id: 'synthetic', message: {
-    id: 'early', content: [{ type: 'tool_use', id: 'tool', name: 'Bash', input: { command: 'ls' } }] } });
-  append(130, { type: 'user', session_id: 'synthetic', message: { content: [{ type: 'tool_result', tool_use_id: 'tool', content: 'done' }] } });
-  assert.deepEqual(readRunActivity(folder)?.output, { buckets: [], lastActivityAt: 130 });
-});
-
 test('Claude partial stream leaves existing Run activity, receipts, outcome, steps and tally intact', async t => {
   const adapter = AGENT_RUNTIME_ADAPTERS.claude, session = 'synthetic';
   const events = [
