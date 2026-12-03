@@ -758,7 +758,25 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
 }
 
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
-type Spot = { top: number; height: number; stuck: boolean };
+type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
+/**
+ * An item that has gone from the list, drawn where it stood and fading out as the items under it close up, so they do
+ * not glide up through an empty place. It is a picture only: no key, no pointer, unseen by assistive technology.
+ */
+function fadeOut(root: HTMLElement, item: HTMLElement, spot: Spot, base: number, timing: KeyframeAnimationOptions) {
+  for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
+  item.inert = true;
+  item.setAttribute("aria-hidden", "true");
+  Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
+    height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
+  root.append(item);
+  // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by.
+  const at = item.getBoundingClientRect();
+  item.style.top = `${2 * (spot.top + base) - at.top}px`;
+  item.style.left = `${2 * spot.left - at.left}px`;
+  // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
+  item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+}
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
 /** A list's change, as its `news` reads it: whether the list has settled, and the items that were there before it. */
@@ -823,8 +841,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // A move under way is under each of its item's keys alike.
       const drawn = item.getBoundingClientRect().top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
-      const { height } = item.getBoundingClientRect();
-      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1 });
+      const { height, left, width } = item.getBoundingClientRect();
+      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
     }
     if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
     return { items, offsets, underWay, now, base };
@@ -915,6 +933,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (started !== null) animation.startTime = started;
         reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
       }
+    }
+    // What has gone stays drawn where it stood, fading as the items under it close up into its place.
+    if (glide && glides.length) {
+      const gone = new Map<HTMLElement, Spot>();
+      for (const spot of was.values()) if (!spot.item.isConnected && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
+      // An item gone inside another that has gone goes with it.
+      for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
+      if (gone.size <= MOST_ARRIVING) for (const [item, spot] of gone) fadeOut(root, item, spot, base, timing);
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
     // like the glides that a later change takes over from where it is drawn.
