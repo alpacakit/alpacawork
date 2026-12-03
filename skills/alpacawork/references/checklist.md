@@ -49,7 +49,7 @@ Do not pass `--version` or `--generation`: the CLI pins them when the check star
 | `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `checklist ok C5` or `checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `checklist ok C3` after checking the real thing. |
 
-- `checklist ok` and `checklist ng` need `--note`: one line on what you checked and found, or on what fails. The screen shows it with the result.
+- `checklist ok` and `checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
 - Any Run of the task may send `checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 - Before a question or an end report, read `checklist get` and settle the items due by then. Say in the report which items are unchecked or NG and why (for example, a check due after the merge).
 
