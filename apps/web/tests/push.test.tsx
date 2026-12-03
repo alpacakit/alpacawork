@@ -17,6 +17,13 @@ test("without a Service Worker or the Push API the section only explains", () =>
   expect(screen.queryByRole("button")).toBeNull();
 });
 
+test("an embedded desktop view without Web Push explains the desktop limitation", () => {
+  vi.stubGlobal("alpacaworkDesktop", { openConnectionSettings: vi.fn() });
+  render(<TestWorkspace><PushSection /></TestWorkspace>);
+  expect(screen.getByText("This desktop app cannot receive push notifications.")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
 /** A browser with push: `navigator.serviceWorker`, `PushManager`, `Notification`. */
 function pushBrowser(options: { permission?: NotificationPermission; subscribed?: boolean } = {}) {
   const endpoint = "https://fcm.googleapis.com/fcm/send/this-browser";

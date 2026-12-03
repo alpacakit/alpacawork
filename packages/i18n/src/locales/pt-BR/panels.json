@@ -375,7 +375,8 @@
     "title": "Notificações push",
     "unsubscribe": "Parar de receber neste dispositivo",
     "unsubscribeFailed": "Não foi possível parar as notificações neste dispositivo",
-    "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início)."
+    "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início).",
+    "unsupportedDesktop": "Este aplicativo para desktop não pode receber notificações push."
   },
   "settings": {
     "apps": {

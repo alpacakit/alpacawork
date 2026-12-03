@@ -16,6 +16,7 @@ name = "alpacawork_desktop_lib"
 tauri-build.workspace = true
 
 [dependencies]
+open = "5"
 tauri.workspace = true
 url.workspace = true
 serde = { version = "1", features = ["derive"] }

@@ -8,10 +8,12 @@ use std::sync::Mutex;
 
 use connection::Connection;
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem, Submenu};
+#[cfg(not(target_os = "macos"))]
+use tauri::menu::Submenu;
+use tauri::menu::{Menu, MenuItem};
 use tauri::webview::{Color, NewWindowResponse};
 use tauri::{
-    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, State, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use url::Url;
 
@@ -35,17 +37,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             save_server_url,
             close_connection_settings
         ])
-        .menu(|app| {
-            let connection = MenuItem::with_id(
-                app,
-                CONNECTION_MENU,
-                "Connection Settings…",
-                true,
-                Some("CmdOrCtrl+,"),
-            )?;
-            let app_menu = Submenu::with_items(app, "alpacawork", true, &[&connection])?;
-            Menu::with_items(app, &[&app_menu])
-        })
+        .menu(connection_menu)
         .on_menu_event(|app, event| {
             if event.id() == CONNECTION_MENU {
                 let app = app.clone();
@@ -92,6 +84,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 .min_inner_size(480.0, 360.0)
                 .background_color(INITIAL_BACKGROUND)
                 .initialization_script(include_str!("webview.js"))
+                .on_new_window(|url, _| {
+                    if let Ok(url) = address::parse(url.as_str()) {
+                        tauri::async_runtime::spawn_blocking(move || {
+                            if let Err(error) = open::that_detached(url.as_str()) {
+                                report_error("open link in browser", &error);
+                            }
+                        });
+                    }
+                    NewWindowResponse::Deny
+                })
                 .build()?;
             #[cfg(target_os = "linux")]
             {
@@ -107,6 +109,33 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         })
         .run(tauri::generate_context!())?;
     Ok(())
+}
+
+fn connection_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let connection = MenuItem::with_id(
+        app,
+        CONNECTION_MENU,
+        "Connection Settings…",
+        true,
+        Some("CmdOrCtrl+,"),
+    )?;
+    #[cfg(target_os = "macos")]
+    {
+        let menu = Menu::default(app)?;
+        let items = menu.items()?;
+        let app_menu = items
+            .first()
+            .and_then(tauri::menu::MenuItemKind::as_submenu);
+        if let Some(app_menu) = app_menu {
+            app_menu.insert(&connection, 1)?;
+        }
+        Ok(menu)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let app_menu = Submenu::with_items(app, "alpacawork", true, &[&connection])?;
+        Menu::with_items(app, &[&app_menu])
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -129,7 +158,17 @@ fn style_native_menu(window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
 }
 
 #[cfg(target_os = "linux")]
-fn color_resize_surface(window: &WebviewWindow, Color(r, g, b, _): Color) -> tauri::Result<()> {
+fn color_resize_surface(window: &WebviewWindow, color: Color) -> tauri::Result<()> {
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        if let Err(error) = set_resize_surface_color(&target, color) {
+            report_error("tint resize background", &error);
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn set_resize_surface_color(window: &WebviewWindow, Color(r, g, b, _): Color) -> tauri::Result<()> {
     use gtk::gdk::prelude::WindowExtManual;
     use gtk::prelude::WidgetExt;
 
@@ -164,12 +203,24 @@ fn show_connection_settings(
     let parent = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or(tauri::Error::WindowNotFound)?;
+    let dark = match theme {
+        "dark" => true,
+        "light" => false,
+        _ => matches!(parent.theme(), Ok(Theme::Dark)),
+    };
+    // Match the bundled form's light and dark backgrounds.
+    let color = if dark {
+        Color(7, 9, 12, 255)
+    } else {
+        Color(244, 246, 249, 255)
+    };
     let settings = WebviewWindowBuilder::new(app, CONNECTION_WINDOW, WebviewUrl::App(page.into()))
         .title("alpacawork")
         .parent(&parent)?
         .center()
         .inner_size(540.0, 280.0)
         .min_inner_size(480.0, 250.0)
+        .background_color(color)
         // The settings document never navigates or opens other pages.
         .on_navigation(|url| {
             (url.scheme() == "tauri" && url.host_str() == Some("localhost")
@@ -180,6 +231,8 @@ fn show_connection_settings(
         .build()?;
     #[cfg(not(target_os = "macos"))]
     settings.hide_menu()?;
+    #[cfg(target_os = "linux")]
+    color_resize_surface(&settings, color)?;
     #[cfg(target_os = "macos")]
     let _ = settings;
     Ok(())
@@ -212,16 +265,7 @@ fn set_window_background(window: WebviewWindow, rgb: [u8; 3]) -> Result<(), Stri
     let [r, g, b] = rgb;
     let color = Color(r, g, b, 255);
     #[cfg(target_os = "linux")]
-    {
-        let target = window.clone();
-        window
-            .run_on_main_thread(move || {
-                if let Err(error) = color_resize_surface(&target, color) {
-                    report_error("tint resize background", &error);
-                }
-            })
-            .map_err(|error| error.to_string())?;
-    }
+    color_resize_surface(&window, color).map_err(|error| error.to_string())?;
     window
         .set_background_color(Some(color))
         .map_err(|error| error.to_string())

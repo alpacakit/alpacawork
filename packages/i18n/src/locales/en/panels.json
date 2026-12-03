@@ -368,7 +368,8 @@
     "title": "Push notifications",
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
-    "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first)."
+    "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
+    "unsupportedDesktop": "This desktop app cannot receive push notifications."
   },
   "settings": {
     "apps": {

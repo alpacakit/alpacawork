@@ -361,7 +361,8 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
+    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "unsupportedDesktop": "このデスクトップアプリではプッシュ通知を受け取れません。"
   },
   "settings": {
     "apps": {
