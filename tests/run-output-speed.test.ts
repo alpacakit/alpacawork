@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -64,6 +64,44 @@ test('Claude measures model delta usage from message start and keeps only recent
 
   reader.finish(folder, 'done');
   assert.equal(output(), undefined);
+});
+
+test('Claude subagent output counts from its record beside the session, each call once and only from this Run', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const project = join(folder, 'projects', 'workspace'), records = join(project, 'session', 'subagents');
+  mkdirSync(records, { recursive: true });
+  const time = (second: number) => new Date(second * 1000).toISOString();
+  const call = (id: string, tokens: number, at: number) =>
+    ({ type: 'assistant', timestamp: time(at), message: { id, usage: { output_tokens: tokens } } });
+  const record = (name: string, ...rows: object[]) =>
+    appendFileSync(join(records, name), rows.map(row => JSON.stringify(row) + '\n').join(''));
+  // An earlier Run of the same session left this record.
+  record('agent-old.jsonl', call('old', 500, 50));
+  writeFileSync(join(folder, RUN_FILES.stdout), '');
+  let second = 100;
+  const reader = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.claude, () => second * 1000);
+  const append = (at: number, row: object) => {
+    second = at;
+    appendFileSync(join(folder, RUN_FILES.stdout), JSON.stringify(row) + '\n');
+    reader.poll(folder);
+  };
+  append(100, { type: 'system', subtype: 'init', session_id: 'session', memory_paths: { auto: join(project, 'memory') + '/' } });
+  append(100, { type: 'command_lifecycle', state: 'started' });
+  // On stdout the subagent's call carries only its first count.
+  append(101, { type: 'assistant', parent_tool_use_id: 'agent', session_id: 'session', message: { id: 'sub', usage: { output_tokens: 8 } } });
+  record('agent-new.jsonl', { type: 'user', timestamp: time(101), message: { content: 'Write it' } },
+    { ...call('sub', 40, 105), message: { id: 'sub', usage: { output_tokens: 40 }, content: [{ type: 'tool_use', id: 'a' }] } },
+    { type: 'user', timestamp: time(105), message: { content: [{ type: 'tool_result', tool_use_id: 'a' }] } },
+    { ...call('sub', 40, 105), message: { id: 'sub', usage: { output_tokens: 40 }, content: [{ type: 'tool_use', id: 'b' }] } });
+  second = 105;
+  reader.poll(folder);
+  // Spread from the prompt to the end of the call; the stdout count and the earlier Run's record are left out.
+  assert.deepEqual(readRunActivity(folder)?.output?.buckets, [[101, 8], [102, 8], [103, 8], [104, 8], [105, 8]]);
+  record('agent-old.jsonl', { type: 'user', timestamp: time(105), message: { content: 'More' } }, call('again', 12, 107));
+  second = 107;
+  reader.poll(folder);
+  assert.deepEqual(readRunActivity(folder)?.output?.buckets.slice(-3), [[105, 12], [106, 4], [107, 4]]);
 });
 
 test('Claude partial stream leaves existing Run activity, receipts, outcome, steps and tally intact', async t => {

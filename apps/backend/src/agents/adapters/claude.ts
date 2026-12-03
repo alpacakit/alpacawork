@@ -1,3 +1,4 @@
+import { dirname, isAbsolute, join } from 'node:path';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
@@ -196,8 +197,39 @@ function claudeModelOutputReader() {
   };
 }
 
+/** Recent call IDs a subagent record has counted: one call's rows can stand apart, with tool results between them. */
+const COUNTED_CALLS = 256;
+/**
+ * Claude streams no counts for its subagents, and their rows on stdout carry only each call's first count. Each subagent
+ * keeps its record beside the session's, and a record's call rows carry the call's final count.
+ */
+const claudeNestedOutput: NonNullable<AgentAdapter['nestedOutput']> = {
+  folder(value) {
+    const row = object(value), session = row.session_id, memory = object(row.memory_paths).auto;
+    if (row.type !== 'system' || row.subtype !== 'init' || typeof session !== 'string' || !/^[\w-]+$/.test(session)) return null;
+    // The session's folder holds its auto memory: the one place stdout names it.
+    return typeof memory === 'string' && isAbsolute(memory) ? join(dirname(memory), session, 'subagents') : null;
+  },
+  reader() {
+    const counted = new Set<string>();
+    let previous: number | null = null;
+    return (value) => {
+      const row = object(value), at = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+      // A call starts when the row before it was written: the subagent's prompt or its last tool result.
+      const startedSecond = previous;
+      if (Number.isFinite(at)) previous = Math.floor(at / 1000);
+      if (row.type !== 'assistant') return null;
+      const message = object(row.message), id = message.id, tokens = callTokens(object(message.usage).output_tokens);
+      if (typeof id !== 'string' || !id || counted.has(id) || tokens === null) return null;
+      counted.add(id);
+      if (counted.size > COUNTED_CALLS) counted.delete(counted.values().next().value!);
+      return { kind: 'call', id, tokens, ...startedSecond === null ? {} : { startedSecond } };
+    };
+  },
+};
+
 export const claudeAdapter: AgentAdapter = {
-  input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
+  input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader, nestedOutput: claudeNestedOutput,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
   skillCatalogContext: input => catalogContext('claude', input),

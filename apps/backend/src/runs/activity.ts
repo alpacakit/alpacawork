@@ -5,11 +5,12 @@ import { mergeContext, type AgentContext, type ContextUpdate, type CompactionObs
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
 import { INLINE_MARKDOWN_LINK } from '@alpacawork/contract';
 import { JsonlReader, STEP_LINE_LIMIT } from './readers/jsonl.js';
-import type { AgentAdapter } from '../agents/adapters/types.js';
+import type { AgentAdapter, ModelOutputEvent } from '../agents/adapters/types.js';
 import { RecentWork, recentWorkName, runStepKind } from './recent-work.js';
 import type { ActivityEvent } from './activity-events.js';
 import { StepJournal, liveStepTime } from './step-journal.js';
 import { OutputLedger } from './output-ledger.js';
+import { NestedOutput } from './nested-output.js';
 
 // Leave room for escaped tool details and the bounded output ledger.
 const ACTIVITY_FILE_LIMIT = 68 * 1024;
@@ -135,6 +136,8 @@ export class OutputActivityReader {
 
   private readonly work = new WorkActivity();
   private readonly output = new OutputLedger();
+  /** The agent's output recorded outside stdout, once a stdout row names where. */
+  private nested: NestedOutput | null = null;
   // The same lines the index of steps reads (STEP_LINE_LIMIT), so the steps counted here are the steps it lists.
   private readonly lines: JsonlReader;
   private readonly modelOutput: ReturnType<AgentAdapter['modelOutputReader']>;
@@ -155,6 +158,7 @@ export class OutputActivityReader {
     this.journal ??= new StepJournal(folder, this.cwd);
     this.lines.read(folder, (value, line) => this.accept(value, line), 8 * 1024 * 1024);
     const now = this.now();
+    this.nested?.read(Math.floor(now / 1000), event => this.observeOutput(event, Math.floor(now / 1000), now));
     this.work.advance(now);
     this.flush(folder, now);
   }
@@ -229,10 +233,9 @@ export class OutputActivityReader {
     const now = this.now(), received = new Date(now).toISOString();
     if (live) {
       const second = Math.floor(now / 1000), output = this.modelOutput(value, second);
-      if (output && this.output.observe(output, second)) {
-        this.latest ??= { at: received, kind: 'output', toolName: null, note: null };
-        this.dirty = true;
-      }
+      if (output) this.observeOutput(output, second, now);
+      const nested = this.adapter.nestedOutput?.folder(value);
+      if (nested && nested !== this.nested?.folder) this.nested = new NestedOutput(nested, this.adapter.nestedOutput!);
     }
     const update = this.readContext(value);
     if (update) this.observeContext(update, received);
@@ -246,6 +249,12 @@ export class OutputActivityReader {
       this.latest = { at: event.at, kind: event.kind, toolName: name, note };
       this.dirty = true;
     }
+  }
+
+  private observeOutput(output: ModelOutputEvent, second: number, now: number): void {
+    if (!this.output.observe(output, second)) return;
+    this.latest ??= { at: new Date(now).toISOString(), kind: 'output', toolName: null, note: null };
+    this.dirty = true;
   }
 
   private flush(folder: string, now: number): void {

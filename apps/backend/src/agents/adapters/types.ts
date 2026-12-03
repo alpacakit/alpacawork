@@ -37,6 +37,14 @@ export type AgentAdapter = {
   earlySession(invocation: Pick<AdapterInvocation, 'mode' | 'session'>, folder: string): string | null;
   activity(value: unknown, received: string): ActivityEvent[];
   modelOutputReader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
+  /**
+   * Model output the agent records outside stdout, such as its subagents' calls: a stdout row can name the folder whose
+   * JSONL files hold it, and each file is read by its own reader from where it stood when the folder was named.
+   */
+  nestedOutput?: {
+    folder(value: unknown): string | null;
+    reader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
+  };
   /** Optional fast skips for ordinary readers and for the live reader that also needs model events. */
   skipOutputLine?(line: Buffer): boolean;
   skipActivityLine?(line: Buffer): boolean;
