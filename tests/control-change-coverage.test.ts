@@ -16,6 +16,7 @@ import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placeme
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { setCoordinatorMemo } from '@alpacawork/backend/test-dist/coordinator/memo.js';
@@ -83,6 +84,10 @@ test('seeded real operations cover writers and every committed row change has it
   }));
   await step('remove inherited schema', () => write(db => writeProjectSchema(db, 'P1', null)));
   await step('delete field values across Tasks', () => write(db => deleteFieldDef(db, field.id)));
+  await step('add a checklist item', () => write(db => appendChecklistEvent(db,
+    String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id), { kind: 'added', item: 1,
+      at: '2026-11-16T00:00:00Z', run: null, because: null,
+      detail: { text: 'Audited check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } } })));
   await step('set dependencies', async () => commands.dependencies({ task: first.id, after: [second.id], expectedTaskHash: (await tasks.get(first.id)).hash }));
   await step('remove dependencies', async () => commands.dependencies({ task: first.id, after: [], expectedTaskHash: (await tasks.get(first.id)).hash }));
 
