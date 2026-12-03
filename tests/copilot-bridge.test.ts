@@ -29,8 +29,9 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
     const body = JSON.stringify(message);
     socket?.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
-  const event = (type: string, data: object) => write({ jsonrpc: '2.0', method: 'session.event', params: {
-    sessionId, event: { id: randomUUID(), parentId: null, timestamp: new Date().toISOString(), type, data } } });
+  const event = (type: string, data: object, identity: { id?: string; agentId?: string } = {}) =>
+    write({ jsonrpc: '2.0', method: 'session.event', params: { sessionId,
+      event: { id: randomUUID(), parentId: null, timestamp: new Date().toISOString(), type, data, ...identity } } });
   const server = createServer(connection => {
     socket = connection;
     let buffer = Buffer.alloc(0);
@@ -148,6 +149,27 @@ test('Copilot live output counts each measured call once and accepts explicit ze
   h.child.stdin.end();
   assert.equal(await h.exited, 0, h.stderr());
   assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [7, 0]);
+});
+
+test('Copilot counts descendant responses and automatic compaction once per model call', async t => {
+  const h = await setup(t);
+  h.send('one', 'start');
+  await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  const counters = { inputTokens: 10, cacheReadTokens: 2, cacheWriteTokens: 0, outputTokens: 7 };
+  const usage = { ...counters, apiCallId: 'child-call' };
+  h.event('assistant.usage', usage, { agentId: 'child' });
+  h.event('assistant.usage', usage, { agentId: 'child' });
+  const compaction = { success: true, trigger: 'threshold', compactionTokensUsed: { ...counters, outputTokens: 3 } };
+  const identity = { id: randomUUID() };
+  h.event('session.compaction_complete', compaction, identity);
+  h.event('session.compaction_complete', compaction, identity);
+  h.answer('start', 'answer');
+  h.idle();
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [7, 3]);
+  assert.deepEqual(h.events().find(event => event.type === 'turn.completed').usage,
+    { scope: 'run', counters: { input: 16, cacheRead: 4, cacheWrite: 0, output: 10 } });
 });
 
 for (const resume of [false, true]) test(`Copilot ${resume ? 'resumes' : 'opens'} its session with the folder of the person's skills`, async t => {

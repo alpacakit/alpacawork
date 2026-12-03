@@ -64,6 +64,16 @@ test('Antigravity finishes a turn before taking the next instruction in the same
   assert.equal(tool?.outcome?.failed, true);
 });
 
+test('Antigravity counts usage from a checkpoint during a prompt once', async t => {
+  const h = setup(t);
+  h.send('one', 'measure');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [4, 1]);
+  assert.deepEqual(h.events().filter(event => event.type === 'context.updated').map(event => event.context),
+    [{ usedTokens: 34, compacted: false }]);
+});
+
 test('Antigravity checks for a checkpoint before reporting compaction success', async t => {
   for (const checkpoint of [true, false]) {
     const h = setup(t, 'fixture-conversation');

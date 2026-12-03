@@ -1,4 +1,4 @@
-import { measuredUsage, usageRecord } from './usage.js';
+import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import { boundaryItem, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -80,6 +80,7 @@ export class CodexRuntime implements Runtime {
   private lastMessage = '';
   private usage: AgentUsage | null = null;
   private previousOutput: number | null;
+  private readonly output = new ModelOutput();
   private turnCount = 0;
   private lastFailed = false;
   private closing = false;
@@ -253,7 +254,7 @@ export class CodexRuntime implements Runtime {
         const previous = this.previousOutput;
         this.previousOutput = total;
         if (this.turnId !== null && !this.compaction && previous !== null && total > previous)
-          this.io.emit({ type: 'model.output', tokens: total - previous });
+          this.output.report(event => this.io.emit(event), total - previous);
       }
       const context = codexContext(params.tokenUsage);
       if (context && this.compactedFill) this.compactedFill.context = context;

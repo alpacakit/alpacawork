@@ -1,4 +1,4 @@
-import { tokenUsage, usageRecord } from './usage.js';
+import { ModelOutput, tokenUsage, usageRecord } from './usage.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 /** Grok Build's native streaming-json is one prompt per process.
  * https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
@@ -30,6 +30,7 @@ export function grokContext(value: unknown): ContextUpdate | null {
 }
 
 export class GrokRuntime extends OneProcessRuntime<Active> {
+  private readonly output = new ModelOutput();
   private readonly options: Options;
   private readonly session: string;
   private established: boolean;
@@ -100,8 +101,11 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         this.emit(active, { type: 'item.completed', item: { type: 'agent_message', text: event.data } });
       }
     } else if (event.type === 'usage') {
-      const context = grokContext(event.usage);
-      if (context && active.purpose.kind === 'instruction') this.io.emit({ type: 'context.updated', context });
+      const usage = usageRecord(event.usage);
+      this.output.report(output => this.emit(active, output), callTokens(usage.output_tokens),
+        typeof event.messageId === 'string' && event.messageId ? event.messageId : null);
+      const context = grokContext(usage);
+      if (context) this.emit(active, { type: 'context.updated', context });
     } else if (event.type === 'auto_compact_completed' && active.purpose.kind === 'instruction') {
       // The native stream confirms success without reporting counts. The Run uses the readings around it.
       this.io.emit({ type: 'context.updated', context: { usedTokens: null, compacted: true, compactionDetails: { automatic: true } } });

@@ -54,7 +54,9 @@ if (text === 'auth') {
       step(start + 1, 'tool', 'DONE', { tool_info: { ...tool, output: 'Created At: 2026-12-01T10:00:00Z\nCompleted At: 2026-12-01T10:00:01Z\nCommand exited with code 1.\n\nNo output from the command.' } });
     }
     step(start + 2, 'agent_response', 'DONE', { usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens: 4 } });
-    step(start + 3, 'checkpoint', 'DONE', { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } });
+    const checkpoint = { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } };
+    step(start + 3, 'checkpoint', 'DONE', checkpoint);
+    step(start + 3, 'checkpoint', 'DONE', checkpoint);
     done('SUCCESS', `answer ${text}`);
     if (text === 'bad-exit') process.exitCode = 1;
   }

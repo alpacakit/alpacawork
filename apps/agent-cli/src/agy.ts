@@ -7,7 +7,7 @@ import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limit
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, usageRecord } from './usage.js';
+import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 
 type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null };
 type Active = Turn & {
@@ -40,6 +40,7 @@ function conversationUsage(value: unknown) {
 }
 
 export class AgyRuntime extends OneProcessRuntime<Active> {
+  private readonly output = new ModelOutput();
   private readonly options: Options;
   private conversation: string | null;
 
@@ -128,10 +129,9 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (state !== 'DONE') return;
     // A checkpoint in a regular turn does not establish that the conversation compacted.
     if (type === 'checkpoint' && active.purpose.kind === 'compaction') active.checkpoint = true;
+    const usage = usageRecord(step.usage);
+    this.output.report(event => this.emit(active, event), callTokens(usage.output_tokens));
     if (type === 'agent_response') {
-      const usage = usageRecord(step.usage);
-      const output = callTokens(usage.output_tokens);
-      if (output !== null) this.emit(active, { type: 'model.output', tokens: output });
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
       if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });
     }
