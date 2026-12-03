@@ -50,7 +50,7 @@ async function run(id, plan) {
   // `autoCompact`: [fill, compacted fill]. Codex's own compaction inside the turn tells the compacted fill before it ends.
   if (plan.autoCompact) {
     const fill = totalTokens => notify('thread/tokenUsage/updated', { tokenUsage: { modelContextWindow: 475_000,
-      total: { outputTokens: 0 }, last: { totalTokens } } });
+      total: { outputTokens: totalTokens === plan.autoCompact[0] ? 0 : 1 }, last: { totalTokens } } });
     fill(plan.autoCompact[0]);
     notify('item/started', { item: { type: 'contextCompaction', id: `k-${id}` } });
     fill(plan.autoCompact[1]);
@@ -58,7 +58,7 @@ async function run(id, plan) {
   }
   notify('item/completed', { item: { type: 'agentMessage', id: `m-${id}`, text: `reply ${id}`, phase: 'final_answer' } });
   if (!plan.noUsage) for (const outputTokens of plan.outputTotals ?? [2])
-    notify('thread/tokenUsage/updated', { tokenUsage: { total: { inputTokens: 10 * turns, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens, reasoningOutputTokens: 0 } } });
+    notify('thread/tokenUsage/updated', { turnId: id, tokenUsage: { total: { inputTokens: 10 * turns, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens, reasoningOutputTokens: 0 } } });
   // `fail`: true, or Codex's own error kind (codexErrorInfo) to report with the failure.
   notify('turn/completed', { turn: plan.fail ? { id, status: 'failed', error: { message: 'fake failure', ...typeof plan.fail === 'string' ? { codexErrorInfo: plan.fail } : {} } } : { id, status: 'completed' } });
   turn = null;

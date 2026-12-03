@@ -1,3 +1,4 @@
+import { runUsageEvidenceSchema, type RunUsageEvidence } from '@alpacawork/contract/usage-observations';
 import { assertImportAdmission } from '../release/journal.js';
 import { thisRelease } from '../release/location.js';
 /**
@@ -162,6 +163,13 @@ export class RunEventImporter {
             if (blob.length !== result.size || digestBytes(blob) !== result.digest) throw new Error('Result digest/size mismatch');
             text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(blob);
           }
+          let usageEvidence: RunUsageEvidence | undefined;
+          if (event.type === 'completed' && event.payload.usageEvidence) {
+            const { digest, size } = event.payload.usageEvidence;
+            const blob = readImmutable(join(spool, 'usage'), `${digest}.json`, PROTOCOL_LIMITS.usageEvidence);
+            if (blob.length !== size || digestBytes(blob) !== digest) throw new Error('Usage evidence digest/size mismatch');
+            usageEvidence = runUsageEvidenceSchema.parse(strictJson(blob));
+          }
           const ending = event.type === 'completed' ? this.store.runtimeGet(launch.runId) : null;
           const answer = event.type === 'completed' && ending
             ? captureAnswer(this.store.root, ending, event.payload.outcome.state === 'succeeded', text) : undefined;
@@ -172,7 +180,7 @@ export class RunEventImporter {
             if (cursor.completed_digest !== null) throw new Error('Event after completion');
             const run = tx.runtimeGet(launch.runId);
             if (!run) throw new Error('Execution Run disappeared');
-            this.apply(tx, run, event, text, digest, answer);
+            this.apply(tx, run, event, text, digest, answer, usageEvidence);
             this.store.connection.prepare('UPDATE run_attempts SET next_seq=?,last_digest=? WHERE attempt_id=?')
               .run(event.seq + 1, digest, launch.attemptId);
             return true;
@@ -214,7 +222,7 @@ export class RunEventImporter {
     return imported;
   }
   private apply(tx: RunTransaction, run: RuntimeRunRecord, event: RunEvent, text: string | null, digest: string,
-    answer: AnswerCapture): void {
+    answer: AnswerCapture, usageEvidence: RunUsageEvidence | undefined): void {
     const db = this.store.connection, attempt = event.attemptId;
     const row = db.prepare('SELECT * FROM run_attempts WHERE attempt_id=?').get(attempt)!;
     if (event.type === 'claimed') {
@@ -252,7 +260,7 @@ export class RunEventImporter {
       const outcome = { state: observation.outcome.state, ...(observation.outcome.reason ? { reason: observation.outcome.reason } : {}) } as Outcome;
       // Spelled out: the tests' non-strict program reads the protocol's nullable exit fields as optional.
       const exit = observation.exit && { code: observation.exit.code, signal: observation.exit.signal };
-      const end: EndObservation = { outcome, session: observation.session, measuredUsage: observation.measuredUsage, exit,
+      const end: EndObservation = { outcome, usageEvidence, session: observation.session, measuredUsage: observation.measuredUsage, exit,
         availability: observation.availability, handoffSafe: observation.handoffSafe, compaction: observation.compaction ?? null,
         finalResult: observation.result.state === 'present' ? { state: 'present', text: text! } : { state: observation.result.state, text: null } };
       releaseReserved(db, attempt, { evidence: 'completed_without_attempt', completedDigest: digest });

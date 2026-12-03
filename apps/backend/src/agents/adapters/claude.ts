@@ -1,3 +1,4 @@
+import { ClaudeUsageObservations } from './claude-usage-observations.js';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
@@ -201,7 +202,7 @@ export const claudeAdapter: AgentAdapter = {
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
   skillCatalogContext: input => catalogContext('claude', input),
-  read(invocation, folder, exit) {
+  read(invocation, folder, exit, collect) {
     let completion: { result: string; is_error: boolean } | null = null;
     let usage: AgentUsage | null = null, failure: RunFailure | undefined;
     // When the limit that refused the turn lifts: its own event comes just before the error words.
@@ -209,6 +210,7 @@ export const claudeAdapter: AgentAdapter = {
     // The API error said in the turn now open; a turn's result ends it.
     let said: RunFailure | undefined;
     const tools = new ToolResults(), compaction = new ClaudeCompaction(invocation.compaction);
+    const calls = collect && invocation.session ? new ClaudeUsageObservations(invocation.session, collect) : null;
     const { rejection, outcomeRejection } = scanOutput(folder, value => {
       const row = object(value);
       if (row.type === 'stream_event') return;
@@ -239,8 +241,10 @@ export const claudeAdapter: AgentAdapter = {
         return true;
       }
     }, skipClaudeOutputLine);
+    const usageScan = calls ? scanOutput(folder, value => calls.observe(value), skipClaudeActivityLine) : null;
+    const usageEvidence = calls?.finish(usageScan?.rejection ?? null);
     const result = completion as { result: string; is_error: boolean } | null;
-    const base = { session: invocation.session, usage, compaction: compaction.outcome,
+    const base = { session: invocation.session, usage, usageEvidence, compaction: compaction.outcome,
       ...(!rejection && failure ? { failure, toolsSettled: tools.complete } : {}) };
     const text = result?.result;
     const tooLarge = text !== undefined && Buffer.byteLength(text) > RUN_RESULT_LIMIT;

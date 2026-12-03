@@ -1,3 +1,5 @@
+import { usageObservationSchema, type UsageObservation } from '@alpacawork/contract/usage-observations';
+import { MAX_USAGE_OBSERVATIONS, UsageEvidence } from './usage-evidence.js';
 import { AGENT_ADAPTERS, type BridgeAdapterId } from '@alpacawork/contract/agent-adapters';
 import { contextUpdateSchema, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { agentUsageSchema, bridgeModelOutputSchema, type AgentUsage, type BridgeInstruction } from '@alpacawork/contract/agent-bridge';
@@ -68,14 +70,29 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         return invocation.session && invocation.session !== session ? null : session;
       } catch { return null; }
     },
-    read(invocation, folder, exit) {
+    read(invocation, folder, exit, collect) {
       let session: string | null = null, ended: 'completed' | 'failed' | null = null;
       let usage: AgentUsage | null = null, failure: RunFailure | undefined, invalid = false, invalidDiagnostic = false;
       let diagnosticSession: string | null = null, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
+      const evidence = collect && (id === 'codex' || id === 'grok' || id === 'copilot' || id === 'pi') ? new UsageEvidence() : null;
+      const pending: UsageObservation[] = [];
+      const settleUsage = (completed: boolean) => {
+        if (!evidence) return;
+        for (const row of pending) evidence.add(completed || row.scope === 'outside' ? row : { ...row, scope: 'outside', reason: 'interrupted' });
+        pending.length = 0;
+      };
       const { rejection, outcomeRejection } = scanOutput(folder, value => {
         if (value === null || typeof value !== 'object' || Array.isArray(value)) invalidDiagnostic = true;
         const row = object(value);
+        if (evidence && row.type === 'usage.observed') {
+          const parsed = usageObservationSchema.safeParse(row.observation);
+          if (!parsed.success) evidence.issue('output_unreadable');
+          else if (id !== 'codex') evidence.add(parsed.data);
+          else if (pending.length < MAX_USAGE_OBSERVATIONS) pending.push(parsed.data);
+          else evidence.issue('limit');
+          return;
+        }
         // A bridge says how the compaction its first instruction carried ended, before that instruction's turn.
         if (invocation.compaction !== null && row.type === 'compaction.completed') compaction = { state: 'compacted', message: null };
         if (invocation.compaction !== null && row.type === 'compaction.failed')
@@ -104,17 +121,19 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           if (!codexTextItems.has(String(item.type)))
             tools.observe([{ kind: row.type === 'item.started' ? 'tool_start' : 'tool_end', id: item.id }]);
         }
-        if (row.type === 'turn.started') { ended = null; usage = null; }
-        if (row.type === 'turn.failed') { ended = 'failed'; usage = null; }
+        if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
+        if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; }
         if (row.type === 'turn.completed') {
+          settleUsage(true);
           ended = 'completed';
           const parsed = agentUsageSchema.safeParse(row.usage);
           usage = parsed.success ? parsed.data : null;
           return diagnosticOwner && (!invocation.session || invocation.session === session);
         }
       });
+      settleUsage(false);
       const sameSession = !invalid && (!invocation.session || invocation.session === session);
-      const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, compaction,
+      const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, usageEvidence: sameSession ? evidence?.finish(rejection) : evidence ? { observations: [], issues: ['session_mismatch' as const] } : undefined, compaction,
         ...(!rejection && !invalidDiagnostic && diagnosticSession &&
           (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure, toolsSettled: tools.complete && ended === 'failed' && id === 'codex' } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {

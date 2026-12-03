@@ -1,4 +1,4 @@
-import { ModelOutput, tokenUsage, usageRecord } from './usage.js';
+import { CallUsageReports, ModelOutput, nativeTokenCounters, tokenUsage, usageRecord } from './usage.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 /** Grok Build's native streaming-json is one prompt per process.
  * https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
@@ -20,8 +20,7 @@ const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model 
 
 /**
  * Each model response's own counters (one `usage` row per response, headless-mode docs). streaming-json names no
- * window, so the fill has none. Whether `input_tokens` there includes the cache is unconfirmed: it is taken as the
- * terminal result's is documented, without it.
+ * window, so the fill has none. Input and cache counters are disjoint.
  */
 export function grokContext(value: unknown): ContextUpdate | null {
   const usage = usageRecord(value);
@@ -31,6 +30,7 @@ export function grokContext(value: unknown): ContextUpdate | null {
 
 export class GrokRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();
+  private readonly observations = new CallUsageReports();
   private readonly options: Options;
   private readonly session: string;
   private established: boolean;
@@ -102,6 +102,9 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       }
     } else if (event.type === 'usage') {
       const usage = usageRecord(event.usage);
+      this.observations.report(value => this.io.emit(value), nativeTokenCounters(usage), {
+        id: event.messageId, outsideTurn: active.purpose.kind === 'compaction',
+      });
       this.output.report(output => this.emit(active, output), callTokens(usage.output_tokens),
         typeof event.messageId === 'string' && event.messageId ? event.messageId : null);
       const context = grokContext(usage);

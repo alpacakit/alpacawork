@@ -1,3 +1,4 @@
+import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -5,7 +6,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
-import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -45,6 +46,7 @@ export class CopilotRuntime implements Runtime {
   /** Every model call of this process (one Run), so each turn's completion carries the Run's whole usage so far. */
   private readonly calls = new Map<string, { outputTokens?: number }>();
   private readonly output = new ModelOutput();
+  private readonly observations = new CallUsageReports();
   private turnCount = 0;
   private lastFailed = false;
   private health: NodeJS.Timeout | null = null;
@@ -146,11 +148,12 @@ export class CopilotRuntime implements Runtime {
     }
   }
 
-  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean): void {
+  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean, event: SessionEvent): void {
     const previous = this.calls.get(key);
     // A count of 0 leaves the call open, as ModelOutput does: a later count for it replaces it.
     if (previous && (callTokens(previous.outputTokens) || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
+    this.observations.report(row => this.io.emit(row), copilotCallCounters(usage), { id: key, parentId: event.agentId, at: event.timestamp });
     if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
   }
 
@@ -160,13 +163,13 @@ export class CopilotRuntime implements Runtime {
     // call has no assistant.usage: its counters, in the same fields, come with its end.
     if (event.type === 'assistant.usage') {
       const key = event.data.apiCallId ? `call:${event.data.apiCallId}` : `event:${event.id}`;
-      this.observeUsage(key, event.data, true);
+      this.observeUsage(key, event.data, true, event);
       return;
     }
     // Its end also says the conversation's fill after it (copilotContext).
     if (event.type === 'session.compaction_complete' && event.data.compactionTokensUsed) {
       const key = event.data.requestId ? `compaction:${event.data.requestId}` : `event:${event.id}`;
-      this.observeUsage(key, event.data.compactionTokensUsed, this.busy && event.data.trigger !== 'manual');
+      this.observeUsage(key, event.data.compactionTokensUsed, this.busy && event.data.trigger !== 'manual', event);
     }
     if (event.agentId) return;
     const context = copilotContext(event.type, event.data);
@@ -272,15 +275,21 @@ export function copilotContext(type: string, value: unknown): ContextUpdate | nu
 }
 
 /** Model calls summed. The SDK's input count includes the cache's reads and writes, as Codex's does. */
+function copilotCallCounters(value: unknown) {
+  const usage = usageRecord(value);
+  const counts = partialTokenCounters({ input: usage.inputTokens, cacheRead: usage.cacheReadTokens,
+    cacheWrite: usage.cacheWriteTokens, output: usage.outputTokens });
+  const { input, cacheRead, cacheWrite } = counts;
+  return partialTokenCounters({ ...counts, input: input !== null && cacheRead !== null && cacheWrite !== null
+    ? input - cacheRead - cacheWrite : null });
+}
 export function copilotUsage(calls: readonly unknown[]): AgentUsage | null {
   if (!calls.length) return null;
-  const sum = (key: string) => calls.reduce<number | null>((total, call) => {
-    const n = usageRecord(call)[key];
-    return total !== null && typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? total + n : null;
-  }, 0);
-  const input = sum('inputTokens'), read = sum('cacheReadTokens'), write = sum('cacheWriteTokens');
-  return measuredUsage('run', { input: input !== null && read !== null && write !== null ? input - read - write : null,
-    cacheRead: read, cacheWrite: write, output: sum('outputTokens') });
+  const counts = calls.map(copilotCallCounters);
+  const sum = (key: keyof AgentUsage['counters']) =>
+    counts.reduce<number | null>((total, call) => total === null || call[key] === null ? null : total + call[key], 0);
+  return measuredUsage('run', { input: sum('input'), cacheRead: sum('cacheRead'),
+    cacheWrite: sum('cacheWrite'), output: sum('output') });
 }
 
 /** The monthly allowance a limit applies to: premium requests when the plan has them, otherwise chat. Completions are the editor's. */

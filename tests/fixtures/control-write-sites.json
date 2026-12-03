@@ -554,6 +554,13 @@
   },
   {
     "file": "apps/backend/src/runs/ending.ts",
+    "sql": "INSERT INTO run_usage_observations (run_no, evidence) VALUES (?, ?)",
+    "table": "run_usage_observations",
+    "line": 57,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/runs/ending.ts",
     "sql": "UPDATE run_attempts SET dirty=1 WHERE run_no=?",
     "table": "run_attempts",
     "line": 69,

@@ -1,3 +1,4 @@
+import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 /** Pi RPC 1.5.0 boundary, verified against upstream 136a7b2d7d46a65d047c22c5af92ca214763466b.
  * No prompt markers, extension installation, or admission-as-receipt.
  */
@@ -11,7 +12,7 @@ import { toolResultText } from '@alpacawork/contract/run';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
-import { measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
 type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null };
@@ -86,13 +87,16 @@ export function piStatsContext(value: unknown): ContextUpdate {
   return { windowPending: false, ...(window ? { windowTokens: window } : {}), ...(used === null ? {} : { usedTokens: used }) };
 }
 export function piUsage(value: unknown) {
-  const tokens = object(object(value).tokens);
-  return measuredUsage('conversation', { input: tokens.input, cacheRead: tokens.cacheRead,
-    cacheWrite: tokens.cacheWrite, output: tokens.output });
+  return measuredUsage('conversation', piTokenCounters(object(value).tokens));
+}
+function piTokenCounters(value: unknown) {
+  const tokens = object(value);
+  return partialTokenCounters({ input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite, output: tokens.output });
 }
 export class PiRuntime implements Runtime {
   private readonly options: Options;
   private readonly output = new ModelOutput();
+  private readonly observations = new CallUsageReports();
   private child: ChildProcessWithoutNullStreams | null = null;
   private ended: Promise<void> = Promise.resolve();
   private closing: Promise<void> | null = null;
@@ -260,7 +264,12 @@ export class PiRuntime implements Runtime {
       const tokens = measuredResponse(message) ? callTokens(object(message.usage).output) : null;
       const response = typeof message.responseId === 'string' && message.responseId ? message.responseId : null;
       // Without a provider ID, message_start establishes the next call by clearing the prior reply.
-      if (response || execution.assistant === null) this.output.report(event => this.io.emit(event), tokens, response);
+      if (response || execution.assistant === null) {
+        this.output.report(event => this.io.emit(event), tokens, response);
+        const final = measuredResponse(message);
+        this.observations.report(event => this.io.emit(event), piTokenCounters(final ? message.usage : null),
+          { id: response, at: message.timestamp, final });
+      }
       execution.assistant = message;
     }
     const context = piContext(row);

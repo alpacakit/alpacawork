@@ -17,6 +17,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./usage-observations": {
+      "types": "./dist/usage-observations.d.ts",
+      "default": "./dist/usage-observations.js"
+    },
     "./run-failure": {
       "types": "./dist/run-failure.d.ts",
       "default": "./dist/run-failure.js"

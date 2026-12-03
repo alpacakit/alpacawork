@@ -23,6 +23,7 @@ import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/messa
 import { refuse } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { reserveAttempt, resolveUncertainInputs, planInputs } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { managerScript, settleTransaction, launch } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import { recordEnd } from '@alpacawork/backend/test-dist/runs/ending.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { EventJournal, executionFolder, identityOf, messageName } from '@alpacawork/backend/test-dist/runs/execution-files.js';
@@ -139,8 +140,11 @@ test('seeded real operations cover writers and every committed row change has it
     title: 'Stop synthetic work', opId: randomUUID(), expectedTaskHash: (await tasks.get(first.id)).hash }, human, human),
   ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('finish Run', () => runs.write(tx => {
-    const run = tx.get(runId)!;
-    tx.finish({ ...run, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() }, { state: 'missing', text: null });
+    recordEnd(runs.connection, tx, tx.runtimeGet(runId)!, {
+      outcome: { state: 'cancelled', reason: 'stopped' }, finalResult: { state: 'missing', text: null },
+      usageEvidence: { observations: [], issues: ['no_observations'] },
+      session: null, measuredUsage: null, exit: null, compaction: null,
+    });
   }));
 
   const coordinator = new CoordinatorConversation(root);
