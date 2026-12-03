@@ -13,8 +13,9 @@ import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
-import { useFrameSelector, useWorkspaceSelector } from "./workspace-store";
-import { indexPeople } from "@/domain/people";
+import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
+import { indexPeople, samePeopleApartFromWork } from "@/domain/people";
+import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
 import { markRead, useReadStore } from "../state/read-store";
 import type { Task, TaskDetail, WorkspaceInfo } from "./types";
@@ -34,14 +35,23 @@ export async function rereadWorkspaceIndex(client: QueryClient): Promise<Project
 export const useTasks = () => useWorkspaceSelector((data) => data.tasks);
 /** limits.attachment_mib in bytes: the largest file the screen sends or opens. The server checks again. */
 export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.attachmentBytes ?? attachmentBytes(DEFAULT_LIMITS));
-export function useWorkspaceInfo(): WorkspaceInfo;
-export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T;
-export function useWorkspaceInfo<T>(selector?: (info: WorkspaceInfo) => T) {
-  return useWorkspaceSelector((data) => selector ? selector(data.info) : data.info);
+/**
+ * What a reader takes from the workspace's facts. Select only what it reads: the facts change with every update
+ * (their revision and Runs move each time an agent writes), and a reader of the whole is drawn again each time.
+ */
+export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
+  return useWorkspaceSelector((data) => selector(data.info));
 }
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const ReaderPeopleContext = createContext<PeopleIndex | null>(null);
-export const usePeople = () => useWorkspaceSelector((data) => data.people);
+/** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
+export function usePeople(): PeopleIndex {
+  const select = useMemo(() => {
+    let prior: PeopleIndex | undefined;
+    return (data: WorkspaceData) => prior = prior && samePeopleApartFromWork(prior, data.people) ? prior : data.people;
+  }, []);
+  return useWorkspaceSelector(select);
+}
 export const useShelved = () => useWorkspaceSelector((data) => data.shelved);
 /**
  * Whether the workspace takes writes, as its last index says: none before the first, nor while it is read-only. A
@@ -185,11 +195,18 @@ export function useReaderIndex(task: Task): TaskIndex {
   return useMemo(() => index.byId.has(task.id) ? index : indexTasks([...index.byId.values(), task], index.childCounts), [index, task]);
 }
 const serverTasks = new WeakMap<ProjectedIndexDTO, Task[]>();
+/** A row the index still holds as it was stays the same Task, and a list of the same Tasks the same list. */
+const rowTasks = new WeakMap<ProjectedIndexDTO["tasks"][number], Task>();
+let lastServerTasks: Task[] | undefined;
 export function serverTasksFor(client: QueryClient): Task[] | undefined {
   const facts = serverReadFacts(client);
   if (!facts) return;
   let tasks = serverTasks.get(facts);
-  if (!tasks) { tasks = facts.tasks.map(row => rowTask(row)); serverTasks.set(facts, tasks); }
+  if (!tasks) {
+    const next = facts.tasks.map(row => { let task = rowTasks.get(row); if (!task) rowTasks.set(row, task = rowTask(row)); return task; });
+    tasks = lastServerTasks && sameItems(lastServerTasks, next) ? lastServerTasks : next;
+    serverTasks.set(facts, lastServerTasks = tasks);
+  }
   return tasks;
 }
 export function useServerTasks() {
@@ -247,6 +264,7 @@ const homeLists = new WeakMap<WorkspaceInfo, Map<string | null, HomeList>>();
  * count for that scope. The screen derives no row, section or count. Kept with the info: a listed row comes with its
  * Task's row, and a Task never leaves its project.
  */
+const lastHomeLists = new Map<string | null, HomeList>();
 export function useHomeList(): HomeList {
   const project = useViewStore((state) => state.project);
   return useWorkspaceSelector((data) => {
@@ -258,6 +276,10 @@ export function useHomeList(): HomeList {
         : withinProjectFilter(project, { byId: taskIndex(data.tasks).byId, projects: data.info.projects });
       list = { rows: includes ? data.info.home.filter((row) => includes(row.taskId)) : data.info.home,
         counts: data.info.counts.home[project ?? "root"] ?? NO_HOME_COUNTS };
+      // New facts come with every update (a Run's work moves them): a list that says the same stays the object it was.
+      const before = lastHomeLists.get(project);
+      if (before && sameValue(before, list)) list = before;
+      lastHomeLists.set(project, list);
       byProject.set(project, list);
     }
     return list;
@@ -323,13 +345,26 @@ export function readerPeopleFor(client: QueryClient, root: string, id: string | 
   if (server) { if (held) held.set(view, people); else peopleOf.set(server, new Map([[view, people]])); }
   return people;
 }
+/**
+ * The people as the reader of `id` reads them, held while only their agents' work moves (samePeopleApartFromWork): a
+ * Run's activity changes many times a second while it works, and what draws it reads the live index itself
+ * (useLiveReaderPeople, usePeopleFor).
+ */
 export function useReaderPeople(id: string | null): PeopleIndex {
+  return useReaderPeopleOf(id, true);
+}
+/** The people as the reader of `id` reads them, with every move of their agents' work: for what draws that work. */
+export function useLiveReaderPeople(id: string | null): PeopleIndex {
+  return useReaderPeopleOf(id, false);
+}
+function useReaderPeopleOf(id: string | null, steady: boolean): PeopleIndex {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
   const held = useRef<{ server: ProjectedIndexDTO | undefined; view: TaskProjectedViewDTO | undefined; people: PeopleIndex } | null>(null);
   const snapshot = () => {
     const server = serverReadFacts(client), view = readerPeopleView(client, root, id);
     if (held.current && held.current.server === server && held.current.view === view) return held.current.people;
-    const people = readerPeopleFor(client, root, id, held.current?.people);
+    const next = readerPeopleFor(client, root, id, held.current?.people);
+    const people = steady && held.current && samePeopleApartFromWork(held.current.people, next) ? held.current.people : next;
     held.current = { server, view, people }; return people;
   };
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), snapshot);

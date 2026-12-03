@@ -178,7 +178,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const index = useTaskIndex();
   const drawing = useWorkspaceSelector(data => data.drawing);
   const people = usePeople();
-  const info = useWorkspaceInfo();
+  const root = useWorkspaceInfo(info => info.root);
   const now = useNow();
   const narrow = useNarrow();
   const preferred = useTimeView((state) => state.viewMs);
@@ -207,7 +207,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // A scope holding no Task at all (one asked by an agent included) says how work starts in the list's place
   // (useListPlace).
   const place = useListPlace(), welcome = place === "welcome";
-  const finishedOptions = resources.finished(info.root, null, project);
+  const finishedOptions = resources.finished(root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
   const finishedRows = usePageTasks(finished.data, finishedRead.assessment), finishedDated = isDatedRead(finishedRead.assessment);
@@ -343,9 +343,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const range = windowRange ?? { from: now - DEFAULT_TIMELINE_VIEW_MS, to: now };
   const offline = useConnection((state) => state.offline);
   const offlineShown = useOfflineShown();
-  const timeline = useLaneReads(info.root, visibleIds, { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() },
+  const timeline = useLaneReads(root, visibleIds, { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() },
     offline, needsTimeline && windowRange !== null);
-  const timelineLanes = useTimelineLanes(info.root);
+  const timelineLanes = useTimelineLanes(root);
   // The time projection reads chronology, not a task's title, body, progress or
   // Run activity sample. Keep its identity when those unrelated fields change.
   const chronology = useMemo(() => chronologyKey(people), [people]);
@@ -364,7 +364,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const bases = useMemo(() => projected ? timeHistoryBases(projected.timePeople, projected.notes, below, heldBases.current) : null, [projected, below]);
   const histories = useMemo(() => bases ? timeHistories(bases, now, heldHistories.current) : null, [bases, now]);
   const laneIds = useMemo(() => lanes ? lanes.split(",") : [], [lanes]);
-  const axis = useTimelineAxis(info.root, laneIds, strips);
+  const axis = useTimelineAxis(root, laneIds, strips);
   const axisReady = axis.busy !== undefined;
   // Hold newly published activity while reading back in time or manipulating the strip. Window reads never feed this.
   const axisSnapshot = useRef<{ busy: Busy | undefined; earliest: number | null } | null>(null);

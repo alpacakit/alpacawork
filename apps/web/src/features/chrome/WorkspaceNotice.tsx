@@ -11,6 +11,7 @@ import { minutesSince } from "@/domain/time";
 import { formatGigabytes, formatPercent } from "@/domain/host";
 import { useDialogStore } from "@/state/dialog-store";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import { problemText } from "@/features/forms/problem-text";
 
 /**
@@ -32,7 +33,7 @@ export function WorkspaceNotice() {
       : t("notice.hostDisk", { value: formatGigabytes(host.diskFreeBytes, i18n.language) })),
     t("notice.hostMinutes", { count: Math.max(1, minutesSince(host.since, Date.now()) ?? 1) }),
   ].join(" · ");
-  const info = useWorkspaceInfo();
+  const info = useWorkspaceInfo(useShallow(({ root, errors, staleIds, writable, host }) => ({ root, errors, staleIds, writable, host })));
   useReloadFailureToast(info.root);
   const diagnostics = () => useDialogStore.getState().open("diagnostics");
   // A file that cannot be read is told by its name: it is what to fix. While one cannot be read the server sends no
