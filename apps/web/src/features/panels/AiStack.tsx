@@ -108,22 +108,25 @@ function StackRow({ row, index, count, canRemove, agents, enabled, start, issues
     return <Button type="button" variant="quiet" size="icon" disabled={!can} aria-label={label} title={label} className="disabled:invisible"
       onClick={() => onMove(by)}><Icon name={by < 0 ? 'up' : 'down'} className="size-4" /></Button>;
   };
+  const invalid = issues.some(issue => issue.kind !== 'value') || !!refused;
   return <li data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length || refused ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
     className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line px-4 py-2.5 narrow:px-3">
     <span aria-hidden className={cn('flex h-control-md min-w-12 flex-none items-center whitespace-nowrap @max-[36.5rem]/ai-stack:flex-1', index === 0 ? 'font-semibold' : 'text-muted')}>{name}</span>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[36.5rem]/ai-stack:order-last @max-[36.5rem]/ai-stack:basis-full">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {/* The agent's logo stands inside its box, before its name (a choice's own words cannot carry a drawing). */}
-        <div className="relative max-w-full @max-[36.5rem]/ai-stack:basis-full">
-          <AgentMark name={row.agent} className="pointer-events-none absolute top-1/2 left-2.5 z-1 size-4 -translate-y-1/2" />
-          <NativeSelect variant="field" className="w-auto border-line bg-transparent pr-1.5 pl-[1.8rem] font-semibold [field-sizing:content] hover:border-lit-line"
-            value={row.agent} aria-invalid={issues.some(issue => issue.kind !== 'value') || !!refused || undefined}
+        {/* The agent's logo stands inside its box, before its name (a choice's own words cannot carry a drawing). The box is
+            the control, as the values' boxes are: Safari keeps no room inside a select for the logo. */}
+        <label
+          className={cn('flex h-control-md max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-line ps-2.5 hover:border-lit-line has-[:focus-visible]:[outline:1px_solid_var(--muted)] has-[:focus-visible]:[outline-offset:2px] @max-[36.5rem]/ai-stack:basis-full', invalid && 'border-warn hover:border-warn')}>
+          <AgentMark name={row.agent} className="pointer-events-none size-4 flex-none" />
+          <NativeSelect className="h-full min-h-0 min-w-0 border-0 bg-transparent ps-0 pe-1.5 font-semibold [field-sizing:content] focus-visible:outline-none narrow:text-md"
+            value={row.agent} aria-invalid={invalid || undefined}
             aria-label={t('agentSettings.aiStack.agentFor', { role: name })}
             onChange={event => { const next = agents.find(each => each.name === event.target.value); if (next) onChange(withRowAgent(next, row, start)); }}>
             {!listed && <option value={row.agent}>{row.agent}</option>}
             {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
           </NativeSelect>
-        </div>
+        </label>
         {/* Each value is named by its key as the agent's settings write it, the same for every agent. */}
         {choices.map(({ key, value, refused, candidates }) => <label key={key} data-ai-stack-choice={key}
                     // The box is the control: the keyboard's mark is drawn round it, not round the select inside.
