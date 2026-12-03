@@ -701,9 +701,14 @@ const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
 /**
  * The colour of a row's own parts on the rail (its line and its hand-over head), set once on the row as `--rail-ink`: its
  * party's (`--tint`) a little faint over the ground, mixed opaque so lines meeting end to end never darken where they
- * touch; full while its record (data-record) is pointed at or lit. Nothing is laid over the rail to say either.
+ * touch. Nothing is laid over the rail to say a row is pointed at or lit.
+ * Pointed at or lit, its record (the row's article, `peer/record`) gives the line and the head alone the full colour
+ * (RAIL_FULL): they stand after it in the row, so a plain sibling rule reaches them. Changed on the row itself, or read
+ * through `:has()`, the colour made the browser work out the styles of the whole History again on every row the pointer
+ * passes over as History scrolls under it.
  */
-const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))] has-[[data-record]:hover]:[--rail-ink:var(--tint)] has-[[data-record][data-lit]]:[--rail-ink:var(--tint)]";
+const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
+const RAIL_FULL = { bg: "peer-hover/record:bg-(--tint) peer-data-lit/record:bg-(--tint)", text: "peer-hover/record:text-(--tint) peer-data-lit/record:text-(--tint)" } as const;
 /** A line carried on in the colour of what stands above it (`above`), as faint as that one's own. */
 function RailJoin({ above, className }: { above: Tint; className: string }) {
   return <span aria-hidden data-rail-join style={{ "--above": TINT_COLOUR[above] } as CSSProperties}
@@ -735,8 +740,8 @@ type RailPlace = { hands: boolean; fed: boolean; apart: boolean; above: Tint | n
 function RailLine({ hands, fed, apart, above, state }: RailPlace & { state?: string }) {
   return <>
     {!hands && above && <RailJoin above={above} className={apart ? "-top-3 h-[calc(var(--dot)+--spacing(3))]" : "top-0 h-(--dot)"} />}
-    <span aria-hidden data-rail-line className={`${ON_RAIL} w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"} ${hands ? "top-px" : "top-(--dot)"} ${fed ? "bottom-2 rounded-b-[1px]" : "bottom-0"}`} />
-    {hands && <RailHead className={`${ON_RAIL} -top-1 ${state ?? "text-(--rail-ink)"}`} />}
+    <span aria-hidden data-rail-line className={`${ON_RAIL} w-0.5 ${state ? `bg-current ${state}` : `bg-(--rail-ink) ${RAIL_FULL.bg}`} ${hands ? "top-px" : "top-(--dot)"} ${fed ? "bottom-2 rounded-b-[1px]" : "bottom-0"}`} />
+    {hands && <RailHead className={`${ON_RAIL} -top-1 ${state ?? `text-(--rail-ink) ${RAIL_FULL.text}`}`} />}
   </>;
 }
 /** The room over a row that starts a new exchange in its turn: nothing was handed to what stands above it. */
@@ -765,10 +770,9 @@ const WorkRow = memo(function WorkRow({ at, hands, fed, apart, above, ...turn }:
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative pl-(--gutter) ${apart ? APART : ""} ${DOT} ${TINT.self} ${RAIL_INK}`}>
-    <RailLine hands={hands} fed={fed} apart={apart} above={above} />
     {/* The whole row is its record (data-record): pointed at anywhere on it, its line and head words go full. Under its
         work it keeps the room every row has after what it says (the work's own 10px and 4px here). */}
-    <article data-record className="group/row relative pb-1">
+    <article data-record className="peer/record group/row relative pb-1">
       <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
@@ -779,6 +783,8 @@ const WorkRow = memo(function WorkRow({ at, hands, fed, apart, above, ...turn }:
       </div>
       <TurnWork {...turn} />
     </article>
+    {/* After the record, so it lights them (RAIL_FULL). */}
+    <RailLine hands={hands} fed={fed} apart={apart} above={above} />
   </li>;
 });
 
@@ -849,8 +855,9 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, p
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
     className={`history-row relative pb-1 pl-(--gutter) ${apart ? APART : ""} ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
-    <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
     <RecordRow row={row} lit={pointed} onPoint={point} {...props} />
+    {/* After the record, so it lights them (RAIL_FULL). */}
+    <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.workTurn === b.workTurn
   && a.verdicts === b.verdicts && a.confirmedAbove === b.confirmedAbove && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
@@ -933,7 +940,7 @@ function RecordRow({ row, lit, onPoint, open, onToggle, task, gallery, onFollow,
   const ways = passed && (workTurn || elsewhere) ? <InstructionWays workTurn={workTurn} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} /> : received;
   // What its copy takes: a note's own words where it has one, else what the record says.
   const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
-  return <article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
+  return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="peer/record relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
     <div data-record data-lit={lit || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className="group/row">
     <div className="relative flex items-baseline gap-2">
@@ -968,9 +975,11 @@ function RecordRow({ row, lit, onPoint, open, onToggle, task, gallery, onFollow,
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
     </div></DisclosureBody></div>
-    {/* How the turn's result was taken stands under the record it was taken on, a step in. */}
+  </article>
+    {/* How the turn's result was taken stands under the record it was taken on, a step in: apart from it, so pointing at
+        it does not light the record (RAIL_FULL). */}
     {verdicts?.head && <div className="[--gutter:--spacing(5)]"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
-  </article>;
+  </>;
 }
 
 /** A failed Run that still waits for a decision can be closed from its row. */
@@ -1533,7 +1542,7 @@ const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNu
 function RailTime({ mark, live, tinted, children }: { mark?: ReportEvent["mark"]; live?: boolean; tinted?: boolean; children: ReactNode }) {
   return <span data-rail-time className="relative min-w-[4.6ch] flex-none text-xs whitespace-nowrap tabular-nums text-soft group-hover/row:text-ink group-data-lit/row:text-ink cap-box">
     {/* A quiet mark darkens with its row's words; one that says what you act on keeps its colour. */}
-    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent ring-0" : ""} ${tinted && mark.kind === "said" && (mark.tone === "quiet" || mark.tone === "working") ? "text-(--tint)" : mark.tone === "quiet" ? "group-hover/row:text-ink group-data-lit/row:text-ink" : ""}`} />}
+    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} z-1 -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent ring-0" : ""} ${tinted && mark.kind === "said" && (mark.tone === "quiet" || mark.tone === "working") ? "text-(--tint)" : mark.tone === "quiet" ? "group-hover/row:text-ink group-data-lit/row:text-ink" : ""}`} />}
     {children}</span>;
 }
 

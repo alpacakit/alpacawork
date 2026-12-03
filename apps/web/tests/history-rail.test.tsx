@@ -127,14 +127,19 @@ test("a row pointed at says its own line and words more strongly, not its state'
   // Nothing is laid over the rail: no line for the pointer, none for a state.
   expect(document.querySelector("[data-hover-line]")).toBeNull();
   expect(document.querySelector("[data-report-line]")).toBeNull();
-  // The row's own colour on the rail goes full while its record is pointed at or lit; the work under the report is a row
-  // of its own, so pointing at it lights only its own line and head.
-  expect(report.className).toContain("has-[[data-record][data-lit]]:[--rail-ink:var(--tint)]");
+  // The row's line goes full while its record is pointed at or lit, on the line alone, by a sibling rule: the row's own
+  // colour (--rail-ink) stays, so nothing else in the row is styled again. The work under the report is a row of its own,
+  // so pointing at it lights only its own line and head.
+  const article = report.querySelector<HTMLElement>(":scope > article")!;
+  expect(article.dataset.lit).toBe("true");
+  expect(article.className).toContain("peer/record");
+  expect(report.querySelector(":scope > article ~ [data-rail-line]")?.className).toContain("peer-data-lit/record:bg-(--tint)");
+  expect(report.className).not.toContain("has-[");
   expect(report.querySelectorAll(":scope > [data-rail-line]")).toHaveLength(1);
   expect(report.querySelector("[data-turn-work]")).toBeNull();
   const work = document.querySelector<HTMLElement>('[data-work-row="D1"]')!;
   expect(work.querySelector(":scope > article[data-record] [data-turn-work]")).not.toBeNull();
-  expect(work.className).toContain("has-[[data-record]:hover]:[--rail-ink:var(--tint)]");
+  expect(work.querySelector(":scope > article.peer\\/record ~ [data-rail-line]")?.className).toContain("peer-hover/record:bg-(--tint)");
 });
 
 test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
