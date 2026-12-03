@@ -704,6 +704,32 @@ test("the working row keeps a selection of its words, opens on Space, and lists 
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
+test("the work going on stands in its turn, under the turn's divider, as the owner's row the instruction hands up to", async () => {
+  await inEnglish();
+  const turn = (part: "ask" | "covered") => ({ key: "D1", part });
+  const events = historyFixture([
+    { id: "R1", kind: "request", at: "2026-09-24T08:50:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Find why snippets are not saved", summary: "Find why snippets are not saved." },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T08:50:00Z", title: "Snippets are not saved", summary: "I asked the Task.", turn: turn("ask") }]);
+  const head = { from: "2026-09-24T08:50:00Z", to: null, seats: 1, version: "1", live: true, reasons: [] };
+  const base = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null, activity: note("lead words") })] }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
+  // Nothing of it stands over the turns: it is the top of its turn, right under the divider, and the instruction under it hands up to it.
+  expect(document.querySelectorAll("[data-working-row]")).toHaveLength(1);
+  expect(card.parentElement!.firstElementChild).toBe(card);
+  expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
+  expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  expect(card.className).toContain("--ink");
+  // The divider says when it was asked; that it is at work and for how long, the card says once.
+  const divider = card.closest("li[data-turn]")!.querySelector<HTMLElement>("[data-turn-head]")!;
+  expect(divider.textContent).not.toContain("Working");
+  expect(card.querySelector("[data-working-person]")).not.toBeNull();
+  // Its way to the whole work is the work's details, not the words the rows under it already say.
+  await waitFor(() => expect(card.querySelector("[data-live-flow]")?.textContent ?? "").not.toContain("Snippets are not saved"));
+});
+
 const placedOn = (id: string, taskId: string) => ({ ...workingPlacement(id), taskId, responsible: true, headRunId: null });
 const minutesAgo = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
 

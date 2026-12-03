@@ -597,18 +597,21 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
    * A turn's records, replies and work in their places on the rail (turnRail). While the card of the work going on holds a
-   * turn's work (`carded`, CardHolds), the turn has none of its own: neither on the rail, nor its verdicts under its record.
+   * turn's work (`carded`, CardHolds), that card is its work: the owner's row at the top of the turn, going on now, and
+   * no verdicts stand under its records.
    */
   const railOf = (turn: FeedTurn, carded: boolean) => {
     const work = turn.head && turn.head.seats > 0 && !carded ? workOf(turn) : null, end = !!turnEnd(turn);
-    return turnRail(turn, selfFlow, !!work).map(place => {
-      if (place.part === "work") return <WorkRow key={`work:${turn.key}`} at={place.at} hands={place.hands} fed={place.fed} {...work!} hang={end} />;
+    return turnRail(turn, selfFlow, !!work || carded, carded).map(place => {
+      if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={workOf(turn)} asks={turn.asks} onFollow={onFollow} place={place} />
+        : <WorkRow key={`work:${turn.key}`} at={place.at} hands={place.hands} fed={place.fed} {...work!} hang={end} />;
       const joins = { hands: place.hands, fed: place.fed, toAbove: place.toAbove };
       if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, workTurn: null, verdicts: null, confirmedAbove: false });
       return item(place.row, { ...joins, reply: false, passed: place.passed, workTurn: place.passed && turn.head ? turn.key : null,
         verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove });
     });
   };
+  const turnHead = (turn: FeedTurn, carded: boolean) => turn.head && <TurnHeadLine taskId={task.id} turnKey={turn.key} head={turn.head} end={turnEnd(turn)?.report ?? null} carded={carded} />;
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="pb-6">
@@ -620,13 +623,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <div data-history-head><QuestionsBar task={task} /></div>
       {days.length > 0 && <RailLegend />}
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-3 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
-      <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />
+      {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
+      {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
       {(partial ? firstScreen(days) : days).map(day => <li key={day.key} data-day={day.key} className="relative">
         <DayHead at={day.at} motionKey={`day:${day.key}`} />
         <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.rows.map(turn => <li key={turn.key} data-turn={turn.key} className={`relative pb-3 [&_article]:border-b-0 ${turn.head ? "" : "border-line [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3"}`}>
-          {turn.head && <TurnHeadLine taskId={task.id} turnKey={turn.key} head={turn.head} end={turnEnd(turn)?.report ?? null} />}
-          <ol className="m-0 flex list-none flex-col p-0">{turn.key === liveTurn?.key ? <CardHolds>{carded => railOf(turn, carded)}</CardHolds> : railOf(turn, false)}</ol></li>)}</DayBase.Provider></ol></li>)}
+          {turn.key === placed?.key ? <CardHolds>{carded => <>{turnHead(turn, carded)}<ol className="m-0 flex list-none flex-col p-0">{railOf(turn, carded)}</ol></>}</CardHolds>
+            : <>{turnHead(turn, false)}<ol className="m-0 flex list-none flex-col p-0">{railOf(turn, false)}</ol></>}</li>)}</DayBase.Provider></ol></li>)}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -704,13 +708,14 @@ function WorkRow({ at, hands, fed, ...turn }: TurnWorkProps & { at: string; hand
  * A turn's head over its records: when you asked, as a divider of its own (quieter than a day's), and under it how it
  * ended and what it took: when its report or question came and how long after your words, or that it is still at work and
  * for how long, and the tokens its work took (the work's own total, read with the work). What is not known is not said.
+ * While the card of the work going on stands in it (`carded`), that card says it is at work and for how long.
  */
-const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end }: { taskId: string; turnKey: string; head: TurnHead; end: ReportEvent | null }) {
+const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end, carded }: { taskId: string; turnKey: string; head: TurnHead; end: ReportEvent | null; carded: boolean }) {
   const { t, clock, length } = useTurnWords();
   const tokens = useHeldTurnWork(taskId, turnKey, head.seats > 0)?.tokens ?? null;
   const value = (text: ReactNode) => <span className="text-ink">{text}</span>;
-  const parts = [head.live ? <>{value(t("turns.head.working"))}</> : end && t(end.kind === "question" ? "turns.head.question" : "turns.head.report", { at: clock(end.at) }),
-    head.live ? value(<Since from={head.from} />) : end && value(length(Date.parse(end.at) - Date.parse(head.from))),
+  const parts = [head.live ? !carded && <>{value(t("turns.head.working"))}</> : end && t(end.kind === "question" ? "turns.head.question" : "turns.head.report", { at: clock(end.at) }),
+    head.live ? !carded && value(<Since from={head.from} />) : end && value(length(Date.parse(end.at) - Date.parse(head.from))),
     tokens !== null && <Trans t={t} i18nKey="turns.head.tokens" values={{ tokens: tokenText(tokens) }} components={{ v: <span className="text-ink" /> }} />].filter(Boolean);
   return <div data-turn-head className="pt-4.5 pb-1.5 pl-(--gutter) text-xs text-soft tabular-nums">
     <div className="flex items-center gap-x-3"><span className="flex-none"><Trans t={t} i18nKey="turns.head.asked" values={{ at: clock(head.from) }} components={{ v: <span className="text-sm text-ink" /> }} /></span>
@@ -1117,7 +1122,13 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
   return runs.length || work.length ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
 }
 
-function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
+/**
+ * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
+ * handed it on, under the turn's divider, which says when it was asked; the way to the whole work is then its details.
+ * At the top of History, before its turn is drawn, it says which words it is for.
+ */
+function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
+  place?: { hands: boolean; fed: boolean } }) {
   const { t } = useTranslation("reader");
   const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
   const live = useLiveTurn(turn, runs, work);
@@ -1130,8 +1141,10 @@ function WorkingCard({ task, turn, asks, onFollow }: { task: TaskDetail; turn: T
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className="relative pb-3 pl-(--gutter) first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"><div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
-    <LiveFlow live={live} ask={ask} />
+  return <li data-working-row data-motion-key="working" className={`relative pb-3 pl-(--gutter) ${place ? `pt-2.5 ${TINT.self} ${DOT}` : "first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"}`}>
+    {place && <RailLine hands={place.hands} fed={place.fed} />}
+    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
+    <LiveFlow live={live} ask={ask} inTurn={!!place} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
       <PersonDetail run={run} task={task} onFollow={onFollow} /></LivePerson>)}

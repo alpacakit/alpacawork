@@ -236,16 +236,17 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean } | { part: "re
 /**
  * A turn on the rail: each record; for your words, what was passed on of them and the Coordinator's reply right above
  * them, the reply nearest; and when the turn shows its work (`worked`), that work as the owner's row right under the
- * report or question it produced or, until one comes, right above the record it is of. `self` is the open Task's
- * owner's flow, the one the work has. The reply hands up to what was passed on of the same words: both are the
+ * report or question it produced or, until one comes, right above the record it is of. Work going on now (`now`) is
+ * the newest thing of its turn: it stands at the top, and how a result was taken waits for it to end. `self` is the open
+ * Task's owner's flow, the one the work has. The reply hands up to what was passed on of the same words: both are the
  * Coordinator's answer to them, the reply telling you what it passed on, so following the rail up from your words goes
  * through the reply to the instruction and on to the work.
  */
-export function turnRail(turn: FeedTurn, self: Flow, worked: boolean): RailPlace[] {
-  const end = turn.head ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end;
+export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
+  const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
   const work: Placed = { part: "work", row: null };
   const items: Placed[] = [];
-  if (!turn.above.length && standing) items.push(work);
+  if (worked && (now || !turn.above.length && standing)) items.push(work);
   for (const row of turnRows(turn)) {
     for (const each of [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at))) items.push({ part: "record", row: each, passed: true });
     const dialogue = dialogueRows(row);

@@ -191,3 +191,16 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   expect(dialogueRows(ask)!.reply).toBe(reply);
   expect(dialogueRows(said("alone", 1, "dialogue", you, coordinator))).toBeNull();
 });
+
+test("a turn's rail: work going on now is the newest of its turn, at its top, whatever it has said already", () => {
+  const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string) =>
+    ({ ...row(key, minute, kind, { key: "t", part }), flow: { from, to } }) as unknown as HistoryRow;
+  const ask = said("ask", 1, "request", you, owner, "ask"), asked = said("asked", 5, "question", owner, you, "result"), answer = said("answer", 6, "answer", you, owner, "after");
+  const [turn] = feedTurns([answer, asked, ask], new Map([["t", { ...head("a"), live: true }]]));
+  const rail = turnRail(turn!, { from: owner, to: owner }, true, true);
+  // Your answer hands the work on again: it stands over it, not under the question it answered.
+  expect(rail.map(place => [place.row?.key ?? place.part, place.hands, place.fed])).toEqual([["work", false, true], ["answer", true, true], ["asked", true, true], ["ask", true, false]]);
+  // How a result was taken waits for the work to end.
+  expect(rail.some(place => place.part === "record" && place.verdicts)).toBe(false);
+});
