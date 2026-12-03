@@ -39,6 +39,7 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
+| Owner and member | When you start a task, send a check result, are named to review checklist items, or receive a send-back | [Checklists](references/checklist.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
@@ -113,7 +114,7 @@ Besides the file for your role, read the following according to the situation.
 ## Checking a result against the request
 
 - Before treating a result as acceptable, asking a question or submitting, check the user's original words and what was agreed afterwards against the task's values, the Run results (`run get`), the report for each condition and "Running processes", and verify that the outcome the user wanted has come about in the original situation. Do not count having found part of the cause, or the build approach having worked, as meeting the requirement, and do not turn a shortfall into a question of whether to adopt some other result. Distinguish the result statuses (`present`, `pending`, `missing`, `too_large`, `unreadable`), and do not treat something that is not there as an empty result. Check that nothing temporary remains, and that anything permanent is what was intended as a result.
-- Check the recorded results for each checklist item before describing what passed. Present deliverables and evidence separately.
+- Read the recorded results of each item with `checklist get --task <ID>` and separate OK, NG and unchecked before describing what passed. Present deliverables and evidence separately. Do not report an unchecked item as met, and do not send OK for what you have not checked.
 
 ## Guardrails
 
@@ -139,4 +140,4 @@ Besides the file for your role, read the following according to the situation.
 
 ## Approval defaults
 
-For the scope of approval, every role (including the coordinator for its own operations) follows what the user's own words, the project policy or an instruction file such as AGENTS.md specifies for the operation; an AI's instruction can narrow it but not widen it. Where none of them specifies it, get the user's approval for actions with outside effects, for weakening done conditions, and for deletion. The agent decides everything else within the scope of the request text. The only approval of completion is the user accepting a user-requested task that is awaiting review; a task an agent created is done when its owner reports `done`. The rules in "Guardrails" that follow from how alpacawork works, and the roles and permissions the CLI requires for an operation, cannot be changed.
+For the scope of approval, every role (including the coordinator for its own operations) follows what the user's own words, the project policy or an instruction file such as AGENTS.md specifies for the operation; an AI's instruction can narrow it but not widen it. Where none of them specifies it, get the user's approval for actions with outside effects, for weakening done conditions or checklist items that came from the user's words, and for deletion. The agent decides everything else within the scope of the request text. The only approval of completion is the user accepting a user-requested task that is awaiting review; a task an agent created is done when its owner reports `done`. The rules in "Guardrails" that follow from how alpacawork works, and the roles and permissions the CLI requires for an operation, cannot be changed.
