@@ -18,18 +18,18 @@ if (process.env.FAKE_CODEX_TERM_DELAY_MS) process.on('SIGTERM', () => {
   log({ term: true }); setTimeout(() => process.exit(0), Number(process.env.FAKE_CODEX_TERM_DELAY_MS));
 });
 const notify = (method, params, threadId = thread) => send({ method, params: { threadId, ...params } });
+const childUsage = (threadId, turnId, total, last) => notify('thread/tokenUsage/updated', { turnId,
+  tokenUsage: { total: { outputTokens: total }, last: { outputTokens: last, totalTokens: 999 } } }, threadId);
 const user = (id, text) => notify('item/started', { item: { type: 'userMessage', id: `u-${id}`, clientId: id, content: [{ type: 'text', text }] } });
 async function run(id, plan) {
   if (plan.child) {
     const child = 'thread-child', childTurn = `child-${id}`;
     notify('turn/started', { turn: { id: childTurn } }, child);
     notify('item/completed', { item: { type: 'agentMessage', id: `m-${childTurn}`, text: 'child reply', phase: 'final_answer' } }, child);
-    const usage = (threadId, total, last) => notify('thread/tokenUsage/updated', { turnId: childTurn,
-      tokenUsage: { total: { outputTokens: total }, last: { outputTokens: last, totalTokens: 999 } } }, threadId);
-    usage(child, 109, 9);
-    usage('thread-grandchild', 3, 3);
-    usage(child, 109, 9);
-    usage(child, 114, 5);
+    childUsage(child, childTurn, 109, 9);
+    childUsage('thread-grandchild', 'grandchild-turn', 103, 3);
+    childUsage(child, childTurn, 109, 9);
+    childUsage(child, childTurn, 114, 5);
     notify('turn/completed', { turn: { id: childTurn, status: 'completed' } }, child);
     log({ child: 'done' });
   }
@@ -97,6 +97,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     const id = 'turn-compact', failure = process.env.FAKE_CODEX_COMPACT_FAIL;
     notify('turn/started', { turn: { id } });
     notify('item/started', { item: { type: 'contextCompaction', id: 'compaction' } });
+    childUsage('thread-child', 'child-compaction', 100, 4);
     if (failure) {
       notify('error', { error: { message: failure }, willRetry: false, turnId: id });
       notify('turn/completed', { turn: { id, status: 'failed', error: { message: failure } } });
