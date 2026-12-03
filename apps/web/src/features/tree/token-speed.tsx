@@ -183,19 +183,16 @@ export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean 
   </span>;
 }
 
-type TotalShown = { rate: number; live: boolean };
+type TotalShown = { rate: number; live: boolean; stepping: boolean };
 /**
  * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always
- * add up; live while any of its rows is.
+ * add up; live while any of its rows is; the rows' mark in place of a 0 that one of them waits on a step for.
  */
 const totalKey = (tops: readonly Task[]) => (data: WorkspaceData, now: number) => {
-  let rate = 0, live = false, measured = false;
-  for (const task of tops) {
-    const speed = rowSpeed(task, data, now);
-    if (speed) { measured = true; rate += shown(speed.rate); live ||= speed.live; }
-    else if (runningRunsSaid(task)) measured = true;
-  }
-  return measured ? JSON.stringify({ rate, live } satisfies TotalShown) : "";
+  const rows = tops.flatMap((task) => rowShown(task, data, now) ?? []);
+  if (!rows.length) return "";
+  const rate = rows.reduce((sum, row) => sum + row.rate, 0);
+  return JSON.stringify({ rate, live: rows.some((row) => row.live), stepping: !rate && rows.some((row) => row.stepping) } satisfies TotalShown);
 };
 
 /**
@@ -230,7 +227,7 @@ export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; co
   const total = JSON.parse(key) as TotalShown;
   return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
     <span title={t("speed.totalTip", { count: tops.length })} className="contents">
-      <RateNumber rate={total.rate} live={total.live} className="font-medium" />
+      <RateNumber rate={total.rate} live={total.live} stepping={total.stepping} className="font-medium" />
     </span>
     {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-micro text-muted">
       <span title={t("speed.totalTip", { count: tops.length })}>{t("speed.unit")}</span>
@@ -316,7 +313,8 @@ function NarrowTotal({ tops }: { tops: readonly Task[] }) {
   const key = useSpeedKey(totalKey(tops));
   const total = key ? JSON.parse(key) as TotalShown : null;
   return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>}
+    {total && (total.stepping ? <WorkMark className="size-3" />
+      : <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>)}
   </span>;
 }
 
