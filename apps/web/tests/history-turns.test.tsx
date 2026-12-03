@@ -169,7 +169,7 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["confirm", "done", "work", "ask"]);
   expect(rail.map(place => [place.hands, place.fed])).toEqual([[false, true], [true, true], [true, true], [true, false]]);
   expect(rail[0]).toMatchObject({ verdicts: true });
-  expect(rail[1]).toMatchObject({ verdicts: false, confirmedAbove: true });
+  expect(rail[1]).toMatchObject({ verdicts: false, endAbove: true });
   // The work starts when it was asked for: the time of what handed it on.
   expect(rail[2]).toMatchObject({ part: "work", at: at(1) });
   // Until the report comes the work stands on the rail above your words, the owner's: your words hand it on.
@@ -238,18 +238,21 @@ test("a turn's rail: each exchange is framed as one, and your answer stands over
   const rail = turnRail(lower, self, false, false, moves);
   expect(rail.map(place => [place.row?.key, place.frame, place.hands])).toEqual([["w", "first", false], ["q", "last", true], ["ask", "only", true]]);
   expect(rail[0]).toMatchObject({ part: "record", moved: true, answers: true, row: { report: { description: null } } });
+  // The question does not say again who answered it: its answer stands right over it.
+  expect(rail[1]).toMatchObject({ endAbove: true });
   // The answer hands up across the divider to the turn right above, whose foot took those very words up.
   expect(crossesUp(rail, turnRail(upper, self, false, false, moves))).toBe(true);
   expect(crossesUp(rail, undefined)).toBe(false);
   // Read without the moves, every row stays in the turn it was said in.
   expect(turnRail(upper, self, false).map(place => [place.row?.key, place.frame])).toEqual([["done", null], ["a", "first"], [replyKey("w"), "middle"], ["w", "last"]]);
   expect(turnRail(lower, self, false).map(place => [place.row?.key, place.frame])).toEqual([["q", null], ["ask", "only"]]);
+  expect(turnRail(lower, self, false)[0]).toMatchObject({ endAbove: false });
   // While the question's turn is not among the turns read, and where the question stands in the words' own turn, the words stay.
   expect(answerMoves([upper]).away.size).toBe(0);
   expect(answerMoves([{ ...upper, above: [done, asked] }]).away.size).toBe(0);
   // An answer given to the Task itself, right over its question, is framed with it.
   const direct = said("direct", 4, "answer", you, owner, { answers: "q" });
-  expect(turnRail({ ...lower, above: [direct, asked] }, self, false).map(place => [place.row?.key, place.frame])).toEqual([["direct", "first"], ["q", "last"], ["ask", "only"]]);
+  expect(turnRail({ ...lower, above: [direct, asked] }, self, false).map(place => [place.row?.key, place.frame, place.part === "record" && place.endAbove])).toEqual([["direct", "first", false], ["q", "last", true], ["ask", "only", false]]);
 });
 
 test("an answer hands up across a divider only to the turn right above that took those very words up", () => {

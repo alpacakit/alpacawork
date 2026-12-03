@@ -47,28 +47,31 @@ async function twoTurns() {
   return { row, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
 }
 
-test("a turn's divider is one line set to the right: a rule, when it was asked, how long it took and its tokens, in one colour, size and weight", async () => {
-  const { turn } = await twoTurns();
-  const head = await waitFor(() => {
-    const found = turn("D1").querySelector<HTMLElement>(":scope > [data-turn-head]");
-    expect(found?.querySelector("[data-turn-tokens]")).not.toBeNull();
-    return found!;
-  });
-  // One line: the rule first (it takes the room left and gives way first), then the words, set to the right.
+test("a turn's divider says only when it was asked; how long the turn took and its tokens stand under the record it ended with", async () => {
+  const { row, turn } = await twoTurns();
+  const head = turn("D1").querySelector<HTMLElement>(":scope > [data-turn-head]")!;
+  // One line: the rule first (it takes the room left and gives way first), then when it was asked, set to the right.
   const line = head.querySelector<HTMLElement>(":scope > p")!;
   expect(head.querySelectorAll(":scope > p")).toHaveLength(1);
   expect([...line.children].map(part => part.hasAttribute("data-turn-rule") ? "rule" : "words")).toEqual(["rule", "words"]);
   expect(line.querySelector("[data-turn-rule]")?.className).toContain("min-w-0 flex-1");
   expect(line.querySelector("[data-turn-line]")?.className).toContain("justify-end");
-  // Seen, the figures stand bare; what each is is said to a screen reader alone. The summary's lines are gone.
-  const seen = (part: Element) => [...part.childNodes].filter(node => !(node instanceof HTMLElement && node.classList.contains("sr-only"))).map(node => node.textContent).join("");
-  expect([...line.querySelectorAll("[data-turn-line] > span")].map(seen)).toEqual([expect.stringMatching(/^Request at /), "9 min", "1.2M tokens"]);
-  expect(head.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
-  expect(head.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
-  expect(head.querySelector("[data-turn-summary]")).toBeNull();
-  expect(head.textContent).not.toContain("Reported at");
+  expect(line.querySelector("[data-turn-line]")?.textContent).toMatch(/^Request at /);
+  expect(head.querySelector("[data-turn-took], [data-turn-tokens]")).toBeNull();
   // Nothing in it stands out: the time takes neither the ink nor a size or weight of its own.
   expect(head.querySelector(".text-ink, .text-sm, [class*='font-']")).toBeNull();
+  // The report the turn ended with says them under its words; what each is in whole is said to a screen reader.
+  const figures = await waitFor(() => {
+    const found = row("E1").querySelector<HTMLElement>("[data-row-foot] [data-turn-figures]");
+    expect(found?.querySelector("[data-turn-tokens]")).not.toBeNull();
+    return found!;
+  });
+  const seen = (part: Element) => [...part.childNodes].filter(node => !(node instanceof HTMLElement && node.classList.contains("sr-only"))).map(node => node.textContent).join("");
+  expect([...figures.children].map(seen)).toEqual(["Since the request: 9 min", "1.2M tokens"]);
+  expect(figures.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
+  expect(figures.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
+  // Only the record a turn ended with says them.
+  expect(row("R1").querySelector("[data-turn-figures]")).toBeNull();
 });
 
 test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {

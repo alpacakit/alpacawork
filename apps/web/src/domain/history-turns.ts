@@ -234,15 +234,15 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * (`hands`: its line runs up to that with a head) and whether what is right under it handed it what it says (`fed`:
  * its line stops short there, for that head), and its part of the frame round its exchange (`frame`).
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
- * a question (`answers`: what was passed on is the answer, or the words it was passed on of), that your
- * confirmation stands right above it (`confirmedAbove`), and that how the turn's result was taken stands under it
+ * a question (`answers`: what was passed on is the answer, or the words it was passed on of), that what ended it stands
+ * right above it (`endAbove`: your confirmation, or the answer framed with it), and that how the turn's result was taken stands under it
  * (`verdicts`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's work (`work`)
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
  * `across`, at a turn's foot only: your words this place took up, by their row, when they stand in another turn now
  * (AnswerMoves). They hand up to it from there only when that turn is the one right under (crossesUp).
  */
-export type RailPlace = { hands: boolean; fed: boolean; frame: Frame | null; across: string | null } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean; /** Your answer, standing over the question it answers (AnswerMoves). */ moved: boolean }
+export type RailPlace = { hands: boolean; fed: boolean; frame: Frame | null; across: string | null } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; endAbove: boolean; verdicts: boolean; /** Your answer, standing over the question it answers (AnswerMoves). */ moved: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 /**
  * A place's part of the frame round its exchange, newest first: the top of it, inside it, its foot, or all of it. One
@@ -337,7 +337,9 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     // The work starts when what is right under it handed it on, else when the turn did.
     if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, ...joins };
-    return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, moved: each.moved, ...joins, confirmedAbove: items[at - 1]?.row?.report.kind === "confirm", verdicts: worked && !!end && each.row === lead };
+    // A question's answer stands over it in its frame (grouped by the question's row); a review's confirmation right above it.
+    const over = items[at - 1], endAbove = over?.row?.report.kind === "confirm" || !!each.group && each.group === `answer:${each.row.key}` && over?.group === each.group;
+    return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, moved: each.moved, ...joins, endAbove, verdicts: worked && !!end && each.row === lead };
   });
 }
 
