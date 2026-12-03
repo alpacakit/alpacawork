@@ -374,21 +374,47 @@ const pathIn = (root: Element, node: Element) => {
   for (let at: Element | null = node; at && at !== root; at = at.parentElement) path.unshift([...at.parentElement!.children].indexOf(at));
   return path;
 };
-/** The attributes the page's style sheets select on or draw from (`attr()`: a table cell's floor, TableFrame), read again when a sheet is added. */
-let styled: { sheets: number; names: Set<string> } | undefined;
-function styledAttributes() {
-  if (styled?.sheets === document.styleSheets.length) return styled.names;
+/** The attributes a sheet selects on or draws from (`attr()`: a table cell's floor, TableFrame). */
+function attributesOf(sheet: CSSStyleSheet) {
   const names = new Set<string>();
   const read = (rules: CSSRuleList) => {
     for (const rule of rules) {
-      if ("selectorText" in rule) for (const [, name] of String(rule.selectorText).matchAll(/\[\s*([\w-]+)/g)) names.add(name!.toLowerCase());
-      if ("style" in rule) for (const [, name] of String((rule as CSSStyleRule).style.cssText).matchAll(/attr\(\s*([\w-]+)/g)) names.add(name!.toLowerCase());
+      if ("selectorText" in rule) {
+        const selector = String(rule.selectorText);
+        if (selector.includes("[")) for (const [, name] of selector.matchAll(/\[\s*([\w-]+)/g)) names.add(name!.toLowerCase());
+      }
+      if ("style" in rule) {
+        const declarations = (rule as CSSStyleRule).style.cssText;
+        if (declarations.includes("attr(")) for (const [, name] of declarations.matchAll(/attr\(\s*([\w-]+)/g)) names.add(name!.toLowerCase());
+      }
       if ("cssRules" in rule) read(rule.cssRules as CSSRuleList);
     }
   };
   // A sheet from another origin cannot be read; the page's own are.
-  for (const sheet of document.styleSheets) { try { read(sheet.cssRules); } catch { /* unreadable */ } }
-  styled = { sheets: document.styleSheets.length, names };
+  try { read(sheet.cssRules); } catch { /* unreadable */ }
+  return names;
+}
+
+// The app's linked styles are build assets. Inline sheets can be replaced or edited by the view.
+const linkedAttributes = new WeakMap<CSSStyleSheet, ReadonlySet<string>>();
+function attributesIn(sheet: CSSStyleSheet) {
+  if (!(sheet.ownerNode instanceof HTMLLinkElement)) return attributesOf(sheet);
+  let names = linkedAttributes.get(sheet);
+  if (!names) {
+    names = attributesOf(sheet);
+    linkedAttributes.set(sheet, names);
+  }
+  return names;
+}
+
+/** Index the linked styles before the first still copy has to read them. */
+export function warmMotionStyles() {
+  for (const sheet of document.styleSheets) if (sheet.ownerNode instanceof HTMLLinkElement) attributesIn(sheet);
+}
+
+function styledAttributes() {
+  const names = new Set<string>();
+  for (const sheet of document.styleSheets) for (const name of attributesIn(sheet)) names.add(name);
   return names;
 }
 

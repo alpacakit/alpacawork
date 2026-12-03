@@ -4,6 +4,7 @@ import { useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, 
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { later } from "@/lib/later";
+import { warmMotionStyles } from "@/lib/motion";
 import { AnalysisView } from "@/features/analysis/AnalysisView";
 import { loadAnalysisLayers } from "@/features/analysis/AnalysisLayers";
 import { analysisSurfaces } from "@/features/analysis/place";
@@ -104,6 +105,7 @@ export function Workbench() {
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
   useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {}), { priority: 'background' }); }, [ready]);
+  useEffect(() => { if (regionReady) later(warmMotionStyles, { priority: 'background' }); }, [regionReady]);
   const readerOpen = useReaderOpen();
   const full = useViewStore((state) => state.readerFull);
   // A diff or a file read on a computer stands right of the reader, which moves to the screen's left over the list
