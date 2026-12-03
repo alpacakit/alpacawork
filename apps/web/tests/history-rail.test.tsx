@@ -176,3 +176,31 @@ test("an address naming a dialogue opens its reply's row with your words", async
   await waitFor(() => expect(head(words).getAttribute("aria-expanded")).toBe("true"));
   expect(head(reply).getAttribute("aria-expanded")).toBe("true");
 });
+
+test("one word for one act: your words and what the Coordinator passes on are a request, and both are an answer when they answer a question", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
+  const events = historyFixture([
+    { id: "R2", kind: "request", at: "2026-09-24T06:00:40Z", by: "main", answers: "Q1", title: "The second one", summary: "The second one.", ...part("D2", "covered") },
+    { id: "A2", kind: "answer", at: "2026-09-24T06:00:20Z", by: "main", message: "D2", answers: "Q1", title: "The second one", ...part("D2", "ask") },
+    { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "The second one", summary: "I passed your answer on.", ...part("D2", "ask") },
+    { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
+    { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
+    { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
+  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const base = screenData(tree({ tasks: [dto()] }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
+      { pages: [{ events, nextBefore: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
+  const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
+    [row.dataset.reportKey!.replace(/^.*:(?=[^:]+$)/, "").replace(/^reply:.*:/, "reply "), row.querySelector("[data-row-kind]")?.textContent]));
+  // The words that answered the question, and what carried them to the Task: an answer.
+  expect(kinds).toMatchObject({ D2: "Answer", A2: "Answer", R2: "Answer" });
+  // Words that answer nothing, and what was passed on of them: a request. The question and the Coordinator's reply keep their words.
+  expect(kinds).toMatchObject({ D1: "Request", R1: "Request", Q1: "Question" });
+  expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Conversation"]));
+  expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Instruction"]));
+});

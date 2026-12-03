@@ -629,8 +629,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       const joins = { hands: place.hands, fed: place.fed, apart: at > 0 && !place.hands, above: at === 0 ? above : placeTint(places[at - 1]!, carded) };
       if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={workOf(turn)} asks={turn.asks} onFollow={onFollow} place={joins} />
         : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...joins} {...work!} hang={end} />;
-      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, workTurn: null, verdicts: null, confirmedAbove: false });
-      return item(place.row, { ...joins, reply: false, passed: place.passed, workTurn: place.passed && turn.head ? turn.key : null,
+      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, answers: false, workTurn: null, verdicts: null, confirmedAbove: false });
+      return item(place.row, { ...joins, reply: false, passed: place.passed, answers: place.answers, workTurn: place.passed && turn.head ? turn.key : null,
         verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove });
     });
   };
@@ -871,7 +871,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, p
     {/* After the record, so it lights them (RAIL_FULL). */}
     <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.workTurn === b.workTurn
+}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && a.workTurn === b.workTurn
   && a.verdicts === b.verdicts && a.confirmedAbove === b.confirmedAbove && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && a.onWork === b.onWork);
 
@@ -884,7 +884,7 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
  * on of your words, with `workTurn` the turn whose work it opens. `verdicts`: the turn whose verdicts stand under it.
  * `confirmedAbove`: your confirmation stands right above it, so it does not say it again.
  */
-type RowPlace = RailPlace & { reply: boolean; passed: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
+type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace>;
 type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void };
@@ -893,7 +893,7 @@ type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void };
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, onFollow, onWork, reply, passed, workTurn, verdicts, confirmedAbove }: RecordProps) {
+function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, onFollow, onWork, reply, passed, answers, workTurn, verdicts, confirmedAbove }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
@@ -901,7 +901,11 @@ function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, o
   const home = report.taskId;
   const request = isInstruction(report);
   const plain = (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim();
-  const kindWord = t(`reportFeed.row.kind.${reply ? "reply" : passed ? "instruction" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  // One word for one act, whoever does it (the sender stands next to it): what you tell the Coordinator and what it
+  // passes on to the Task are both a request, as the turn's divider and its work call it; either is an answer when it
+  // answers a question.
+  const kindWord = t(`reportFeed.row.kind.${reply ? "reply" : passed || report.kind === "dialogue" ? answers ? "answer" : "request"
+    : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const names = useContext(AgentNames);
   // An instruction says what the Coordinator asked in its own words; the quote of yours it opens with is read open.
   // One that is your words alone says them, without the quote's marks.

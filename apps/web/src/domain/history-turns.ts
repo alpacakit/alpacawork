@@ -223,16 +223,22 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * A place on a turn's rail, newest first. Each says whether what is right under it handed it what it says (`fed`: its
  * line stops short there) and whether it handed what it says on to what is right above it (`hands`: its line runs up to
  * that with a head).
- * A record (`record`) says whether it is the Coordinator's instruction passing on your words (`passed`), that your
+ * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
+ * a question (`answers`: what was passed on is the answer, or the words it was passed on of), that your
  * confirmation stands right above it (`confirmedAbove`), and that how the turn's result was taken stands under it
  * (`verdicts`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's work (`work`)
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
  */
-export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; confirmedAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 
-type Placed = { part: "record"; row: HistoryRow; passed: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
+/**
+ * Whether what the Coordinator passed on is an answer to a question: the answer's own record, or the request that
+ * carries it to the Task. The record says so itself; nothing is told from the times.
+ */
+const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
+type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
 /**
  * A turn on the rail: each record; for your words, what was passed on of them and the Coordinator's reply right above
  * them, the reply nearest; and when the turn shows its work (`worked`), that work as the owner's row right under the
@@ -248,10 +254,12 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
   const items: Placed[] = [];
   if (worked && (now || !turn.above.length && standing)) items.push(work);
   for (const row of turnRows(turn)) {
-    for (const each of [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at))) items.push({ part: "record", row: each, passed: true });
-    const dialogue = dialogueRows(row);
-    if (dialogue) items.push({ part: "reply", row: dialogue.reply }, { part: "record", row: dialogue.words, passed: false });
-    else items.push({ part: "record", row, passed: false });
+    const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
+    for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each) });
+    // Your words are an answer when what was passed on of them is one.
+    const answers = passed.some(carriesAnswer), dialogue = dialogueRows(row);
+    if (dialogue) items.push({ part: "reply", row: dialogue.reply }, { part: "record", row: dialogue.words, passed: false, answers });
+    else items.push({ part: "record", row, passed: false, answers });
     if (worked && (row === end || row === lead && standing)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);

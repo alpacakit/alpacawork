@@ -126,7 +126,7 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   // The reply is the Coordinator's row right above your words, and your words hand up to it.
   expect(reply.nextElementSibling).toBe(words);
   expect(said(reply)).toBe("From Coordinator to You · Reply");
-  expect(said(words)).toBe("From You to Coordinator · Conversation");
+  expect(said(words)).toBe("From You to Coordinator · Request");
   expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   // Your words go to the Coordinator, its reply to you: neither head names who it went to, and the rail says it.
   expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
@@ -542,7 +542,7 @@ test("review instructions use the same row label as other instructions, with the
     // The newest instruction stands open: its body says its words.
     "request:L5": "From Coordinator to Owner · Request ",
     "log:T1:L6": "From Coordinator to Owner · Review Set to Done",
-    "dialogue:T1:D8": "From You to Coordinator · Conversation Review results for the fictional catalog",
+    "dialogue:T1:D8": "From You to Coordinator · Request Review results for the fictional catalog",
     "log:T1:L9": "From Coordinator to Owner · Answer Option1",
   });
 
