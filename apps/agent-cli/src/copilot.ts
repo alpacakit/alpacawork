@@ -5,7 +5,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
-import { measuredUsage, usageRecord } from './usage.js';
+import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -44,6 +44,7 @@ export class CopilotRuntime implements Runtime {
   private lastMessage = '';
   /** Every model call of this process (one Run), so each turn's completion carries the Run's whole usage so far. */
   private readonly calls = new Map<string, { outputTokens?: number }>();
+  private readonly output = new ModelOutput();
   private turnCount = 0;
   private lastFailed = false;
   private health: NodeJS.Timeout | null = null;
@@ -147,10 +148,9 @@ export class CopilotRuntime implements Runtime {
 
   private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean): void {
     const previous = this.calls.get(key);
-    const tokens = callTokens(usage.outputTokens);
-    if (previous && (callTokens(previous.outputTokens) !== null || tokens === null)) return;
+    if (previous && (callTokens(previous.outputTokens) !== null || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
-    if (reportOutput && tokens !== null) this.io.emit({ type: 'model.output', tokens });
+    if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
   }
 
   private receive(event: SessionEvent): void {

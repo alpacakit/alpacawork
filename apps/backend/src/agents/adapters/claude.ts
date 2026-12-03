@@ -1,5 +1,3 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join } from 'node:path';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
@@ -198,49 +196,8 @@ function claudeModelOutputReader() {
   };
 }
 
-/**
- * Claude streams no counts for its subagents, and their rows on stdout carry only each call's first count. Each subagent
- * keeps a record beside the session's record, and its call rows carry the call's final count.
- */
-const claudeNestedOutput: NonNullable<AgentAdapter['nestedOutput']> = {
-  locate(value) {
-    const row = object(value), session = row.session_id, memory = object(row.memory_paths).auto;
-    if (row.type !== 'system' || row.subtype !== 'init' || typeof session !== 'string' || !/^[\w-]+$/.test(session) ||
-      typeof memory !== 'string' || !isAbsolute(memory)) return null;
-    // Auto memory, the one path stdout names, lies in <config>/projects/<repository>/memory, which a repository's
-    // worktrees share; a session's record lies in the folder of the directory it runs in. That folder is found by the
-    // record, which appears with the session's first message.
-    const projects = dirname(dirname(memory.replace(/\/+$/, '')));
-    // Auto memory moved elsewhere by a setting says nothing of where the records are.
-    if (basename(projects) !== 'projects') return null;
-    return {
-      key: join(projects, session),
-      find() {
-        let names: string[];
-        try { names = readdirSync(projects); } catch { return null; }
-        const name = names.find(name => existsSync(join(projects, name, `${session}.jsonl`)));
-        return name === undefined ? null : join(projects, name, session, 'subagents');
-      },
-    };
-  },
-  reader(since) {
-    let previous: number | null = null;
-    return (value) => {
-      const row = object(value), at = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
-      // A call starts when the row before it was written: the subagent's prompt or its last tool result.
-      const startedSecond = previous;
-      if (Number.isFinite(at)) previous = Math.floor(at / 1000);
-      // A forked subagent's record opens with copies of the calls it was forked from, at their first times.
-      if (row.type !== 'assistant' || !Number.isFinite(at) || at < since * 1000) return null;
-      const message = object(row.message), id = message.id, tokens = callTokens(object(message.usage).output_tokens);
-      if (typeof id !== 'string' || !id || tokens === null) return null;
-      return { kind: 'call', id, tokens, ...startedSecond === null ? {} : { startedSecond } };
-    };
-  },
-};
-
 export const claudeAdapter: AgentAdapter = {
-  input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader, nestedOutput: claudeNestedOutput,
+  input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
   skillCatalogContext: input => catalogContext('claude', input),

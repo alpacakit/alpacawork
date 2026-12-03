@@ -91,7 +91,7 @@ test('Grok live output counts each response once without recounting the terminal
   h.send('one', 'measured');
   h.child.stdin.end();
   assert.equal(await h.exited, 0, h.stderr());
-  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [4, 4, 5]);
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [4, 4, 0, 5]);
 });
 
 test('Grok records a successful automatic compaction with the readings around it', async t => {

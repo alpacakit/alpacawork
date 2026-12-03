@@ -8,7 +8,7 @@ import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, usageRecord as record } from './usage.js';
+import { measuredUsage, ModelOutput, usageRecord as record } from './usage.js';
 
 const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
 const permissionRejected = 'This non-interactive run cannot ask the user for permission';
@@ -34,6 +34,7 @@ const helpForPermission = (message: string): string =>
   message.includes(permissionRejected) ? `${message} ${PERMISSION_HELP}` : message;
 
 export class OpenCodeRuntime extends OneProcessRuntime<Active> {
+  private readonly output = new ModelOutput();
   private readonly options: Options;
   private readonly opening = new AbortController();
   private session: string | undefined;
@@ -127,7 +128,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     } else this.usage = null;
     if (step) {
       const { input, cacheRead, cacheWrite, output } = step.counters;
-      this.emit(active, { type: 'model.output', tokens: output });
+      this.output.report(event => this.emit(active, event), output);
       this.emit(active, { type: 'context.updated', context: { usedTokens: input + cacheRead + cacheWrite + output, compacted: false } });
     }
   }

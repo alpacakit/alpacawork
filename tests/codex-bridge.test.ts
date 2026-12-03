@@ -94,17 +94,6 @@ test('Codex live output counts new tokens across resumed and reset conversation 
   }
 });
 
-test('Codex live output counts only new tokens from each descendant thread', async t => {
-  const h = setup(t);
-  const b = h.start(['resume', 'thread-resumed'], { FAKE_CODEX_RESTORED_OUTPUT: '100' });
-  b.child.stdin.end(`${JSON.stringify({ id: 'one', text: JSON.stringify({ child: true, outputTotals: [102] }),
-    compact: { instructions: null } })}\n`);
-  assert.equal(await b.exited, 0, b.stderr());
-  assert.deepEqual(b.events().filter(event => event.type === 'model.output').map(event => event.tokens), [9, 3, 5, 2]);
-  assert.deepEqual(b.events().filter(event => event.type === 'context.updated').map(event => event.context),
-    [{ usedTokens: null, compacted: true }]);
-});
-
 test('a saved image line reaches Codex as localImage beside the unchanged instruction text', async t => {
   const h = setup(t);
   const image = join(h.area, 'shot.png');

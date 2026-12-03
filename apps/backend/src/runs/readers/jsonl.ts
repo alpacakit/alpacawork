@@ -15,10 +15,10 @@ type OnValue = (value: unknown, line: number) => void;
 
 /** Reads complete lines only. A reader can resume at its previous byte offset. Each line is bounded, the file is not. */
 export class JsonlReader {
-  /** `offset` is where reading starts: a file followed from where it stood leaves its earlier rows unread. */
   constructor(private readonly rejected: () => void = () => {}, private readonly maxLine = MAX_LINE,
-    private readonly skipLine?: (line: Buffer) => boolean, private offset = 0) {}
+    private readonly skipLine?: (line: Buffer) => boolean) {}
   private readonly decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  private offset = 0;
   private line = 0;
   /** The unfinished line's parts, joined once it ends: a long line is not copied again with every chunk. */
   private pending: Buffer[] = [];

@@ -11,7 +11,7 @@ import { toolResultText } from '@alpacawork/contract/run';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
-import { measuredUsage, usageRecord as object } from './usage.js';
+import { measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
 type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null };
@@ -92,7 +92,7 @@ export function piUsage(value: unknown) {
 }
 export class PiRuntime implements Runtime {
   private readonly options: Options;
-  private readonly measuredResponses = new Set<string>();
+  private readonly output = new ModelOutput();
   private child: ChildProcessWithoutNullStreams | null = null;
   private ended: Promise<void> = Promise.resolve();
   private closing: Promise<void> | null = null;
@@ -258,12 +258,9 @@ export class PiRuntime implements Runtime {
     if (row.type === 'message_end' && message.role === 'assistant') {
       const execution = this.execution();
       const tokens = measuredResponse(message) ? callTokens(object(message.usage).output) : null;
-      const response = typeof message.responseId === 'string' ? message.responseId : null;
+      const response = typeof message.responseId === 'string' && message.responseId ? message.responseId : null;
       // Without a provider ID, message_start establishes the next call by clearing the prior reply.
-      if (tokens !== null && (response ? !this.measuredResponses.has(response) : execution.assistant === null)) {
-        if (response) this.measuredResponses.add(response);
-        this.io.emit({ type: 'model.output', tokens });
-      }
+      if (response || execution.assistant === null) this.output.report(event => this.io.emit(event), tokens, response);
       execution.assistant = message;
     }
     const context = piContext(row);
