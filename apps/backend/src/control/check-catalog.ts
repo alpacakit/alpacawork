@@ -9,6 +9,7 @@ import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, cat
   type CatalogEvent, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 
 type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision'>;
+type PromotionSource = Entry & { definition: Definition };
 export type CatalogWrite =
   | { kind: 'folder'; path: string; when: string }
   | { kind: 'added'; definition: Definition }
@@ -78,7 +79,9 @@ export function requireCatalogFolder(db: DatabaseSync, project: string, path: st
 const checkWords = new Intl.Segmenter(undefined, { granularity: 'word' });
 const checkTerms = (text: string) => new Set([...checkWords.segment(wording(text))]
   .filter(term => term.isWordLike).map(term => term.segment));
-function similarTo(definition: Pick<Definition, 'text' | 'command'>, checks: readonly CatalogCheck[]) {
+function similarTo<T extends Pick<CatalogCheck, 'id' | 'text' | 'command'>>(
+  definition: Pick<Definition, 'text' | 'command'>, checks: readonly T[],
+) {
   const terms = checkTerms(definition.text);
   return checks.map(check => ({ check, score: [...checkTerms(check.text)].filter(term => terms.has(term)).length +
     (definition.command && definition.command === check.command ? 1 : 0) }))
@@ -90,14 +93,17 @@ export function similarCatalogChecks(db: DatabaseSync, project: string, definiti
   return similarTo(definition, catalogView(db, catalogProjects(db, project)).checks).map(suggestionOf);
 }
 
+function promotionSource({ id, scope, revision, definition: { text, when, pass, how } }: PromotionSource) {
+  return { id, project: scope.id, projectName: scope.name, text, when, pass, how, revision };
+}
+
 function promotionCandidates(db: DatabaseSync, scopes: readonly Scope[], definition: Definition) {
   const visible = new Set(scopes.map(scope => scope.id));
   const other = allCatalogProjects(db).filter(scope => !visible.has(scope.id));
   const { entries } = catalogState(db, other);
   const eligible = [...entries.values()].flatMap(entry => entry.definition && !entry.link
-    ? [storedCheck(entry, entry.definition, entry.revision)] : []);
-  return similarTo({ text: definition.text }, eligible).map(({ id, project, text, when, pass, how, revision }) =>
-    ({ id, project, projectName: entries.get(id)!.scope.name, text, when, pass, how, revision }));
+    ? [promotionSource({ ...entry, definition: entry.definition })] : []);
+  return similarTo({ text: definition.text }, eligible);
 }
 
 function checkSources(db: DatabaseSync, project: Scope, entries: readonly string[]): string[] {
@@ -137,12 +143,12 @@ function checkRevision(db: DatabaseSync, scope: Scope, expected: number): void {
 }
 
 function saveFolders(change: CatalogChange, scope: Scope, path: string, owned: ReadonlyMap<string, Folder>,
-  whenAt: (path: string, index: number) => string): void {
-  for (const [index, item] of pathParts(path).entries()) if (!owned.has(item))
-    change.append(scope, { kind: 'folder', detail: { path: item, when: whenAt(item, index) } }, '/' + item);
+  whenAt: (path: string) => string): void {
+  for (const item of pathParts(path)) if (!owned.has(item))
+    change.append(scope, { kind: 'folder', detail: { path: item, when: whenAt(item) } }, '/' + item);
 }
 
-function fitOf(input: Promote, entries: readonly Entry[]): Map<string, string> {
+function fitOf(input: Promote, entries: readonly PromotionSource[]): Map<string, string> {
   const fit = new Map<string, string>();
   for (const value of input.fit) {
     const [, id, revision, note] = /^(K[0-9]+)@([0-9]+)=(.+)$/u.exec(value)!;
@@ -150,7 +156,8 @@ function fitOf(input: Promote, entries: readonly Entry[]): Map<string, string> {
     if (!entry || fit.has(id!) || note!.trim().length > 500)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Supply one --fit with a single line for each source check', { check: id });
     if (Number(revision) !== entry.revision)
-      throw new Problem(PROBLEM_CODE.conflict, 'A source check changed. Read its current revision.', { check: id, revision: entry.revision });
+      throw new Problem(PROBLEM_CODE.conflict, 'A source check changed. Compare its current definition and update --fit.',
+        { check: promotionSource(entry) });
     fit.set(id!, note!.trim());
   }
   if (fit.size !== entries.length) throw new Problem(PROBLEM_CODE.invalidInput, 'Supply --fit with the read revision for every source check');
@@ -170,8 +177,9 @@ function promote(db: DatabaseSync, change: CatalogChange, project: Scope, input:
     throw new Problem(PROBLEM_CODE.invalidInput, 'Use only one source check per project');
   if (caller.kind === 'run' && !projects.has(project.id))
     throw new Problem(PROBLEM_CODE.forbidden, 'A responsible Run must promote a source check from its own project');
-  if (!input.to && sources.some(source => {
-    const ancestors = new Set(catalogProjects(db, source.scope.id!).map(scope => scope.id));
+  const sourceScopes = sources.map(source => catalogProjects(db, source.scope.id!));
+  if (!input.to && sourceScopes.some(scopes => {
+    const ancestors = new Set(scopes.map(scope => scope.id));
     return [...projects].every(id => ancestors.has(id));
   })) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the parent project check for projects in the same ancestor chain');
   const fits = fitOf(input, sources);
@@ -194,12 +202,14 @@ function promote(db: DatabaseSync, change: CatalogChange, project: Scope, input:
       how: input.how ?? first.definition.how, from: [] };
     checkDuplicate(globalDefinition, [...entries.values()].flatMap(entry => entry.scope.id === null && entry.definition
       ? [storedCheck(entry, entry.definition, entry.revision)] : []));
-    const firstScopes = catalogProjects(db, first.scope.id!);
-    const firstFolders = catalogView(db, firstScopes).folders;
-    const sourcePaths = pathParts(first.definition.path);
-    const globals = folders.get(globalScope) ?? new Map<string, Folder>();
-    saveFolders(change, globalScope, globalDefinition.path, globals, (_path, index) =>
-      firstFolders.get(sourcePaths[Math.min(index, sourcePaths.length - 1)]!)?.when ?? first.definition.when);
+    const globals = folders.get(globalScope.uuid) ?? new Map<string, Folder>();
+    if (!globals.has(globalDefinition.path)) {
+      const origin = sourceScopes.map(scopes => visibleFolders(scopes, folders))
+        .find(paths => paths.has(globalDefinition.path));
+      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'Choose a folder from the global catalog or a source project',
+        { path: globalDefinition.path });
+      saveFolders(change, globalScope, globalDefinition.path, globals, path => origin.get(path)!.when);
+    }
     globalId = change.append(globalScope, { kind: 'promoted', detail: { ...globalDefinition,
       sources: sources.map(source => ({ check: source.id, revision: source.revision })) } });
   }
@@ -248,7 +258,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     const target = 'check' in input ? entries.get(input.check) : undefined;
     const scope = input.kind === 'promoted' || (input.kind === 'changed' || input.kind === 'deleted') && target?.scope.id === null
       ? globalScope : project;
-    const owned = folders.get(scope) ?? new Map<string, Folder>();
+    const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
     const change = catalogChange(db, actor, caller);
     checkRevision(db, scope, expectedRevision);
     let entry: string;

@@ -466,11 +466,17 @@ test('global checks merge into each project and retain the checklist snapshots a
     '--fit', second.entry + '@' + second.revision + '=Compare the published contracts'];
   await rejected([...promote, ...fit.slice(0, 2)], /every source/u, env);
   await rejected([...promote, ...fit, '--how', 'test'], /--path/u, env);
-  await rejected([...promote, ...fit, '--path', 'Shared'], /--how/u, env);
-  await rejected([...promote, '--fit', first.entry + '@' + (first.revision + 1) + '=Stale', ...fit.slice(2),
-    '--path', 'Shared', '--how', 'test'], /source check changed/u, env);
+  await rejected([...promote, ...fit, '--path', 'API'], /--how/u, env);
+  await rejected([...promote, ...fit, '--path', 'Shared', '--how', 'test'], /folder from the global catalog or a source project/u, env);
+  const amended = await cli(['check', 'set', second.entry, '--pass', 'Older clients verify the JSON schema',
+    ...args(other, second.revision)]);
+  const stale = await rejected([...promote, ...fit, '--path', 'API', '--how', 'test'], /source check changed/u, env);
+  assert.deepEqual(stale.detail.check, { id: second.entry, project: other, projectName: 'Service',
+    text: 'Verify API compatibility', when: 'An interface changes', pass: 'Older clients verify the JSON schema',
+    how: 'review', revision: amended.revision });
   assert.deepEqual((await cli(['check', 'list', '--project', own])).projects[0], { project: null, revision: 0 });
-  const promoted = await cli([...promote, ...fit, '--path', 'Shared', '--how', 'test'], env);
+  const promoted = await cli([...promote, ...fit.slice(0, 2), '--fit', second.entry + '@' + amended.revision + '=Compare JSON schemas',
+    '--path', 'API', '--how', 'test'], env);
   const global = promoted.entry;
   const after = await get(own, first.entry), globalLink = { check: global, revision: promoted.revision };
   assert.deepEqual(after, await get(own, global));
@@ -483,11 +489,11 @@ test('global checks merge into each project and retain the checklist snapshots a
 
   const thirdList = await cli(['check', 'list', '--project', third]);
   assert.deepEqual(thirdList.folders.map(({ path, when }: { path: string; when: string }) => ({ path, when })),
-    [{ path: 'Shared', when: 'Code changes' }]);
+    [{ path: 'API', when: 'API changes' }]);
   await rejected(['checklist', 'add', global], /check override/u, thirdEnv);
-  const shareResult = await add(third, 0, thirdTask, 'Shared', 'Inspect interface compatibility sample', ['--how', 'self']);
+  const shareResult = await add(third, 0, thirdTask, 'API', 'Inspect interface compatibility sample', ['--how', 'self']);
   assert.equal(shareResult.similar[0].id, global);
-  const localInShared = await folder(third, shareResult.revision, 'Shared', 'Tool changes');
+  const localInShared = await folder(third, shareResult.revision, 'API', 'Tool changes');
   assert.equal((await cli(['check', 'list', '--project', third])).folders[0].when, 'Tool changes');
   await rejected(['check', 'promote', shareResult.entry, '--to', global,
     '--fit', shareResult.entry + '@' + shareResult.revision + '=Inspect the tool output', ...args(own, promoted.revision)],

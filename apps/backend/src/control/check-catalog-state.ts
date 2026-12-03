@@ -45,15 +45,15 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
     WHERE e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?)
     ORDER BY e.seq`).iterate(JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
-  const folders = new Map<Scope, Map<string, Folder>>(), entries = new Map<string, Entry>();
+  const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
     const scope = byScope.get(row.project_task_id as string | null)!;
     const id = String(row.entry), revision = Number(row.seq);
     const { kind, detail } = { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent;
     if (kind === 'folder') {
-      const paths = folders.get(scope) ?? new Map<string, Folder>();
+      const paths = folders.get(scope.uuid) ?? new Map<string, Folder>();
       paths.set(detail.path, detail);
-      folders.set(scope, paths);
+      folders.set(scope.uuid, paths);
       continue;
     }
     const entry = entries.get(id) ?? { id, scope, revision };
@@ -76,7 +76,7 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {
   const paths = new Map<string, Folder & { project: Scope['id'] }>();
-  for (const scope of scopes) for (const [path, folder] of folders.get(scope) ?? []) {
+  for (const scope of scopes) for (const [path, folder] of folders.get(scope.uuid) ?? []) {
     paths.set(path, { ...folder, project: scope.id });
   }
   return paths;
