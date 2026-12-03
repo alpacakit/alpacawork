@@ -1,0 +1,78 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
+import type { z } from 'zod';
+
+type ChecklistEvent = z.output<typeof checklistEventSchema>;
+type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
+export type NewChecklistEvent = EventPayload<ChecklistEvent>;
+
+export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
+  if (!db.isTransaction) throw new Error('Checklist events require a transaction');
+  db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
+    .run(uuid, event.item, event.kind, event.at, event.run, event.because, JSON.stringify(event.detail));
+}
+
+export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
+  return db.prepare(`SELECT * FROM checklist_events WHERE task_id=? AND seq<=?
+    ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item])
+    .map(row => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+      run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent);
+}
+
+export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {
+  const items = new Map<number, ChecklistItem>();
+  for (const event of events) {
+    if (event.kind === 'added') {
+      items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
+      continue;
+    }
+    const item = items.get(event.item);
+    if (!item) throw new Error(`Checklist event ${event.seq} has no item`);
+    if (item.status === 'excluded' || item.version !== event.detail.version || item.generation !== event.detail.generation) continue;
+    switch (event.kind) {
+      case 'dropped': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
+      case 'reopened': item.status = 'unchecked'; item.generation++; break;
+      case 'ok': item.status = 'ok'; break;
+      case 'ng': item.status = 'ng'; item.generation++; break;
+    }
+  }
+  return [...items.values()];
+}
+
+export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {
+  const counts = { unchecked: 0, ok: 0, ng: 0, excluded: 0 };
+  for (const item of items) counts[item.status]++;
+  return counts;
+}
+
+export function checklistPreview(items: readonly ChecklistItem[], includeOk = false) {
+  return { summary: checklistSummary(items), items: [
+    ...items.filter(item => item.status === 'unchecked'), ...items.filter(item => item.status === 'ng'),
+    ...includeOk ? items.filter(item => item.status === 'ok') : [],
+  ] };
+}
+
+export function captureChecklistSubmission(db: DatabaseSync, task: string, log: string): void {
+  db.prepare(`WITH RECURSIVE branch(id) AS (
+      SELECT id FROM tasks WHERE external_id=?
+      UNION ALL SELECT t.id FROM tasks t JOIN branch b ON t.parent_id=b.id
+    )
+    INSERT INTO checklist_submissions(log_id,task_id,through)
+    SELECT ?,branch.id,coalesce((SELECT max(seq) FROM checklist_events e WHERE e.task_id=branch.id),0) FROM branch`)
+    .run(task, log);
+}
+
+/** A submission freezes both the membership of its branch and the last event of each task. */
+export function checklistSubmission(db: DatabaseSync, log: string) {
+  const rows = db.prepare(`SELECT t.id, t.external_id, s.through FROM checklist_submissions s
+    JOIN tasks t ON t.id=s.task_id WHERE s.log_id=? ORDER BY t.number`).all(log);
+  if (!rows.length) return undefined;
+  const tasks = rows.map(row => ({ task: String(row.external_id), through: Number(row.through) }));
+  const summary = checklistSummary(rows.flatMap(row => checklistItems(eventsOf(db, String(row.id), undefined, Number(row.through)))));
+  return { tasks, summary };
+}
+
+export function taskChecklistPreview(db: DatabaseSync, task: string, includeOk = false) {
+  const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task);
+  return checklistPreview(row ? checklistItems(eventsOf(db, String(row.id))) : [], includeOk);
+}

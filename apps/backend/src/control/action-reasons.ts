@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util';
-import { directionWording } from '@alpacawork/contract';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { PLACED_AS, TRIGGERS, isRequestLog, type ControlTask, type PlacedReason,
@@ -47,7 +46,7 @@ export function placementReason(input: PlacementOptions, actor: TaskActor, { giv
 /** One definition of a direction rewrite, for deciding at the write and reading recorded value versions. */
 export function directionChanged(field: { id: string; direction?: boolean }, before: unknown, after: unknown): boolean {
   return !!field.direction && before != null &&
-    !isDeepStrictEqual(directionWording(field.id, before), directionWording(field.id, after));
+    !isDeepStrictEqual(before, after);
 }
 
 export function directionReason(db: DatabaseSync, task: ControlTask, next: TaskValues | undefined,

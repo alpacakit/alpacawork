@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { packagedMigrations } from '@alpacawork/db';
 import { DEFAULT_SCHEMA, renderContext, SYSTEM_FIELDS } from '@alpacawork/contract';
+import { migrateChecklistConditions } from '@alpacawork/backend/test-dist/control/checklist-migration.js';
+import { readChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import * as storeRuntime from '@alpacawork/backend/test-dist/control/task-values-store.js';
 const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, writeProjectSchema, readTaskValues,
   writeTaskValues, patchedValues, readValuesAt, valuesWriteTime } = storeRuntime as typeof import('../apps/backend/src/control/task-values-store.js');
@@ -25,9 +27,9 @@ const problem = (kind: string) => (error: unknown) => (error as { reason?: { kin
 
 test('values are one row per field, written whole and read back by Task ID', () => {
   const db = database();
-  writeTaskValues(db, 'T2', { goal: 'g', conditions: ['a', 'b'] });
+  writeTaskValues(db, 'T2', { goal: 'g', policy: ['a', 'b'] });
   assert.equal(Number(db.prepare('SELECT count(*) AS n FROM task_values').get()!.n), 2);
-  assert.deepEqual(readTaskValues(db, ['T2']).get('T2'), { conditions: ['a', 'b'], goal: 'g' });
+  assert.deepEqual(readTaskValues(db, ['T2']).get('T2'), { policy: ['a', 'b'], goal: 'g' });
   writeTaskValues(db, 'T2', { goal: 'h' });
   assert.deepEqual(readTaskValues(db).get('T2'), { goal: 'h' });
   assert.deepEqual(readTaskValues(db).get('P1'), {});
@@ -36,7 +38,7 @@ test('values are one row per field, written whole and read back by Task ID', () 
 test('a value a write replaces or removes stays as a version, and the values read as of a time undo the later writes', () => {
   const db = database();
   db.prepare('UPDATE task_value_versions_since SET at=?').run(at);
-  writeTaskValues(db, 'T2', { goal: 'g', conditions: ['a'] }, '2026-11-09T00:00:00.000000+00:00');
+  writeTaskValues(db, 'T2', { goal: 'g', policy: ['a'] }, '2026-11-09T00:00:00.000000+00:00');
   writeTaskValues(db, 'T2', { goal: 'g', notes: 'n' }, '2026-11-10T00:00:00.000000+00:00');
   writeFieldDef(db, { id: 'risk', title: 'リスク', type: 'text', many: true, maxChars: 200, maxItems: 5, hint: '', members: [] }, at);
   writeTaskValues(db, 'T2', { goal: 'h', notes: 'n', risk: ['r'] }, '2026-11-11T00:00:00.000000+00:00');
@@ -45,7 +47,7 @@ test('a value a write replaces or removes stays as a version, and the values rea
   assert.deepEqual(db.prepare("SELECT value FROM task_value_versions WHERE field_id='goal' ORDER BY id").all().map(row => row.value), [null, '"g"']);
   const valuesAt = (time: string) => readValuesAt(db, 'T2', time).values;
   assert.deepEqual(valuesAt('2026-11-08T12:00:00Z'), {});
-  assert.deepEqual(valuesAt('2026-11-09T09:00:00+09:00'), { conditions: ['a'], goal: 'g' }, 'a write is in effect from its own time');
+  assert.deepEqual(valuesAt('2026-11-09T09:00:00+09:00'), { policy: ['a'], goal: 'g' }, 'a write is in effect from its own time');
   assert.deepEqual(valuesAt('2026-11-10T12:00:00Z'), { goal: 'g', notes: 'n' });
   assert.deepEqual(valuesAt('2026-11-11T12:00:00Z'), { goal: 'h', notes: 'n', risk: ['r'] }, 'a deleted field\'s value stays in the past');
   assert.deepEqual(valuesAt('2099-01-01T00:00:00Z'), readTaskValues(db).get('T2'));
@@ -76,9 +78,9 @@ test('values before the Task existed or before versions were kept are not known,
 test('a write checked against the schema keeps unsent fields and refuses with issues at the wrong value', () => {
   const catalog = readFieldCatalog(database()), schema = { fields: DEFAULT_SCHEMA, from: null };
   assert.deepEqual(patchedValues('T2', { goal: 'g', notes: 'n' }, { notes: null, pr: ['u'] }, schema, catalog), { goal: 'g', pr: ['u'] });
-  assert.throws(() => patchedValues('T2', {}, { conditions: ['x'.repeat(801)] }, schema, catalog),
+  assert.throws(() => patchedValues('T2', {}, { policy: ['x'.repeat(801)] }, schema, catalog),
     (error: { reason?: { kind: string }; issues?: { path: string }[] }) =>
-      error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'conditions.0');
+      error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'policy.0');
 });
 
 test('a value saved under a longer limit stays readable and shown, other fields still write, and only rewriting it is refused (with the aim)', () => {
@@ -144,4 +146,26 @@ test('a field with stored values keeps its type, list shape and members; with no
   writeTaskValues(db, 'T2', {});
   writeFieldDef(db, { ...risk, many: false, maxItems: null }, at);
   assert.equal(readFieldCatalog(db).get('risk')?.many, false);
+});
+
+test('the retired field migrates recognized status words and preserves every original condition', t => {
+  const db = database();
+  t.after(() => db.close());
+  const originals = ['Open the link — met (browser)', 'Inspect the output — 充足（記録済み）', 'Read the file — 已满足',
+    'Validate the result — atendida', 'Check the report — cumplida', 'The result is stable — not met',
+    'The link works — 未充足', 'Record the result', 'Check the remaining item — 一部だけ確認'];
+  db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)").run(JSON.stringify(originals));
+  db.exec('BEGIN IMMEDIATE');
+  migrateChecklistConditions(db);
+  db.exec('COMMIT');
+  assert.deepEqual(readChecklist(db, 'T2'), {
+    task: 'T2', summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
+    groups: [{ path: null, summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
+      items: originals.map((original, index) => ({
+        id: 'C' + (index + 1), text: original.split(' — ')[0], pass: original.split(' — ')[0],
+        how: 'self', path: null, source: { kind: 'migration', original },
+        version: 1, generation: 0, status: index < 5 ? 'ok' : 'unchecked',
+      })) }],
+  });
+  assert.deepEqual(readTaskValues(db, ['T2']).get('T2') ?? {}, {});
 });

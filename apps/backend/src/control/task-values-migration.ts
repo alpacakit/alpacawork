@@ -10,10 +10,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { packagedMigrations, writeMigrationEvidence } from '@alpacawork/db';
-import { DEFAULT_SCHEMA, PROJECT_POLICY, fieldCatalog, schemaOf, type FieldItem, type FieldValue, type TaskValues } from '@alpacawork/contract';
+import { DEFAULT_SCHEMA, PROJECT_POLICY, fieldCatalog, schemaOf, type FieldDef, type FieldItem, type FieldValue, type TaskValues } from '@alpacawork/contract';
 
 export const TASK_VALUES_MIGRATION = 'task-values-v1';
 export const TASK_VALUES_SQL = '20261108000000_task_values';
+const RETIRED_CONDITIONS: FieldDef = { id: 'conditions', title: 'Done conditions', type: 'text',
+  many: true, required: false, direction: true, maxChars: 100, maxItems: 6, hint: '', members: [] };
 
 /** The one-line items of the default extracts at their last release: `- <title>: <value>` lines, by field ID. */
 const OLD_LINE_ITEMS: readonly (readonly [string, string])[] = [
@@ -174,7 +176,8 @@ const sourceRows = (db: DatabaseSync): SourceRow[] => db.prepare('SELECT rowid,i
     body: String(row.body), settings: row.settings === null ? null : String(row.settings) }));
 
 function plan(db: DatabaseSync): { plan: TaskValuesPlan; values: Map<string, TaskValues>; rows: SourceRow[] } {
-  const rows = sourceRows(db), check = schemaOf(DEFAULT_SCHEMA, fieldCatalog([])), values = new Map<string, TaskValues>();
+  const rows = sourceRows(db), values = new Map<string, TaskValues>();
+  const check = schemaOf([...DEFAULT_SCHEMA, RETIRED_CONDITIONS.id], fieldCatalog([RETIRED_CONDITIONS]));
   const result: TaskValuesPlan = { tasks: rows.length, tasksWithValues: 0, rows: 0, projectPolicies: [], movedToNotes: [], droppedRetired: [], droppedHeadings: [],
     joined: [], decideToNotes: [], overLimit: [], blocked: [] };
   for (const row of rows) {

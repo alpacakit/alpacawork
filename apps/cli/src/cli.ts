@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { checklistIdSchema, checklistTestInput, testArgvSchema } from '@alpacawork/contract';
+import { runChecklistTest } from './checklist-test.js';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { pinRestore } from './restore-pin.js';
 import { accessHelp, accessHelpPointer } from '@alpacawork/contract/access-help';
@@ -90,6 +93,43 @@ function sendWorkingDirectory(headers: Headers): void {
   let here: string;
   try { here = realpathSync(process.cwd()); } catch { return; /* A removed directory names no code location. */ }
   headers.set('X-Alpacawork-Cwd', encodeURIComponent(here));
+}
+
+const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
+  'check/get': { key: 'check' }, 'check/set': { key: 'check' }, 'check/delete': { key: 'check' },
+  'check/folder': { key: 'path' }, 'checklist/get': { key: 'item' },
+  'checklist/add': { key: 'checks', variadic: true },
+  'checklist/drop': { key: 'item' }, 'checklist/reopen': { key: 'item' },
+  'checklist/ok': { key: 'item' }, 'checklist/ng': { key: 'item' }, 'checklist/result': { key: 'item' },
+  'checklist/test': { key: 'item' },
+};
+
+const checklistPin = z.object({ version: z.number().int().positive(), generation: z.number().int().nonnegative() });
+const currentCheck = z.object({ task: taskIdSchema, item: checklistPin.extend({ how: z.enum(['review', 'self', 'test']),
+  status: z.enum(['unchecked', 'ok', 'ng', 'excluded']) }), review: checklistPin.nullable() });
+
+async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unknown>, argv: string[], origin: string) {
+  const testing = spec.id === 'checklist/test';
+  if (!process.env.ALPACAWORK_RUN) throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can send checklist results');
+  const testInput = testing ? parseInput(checklistTestInput.omit({ version: true, generation: true, trial: true, exitCode: true }), input) : null;
+  const item = parseInput(checklistIdSchema, input.item);
+  const command = testing ? parseInput(testArgvSchema, argv) : null;
+  // Read the Run's own item and pin it before running a command.
+  const headers = actorHeaders(process.env);
+  headers.set('X-Alpacawork-Client', 'cli');
+  headers.set(CONTRACT_HEADER, String(CLI_CONTRACT));
+  const held = currentCheck.parse(await request(origin, commandPath('checklist/get'), 'GET', { item }, headers));
+  if (input.task !== undefined && input.task !== held.task)
+    throw new Problem(PROBLEM_CODE.forbidden, 'A Run sends results only to its own task');
+  if (!testing && input.version !== undefined && input.generation !== undefined) return input;
+  if ((input.version !== undefined) !== (input.generation !== undefined))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Supply both the version and generation');
+  const pin = checklistPin.parse(held.review ?? held.item);
+  if (!command) return { ...input, ...pin };
+  if (held.item.how !== 'test' || held.item.status === 'excluded')
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an active test item');
+  const execution = await runChecklistTest(command);
+  return { ...testInput, ...pin, ...execution };
 }
 
 type CommandContext = { origin: string; options: Record<string, unknown>; opId?: string };
@@ -270,11 +310,17 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     const group = groups.get(words.slice(0, -1).join('/'))!;
     const command = group.command(words.at(-1)!).description(spec.description).allowExcessArguments(false);
     const writes = spec.kind === 'write';
+    const positional = checkPositionals[spec.id];
+    if (positional) {
+      const name = positional.key + (positional.variadic ? '...' : '');
+      command.argument(`[${name}]`);
+    }
     command.addHelpText('after', () => accessHelp(spec.access));
     if (spec.rules?.length) command.addHelpText('after', '\n' + commandRuleHelp(spec, true).join('\n'));
     if (spec.help) command.addHelpText('after', spec.help);
     if (spec.cliHelp) command.addHelpText('after', spec.cliHelp);
     for (const option of spec.options) {
+      if (option.apiOnly) continue;
       const syntax = commandFlag(option);
       const ending = /[.!?]$/.test(option.description) ? ' ' : '. ';
       const description = option.cliDetail ? option.description + ending + option.cliDetail : option.description;
@@ -291,20 +337,31 @@ async function runMain(args: string[], installedServer?: string): Promise<number
           .on(`option:${positiveOption}`, mark(syntax)).on(`option:${negativeOption}`, mark(negative));
       } else if (option.kind === 'number') command.option(`${syntax} <value>`, description, (value: string) => {
         if (option.nullable && value === 'null') return value;
-        if (!/^[0-9]+$/.test(value)) throw new Problem(PROBLEM_CODE.invalidInput, `${syntax} needs a positive integer`);
+        if (!/^[0-9]+$/.test(value)) throw new Problem(PROBLEM_CODE.invalidInput, `${syntax} needs ${option.allowZero ? 'a nonnegative' : 'a positive'} integer`);
         return Number(value);
       });
       else if (option.kind === 'list') command.option(`${syntax} <value>`, description,
         (value: string, previous: string[] = []) => [...previous, ...value.split(',')]);
       else command.option(`${syntax} <${option.kind === 'file' ? 'path' : 'value'}>`, description);
     }
-    if (writes) command.option('--op-id <id>', 'Operation ID (new UUID if omitted). See alpacawork -h for retry rules.');
-    command.action(async (options: Record<string, unknown>) => {
+    if (writes && spec.id !== 'checklist/test') command.option('--op-id <id>', 'Operation ID (new UUID if omitted). See alpacawork -h for retry rules.');
+    command.action(async (...args: unknown[]) => {
+      const options = args.at(-2) as Record<string, unknown>;
+      const value = positional ? args[0] : undefined;
+      if (positional && value !== undefined && !(Array.isArray(value) && value.length === 0)) {
+        if (options[positional.key] !== undefined)
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply the argument once');
+        options[positional.key] = value;
+      }
       const opId = writes ? operationId(options.opId) : undefined;
-      const input = spec.parse(await inputFor(spec, options));
-      const result = await spec.handler(input, { origin: (await selectedServer()).server, options, opId });
+      const fields = await inputFor(spec, options);
+      const pinsCheck = spec.id === 'checklist/test' || spec.id === 'checklist/ok' || spec.id === 'checklist/ng';
+      const parsed = pinsCheck ? null : spec.parse(fields);
+      const { server: origin } = await selectedServer();
+      const input = parsed ?? spec.parse(await prepareCheckWrite(spec, fields, testArgv, origin));
+      const result = await spec.handler(input, { origin, options, opId });
       if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
-      process.exitCode = defaultPolicy.exitCode(result);
+      process.exitCode = spec.id === 'checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });
   }
   groups.get('run')!.command('stop-local').description('Save an offline local-human stop request')
@@ -313,6 +370,10 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     .action((values: { workspace: string; run: string; opId: string }) => {
       process.stdout.write(JSON.stringify(stopLocal(values.workspace, values.run, values.opId)) + '\n');
     });
+  const separator = args.indexOf('--');
+  const testArgv = separator >= 2 &&
+    args.slice(0, separator).some((word, index) => word === 'checklist' && args[index + 1] === 'test')
+    ? args.splice(separator).slice(1) : [];
   await program.parseAsync(args, { from: 'user' });
   return Number(process.exitCode || 0);
 }

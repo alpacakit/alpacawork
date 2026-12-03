@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath } from '@alpacawork/db';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -23,6 +23,12 @@ import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-route
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { cliRun } from './helpers/http-cli.ts';
+import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
+import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { tryLock } from '@alpacawork/core';
+import { commandFetch } from './helpers/command-fetch.ts';
+import { reconcileLinks } from './return-handling.fixture.ts';
 
 const human = { kind: 'human' } as const;
 
@@ -194,4 +200,105 @@ test('result choices require exactly one cause for rework and keep the notes wit
   assert.equal(agentReleaseInput.safeParse({ ...release, cause: 'shortfall' }).success, true);
   assert.equal(agentReleaseInput.safeParse(release).success, false);
   assert.equal(agentReleaseInput.safeParse({ ...release, note: undefined, decision: 'continue' }).success, false);
+});
+
+test('a checklist preserves the selected check, captures the trial, and authorizes only the pinned review', async t => {
+  const h = await setup(t, true), task = h.task.id, project = h.task.meta.parentId!;
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task, body: 'Verify the change', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const keepRunning = (runId: string) => {
+    const folder = runFolder(h.root, runId);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const lock = openSync(join(folder, RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
+    t.after(() => closeSync(lock));
+    assert.equal(tryLock(lock), true);
+    const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
+    try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() })); }
+    finally { store.close(); }
+    return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(h.root, runId) };
+  };
+  const ownerRun = first.outcome.request.runId, ownerEnv = keepRunning(ownerRun);
+  reconcileLinks(h.root, project);
+  const actor = { kind: 'placement', placementId: h.owner.id } as const;
+  const owner = { kind: 'run', runId: ownerRun, taskId: task, placementId: h.owner.id,
+    role: 'owner', responsible: true } as const;
+  writeChecklist(h.root, task, { kind: 'add', input: {
+    new: true, source: 'policy', text: 'The change was reviewed', pass: 'A reviewer accepts the change', how: 'review',
+  } }, actor, owner, randomUUID());
+  const people = new PlacementStore(h.root);
+  const member = people.createAndPlace({ taskId: task, profileKey: 'codex', responsible: false }).placement;
+  people.close();
+  const current = await new ControlTaskStore(h.root).get(task), reviewId = randomUUID(), brief = 'Review this change';
+  const review = await service.request({ task, body: brief, opId: reviewId, agent: member.id, review: ['C1'],
+    expectedTaskHash: current.hash, expectedPlacementRevision: member.revision }, actor, owner);
+  assert.equal(review.outcome.kind, 'request_accepted');
+  const reviewRun = review.outcome.request.runId, memberEnv = keepRunning(reviewRun);
+  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: task, userRequested: false,
+    tasks: [{ title: 'Child task' }] })).tasks[0]!;
+  const server = await h.start();
+  const cli = async (args: string[], env?: NodeJS.ProcessEnv) => {
+    const reply = await cliRun(server.url, args, env);
+    assert.equal(reply.code, 0, reply.stderr);
+    return JSON.parse(reply.stdout);
+  };
+  const write = (command: string, input: object, env: typeof ownerEnv) =>
+    commandFetch(new URL('/api/commands/' + command, server.url), {
+      method: 'POST', headers: { 'content-type': 'application/json',
+        authorization: `Alpacawork-Run ${env.ALPACAWORK_RUN}:${env.ALPACAWORK_RUN_TOKEN}` },
+      body: JSON.stringify(input),
+    });
+  const briefPath = join(h.root, 'review.txt');
+  writeFileSync(briefPath, brief);
+  const replay = await cli(['task', 'request', '--task', task, '--instruction-file', briefPath, '--agent', member.id,
+    '--review', 'C1', '--op-id', reviewId, '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision)], ownerEnv);
+  assert.equal(replay.outcome.request.runId, reviewRun);
+  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try { assert.match(JSON.stringify(runs.getFileText(reviewRun, 'prompt')), /Review requested: C1/); }
+  finally { runs.close(); }
+
+  const rejected = await write('checklist/ok', { item: 'C1', version: 1, generation: 0 }, ownerEnv);
+  assert.equal(rejected.status, 403, await rejected.text());
+  const unpinned = await write('checklist/ok', { item: 'C1' }, memberEnv);
+  assert.equal(unpinned.status, 400);
+  const passed = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(passed.item.status, 'ok');
+  await cli(['checklist', 'reopen', 'C1'], ownerEnv);
+  const late = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(late.item.status, 'unchecked');
+  assert.deepEqual(late.events.filter((event: { kind: string }) => event.kind === 'ok')
+    .map((event: { detail: { generation: number; receivedGeneration: number } }) =>
+      [event.detail.generation, event.detail.receivedGeneration]), [[0, 0], [0, 1]]);
+
+  const folder = await cli(['check', 'folder', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
+  const catalog = await cli(['check', 'add', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
+    '--how', 'test', '--command', 'node --test', '--when', 'Code changes', '--from', task,
+    '--expected-revision', String(folder.revision)], ownerEnv);
+  const use = await cli(['checklist', 'add', catalog.entry], ownerEnv);
+  assert.equal(use.groups[1].items[0].source.revision, catalog.revision);
+  await cli(['check', 'set', catalog.entry, '--text', 'The focused tests pass', '--project', project,
+    '--expected-revision', String(catalog.revision)]);
+  const failed = await cliRun(server.url, ['checklist', 'test', 'C2', '--', process.execPath,
+    '-e', 'process.stdout.write("試験"); process.exitCode = 3', ''], ownerEnv);
+  assert.equal(failed.code, 3, failed.stderr);
+  const trial = JSON.parse(failed.stdout);
+  assert.equal(trial.item.status, 'ng');
+  assert.equal(trial.item.text, 'The tests pass');
+  assert.equal(trial.events.at(-1).detail.trial.outputChars, 2);
+  assert.equal(trial.events.at(-1).detail.trial.argv.at(-1), '');
+
+  const submission = randomUUID(), fresh = await new ControlTaskStore(h.root).get(task);
+  const reported = await new TaskReportService(h.root).report({ task, state: 'waiting', askTo: 'user',
+    title: 'Check the result', description: 'Accept the result?',
+    values: { decide: [{ decide_question: 'Accept?', decide_kind: 'accept' }] },
+    opId: submission, expectedTaskHash: fresh.hash }, actor, owner);
+  assert.deepEqual(reported.checklist?.summary, { unchecked: 1, ng: 1, ok: 0, excluded: 0 });
+  assert.ok(reported.checklist?.tasks.some(row => row.task === child.id && row.through === 0));
+  const after = await write('checklist/result', { item: 'C2', exitCode: 0, version: 1, generation: 1 }, ownerEnv);
+  assert.equal(after.status, 200, await after.text());
+  const view = await cli(['task', 'get', '--task', task], ownerEnv);
+  assert.deepEqual(view.checklist.items.map((item: { id: string }) => item.id), ['C1']);
+  assert.equal(view.checklist.summary.ok, 1);
+  assert.deepEqual(view.checklistSubmissions[submission], reported.checklist);
 });

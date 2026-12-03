@@ -1,0 +1,228 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
+  type checklistAddInput, type checklistDropInput, type checklistReopenInput, type checklistOkInput,
+  type checklistResultInput, type checklistTestInput, foldSnippet } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { now, type TaskActor } from '@alpacawork/raw';
+import type { z } from 'zod';
+import type { Caller } from './authorize.js';
+import { findChecks, validateCheckMethod } from './check-catalog.js';
+import { appendChecklistEvent, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
+import { TaskTransition, withControlWrite } from './task-transition.js';
+
+type Input<T extends z.ZodType> = Omit<z.output<T>, 'task'>;
+type Change =
+  | { kind: 'add'; input: Input<typeof checklistAddInput> }
+  | { kind: 'drop'; input: Input<typeof checklistDropInput> }
+  | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
+  | { kind: 'ok' | 'ng'; input: Input<typeof checklistOkInput> }
+  | { kind: 'result'; input: Input<typeof checklistResultInput> }
+  | { kind: 'test'; input: Input<typeof checklistTestInput> };
+
+function checklistTask(db: DatabaseSync, task: string, write = false) {
+  const row = db.prepare(`SELECT t.id, t.lifecycle, t.project_task_id, p.external_id AS project
+    FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=? AND t.kind='task'`).get(task);
+  if (!row || write && row.lifecycle !== 'active')
+    throw new Problem(PROBLEM_CODE.notFound, 'Checklist task does not exist or is unavailable', { task });
+  return { uuid: String(row.id), projectUuid: String(row.project_task_id), project: String(row.project) };
+}
+
+function requireItem(items: readonly ChecklistItem[], id: string): ChecklistItem {
+  const item = items.find(each => each.id === id);
+  if (!item) throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist', { item: id });
+  return item;
+}
+
+const reviewPins = (db: DatabaseSync, request: string) => db.prepare(
+  'SELECT item,version,generation FROM checklist_reviews WHERE request_id=? ORDER BY item').all(request);
+
+export function requestReviewItems(db: DatabaseSync, request: string): string[] {
+  return reviewPins(db, request).map(row => 'C' + row.item);
+}
+
+export function recordChecklistReview(db: DatabaseSync, request: string, task: string, ids: readonly string[]) {
+  const { uuid } = checklistTask(db, task, true);
+  const items = checklistItems(eventsOf(db, uuid));
+  const insert = db.prepare('INSERT INTO checklist_reviews(request_id,item,version,generation) VALUES (?,?,?,?)');
+  for (const id of new Set(ids)) {
+    const item = requireItem(items, id);
+    if (item.status === 'excluded' || item.how !== 'review')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'A review request names active independent review items', { item: id });
+    insert.run(request, checklistNumber(id), item.version, item.generation);
+  }
+}
+
+const requestOf = (db: DatabaseSync, run: string) => db.prepare(`SELECT q.id,q.purpose,q.answers_question
+  FROM runs r JOIN requests q ON q.id=r.request_id WHERE r.id=?`).get(Number(run.slice(1)));
+
+function reviewPin(db: DatabaseSync, run: string, item: string): CheckPin | undefined {
+  const request = requestOf(db, run);
+  if (!request) return;
+  const row = db.prepare('SELECT version,generation FROM checklist_reviews WHERE request_id=? AND item=?')
+    .get(request.id!, checklistNumber(item));
+  if (row) return { version: Number(row.version), generation: Number(row.generation) };
+}
+
+export function readChecklist(db: DatabaseSync, task: string, item?: string, caller?: Caller) {
+  const { uuid } = checklistTask(db, task);
+  const events = eventsOf(db, uuid, item === undefined ? undefined : checklistNumber(item));
+  const items = checklistItems(events);
+  if (item !== undefined) {
+    const selected = requireItem(items, item);
+    return { task, item: selected, events,
+      review: caller?.kind === 'run' && caller.taskId === task ? reviewPin(db, caller.runId, item) ?? null : null };
+  }
+  const groups = new Map<string | null, ChecklistItem[]>();
+  for (const entry of items) {
+    const group = entry.path?.split('/')[0] ?? null;
+    const entries = groups.get(group) ?? [];
+    entries.push(entry);
+    groups.set(group, entries);
+  }
+  return { task, summary: checklistSummary(items), groups: [...groups].map(([path, entries]) =>
+    ({ path, summary: checklistSummary(entries), items: entries })) };
+}
+
+/** Only related Requests, decisions and answers can be cited. The admission supplies the original Request for all attempts. */
+function cause(db: DatabaseSync, task: string, run: string, explicit: string | undefined): string | null {
+  if (explicit === undefined) {
+    const request = requestOf(db, run);
+    if (!request) return null;
+    if (request.purpose !== 'return_continuation') return String(request.id);
+    const rows = db.prepare(`SELECT DISTINCT CASE WHEN r.outcome='answer' THEN r.cause_log_id
+        WHEN EXISTS (SELECT 1 FROM result_decisions x WHERE x.source_id=r.cause_log_id) THEN r.cause_log_id
+        ELSE r.request_id END AS cause
+      FROM return_deliveries d JOIN returns r ON r.id=d.return_id
+      WHERE d.wake_request_id=? AND d.released_at IS NULL`).all(request.id!);
+    return rows.length === 1 && rows[0]?.cause ? String(rows[0].cause) : null;
+  }
+  const related = db.prepare(`WITH RECURSIVE ancestry(id,parent_id) AS (
+      SELECT id,parent_id FROM tasks WHERE id=?
+      UNION ALL SELECT t.id,t.parent_id FROM tasks t JOIN ancestry a ON a.parent_id=t.id
+    ), branch(id) AS (
+      SELECT ? UNION ALL SELECT t.id FROM tasks t JOIN branch b ON b.id=t.parent_id
+    ), scope(id) AS (SELECT id FROM ancestry UNION SELECT id FROM branch)
+    SELECT 1 FROM task_log l WHERE l.id=? AND l.task_id IN (SELECT id FROM scope)
+      AND (l.request_id IS NOT NULL OR l.kind IN ('answered','review_approved'))
+    UNION ALL
+    SELECT 1 FROM result_decisions d JOIN tasks t ON t.external_id=d.task_id
+      WHERE (d.id=? OR d.source_id=?) AND t.id IN (SELECT id FROM scope)`)
+    .get(task, task, explicit, explicit, explicit);
+  if (!related) throw new Problem(PROBLEM_CODE.invalidInput, 'Cause must be a related decision, request or answer', { because: explicit });
+  return explicit;
+}
+
+function userApproval(db: DatabaseSync, task: string, because: string | null, addedAt: string): boolean {
+  if (!because) return false;
+  const row = db.prepare(`SELECT coalesce(q.author,json_extract(l.entry,'$.actor')) AS actor
+    FROM task_log l LEFT JOIN requests q ON q.id=l.request_id
+    LEFT JOIN task_log_question link ON link.log_id=l.id
+    LEFT JOIN task_log asked ON asked.id=link.question_log_id
+    WHERE l.id=? AND l.task_id=? AND coalesce(q.submitted_at,l.at)>?
+      AND (q.id IS NOT NULL OR l.kind='answered' AND json_extract(asked.entry,'$.askedTo') IS NULL)`)
+    .get(because, task, addedAt);
+  if (!row?.actor) return false;
+  const actor: TaskActor = JSON.parse(String(row.actor));
+  return actor.kind === 'human' || actor.kind === 'main' && !!actor.quote;
+}
+
+const words = (value: string): Set<string> =>
+  new Set([...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(foldSnippet(value))]
+    .flatMap(part => part.isWordLike ? [part.segment] : []));
+function similarItems(db: DatabaseSync, task: string, project: string, definition: ChecklistDefinition) {
+  const wanted = words(definition.text);
+  return db.prepare(`SELECT t.external_id AS task, e.item,e.detail FROM checklist_events e JOIN tasks t ON t.id=e.task_id
+    WHERE t.project_task_id=? AND t.id!=? AND t.lifecycle='active' AND e.kind='added'
+      AND json_extract(e.detail,'$.source.kind') IN ('policy','instruction')`).all(project, task)
+    .flatMap(row => {
+      const other: ChecklistDefinition = JSON.parse(String(row.detail));
+      const score = definition.how === 'test'
+        ? Number(other.how === 'test' && other.command === definition.command)
+        : [...words(other.text)].filter(word => wanted.has(word)).length;
+      return score ? [{ task: String(row.task), item: 'C' + row.item, text: other.text, score }] : [];
+    }).sort((a, b) => b.score - a.score).slice(0, 5)
+    .map(({ score: _score, ...suggestion }) => suggestion);
+}
+
+function definitions(db: DatabaseSync, project: string, input: Input<typeof checklistAddInput>, because: string | null): ChecklistDefinition[] {
+  const authority = input.source && { kind: input.source, id: input.source === 'policy' ? project : because };
+  if (input.checks) return findChecks(db, project, [...new Set(input.checks)]).map(check => {
+    const { id, revision, catalogRevision, project, path, text, pass, how, command } = check;
+    return { text, pass, how, ...(command === undefined ? {} : { command }), path, source: { kind: 'catalog' as const, check: id, project, revision, catalogRevision, ...(authority && { authority }) } };
+  });
+  const definition: ChecklistDefinition = { text: input.text!, pass: input.pass!, how: input.how!,
+    ...(input.command !== undefined && { command: input.command }), path: input.path ?? null,
+    source: authority ?? { kind: 'instruction', id: because } };
+  validateCheckMethod(definition);
+  return [definition];
+}
+
+function resultFor(db: DatabaseSync, caller: Extract<Caller, { kind: 'run' }>, item: ChecklistItem, change: Extract<Change,
+  { kind: 'ok' | 'ng' | 'result' | 'test' }>, api: boolean) {
+  const { kind, input } = change;
+  const exitCode = kind === 'test' || kind === 'result' ? change.input.exitCode : undefined;
+  const passed = kind === 'ok' || exitCode === 0;
+  const pin = reviewPin(db, caller.runId, item.id);
+  if (passed && item.how === 'review' && (caller.role !== 'worker' || !pin))
+    throw new Problem(PROBLEM_CODE.forbidden, 'Only a member assigned this item in a review request can send OK');
+  if (exitCode !== undefined && item.how !== 'test' || exitCode === undefined && passed && item.how === 'test')
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Send test results with checklist test or checklist result');
+  if (api && (input.version === undefined || input.generation === undefined))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Send the item version and generation at the start of the check');
+  if ((input.version === undefined) !== (input.generation === undefined))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Supply both the version and generation');
+  const received = { version: input.version ?? item.version, generation: input.generation ?? item.generation };
+  if (pin && input.version !== undefined && (pin.version !== received.version || pin.generation !== received.generation))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use the version and generation fixed by the review request');
+  const fixed = pin ?? received;
+  if (fixed.version > item.version || fixed.generation > item.generation)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Checklist result refers to a future version or generation');
+  return { kind: passed ? 'ok' as const : 'ng' as const, detail: { ...fixed,
+    receivedVersion: item.version, receivedGeneration: item.generation, how: item.how,
+    via: api ? 'api' as const : kind, ...(input.note && { note: input.note }),
+    ...(exitCode !== undefined && { exitCode }), ...(kind === 'test' && { trial: change.input.trial }) } };
+}
+
+export function writeChecklist(root: string, taskId: string, change: Change, actor: TaskActor,
+  caller: Extract<Caller, { kind: 'run' }>, opId: string, api = false) {
+  return withControlWrite(root, (tx, db) => {
+    const task = checklistTask(db, taskId, true);
+    const { input } = change;
+    const at = now(), run = caller.runId;
+    const because = change.kind === 'drop' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
+    const events = eventsOf(db, task.uuid);
+    const items = checklistItems(events);
+    if (change.kind === 'add') {
+      let next = items.length + 1;
+      const added = definitions(db, task.project, change.input, because).filter(definition =>
+        definition.source.kind !== 'catalog' || !items.some(item => item.source.kind === 'catalog' &&
+          definition.source.kind === 'catalog' && item.source.check === definition.source.check && item.status !== 'excluded'));
+      for (const detail of added) appendChecklistEvent(db, task.uuid, { kind: 'added', item: next++, at, run, because, detail });
+      return { ...readChecklist(db, taskId), ...(change.input.new && added[0] &&
+        { similar: similarItems(db, task.uuid, task.projectUuid, added[0]) }) };
+    }
+    const item = requireItem(items, change.input.item);
+    const identity = { item: checklistNumber(item.id), at, run, because };
+    const current = { version: item.version, generation: item.generation };
+    let event: NewChecklistEvent;
+    if (change.kind === 'drop') {
+      if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'Checklist item is already excluded');
+      const added = events.find(event => event.kind === 'added' && event.item === identity.item)!;
+      const approved = userApproval(db, task.uuid, because, added.at);
+      if ((item.source.kind === 'instruction' || item.source.kind === 'catalog' && item.source.authority?.kind === 'instruction') && !approved)
+        throw new Problem(PROBLEM_CODE.forbidden, 'Cite the user’s approval with --because before excluding a required instruction');
+      const trigger = change.input.trigger ?? (approved ? 'instruction' : 'found');
+      event = { ...identity, kind: 'dropped', detail: { ...current, reason: change.input.reason, trigger } };
+      new TaskTransition().appendRecord(tx, taskId, { id: opId, at, runId: run, actor, kind: 'reported',
+        title: `Checklist item excluded: ${item.id}`, description: change.input.reason, fromState: null, toState: null,
+        reason: { trigger: { code: trigger, fields: [item.id] } } });
+    } else if (change.kind === 'reopen') {
+      if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be reopened');
+      event = { ...identity, kind: 'reopened', detail: current };
+    } else {
+      event = { ...identity, ...resultFor(db, caller, item, change, api) };
+    }
+    appendChecklistEvent(db, task.uuid, event);
+    return readChecklist(db, taskId, item.id, caller);
+  });
+}

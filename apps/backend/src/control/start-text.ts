@@ -1,3 +1,4 @@
+import type { taskChecklistPreview } from './checklist-events.js';
 import { questionSnapshot } from './question-rules.js';
 import { questionView, incomingQuestions, relevantAnswers } from './question-views.js';
 /**
@@ -236,6 +237,8 @@ const WRITE_GUIDE = section('Writing records', [
 ]);
 
 export type StartTextInput = {
+  checklist?: ReturnType<typeof taskChecklistPreview>;
+  review?: readonly string[];
   source: LaunchSource; taskId: string; responsible: boolean;
   mode: 'new' | 'continue'; at: string; body: string;
   condition?: EstimateCondition;
@@ -288,15 +291,29 @@ const AUTHOR_LINE: Record<RequestAuthor, string> = {
   alpacawork: 'Sent by alpacawork.',
 };
 
+function checklistPart(checklist: StartTextInput['checklist'], review: StartTextInput['review']): Part | null {
+  if (!checklist || !(checklist.items.length || checklist.summary.ok || checklist.summary.excluded || review?.length))
+    return null;
+  const summary = `Unchecked: ${checklist.summary.unchecked}, NG: ${checklist.summary.ng}, OK: ${checklist.summary.ok}`;
+  const assignments = review?.length
+    ? [`Review requested: ${review.join(', ')}. Read each item with alpacawork checklist get <id>.`] : [];
+  const lines = [summary, ...assignments];
+  return {
+    full: () => section('Checklist', [...lines, ...checklist.items.map(item => `- ${item.id} [${item.status}] ${item.text}`)]),
+    short: section('Checklist', [...lines, 'Read the items with alpacawork checklist get.']),
+  };
+}
+
 export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
-  replyLanguage, author }: StartTextInput): string {
+  replyLanguage, author, checklist, review }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
   // A continuation repeats the policy chain only when it changed.
   const policyChanged = !continued || sinceAt === null || chainChanged(tree, task, sinceAt);
   const policy = policyChanged ? policyPart(source, taskId) : null;
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
+  const checks = checklistPart(checklist, review);
   const language = replyLanguage ? languageLine(replyLanguage) : '';
   if (!responsible) {
     const head = `[alpacawork] Request for task ${taskId}. You are a member of this task. Do not change the task's values, state, questions or placements. Put anything you need decided in your final reply, with your result and what you verified. If you have not read the alpacawork skill (including after the conversation was compacted), read it before you go on.\n` + language +
@@ -304,9 +321,9 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
-    const [projects, original, own, above] = fit(head + message + guide,
-      [policy, instructions, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
-    return head + projects + original + own + above + message + guide;
+    const [projects, original, checklistText, own, above] = fit(head + message + guide,
+      [policy, instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
+    return head + projects + original + own + above + checklistText + message + guide;
   }
   const head = continued
     ? `[alpacawork] Request for task ${taskId} (continuing the same conversation). You are the owner of this task. If you have not read the alpacawork skill (including after the conversation was compacted), read it before you go on.\n` +
@@ -319,14 +336,14 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const parent = continued ? null : parentOf(tree, task);
   const openWork = questionPart(source, taskId, sinceAt, carried);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
-  const [projects, kept, questions, obligations, original, own, changes, above, examples] = fit(head + message + guide, [
-    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions,
+  const [projects, kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
+    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
     ownPart(source, task, continued && !source.errors.length ? heldSnapshot : undefined,
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
     condition && (!continued || voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
-  return head + projects + original + own + above + changes + kept + questions + obligations + examples + message + guide;
+  return head + projects + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
 }
 
 /** Open questions are supplied from their logs even after their notification was consumed, including handover. */

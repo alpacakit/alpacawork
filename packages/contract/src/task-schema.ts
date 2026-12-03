@@ -79,20 +79,6 @@ const text = (id: string, title: string, maxChars: number, hint = '', maxItems: 
  * The fields every workspace starts with (shipped). Their definitions are the app's: a workspace sets whether
  * one is required or marks direction (`shippedField`). Their sizes are what a writer aims for; the hints leave the size words to `sizeNote`.
  */
-const CONDITION_SEPARATOR = ' — ';
-export const CONDITION_STATUS_RULE = 'Only the text before the last ` — ` defines the condition. A change after it only updates the status.';
-/** The wording of a done condition, without the status after the last separator. */
-export function conditionWording(value: string): string {
-  const separator = value.lastIndexOf(CONDITION_SEPARATOR);
-  return separator === -1 ? value : value.slice(0, separator);
-}
-
-/** The part of a value whose rewrite changes direction. The done conditions' statuses are progress. */
-export function directionWording(field: string, value: unknown): unknown {
-  return field === 'conditions' && Array.isArray(value) && value.every(item => typeof item === 'string')
-    ? value.map(conditionWording) : value;
-}
-
 export const DEFAULT_FIELDS: readonly FieldDef[] = [
   { ...text('goal', 'Goal', 60, 'One deciding sign that the task is done: what must be in place. Means go in Policy; what not to do goes in Forbidden.'), direction: true },
   { ...text('policy', 'Policy', 60, 'Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.', 5), direction: true },
@@ -101,7 +87,6 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   text('conclusion', 'Conclusion', 120, 'What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.', null, true),
   text('remaining', 'Remaining work', 80, 'One per piece of work left: `<what> — <who / waiting for what>` (the condition to resume). Steps and commands go in files in the task folder. Remove what is done.', 5),
   text('left_running', 'Running processes', 100, 'One per thing running now: what, where, when it stops, and the one command that stops it. Write `none` if there is none. How to restart and clean up goes in files in the task folder.', 3, true),
-  { ...text('conditions', 'Done conditions', 100, 'One per condition: `<condition> — met|not met|unchecked (where the evidence is)`. ' + CONDITION_STATUS_RULE + ' Evidence details and test counts go in the linked file.', 6), direction: true },
   text('artifact', 'Deliverables', 100, 'One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.', 8),
   text('pr', 'PR (MR)', 100, 'Only when a PR (MR) was opened: one URL per PR.', 15),
   { id: 'decide', title: 'Questions', type: 'schema', many: true, required: false, direction: false, maxChars: null, maxItems: 7,
@@ -143,7 +128,7 @@ const howToWrite = (def: FieldDef, ...before: string[]) => [...before, sizeNote(
 const over = (size: number, unit: string) => `At most ${hardLimit(size)} ${unit} (aim for about ${size})`;
 /** The schema of a project that has none of its own and none above it. */
 export const DEFAULT_SCHEMA: readonly string[] = ['goal', 'policy', 'forbidden', 'user_instructions', 'conclusion', 'remaining',
-  'left_running', 'conditions', 'artifact', 'pr', 'decide', 'notes'];
+  'left_running', 'artifact', 'pr', 'decide', 'notes'];
 const SHIPPED: ReadonlyMap<string, FieldDef> = new Map(DEFAULT_FIELDS.map(def => [def.id, def]));
 export const isDefaultField = (id: string) => SHIPPED.has(id);
 /** What of a shipped field's definition is the app's and never changes: everything but `required` and `direction`. */

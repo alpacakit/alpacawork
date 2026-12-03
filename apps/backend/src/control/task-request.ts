@@ -67,7 +67,7 @@ export class TaskRequestService {
     const { expectedTaskHash, expectedPlacementRevision } = input;
     const { ignoredDecision, ...request } = await new RequestService(this.root).request({ taskId: input.task, body: input.body, requestId: input.opId,
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
-      targetPlacementId: input.agent, mode: input.newConversation ? 'new' : undefined,
+      targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
       selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,

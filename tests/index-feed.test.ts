@@ -357,7 +357,7 @@ test('a closing serve answers a request on a connection it still holds as unavai
 test('the opened view and search answer from the served tree', async t => {
   const h = await setup(t);
   // A new title and values: two records, so History pages.
-  const values = { goal: 'Ship it', conditions: ['Works', 'Tested'], notes: 'Needle in the body\nSecond line' };
+  const values = { goal: 'Ship it', remaining: ['Works', 'Tested'], notes: 'Needle in the body\nSecond line' };
   await h.tasks.update({ id: h.child.id, title: 'Child task', values, expectedTaskHash: h.child.hash });
   const app = await h.start();
   const tree = controlTreeSchema.parse(await readControlTree(h.root));

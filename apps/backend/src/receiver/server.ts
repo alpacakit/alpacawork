@@ -796,6 +796,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           }
           const values = route.method === 'GET' ? route.input.parseQuery(c.req.queries()) : route.input.parse(rawValues!);
           const requestContext = { ...context, caller: () => callerOf(c.req.raw), cwd,
+            cliTransport: c.req.header('x-alpacawork-client') === 'cli',
             readFrame: context.readFrame,
             readLive: async () => {
               await context.readFrame!();

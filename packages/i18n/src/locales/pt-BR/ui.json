@@ -238,10 +238,6 @@
       "hint": "O que a tarefa pai e a lista precisam saber, em 3 frases: o que foi encontrado, o que foi decidido, a recomendação e se há uma resposta pendente. Detalhes de tela e números vão nas notas ou nas entregas. Não repita o que uma pergunta já diz.",
       "title": "Conclusão"
     },
-    "conditions": {
-      "hint": "Uma linha por condição: `<condição> — atendida|não atendida|não verificada (onde está a evidência)`. O texto antes do último ` — ` define a condição. Alterações depois do separador atualizam apenas o estado. Detalhes da evidência e contagens de testes vão no arquivo vinculado.",
-      "title": "Condições de conclusão"
-    },
     "decide": {
       "hint": "Escreva somente quando algo precisa ser decidido. Uma pergunta por vez: o que decidir, as opções (nome e descrição) e uma nota. Os números seguem a ordem. A primeira palavra do nome de uma opção (até o primeiro espaço) vira o botão e a palavra da resposta; não a repita dentro de uma pergunta e não comece um nome com `stop` ou `other`, que o app reserva. A resposta chega como `<número>-<primeira palavra do nome>` com as palavras que forem acrescentadas; `<número>-other` diz que nenhuma das opções serve, com o que fazer no lugar. Limpe com null depois da resposta.",
       "title": "Perguntas"

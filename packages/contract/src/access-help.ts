@@ -67,7 +67,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   ],
   'task.request': [
     example('task.request', 'Instruction to responsible', {}),
-    example('task.request', '--agent <member>', { agent: 'P4' }, { worker: true }),
+    example('task.request', '--agent <member> (including --review)', { agent: 'P4' }, { worker: true }),
     example('task.request', 'Instruction to failed user-requested Task', {}, {}, failure),
   ],
   'task.decide': [example('task.decide', 'Record a result decision'), example('task.decide', 'Accept a review (person or coordinator)', {}, {}, review)],
@@ -97,6 +97,15 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'settings.get': [{ label: 'Read the person\'s settings', action: { name: 'settings.read' } }],
   'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } }],
   'coordinator message.set': [{ label: 'Set the Tasks of a message', action: { name: 'coordinator.message' } }],
+  'check.list': readUp, 'check.get': readUp, 'checklist.get': read,
+  'check.add': [{ label: 'Register a check in this project', action: { name: 'check.register' } }],
+  'check.folder': [{ label: 'Create a folder in this project', action: { name: 'check.register' } }],
+  'check.set': [{ label: 'Change a check', action: { name: 'check.manage' } }],
+  'check.delete': [{ label: 'Delete a check', action: { name: 'check.manage' } }],
+  ...Object.fromEntries(['add', 'drop', 'reopen'].map(name =>
+    ['checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
+  ...Object.fromEntries(['ok', 'ng', 'result', 'test'].map(name =>
+    ['checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),
   'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.read' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
   'snippet.set': [{ label: 'Add or change a snippet', action: { name: 'snippet.set' } }],

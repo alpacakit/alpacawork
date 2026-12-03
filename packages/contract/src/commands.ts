@@ -1,3 +1,7 @@
+import { checkListInput, checkGetInput, checkFolderInput, checkAddInput, checkSetInput, checkDeleteInput,
+  checklistGetInput, checklistAddInput, checklistDropInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistResultInput, checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
+  checklistReadResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
@@ -29,7 +33,7 @@ import { serverSettingsSchema } from './server-settings.js';
 import { z } from 'zod';
 import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
-  fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS, CONDITION_STATUS_RULE } from './task-schema.js';
+  fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
@@ -55,6 +59,8 @@ export type CommandOption = {
   jsonScalar?: true;
   queryCount?: true;
   local?: true;
+  apiOnly?: true;
+  allowZero?: true;
 };
 export function commandFlag(option: Pick<CommandOption, 'key' | 'kind'>): string {
   return '--' + option.key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) +
@@ -83,6 +89,8 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
+  check: 'Checks available to a project',
+  checklist: 'Required checks and results for a task',
   snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
@@ -93,13 +101,27 @@ const groups: Readonly<Record<string, string>> = {
 export const cliWriteHelp = 'Writes use a fresh operation ID unless you supply --op-id. After an unknown result the CLI tries the same request up to 3 times total within 65 seconds. Specify --op-id to check after process loss. Automatic IDs are not saved. An unknown-result error includes the ID and check command.';
 
 const option = (kind: CommandOption['kind']) =>
-  (key: string, description: string, extra: Pick<CommandOption, 'nullable' | 'local' | 'jsonScalar' | 'queryCount' | 'cliDetail'> = {}): CommandOption =>
+  (key: string, description: string, extra: Pick<CommandOption, 'nullable' | 'local' | 'jsonScalar' | 'queryCount' | 'cliDetail' | 'allowZero'> = {}): CommandOption =>
     ({ key, description, kind, ...extra });
 const text = option('text'), number = option('number'), boolean = option('boolean'), json = option('json');
 const list = (key: string, description: string) =>
   option('list')(key, description, { cliDetail: 'Repeatable or comma-separated.' });
 const file = (key: string, max: number, description: string, jsonFile?: true): CommandOption =>
   ({ key, description, cliDetail: 'Use an absolute path to a regular UTF-8 file (a pipe such as /dev/fd/N is refused), or - for stdin (one option per command).', kind: 'file', max, jsonFile });
+const checkProject = text('project', 'Project ID (default: the Run’s project or the project for the current directory)');
+const checklistTask = text('task', 'Task ID (default: the Run’s task)');
+const checkItem = text('item', 'Checklist item ID');
+const checkKey = text('check', 'Catalog check ID');
+const checkPath = text('path', 'Slash-separated folder path');
+const checkWhen = text('when', 'When this check or folder is relevant');
+const checkRevision = number('expectedRevision', 'Current catalog revision of this project from check list', { allowZero: true });
+const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pass criterion'),
+  text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
+const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('from', 'Source Task IDs')];
+const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
+const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
+const checkResultOptions = [checklistTask, checkItem, ...checkPin, checkCause, text('note', 'Evidence or reason')];
+const checkExitCode = number('exitCode', 'Process exit code', { allowZero: true });
 const help = (...lines: string[]) => `\n${lines.join('\n')}`;
 /** What one compaction costs, wherever a command can ask for it. */
 const COMPACTION_COST = 'Each compaction spends tokens: the model reads the conversation (about its current size, up to the context ' +
@@ -188,8 +210,7 @@ const causeMeanings = [...meanings('cause', REASON_MEANINGS.cause), ...meanings(
 const takenMeanings = [...meanings('decision', REASON_MEANINGS.taken), ...causeMeanings];
 const placementMeanings = meanings('placed-as', REASON_MEANINGS.placedAs);
 const directionGuide = [
-  `An AI changing an existing direction field supplies --trigger. Default fields: ${DEFAULT_DIRECTION_FIELDS.join(', ')}. Updating only a done condition's status needs no trigger.`,
-  CONDITION_STATUS_RULE,
+  `An AI changing an existing direction field supplies --trigger. Default fields: ${DEFAULT_DIRECTION_FIELDS.join(', ')}.`,
   ...meanings('trigger', REASON_MEANINGS.trigger),
 ];
 const TAKEN_GUIDE = 'Did you use the result as it is? Yes → adopted; no → fix, redo or dropped with --cause.';
@@ -221,6 +242,7 @@ const taskReasonViewSchema = z.strictObject({
   question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
 const taskGetResultSchema = z.looseObject({
+  checklist: checklistPreviewSchema.optional(), checklistSubmissions: z.record(z.string(), checklistSubmissionSchema).optional(),
   task: z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
     title: z.string(), state: taskStateSchema, baseState: taskStateSchema, hold: z.boolean(),
@@ -463,6 +485,7 @@ const definitions = {
     taskId,
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
     text('agent', 'Member placement receiving the instruction'),
+    list('review', 'Independent review item IDs for that member'),
     boolean('newConversation', 'Begin a new conversation'),
     boolean('compact', 'Compact the conversation before this instruction (it spends tokens; see below)'),
     text('compactFocus', 'What the compaction\'s summary should keep in focus (Claude, Copilot and pi)'),
@@ -681,6 +704,27 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
+  'check/list': command('read', 'List or search checks in the project and its ancestors', checkListInput,
+    [checkProject, text('under', 'Folder to open'), text('search', 'Search words')], { output: checkListResultSchema }),
+  'check/get': command('read', 'Read one catalog check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
+  'check/folder': command('write', 'Create or update a catalog folder', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
+  'check/add': command('write', 'Register a check in the project catalog', checkAddInput, [checkProject, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
+  'check/set': command('write', 'Change a catalog check', checkSetInput, [checkProject, checkKey, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
+  'check/delete': command('write', 'Remove a check from the catalog', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/get': command('read', 'Read checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
+  'checklist/add': command('write', 'Add catalog checks or one task-specific check', checklistAddInput,
+    [checklistTask, list('checks', 'Catalog check IDs'), boolean('new', 'Add one task-specific check'),
+      ...checkDefinitionOptions, checkPath, text('source', 'Source: policy or instruction (default)'), checkCause], { output: checklistReadResultSchema }),
+  'checklist/drop': command('write', 'Mark an item out of scope', checklistDropInput, [checklistTask, checkItem,
+    text('reason', 'Why the check no longer applies'), text('trigger', 'Reason for a direction change'), checkCause], { output: checklistReadResultSchema }),
+  'checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
+  'checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
+  'checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
+  'checklist/result': command('write', 'Report the exit code of a test run by another program', checklistResultInput,
+    [...checkResultOptions, checkExitCode], { output: checklistReadResultSchema }),
+  'checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
+    [checklistTask, checkItem, checkCause, text('note', 'Evidence or reason'),
+      ...[...checkPin, checkExitCode, json('trial', 'Captured test execution')].map(option => ({ ...option, apiOnly: true as const }))], { output: checklistReadResultSchema, cliHelp: '\nPass the command and its arguments after --.' }),
   'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
     text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
   ], { output: snippetListResponseSchema, help: help(
@@ -753,7 +797,7 @@ function parametersOf(command: Command): ParameterSet {
       ? codecs.json(z.json())
       : option.kind === 'boolean' ? codecs.boolean()
       : option.kind === 'number' && !option.queryCount
-        ? codecs.positiveInteger()
+        ? option.allowZero ? codecs.json(z.number().int().nonnegative()) : codecs.positiveInteger()
       : option.kind === 'list' ? codecs.stringList()
       : codecs.string();
     return { name: option.key, description: option.description, codec,

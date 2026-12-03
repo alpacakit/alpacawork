@@ -101,7 +101,6 @@ function generate(root: string, spec: Spec) {
         policy: ['Measure first, then change one thing at a time'],
         ...state === 'done' ? { conclusion: `Synthetic task ${n} is done; the fictional numbers met the target.` } : {},
         remaining: state === 'done' ? [] : [`Check the result of synthetic task ${n} — the owner`],
-        conditions: [`The fictional measurement passes — ${state === 'done' ? 'met' : 'unchecked'}`],
         notes,
       };
       for (const [field, entry] of Object.entries(values))

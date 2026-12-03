@@ -238,10 +238,6 @@
       "hint": "Lo que la tarea superior y la lista necesitan saber, en 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
       "title": "Conclusión"
     },
-    "conditions": {
-      "hint": "Una por condición: `<condición> — cumplida|no cumplida|sin comprobar (dónde está la evidencia)`. El texto anterior al último ` — ` define la condición. Los cambios después del separador solo actualizan el estado. Los detalles de la evidencia y el número de pruebas van en el archivo enlazado.",
-      "title": "Condiciones de finalización"
-    },
     "decide": {
       "hint": "Escribe solo cuando haya algo que decidir. Una pregunta cada vez: qué decidir, las opciones (nombre y descripción) y una nota. Los números siguen el orden. La primera palabra del nombre de una opción (hasta su primer espacio) pasa a ser su botón de respuesta y su palabra de respuesta; no la repitas dentro de una misma pregunta y no empieces un nombre con `stop` ni `other`, que la app reserva. La respuesta llega como `<número>-<primera palabra del nombre>` junto con lo que se haya añadido; `<número>-other` indica que no vale ninguna de las opciones e incluye qué hacer en su lugar. Vacía el campo con null cuando se haya respondido.",
       "title": "Preguntas"

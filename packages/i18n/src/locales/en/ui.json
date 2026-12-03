@@ -229,10 +229,6 @@
       "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
     },
-    "conditions": {
-      "hint": "One per condition: `<condition> — met|not met|unchecked (where the evidence is)`. Only the text before the last ` — ` defines the condition. A change after it only updates the status. Evidence details and test counts go in the linked file.",
-      "title": "Done conditions"
-    },
     "decide": {
       "hint": "Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.",
       "title": "Questions"

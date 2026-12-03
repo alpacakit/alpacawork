@@ -1,0 +1,116 @@
+import { z } from 'zod';
+import { TRIGGERS } from '@alpacawork/raw/reasons';
+import { taskIdSchema } from './fields.js';
+
+const text = z.string().trim().min(1).max(8000);
+const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
+export const checkIdSchema = z.string().regex(/^K[1-9][0-9]*$/u);
+export const checklistIdSchema = z.string().regex(/^C[1-9][0-9]*$/u);
+export const checkPathSchema = line.refine(path => path.split('/').every(part =>
+  part.length > 0 && part === part.trim() && part !== '.' && part !== '..'), 'Use a slash-separated folder path');
+const how = z.enum(['review', 'self', 'test']);
+export const checkMethodSchema = z.preprocess(value => {
+  if (value === '別のAI' || value === '別の AI') return 'review';
+  if (value === '作業したAI' || value === '作業した AI') return 'self';
+  if (value === '試験') return 'test';
+  return value;
+}, how);
+const revision = z.number().int().nonnegative();
+const version = revision.min(1);
+const command = z.string().trim().min(1).max(8000);
+const definition = { text: line, pass: text, how: checkMethodSchema, command: command.optional() };
+const catalog = { path: checkPathSchema, ...definition, when: line, from: z.array(taskIdSchema).min(1).max(50) };
+const project = taskIdSchema.optional();
+const expectedRevision = revision;
+export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), search: line.optional() });
+export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
+export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
+export const checkAddInput = z.strictObject({ project, ...catalog, expectedRevision });
+export const checkSetInput = z.strictObject({ project, check: checkIdSchema,
+  ...z.object(catalog).partial().shape, expectedRevision });
+export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision });
+const task = taskIdSchema.optional();
+const because = line.optional();
+const item = { task, item: checklistIdSchema };
+export const checklistGetInput = z.strictObject({ task, item: checklistIdSchema.optional() });
+export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdSchema).min(1).max(50).optional(),
+  new: z.boolean().optional(), ...z.object(definition).partial().shape, path: checkPathSchema.optional(),
+  source: z.enum(['policy', 'instruction']).optional(), because }).superRefine((value, ctx) => {
+  const own = value.new === true;
+  if (own ? value.checks || !value.text || !value.pass || !value.how :
+    !value.checks || value.text || value.pass || value.how || value.command || value.path) {
+    ctx.addIssue({ code: 'custom', message: 'Supply check IDs, or --new with --text, --pass and --how' });
+  }
+});
+export const checklistDropInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
+export const checklistReopenInput = z.strictObject({ ...item, because });
+const pinned = { version, generation: revision };
+export const checklistOkInput = z.strictObject({ ...item, because, note: text.optional(), ...pinned });
+export const checklistNgInput = checklistOkInput;
+export const testArgvSchema = z.tuple([z.string().min(1).max(8000)], z.string().max(8000));
+export const trialSchema = z.strictObject({
+  id: z.uuid(), startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }),
+  argv: testArgvSchema, commit: z.string().regex(/^[a-f0-9]{40,64}$/u).nullable(),
+  dirty: z.boolean().nullable(), outputChars: revision,
+}).refine(trial => Date.parse(trial.startedAt) <= Date.parse(trial.endedAt), 'The execution ends after it starts');
+export const checklistResultInput = z.strictObject({ ...item, ...pinned, exitCode: revision.max(255), because, note: text.optional() });
+export const checklistTestInput = checklistResultInput.extend({ trial: trialSchema });
+
+const storedDefinition = { text: z.string(), pass: z.string(), how, command: z.string().optional() };
+const catalogSummary = z.strictObject({ id: checkIdSchema, project: taskIdSchema, path: checkPathSchema, text: line, when: line });
+const catalogFolder = z.strictObject({ path: checkPathSchema, when: line, project: taskIdSchema, count: revision });
+export const checkListResultSchema = z.strictObject({
+  projects: z.array(z.strictObject({ project: taskIdSchema, revision })), folders: z.array(catalogFolder),
+  checks: z.array(catalogSummary), splitSuggested: z.boolean(),
+});
+export const catalogCheckSchema = catalogSummary.extend({ ...storedDefinition, from: z.array(taskIdSchema), revision: version, catalogRevision: version });
+export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema });
+export const checkWriteResultSchema = z.strictObject({
+  project: taskIdSchema, revision: version, entry: z.string(), checks: z.array(catalogSummary).optional(),
+});
+export const checklistDefinitionSchema = z.strictObject({ ...storedDefinition,
+  path: checkPathSchema.nullable(), source: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('catalog'), check: checkIdSchema, project: taskIdSchema,
+      revision: version, catalogRevision: version,
+      authority: z.strictObject({ kind: z.enum(['policy', 'instruction']), id: z.string().nullable() }).optional() }),
+    z.strictObject({ kind: z.enum(['policy', 'instruction']), id: z.string().nullable() }),
+    z.strictObject({ kind: z.literal('migration'), original: z.string() }),
+  ]),
+});
+export const checklistPinSchema = z.strictObject(pinned);
+const status = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
+export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status, reason: text.optional() });
+const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }), run: z.string().nullable(), because: z.string().nullable() };
+export const checklistEventSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...event, kind: z.literal('added'), detail: checklistDefinitionSchema }),
+  z.strictObject({ ...event, kind: z.literal('dropped'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
+  z.strictObject({ ...event, kind: z.literal('reopened'), detail: checklistPinSchema }),
+  z.strictObject({ ...event, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
+    receivedVersion: version, receivedGeneration: revision, how,
+    via: z.enum(['ok', 'ng', 'result', 'test', 'api', 'migration']), note: text.optional(),
+    exitCode: revision.max(255).optional(), trial: trialSchema.optional(),
+  }) }),
+]);
+export type CheckMethod = z.infer<typeof how>;
+export type CheckDefinition = { text: string; pass: string; how: CheckMethod; command?: string };
+export type CatalogCheck = z.output<typeof catalogCheckSchema>;
+export type ChecklistDefinition = z.output<typeof checklistDefinitionSchema>;
+export type CheckStatus = z.output<typeof status>;
+export type CheckPin = z.output<typeof checklistPinSchema>;
+export type ChecklistItem = z.output<typeof checklistItemSchema>;
+export type ChecklistSummary = z.output<typeof checklistSummarySchema>;
+export const checklistSummarySchema = z.strictObject({ unchecked: revision, ok: revision, ng: revision, excluded: revision });
+export const checklistId = (number: number) => 'C' + number;
+export const checklistNumber = (id: string) => Number(id.slice(1));
+
+export const checklistSubmissionSchema = z.strictObject({
+  tasks: z.array(z.strictObject({ task: taskIdSchema, through: revision })), summary: checklistSummarySchema,
+});
+
+export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
+  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
+const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
+export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
+  similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional() });
+export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
+export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });

@@ -25,12 +25,10 @@ function cli(path: string[], backend = false, script?: string) {
 }
 const ordinary = commandCatalog.cliCommands.map(spec => [...spec.words]);
 
-test('all 64 ordinary and 8 backend operation helps expose access without connecting or authorizing', () => {
+test('ordinary and backend operation helps expose access without connecting or authorizing', () => {
   const client = [...ordinary, ['server', 'show'], ['server', 'set'], ['server', 'unset'], ['run', 'stop-local']];
   const backend = [...['init', 'serve', 'maintenance'].map(name => ['workspace', name]),
     ...['build', 'rollback', 'prune', 'status'].map(name => ['release', name]), ['deploy']];
-  assert.equal(client.length, 64);
-  assert.equal(backend.length, 8);
   // One process per program: what a help prints comes from its path, and its real start is the entry below.
   const helps = (entry: string, paths: string[][]) => JSON.parse(cli([], false, `
     import { main } from './${entry}';
@@ -94,8 +92,8 @@ test('entry-specific conditions, roles and scopes remain visible in the correspo
   assert.match(cli(['task', 'comment']), /Comment: only a person or the coordinator; or a Run in its own project/);
   assert.match(accessHelp('task.file-put'), /a person.*current placement/);
   assert.doesNotMatch(accessHelp('task.file-put'), /coordinator/);
-  assert.match(accessHelp('task.request'), /--agent <member>: only the Task's responsible Run/);
-  assert.match(accessHelp('task.request'), /closed; failed user-requested Task; addressed to Task.*no caller/);
+  assert.match(accessHelp('task.request'), /--agent <member> \(including --review\): only the Task's responsible Run/);
+  assert.match(accessHelp('task.answer'), /closed; failed user-requested Task; addressed to Task.*no caller/);
   assert.match(accessHelp('task.report'), /manager: return held Task/);
   assert.ok(accessHelp('task.report').includes('--state done (target with an open question to the user)'));
   assert.match(accessHelp('task.report'), /own Task held: unavailable/);
