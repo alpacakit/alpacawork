@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { PlacementDTO } from "@alpacawork/contract/control";
-import { agentModelName, modelLabel, placementAgentLabel, selectionAgentLabels, visibleAgentNames } from "../src/domain/agent-label";
+import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, selectionAgentLabels, visibleAgentNames } from "../src/domain/agent-label";
 import { indexPeople } from "../src/domain/people";
 import { at, dto, indexOf, run, tree } from "./fixtures";
 
@@ -77,6 +77,12 @@ test("a placement shows the newest Run's frozen model and effort, or its profile
   expect(placementAgentLabel(placement, launched)).toBe("gpt-6-astra(high)");
   const unstarted = indexPeople(indexOf(tree({ placements: [placement] })));
   expect(placementAgentLabel(placement, unstarted)).toBe("codex(not started)");
+});
+
+test("the model named null stays distinct from a Run with no model", () => {
+  const runs = [run("R1", { modelId: null, effort: null }), run("R2", { modelId: "null", effort: null })];
+  const people = indexPeople(indexOf(tree({ runs })));
+  expect(peopleAgentNames(people)).toEqual(runs.map(({ modelId, effort, agent }) => agentModelName(modelId, effort, agent)));
 });
 
 test("selection labels add only enough placement ID to distinguish identical visible choices", () => {

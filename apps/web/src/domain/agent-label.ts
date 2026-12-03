@@ -87,12 +87,14 @@ export function peopleAgentNames(people: Pick<PeopleIndex, "placements" | "runsB
   if (known && known.language === language) return known.names;
   const byFull = new Map<string, Exclude<ModelName, string>>();
   // Many Runs share a model, effort and agent: each such name is made once.
-  const seen = new Set<string>();
+  const namesBySelection = new Map<string, Exclude<ModelName, string>>();
   for (const runs of people.runsByPlacement.values()) for (const run of runs) {
-    const key = `${run.modelId}\0${run.effort}\0${run.agent}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const name = agentModelName(run.modelId, run.effort, run.agent);
+    const key = JSON.stringify([run.modelId, run.effort, run.agent]);
+    let name = namesBySelection.get(key);
+    if (!name) {
+      name = agentModelName(run.modelId, run.effort, run.agent);
+      namesBySelection.set(key, name);
+    }
     byFull.set(name.full, name);
   }
   for (const placement of people.placements.values()) {

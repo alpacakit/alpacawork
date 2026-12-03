@@ -85,6 +85,7 @@ node --import ./e2e/guard-loader.mjs e2e/perf/history-flow.ts --release <built c
 
 `live-watch.ts` keeps the detail of the same History as `history-flow.ts` open while its owner's and member's Runs write what they do as an agent would
 (a step starting or ending, with its output counted), every `--every` ms each, and presses nothing: it measures what the screen redraws on its own for `--span` ms (default 9 s).
+The task is in the working section of the list. Each round records how many updates each Run sent and checks that its latest note and the desktop row's output speed are visible.
 `quiet` holds the same screen with no writes, as the floor. Width 1440×900, CPU 4× by default. For before/after, run the same script alternately, switching `--release`.
 `--counts` (with a `--mode profiling` build) adds per-component renders, the components each update woke (`origins`), which of their hooks changed (`hooks`)
 and what each waking cost with all it drew below (`cost`); `--profile` adds the hottest functions. Read times from a run without them.
