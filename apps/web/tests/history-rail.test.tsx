@@ -146,3 +146,14 @@ test("an open row's copy stands on its head line, taking no line of its own; a c
   expect(copy.parentElement?.querySelector(":scope > button[aria-expanded='true']")).not.toBeNull();
   expect(within(row("R1")).queryByRole("button", { name: "Copy" })).toBeNull();
 });
+
+test("an address naming a dialogue opens its reply's row with your words", async () => {
+  const { row } = await twoTurns();
+  const words = row("D0"), key = words.dataset.reportKey!;
+  const reply = document.querySelector<HTMLElement>(`li[data-reply-of="${key}"]`)!;
+  const head = (li: HTMLElement) => li.querySelector(":scope > article > [data-record] > div > button[aria-expanded]")!;
+  expect(head(reply).getAttribute("aria-expanded")).toBe("false");
+  act(() => useViewStore.getState().setEvent(key));
+  await waitFor(() => expect(head(words).getAttribute("aria-expanded")).toBe("true"));
+  expect(head(reply).getAttribute("aria-expanded")).toBe("true");
+});

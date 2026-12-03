@@ -63,7 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
+import { dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -421,7 +421,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useEffect(() => {
     const row = event ? rows.find(each => each.key === targets.get(event)) : undefined;
     if (!row) return;
-    setChosen(now => now.get(row.key) ? now : new Map(now).set(row.key, true));
+    setChosen(now => opened(now, row));
   }, [rows, targets, event, setChosen]);
   /** Which of a turn's work stands open is kept with the rows, so a step shown again lays it out as it was read. */
   const workOpen = useMemo(() => {
@@ -476,7 +476,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       useViewStore.getState().setEvent(picked);
       const card = targets.get(picked);
       const held = card ? rows.find(row => row.key === card) : undefined;
-      if (held) setChosen(now => new Map(now).set(held.key, true));
+      if (held) setChosen(now => opened(now, held));
       const jump = ++jumps.current, lit = card ?? picked;
       setFlash({ key: lit, jump, landed: false });
       const landed = () => setFlash(now => now?.jump === jump ? { ...now, landed: true } : now);
@@ -670,6 +670,15 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
 });
 
 const NO_ROWS: readonly HistoryRow[] = [];
+/**
+ * The rows a record named by the URL or a jump opens: its own, and a dialogue's reply too, which stands on its own row
+ * over your words (dialogueRows) and is what the dialogue is read for. Already open (pressed open, which names it too),
+ * the record leaves its reply as it is.
+ */
+function opened(now: ReadonlyMap<string, boolean>, row: HistoryRow): ReadonlyMap<string, boolean> {
+  if (now.get(row.key)) return now;
+  return new Map([...now, ...[row.key, ...dialogueRows(row) ? [replyKey(row.key)] : []].map(key => [key, true] as const)]);
+}
 
 /**
  * Each party's colour on the rail, as its tags and the work's lines have it: you and the Coordinator their own, the
