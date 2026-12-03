@@ -132,7 +132,7 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   const flowOf = (report: ReportEvent) => reportFlow(report, open, taskOf);
   const shown: Said[] = [];
   const show = (report: ReportEvent) => shown.push({ report, flow: flowOf(report) });
-  // A dialogue is one row: your words, and the Coordinator's reply under them (its body).
+  // A dialogue is one record: your words, and the Coordinator's reply as its body; the rail draws each on its own row (dialogueRows).
   for (const report of reports) if (displayKind(report) !== 'record') show(report);
   const answers = new Map<string, Said>();
   const questions = new Map<string, string>();

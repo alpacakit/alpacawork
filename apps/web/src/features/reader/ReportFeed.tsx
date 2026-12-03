@@ -687,9 +687,11 @@ function opened(now: ReadonlyMap<string, boolean>, row: HistoryRow): ReadonlyMap
 const TINT = { you: "[--tint:var(--party-you)]", coordinator: "[--tint:var(--party-coordinator)]", self: "[--tint:var(--ink)]", member: "[--tint:var(--muted)]",
   child: "[--tint:var(--muted)]", parent: "[--tint:var(--muted)]", other: "[--tint:var(--muted)]", done: "[--tint:var(--done)]", live: "[--tint:var(--working)]" } as const;
 type Tint = keyof typeof TINT;
-/** Each party's colour itself, for a line carried on in the colour of what stands above it (RailLine's `above`, RailJoin). */
-const TINT_COLOUR: Record<Tint, string> = { you: "var(--party-you)", coordinator: "var(--party-coordinator)", self: "var(--ink)", member: "var(--muted)",
-  child: "var(--muted)", parent: "var(--muted)", other: "var(--muted)", done: "var(--done)", live: "var(--working)" };
+/**
+ * Each party's colour itself, for a line carried on in the colour of what stands above it (RailLine's `above`, RailJoin):
+ * read from TINT, whose classes stay written out whole so the styles are found in them.
+ */
+const TINT_COLOUR = Object.fromEntries(Object.entries(TINT).map(([tint, set]) => [tint, set.slice("[--tint:".length, -1)])) as Record<Tint, string>;
 const tintOf = (row: HistoryRow): Tint => row.report.finish ? "done" : row.flow.from.role === "member" ? "member" : row.flow.from.party;
 /** The colour a place's line is drawn in: its row's sender's; the work the owner's, or while its card stands for it (`carded`) the colour of work going on. */
 const placeTint = (place: { row: HistoryRow | null }, carded: boolean): Tint => place.row ? tintOf(place.row) : carded ? "live" : "self";
@@ -757,6 +759,7 @@ function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
  * (when it started, what it is, whose), and the work under it. Under the report or question it produced it stands folded
  * to its head line (`hang`); until one comes it stands open, above the record it is of. Who it went to is the owner
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
+ * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
 const WorkRow = memo(function WorkRow({ at, hands, fed, apart, above, ...turn }: TurnWorkProps & RailPlace & { at: string }) {
   const { reader: t } = useFeedWords();
@@ -768,7 +771,6 @@ const WorkRow = memo(function WorkRow({ at, hands, fed, apart, above, ...turn }:
     <article data-record className="group/row relative pb-1">
       <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
- * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: t("reportFeed.row.party.self") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
@@ -1220,7 +1222,8 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>;
 }
 /**
- * The column's top card while work goes on, here or below, and the turn it is for: one place for the same work. The
+ * The card of the work going on, here or below, and the turn it is for: one place for the same work. It stands at the top
+ * of the column until its turn is drawn, then in that turn under its divider (WorkingCard's `place`). The
  * responsible person (whom the input sends to; otherwise the first member) leads: how long they have worked, their latest
  * words in two lines, their model, and their latest step on one line (RunSteps); a press opens the words whole. Then each
  * other person at work, what they were asked for and what they last said (LivePerson); each Task below with someone at
