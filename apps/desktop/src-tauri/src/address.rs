@@ -12,6 +12,7 @@ pub enum AddressError {
     Empty,
     Invalid(String),
     UnsupportedScheme(String),
+    Credentials,
     NotUnicode,
     TooManyArguments,
 }
@@ -30,6 +31,7 @@ impl fmt::Display for AddressError {
                 f,
                 "only addresses that start with http:// or https:// can be opened: {input}"
             ),
+            Self::Credentials => f.write_str("enter an address without a username or password"),
             Self::NotUnicode => f.write_str("the address is not valid text"),
             Self::TooManyArguments => f.write_str("give at most one web address"),
         }
@@ -50,6 +52,9 @@ pub fn parse(input: &str) -> Result<Url, AddressError> {
         return Err(AddressError::Empty);
     }
     let url = Url::parse(input).map_err(|_| AddressError::Invalid(input.to_owned()))?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(AddressError::Credentials);
+    }
     match url.scheme() {
         "http" | "https" if url.has_host() => Ok(url),
         "http" | "https" => Err(AddressError::Invalid(input.to_owned())),
@@ -100,6 +105,10 @@ mod tests {
 
     #[test]
     fn rejects_addresses_that_are_not_web_pages() {
+        assert_eq!(
+            parse("https://user:password@example.com/"),
+            Err(AddressError::Credentials)
+        );
         assert_eq!(parse(" "), Err(AddressError::Empty));
         assert_eq!(
             parse("example.com"),

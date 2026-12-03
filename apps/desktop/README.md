@@ -1,6 +1,6 @@
 # alpacawork desktop (prototype)
 
-A desktop window, built with [Tauri 2](https://v2.tauri.app/), that shows one web address — for example the alpacawork screen. It is a prototype: the window has no menus, tray icon or updater yet.
+A [Tauri 2](https://v2.tauri.app/) prototype that connects to one alpacawork server.
 
 ## Prerequisites
 
@@ -21,16 +21,15 @@ The rest of the repository builds and tests without any of these; only this app 
 From the repository root:
 
 ```sh
-# Open an address directly
-pnpm --filter @alpacawork/desktop tauri dev -- -- http://127.0.0.1:5499/
-
-# Without an address, the window shows a field to type one
 pnpm --filter @alpacawork/desktop tauri dev
+
+# Use a different URL for this launch
+pnpm --filter @alpacawork/desktop tauri dev -- -- http://127.0.0.1:5173/
 ```
 
-Only `http://` and `https://` addresses open. To see the alpacawork screen, use the address `alpacawork open` prints.
+On first launch the app connects to `http://127.0.0.1:5499/`. To change the address, choose **Settings → General → Change server URL**. You can also choose **alpacawork → Connection Settings…** from the app menu if the server is unreachable. **Save and connect** switches to the new server and keeps that address for later launches. The URL must use HTTP or HTTPS and contain no username or password.
 
-A release build (`target/release/alpacawork-desktop`) takes the address as its only argument:
+A release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -56,12 +55,14 @@ Cargo.toml              Cargo workspace: members, edition, lints, shared depende
 rust-toolchain.toml     Rust version for every machine
 apps/desktop/
   package.json          Tauri CLI, pinned in the pnpm lockfile
-  src/                  Start page shown when no address is given (plain HTML, no build step)
+  src/                  Bundled connection form (plain HTML, no build step)
   src-tauri/
     tauri.conf.json     App name, identifier, content security policy, bundle settings
     capabilities/       What each window's own pages may call
-    src/lib.rs          Window and commands
+    src/lib.rs          Windows and commands
     src/address.rs      Which addresses may be opened
+    src/connection.rs   One server URL in the app's config directory
+    src/webview.js      Desktop affordances and window background sync
 ```
 
-Pages opened from an address get no access to the app's commands: the only capability is for the app's own start page.
+Server pages can request the bundled connection form and match the window background to their theme color. Only the bundled form can read or save the URL.

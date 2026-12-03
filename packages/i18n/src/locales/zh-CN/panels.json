@@ -407,6 +407,13 @@
       "vpnTitle": "在电脑和手机上安装 VPN 应用",
       "vpnWindows": "在 Windows 上，请安装到 Windows 本身，而不是 Ubuntu（WSL）里。"
     },
+    "desktopConnection": {
+      "change": "更改服务器 URL",
+      "label": "连接",
+      "openFailed": "无法打开连接设置。请重试。",
+      "serverUpdate": "服务器更新",
+      "serverVersion": "服务器 {{version}}"
+    },
     "discard": "放弃更改",
     "down": "下移",
     "global": {

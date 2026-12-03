@@ -407,6 +407,13 @@
       "vpnTitle": "PCとスマホにVPNアプリを入れる",
       "vpnWindows": "Windowsでは、Ubuntu（WSL）の中ではなくWindows側に入れます。"
     },
+    "desktopConnection": {
+      "change": "サーバー URL を変更",
+      "label": "接続先",
+      "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。",
+      "serverUpdate": "サーバーのアップデート",
+      "serverVersion": "サーバー {{version}}"
+    },
     "discard": "変更を破棄",
     "down": "下へ",
     "global": {

@@ -421,6 +421,13 @@
       "vpnTitle": "Instala una app de VPN en tu PC y en tu teléfono",
       "vpnWindows": "En Windows, instálala en el propio Windows, no dentro de Ubuntu (WSL)."
     },
+    "desktopConnection": {
+      "change": "Cambiar URL del servidor",
+      "label": "Conexión",
+      "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo.",
+      "serverUpdate": "Actualización del servidor",
+      "serverVersion": "Servidor {{version}}"
+    },
     "discard": "Descartar cambios",
     "down": "Bajar",
     "global": {

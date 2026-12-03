@@ -9,14 +9,17 @@
   </head>
   <body>
     <main>
-      <form id="open-form">
-        <label for="address">Web address</label>
-        <div class="row">
-          <input id="address" name="address" type="text" inputmode="url" autocomplete="url"
-            placeholder="http://127.0.0.1:5499/" required autofocus />
-          <button type="submit">Open</button>
-        </div>
+      <h1 id="title">Connection settings</h1>
+      <form id="connection-form">
+        <label for="address" id="address-label">Server URL</label>
+        <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
+          spellcheck="false" aria-describedby="error" autofocus disabled />
         <p id="error" role="alert"></p>
+        <div class="actions">
+          <button id="local" type="button" disabled>Use local server</button>
+          <button id="cancel" type="button">Cancel</button>
+          <button id="save" type="submit" disabled>Save and connect</button>
+        </div>
       </form>
     </main>
   </body>
