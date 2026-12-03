@@ -74,6 +74,7 @@ function Folder({ group, senders }: { group: Group; senders: Senders }) {
 function Check({ item, senders }: { item: Item; senders: Senders }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
+  const global = globalCheck(item.source);
   return <li>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-8 pl-3 text-soft narrow:min-h-11`}>
       <span aria-hidden className={`w-3 flex-none text-center ${TONE[item.status]}`}>{MARK[item.status]}</span>
@@ -83,13 +84,19 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
       <span className="flex-none rounded-xs border border-line px-1.5 text-xs text-soft">{t(`turns.checklist.how.${item.how}`)}</span>
       <DisclosureChevron open={open} /></button>
     <DisclosureBody open={open}><div className="pb-2 pl-8 pr-5.5 text-row-words">
+      {global && <p className="m-0 mb-2 text-soft">{t("turns.checklist.follows", { check: global })}</p>}
       <p className="m-0 text-soft">{t("turns.checklist.pass")}</p>
       <p className="m-0 mb-2 whitespace-pre-wrap text-ink">{item.pass}</p>
       <p className="m-0 mb-2 text-soft">{t("turns.checklist.howLabel")}<span className="text-ink">{t(`turns.checklist.how.${item.how}`)}</span></p>
+      {item.howText && <p className="m-0 mb-2 text-soft">{t("turns.checklist.howHere")}<span className="whitespace-pre-wrap text-ink">{item.howText}</span></p>}
       {item.reason && <p className="m-0 mb-2 text-soft">{t("turns.checklist.reason", { reason: item.reason })}</p>}
       <ol className="m-0 flex list-none flex-col gap-1 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
 }
+
+/** The global check an item follows: the one its project check follows, or the check itself when it was taken from the global list. */
+export const globalCheck = (source: Item["source"]) =>
+  source.kind !== "catalog" ? undefined : source.global?.check ?? (source.project === null ? source.check : undefined);
 
 /** One event of an item: when, who sent it, what it said, and for a test the run it was. One that did not count is shown so. */
 function Sent({ event, senders }: { event: Event; senders: Senders }) {

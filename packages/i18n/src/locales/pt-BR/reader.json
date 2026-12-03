@@ -777,11 +777,13 @@
       },
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
+      "follows": "Segue a verificação global {{check}}",
       "how": {
         "review": "Revisão por IA",
         "self": "Autoverificação",
         "test": "Teste"
       },
+      "howHere": "Como este projeto verifica: ",
       "howLabel": "Como se verifica: ",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",

@@ -730,11 +730,13 @@
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
+      "follows": "Follows the global check {{check}}",
       "how": {
         "review": "AI review",
         "self": "Self-check",
         "test": "Test"
       },
+      "howHere": "How this project checks it: ",
       "howLabel": "How it's checked: ",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",

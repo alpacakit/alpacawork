@@ -777,11 +777,13 @@
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
+      "follows": "Sigue la comprobación global {{check}}",
       "how": {
         "review": "Revisión por IA",
         "self": "Autocomprobación",
         "test": "Prueba"
       },
+      "howHere": "Cómo lo comprueba este proyecto: ",
       "howLabel": "Se comprueba con: ",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",

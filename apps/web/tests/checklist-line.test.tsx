@@ -37,3 +37,33 @@ test("a test's command reads as a shell would need it typed to run the same", ()
   expect(shellCommand(["time", "-v", "true", "my app", "", "it's", "a=b"])).toBe(`'time' -v true 'my app' '' 'it'\\''s' a=b`);
   expect(shellCommand(["fixture=trial", "--run"])).toBe(`'fixture=trial' --run`);
 });
+
+test("an item that follows a global check names it and this project's way of checking, and its row looks as any other", async () => {
+  const words = ((key: string, values?: { check?: string }) => values?.check ? `${key} ${values.check}` : key) as never;
+  const item = { pass: "Every case passes", how: "test" as const, command: "pnpm test", path: null, version: 1, generation: 1,
+    status: "unchecked" as const, ngs: 0, events: [] };
+  const followed = { ...item, id: "C1", text: "Unit tests pass", howText: "Run pnpm test:web",
+    source: { kind: "catalog" as const, check: "K12", project: "P1", revision: 2, catalogRevision: 3, global: { check: "K50", revision: 1 } } };
+  const own = { ...item, id: "C2", text: "Lint passes", source: { kind: "catalog" as const, check: "K13", project: "P1", revision: 1, catalogRevision: 3 } };
+  const summary = { unchecked: 2, ok: 0, ng: 0, excluded: 0 };
+  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own] }] });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}><ChecklistLine taskId="T1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
+  (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
+  await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(2));
+  const [first, second] = [...container.querySelectorAll("li li")] as HTMLElement[];
+  expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));
+  for (const row of [first!, second!]) row.querySelector("button")!.click();
+  await waitFor(() => expect(first!.textContent).toContain("turns.checklist.follows K50"));
+  expect(first!.textContent).toContain("turns.checklist.howHereRun pnpm test:web");
+  expect(second!.textContent).not.toContain("turns.checklist.follows");
+  expect(second!.textContent).not.toContain("turns.checklist.howHere");
+});
+
+test("a check taken straight from the global list is the global check it follows; other sources follow none", async () => {
+  const { globalCheck } = await import("@/features/reader/turns/ChecklistLine");
+  expect(globalCheck({ kind: "catalog", check: "K50", project: null, revision: 1, catalogRevision: 1 })).toBe("K50");
+  expect(globalCheck({ kind: "catalog", check: "K12", project: "P1", revision: 1, catalogRevision: 1 })).toBeUndefined();
+  expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
+});

@@ -684,11 +684,13 @@
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
+      "follows": "グローバル {{check}} に従う",
       "how": {
         "review": "別の AI",
         "self": "作業した AI",
         "test": "試験"
       },
+      "howHere": "このプロジェクトでの確かめ方: ",
       "howLabel": "確かめ方: ",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",

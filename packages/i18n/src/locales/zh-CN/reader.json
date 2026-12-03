@@ -684,11 +684,13 @@
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
+      "follows": "遵循全局检查 {{check}}",
       "how": {
         "review": "另一个 AI",
         "self": "负责执行的 AI",
         "test": "测试"
       },
+      "howHere": "本项目的检查方式：",
       "howLabel": "检查方式：",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
