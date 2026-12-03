@@ -383,6 +383,10 @@
     "working": {
       "others_other": "ほか{{count}}人",
       "tookOver": "{{agent}} が{{reason}}で止まったため引き継ぎ"
+    },
+    "lanes": {
+      "label": "各線が表す人",
+      "task": "責任者・作業者・別のタスク"
     }
   },
   "ruleTab": {
@@ -452,6 +456,7 @@
     "asked": {
       "none": "依頼"
     },
+    "redoTag": "手直し",
     "askedAgain": {
       "none": "<b>手直しを依頼</b>",
       "of": "（{{at}} の報告）"

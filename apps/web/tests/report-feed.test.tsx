@@ -127,7 +127,7 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   expect(reply.nextElementSibling).toBe(words);
   expect(said(reply)).toBe("From Coordinator to You · Reply");
   expect(said(words)).toBe("From You to Coordinator · Request");
-  expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  expect(words.querySelector(":scope > [data-lane-bend]")).not.toBeNull();
   // Your words go to the Coordinator, its reply to you: neither head names who it went to, and the rail says it.
   expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
   // Each row's line is its own party's, your words' all the way down.
@@ -223,7 +223,8 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   expect(box()!.className).toContain("var(--lit)");
   // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
   const instruction = row.nextElementSibling!;
-  for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  expect(instruction.querySelector(":scope > [data-lane-bend]")).not.toBeNull();
+  expect(row.querySelector(':scope > [data-lane-line="stay"]')).not.toBeNull();
   expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   // The report, standing open, goes to you as a report does: its head names only the owner, as it does closed.
   const report = row.previousElementSibling!;
@@ -732,16 +733,13 @@ test("the work going on stands in its turn, under the turn's divider, as the own
   expect(document.querySelectorAll("[data-working-row]")).toHaveLength(1);
   expect(card.parentElement!.firstElementChild).toBe(card);
   expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
-  expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  // Its line starts at its mark, in the colour of work going on as the mark is, and stops short of the head under it.
-  expect(card.className).toContain("[--tint:var(--working)]");
-  // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
-  const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
-  expect(mark.getAttribute("data-icon")).toBe("dot");
-  expect(mark.getAttribute("class")).toContain("text-(--tint)");
-  expect(mark.getAttribute("class")).toContain("bg-transparent");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  const instruction = card.nextElementSibling!;
+  expect(instruction.querySelector(":scope > [data-lane-bend]")).not.toBeNull();
+  expect(instruction.querySelector(':scope > [data-lane-line="carry"]')).not.toBeNull();
+  const mark = card.querySelector("[data-lane-mark] [data-live-mark]")!;
+  expect(mark.getAttribute("data-icon")).toBe("thisTask");
+  expect(mark.getAttribute("class")).toContain("text-working");
+  expect(card.querySelector<HTMLElement>(':scope > [data-lane-line="into"]')?.style.getPropertyValue("--lane-tint")).toBe("var(--party-coordinator)");
   // The divider says when it was asked; that it is at work and for how long, the card says once.
   const divider = card.closest("li[data-turn]")!.querySelector<HTMLElement>("[data-turn-head]")!;
   expect(divider.textContent).not.toContain("Working");
@@ -1467,7 +1465,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   // Pointed at anywhere (its head or its body), or jumped to, the record takes the ground on itself: one rule for every
   // kind, with no part of its own for it and no layer over the rail.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  for (const rule of ["hover:bg-hover", "data-lit:bg-hover", "px-1.5", "[--gutter:--spacing(5.5)]"]) expect(record.className).toContain(rule);
+  for (const rule of ["hover:bg-hover", "data-lit:bg-hover", "px-1.5", "[--gutter:calc(--spacing(5.5)+var(--lane-back,0px))]"]) expect(record.className).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-hover|peer\/head|-mx-/);

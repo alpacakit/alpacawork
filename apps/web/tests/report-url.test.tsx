@@ -194,8 +194,7 @@ test("a failed first History page keeps the jump, so the retry button's reading 
   expect(useTimeView.getState().picked).toEqual({ taskId: "T1", key: "request:Q1" });
 });
 
-/** A question waiting on you is drawn in your colour; once answered, whichever way, it is quiet. Jumped to, the column's
- * line takes the colour its mark has: the wait's while it waits on you as the list's mark does, its party's once quiet. */
+/** A question waiting on you has an action mark in both views. Once resolved, its History mark is quiet. */
 test.each([
   { answer: "none", state: "doing", reason: "question", after: [] },
   { answer: "a choice", state: "doing", reason: "question", after: [{ id: "Q3", kind: "answered" as const, questionId: "L3", description: "1-Option1 Check the original" }] },
@@ -217,7 +216,6 @@ test.each([
     placements: [placement], requests: reply ? [reply] : [],
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
-  expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
   expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   const mark = laneMarks(history).find(each => each.event.key === "log:T1:L3");
@@ -225,12 +223,13 @@ test.each([
   expect(mark && compactMark(mark.event)?.tone).toBe(waiting ? "turn" : undefined);
 });
 
-test("a progress report's line stays in its party's colour as its mark does, and the list does not mark it", async () => {
+test("a standalone progress report has a party mark on the History guide and no mark on the list", async () => {
   const progress = logEntry({ id: "L3", kind: "reported", at: "2026-10-10T13:00:00Z", actor: owner, fromState: "doing", toState: "doing", title: "Checking" });
   const data = screenData(tree({ tasks: [dto({ state: "doing", log: [progress] })], placements: [placement], requests: [],
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
-  expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
+  expect(row("log:T1:L3").querySelector(":scope > [data-lane-guide]")).not.toBeNull();
+  expect(row("log:T1:L3").querySelector("[data-lane-line], [data-lane-bend]")).toBeNull();
   expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   expect(laneMarks(history)).toEqual([]);

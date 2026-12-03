@@ -60,6 +60,20 @@ export function namesRecipient({ flow: { from, to }, report }: Pick<HistoryRow, 
   return to.party !== 'self' || to.role === 'member' || from.role === 'member';
 }
 
+/**
+ * The one rule for how History and the work in it take up what a record handed over, wherever its rows are drawn: a
+ * question is taken up by its answer, and a request, an answer or a confirmation by the next thing its receiver did.
+ * `null`: nothing takes it up as a hand-over.
+ */
+export function handOverOf(report: Pick<ReportEvent, 'kind'>): 'answer' | 'receiver' | null {
+  return report.kind === 'question' ? 'answer' : report.kind === 'request' || report.kind === 'answer' || report.kind === 'confirm' ? 'receiver' : null;
+}
+/** A hand-over nobody took and nobody will: a question let go or gone on without, an answer no Run received. */
+export function handOverOpen({ report, outcome }: Pick<HistoryRow, 'report' | 'outcome'>): boolean {
+  if (report.kind === 'answer') return report.recipient === null;
+  return report.kind === 'question' && !!outcome && outcome.kind !== 'answered' && outcome.kind !== 'confirmed' && outcome.kind !== 'waiting';
+}
+
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
   if (!a || !b) return !a && !b;

@@ -62,11 +62,11 @@
   position: relative;
   height: 100%;
   /* Its words start where the rows' do, 6px in from the column's edge (ReportFeed's RECORD). */
-  padding-left: calc(var(--gutter) + 0.375rem);
+  padding-left: calc(var(--row-in, var(--gutter)) + 0.375rem);
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
-.day-words > * { transition: color var(--motion-base) var(--ease-out); }
+.day-words > :not(.day-lanes) { transition: color var(--motion-base) var(--ease-out); }
 .day-words::before, .day-words::after {
   content: "";
   position: absolute;
@@ -80,7 +80,8 @@
  * row, and while the header slides away each moves on its own. Whatever is between them is the divider's ground,
  * never the rows under it; above the scroller's top (the header gone, or a wide screen) the scroller cuts it off. */
 @container scroll-state(stuck: top) {
-  .day-words > * { color: var(--color-aside); }
+  .day-words > :not(.day-lanes) { color: var(--color-aside); }
+  .day-lanes { opacity: 0; }
   .day-words::before, .day-words::after { opacity: 1; }
   .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
 }
@@ -96,12 +97,21 @@
 /* The part of a turn's long list that is folded: the head of its first row fades out, and comes whole as it unfolds. */
 .turn-rest > * > * > ul > li:first-child > [data-turn-seat] { mask: linear-gradient(to bottom, black 8%, transparent 58%) top / 100% 100% no-repeat; transition: mask-size var(--motion-base) var(--ease-in-out); }
 .turn-rest[data-turn-rest="true"] > * > * > ul > li:first-child > [data-turn-seat] { mask-size: 100% 1250%; }
-/* The lines of a turn's work: how wide each stands, by the width the work has (its own box, not the window) and on a phone. */
-.turn-lines { --col: var(--col-column); }
-@container (width > 640px) { .turn-lines { --col: var(--col-wide); } }
-@variant narrow { .turn-lines { --col: var(--col-narrow); } }
-/* A rule parts one piece of work from the next, over its words alone: the lines beside them run on. */
-.turn-row + .turn-row > * > [data-turn-said] { border-top: 1px solid var(--rule); }
+/* The work box and its sticky header share the same lane centers. */
+.turn-lines {
+  --lane-inset: 8px;
+  --lane-dot: 20px;
+  --lane-ground: color-mix(in oklab, var(--hover) 70%, var(--lit));
+  --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
+  --turn-words: calc(var(--turn-track) + 4px);
+}
+.turn-row {
+  contain-intrinsic-size: auto 3.75rem;
+  content-visibility: auto;
+}
+.turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
+.turn-row:not([data-turn-note]) { min-height: 40px; }
+[data-placing] .turn-row { content-visibility: visible; }
 .reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
@@ -121,3 +131,10 @@
 .party-tag .party-mark { color: var(--party); }
 .party-tag[data-row-end="you"] { --party: var(--party-you); }
 .party-tag[data-row-end="coordinator"] { --party: var(--party-coordinator); }
+
+/* The lane labels stay at the top of History, by the day divider's own place (.day-head): on a stuck divider they
+ * stand over its lanes, 21px down so their middle meets its middle, and with no divider at the same place. One set
+ * for the whole History, above the divider; on a phone it rises with the reading header as the divider does. */
+.lane-marks { position: sticky; top: calc(21px - 0.5rem); z-index: 3; }
+.reader-reading .lane-marks { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading:has([data-reader-header="hidden"]) .lane-marks { @variant narrow { top: calc(21px - var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
