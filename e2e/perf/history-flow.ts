@@ -40,11 +40,14 @@ try {
   for (const width of args.widths.split(',').map(Number)) {
     // A fresh copy per width: what arrives stays in it.
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'history-flow-'))), root = join(dir, 'root');
-    copyWorkspace(original.root, root);
-    const scene = seedHistoryFlow(root), going = hold(root, [scene.owner, scene.member]);
-    going.output(scene.owner, 'Reading the notes');
-    const app = await startPackagedServer(release, root);
+    // Whatever started before a failure is stopped and the copy removed.
+    let held: ReturnType<typeof hold> | undefined, served: Awaited<ReturnType<typeof startPackagedServer>> | undefined;
     try {
+      copyWorkspace(original.root, root);
+      const scene = seedHistoryFlow(root);
+      const going = held = hold(root, [scene.owner, scene.member]);
+      going.output(scene.owner, 'Reading the notes');
+      const app = served = await startPackagedServer(release, root);
       const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: width < 700, locale: 'en-US', serviceWorkers: 'block' });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
@@ -149,6 +152,6 @@ try {
       }
       await page.screenshot({ path: `${output}.${width}.png` });
       await context.close();
-    } finally { await app.close(); going.release(); rmSync(dir, { recursive: true, force: true }); }
+    } finally { await served?.close(); held?.release(); rmSync(dir, { recursive: true, force: true }); }
   }
 } finally { clearTimeout(expiry); await browser.close(); save(); }
