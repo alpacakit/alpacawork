@@ -78,14 +78,20 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
+  const said = lastNote(item);
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
         its count where they were; the padding centres one line in the row's height. */}
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((2rem-1lh)/2)] pl-3 text-soft narrow:py-[calc((2.75rem-1lh)/2)]`}>
       <span className={`flex h-lh flex-none items-center ${TONE[item.status]}`}><Icon name={MARK[item.status]} className="size-4" /></span>
       <span className="sr-only">{t(`turns.checklist.status.${item.status}`)}</span>
-      <span className={`min-w-0 flex-1 ${open ? "break-words" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
-      {item.ngs > 0 && <span className={`flex-none tabular-nums ${item.status === "ng" ? "text-(--sent-back)" : "text-soft"}`}>{t("turns.checklist.ngs", { n: item.ngs })}</span>}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 gap-2">
+          <span className={`min-w-0 flex-1 ${open ? "break-words" : "truncate"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
+          {item.ngs > 0 && <span className={`flex-none tabular-nums ${item.status === "ng" ? "text-(--sent-back)" : "text-soft"}`}>{t("turns.checklist.ngs", { n: item.ngs })}</span>}</span>
+        {/* What the result that stands said, so a reader sees why each check passed or failed without opening it;
+            opened, the same words are in the log below. */}
+        {!open && said && <span className="truncate text-soft">{said}</span>}</span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     <DisclosureBody open={open}><div className="pb-3 pl-9 pr-5.5 text-row-words">
       {global && <p className="m-0 mb-2 text-soft">{t("turns.checklist.follows", { check: global })}</p>}
@@ -102,6 +108,13 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
       <ol className="m-0 flex list-none flex-col gap-2 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
 }
+
+/** The note of the result an item's state comes from; none once the item is reopened or set aside. */
+export const lastNote = (item: Pick<Item, "status" | "events">) => {
+  if (item.status !== "ok" && item.status !== "ng") return undefined;
+  for (const event of [...item.events].reverse()) if ((event.kind === "ok" || event.kind === "ng") && !event.uncounted) return event.detail.note?.trim() || undefined;
+  return undefined;
+};
 
 /** The global check an item follows: the one its project check follows, or the check itself when it was taken from the global list. */
 export const globalCheck = (source: Item["source"]) =>

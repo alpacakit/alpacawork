@@ -71,3 +71,28 @@ test("a check taken straight from the global list is the global check it follows
   expect(globalCheck({ kind: "catalog", check: "K12", project: "P1", revision: 1, catalogRevision: 1 })).toBeUndefined();
   expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
 });
+
+test("a row shows under its text what the result it stands on said, and only once when opened", async () => {
+  const words = ((key: string) => key) as never;
+  const pin = { version: 1, generation: 1 };
+  const sent = (seq: number, kind: "ok" | "ng", note: string | undefined, uncounted: "earlier" | null = null) => ({ seq, item: 1, at: "2026-12-04T00:00:00Z",
+    run: null, because: null, uncounted, kind, detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self" as const, via: kind, ...note === undefined ? {} : { note } } });
+  const base = { pass: "Reads well", how: "self" as const, path: null, ...pin, ngs: 0, source: { kind: "none" as const } };
+  const passed = { ...base, id: "C1", text: "Copy reads well", status: "ok" as const, events: [sent(1, "ng", "Too long", "earlier"), sent(2, "ok", "Read it on the screen")] };
+  const reopened = { ...base, id: "C2", text: "Spacing is even", status: "unchecked" as const, events: [sent(3, "ok", "Looked even")] };
+  const summary = { unchecked: 1, ok: 1, ng: 0, excluded: 0 };
+  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [passed, reopened] }] });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}><ChecklistLine taskId="T1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
+  (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
+  await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(2));
+  const [first, second] = [...container.querySelectorAll("li li")] as HTMLElement[];
+  expect(first!.querySelector("button")!.textContent).toContain("Read it on the screen");
+  expect(first!.querySelector("button")!.textContent).not.toContain("Too long");
+  expect(second!.querySelector("button")!.textContent).not.toContain("Looked even");
+  first!.querySelector("button")!.click();
+  await waitFor(() => expect(first!.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
+  expect(first!.querySelector("button")!.textContent).not.toContain("Read it on the screen");
+  expect(first!.textContent!.split("Read it on the screen").length).toBe(2);
+});
