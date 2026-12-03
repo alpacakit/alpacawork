@@ -239,8 +239,10 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * (`verdicts`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's work (`work`)
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
+ * `across`, at a turn's foot only: your words this place took up, by their row, when they stand in another turn now
+ * (AnswerMoves). They hand up to it from there only when that turn is the one right under (crossesUp).
  */
-export type RailPlace = { hands: boolean; fed: boolean; frame: Frame | null } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean; /** Your answer, standing over the question it answers (AnswerMoves). */ moved: boolean }
+export type RailPlace = { hands: boolean; fed: boolean; frame: Frame | null; across: string | null } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; confirmedAbove: boolean; verdicts: boolean; /** Your answer, standing over the question it answers (AnswerMoves). */ moved: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 /**
  * A place's part of the frame round its exchange, newest first: the top of it, inside it, its foot, or all of it. One
@@ -279,7 +281,7 @@ const NO_MOVES: AnswerMoves = { away: new Set(), over: new Map() };
  */
 export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
 type Placed = ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; moved: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null })
-  & { /** The exchange it is framed with. */ group?: string; /** Your words under it stand in the turn of the question they answered, and hand up to it from there. */ fedAcross?: boolean };
+  & { /** The exchange it is framed with. */ group?: string; /** Your words under it, by their row, when they stand in the turn of the question they answered. */ across?: string };
 /**
  * A turn on the rail: each record; for your words, what was passed on of them and the Coordinator's reply right above
  * them, the reply nearest; and when the turn shows its work (`worked`), that work as the owner's row right under the
@@ -289,9 +291,9 @@ type Placed = ({ part: "record"; row: HistoryRow; passed: boolean; answers: bool
  * Coordinator's answer to them, the reply telling you what it passed on, so following the rail up from your words goes
  * through the reply to the instruction and on to the work.
  * Your answers that stand over their question in another turn (`moves`, AnswerMoves) leave the turn they started and
- * stand in the question's: the question hands up to its answer, and at the foot of the turn the answer left, room is
- * kept for the head of the answer handing up to it across the divider. Each exchange is framed as one (Frame): your
- * words with the reply and what was passed on of them, and a question with the answer right over it.
+ * stand in the question's: the question hands up to its answer, and the foot of the turn the answer left names the
+ * words it took up (`across`), for the turn right under it to hand them up to (crossesUp). Each exchange is framed as
+ * one (Frame): your words with the reply and what was passed on of them, and a question with the answer right over it.
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false, moves: AnswerMoves = NO_MOVES): RailPlace[] {
   const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
@@ -309,9 +311,9 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     // the reader looks for under it, and the request passed on says the rest on its own row.
     const answers = passed.some(carriesAnswer), dialogue = dialogueRows(row);
     if (answered) items.push({ part: "record", row: dialogueRows(answered)?.words ?? answered, passed: false, answers: true, moved: true, group });
-    if (dialogue) items.push({ part: "reply", row: dialogue.reply, group, fedAcross: away }, ...away ? [] : [{ part: "record", row: dialogue.words, passed: false, answers, moved: false, group } as const]);
+    if (dialogue) items.push({ part: "reply", row: dialogue.reply, group, across: away ? row.key : undefined }, ...away ? [] : [{ part: "record", row: dialogue.words, passed: false, answers, moved: false, group } as const]);
     else if (!away) items.push({ part: "record", row, passed: false, answers, moved: false, group });
-    else if (items.at(-1)?.group === group) items.at(-1)!.fedAcross = true;
+    else if (items.at(-1)?.group === group) items.at(-1)!.across = row.key;
     if (worked && (row === end || row === lead && standing)) items.push(work);
   }
   // An answer given to the Task itself stands right over its question already: the two are one exchange as well.
@@ -330,11 +332,22 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     return top && foot ? "only" : top ? "first" : foot ? "last" : "middle";
   };
   return items.map((each, at): RailPlace => {
-    // Only the turn's foot leaves room for a head from the turn under it: further up, the next row carries the line on.
-    const joins = { hands: hands[at]!, fed: !!hands[at + 1] || !!each.fedAcross && at === items.length - 1, frame: framed(at) };
+    // Only the turn's foot can be handed to from the turn under it: further up, the next row carries the line on.
+    const joins = { hands: hands[at]!, fed: !!hands[at + 1], frame: framed(at), across: at === items.length - 1 && each.across || null };
     // The work starts when what is right under it handed it on, else when the turn did.
     if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, ...joins };
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, moved: each.moved, ...joins, confirmedAbove: items[at - 1]?.row?.report.kind === "confirm", verdicts: worked && !!end && each.row === lead };
   });
+}
+
+/**
+ * Whether a turn's first place is your answer handing up, across the divider, to the foot of the turn right above it
+ * (`over`, that turn's rail): only when that foot took up those very words. That an answer stands first and that the
+ * turn above gave words away is not enough: the words it gave away may answer another question, and the answer here
+ * may have been taken up in a turn further up or in another day, which no line of this rail reaches.
+ */
+export function crossesUp(rail: readonly RailPlace[], over: readonly RailPlace[] | undefined): boolean {
+  const first = rail[0], foot = over?.at(-1);
+  return first?.part === "record" && first.moved && !!foot?.across && foot.across === first.row.key;
 }

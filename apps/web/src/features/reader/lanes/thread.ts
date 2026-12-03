@@ -47,8 +47,6 @@ export type RowLanes<Ink extends string = string, Tone extends string = string> 
   through: LaneLine<Ink>[];
   /** Lines that end at its dot, from its earlier edge. */
   into: LaneLine<Ink>[];
-  /** What was handed over and this row took up: the line that brought it to the dot. */
-  arrives: LaneLine<Ink> | null;
   /** What leaves its dot: on along its own lane toward its later edge, or across to another's. */
   out: LaneOut<Ink> | null;
   /** The line that goes on from its dot on its own lane besides `out` (LaneAct's `next`). */
@@ -62,17 +60,16 @@ export type RowLanes<Ink extends string = string, Tone extends string = string> 
  * arrow is drawn, and the line already there is the one that runs on).
  */
 export function threadLanes<Ink extends string, Tone extends string = string>(acts: readonly LaneAct<Ink>[], bands: readonly LaneBand<Tone>[] = []): RowLanes<Ink, Tone>[] {
-  const rows: RowLanes<Ink, Tone>[] = acts.map(act => ({ dot: act.lane, through: [], into: [], arrives: null, out: null, stay: null, bands: [] }));
+  const rows: RowLanes<Ink, Tone>[] = acts.map(act => ({ dot: act.lane, through: [], into: [], out: null, stay: null, bands: [] }));
   const carried = (lines: readonly LaneLine<Ink>[], lane: number) => lines.some(line => line.lane === lane);
   /**
    * A line from `at` along `lane` to the dot of `end`: the rows between let it pass, unless the lane carries one there
-   * already. `handed`: it brings what another party handed over, which `end` took up.
+   * already.
    */
-  const run = (at: number, end: number, lane: number, ink: Ink, handed = false) => {
+  const run = (at: number, end: number, lane: number, ink: Ink) => {
     for (let between = at + 1; between < end; between++) if (!carried(rows[between]!.through, lane)) rows[between]!.through.push({ lane, ink });
     const last = rows[end]!;
     if (!carried(last.into, lane) && !carried(last.through, lane)) last.into.push({ lane, ink });
-    if (handed) last.arrives ??= [...last.into, ...last.through].find(line => line.lane === lane)!;
   };
   const later = (at: number, end: number | undefined) => end !== undefined && end > at && end < acts.length ? end : null;
   acts.forEach((act, at) => {
@@ -83,7 +80,7 @@ export function threadLanes<Ink extends string, Tone extends string = string>(ac
     if (lane === null) return;
     if (hands) row.out = { kind: "hand", from: act.lane!, to: lane, ink: act.ink, end: taken !== null ? "line" : act.open ? "ring" : "head", carries: taken !== null && !carried(row.through, lane) };
     else if (taken !== null && !carried(row.through, lane)) row.out = { kind: "stay", lane, ink: act.ink };
-    if (taken !== null) run(at, taken, lane, act.ink, hands);
+    if (taken !== null) run(at, taken, lane, act.ink);
   });
   for (const band of bands) {
     if (!(band.from < band.to) || !rows[band.from] || !rows[band.to]) continue;
@@ -96,5 +93,3 @@ export function threadLanes<Ink extends string, Tone extends string = string>(ac
 
 /** Whether two rows draw the same lines: a row drawn from it is drawn again only when this says no. */
 export const sameLanes = (a: RowLanes, b: RowLanes) => a === b || JSON.stringify(a) === JSON.stringify(b);
-/** The row handed over what nobody took up and is not open: its arrow ends at the receiver's lane with no line on. */
-export const untaken = (row: RowLanes) => row.out?.kind === "hand" && row.out.end === "head";

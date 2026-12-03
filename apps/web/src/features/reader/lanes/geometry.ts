@@ -17,8 +17,8 @@ export const LANE = {
   band: 4,
 } as const;
 
-/** The distance between two lanes: outside three stand in the gutter of every row; inside they carry marks too. */
-export const PITCH = { outside: { narrow: 12, wide: 16 }, inside: { narrow: 16, wide: 20 } } as const;
+/** The distance between two work lanes. */
+export const PITCH = { narrow: 16, wide: 20 } as const;
 /** Inside on a phone, more lanes than this fold into one (the words say who): the rows' words keep their room. */
 export const MOST_LANES_NARROW = 5;
 

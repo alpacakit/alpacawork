@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { LANE, LaneTrack, headPath, threadLanes, untaken, type LaneAct, type LaneInk } from "../src/features/reader/lanes";
+import { LANE, LaneTrack, headPath, threadLanes, type LaneAct, type LaneInk } from "../src/features/reader/lanes";
 
 afterEach(cleanup);
 
@@ -25,16 +25,13 @@ test("what was handed over crosses to the receiver's lane and runs on to the row
   ]);
   // Taken up: the receiver's line runs on to the row that took it up.
   expect(rows[0]!.out).toEqual({ kind: "hand", from: 0, to: 1, ink: "you", end: "line", carries: true });
-  expect(rows[0]!.arrives).toBeNull();
   expect(rows[1]!.into).toEqual([{ lane: 1, ink: "you" }]);
-  expect(rows[1]!.arrives).toEqual({ lane: 1, ink: "you" });
   // Handed over with nobody to take it up after: its head, and no line past it.
   expect(rows[1]!.out).toEqual({ kind: "hand", from: 1, to: 0, ink: "coordinator", end: "head", carries: false });
   expect(rows[2]!.out).toMatchObject({ kind: "hand", from: 1, to: 2, end: "line", carries: true });
   // What has no dot only lets the line pass.
-  expect(rows[3]).toMatchObject({ dot: null, through: [{ lane: 2, ink: "coordinator" }], into: [], arrives: null, out: null });
+  expect(rows[3]).toMatchObject({ dot: null, through: [{ lane: 2, ink: "coordinator" }], into: [], out: null });
   expect(rows[4]!.into).toEqual([{ lane: 2, ink: "coordinator" }]);
-  expect(rows[4]!.arrives).toEqual({ lane: 2, ink: "coordinator" });
 });
 
 test("a party that goes on holding the work stays on its lane to its next act", () => {
@@ -42,8 +39,6 @@ test("a party that goes on holding the work stays on its lane to its next act", 
   expect(rows[0]!.out).toEqual({ kind: "stay", lane: 2, ink: "task" });
   expect(rows[1]!.through).toEqual([{ lane: 2, ink: "task" }]);
   expect(rows[2]!.into).toEqual([{ lane: 2, ink: "task" }]);
-  // Nothing was handed over: no head.
-  expect(rows[2]!.arrives).toBeNull();
 });
 
 test("a hand-over nobody took up ends in a ring", () => {
@@ -58,15 +53,12 @@ test("a hand-over into a lane that already carries a line joins it", () => {
   expect(rows[1]!.out).toMatchObject({ kind: "hand", to: 2, end: "line", carries: false });
   expect(rows[2]!.through).toEqual([{ lane: 2, ink: "task" }]);
   expect(rows[3]!.into).toEqual([{ lane: 2, ink: "task" }]);
-  // The head at the taker is on the line that reaches it: the one the lane carried already.
-  expect(rows[3]!.arrives).toEqual({ lane: 2, ink: "task" });
 });
 
 test("a taker that is not later in the list is no taker", () => {
   const rows = threadLanes([act(0, "you", { to: 1, taken: 0 }), act(1, "coordinator", { taken: 9 })]);
   expect(rows[0]!.out).toMatchObject({ end: "head", carries: false });
   expect(rows[1]!.out).toBeNull();
-  expect(rows.map(row => row.arrives)).toEqual([null, null]);
 });
 
 test("a band lies behind a lane from the request's dot to the report's dot", () => {
@@ -103,5 +95,4 @@ test("a row draws its own lines in its own box: every lane's faint line, what pa
   // What it hands on, nobody took up: the arrow to the left, and no line on past it.
   expect(third.querySelector("[data-lane-head] path")!.getAttribute("d")).toBe(headPath({ x: 0, y: 0 }, "left"));
   expect(third.querySelectorAll('[data-lane-line="carry"]')).toHaveLength(0);
-  expect(rows.map(untaken)).toEqual([false, false, true]);
 });

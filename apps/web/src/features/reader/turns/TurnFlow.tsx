@@ -110,7 +110,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const below = !folded && heads.length > 2;
   const namedSeats = only !== null || folded;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
-    "--lane-pitch": `${narrow ? PITCH.inside.narrow : PITCH.inside.wide}px`,
+    "--lane-pitch": `${narrow ? PITCH.narrow : PITCH.wide}px`,
     "--lane-count": count,
   } as CSSProperties}>
     <div data-lane-head className="lane-head -mx-4 flex min-h-9 flex-wrap items-center gap-x-2 border-y border-line bg-(--lane-ground) px-4 text-xs narrow:-mx-3 narrow:min-h-11 narrow:px-3">

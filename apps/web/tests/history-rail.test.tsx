@@ -250,3 +250,70 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Conversation"]));
   expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Instruction"]));
 });
+
+/**
+ * Turns that each end in a question (`asked`: the turn's key, when, and the question) and turns your words answering
+ * one of those questions started (`answered`: the turn's key, when, and the question answered), as the server sends them.
+ */
+async function answeredTurns(turns: readonly { key: string; day: string; question: string; answers?: true }[]) {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
+  const events = historyFixture(turns.flatMap(({ key, day, question, answers }) => answers ? [
+    { id: `R${key}`, kind: "request", at: `${day}:00:40Z`, by: "main", answers: question, title: "The second one", summary: "The second one.", ...part(key, "covered") },
+    { id: `A${key}`, kind: "answer", at: `${day}:00:20Z`, by: "main", message: key, answers: question, title: "The second one", ...part(key, "ask") },
+    { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "The second one", summary: "I passed your answer on.", ...part(key, "ask") }] : [
+    { id: question, kind: "question", at: `${day}:09:00Z`, title: "Which one?", summary: "The first or the second?", ...part(key, "result") },
+    { id: `R${key}`, kind: "request", at: `${day}:00:20Z`, by: "main", message: key, title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part(key, "covered") },
+    { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "An empty search shows everything", summary: "I asked the Task.", ...part(key, "ask") }]) as never);
+  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const base = screenData(tree({ tasks: [dto()] }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
+      { pages: [{ events, nextBefore: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
+  const turn = (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)!;
+  return {
+    /** A turn's rows, top first, each with its part of a frame. */
+    framed: (key: string) => [...turn(key).querySelectorAll<HTMLElement>("li[data-report-key], li[data-reply-of]")].map(row =>
+      `${row.dataset.replyOf ? "reply " : ""}${(row.dataset.reportKey ?? row.dataset.replyOf!).replace(/^.*:/, "")} ${row.querySelector<HTMLElement>(":scope > [data-exchange-frame]")?.dataset.exchangeFrame ?? "-"}`),
+    /** A turn's divider: the colour of the line across it (null with no line) and whether that line ends in a head. */
+    divider: (key: string) => { const head = turn(key).querySelector<HTMLElement>(":scope > [data-turn-head]")!;
+      return [head.querySelector<HTMLElement>("[data-rail-join]")?.style.getPropertyValue("--above") ?? null, !!head.querySelector("[data-rail-hand]")]; },
+    /** Whether a turn's foot, the Coordinator's reply to the words that left it, stops short for a head from under it. */
+    short: (key: string) => !!turn(key).querySelector(`li[data-reply-of$=":${key}"] > [data-rail-line]`)?.className.includes("bottom-2"),
+  };
+}
+
+test("an answer over its question hands up across the divider only to the turn right above that took it up", async () => {
+  // Two questions answered in the other order than they were asked: the turn right above the newer question took up
+  // the answer to the older one.
+  const { framed, divider, short } = await answeredTurns([
+    { key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q1", answers: true },
+    { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  // Each answer stands over its own question, the two in one frame, and each turn it left keeps its own frame.
+  expect(framed("D2").slice(0, 2)).toEqual(["D4 first", "Q2 last"]);
+  expect(framed("D1").slice(0, 2)).toEqual(["D3 first", "Q1 last"]);
+  expect([framed("D4"), framed("D3")]).toEqual([["RD4 first", "AD4 middle", "reply D4 last"], ["RD3 first", "AD3 middle", "reply D3 last"]]);
+  // No head points at a turn that did not take the answer up, and no foot stops short for a head that does not come:
+  // the rail runs on across those dividers in the colour it ends in above, as it does over any other row.
+  const coordinator = divider("D3")[0];
+  expect(coordinator).not.toBe("var(--party-you)");
+  expect([divider("D3"), divider("D2"), divider("D1")]).toEqual([[coordinator, false], [coordinator, false], [expect.any(String), false]]);
+  expect([short("D4"), short("D3")]).toEqual([false, false]);
+});
+
+test("an answer taken up in another day, or with a turn between, stands over its question with no head and no room left for one", async () => {
+  const day = await answeredTurns([{ key: "D2", day: "2026-09-25T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  expect(day.framed("D1").slice(0, 2)).toEqual(["D2 first", "Q1 last"]);
+  // The question's turn is the first of its day: nothing stands above it to carry a line on from.
+  expect([day.divider("D1"), day.short("D2")]).toEqual([[null, false], false]);
+  cleanup();
+  const between = await answeredTurns([{ key: "D3", day: "2026-09-24T07", question: "Q1", answers: true }, { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  expect(between.framed("D1").slice(0, 2)).toEqual(["D3 first", "Q1 last"]);
+  // The open question of the turn between was said to nothing above it. The answer under that turn carries on the
+  // rail of that turn's foot, your own request, as any other row would: a line with no head.
+  expect([between.divider("D2"), between.short("D3")]).toEqual([[null, false], false]);
+  expect(between.divider("D1")).toEqual(["var(--party-you)", false]);
+});

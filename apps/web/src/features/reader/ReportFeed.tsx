@@ -64,7 +64,7 @@ import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { TaskSlip } from "@/features/coordinator/HandoffLines";
-import { answerMoves, dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Frame, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { answerMoves, crossesUp, dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Frame, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -776,9 +776,10 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
  * or when the turns drawn are others.
  * How a turn's rail meets the one above it in its day:
  * - it runs on unbroken, across the divider, to the turn's first mark, in the colour it ends in above;
- * - your answer standing at the top, over its question (`crosses`): it was handed to the turn right above, where it was
- *   taken up, so the line across the divider is the answer's own and ends in a head over it. The turn above left room
- *   for that head at its foot (its last place is `fed` with nothing under it);
+ * - your answer standing at the top, over its question, hands up to the turn right above when that turn's foot took
+ *   those very words up (`crosses`, crossesUp): the line across the divider is the answer's own and ends in a head
+ *   over it, and the foot above stops short for that head (`fed`). Where the words were taken up elsewhere, in a turn
+ *   further up or in another day, neither is drawn: the rail runs on as it does over any other row;
  * - a question at the top was not said to what stands above it: no line joins them.
  */
 function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; children: (layout: FeedLayout) => ReactNode }) {
@@ -787,14 +788,14 @@ function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; 
   const plan = useMemo((): FeedLayout => {
     const moves = answerMoves(days.flatMap(day => day.rows));
     return days.map(({ key, at, rows }) => {
-      let foot: { tint: Tint; fed: boolean } | null = null;
-      return { key, at, turns: rows.map((turn): TurnPlan => {
-        const carded = turn.key === active, worked = carded || !!turn.head?.seats;
-        const places = turnRail(turn, self, worked, carded, moves), first = places[0], last = places.at(-1), over = foot;
-        foot = last ? { tint: placeTint(last, carded), fed: last.fed } : null;
-        const crosses = first?.part === "record" && first.moved && !!over?.fed;
+      const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded, moves) }; });
+      // The head is the divider's to draw, so a turn with no divider does not cross.
+      const crosses = rails.map(({ turn, places }, turnAt) => !!turn.head && crossesUp(places, rails[turnAt - 1]?.places));
+      return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => {
+        const first = places[0], over = rails[turnAt - 1], foot = over?.places.at(-1);
         const open = first?.part === "record" && !first.moved && first.row.report.kind === "question";
-        return { turn, carded, places, crosses, above: open ? null : crosses ? placeTint(first, false) : over?.tint ?? null };
+        return { turn, carded, crosses: crosses[turnAt]!, places: crosses[turnAt + 1] ? places.map((place, placeAt) => placeAt === places.length - 1 ? { ...place, fed: true } : place) : places,
+          above: open ? null : crosses[turnAt] ? placeTint(first!, false) : foot ? placeTint(foot, over!.carded) : null };
       }) };
     });
   }, [days, active, self]);
