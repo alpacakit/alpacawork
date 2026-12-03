@@ -1216,7 +1216,9 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // Its lines are 20px boxes 4px apart (6px on a phone, where a step's 44px reach takes the room round it), so the room
   // over the first line and under the last is the same, and so is the room between any two.
-  return <li data-working-row data-motion-key="working" className={`relative pb-3 pl-(--gutter) ${place ? `pt-2.5 ${TINT.self} ${DOT}` : "first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"}`}>
+  // In its turn its mark stands on its first line, 33px down (its pt-2.5 and the middle of the lead's head line): its line
+  // starts there (--dot, RailLine), as a row's does at its mark.
+  return <li data-working-row data-motion-key="working" className={`relative pb-3 pl-(--gutter) ${place ? `pt-2.5 ${TINT.self} [--dot:--spacing(8.25)]` : "first:before:absolute first:before:-top-3 first:before:-left-px first:before:h-8.5 first:before:w-px first:before:bg-lit"}`}>
     {place && <RailLine {...place} />}
     <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
     <LiveFlow live={live} ask={ask} inTurn={!!place} />
