@@ -65,7 +65,7 @@ test("the rail runs unbroken from mark to mark, across a turn's divider, and bre
   // reply stands on its own row above them).
   const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
   expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
-  expect(join.className).toContain("-top-3 bottom-0");
+  expect(join.className).toContain("-top-2 bottom-0");
   // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
   const first = row("E0");
   expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
@@ -106,8 +106,11 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
   expect(turn("D0").querySelector("li.mt-3")).toBeNull();
-  // The divider stands further from the turn above than rows do from each other.
-  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-5 pb-2");
+  // The divider stands further from the turn above than rows do from each other (that turn's 8px foot and 14px here),
+  // and as far from its first row as its figures stand under it leaves room for: 14px under them.
+  expect(turn("D1").className).toMatch(/(^| )pb-2( |$)/);
+  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-3.5 pb-3.5");
+  expect(turn("D1").querySelector("[data-turn-summary]")?.className).toContain("mt-1.5");
 });
 
 test("the legend shows the hand-over's head as the rail draws it, and still says the arrow aloud", async () => {

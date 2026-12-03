@@ -175,11 +175,11 @@ test("what the Coordinator asked for your words is a row above them that reads i
   // Opened, it reads all it asked and leads to the other Task; one asked of this Task has no way there.
   fireEvent.click(row("R2").querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(row("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
-  fireEvent.click(row("R2").querySelector("[data-instruction-task]")!);
+  fireEvent.click(row("R2").querySelector("[data-row-open]")!);
   expect(followed).toEqual(["T2"]);
   fireEvent.click(row("R1").querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(row("R1").querySelector("[data-disclosure-body]")).not.toBeNull());
-  expect(row("R1").querySelector("[data-instruction-task]")).toBeNull();
+  expect(row("R1").querySelector("[data-row-open]")).toBeNull();
 });
 
 test("a turn's work is the owner's row under its report, folded; it opens for the way to it from an instruction, and for an address into it", async () => {
@@ -213,16 +213,29 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   expect(row.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
   expect(said(row)).toBe("Owner: · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
+  // Pointed at anywhere, the work's row takes the ground a record takes, on itself: no part of its own for it, no layer.
+  const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
+  expect(workRecord.className).toContain("hover:bg-hover");
+  expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
+  expect(document.querySelector("[data-row-ground]")).toBeNull();
+  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not see-through.
+  expect(box()!.className).not.toMatch(/(^| )m[bx]-/);
+  expect(box()!.className).toContain("var(--lit)");
   // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
   const instruction = row.nextElementSibling!;
   for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
-  // The report, standing open, goes to you as a report does: it names only the owner.
-  expect([...row.previousElementSibling!.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self"]);
-  // The instruction's way to the work opens it. Open, it too names only who it came from.
+  // The report, standing open, goes to you as a report does: its head names only the owner, as it does closed.
+  const report = row.previousElementSibling!;
+  expect(report.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
+  expect([...report.querySelectorAll("button[aria-expanded] [data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self"]);
+  // The instruction's way to the work opens it. Open, its head still names who it came from, where it did closed, and
+  // nothing under the head says it a second time.
   fireEvent.click(instruction.querySelector("button[aria-expanded]")!);
   fireEvent.click(await waitFor(() => instruction.querySelector<HTMLElement>("[data-instruction-work]")!));
-  expect([...instruction.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
+  expect([...instruction.querySelectorAll("button[aria-expanded] [data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
+  expect(instruction.querySelectorAll("[data-row-end]")).toHaveLength(1);
+  expect(document.querySelector("[data-row-parties]")).toBeNull();
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
@@ -325,7 +338,7 @@ test("a child's urgent report says Urgent beside whose it is, as its parent's co
   expect(urgent.querySelector("[data-row-kind]")?.textContent).toBe("Urgent");
   expect(urgent.textContent).toContain("Production is down");
   const whose = urgent.querySelector<HTMLElement>("article [data-disclosure-body] button")!;
-  expect(whose.textContent).toContain("Subtask");
+  expect(whose.textContent).toContain("T2");
   fireEvent.click(whose);
   expect(follow).toHaveBeenCalledWith("T2");
   expect(document.querySelector('[data-report-key="log:T2:L2"]')).not.toBeNull();
@@ -485,11 +498,11 @@ test("a send-back with no body keeps its one-line title when it is the shown eve
     at: "2026-09-24T12:00:00Z", by: "human", title: "Restore the sample caption" }]) } }));
   useViewStore.getState().setEvent("request:Lback");
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  // Every row opens: the shown event opens it, its title once in its head and who sent it at the top of what opens.
+  // Every row opens: the shown event opens it, its title once in its head, which still says who sent it.
   const row = document.querySelector<HTMLElement>('[data-report-key="request:Lback"]')!;
   expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
   expect([...row.querySelectorAll("[data-row-words]")].map(each => each.textContent)).toEqual(["Restore the sample caption"]);
-  expect(row.querySelector("[data-row-parties]")?.textContent).toContain("You");
+  expect(row.querySelector("button[aria-expanded] [data-row-ends]")?.textContent).toContain("You");
 });
 
 /**
@@ -722,6 +735,11 @@ test("the work going on stands in its turn, under the turn's divider, as the own
   expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   // Its line starts at its mark, in the colour of work going on as the mark is, and stops short of the head under it.
   expect(card.className).toContain("[--tint:var(--working)]");
+  // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
+  const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
+  expect(mark.getAttribute("data-icon")).toBe("dot");
+  expect(mark.getAttribute("class")).toContain("text-(--tint)");
+  expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
   // The divider says when it was asked; that it is at work and for how long, the card says once.
@@ -1270,7 +1288,7 @@ test("an answer whose question is not loaded opens its complete fixed text as Ma
   expect(row.textContent).not.toContain("Short summary");
 });
 
-test('a thin child row names its child by its ID closed, so rows from several children tell apart, and by its ID open', async () => {
+test('a thin child row names its child by its ID, so rows from several children tell apart; open, a way under its words leads to that child', async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto(), dto({ id: 'T2', parentId: 'T1', title: 'The child' })], history: { T1: historyFixture([
     { id: 'Lthin', kind: 'changed', taskId: 'T2', fromChild: true, by: 'human', title: 'Renamed child' },
@@ -1283,10 +1301,12 @@ test('a thin child row names its child by its ID closed, so rows from several ch
   expect(row.querySelector('[data-row-ends]')?.textContent).not.toContain('The child');
   expect(row.querySelector('[data-row-said]')?.textContent).toContain('The child');
   fireEvent.click(row.querySelector('button[aria-expanded]')!);
-  const tag = row.querySelector<HTMLElement>('[data-row-parties] [data-row-open][data-task-reference="T2"]')!;
-  expect(tag.textContent).toContain('T2');
-  expect(tag.textContent).not.toContain('The child');
-  expect(tag.getAttribute('aria-label')).toContain('The child');
+  // Open, its head says the same in the same place; the way to the child is a line under what it says.
+  expect(row.querySelector('button[aria-expanded] [data-row-ends] [data-row-end="child"] [data-row-task]')?.textContent).toBe('T2');
+  const way = row.querySelector<HTMLElement>('[data-row-ways] [data-row-open][data-task-reference="T2"]')!;
+  expect(way.textContent).toContain('T2');
+  expect(way.textContent).not.toContain('The child');
+  expect(way.getAttribute('aria-label')).toContain('The child');
 });
 
 test("a timeline over several days heads each day but today with a divider, its rows saying their clock alone; when the day turns, it heads the day just past", async () => {
@@ -1422,6 +1442,60 @@ test("the context meter lists the task's conversation changes newest first, with
   await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation starts again from the task's records (what its Context tab shows)"));
 });
 
+test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {
+  await inEnglish();
+  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "Lsaid", kind: "report", at: "2026-09-24T12:05:00Z", title: "Caption restored", summary: "The caption is back.",
+      author: { kind: "owner", profileKey: "claude", modelId: "opus", effort: "high" } },
+    { id: "Lasked", kind: "request", at: "2026-09-24T12:00:00Z", by: "human", title: "Restore the sample caption", summary: "Restore the sample caption\n\nAs it was." }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const report = await waitFor(() => document.querySelector<HTMLElement>('[data-report-key="log:T1:Lsaid"]')!);
+  const yours = document.querySelector<HTMLElement>('[data-report-key="request:Lasked"]')!;
+  const head = (row: HTMLElement) => row.querySelector<HTMLElement>("button[aria-expanded]")!;
+  const tag = (row: HTMLElement) => head(row).querySelector<HTMLElement>("[data-row-name] [data-row-ends] [data-row-end]")!;
+  const says = (row: HTMLElement) => ({ open: head(row).getAttribute("aria-expanded"), who: tag(row).getAttribute("data-row-end"), model: tag(row).querySelector("[data-row-agent]")?.textContent ?? null });
+  // Either way round: whatever stands open first, each row is pressed once and says the same before and after.
+  for (const [row, who, model] of [[report, "self", "opus(high)"], [yours, "you", null]] as const) {
+    const before = says(row);
+    expect(before).toMatchObject({ who, model });
+    fireEvent.click(head(row));
+    await waitFor(() => expect(says(row).open).not.toBe(before.open));
+    expect(says(row)).toMatchObject({ who, model });
+    // It is said once, on the head: no line under it says who again.
+    expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
+  }
+  // Pointed at anywhere (its head or its body), or jumped to, the record takes the ground on itself: one rule for every
+  // kind, with no part of its own for it and no layer over the rail.
+  const record = report.querySelector<HTMLElement>("[data-record]")!;
+  for (const rule of ["hover:bg-hover", "data-lit:bg-hover", "px-1.5", "[--gutter:--spacing(5.5)]"]) expect(record.className).toContain(rule);
+  expect(record.className).not.toMatch(/isolate|z-1/);
+  expect(report.querySelector("[data-row-ground]")).toBeNull();
+  expect(head(report).className).not.toMatch(/hover:bg-hover|peer\/head|-mx-/);
+  expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
+  // The head is one size of text at every width: who said it is never set smaller than its time and kind.
+  for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
+  // Open, its copy stands left of its chevron, and the head keeps that room free of its words.
+  const room = () => head(report).querySelector(":scope > .col-start-3")!.className;
+  expect(room()).not.toContain("pl-7");
+  fireEvent.click(head(report));
+  await waitFor(() => expect(room()).toContain("pl-7 narrow:pl-6"));
+  // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
+  const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
+  expect(agent.className).toContain("minmax(3ch,1fr)");
+  expect(agent.className).not.toContain("group-data-feed-tight/feed:hidden");
+  // Whether the column is too narrow for two ends' agents is said once, on the feed (no query of its width by each row).
+  const feed = document.querySelector<HTMLElement>("[data-report-feed]")!;
+  expect(feed.className).toContain("group/feed");
+  expect(feed.className).not.toContain("@container");
+  expect(feed.hasAttribute("data-feed-tight")).toBe(true);
+  // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
+  expect(report.className).toContain("[--tint:var(--muted)]");
+  // The agent's name alone gives way where the line is short; who it is and the effort are never cut.
+  expect(tag(report).querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
+  expect(tag(report).querySelector("[data-row-party]")?.className).toContain("flex-none");
+  expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
+});
+
 test("a stop the AI stack carried on goes to the AI that took over, closed and open alike", async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "R1", kind: "error", title: "exit",
@@ -1431,7 +1505,8 @@ test("a stop the AI stack carried on goes to the AI that took over, closed and o
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);
   expect(row.querySelector("[data-row-ends]")?.textContent).toContain("gpt-6.2-sol");
   fireEvent.click(row.querySelector<HTMLElement>("button[aria-expanded]")!);
-  const parties = await waitFor(() => row.querySelector<HTMLElement>("[data-row-parties]")!);
-  expect(parties.textContent).toContain("gpt-6.2-sol");
-  expect(parties.textContent).not.toContain("You");
+  await waitFor(() => expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+  const ends = row.querySelector<HTMLElement>("button[aria-expanded] [data-row-ends]")!;
+  expect(ends.textContent).toContain("gpt-6.2-sol");
+  expect(ends.textContent).not.toContain("You");
 });

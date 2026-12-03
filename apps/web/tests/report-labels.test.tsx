@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { firstReportLine, ownWords } from '../src/domain/report-labels';
+import { firstReportLine, ownWords, previewWords } from '../src/domain/report-labels';
 
 test.each([
   ['', ''],
@@ -27,4 +27,19 @@ test.each([
   ['> Only your words', '> Only your words'],
 ])('an instruction reads as the Coordinator\'s own words after the words it quotes: %j', (text, expected) => {
   expect(ownWords(text)).toBe(expected);
+});
+
+test.each([
+  // All of it your words, quoted: the words, without the quote's marks, on one run of text.
+  ['> First line\n> second line\n>\n> After a break', 'First line second line After a break'],
+  ['> Only your words', 'Only your words'],
+  ['>> Nested\n>no space', 'Nested no space'],
+  // The Coordinator's own words follow the quote: those alone, as before.
+  ['> Your words\n\nPlease fix it.\nOn main.', 'Please fix it. On main.'],
+  // A mark inside a line is what the words say, not a quote.
+  ['Keep a > b as it is', 'Keep a > b as it is'],
+  // A comparison at a line's start is the text's own, not a quote's mark.
+  ['>= 3 files\n> quoted', '>= 3 files quoted'],
+])('a closed instruction says its words without the marks of a quote: %j', (text, expected) => {
+  expect(previewWords(text)).toBe(expected);
 });

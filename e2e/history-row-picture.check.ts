@@ -37,18 +37,20 @@ for (const [width, height] of [[1440, 900]] as const) {
     const rows = await heads.evaluateAll(buttons => buttons.map(button => {
       const box = (element: Element | null) => element && element.getBoundingClientRect();
       const chevron = box(button.querySelector('svg[data-icon="down"]'))!, time = box(button.querySelector('time'))!;
-      // The row's own edges: its head reaches a little out past them, for the ground it takes while pointed at.
-      const head = box(button.closest('article'))!;
+      // The row's own edges are its ground's, pointed at; its head stands 6px in from them, as its words do.
+      const head = box(button)!;
+      const ground = box(button.closest('[data-record]'))!, row = box(button.closest('article'))!;
       const picture = box(button.querySelector('img'));
       const crossing = picture ? Math.max(0, Math.min(chevron.right, picture.right) - Math.max(chevron.left, picture.left))
         * Math.max(0, Math.min(chevron.bottom, picture.bottom) - Math.max(chevron.top, picture.top)) : 0;
       // Its drawing square (4 to 20 of its 24) ends on the row's right edge, as every end mark's does (press-end).
-      return { picture: !!picture, fromRight: Math.round(head.right - (chevron.right - chevron.width * 4 / 24)), crossing,
+      return { picture: !!picture, inset: [Math.round(head.left - ground.left), Math.round(ground.right - head.right), Math.round(ground.left - row.left), Math.round(row.right - ground.right)].join(' '), fromRight: Math.round(head.right - (chevron.right - chevron.width * 4 / 24)), crossing,
         offTimeLine: Math.round(Math.abs((chevron.top + chevron.bottom) / 2 - (time.top + time.bottom) / 2)) };
     }));
     expect(rows.filter(row => row.picture)).toHaveLength(1);
     // The same place on every row, the pictured one too, on the time's line; the picture does not cross it.
     expect(rows.map(row => row.fromRight)).toEqual(rows.map(() => 0));
+    expect(rows.map(row => row.inset)).toEqual(rows.map(() => '6 6 0 0'));
     expect(rows.map(row => row.offTimeLine)).toEqual(rows.map(() => 0));
     expect(rows.map(row => row.crossing)).toEqual(rows.map(() => 0));
 

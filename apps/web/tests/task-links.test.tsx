@@ -328,7 +328,7 @@ test("a reload lays the rows out as the step kept them with where it was read: t
   expect(content().scrollTop).toBe(89);
 });
 
-test("a Task's tag at the top of an open row is followed as a reference: Back reopens the row it was read in and marks it", async () => {
+test("the way to a Task an open row names is followed as a reference: Back reopens the row it was read in and marks it", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
   render(<TestWorkspace data={readRows()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
@@ -336,7 +336,7 @@ test("a Task's tag at the top of an open row is followed as a reference: Back re
   press("log:T1:Lold");
   expect(param("event")).toBe("log:T1:Lold");
   readTo(89);
-  const tag = () => document.querySelector<HTMLElement>('[data-report-key="log:T2:Lkid"] [data-row-parties] [data-task-reference="T2"]')!;
+  const tag = () => document.querySelector<HTMLElement>('[data-report-key="log:T2:Lkid"] [data-row-ways] [data-task-reference="T2"]')!;
   expect(tag().getAttribute("aria-label")).toBe("Open “T2 Destination”");
   fireEvent.click(tag()); await flush();
   expect(param("task")).toBe("T2");

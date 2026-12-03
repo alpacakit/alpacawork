@@ -5,12 +5,12 @@ import { patchTask, seedQuestion } from './fixture/task-state.ts';
 test.use({ isolated: true });
 
 /**
- * At the top of an open History row, another Task's tag is its kind's word, its ID and its agent, without the
- * Task's title, and the whole tag is the one way to that Task: a press on any of its words follows it, and Back opens
- * the row it was read in again.
+ * An open History row says who it was between on its head, as it does closed, and the way to another Task it names is
+ * one line under what it says: that Task's ID, without its title, followed as a reference, so Back opens the row it was
+ * read in again.
  */
 for (const [width, height] of [[1440, 900]] as const) {
-  test(`an open row's child tag is the link to the child on any of its words, without its title, at ${width}px`, async ({ page, runtime }) => {
+  test(`an open row leads to the child it names by one way under its words, without the child's title, at ${width}px`, async ({ page, runtime }) => {
     // A child's question to this Task: what it asks stands in the parent's History, whatever it is doing.
     patchTask(runtime.root, 'T118', { values: { decide: [{ decide_kind: 'choose', decide_question: 'Which contrast should the child use?' }] } });
     const question = seedQuestion(runtime.root, 'T118', { to: 'parent', title: 'Which contrast should the child use?', description: 'State report', at: SAMPLE_NOW });
@@ -23,24 +23,22 @@ for (const [width, height] of [[1440, 900]] as const) {
     if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page);
-    const tag = row.locator('[data-row-parties] [data-row-open][data-task-reference="T118"]');
-    await expect(tag).toHaveCount(1);
+    // Its head names the child where it did closed, and no line under the head says who again.
+    await expect(head.locator('[data-row-ends] [data-row-end="child"] [data-row-task]')).toHaveText('T118');
+    await expect(row.locator('[data-row-end]')).toHaveCount(await head.locator('[data-row-end]').count());
+    const way = row.locator('[data-row-ways] [data-row-open][data-task-reference="T118"]');
+    await expect(way).toHaveCount(1);
     const child = await page.evaluate(async () => (await (await fetch('/api/task/view?task=T118')).json()).task.title as string);
-    await expect(tag).not.toContainText(child);
-    await expect(tag.locator('[data-row-title]')).toHaveCount(0);
-    await expect(tag).toHaveAttribute('aria-label', new RegExp(child.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    // One underline runs under the kind's word through the ID; no other part of the open row is a second way there.
-    const words = tag.locator('[data-row-party]').locator('xpath=..');
-    expect(await words.evaluate(element => getComputedStyle(element).textDecorationLine)).toBe('underline');
-    await expect(row.locator('[data-row-parties] [data-task-reference="T118"]')).toHaveCount(1);
-    // A press on the ID, not the tag's middle, follows the child; Back opens the row it was read in again.
-    await tag.locator('[data-row-task]').click();
+    await expect(way).toContainText('T118');
+    await expect(way).not.toContainText(child);
+    await expect(way).toHaveAttribute('aria-label', new RegExp(child.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    // No other part of the open row is a second way there.
+    await expect(row.locator('[data-task-reference="T118"]')).toHaveCount(1);
+    // A press follows the child; Back opens the row it was read in again.
+    await way.click();
     await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T118');
     await page.goBack();
     await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T11');
     await expect(row.locator('article > [data-record] > div > button[aria-expanded]')).toHaveAttribute('aria-expanded', 'true');
-    // And a press on its kind's word goes the same way.
-    await row.locator('[data-row-parties] [data-row-open] [data-row-party]').click();
-    await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T118');
   });
 }
