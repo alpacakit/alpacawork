@@ -1,3 +1,5 @@
+import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
+import { readChecklist, writeChecklist } from './control/checklist-commands.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
@@ -69,6 +71,7 @@ export interface Context {
    * write's entry gets the caller its transaction checked again.
    */
   caller?: () => Caller;
+  cliTransport?: boolean;
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
@@ -338,7 +341,7 @@ export type ServerCommand<Input, C extends Context = Context> = {
   inputEvidence?: (query: (name: string) => string | undefined) => { replyTo?: string };
   readThread?: (input: Input) => boolean;
 };
-type LocalCommands = Exclude<JsonCommandName, `analysis/${string}` | `settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
+type LocalCommands = Exclude<JsonCommandName, `check/${string}` | `checklist/${string}` | `analysis/${string}` | `settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
 
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {
@@ -354,6 +357,86 @@ function authorizeAnalysisSubject(root: string, context: Context, subject: Analy
   if (subject?.kind === 'task')
     authorizeRead(root, context, { name: 'task.read' }, subject.task);
 }
+
+function checkProject(root: string, db: DatabaseSync, project: string | undefined, caller: Caller, cwd: string | null): string {
+  const selected = project ?? (caller.kind === 'run' ? new TaskRepository(root, db).projectFor(caller.taskId)
+    : projectAtCwd(root, db, cwd, 'task'));
+  if (!selected) throw new Problem(PROBLEM_CODE.invalidInput, 'Select a project with --project');
+  return selected;
+}
+
+function readCatalogCommand<T>(root: string, input: { project?: string }, context: Context,
+  read: (db: DatabaseSync, project: string) => T): T {
+  return readControl(root, db => {
+    const caller = requireCaller(context), project = checkProject(root, db, input.project, caller, context.cwd ?? null);
+    authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
+    return read(db, project);
+  });
+}
+
+function catalogCommand<Name extends 'check/folder' | 'check/add' | 'check/set' | 'check/delete' |
+  'check/promote' | 'check/override' | 'check/unfollow'>(
+  name: Name, change: (input: Omit<CommandInput<Name>, 'project' | 'expectedRevision'>) => CatalogWrite):
+  ServerCommand<CommandInput<Name>> {
+  return {
+    act: (input, { root, db, caller, cwd }) => ({
+      action: { name: name === 'check/add' || name === 'check/folder' || name === 'check/promote' || name === 'check/override'
+        ? 'check.register' : 'check.manage' },
+      task: checkProject(root, db, input.project, caller, cwd),
+    }),
+    run: (root, { project, expectedRevision, ...input }, context) => {
+      const caller = requireCaller(context);
+      const selected = readControl(root, db => checkProject(root, db, project, caller, context.cwd ?? null));
+      return writeCatalog(root, selected, expectedRevision, change(input), requireActor(context), caller, operationId(context));
+    },
+    replayFromRun: true,
+  };
+}
+
+function checklistCommand<Name extends 'checklist/add' | 'checklist/drop' | 'checklist/reopen' | 'checklist/ok'
+  | 'checklist/ng' | 'checklist/result' | 'checklist/test'>(name: Name): ServerCommand<CommandInput<Name>> {
+  const kind = name.slice('checklist/'.length) as Parameters<typeof writeChecklist>[2]['kind'];
+  return {
+    act: (input, { caller }) => ({
+      action: { name: kind === 'add' || kind === 'drop' || kind === 'reopen' ? 'checklist.manage' : 'checklist.result' },
+      task: reportedTask(input, caller),
+    }),
+    run: (root, { task, ...input }, context) => {
+      const caller = requireCaller(context);
+      if (caller.kind !== 'run') throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can write its checklist');
+      return writeChecklist(root, reportedTask({ task }, caller), { kind, input } as Parameters<typeof writeChecklist>[2],
+        requireActor(context), caller, operationId(context), !context.cliTransport);
+    },
+    replayFromRun: true,
+  };
+}
+
+export const checklistCommands = {
+  'check/list': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => listChecks(db, project, input)) },
+  'check/get': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check)) },
+  'check/folder': catalogCommand('check/folder', input => ({ kind: 'folder', ...input })),
+  'check/add': catalogCommand('check/add', definition => ({ kind: 'added', definition })),
+  'check/set': catalogCommand('check/set', ({ check, ...definition }) => ({ kind: 'changed', check, definition })),
+  'check/delete': catalogCommand('check/delete', input => ({ kind: 'deleted', ...input })),
+  'check/promote': catalogCommand('check/promote', input => ({ kind: 'promoted', input })),
+  'check/override': catalogCommand('check/override', ({ check, ...method }) => ({ kind: 'overridden', check, method })),
+  'check/unfollow': catalogCommand('check/unfollow', input => ({ kind: 'unfollowed', ...input })),
+  'checklist/get': { run: (root, input, context) => {
+    const caller = requireCaller(context);
+    const task = reportedTask(input, caller);
+    return readControl(root, db => {
+      authorize(db, caller, { name: 'task.read' }, { task, quote: null });
+      return readChecklist(db, task, input.item, caller);
+    });
+  } },
+  'checklist/add': checklistCommand('checklist/add'),
+  'checklist/drop': checklistCommand('checklist/drop'),
+  'checklist/reopen': checklistCommand('checklist/reopen'),
+  'checklist/ok': checklistCommand('checklist/ok'),
+  'checklist/ng': checklistCommand('checklist/ng'),
+  'checklist/result': checklistCommand('checklist/result'),
+  'checklist/test': checklistCommand('checklist/test'),
+} satisfies { [Name in Extract<JsonCommandName, `check/${string}` | `checklist/${string}`>]: ServerCommand<CommandInput<Name>> };
 
 export const taskCommands = {
   'task/get': {

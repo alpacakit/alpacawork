@@ -183,7 +183,7 @@ test("a goal changed elsewhere keeps the draft; Load the latest reads the projec
 
 test("fields reordered elsewhere refuse the save; Load the latest shows the new order, not the one read before", async () => {
   let latest = false;
-  const theirs = ["goal", "conclusion", "policy", "user_instructions", "remaining", "left_running", "conditions", "artifact", "pr", "decide", "notes"];
+  const theirs = ["goal", "conclusion", "policy", "user_instructions", "remaining", "left_running", "artifact", "pr", "decide", "notes"];
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))], () => latest ? goalView("# Goal\n", LATEST) : goalView("# Goal\n", OPEN));
   fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
@@ -240,7 +240,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(writes.map((url: string) => url.replace(/^.*\/api\//, ""))).toEqual(["commands/field/use", "commands/task/update"]);
   const sent = JSON.parse(String((fetcher.mock.calls.find(([url]: unknown[]) => String(url).includes("/api/commands/field/use"))![1] as RequestInit).body));
   expect(sent).toEqual({ task: PROJECT_TASK, fields: ["policy", "goal", "user_instructions", "conclusion", "remaining", "left_running",
-    "conditions", "artifact", "pr", "decide", "notes"], expectedTaskHash: OPEN });
+    "artifact", "pr", "decide", "notes"], expectedTaskHash: OPEN });
   // The values are written against the hash the schema write answered.
   expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Better" }, expectedTaskHash: LATEST });
   // A new field's kind is one text or a list of them: a field group is not offered.

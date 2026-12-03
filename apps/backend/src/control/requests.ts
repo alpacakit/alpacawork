@@ -1,3 +1,6 @@
+import { recordChecklistReview, requestReviewItems } from './checklist-commands.js';
+import { taskChecklistPreview } from './checklist-events.js';
+import { taskOutcome, userQuestions } from '../analysis/rules.js';
 import { assertRunReservation } from '../release/journal.js';
 import { savedReplyLanguage } from '../receiver/person-state.js';
 /**
@@ -88,7 +91,8 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   // Review is classified once from the admitted Task, not from its state on a later retry.
   const samePurpose = saved.purpose === context.purpose ||
     context.purpose === 'instruction' && saved.purpose === 'review_send_back';
-  if (!sameRequest(saved, input) || !samePurpose ||
+  const reviewItems = [...new Set(input.review ?? [])].sort();
+  if (!sameRequest(saved, input) || !samePurpose || !isDeepStrictEqual(reviewItems, requestReviewItems(db, saved.id).sort()) ||
     (saved.answersQuestion ?? null) !== (context.purpose === 'instruction' ? context.answersQuestion?.id ?? null : null) ||
     (note?.note_title ?? null) !== (input.title ?? null) ||
     (note?.note_description ?? null) !== (input.description ?? null))
@@ -312,6 +316,11 @@ export class RequestService {
           // Project inherited work before inserting this admission: its Request has no Run/caller witness yet.
           const openObligations = placement.responsible ? lifecycle.openObligations(task.id) : undefined;
           tx.insertRequest(request);
+          if (input.review !== undefined) {
+            if (placement.responsible || !callerRun || callerRun.role !== 'owner' || callerRun.task !== task.id)
+              throw new Problem(PROBLEM_CODE.forbidden, 'The task owner assigns review items to a member');
+            recordChecklistReview(db, request.id, task.id, input.review);
+          }
           if (context.purpose === 'instruction') {
             const decisionContext = { task, source: request.id, at: request.submittedAt, actor: author, actorRun: callerRun?.id };
             if (context.answersQuestion)
@@ -346,7 +355,14 @@ export class RequestService {
           const needsOpenWork = placement.responsible && (mode === 'new' || carriedRows.some(row => row.outcome === 'handover') ||
             reserved.some(id => tx.getReturn(id)?.outcome === 'handover'));
           const admittedTree = new TaskTree(admittedTasks);
-          const prompt = startText({ source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
+          const checklist = taskChecklistPreview(db, task.id);
+          const decision = placement.responsible && checklist.summary.ok > 0 ? sourceDecision(db, request.id, task.id)?.taken.code : undefined;
+          const rework = placement.responsible && checklist.summary.ok > 0 && (
+            decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
+              request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
+              .rework.some(entry => entry.id === request.id));
+          const prompt = startText({ checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
+            review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
           responsible: placement.responsible, mode, replyLanguage: savedReplyLanguage(this.root),

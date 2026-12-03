@@ -1,0 +1,109 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { CatalogCheck, CheckMethod } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+
+export type Scope = { uuid: string | null; id: string | null; name: string };
+export type Folder = { path: string; when: string };
+export type Confirmation = { text: string; when: string; pass: string };
+export type Method = { how: CheckMethod; command?: string; howText?: string };
+export type Definition = Folder & Confirmation & Method & { from: string[] };
+export type Link = Method & { global: string; original?: Confirmation; promoted: Confirmation };
+export type CatalogEvent =
+  | { kind: 'folder'; detail: Folder }
+  | { kind: 'added' | 'changed'; detail: Definition }
+  | { kind: 'promoted'; detail: Definition & { sources: { check: string; revision: number }[] } }
+  | { kind: 'followed'; detail: Link }
+  | { kind: 'overridden'; detail: Method & { global: string } }
+  | { kind: 'deleted'; detail: null }
+  | { kind: 'unfollowed'; detail: { global: string } };
+export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method };
+
+export const globalScope: Scope = { uuid: null, id: null, name: 'Global' };
+const scopeOf = (row: Record<string, unknown>): Scope => ({ uuid: String(row.id), id: String(row.external_id), name: String(row.title) });
+
+/** Farthest first, so the same replacement rule applies to folders and project overrides. */
+export function catalogProjects(db: DatabaseSync, project: string): Scope[] {
+  const rows = db.prepare(`WITH RECURSIVE ancestry(id,kind,parent_id,external_id,title,depth) AS (
+      SELECT id,kind,parent_id,external_id,title,0 FROM tasks WHERE external_id=? AND kind='project'
+      UNION ALL SELECT t.id,t.kind,t.parent_id,t.external_id,t.title,a.depth+1 FROM tasks t JOIN ancestry a ON a.parent_id=t.id
+    )
+    SELECT id,external_id,title FROM ancestry WHERE kind='project' ORDER BY depth DESC`).all(project);
+  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project });
+  return [globalScope, ...rows.map(scopeOf)];
+}
+
+export function allCatalogProjects(db: DatabaseSync, { includeInactive = false } = {}): Scope[] {
+  return [globalScope, ...db.prepare("SELECT id,external_id,title FROM tasks WHERE kind='project' AND (lifecycle='active' OR ?)")
+    .all(Number(includeInactive)).map(scopeOf)];
+}
+
+export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
+  'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
+
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
+  const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
+    WHERE e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?)
+    ORDER BY e.seq`).iterate(JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)));
+  const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
+  const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
+  for (const row of rows) {
+    const scope = byScope.get(row.project_task_id as string | null)!;
+    const id = String(row.entry), revision = Number(row.seq);
+    const { kind, detail } = { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent;
+    if (kind === 'folder') {
+      const paths = folders.get(scope.uuid) ?? new Map<string, Folder>();
+      paths.set(detail.path, detail);
+      folders.set(scope.uuid, paths);
+      continue;
+    }
+    const entry = entries.get(id) ?? { id, scope, revision };
+    entry.revision = revision;
+    switch (kind) {
+      case 'added': case 'changed': entry.definition = detail; break;
+      case 'promoted': {
+        const { sources: _sources, ...definition } = detail;
+        entry.definition = definition; break;
+      }
+      case 'followed': entry.link = detail; entry.method = detail; break;
+      case 'overridden': entry.method = detail; break;
+      case 'unfollowed': delete entry.link; delete entry.method; break;
+      case 'deleted': delete entry.definition; delete entry.link; delete entry.method; break;
+    }
+    entries.set(id, entry);
+  }
+  return { folders, entries };
+}
+
+export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {
+  const paths = new Map<string, Folder & { project: Scope['id'] }>();
+  for (const scope of scopes) for (const [path, folder] of folders.get(scope.uuid) ?? []) {
+    paths.set(path, { ...folder, project: scope.id });
+  }
+  return paths;
+}
+
+export function storedCheck(entry: Entry, definition: Definition, catalogRevision: number): CatalogCheck {
+  return { ...definition, id: entry.id, project: entry.scope.id, revision: entry.revision, catalogRevision };
+}
+
+export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
+  const { folders, entries } = catalogState(db, scopes);
+  const revisions = new Map(scopes.map(scope => [scope, catalogRevision(db, scope)]));
+  const checked = new Map<string, CatalogCheck>(), aliases = new Map<string, string>();
+  for (const scope of scopes) for (const entry of entries.values()) {
+    if (entry.scope !== scope) continue;
+    const global = entry.link && entries.get(entry.link.global);
+    const own = entry.definition;
+    if (global?.definition && entry.method) {
+      const { how, command, howText } = entry.method;
+      const check = storedCheck(entry, { ...global.definition, path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
+      checked.set(global.id, { ...check, global: { check: global.id, revision: global.revision } });
+      aliases.set(entry.id, global.id);
+    } else if (own) {
+      const check = storedCheck(entry, own, revisions.get(scope)!);
+      checked.set(entry.id, scope.id === null ? { ...check, global: { check: entry.id, revision: entry.revision } } : check);
+    }
+  }
+  return { folders: visibleFolders(scopes, folders), checks: [...checked.values()], revisions,
+    byId: (id: string) => checked.get(aliases.get(id) ?? id) };
+}

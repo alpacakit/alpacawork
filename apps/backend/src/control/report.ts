@@ -1,3 +1,4 @@
+import { checklistSubmission } from './checklist-events.js';
 import { currentReview } from '@alpacawork/contract';
 import { sourceDecision } from './result-decisions.js';
 import { directionReason } from './action-reasons.js';
@@ -55,7 +56,8 @@ export class TaskReportService {
     return withControlWrite(this.root, (tx, db) => {
       const tasks = new TaskRepository(this.root, db);
       const result = this.record(tx, tasks.get(taskId), input, actor, caller);
-      return { task: controlTaskHead(tasks.get(taskId)), outcome: result.confirmed
+      const checklist = checklistSubmission(db, input.opId);
+      return { task: controlTaskHead(tasks.get(taskId)), ...(checklist && { checklist }), outcome: result.confirmed
         ? { kind: 'accepted' as const, opId: input.opId } : { kind: 'recorded' as const, opId: input.opId },
         ...(result.ignoredTrigger && { ignoredTrigger: true as const }),
         ...(result.ignoredDecision && { ignoredDecision: true as const }) };

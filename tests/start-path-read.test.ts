@@ -11,7 +11,7 @@ test('start facts read only the upward metadata path, retaining order, hold, sto
   const f = await taskFlow(t), parent = (await f.task('Parent')).id, leaf = await f.plan('Leaf', { parentId: parent });
   // Over 5000 bytes in all, each value within its field's limit: reading it would break the byte bound below.
   const sibling = await f.plan('Unrelated', { values: { notes: 'x'.repeat(700), user_instructions: Array(13).fill('x'.repeat(190)),
-    artifact: Array(10).fill('x'.repeat(130)), conditions: Array(8).fill('x'.repeat(130)) } });
+    artifact: Array(10).fill('x'.repeat(130)), remaining: Array(7).fill('x'.repeat(100)) } });
   const original = DatabaseSync.prototype.prepare, reads: { sql: string; rows: number; bytes: number }[] = [];
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = original.call(this, sql), all = statement.all;

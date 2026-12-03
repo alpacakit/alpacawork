@@ -194,7 +194,7 @@ test('every command\'s -h says what it does, its options and its rules; removed 
     const text = oneLine(help.stdout);
     assert.ok(text.includes(oneLine(spec.description)), name);
     for (const option of spec.options) {
-      if (option.key === 'opId' && spec.kind === 'write') continue;
+      if (option.apiOnly || option.key === 'opId' && spec.kind === 'write') continue;
       assert.ok(text.includes(optionTerm(option)), `${name} ${optionTerm(option)}`);
       assert.ok(text.includes(oneLine(option.description)), `${name} ${optionTerm(option)}: ${option.description}`);
     }

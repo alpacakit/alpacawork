@@ -274,7 +274,7 @@ export type ValuesAt = { task: string; at: string; values: TaskValues | null; re
 
 /**
  * A write's values checked against the fields the Task uses (contract schemaOf) and applied to `current`; a refusal
- * names each wrong value in its issues (`conditions.2`). A field outside the schema cannot be written.
+ * names each wrong value in its issues (`remaining.2`). A field outside the schema cannot be written.
  */
 export function patchedValues(taskId: string, current: TaskValues, patch: unknown, schema: EffectiveSchema,
   catalog: FieldCatalog): TaskValues {

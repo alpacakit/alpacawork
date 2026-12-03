@@ -55,7 +55,8 @@ async function serve(): Promise<string> {
   writeFileSync(scriptFile, script);
   const started = performance.now();
   const running = child = spawn(process.execPath, [scriptFile, root], {
-    cwd: project, env: cleanCliEnv({ HOME: scratch, XDG_CONFIG_HOME: join(scratch, '.config') }),
+    // Workspace init should not wait for the host's installed agents to report their sign-in state.
+    cwd: project, env: cleanCliEnv({ HOME: scratch, XDG_CONFIG_HOME: join(scratch, '.config'), PATH: scratch }),
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   console.error(`[server-answers] init/serve PID ${running.pid} workspace ${scratch}; TTL 5 min`);

@@ -22,11 +22,11 @@ test('the defaults are a sound catalog and the default schema holds every system
 });
 
 test('a write names only the fields it changes, null clears one, a list is replaced whole and empty parts drop', () => {
-  const parsed = check({ goal: ' 終わる ', conditions: ['a — 充足', ' '], notes: null });
+  const parsed = check({ goal: ' 終わる ', remaining: ['Collect the remaining evidence', ' '], notes: null });
   assert.equal(parsed.success, true);
-  const before: TaskValues = { conditions: ['old'], notes: '前の本文', conclusion: '結論' };
-  assert.deepEqual(applyValues(before, parsed.data!, catalog), { goal: '終わる', conditions: ['a — 充足'], conclusion: '結論' });
-  assert.deepEqual(applyValues(before, { conditions: [] }, catalog), { notes: '前の本文', conclusion: '結論' });
+  const before: TaskValues = { remaining: ['old'], notes: '前の本文', conclusion: '結論' };
+  assert.deepEqual(applyValues(before, parsed.data!, catalog), { goal: '終わる', remaining: ['Collect the remaining evidence'], conclusion: '結論' });
+  assert.deepEqual(applyValues(before, { remaining: [] }, catalog), { notes: '前の本文', conclusion: '結論' });
 });
 
 test('the issues of a refused write (the public error shape) name the value they are about: unknown field, too long, too many, a question without its text', () => {
@@ -97,7 +97,7 @@ test('one size per field: the words a writer reads and the most a write holds (a
 });
 
 test('values read in schema order, every field under its own heading, lists one item a line, and questions in the fixed question form', () => {
-  const values: TaskValues = { notes: '一段目\n\n二段目', goal: 'g', conditions: ['c1', 'c2'],
+  const values: TaskValues = { notes: '一段目\n\n二段目', goal: 'g', remaining: ['c1', 'c2'],
     decide: [{ decide_kind: 'choose', decide_question: 'どれにするか', decide_choices: [
       { decide_choice: 'A 案', decide_choice_detail: '一行\n\n二行', decide_choice_recommended: '早い' },
       { decide_choice: 'B 案' }, { decide_choice: 'C 案', decide_choice_recommended: '安い' }],
@@ -106,7 +106,7 @@ test('values read in schema order, every field under its own heading, lists one 
   const questions = ['### 1 どれにするか', '#### A 案', '一行', '', '二行', 'Recommended: 早い', '#### B 案', '#### C 案', 'Recommended: 安い', '',
     '共通の前提\n二行目', '', 'Stop: ここで止める\n何も残らない', '', 'Question kind: choose', '', '### 2 次', 'Question kind: choose', '', '### 3 止めるか', 'Stop: 止める', 'Question kind: choose'];
   assert.equal(renderContext(DEFAULT_SCHEMA, values, catalog), [
-    '## Goal', 'g', '', '## Done conditions', '- c1', '- c2', '',
+    '## Goal', 'g', '', '## Remaining work', '- c1', '- c2', '',
     '## Questions', ...questions, '',
     '## Notes', '一段目', '', '二段目'].join('\n'));
   assert.equal(renderItems(catalog.get('decide')!, values.decide!, catalog), questions.join('\n'));

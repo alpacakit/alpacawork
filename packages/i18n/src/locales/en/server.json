@@ -1,4 +1,9 @@
 {
+  "checklistHistory": {
+    "catalogAdded": "Check added to the catalog: {{entry}}",
+    "globalLinked": "Global check linked: {{entry}}",
+    "itemExcluded": "Checklist item excluded: {{item}}"
+  },
   "confirmation": {
     "notTerminal": "Run this from a terminal.",
     "prompt": "Enter to start / Ctrl-C to cancel",

@@ -1,3 +1,4 @@
+import { checklistSubmission, taskChecklistPreview } from './checklist-events.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
@@ -153,7 +154,20 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
   const view = taskView(own
     ? sourceFromSnapshot(root, snapshot, read, words, [id], scope)
     : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, options);
-  return { ...view, dependencies: readControl(root, db => dependencyStatus(db, id)) };
+  const submissions = new Set([
+    ...view.questions.map(question => question.id),
+    ...(view.task.log ?? []).filter(entry => entry.kind === 'asked' ||
+      entry.stage?.action === 'report_done' || entry.stage?.action === 'submit_review').map(entry => entry.id),
+    ...(view.result ? [view.result] : []),
+    ...(options.question ? [options.question] : []),
+  ]);
+  return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id),
+    checklist: taskChecklistPreview(db, id),
+    checklistSubmissions: Object.fromEntries([...submissions].flatMap(log => {
+      const snapshot = checklistSubmission(db, log);
+      return snapshot ? [[log, snapshot]] : [];
+    })),
+  }));
 }
 /**
  * The Tasks whose histories a read of `id` shows: its own, those with a question asked of it (incomingQuestions,

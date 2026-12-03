@@ -11,7 +11,7 @@ import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
 import { noticeReadSchema } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
-import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, withAct, withRequestLimit,
+import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
@@ -377,6 +377,7 @@ const implementations = {
   'help': { run: (_root, input) => mcpCommandHelp(input.commands) },
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
+  ...checklistCommands,
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))

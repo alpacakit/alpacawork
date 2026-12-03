@@ -1,3 +1,4 @@
+import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextViewSchema } from './agent-context.js';
 import { agentSettingShapeSchema, selectionSchema } from './agent-settings.js';
@@ -700,6 +701,7 @@ export const requestInputSchema = z.object({
   requestId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
   targetPlacementId: z.string().min(1).optional(),
+  review: z.array(checklistIdSchema).min(1).max(50).optional(),
   selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(),
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */
   compact: z.object({ focus: z.string().min(1).nullable() }).strict().optional(),
@@ -720,6 +722,7 @@ export const fieldUseResultSchema = taskWriteResultSchema;
 /** `task new --plan-file` returns the heads of the sibling Tasks it created. */
 export const taskPlanResultSchema = z.object({ tasks: z.array(controlTaskHeadSchema).min(1) }).strict();
 export const taskReportResultSchema = taskWriteResultSchema.extend({
+  checklist: checklistSubmissionSchema.optional(),
   ignoredTrigger: z.literal(true).optional(), ignoredDecision: z.literal(true).optional(),
   outcome: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('recorded'), opId: z.string().min(1).optional() }).strict(),

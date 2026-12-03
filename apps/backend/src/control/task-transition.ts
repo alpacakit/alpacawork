@@ -1,3 +1,4 @@
+import { captureChecklistSubmission } from './checklist-events.js';
 import { autoAdoptChildren } from './result-decisions.js';
 import { touch } from '@alpacawork/db';
 import { questionSnapshot, questionApplicable } from './question-rules.js';
@@ -357,6 +358,11 @@ export class TaskTransition {
       change.meta.version = change.task.meta.version + 1n;
     }
     saveChanges(read, changes, next, after, cause);
+    for (const { task, meta } of changes) {
+      for (const entry of meta.log.slice(task.meta.log.length))
+        if (entry.kind === 'asked' || entry.stage?.action === 'report_done' || entry.stage?.action === 'submit_review')
+          captureChecklistSubmission(read.tx.store.connection, task.id, entry.id);
+    }
     noticeChanges(read, changes, next, reopened, below, cause);
     if (!runBoundary) assertSeatsCovered(read, next);
   }

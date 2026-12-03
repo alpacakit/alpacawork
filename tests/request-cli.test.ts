@@ -9,9 +9,9 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath } from '@alpacawork/db';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -22,7 +22,15 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { cliRun } from './helpers/http-cli.ts';
+import { readChecklist, writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
+import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { tryLock } from '@alpacawork/core';
+import { commandFetch } from './helpers/command-fetch.ts';
+import { reconcileLinks } from './return-handling.fixture.ts';
 
 const human = { kind: 'human' } as const;
 
@@ -50,6 +58,35 @@ async function setup(t: TestContext, userRequested: boolean) {
     servers.push(server);
     return server;
   } };
+}
+
+/** The input importer records both the delivery receipt and the Run it entered. */
+function deliverJoinedRequest(root: string, runId: string, into: string) {
+  const store = new RunStore(root, { busyTimeoutMs: 1000 });
+  try {
+    store.write(tx => {
+      const launch = reserveAttempt(store, tx, tx.runtimeGet(into)!, resolve('apps/backend/dist/run-manager.js'),
+        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+      store.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
+      store.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
+        VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(runId.slice(1)), 'a'.repeat(64));
+      const joined = tx.get(runId)!;
+      tx.finish({ ...joined, state: 'joined', into, ended_at: new Date().toISOString() }, { state: 'missing', text: null });
+      tx.updateRequest(joined.requestId, 'queued');
+    });
+  } finally { store.close(); }
+}
+
+function keepRunning(t: TestContext, root: string, runId: string) {
+  const folder = runFolder(root, runId);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const lock = openSync(join(folder, RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
+  t.after(() => closeSync(lock));
+  assert.equal(tryLock(lock), true);
+  const store = new RunStore(root, { busyTimeoutMs: 1000 });
+  try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() })); }
+  finally { store.close(); }
+  return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(root, runId) };
 }
 
 test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruction to a member', async t => {
@@ -122,7 +159,41 @@ test('CLI task request returns the original instruction after review waiting and
   assert.equal(JSON.parse(changed.stderr).error.code, 'idempotency_conflict');
 });
 
- test('the adopted task request input keeps annotations out of its public instruction contract', () => {
+ test('checklist instructions retain their human source when cited by review decision', async t => {
+  const h = await setup(t, true), task = h.task.id;
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task, body: 'Check the result', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const runId = first.outcome.request.runId;
+  const actor = { kind: 'placement', placementId: h.owner.id } as const;
+  const owner = { kind: 'run', runId, placementId: h.owner.id, taskId: task, role: 'owner', responsible: true } as const;
+  const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() }));
+    const submitted = await new TaskReportService(h.root).report({ task, state: 'done', title: 'Ready for review',
+      description: 'The result is ready for review', opId: randomUUID(), expectedTaskHash: first.task.hash }, actor, owner);
+    assert.equal(submitted.task.state, 'waiting');
+    store.write(tx => tx.finish({ ...tx.get(runId)!, state: 'succeeded', ended_at: new Date().toISOString() },
+      { state: 'present', text: 'Fixture result' }));
+    await new ReturnRouter(h.root).pass();
+    const head = await new ControlTaskStore(h.root).get(task);
+    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(), decision: 'fix', cause: 'shortfall',
+      expectedTaskHash: head.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+    assert.equal(sentBack.outcome.kind, 'request_accepted');
+    const decision = store.connection.prepare('SELECT id FROM result_decisions WHERE source_id=?').get(sentBack.outcome.opId);
+    assert.ok(decision);
+    const resumedOwner = { ...owner, runId: sentBack.outcome.request.runId };
+    const fromDecision = writeChecklist(h.root, task, { kind: 'add', input: { new: true, source: 'instruction',
+      text: 'The case reported by the user is covered', pass: 'The new case passes', how: 'self', because: String(decision.id),
+    } }, actor, resumedOwner, randomUUID());
+    assert.deepEqual(fromDecision.groups[0]?.items[0]?.source, { kind: 'instruction', id: sentBack.outcome.opId });
+    assert.throws(() => writeChecklist(h.root, task, { kind: 'drop', input: { item: 'C1', reason: 'Outside the scope' } },
+      actor, resumedOwner, randomUUID()), { code: 'forbidden' });
+  } finally { store.close(); }
+});
+
+test('the adopted task request input keeps annotations out of its public instruction contract', () => {
   const base = { task: 'T1', instruction: 'Sent body', expectedTaskHash: 'a'.repeat(64), expectedPlacementRevision: 1 };
   assert.equal(taskRequestInput.safeParse(base).success,true);
   assert.equal(taskRequestInput.safeParse({ ...base, title: 'History', description: 'Summary' }).success, false);
@@ -194,4 +265,346 @@ test('result choices require exactly one cause for rework and keep the notes wit
   assert.equal(agentReleaseInput.safeParse({ ...release, cause: 'shortfall' }).success, true);
   assert.equal(agentReleaseInput.safeParse(release).success, false);
   assert.equal(agentReleaseInput.safeParse({ ...release, note: undefined, decision: 'continue' }).success, false);
+});
+
+test('a checklist preserves the selected check, captures the trial, and authorizes only the pinned review', async t => {
+  const h = await setup(t, true), task = h.task.id, project = h.task.meta.parentId!;
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task, body: 'Verify the change', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const ownerRun = first.outcome.request.runId, ownerEnv = keepRunning(t, h.root, ownerRun);
+  reconcileLinks(h.root, project);
+  const actor = { kind: 'placement', placementId: h.owner.id } as const;
+  const owner = { kind: 'run', runId: ownerRun, taskId: task, placementId: h.owner.id,
+    role: 'owner', responsible: true } as const;
+  writeChecklist(h.root, task, { kind: 'add', input: {
+    new: true, source: 'policy', text: 'The change was reviewed', pass: 'A reviewer accepts the change', how: 'review',
+  } }, actor, owner, randomUUID());
+  const people = new PlacementStore(h.root);
+  const member = people.createAndPlace({ taskId: task, profileKey: 'codex', responsible: false }).placement;
+  people.close();
+  const current = await new ControlTaskStore(h.root).get(task), reviewId = randomUUID(), brief = 'Review this change';
+  const review = await service.request({ task, body: brief, opId: reviewId, agent: member.id, review: ['C1'],
+    expectedTaskHash: current.hash, expectedPlacementRevision: member.revision }, actor, owner);
+  assert.equal(review.outcome.kind, 'request_accepted');
+  const reviewRun = review.outcome.request.runId, memberEnv = keepRunning(t, h.root, reviewRun);
+  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: task, userRequested: false,
+    tasks: [{ title: 'Child task' }] })).tasks[0]!;
+  const server = await h.start();
+  const cli = async (args: string[], env?: NodeJS.ProcessEnv) => {
+    const reply = await cliRun(server.url, args, env);
+    assert.equal(reply.code, 0, reply.stderr);
+    return JSON.parse(reply.stdout);
+  };
+  const write = (command: string, input: object, env: typeof ownerEnv) =>
+    commandFetch(new URL('/api/commands/' + command, server.url), {
+      method: 'POST', headers: { 'content-type': 'application/json',
+        authorization: `Alpacawork-Run ${env.ALPACAWORK_RUN}:${env.ALPACAWORK_RUN_TOKEN}` },
+      body: JSON.stringify(input),
+    });
+  const briefPath = join(h.root, 'review.txt');
+  writeFileSync(briefPath, brief);
+  const replay = await cli(['task', 'request', '--task', task, '--instruction-file', briefPath, '--agent', member.id,
+    '--review', 'C1', '--op-id', reviewId, '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision)], ownerEnv);
+  assert.equal(replay.outcome.request.runId, reviewRun);
+  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try { assert.match(JSON.stringify(runs.getFileText(reviewRun, 'prompt')), /Review requested: C1/); }
+  finally { runs.close(); }
+
+  const rejected = await write('checklist/ok', { item: 'C1', version: 1, generation: 0 }, ownerEnv);
+  assert.equal(rejected.status, 403, await rejected.text());
+  const unpinned = await write('checklist/ok', { item: 'C1' }, memberEnv);
+  assert.equal(unpinned.status, 400);
+  const passed = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(passed.item.status, 'ok');
+  await cli(['checklist', 'reopen', 'C1'], ownerEnv);
+  const late = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(late.item.status, 'unchecked');
+  assert.deepEqual(late.events.filter((event: { kind: string }) => event.kind === 'ok')
+    .map((event: { detail: { generation: number; receivedGeneration: number } }) =>
+      [event.detail.generation, event.detail.receivedGeneration]), [[0, 0], [0, 1]]);
+
+  const revision = await new ControlTaskStore(h.root).get(task);
+  const another = await service.request({ task, body: 'Review the updated checklist item', opId: randomUUID(),
+    agent: member.id, review: ['C1'], expectedHeadRun: reviewRun,
+    expectedTaskHash: revision.hash, expectedPlacementRevision: member.revision }, actor, owner);
+  assert.equal(another.outcome.kind, 'request_accepted');
+  assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 0);
+  deliverJoinedRequest(h.root, another.outcome.request.runId, reviewRun);
+  assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 1);
+  const joinedResult = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(joinedResult.item.status, 'ok');
+  assert.equal(joinedResult.events.at(-1).because, null);
+  const attempts = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    const fallback = attempts.write(tx => {
+      const original = tx.get(reviewRun)!;
+      return tx.create({ ...original, attempt: 1, firstRunId: original.id }, 'The original request and the received review update');
+    });
+    assert.deepEqual(readChecklist(attempts.connection, task, 'C1', {
+      kind: 'run', role: 'worker', responsible: false, taskId: task, placementId: member.id, runId: fallback.id,
+    }).review, { version: 1, generation: 1 });
+  } finally { attempts.close(); }
+  await cli(['checklist', 'reopen', 'C1'], ownerEnv);
+
+  const folder = await cli(['check', 'folder', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
+  const catalog = await cli(['check', 'add', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
+    '--how', 'test', '--command', 'node --test', '--when', 'Code changes', '--from', task,
+    '--expected-revision', String(folder.revision)], ownerEnv);
+  const use = await cli(['checklist', 'add', catalog.entry], ownerEnv);
+  assert.equal(use.groups[1].items[0].source.revision, catalog.revision);
+  const duplicate = await cli(['checklist', 'add', catalog.entry, '--source', 'instruction'], ownerEnv);
+  assert.deepEqual(duplicate.alreadyAdded, [{ check: catalog.entry, item: 'C2' }]);
+  assert.deepEqual(duplicate.groups, use.groups);
+  const unknownFolder = await cliRun(server.url, ['checklist', 'add', '--new', '--text', 'Names are clear',
+    '--pass', 'Names identify the checks', '--how', 'self', '--path', 'Unknown/Folder'], ownerEnv);
+  assert.equal(JSON.parse(unknownFolder.stderr).error.code, 'not_found');
+  await cli(['check', 'set', catalog.entry, '--text', 'The focused tests pass', '--project', project,
+    '--expected-revision', String(catalog.revision)]);
+  const failed = await cliRun(server.url, ['checklist', 'test', 'C2', '--', process.execPath,
+    '-e', 'process.stdout.write("試験"); process.exitCode = 3', ''], ownerEnv);
+  assert.equal(failed.code, 3, failed.stderr);
+  const trial = JSON.parse(failed.stdout);
+  assert.equal(trial.item.status, 'ng');
+  assert.equal(trial.item.text, 'The tests pass');
+  assert.equal(trial.events.at(-1).detail.trial.outputChars, 2);
+  assert.equal(trial.events.at(-1).detail.trial.argv.at(-1), '');
+
+  const submission = randomUUID(), fresh = await new ControlTaskStore(h.root).get(task);
+  const reported = await new TaskReportService(h.root).report({ task, state: 'waiting', askTo: 'user',
+    title: 'Check the result', description: 'Accept the result?',
+    values: { decide: [{ decide_question: 'Accept?', decide_kind: 'accept' }] },
+    opId: submission, expectedTaskHash: fresh.hash }, actor, owner);
+  assert.deepEqual(reported.checklist?.summary, { unchecked: 1, ng: 1, ok: 0, excluded: 0 });
+  assert.ok(reported.checklist?.tasks.some(row => row.task === child.id && row.through === 0));
+  const after = await write('checklist/result', { item: 'C2', exitCode: 0, version: 1, generation: 1 }, ownerEnv);
+  assert.equal(after.status, 200, await after.text());
+  const view = await cli(['task', 'get', '--task', task], ownerEnv);
+  assert.deepEqual(view.checklist.items.map((item: { id: string }) => item.id), ['C1']);
+  assert.equal(view.checklist.summary.ok, 1);
+  assert.deepEqual(view.checklistSubmissions[submission], reported.checklist);
+
+  const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    completed.write(tx => {
+      for (const run of [reviewRun, ownerRun]) {
+        tx.finish({ ...tx.get(run)!, state: 'succeeded', ended_at: new Date().toISOString() },
+          { state: 'present', text: 'Fixture result' });
+      }
+    });
+    const head = await new ControlTaskStore(h.root).get(task);
+    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(), decision: 'fix', cause: 'shortfall',
+      expectedTaskHash: head.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+    assert.equal(sentBack.outcome.kind, 'request_accepted');
+    assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
+  } finally { completed.close(); }
+});
+
+test('global checks merge into each project and retain the checklist snapshots and original definitions', async t => {
+  const h = await setup(t, true), own = h.task.meta.parentId!;
+  const settings = createPersonSettings(h.root);
+  await settings.set('ai.language', 'ja-JP', settings.get().revision);
+  const tasks = new ControlTaskCommands(h.root, human);
+  const project = async (parentId: string | null, title: string) =>
+    (await tasks.create({ kind: 'project', parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!.id;
+  const task = async (parentId: string, title: string) =>
+    (await tasks.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!.id;
+  const [other, third, child] = [await project(null, 'Service'), await project(null, 'Tools'), await project(own, 'Module')];
+  const [otherTask, thirdTask, childTask] = [await task(other, 'Service change'), await task(third, 'Tool change'),
+    await task(child, 'Module change')];
+  const startResponsible = async (id: string) => {
+    const store = new ControlTaskStore(h.root);
+    const owner = id === h.task.id ? h.owner : await assignResponsible(h.root, await store.get(id), 'codex');
+    const current = await store.get(id);
+    const request = await new TaskRequestService(h.root).request({ task: id, body: 'Check the change', opId: randomUUID(),
+      expectedTaskHash: current.hash, expectedPlacementRevision: owner.revision }, human, human);
+    assert.equal(request.outcome.kind, 'request_accepted');
+    return keepRunning(t, h.root, request.outcome.request.runId);
+  };
+  const env = await startResponsible(h.task.id), thirdEnv = await startResponsible(thirdTask), childEnv = await startResponsible(childTask);
+  const server = await h.start();
+  const cli = async (args: string[], credentials?: NodeJS.ProcessEnv) => {
+    const result = await cliRun(server.url, args, credentials);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const rejected = async (args: string[], message: RegExp, credentials?: NodeJS.ProcessEnv) => {
+    const result = await cliRun(server.url, args, credentials);
+    assert.equal(result.code, 2, result.stdout);
+    assert.match(result.stderr, message);
+    return JSON.parse(result.stderr).error;
+  };
+  const args = (id: string, revision: number) => ['--project', id, '--expected-revision', String(revision)];
+  const get = (id: string, check: string) => cli(['check', 'get', check, '--project', id]);
+  const folder = (id: string, revision: number, path: string, when: string) =>
+    cli(['check', 'folder', path, '--when', when, ...args(id, revision)]);
+  const add = (id: string, revision: number, from: string, path: string, text: string, method: string[], credentials?: NodeJS.ProcessEnv) =>
+    cli(['check', 'add', '--path', path, '--text', text, '--when', 'An interface changes',
+      '--pass', 'The prior clients can still read the data', '--from', from, ...method, ...args(id, revision)], credentials);
+
+  const code = await folder(own, 0, 'Code', 'Code changes');
+  const api = await folder(other, 0, 'API', 'API changes');
+  const addedNote = randomUUID();
+  const first = await add(own, code.revision, h.task.id, 'Code', 'Verify response compatibility',
+    ['--how', 'test', '--command', 'run-private-code-suite', '--op-id', addedNote], env);
+  const second = await add(other, api.revision, otherTask, 'API', 'Verify API compatibility', ['--how', 'review']);
+  assert.deepEqual(second.promotionCandidates, [{ id: first.entry, project: own, projectName: 'Test project',
+    text: 'Verify response compatibility', when: 'An interface changes', pass: 'The prior clients can still read the data',
+    how: 'test', revision: first.revision }]);
+  const caseOnly = await rejected(['check', 'add', '--path', 'Code', '--text', 'VERIFY RESPONSE COMPATIBILITY',
+    '--when', 'An interface changes', '--pass', 'Clients can read', '--from', childTask, '--how', 'review', ...args(child, 0)],
+    /existing check/u);
+  assert.match(JSON.stringify(caseOnly), new RegExp(first.entry, 'u'));
+  const childCheck = await add(child, 0, childTask, 'Code', 'Verify module compatibility', ['--how', 'review']);
+  await rejected(['check', 'promote', first.entry, childCheck.entry, '--text', 'Verify interface compatibility',
+    '--when', 'An interface changes', '--pass', 'Existing clients can read the result',
+    '--fit', first.entry + '@' + first.revision + '=Inspect the report',
+    '--fit', childCheck.entry + '@' + childCheck.revision + '=Compare module interfaces', ...args(own, 0)],
+  /same ancestor chain/u, env);
+
+  await cli(['checklist', 'add', first.entry], env);
+  const promote = ['check', 'promote', first.entry, second.entry, '--text', 'Verify interface compatibility',
+    '--when', 'An interface changes', '--pass', 'Existing clients can read the result', ...args(own, 0)];
+  const fit = ['--fit', first.entry + '@' + first.revision + '=Use the suites, then inspect the report',
+    '--fit', second.entry + '@' + second.revision + '=Compare the published contracts'];
+  await rejected([...promote, ...fit.slice(0, 2)], /every source/u, env);
+  await rejected([...promote, ...fit, '--how', 'test'], /--path/u, env);
+  await rejected([...promote, ...fit, '--path', 'API'], /--how/u, env);
+  await rejected([...promote, ...fit, '--path', 'Shared', '--how', 'test'], /folder from the global catalog or a source project/u, env);
+  const amended = await cli(['check', 'set', second.entry, '--pass', 'Older clients verify the JSON schema',
+    ...args(other, second.revision)]);
+  const stale = await rejected([...promote, ...fit, '--path', 'API', '--how', 'test'], /source check changed/u, env);
+  assert.deepEqual(stale.detail.check, { id: second.entry, project: other, projectName: 'Service',
+    text: 'Verify API compatibility', when: 'An interface changes', pass: 'Older clients verify the JSON schema',
+    how: 'review', revision: amended.revision });
+  assert.deepEqual((await cli(['check', 'list', '--project', own])).projects[0], { project: null, revision: 0 });
+  const promotedNote = randomUUID();
+  const promoted = await cli([...promote, ...fit.slice(0, 2), '--fit', second.entry + '@' + amended.revision + '=Compare JSON schemas',
+    '--path', 'API', '--how', 'test', '--op-id', promotedNote], env);
+  const global = promoted.entry;
+  const after = await get(own, first.entry), globalLink = { check: global, revision: promoted.revision };
+  assert.deepEqual(after, await get(own, global));
+  assert.deepEqual(after.check.global, globalLink);
+  assert.equal(after.check.howText, 'Use the suites, then inspect the report');
+  assert.equal(after.check.command, 'run-private-code-suite');
+  assert.equal(after.check.path, 'Code');
+  assert.equal(after.history[0].original.text, 'Verify response compatibility');
+  assert.equal(after.history[0].promoted.text, 'Verify interface compatibility');
+
+  const thirdList = await cli(['check', 'list', '--project', third]);
+  assert.deepEqual(thirdList.folders.map(({ path, when }: { path: string; when: string }) => ({ path, when })),
+    [{ path: 'API', when: 'API changes' }]);
+  await rejected(['checklist', 'add', global], /check override/u, thirdEnv);
+  const shareResult = await add(third, 0, thirdTask, 'API', 'Inspect interface compatibility sample', ['--how', 'self']);
+  assert.equal(shareResult.similar[0].id, global);
+  const localInShared = await folder(third, shareResult.revision, 'API', 'Tool changes');
+  assert.equal((await cli(['check', 'list', '--project', third])).folders[0].when, 'Tool changes');
+  await rejected(['check', 'promote', shareResult.entry, '--to', global,
+    '--fit', shareResult.entry + '@' + shareResult.revision + '=Inspect the tool output', ...args(own, promoted.revision)],
+  /own project/u, env);
+  const override = await cli(['check', 'override', global, '--how-text', 'Run the tool integration suite',
+    '--command', 'run-tool-suite', ...args(third, localInShared.revision)]);
+  const picked = await cli(['checklist', 'add', global, override.entry], thirdEnv);
+  const frozen = picked.groups[0].items[0];
+  assert.equal(picked.summary.unchecked, 1);
+  assert.deepEqual(frozen.source.global, globalLink);
+  assert.equal(frozen.source.revision, override.revision);
+  assert.equal(frozen.howText, 'Run the tool integration suite');
+  assert.equal(frozen.pass, 'Existing clients can read the result');
+  const taskSpecific = await cli(['checklist', 'add', '--new', '--text', 'Review API compatibility contracts',
+    '--pass', 'Contracts match', '--how', 'self'], thirdEnv);
+  assert.ok(taskSpecific.similarChecks.some((entry: { id: string }) => entry.id === global || entry.id === override.entry));
+  assert.ok(taskSpecific.similarChecks.every((entry: { id: string }) => entry.id !== second.entry));
+  assert.equal(taskSpecific.promotionCandidates, undefined);
+  await rejected(['check', 'promote', shareResult.entry, '--to', global,
+    '--fit', shareResult.entry + '@' + shareResult.revision + '=Inspect the tool output', ...args(third, promoted.revision)],
+  /already follows/u);
+  assert.equal((await get(child, global)).check.id, first.entry);
+  assert.equal((await get(child, global)).check.command, 'run-private-code-suite');
+  const writeOverride = async (expectedRevision: number, method: object) => {
+    const response = await commandFetch(new URL('/api/commands/check/override', server.url), {
+      method: 'POST', headers: { 'content-type': 'application/json',
+        authorization: `Alpacawork-Run ${childEnv.ALPACAWORK_RUN}:${childEnv.ALPACAWORK_RUN_TOKEN}` },
+      body: JSON.stringify({ check: global, expectedRevision, ...method }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  assert.equal((await writeOverride(childCheck.revision, { how: 'self' })).status, 403);
+  const childOverride = await writeOverride(childCheck.revision, { howText: 'Run the module suite', command: 'run-module-suite' });
+  assert.equal(childOverride.status, 200, JSON.stringify(childOverride.body));
+  assert.equal((await get(child, first.entry)).check.command, 'run-module-suite');
+  assert.equal((await writeOverride(childOverride.body.revision, { command: 'run-a-different-suite' })).status, 403);
+  await rejected(['check', 'set', first.entry, '--text', 'Change the original', ...args(own, after.check.catalogRevision)],
+    /check override/u);
+  const detached = await cli(['check', 'unfollow', first.entry, ...args(own, after.check.catalogRevision)]);
+  assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
+  const attached = await cli(['check', 'promote', first.entry, '--to', global,
+    '--fit', first.entry + '@' + detached.revision + '=Run the response suite', ...args(own, promoted.revision)], env);
+  await cli(['check', 'delete', global, ...args(own, attached.revision)]);
+  assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
+  const restored = await get(other, second.entry);
+  assert.equal(restored.check.text, 'Verify API compatibility');
+  assert.equal(restored.history.at(-1).kind, 'unfollowed');
+  await rejected(['check', 'get', override.entry, '--project', third], /does not exist/u);
+  const readPicked = await cli(['checklist', 'get', 'C1', '--task', thirdTask]);
+  assert.deepEqual(readPicked.item, frozen);
+  const oldItem = await cli(['checklist', 'get', 'C1'], env);
+  assert.equal(oldItem.item.text, 'Verify response compatibility');
+  assert.equal(oldItem.item.source.global, undefined);
+
+  const excludedNote = randomUUID();
+  await cli(['checklist', 'drop', 'C1', '--reason', 'Outside the scope', '--op-id', excludedNote], env);
+  const history = await cli(['task', 'get', '--task', h.task.id, '--log', '100'], env);
+  const records: { id: string; title: string }[] = history.task.log;
+  for (const [operation, item] of [[addedNote, first.entry], [promotedNote, global], [excludedNote, 'C1']]) {
+    const record = records.find(record => record.id === operation);
+    assert.ok(record?.title.includes(item));
+    assert.match(record.title, /\p{Script=Han}/u);
+  }
+});
+
+test('excluding a checklist item requires approval when its source is a user instruction', async t => {
+  const h = await setup(t, true);
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task: h.task.id, body: 'Check the result', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const parent = { kind: 'run', runId: first.outcome.request.runId, taskId: h.task.id, placementId: h.owner.id,
+    role: 'owner', responsible: true } as const;
+  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: h.task.id, userRequested: false,
+    tasks: [{ title: 'Child check' }] })).tasks[0]!;
+  const member = await assignResponsible(h.root, child, 'codex');
+  const childTask = await new ControlTaskStore(h.root).get(child.id);
+  const delegated = await service.request({ task: child.id, body: 'Review the fixture', opId: randomUUID(),
+    expectedTaskHash: childTask.hash, expectedPlacementRevision: member.revision },
+  { kind: 'placement', placementId: h.owner.id }, parent);
+  assert.equal(delegated.outcome.kind, 'request_accepted');
+  const owner = { ...parent, taskId: child.id, placementId: member.id, runId: delegated.outcome.request.runId };
+  const actor = { kind: 'placement', placementId: member.id } as const;
+  const add = (wording: string, source?: 'instruction', because?: string) =>
+    writeChecklist(h.root, child.id, { kind: 'add', input: {
+      new: true, text: wording, pass: wording, how: 'self', source, because,
+    } }, actor, owner, randomUUID());
+  const drop = (item: string) => writeChecklist(h.root, child.id, { kind: 'drop', input: { item, reason: 'Outside the scope' } },
+    actor, owner, randomUUID());
+  const unassigned = add('Optional reading is finished');
+  assert.equal(unassigned.groups[0].items[0].source.kind, 'none');
+  add('The requested fixture is reviewed', 'instruction');
+  add('The user’s instruction is satisfied', 'instruction', first.outcome.opId);
+  assert.equal(drop('C1').item.status, 'excluded');
+  assert.equal(drop('C2').item.status, 'excluded');
+  assert.throws(() => drop('C3'), { code: 'forbidden' });
+
+  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try { runs.write(tx => tx.update({ ...tx.get(owner.runId)!, state: 'running', started_at: new Date().toISOString() })); }
+  finally { runs.close(); }
+  const head = await new ControlTaskStore(h.root).get(child.id);
+  const instruction = await service.request({ task: child.id, body: 'Verify the user scenario', opId: randomUUID(),
+    expectedHeadRun: owner.runId, expectedTaskHash: head.hash, expectedPlacementRevision: member.revision }, human, human);
+  assert.equal(instruction.outcome.kind, 'request_accepted');
+  deliverJoinedRequest(h.root, instruction.outcome.request.runId, owner.runId);
+  assert.throws(() => add('The user scenario passes', 'instruction'), { code: 'invalid_input' });
+  add('The user scenario passes', 'instruction', instruction.outcome.opId);
+  assert.throws(() => drop('C4'), { code: 'forbidden' });
 });

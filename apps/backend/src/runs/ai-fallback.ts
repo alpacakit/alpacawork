@@ -5,7 +5,7 @@ import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
-import { compareRequestOrder, currentRequestRun, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, coordinatorLaunchSnapshot, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
@@ -33,9 +33,8 @@ const newConversationText = (prompt: string): string =>
 function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | undefined {
   const first = db.prepare('SELECT id,prompt FROM runs WHERE request_id=? AND attempt=0').get(run.requestId);
   if (typeof first?.prompt !== 'string') return undefined;
-  const received = db.prepare(`SELECT input.prompt FROM runs carrier JOIN run_attempts a ON a.run_no=carrier.id
-    JOIN run_inputs i USING(attempt_id) JOIN runs input ON input.id=i.instruction_run_no
-    WHERE carrier.request_id=? AND i.initial=0 AND i.state='taken' ORDER BY input.id`).all(run.requestId).map(row => String(row.prompt));
+  const received = db.prepare(`SELECT prompt FROM runs WHERE id IN (${TAKEN_REQUEST_INPUTS_SQL}) ORDER BY id`)
+    .all(runNumber(run.id)).map(row => String(row.prompt));
   const required = [first.prompt, ...received].map(newConversationText).join('\n\n');
   const header = [
     'Continue the same request in this new conversation.',

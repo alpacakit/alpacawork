@@ -48,3 +48,4 @@ export * from './agent-launch.js';
 export * from './agent-selection.js';
 export * from './first-run.js';
 export * from './skill-offers.js';
+export * from './checklists.js';
