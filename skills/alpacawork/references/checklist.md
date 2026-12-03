@@ -15,6 +15,7 @@ Build it when you start the task, and add to it when a new requirement appears.
 ## Writing items
 
 - An item is a state of the finished result, the condition under which it passes, and one way to verify it. Work steps ("build X", "investigate Y") belong to your plan; a person's judgment (acceptance, a choice) stays a question.
+- Size an item, and a catalog check, so that an NG names one cause. Split conditions that can fail and be fixed apart, or that are verified in different ways or at different times; keep together conditions that always pass or fail together. The analysis counts NGs per item: a larger item hides which part failed, and smaller ones count one fault twice.
 - Choose the way by who can tell a bad state: `test` when a command's exit code decides; `review` when a member placed on the task judges; `self` when the agent doing the work checks the real thing. A check you judge from other AIs' answers, such as audience stand-ins', is `self`: the owner sends the OK with the evidence in `--note`.
 - An item cannot be edited. To replace one, add the corrected item and drop the old one with `checklist drop C3 --reason …`. Adding a catalog check that is already on the checklist changes nothing (`alreadyAdded`).
 - Drop an item only when it no longer applies, never to make the result pass. An item from the user's own words is dropped only after the user approves; cite their answer with `--because`.
