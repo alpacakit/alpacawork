@@ -1,8 +1,8 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { QueryClient, QueryObserver, onlineManager, type InfiniteData } from '@tanstack/react-query';
 import { historyCursor } from '@alpacawork/contract';
-import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, type IndexPatchDTO, type ProjectedIndexDTO, type TaskHistoryDTO } from '@alpacawork/contract/control';
-import { holdHistory } from '../src/data/history-window';
+import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, type IndexPatchDTO, type ProjectedIndexDTO, type TaskHistoryDTO, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
+import { historyWindow, holdHistory, replaceHistory, widenHistory } from '../src/data/history-window';
 import { requestOlder } from '../src/data/read-demand';
 import { evaluateRead, observeReadProofs, readEntry, readQuery } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, resources } from '../src/data/resources';
@@ -288,4 +288,11 @@ test('when nothing is left from the held oldest event on, the window starts agai
   await eventually(() => expect(s.ids()).toEqual(numbers(1, 20).reverse()));
   expect(s.modes().slice(-2)).toEqual(['since', 'latest']);
   expect(s.held().pages[0]!.nextBefore).toBeNull();
+});
+
+test("the checklist's last event a read says stays with the window, and a wider read keeps the newest one", () => {
+  const read = (checklist: string) => ({ generation: 'g', sourcePv: 1, events: [], oldestKey: null, hasOlder: false, checklist }) as unknown as TaskHistoryWindowDTO;
+  const held = historyWindow(replaceHistory(read('5:1')))!;
+  expect(held.checklist).toBe('5:1');
+  expect(historyWindow(widenHistory(held, read('3:1')))?.checklist).toBe('5:1');
 });

@@ -324,6 +324,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     settings: appeared || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
     values: appeared || before?.task.values !== after?.task.values,
     files: appeared || before?.files !== after?.files,
+    checklist: appeared || before?.checklist !== after?.checklist,
     after: appeared || !same(before?.after, after?.after),
     dialogues: appeared || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
     inputs: appeared || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
@@ -414,7 +415,7 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     if (!c.any) continue;
     // The owner itself: its row, ball, view and seat read its own records.
     gather.add(y, ALL_ROW);
-    if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements) gather.add(y, ['history']);
+    if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
     if (c.files) gather.add(y, ['files', 'view']);
     // The timeline also carries what no row does: the Task's History events, its Runs' spans and its placements.
     if (c.log || c.runs || c.placements) gather.add(y, ['timeline']);

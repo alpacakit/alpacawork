@@ -1,7 +1,7 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
-import { taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
+import { taskIdSchema, taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
@@ -11,6 +11,7 @@ import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
 import { historyWindowInput } from './task-read-inputs.js';
+import { checklistView } from '../control/checklist-events.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = { readFrame?: () => PublishedFrame | Promise<PublishedFrame> };
@@ -105,6 +106,17 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
     if (ask) return askText(ask);
     throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn');
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const checklistEntry = defineEntry({ name: 'checklist', parameters: [query('task', 'Task ID')], project: ({ values }) => values });
+export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
+  handler: async (input: ReturnType<typeof checklistEntry.project>, context: Context) => {
+    const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, task);
+    const bundle = frame.records.bundle(task);
+    return checklistView(bundle?.checklist ?? [], bundle?.runs ?? []);
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 

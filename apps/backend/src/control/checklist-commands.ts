@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
 import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
-import { appendChecklistEvent, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
+import { appendChecklistEvent, checklistGroups, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 
 type Input<T extends z.ZodType> = Omit<z.output<T>, 'task'>;
@@ -81,15 +81,7 @@ export function readChecklist(db: DatabaseSync, task: string, item?: string, cal
     return { task, item: selected, events,
       review: caller?.kind === 'run' && caller.taskId === task ? reviewPinsForRun(db, caller.runId, item)[0] ?? null : null };
   }
-  const groups = new Map<string | null, ChecklistItem[]>();
-  for (const entry of items) {
-    const group = entry.path?.split('/')[0] ?? null;
-    const entries = groups.get(group) ?? [];
-    entries.push(entry);
-    groups.set(group, entries);
-  }
-  return { task, summary: checklistSummary(items), groups: [...groups].map(([path, entries]) =>
-    ({ path, summary: checklistSummary(entries), items: entries })) };
+  return { task, summary: checklistSummary(items), groups: checklistGroups(items) };
 }
 
 /** Only related Requests, decisions and answers can be cited. The admission supplies the original Request for all attempts. */

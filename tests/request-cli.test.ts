@@ -384,6 +384,14 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.deepEqual(view.checklist.items.map((item: { id: string }) => item.id), ['C1']);
   assert.equal(view.checklist.summary.ok, 1);
   assert.deepEqual(view.checklistSubmissions[submission], reported.checklist);
+  // The screen reads the result that wrote nothing but the checklist, with how many NGs each item received.
+  const screen = async (path: string) => (await fetch(new URL(path, server.url))).json();
+  const shown = await screen(`/api/task/checklist?task=${task}`);
+  assert.deepEqual(shown.summary, { unchecked: 1, ng: 0, ok: 1, excluded: 0 });
+  const checks = shown.groups.flatMap((group: { items: { id: string; ngs: number; events: { seq: number }[] }[] }) => group.items);
+  assert.deepEqual(checks.map((item: { id: string; ngs: number }) => [item.id, item.ngs]), [['C1', 0], ['C2', 1]]);
+  const history = await screen(`/api/task/history?task=${task}&mode=latest`);
+  assert.equal(history.checklist, `${Math.max(...checks.flatMap((item: { events: { seq: number }[] }) => item.events.map(event => event.seq)))}:${Object.keys(shown.senders).sort().join(',')}`);
 
   const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {

@@ -23,6 +23,7 @@ import type { ChangeKey } from '@alpacawork/db';
 import { RunStore, parseStoredPlacement, unclosedSent, type StoredRequest } from '@alpacawork/runs';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
+import { taskChecklistEvents } from '../control/checklist-events.js';
 import { readProjectionTask } from '../control/task-store.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { readRunFailure } from '../runs/error-cause.js';
@@ -142,8 +143,8 @@ function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
 }
 const freshBundle = (task: TaskBundle['task']): TaskBundle => ({ task, placements: [], runs: [], resultStates: new Map(),
   headRunIds: new Map(), requests: [], unclosedSent: [], returns: [], returnCauseTasks: new Map(), runFiles: new Map(), waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [],
-  dialogues: [], answerTexts: {}, requestedByUser: null, files: [] });
-const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files'];
+  dialogues: [], answerTexts: {}, requestedByUser: null, files: [], checklist: [] });
+const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist'];
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
@@ -363,6 +364,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     yield;
     if (read.has('dialogues')) put('dialogues', dialoguesOf(db, [value.task]));
+    if (read.has('checklist')) put('checklist', deepFreeze(taskChecklistEvents(db, id)));
     if (read.has('answerTexts')) put('answerTexts', Object.fromEntries(db.prepare('SELECT log_id,text FROM log_texts WHERE log_id IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(value.task.meta.log.filter(entry => entry.kind === 'answered').map(entry => entry.id))).map(row => [String(row.log_id), String(row.text)])));
     if (read.has('requestedByUser')) {
@@ -391,7 +393,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
   }
   private identityKey(key: ChangeKey): string {
-    if (['task_value', 'dependency', 'stop_epoch', 'files', 'project_field'].includes(key.kind)) return `task:${key.id}`;
+    if (['task_value', 'dependency', 'stop_epoch', 'files', 'project_field', 'checklist'].includes(key.kind)) return `task:${key.id}`;
     if (key.kind === 'activity' || key.kind === 'attempt' && /^R?\d+$/.test(key.id)) return `run:${asRunId(key.id)}`;
     if (key.kind === 'start_grant') return `request:${key.id}`;
     if (key.kind === 'resolution') return `return:${key.id}`;
@@ -560,6 +562,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           case 'return': case 'delivery': case 'resolution': need(id, 'returns', 'unclosedSent'); break;
           case 'dialogue': case 'refusal': need(id, 'dialogues'); break;
           case 'files': need(id, 'files'); break;
+          case 'checklist': need(id, 'checklist'); break;
         }
       }
     }

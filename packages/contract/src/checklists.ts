@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
+import { agentNameSchema, runRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -108,16 +109,18 @@ export const checklistPinSchema = z.strictObject(pinned);
 const status = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
 export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status, reason: text.optional() });
 const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }), run: z.string().nullable(), because: z.string().nullable() };
-export const checklistEventSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ ...event, kind: z.literal('added'), detail: checklistDefinitionSchema }),
-  z.strictObject({ ...event, kind: z.literal('dropped'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
-  z.strictObject({ ...event, kind: z.literal('reopened'), detail: checklistPinSchema }),
-  z.strictObject({ ...event, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
+/** An event as stored, with `extra` beside it where a reader adds what it made of the event. */
+const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminatedUnion('kind', [
+  z.strictObject({ ...event, ...extra, kind: z.literal('added'), detail: checklistDefinitionSchema }),
+  z.strictObject({ ...event, ...extra, kind: z.literal('dropped'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
+  z.strictObject({ ...event, ...extra, kind: z.literal('reopened'), detail: checklistPinSchema }),
+  z.strictObject({ ...event, ...extra, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
     receivedVersion: version, receivedGeneration: revision, how,
     via: z.enum(['ok', 'ng', 'result', 'test', 'api', 'migration']), note: text.optional(),
     exitCode: revision.max(255).optional(), trial: trialSchema.optional(),
   }) }),
 ]);
+export const checklistEventSchema = eventSchema({});
 export type CheckMethod = z.infer<typeof how>;
 export type CheckDefinition = { text: string; pass: string; how: CheckMethod; command?: string };
 export type CatalogCheck = z.output<typeof catalogCheckSchema>;
@@ -144,4 +147,16 @@ export const checklistAddResultSchema = checklistListSchema.extend({
   alreadyAdded: z.array(z.strictObject({ check: checkIdSchema, item: checklistIdSchema })).optional(),
 });
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
+/**
+ * The screen's checklist of a Task: each item with every event sent to it, why one did not count (sent after the item
+ * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
+ * sent each, by its Run.
+ */
+export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
+  path: z.string().nullable(), summary: checklistSummarySchema,
+  items: z.array(checklistItemSchema.extend({ ngs: revision,
+    events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
+})), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
+  modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
+export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });

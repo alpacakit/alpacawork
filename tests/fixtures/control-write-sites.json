@@ -130,7 +130,7 @@
     "sql": "INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)",
     "table": "checklist_events",
     "line": 11,
-    "status": "unobserved"
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/control/checklist-events.ts",

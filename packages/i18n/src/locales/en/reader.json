@@ -716,7 +716,56 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not read the work details",
-    "you": "you"
+    "you": "you",
+    "checklist": {
+      "clean": "no uncommitted changes",
+      "commit": "commit {{commit}}",
+      "dirty": "uncommitted changes",
+      "dirtyUnknown": "uncommitted changes unknown",
+      "dot": " · ",
+      "event": {
+        "added": "Added",
+        "dropped": "Excluded",
+        "reopened": "Reopened"
+      },
+      "excluded": "Excluded {{n}}",
+      "exit": "exit code {{code}}",
+      "follows": "Follows the global check {{check}}",
+      "how": {
+        "review": "AI review",
+        "self": "Self-check",
+        "test": "Test"
+      },
+      "howHere": "How this project checks it: ",
+      "howLabel": "How it's checked: ",
+      "ng": "Failed {{n}}",
+      "ngs": "Failed ×{{n}}",
+      "noCommit": "commit unknown",
+      "of": "{{ok}}/{{total}}",
+      "ok": "Passed {{ok}}/{{total}}",
+      "own": "This task only",
+      "pass": "Pass condition",
+      "reason": "Excluded because: {{reason}}",
+      "status": {
+        "excluded": "Excluded",
+        "ng": "Failed",
+        "ok": "Passed",
+        "unchecked": "Not checked yet"
+      },
+      "title": "Checks",
+      "unchecked": "Not checked yet {{n}}",
+      "uncounted": {
+        "earlier": "Not counted (for an earlier round)",
+        "excluded": "Not counted (sent after it was excluded)"
+      },
+      "unread": "Couldn't load the checklist",
+      "via": {
+        "api": "Self-reported via API",
+        "migration": "From done conditions",
+        "result": "Self-reported",
+        "test": "Ran the test"
+      }
+    }
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

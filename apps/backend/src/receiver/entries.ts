@@ -24,7 +24,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
+import { checklist, history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -326,6 +326,7 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     defineEntryNode({ name: 'history', description: 'Task chronology', endpoints: [history] }),
     defineEntryNode({ name: 'turns', description: 'Work in the selected History turns', endpoints: [turns] }),
     defineEntryNode({ name: 'run-stats', description: 'Task Run statistics', endpoints: [runStats] }),
+    defineEntryNode({ name: 'checklist', description: 'Task checklist with every result', endpoints: [checklist] }),
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),

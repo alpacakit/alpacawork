@@ -23,6 +23,7 @@ import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
+import { checklistVersion } from '../control/checklist-events.js';
 
 /** Keep each head/latest moving representative and every running execution, without queued or ended history. */
 export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): Set<string | null> {
@@ -702,7 +703,9 @@ export class ProjectedHistory {
     const all = this.events(frame, id), order = all.length && !isProject(frame, id) ? this.turnOrder(frame, id) : undefined;
     const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
-    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns };
+    const bundle = frame.records.bundle(id), version = isProject(frame, id) ? undefined : checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []);
+    const checklist = version === undefined ? {} : { checklist: version };
+    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, ...checklist };
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
       const part = order.boundaries.parts.get(event)!;
@@ -720,7 +723,7 @@ export class ProjectedHistory {
     });
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
     if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
-    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, ...order ? { figures: order.figures } : {},
+    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, ...order ? { figures: order.figures } : {}, ...checklist,
       tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
         ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
   }

@@ -763,7 +763,56 @@
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
     "workUnread": "No se pudieron leer los detalles del trabajo",
-    "you": "ti"
+    "you": "ti",
+    "checklist": {
+      "clean": "sin cambios sin confirmar",
+      "commit": "commit {{commit}}",
+      "dirty": "cambios sin confirmar",
+      "dirtyUnknown": "cambios sin confirmar: desconocido",
+      "dot": " · ",
+      "event": {
+        "added": "Añadida",
+        "dropped": "Excluida",
+        "reopened": "Reabierta"
+      },
+      "excluded": "Excluidas {{n}}",
+      "exit": "código de salida {{code}}",
+      "follows": "Sigue la comprobación global {{check}}",
+      "how": {
+        "review": "Revisión por IA",
+        "self": "Autocomprobación",
+        "test": "Prueba"
+      },
+      "howHere": "Cómo lo comprueba este proyecto: ",
+      "howLabel": "Se comprueba con: ",
+      "ng": "Fallidas {{n}}",
+      "ngs": "Falló ×{{n}}",
+      "noCommit": "commit desconocido",
+      "of": "{{ok}}/{{total}}",
+      "ok": "Aprobadas {{ok}}/{{total}}",
+      "own": "Solo esta tarea",
+      "pass": "Condición para aprobar",
+      "reason": "Excluida porque: {{reason}}",
+      "status": {
+        "excluded": "Excluida",
+        "ng": "Fallida",
+        "ok": "Aprobada",
+        "unchecked": "Sin comprobar"
+      },
+      "title": "Comprobaciones",
+      "unchecked": "Sin comprobar {{n}}",
+      "uncounted": {
+        "earlier": "No cuenta (de una ronda anterior)",
+        "excluded": "No cuenta (enviado tras excluirla)"
+      },
+      "unread": "No se pudo cargar la lista de comprobaciones",
+      "via": {
+        "api": "Autodeclarado por API",
+        "migration": "Desde las condiciones de finalización",
+        "result": "Autodeclarado",
+        "test": "Ejecutó la prueba"
+      }
+    }
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

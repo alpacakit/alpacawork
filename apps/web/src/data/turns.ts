@@ -1,11 +1,11 @@
 import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
-import { TURNS_READ_MAX, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { TURNS_READ_MAX, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { useEffect, useRef } from 'react';
 import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
 import { useConnection } from './connection';
 import type { z } from 'zod';
-import type { heldRunStatsSchema, heldTurnSchema } from './read-model';
+import type { heldChecklistSchema, heldRunStatsSchema, heldTurnSchema } from './read-model';
 import { api, readResource } from './resources';
 
 type Waiter = { turn: string; signal: AbortSignal; resolve: (work: TurnWork | null) => void; reject: (error: unknown) => void };
@@ -58,6 +58,13 @@ export const turnResources = {
     queryKey: ['history-run-stats', root, task, scope] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldRunStatsSchema>> =>
       ({ of: version, stats: await api.request(`task/run-stats?${new URLSearchParams({ task, scope })}`, taskRunStatsSchema, signal) })),
+    ...HELD, retry: false,
+  }),
+  /** The Task's checklist with every result, read again for each version History says it has. */
+  checklist: (root: string, task: string, last: string) => queryOptions({
+    queryKey: ['history-checklist', root, task] as const,
+    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
+      ({ of: last, checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
     ...HELD, retry: false,
   }),
 };

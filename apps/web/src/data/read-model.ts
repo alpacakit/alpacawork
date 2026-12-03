@@ -8,7 +8,7 @@ import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
   type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
-import { noticeStateResponseSchema, personalSettingsResponseSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
+import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisUsageViewSchema, analysisTraceViewSchema, analysisFindingsViewSchema, analysisAtViewSchema,
   analysisChangesViewSchema } from '@alpacawork/contract/analysis';
@@ -54,10 +54,10 @@ export const READ_TASK_AGE = 7 * READ_DAY;
 export const READ_BUNDLE_AGE = 14 * READ_DAY;
 export const READ_MAX_BYTES = 8 * 1024 * 1024;
 export const READ_MAX_TASKS = 100;
-const taskKinds = ['task', 'task-history', 'history-turn', 'history-run-stats'];
+const taskKinds = ['task', 'task-history', 'history-turn', 'history-run-stats', 'history-checklist'];
 const bundleKinds = ['coordinator', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view'];
 /** Each says what it was read for, and its reader alone reads it again when that is another (data/turns.ts useKeptUp). */
-export const readSelfVersioned = (key: QueryKey) => key[0] === 'history-turn' || key[0] === 'history-run-stats';
+export const readSelfVersioned = (key: QueryKey) => key[0] === 'history-turn' || key[0] === 'history-run-stats' || key[0] === 'history-checklist';
 export function readLifetime(key: QueryKey) {
   if (key[0] === 'task-search') return 60_000;
   return taskKinds.includes(String(key[0])) ? READ_TASK_AGE : bundleKinds.includes(String(key[0])) ? READ_BUNDLE_AGE : undefined;
@@ -104,6 +104,8 @@ const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBr
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
+/** A Task's checklist with the version History said it had when it was read. */
+export const heldChecklistSchema = z.object({ of: z.string(), checklist: taskChecklistViewSchema }).strict();
 export function readCodec(key: QueryKey): z.ZodType | undefined {
   const [kind, root, id, scope] = key;
   if (kind === 'index' && key.length === 1) return projectedIndexSchema;
@@ -118,6 +120,7 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (kind === 'task-history' && key.length === 3 && typeof id === 'string') return historyPages;
   if (kind === 'history-turn' && key.length === 4 && typeof id === 'string') return heldTurnSchema;
   if (kind === 'history-run-stats' && key.length === 4 && typeof id === 'string') return heldRunStatsSchema;
+  if (kind === 'history-checklist' && key.length === 3 && typeof id === 'string') return heldChecklistSchema;
   if (kind === 'task-finished' && key.length === 4 && typeof id === 'string' && (scope === null || typeof scope === 'string')) return taskPages;
   if (kind === 'task-search' && key.length === 4 && typeof id === 'string' && (scope === null || typeof scope === 'string')) return searchPages;
   if (kind === 'task-timeline' && key.length === 4 && id === 'axis' && typeof scope === 'string') return taskProjectedTimelineAxisSchema;
@@ -726,7 +729,7 @@ export function observeReadProofs(client: QueryClient) {
   configureReadRetention(client);
   if (observed.has(client)) return;
   observed.add(client);
-  for (const prefix of ['task', 'person-settings', 'person-notices', 'coordinator', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view', 'history-turn', 'history-run-stats'])
+  for (const prefix of ['task', 'person-settings', 'person-notices', 'coordinator', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view', 'history-turn', 'history-run-stats', 'history-checklist'])
     client.setQueryDefaults([prefix], { ...client.getQueryDefaults([prefix]), structuralSharing: resolveReadData });
   const cache = client.getQueryCache(), success = cache.config.onSuccess, settled = cache.config.onSettled, failure = cache.config.onError;
   cache.config.onError = (error, query) => { if (failedGetAccepted(query, error)) failure?.(error, query); };

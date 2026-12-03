@@ -638,6 +638,8 @@ export const taskHistorySchema = z.object({
   turns: z.record(turnKeySchema, turnHeadSchema).optional(),
   /** The versions of the Task's figures; absent where it has no turns. */
   figures: figuresVersionsSchema.optional(),
+  /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
+  checklist: z.string().min(1).optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -923,6 +925,7 @@ export const taskHistoryWindowSchema = z.object({
   /** Each turn the window's events are of; absent with no events. */
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,
+  checklist: taskHistorySchema.shape.checklist,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

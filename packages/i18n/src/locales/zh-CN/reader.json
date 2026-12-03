@@ -670,7 +670,56 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "checklist": {
+      "clean": "无未提交的更改",
+      "commit": "提交 {{commit}}",
+      "dirty": "有未提交的更改",
+      "dirtyUnknown": "是否有未提交的更改未知",
+      "dot": " · ",
+      "event": {
+        "added": "已添加",
+        "dropped": "设为不适用",
+        "reopened": "重新检查"
+      },
+      "excluded": "不适用 {{n}}",
+      "exit": "退出码 {{code}}",
+      "follows": "遵循全局检查 {{check}}",
+      "how": {
+        "review": "另一个 AI",
+        "self": "负责执行的 AI",
+        "test": "测试"
+      },
+      "howHere": "本项目的检查方式：",
+      "howLabel": "检查方式：",
+      "ng": "未通过 {{n}}",
+      "ngs": "未通过 {{n}} 次",
+      "noCommit": "提交未知",
+      "of": "{{ok}}/{{total}}",
+      "ok": "通过 {{ok}}/{{total}}",
+      "own": "仅此任务",
+      "pass": "通过条件",
+      "reason": "不适用的原因：{{reason}}",
+      "status": {
+        "excluded": "不适用",
+        "ng": "未通过",
+        "ok": "通过",
+        "unchecked": "未检查"
+      },
+      "title": "检查",
+      "unchecked": "未检查 {{n}}",
+      "uncounted": {
+        "earlier": "未计入（属于之前一轮）",
+        "excluded": "未计入（在设为不适用之后发送）"
+      },
+      "unread": "无法加载检查清单",
+      "via": {
+        "api": "通过 API 申报",
+        "migration": "从完成条件迁移",
+        "result": "申报",
+        "test": "运行了测试"
+      }
+    }
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

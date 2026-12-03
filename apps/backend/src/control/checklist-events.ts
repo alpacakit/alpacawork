@@ -1,26 +1,45 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { touch } from '@alpacawork/db';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
 import type { z } from 'zod';
+import type { ReadRunRecord } from '@alpacawork/contract/run';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
 export type NewChecklistEvent = EventPayload<ChecklistEvent>;
+export type { ChecklistEvent };
 
 export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
   if (!db.isTransaction) throw new Error('Checklist events require a transaction');
-  db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
+  const { lastInsertRowid } = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
     .run(uuid, event.item, event.kind, event.at, event.run, event.because, JSON.stringify(event.detail));
+  touch(db, { kind: 'checklist', id: JSON.stringify([uuid, Number(lastInsertRowid)]) });
 }
+
+const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+  run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
 
 export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
   return db.prepare(`SELECT * FROM checklist_events WHERE task_id=? AND seq<=?
-    ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item])
-    .map(row => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
-      run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent);
+    ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item]).map(eventOf);
+}
+
+/** A Task's events by its public ID, as the screen's records hold them. */
+export function taskChecklistEvents(db: DatabaseSync, task: string): ChecklistEvent[] {
+  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=? ORDER BY e.seq`).all(task).map(eventOf);
 }
 
 export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {
+  return foldChecklist(events).items;
+}
+
+/**
+ * The items the events leave, and why an event did not count: it came after the item was set aside, or it was pinned to
+ * an earlier round of the item (reopened or sent back since).
+ */
+function foldChecklist(events: readonly ChecklistEvent[]) {
   const items = new Map<number, ChecklistItem>();
+  const uncounted = new Map<number, 'excluded' | 'earlier'>();
   for (const event of events) {
     if (event.kind === 'added') {
       items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
@@ -28,7 +47,8 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
     }
     const item = items.get(event.item);
     if (!item) throw new Error(`Checklist event ${event.seq} has no item`);
-    if (item.status === 'excluded' || item.version !== event.detail.version || item.generation !== event.detail.generation) continue;
+    if (item.status === 'excluded') { uncounted.set(event.seq, 'excluded'); continue; }
+    if (item.version !== event.detail.version || item.generation !== event.detail.generation) { uncounted.set(event.seq, 'earlier'); continue; }
     switch (event.kind) {
       case 'dropped': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
       case 'reopened': item.status = 'unchecked'; item.generation++; break;
@@ -36,7 +56,48 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
       case 'ng': item.status = 'ng'; item.generation++; break;
     }
   }
-  return [...items.values()];
+  return { items: [...items.values()], uncounted };
+}
+
+/** The list's two levels: a group per top folder of the catalog (null: this task only), in the order items were added. */
+export function checklistGroups<Item extends ChecklistItem>(items: readonly Item[]) {
+  const groups = new Map<string | null, Item[]>();
+  for (const entry of items) {
+    const group = entry.path?.split('/')[0] ?? null;
+    groups.set(group, [...groups.get(group) ?? [], entry]);
+  }
+  return [...groups].map(([path, entries]) => ({ path, summary: checklistSummary(entries), items: entries }));
+}
+
+/**
+ * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
+ * many counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
+ */
+export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[]) {
+  const { items, uncounted } = foldChecklist(events);
+  const groups = checklistGroups(items.map(item => {
+    const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, uncounted: uncounted.get(event.seq) ?? null }));
+    return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
+  }));
+  const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
+    modelId: run.launch.values.model?.trim() || null, effort: run.launch.values.effort?.trim() || null }]));
+  return { summary: checklistSummary(items), groups, senders };
+}
+
+type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>;
+/** The Runs that sent the events and can be named now. */
+const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]) => {
+  const sent = new Set(events.map(event => event.run));
+  return runs.filter(run => sent.has(run.id));
+};
+
+/**
+ * What `checklistView` answers changes with: the last event and which senders it can name (a Run read back after a
+ * failed read, or one no longer read). Absent while there is no event.
+ */
+export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[]): string | undefined {
+  const last = events.at(-1);
+  return last && `${last.seq}:${sendersOf(events, runs).map(run => run.id).sort().join(',')}`;
 }
 
 export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {

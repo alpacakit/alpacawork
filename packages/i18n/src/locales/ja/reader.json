@@ -670,7 +670,56 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "checklist": {
+      "clean": "未コミットの変更なし",
+      "commit": "コミット {{commit}}",
+      "dirty": "未コミットの変更あり",
+      "dirtyUnknown": "未コミットの変更は不明",
+      "dot": "・",
+      "event": {
+        "added": "追加した",
+        "dropped": "対象外にした",
+        "reopened": "再確認に戻した"
+      },
+      "excluded": "対象外 {{n}}",
+      "exit": "終了コード {{code}}",
+      "follows": "グローバル {{check}} に従う",
+      "how": {
+        "review": "別の AI",
+        "self": "作業した AI",
+        "test": "試験"
+      },
+      "howHere": "このプロジェクトでの確かめ方: ",
+      "howLabel": "確かめ方: ",
+      "ng": "NG {{n}}",
+      "ngs": "NG {{n}}回",
+      "noCommit": "コミット不明",
+      "of": "{{ok}}/{{total}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "own": "このタスクだけ",
+      "pass": "合格の条件",
+      "reason": "対象外の理由: {{reason}}",
+      "status": {
+        "excluded": "対象外",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "未確認"
+      },
+      "title": "チェック",
+      "unchecked": "未確認 {{n}}",
+      "uncounted": {
+        "earlier": "反映なし（前の回の確認への結果）",
+        "excluded": "反映なし（対象外にした後の結果）"
+      },
+      "unread": "チェックリストを読み込めませんでした",
+      "via": {
+        "api": "申告（API）",
+        "migration": "完了条件から移行",
+        "result": "申告",
+        "test": "試験を実行"
+      }
+    }
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

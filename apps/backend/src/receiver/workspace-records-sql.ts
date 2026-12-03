@@ -33,7 +33,7 @@ const taskUuid = (uuid: string, db: DatabaseSync) => {
   return row ? { task: String(row.external_id), coordinator: null } : undefined;
 };
 export const ownerLookup: OwnerLookup = {
-  task: ownTask, task_value: ownTask, dependency: ownTask, stop_epoch: ownTask, project_field: ownTask,
+  task: ownTask, task_value: ownTask, dependency: ownTask, stop_epoch: ownTask, project_field: ownTask, checklist: ownTask,
   log: single((db, id) => { const row = db.prepare('SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=?').get(id);
     return row ? { task: String(row.external_id), coordinator: null } : undefined; }),
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
@@ -55,7 +55,7 @@ export const ownerLookup: OwnerLookup = {
 /**
  * A committed write's keys in the form these records read them. A writer names a row of a compound key as the JSON
  * array of its parts (packages/db touch sites: a Task value by its Task's UUID and field, a dependency by its Task and
- * the Task after, a project's field by the project's UUID and position, a delivery by its return and wake Request, a
+ * the Task after, a project's field by the project's UUID and position, a checklist event by its Task's UUID and sequence, a delivery by its return and wake Request, a
  * dialogue by its Task's UUID and Request, a refusal by its Request and Task's UUID); the records name Task rows by
  * their public ID and pairs as `a:b`. A key already in that form, or of a single part, passes as it is.
  */
@@ -68,7 +68,7 @@ export function recordKeys(db: DatabaseSync, keys: readonly ChangeKey[]): Change
     if (!Array.isArray(parts) || parts.length !== 2) return key;
     const [first, second] = parts.map(String) as [string, string];
     switch (key.kind) {
-      case 'task_value': case 'project_field': return { kind: key.kind, id: external(first) };
+      case 'task_value': case 'project_field': case 'checklist': return { kind: key.kind, id: external(first) };
       case 'dependency': return { kind: key.kind, id: first };
       case 'delivery': case 'dialogue': case 'refusal': return { kind: key.kind, id: `${first}:${second}` };
       default: return key;

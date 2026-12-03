@@ -33,6 +33,7 @@ const keyOf: Record<string, (row: Row) => ChangeKey> = {
   coordinator_refusals: r => ({ kind: 'refusal', id: JSON.stringify([r.request_id, r.task_uuid]) }),
   field_defs: r => ({ kind: 'field_def', id: String(r.id) }),
   project_fields: r => ({ kind: 'project_field', id: JSON.stringify([r.project_task_id, r.position]) }),
+  checklist_events: r => ({ kind: 'checklist', id: JSON.stringify([r.task_id, r.seq]) }),
 };
 const identify = (key: ChangeKey) => JSON.stringify([key.kind, key.id]);
 type Snapshot = Map<string, Map<string, { text: string; key: ChangeKey }>>;
