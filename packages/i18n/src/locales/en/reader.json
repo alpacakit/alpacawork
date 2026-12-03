@@ -651,6 +651,8 @@
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
+      "calledIncluded": "An AI's tokens and time when called by another are part of the caller's row.",
+      "calledShare": "incl. {{model}} (an AI it called)",
       "ended": "The work time counts Runs under way too. The rest counts Runs that have ended.",
       "fewer": "Show fewer",
       "input": "Input",

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type FiguresVersions, type RunId, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
+import { addTokenCounters, requestHeading, RESULT_HEAD_LENGTH, runTokenShares, runUsage, runUsageSource, totalTokenCounters, type FiguresVersions, type RunId,
+  type TaskRunStats, type ReadRunRecord, type TokenCounters } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
 import type { RecordsReader, TaskBundle } from './projection-contract.js';
 import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
@@ -37,8 +38,8 @@ export function runStatsVersions(records: RecordsReader, task: string, generatio
 export async function historyRunStats(records: RecordsReader, task: string, scope: 'self' | 'subtree', cache: RunTallyCache): Promise<TaskRunStats> {
   const own = scope === 'self' ? listedTurnBundle(records, task) : undefined;
   const family = scope === 'subtree' ? turnFamily(records, task) : own ? [own] : [];
-  type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words'>;
-    runs: ReadRunRecord[]; words: { at: string; text: string }[] };
+  type Group = { model: Omit<TaskRunStats['models'][number], 'runs' | 'ms' | 'output' | 'tokens' | 'words' | 'called'>;
+    runs: ReadRunRecord[]; called: Map<string, TokenCounters>; words: { at: string; text: string }[] };
   const groups = new Map<string, Group>(), ended: ReadRunRecord[] = [];
   for (const bundle of family) {
     const requests = new Map(bundle.requests.map(request => [request.id, request]));
@@ -48,8 +49,10 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
       const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;
       const key = JSON.stringify(model);
-      const group: Group = groups.get(key) ?? { model, runs: [], words: [] };
+      const group: Group = groups.get(key) ?? { model, runs: [], called: new Map(), words: [] };
       group.runs.push(run);
+      for (const { model: called, tokens } of runTokenShares(run.usage).called)
+        group.called.set(called, addTokenCounters(group.called.get(called) ?? null, tokens));
       const head = resultHeadOf(run), request = requests.get(run.requestId);
       const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
         : request ? excerpt(requestHeading(request.body).words, historyRequestLength).words : '';
@@ -68,9 +71,10 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   const total = sumRuns(ended);
   return { runs: total.runs, ms: total.runMs, tokens: total.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     tokensUnknown: total.tokensUnknown, usesUnknown, skills: rankedUses(skills), mcp: rankedUses(mcp),
-    models: [...groups.values()].map(({ model, runs, words }) => {
+    models: [...groups.values()].map(({ model, runs, called, words }) => {
       const group = sumRuns(runs);
       return { ...model, runs: group.runs, ms: group.runMs, output: group.tokens?.output ?? 0, tokens: tokenTotal(group) ?? 0,
+        called: [...called].map(([modelId, tokens]) => ({ modelId, tokens: totalTokenCounters(tokens) })).sort((a, b) => b.tokens - a.tokens),
         words: [...new Set(words.sort((a, b) => b.at.localeCompare(a.at)).map(word => word.text))] };
     }).sort((a, b) => b.runs - a.runs || a.agent.localeCompare(b.agent)) };
 }

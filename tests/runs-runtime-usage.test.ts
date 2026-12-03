@@ -10,6 +10,7 @@ import { AGENTS_TEMPLATE, parseAgentsSettings } from '@alpacawork/backend/test-d
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { fake, setup, until } from './runs-runtime.fixture.ts';
+import { runTokenShares } from '@alpacawork/contract';
 
 test('manager stores normalized conversation and Run token counts across resumed fake agents', async t => {
   const h = await setup(t, {}, '/alpacawork-fake-only');
@@ -37,6 +38,21 @@ test('manager stores normalized conversation and Run token counts across resumed
   assert.deepEqual(h.store.get(resumed.id)!.usage?.run,
     { input: 30, cacheRead: 10, cacheWrite: 2, output: 20 });
   assert.equal(h.store.get(resumed.id)!.usage?.includesEarlier, false);
+});
+
+test('what a Claude conversation spent on the subagents it called is kept apart from its own model, Run by Run', async t => {
+  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const spent = (input: number, output: number) => ({ inputTokens: input, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: output });
+  const first = h.create('claude', { model: 'opus-id', usage: { 'opus-id': spent(100, 10), 'fable-id': spent(40, 4) } });
+  await h.tick(); await h.waitState(first, 'succeeded');
+  // The next Run of the conversation calls a second subagent model and no more of the first.
+  const next = h.create('claude', { model: 'opus-id', usage: { 'opus-id': spent(130, 15), 'fable-id': spent(40, 4), 'sonnet-id': spent(20, 2) } },
+    { resumes: first.id, session: first.session });
+  await h.tick(); await h.waitState(next, 'succeeded');
+  const tokens = (input: number, output: number) => ({ input, cacheRead: 0, cacheWrite: 0, output });
+  assert.deepEqual(runTokenShares(h.store.get(first.id)!.usage), { own: tokens(100, 10), called: [{ model: 'fable-id', tokens: tokens(40, 4) }] });
+  assert.deepEqual(runTokenShares(h.store.get(next.id)!.usage), { own: tokens(30, 5), called: [{ model: 'sonnet-id', tokens: tokens(20, 2) }] });
+  assert.deepEqual(h.store.get(next.id)!.usage?.run, tokens(50, 7));
 });
 
 test('an alias reads its fake CLI output through its explicit built-in adapter', async t => {

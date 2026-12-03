@@ -60,7 +60,7 @@ if (branch) {
     for (const context of plan.contexts ?? []) emit({ type: 'context.updated', context });
   }
   if (format === 'claude') {
-    emit({ type: 'system', subtype: 'init', session_id: session });
+    emit({ type: 'system', subtype: 'init', session_id: session, ...(plan.model ? { model: plan.model } : {}) });
     emit({ type: 'command_lifecycle', state: 'started', command_uuid: instruction.uuid });
     if (plan.activity) emit({ type: 'assistant', parent_tool_use_id: null, timestamp: new Date().toISOString(), message: { content: [
       { type: 'tool_use', id: 'fake-tool', name: 'Bash', input: { command: plan.activityCommand ?? 'private' } }] } });
@@ -106,7 +106,7 @@ if (branch) {
       { type: 'tool_result', tool_use_id: 'fake-tool', content: 'private' }] } });
     emit({ type: 'result', is_error: plan.isError ?? false, result: output,
       session_id: plan.mismatch ? 'wrong-session' : session,
-      ...(plan.usage ? { modelUsage: { fake: plan.usage } } : {}) });
+      ...(plan.usage ? { modelUsage: plan.model ? plan.usage : { fake: plan.usage } } : {}) });
     emit({ type: 'system', subtype: 'task_summary', session_id: session });
   }
   else if (format === 'codex' && plan.activity) emit({ type: 'item.completed', item: { id: 'fake-tool', type: 'command_execution', output: 'private' } });

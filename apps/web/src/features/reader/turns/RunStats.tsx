@@ -61,7 +61,7 @@ export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: d
 
 /** Which rows the opened figures have: the box grows or shrinks to them as they change. */
 const modelKey = (model: TaskRunStats["models"][number]) => `${model.role}${model.agent}${model.modelId}${model.effort}`;
-const rowsIn = (stats: TaskRunStats) => [...stats.models.map(modelKey).sort(), ...stats.skills.map(each => each.name).sort(), ...stats.mcp.map(each => each.name).sort(), stats.tokensUnknown > 0, stats.usesUnknown > 0].join();
+const rowsIn = (stats: TaskRunStats) => [...stats.models.map(model => modelKey(model) + model.called.map(called => called.modelId).join("+")).sort(), ...stats.skills.map(each => each.name).sort(), ...stats.mcp.map(each => each.name).sort(), stats.tokensUnknown > 0, stats.usesUnknown > 0].join();
 const Tokens = ({ value }: { value: number }) => <Rising value={value} say={tokenText} />;
 
 /** A Task's work time as its row in the list says it, from the same facts: the Runs that ended, and the time still passing of those that go on. `ended` stands in for a Task the list does not hold. */
@@ -81,7 +81,7 @@ function Worked({ taskId, ended, below = false }: { taskId: string; ended: numbe
 const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRunStats; taskId: string; below: boolean }) {
   const { t } = useTurnWords();
   const models = [...stats.models].sort((a, b) => b.tokens - a.tokens), most = Math.max(1, ...models.map(model => model.tokens));
-  const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
+  const notes = [stats.models.some(model => model.called.length) && t("turns.stats.calledIncluded"), stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
   return <div className="mt-3 flex flex-col gap-5">
     <section className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3"><h3 className={`${TITLE} pb-1.5`}>{t("turns.stats.models")}</h3><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.time")}</span><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.tokens")}</span><span />
       <ul className={`${ROW} m-0 list-none p-0`}>{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}
@@ -111,6 +111,7 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
     <span className={`${NUMBER} text-soft`}><Said of="time" />{workTimeWords(model.ms, tree)}</span><span className={`${NUMBER} text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
     <span className="flex h-4.5 w-3.5 items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span>
     <span className="col-span-3 mt-1.5"><Share of={model.tokens} most={most} /></span>
+    {model.called.map(called => <span key={called.modelId} className="col-span-3 mt-1.5 grid grid-cols-subgrid text-soft"><span className="min-w-0 truncate pl-3">{t("turns.stats.calledShare", { model: shortModel(called.modelId) })}</span><span /><span className={NUMBER}><Said of="tokens" /><Tokens value={called.tokens} /></span></span>)}
     {first && !open && <span className="col-span-3 mt-1.5 truncate text-soft">{first}</span>}</>;
   const row = `${ROW} py-2.5 text-left`;
   return <li className={`${ROW} border-t border-rule`}>{first ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${row} hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}>{inside}</button> : <div className={row}>{inside}</div>}
