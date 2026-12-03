@@ -8,7 +8,7 @@
  */
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
+import { OUTPUT_BARS, OUTPUT_WINDOW_SECONDS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { WorkMark } from "@/features/people/RunSteps";
 import { useServerSettings } from "@/data/queries";
@@ -105,13 +105,19 @@ function useSpeedKey(read: (data: WorkspaceData, now: number) => string) {
 }
 
 /**
- * `stepping`: it says 0 while one of its agents runs a step (a command, a sub-agent, another tool), which outputs no
- * counted tokens however long it takes, so the 0 reads as waiting on that step and not as an agent at a standstill.
+ * `stepping`: a 0 that is no standstill. A step (a command, a sub-agent, another tool) outputs no counted tokens however
+ * long it takes, and the reply after it is counted only when it ends; so a row whose agents run a step, or started or
+ * ended one within the minute the speed looks back on, shows the moving mark of work in place of its 0. A bare 0 is a
+ * minute with nothing moving at all.
  */
 type RowShown = { rate: number; live: boolean; bars: number[]; scale: number; stepping: boolean };
-/** Whether any of the Runs is in a step now: their latest steps keep every running one. */
-const inStep = (ids: readonly string[], data: WorkspaceData) =>
-  ids.some((id) => data.people.runs.get(id)?.activity?.steps.some((step) => step.state === "running"));
+/** Whether any of the Runs is in a step now (their latest steps keep every running one) or moved within the minute. */
+const moving = (ids: readonly string[], data: WorkspaceData, now: number) => ids.some((id) => {
+  const activity = data.people.runs.get(id)?.activity;
+  if (activity?.steps.some((step) => step.state === "running")) return true;
+  const last = activity?.output?.lastActivityAt;
+  return last !== undefined && now - last < OUTPUT_WINDOW_SECONDS;
+});
 /** A minute of bars that counted nothing: what a row says while its agents have output nothing measured yet. */
 const SILENT_BARS: readonly number[] = Array(OUTPUT_BARS).fill(0);
 /**
@@ -123,7 +129,7 @@ export function rowShown(task: Task, data: WorkspaceData, now: number): RowShown
   if (!speed && !runningRunsSaid(task)) return null;
   const rate = speed ? shown(speed.rate) : 0;
   return { rate, live: speed?.live ?? false, bars: speed?.bars.map(shown) ?? [...SILENT_BARS], scale: sharedScale(data, now),
-    stepping: !rate && inStep(rowRunIds(task, data), data) };
+    stepping: !rate && moving(rowRunIds(task, data), data, now) };
 }
 const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
   const row = rowShown(task, data, now);
@@ -132,10 +138,18 @@ const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
 
 /** A number in ink while output is counted now, the same ink faded while the latest rate is held, and quiet at 0. */
 const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-muted/50" : live ? "text-ink" : "text-ink/55";
-/** A number in its fixed slot, right-aligned; a row's 0 while its agents run a step is the moving mark of work in its place. */
+/**
+ * The moving mark of work where a 0 that is no standstill would stand (`stepping`), centred on the capitals of the words
+ * round it like the marks beside it, and read out as what it means.
+ */
+function SteppingMark() {
+  const { t } = useTranslation("tree");
+  return <><CapCentred aria-hidden="true"><WorkMark className="size-3" /></CapCentred><span className="sr-only">{t("speed.steppingTip")}</span></>;
+}
+/** A number in its fixed slot, right-aligned, or the mark in its place. */
 function RateNumber({ rate, live, stepping, className }: { rate: number; live: boolean; stepping?: boolean; className?: string }) {
-  return <span className={cn("inline-flex w-7 flex-none justify-end tabular-nums", rateInk({ rate, live }), className)}>
-    {stepping ? <WorkMark className="size-3" /> : formatRate(rate)}</span>;
+  return <span className={cn("inline-flex w-7 flex-none items-baseline justify-end tabular-nums", rateInk({ rate, live }), className)}>
+    {stepping ? <SteppingMark /> : formatRate(rate)}</span>;
 }
 
 /** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between. */
@@ -226,7 +240,7 @@ export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; co
   if (!key) return null;
   const total = JSON.parse(key) as TotalShown;
   return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
-    <span title={t("speed.totalTip", { count: tops.length })} className="contents">
+    <span title={total.stepping ? t("speed.steppingTip") : t("speed.totalTip", { count: tops.length })} className="contents">
       <RateNumber rate={total.rate} live={total.live} stepping={total.stepping} className="font-medium" />
     </span>
     {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-micro text-muted">
@@ -312,8 +326,8 @@ function NarrowTotal({ tops }: { tops: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const key = useSpeedKey(totalKey(tops));
   const total = key ? JSON.parse(key) as TotalShown : null;
-  return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && (total.stepping ? <WorkMark className="size-3" />
+  return <span title={total?.stepping ? t("speed.steppingTip") : t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
+    {total && (total.stepping ? <SteppingMark />
       : <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>)}
   </span>;
 }
@@ -324,7 +338,7 @@ export function NarrowTokenSpeed({ task }: { task: Task }) {
   const key = useSpeedKey(rowKey(task));
   const row = key ? JSON.parse(key) as RowShown : null;
   return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && (row.stepping ? <WorkMark className="size-3" />
+    {row && (row.stepping ? <SteppingMark />
       : <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span></>)}
   </span>;
 }
