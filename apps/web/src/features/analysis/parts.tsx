@@ -22,16 +22,18 @@ import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
  * on the charts, how each look is broken down, which value the use chart draws, whether a table shows every row and
  */
 export type TaskGroup = "model" | "agent" | "project";
-export type UsageGroup = "model" | "agent" | "skill" | "tool" | "mcp";
+export type UsageGroup = "model" | "agent" | "skill" | "tool" | "mcp" | "content" | "request";
 /** What the calls row of the use counts. */
 export type CallsBy = "skill" | "tool" | "mcp";
 /**
  * `launchBy`, `launchFilter`: what the launches chart is coloured by, and the model and effort it is filtered to.
  * `callsBy`: whether the calls row counts skills, tools or MCP.
  */
-type Choices = { bucket: Bucket; taskGroup: TaskGroup; usageGroup: UsageGroup; all: boolean; launchBy: SeriesBy; launchFilter: LaunchFilter; callsBy: CallsBy };
+type Choices = { bucket: Bucket; taskGroup: TaskGroup; usageGroup: UsageGroup; all: boolean; launchBy: SeriesBy; launchFilter: LaunchFilter; callsBy: CallsBy;
+  /** The checks whose changes in the catalog the trend charts mark. */
+  markedChecks: readonly string[] };
 export const useChoices = create<Choices & { choose: (next: Partial<Choices>) => void }>((set) => ({
-  bucket: "day", taskGroup: "model", usageGroup: "model", all: false, launchBy: "model", launchFilter: NO_FILTER, callsBy: "skill",
+  bucket: "day", taskGroup: "model", usageGroup: "model", all: false, launchBy: "model", launchFilter: NO_FILTER, callsBy: "skill", markedChecks: [],
   choose: (next) => set(next),
 }));
 

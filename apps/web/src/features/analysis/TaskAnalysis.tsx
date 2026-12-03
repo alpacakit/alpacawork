@@ -9,6 +9,7 @@ import { duration, format, instant, share } from "./format";
 import { PointerTip, ReadPart, Square, tip, useReadSet } from "./parts";
 import { sceneOf, Timeline } from "./Timeline";
 import { Waits } from "./Waits";
+import { WorkSplit } from "./WorkSplit";
 import type { Finding, FindingsView, TraceMark, TraceView, UnitValues } from "./contract";
 
 /**
@@ -41,6 +42,7 @@ function Body({ task, values, findings, trace }: { task: string; values: UnitVal
   return <>
     <Axes values={values} task={task} />
     <Rounds values={values} />
+    <WorkSplit work={trace.work} />
     <section className="mt-8">
       <h3 className="mb-1 text-heading font-semibold">{t("task.findings")}</h3>
       <p className="mb-3 text-xs text-soft">{t("task.causesNote")}</p>

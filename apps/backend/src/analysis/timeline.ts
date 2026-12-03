@@ -1,5 +1,7 @@
 import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
-import type { RunCompaction } from '@alpacawork/contract/run';
+import type { RunCompaction, TokenCounters } from '@alpacawork/contract/run';
+import type { RunUsageEvidence } from '@alpacawork/contract/usage-observations';
+import type { ChecklistEvent, ReviewItem } from './work-split.js';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import type { TestObservation } from '../runs/step-evidence.js';
 import { decisionAt } from '../control/result-decisions.js';
@@ -45,9 +47,15 @@ export type TraceRun = {
   compactions: readonly (Omit<RunCompaction, 'at' | 'windowTokens'> & { at: number })[];
   summary: TraceSummary;
   /** Null when the Run has no step times (any step without its start), for `stepsMissing`. */
-  steps: readonly TraceStep[] | null; stepsMissing: StepsMissing | null;
+  steps: readonly TraceStep[] | null;
+  /** Step identity and kind can be known with no step times. */
+  stepRecords?: readonly TraceStep[];
+  workSpan?: Interval | null;
+  stepsMissing: StepsMissing | null;
   conditions: RunConditions | null;
   stopped: readonly { at: number; seconds: number; signal: string }[];
+  /** Its usage as the work split reads it (work-split.ts); absent when not read. */
+  usage?: { evidence: RunUsageEvidence | null; run: TokenCounters | null; includesEarlier: boolean };
 };
 export type TraceTask = { id: string; parent: string | null; title: string; created: number; log: readonly TaskLog[] };
 export type TraceValueChange = { fields: string[]; direction: boolean };
@@ -56,6 +64,9 @@ export type TraceRecords = {
   /** The root first, then every task under it: the breakdown, the waits and the findings read them all whatever the scope. */
   tasks: readonly TraceTask[]; runs: readonly TraceRun[]; requests: ReadonlyMap<string, TraceRequest>;
   answerRuns?: ReadonlyMap<string, string>;
+  /** Each task's checklist events, and each executing review Run's items (by number): what the work split reads. */
+  checklists?: ReadonlyMap<string, readonly ChecklistEvent[]>;
+  reviews?: ReadonlyMap<string, readonly ReviewItem[]>;
   valueChanges: ReadonlyMap<string, TraceValueChange>;
   deliverables: readonly AnalysisDeliverable[];
   deliveredFiles: ReadonlyMap<string, ReadonlySet<string>>;

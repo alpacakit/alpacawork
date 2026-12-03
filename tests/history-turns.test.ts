@@ -11,6 +11,7 @@ import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
+import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
@@ -794,6 +795,11 @@ test('analysis links a child return to the original words and accounts for share
   ]);
   assert.deepEqual([list.counts.usage, list.counts.merged, list.counts.unknown]
     .map(usage => [usage?.launches, usage?.tokens?.input]), [[5, 20], [2, 13], [1, 7]]);
+  const links = new Map((await reader.index(point, null, null, () => true, new Slices())).runs.map(({ run, link }) => [run.id, link.jobs]));
+  assert.deepEqual(links.get('R4'), ['new-words', 'joined-words']);
+  assert.deepEqual(links.get('R6'), ['child']);
+  assert.deepEqual(links.get('R8'), ['answer']);
+  assert.deepEqual(links.get('R9'), ['shared-member']);
   const filtered = async (input: Parameters<typeof read>[0]) => analysisTurnsListSchema.parse(await read({ period: 'all', ...input })).counts;
   const byTaken = await filtered({ decision: 'fix' });
   assert.deepEqual([byTaken.turns, byTaken.merged, byTaken.unknown], [0, null, null]);

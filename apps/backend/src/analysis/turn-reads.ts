@@ -290,23 +290,13 @@ const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.
 export class AnalysisTurnReader {
   private readonly snapshots = new WeakMap<RecordsReader, Map<string, Promise<TurnIndex>>>();
 
-  async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
-    models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
-    const { records } = frame, slices = new Slices(20);
-    const project = analysisProject(input.project, ownProject);
-    const allows = matchingProject(id => {
-      const meta = records.bundle(id)?.task.meta;
-      return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
-    }, project, ownProject);
+  async index(frame: PublishedFrame, project: string | null, ownProject: string | null,
+    allows: (project: string) => boolean, slices: Slices): Promise<TurnIndex> {
     const isTask = (id: string) => {
-      const meta = records.bundle(id)?.task.meta;
+      const meta = frame.records.bundle(id)?.task.meta;
       return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
     };
-    if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
-    if (input.task && !allows(records.projectOf(input.task)))
-      throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
-    const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
-    const includes = (id: string) => scope === null || scope.has(id);
+    const { records } = frame;
     const key = JSON.stringify([project, ownProject]);
     let cache = this.snapshots.get(records);
     if (!cache) this.snapshots.set(records, cache = new Map());
@@ -324,9 +314,28 @@ export class AnalysisTurnReader {
       })();
       cache.set(key, reading);
     }
-    let index: TurnIndex;
-    try { index = await reading; }
+    try { return await reading; }
     catch (error) { if (cache.get(key) === reading) cache.delete(key); throw error; }
+  }
+
+  async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
+    models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
+    const { records } = frame, slices = new Slices(20);
+    const project = analysisProject(input.project, ownProject);
+    const allows = matchingProject(id => {
+      const meta = records.bundle(id)?.task.meta;
+      return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
+    }, project, ownProject);
+    const isTask = (id: string) => {
+      const meta = records.bundle(id)?.task.meta;
+      return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
+    };
+    if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+    if (input.task && !allows(records.projectOf(input.task)))
+      throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
+    const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
+    const includes = (id: string) => scope === null || scope.has(id);
+    const index = await this.index(frame, project, ownProject, allows, slices);
     const now = Date.now();
     const { turn: id, job, ...selection } = input;
     if (id) {

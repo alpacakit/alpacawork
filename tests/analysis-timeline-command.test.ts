@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runSummarySchema } from '@alpacawork/contract/run-summary';
-import { controlDatabasePath } from '@alpacawork/db';
+import { ControlStore, controlDatabasePath, touch } from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
-import { analysisAtViewSchema, analysisUnitValuesSchema, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema } from '@alpacawork/contract/analysis';
+import { analysisAtViewSchema, analysisChecksViewSchema, analysisScopeFindingsViewSchema, analysisUsageViewSchema, analysisUnitValuesSchema, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema } from '@alpacawork/contract/analysis';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -17,16 +19,22 @@ import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scr
 const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)).toISOString();
 
 /** One Run of the task gets times, a step journal with its output, and its conditions; the others stay as they are. */
-function prepare(root: string) {
+function prepare(root: string, { command = 'pnpm test', end = 60, input = 25 } = {}) {
   const db = new DatabaseSync(controlDatabasePath(root));
   let run: string, task: string, top: string;
   try {
     const row = db.prepare("SELECT id, json_extract(record,'$.task') AS task FROM runs WHERE json_extract(record,'$.task') IS NOT NULL ORDER BY id LIMIT 1").get()!;
     run = 'R' + String(row.id); task = String(row.task);
     const record = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=?').get(row.id)!.record));
-    Object.assign(record, { state: 'succeeded', reason: null, created_at: instant(0), started_at: instant(1), ended_at: instant(60),
+    Object.assign(record, { state: 'succeeded', reason: null, created_at: instant(0), started_at: instant(1), ended_at: instant(end),
       launch: inertFixtureLaunch('codex', { model: 'example', effort: 'high' }), pids: { agent: 1001, manager: 2001 } });
+    record.usage = { includesEarlier: false, conversation: null, run: { input, cacheRead: 75, cacheWrite: 0, output: 5 } };
     db.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify(record), row.id);
+    db.prepare('INSERT INTO run_usage_observations(run_no,evidence) VALUES(?,?)').run(row.id, JSON.stringify({
+      observations: [{ unit: 'call', id: 'fixture-call', parentId: null, time: null,
+        counters: record.usage.run, final: true, scope: 'run', reason: 'missing_time', stepIds: ['call'] }],
+      issues: [],
+    }));
     // The top-level Task above it, and a question to the user on each of the two, open while the Run works.
     top = task;
     for (;;) {
@@ -51,11 +59,11 @@ function prepare(root: string) {
   const folder = runFolder(root, run);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, RUN_FILES.stdout), [
-    { type: 'item.started', item: { id: 'call', type: 'command_execution', command: 'pnpm test', status: 'in_progress' } },
-    { type: 'item.completed', item: { id: 'call', type: 'command_execution', command: 'pnpm test', status: 'completed', exitCode: 0, aggregatedOutput: 'ok' } },
+    { type: 'item.started', item: { id: 'call', type: 'command_execution', command, status: 'in_progress' } },
+    { type: 'item.completed', item: { id: 'call', type: 'command_execution', command, status: 'completed', exitCode: 0, aggregatedOutput: 'ok' } },
   ].map(line => JSON.stringify(line)).join('\n') + '\n');
   writeFileSync(join(folder, RUN_FILES.steps), [
-    { event: 'start', line: 0, id: 'call', at: instant(10), source: 'reported', fingerprint: { line: 'pnpm test', bodyDigest: null }, parentId: null },
+    { event: 'start', line: 0, id: 'call', at: instant(10), source: 'reported', fingerprint: { line: command, bodyDigest: null }, parentId: null },
   ].map(line => JSON.stringify(line)).join('\n') + '\n');
   writeFileSync(join(folder, RUN_FILES.conditions), JSON.stringify({ v: 1, observedAt: instant(1), version: '0.0.0', release: null, source: null,
     cwd: { path: '/fictional', commit: null }, skills: [], instructions: [] }));
@@ -136,6 +144,21 @@ test('analysis trace, findings and at answer one task\'s timeline over HTTP in t
       const atStart = analysisTraceViewSchema.parse(await read('trace', { task, from: mark.at, kinds: mark.kind }));
       assert.ok(atStart.marks.some(item => item.id === mark.id));
 
+      const workspaceFindings = analysisScopeFindingsViewSchema.parse(await read('findings',
+        { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC', rules: 'context-heavy', threshold: 'context-heavy=100' }));
+      assert.deepEqual(workspaceFindings.findings.map(item => [item.rule, item.task, item.count]), [['context-heavy', task, 1]]);
+      await read('findings', { rules: 'long-wait' }, 400);
+      const range = { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC' };
+      const request = analysisUsageViewSchema.parse(await read('usage', { ...range, by: 'request' }));
+      const measured = request.breakdown!.rows.find(row => row.context?.measuredCalls);
+      assert.deepEqual(measured?.context, { calls: 1, measuredCalls: 1, tokens: 100, meanTokens: 100, observedRuns: 1 });
+      assert.equal(measured?.attribution, 'assigned');
+      assert.ok(measured?.request);
+      const content = analysisUsageViewSchema.parse(await read('usage', { ...range, by: 'content' }));
+      const testWork = content.breakdown!.rows.find(row => row.key === 'test');
+      assert.equal(testWork?.counts.runMs, 30_000);
+      assert.deepEqual(testWork?.counts.tokens, { input: 25, cache: 75, output: 5 });
+
       const findings = analysisFindingsViewSchema.parse(await read('findings', { task, threshold: 'queue-wait=0.001' }));
       assert.equal(findings.rules.set, 'experimental');
       for (const finding of findings.findings) assert.ok(finding.url.includes(`finding=${encodeURIComponent(finding.id)}`));
@@ -168,5 +191,134 @@ test('analysis trace, findings and at answer one task\'s timeline over HTTP in t
       removeWorkspace(original);
     }
     rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('workspace work reads keep large Run step times and reuse ended evidence until it changes', { timeout: 30_000 }, async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-large-run-')), root = join(temp, 'workspace');
+  const original = createOriginal({ ...profiles.small, seed: 'analysis-large-run' }, join(temp, 'cache')).root;
+  copyWorkspace(original, root);
+  try {
+    const { run, task } = prepare(root, { command: 'cat notes.txt', end: 620, input: 20_000_000 });
+    const folder = runFolder(root, run);
+    truncateSync(join(folder, RUN_FILES.stdout), 128 * 1024 * 1024 + 1);
+    // Keep this Run outside the background tally so only the test changes its files.
+    writeFileSync(join(root, '.alpacawork', 'analysis-tally-since'), instant(621));
+    let usageReads = 0;
+    const usageEvidence = RunStore.prototype.usageEvidence;
+    t.mock.method(RunStore.prototype, 'usageEvidence', function (this: RunStore, id: string) {
+      if (id === run) usageReads++;
+      return usageEvidence.call(this, id);
+    });
+    const app = await startServer(root, 0);
+    try {
+      const read = async (verb: string, extra: Record<string, string>) => {
+        const url = new URL(commandPath('analysis/' + verb), app.url);
+        const dates = extra.task ? {} : { from: '2026-09-25', to: '2026-09-25' };
+        url.search = new URLSearchParams({ ...dates, timeZone: 'UTC', ...extra }).toString();
+        const response = await fetch(url), data = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(data));
+        return data;
+      };
+      const findings = async () => analysisScopeFindingsViewSchema.parse(await read('findings', { rules: 'read-heavy' }));
+      const content = async () => analysisUsageViewSchema.parse(await read('usage', { by: 'content' }));
+      const request = async () => analysisUsageViewSchema.parse(await read('usage', { by: 'request' }));
+      assert.equal((await findings()).total, 0);
+      const afterFirst = usageReads;
+      assert.ok(afterFirst > 0);
+      assert.equal((await findings()).total, 0);
+      assert.equal(usageReads, afterFirst);
+      appendFileSync(join(folder, RUN_FILES.steps),
+        JSON.stringify({ event: 'end', line: 0, id: 'call', at: instant(610), source: 'reported', state: 'done', output: null }) + '\n');
+      assert.deepEqual((await findings()).findings.map(row => [row.rule, row.task, row.durationMs]), [['read-heavy', task, 600_000]]);
+      const afterJournal = usageReads;
+      assert.ok(afterJournal > afterFirst);
+      const reading = (await content()).breakdown!.rows.find(row => row.key === 'read');
+      assert.deepEqual([reading?.counts.runMs, reading?.diagnosis], [600_000, 'read-heavy']);
+      assert.equal((await request()).breakdown!.rows.find(row => row.context?.measuredCalls)?.diagnosis, 'context-heavy');
+      assert.equal(usageReads, afterJournal);
+      const individual = analysisFindingsViewSchema.parse(await read('findings', { task, rules: 'read-heavy' }));
+      assert.deepEqual(individual.findings.map(row => [row.rule, row.durationMs]), [['read-heavy', 600_000]]);
+      const beforeChange = usageReads, store = new ControlStore(root);
+      try {
+        store.write(db => {
+          db.prepare("UPDATE run_usage_observations SET evidence=json_set(evidence,'$.observations[0].counters.input',25) WHERE run_no=?")
+            .run(Number(run.slice(1)));
+          touch(db, { kind: 'run', id: run });
+        });
+      } finally { store.close(); }
+      assert.equal((await request()).breakdown!.rows.find(row => row.context?.measuredCalls)?.diagnosis, null);
+      assert.ok(usageReads > beforeChange);
+      const updated = analysisScopeFindingsViewSchema.parse(await read('findings', { rules: 'context-heavy' }));
+      assert.equal(updated.total, 0);
+    } finally { await app.close(); }
+  } finally {
+    removeWorkspace(root);
+    removeWorkspace(original);
+    rmSync(temp, { force: true, recursive: true });
+  }
+});
+
+test('a child project sees historical wording and the marks of a globally selected check', { timeout: 30_000 }, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-inherited-check-')), root = join(temp, 'workspace');
+  const original = createOriginal({ ...profiles.small, seed: 'analysis-inherited-check' }, join(temp, 'cache')).root;
+  copyWorkspace(original, root);
+  try {
+    const commands = new ControlTaskCommands(root, { kind: 'human' });
+    const db = new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true });
+    let project: string, area: string, child: string;
+    try {
+      project = String(db.prepare("SELECT external_id FROM tasks WHERE kind='project' AND parent_id IS NULL").get()!.external_id);
+      area = (await commands.create({ kind: 'project', parentId: project, color: '#39659b', userRequested: false,
+        tasks: [{ title: 'Nested project' }] })).tasks[0]!.id;
+      child = (await commands.create({ parentId: area, userRequested: true, tasks: [{ title: 'Uses the inherited check' }] })).tasks[0]!.id;
+      db.prepare('UPDATE tasks SET created_at=? WHERE external_id=?').run(instant(0), child);
+      const check = { path: 'Quality', text: 'Review the result', when: 'When reporting a result', pass: 'Reviewed', how: 'self', from: [] };
+      const insert = db.prepare('INSERT INTO check_catalog_events(project_task_id,entry,kind,definition,at,actor) SELECT id,?,?,?,?,? FROM tasks WHERE external_id=?');
+      const registered = instant(1 - 4 * 86_400);
+      insert.run('K1', 'added', JSON.stringify(check), registered, JSON.stringify({ kind: 'human' }), project);
+      insert.run('K2', 'added', JSON.stringify({ ...check, text: 'Review the unused result' }), registered, JSON.stringify({ kind: 'human' }), project);
+      const global = { ...check, text: 'Verify the global result' };
+      const recordGlobal = db.prepare(`INSERT INTO check_catalog_events(project_task_id,entry,kind,definition,at,actor)
+        VALUES(NULL,'K3',?,?,?,?)`);
+      const revision = Number(recordGlobal.run('added', JSON.stringify(global), instant(1), JSON.stringify({ kind: 'human' })).lastInsertRowid);
+      const select = db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail)
+        SELECT id,?,'added',?,NULL,NULL,? FROM tasks WHERE external_id=?`);
+      select.run(1, instant(3),
+        JSON.stringify({ path: check.path, text: check.text, pass: check.pass, how: check.how,
+          source: { kind: 'catalog', check: 'K1', project, revision: 1, catalogRevision: 1 } }), child);
+      select.run(2, instant(3),
+        JSON.stringify({ path: global.path, text: global.text, pass: global.pass, how: global.how,
+          source: { kind: 'catalog', check: 'K3', project: null, revision, catalogRevision: revision, global: { check: 'K3', revision } } }), child);
+      recordGlobal.run('changed', JSON.stringify({ ...global, text: 'Verify the updated global result' }), instant(4), JSON.stringify({ kind: 'human' }));
+      for (const entry of ['K1', 'K2'])
+        insert.run(entry, 'changed', JSON.stringify({ ...check, text: 'Review the updated result' }), instant(86_400), JSON.stringify({ kind: 'human' }), project);
+    } finally { db.close(); }
+    const app = await startServer(root, 0);
+    try {
+      const url = new URL(commandPath('analysis/checks'), app.url);
+      const read = async (to: string) => {
+        url.search = new URLSearchParams({ project: area!, from: '2026-09-25', to, timeZone: 'UTC' }).toString();
+        const response = await fetch(url);
+        assert.equal(response.status, 200);
+        return analysisChecksViewSchema.parse(await response.json());
+      };
+      const checks = await read('2026-09-25');
+      assert.deepEqual(checks.rows.map(row => [row.check, row.project, row.text, row.uses]),
+        [['K1', project!, 'Review the result', 1], ['K3', null, 'Verify the updated global result', 1],
+          ['K2', project!, 'Review the unused result', 0]]);
+      assert.deepEqual(checks.changes.map(mark => [mark.check, mark.project, mark.kind]),
+        [['K3', null, 'added'], ['K3', null, 'changed']]);
+      const comparison = checks.rows[0]!.comparison;
+      assert.equal(comparison?.at, instant(1 - 4 * 86_400));
+      assert.equal(comparison?.after.tasks, 1);
+      const later = (await read('2026-09-26')).rows.find(row => row.check === 'K1');
+      assert.equal(later?.text, 'Review the updated result');
+      assert.deepEqual(later?.comparison, comparison);
+    } finally { await app.close(); }
+  } finally {
+    removeWorkspace(root);
+    removeWorkspace(original);
+    rmSync(temp, { force: true, recursive: true });
   }
 });

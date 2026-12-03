@@ -381,8 +381,8 @@ const implementations = {
   ...checklistCommands,
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
-  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
-    : context.analysis!.usage(input, requireCaller(context)) },
+  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context), async () => requireReadFrame(context))
+    : context.analysis!.usage(input, requireCaller(context), async () => requireReadFrame(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
@@ -399,7 +399,12 @@ const implementations = {
     },
   },
   'analysis/changes': { run: (_root, input, context) => context.analysis!.changes(input, requireCaller(context)) },
-  'analysis/findings': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readFindings(root, input); } },
+  'analysis/checks': { run: (_root, input, context) => context.analysis!.checks(input, requireCaller(context)) },
+  'analysis/findings': { run: (root, input, context) => {
+    if (input.task === undefined) return context.analysis!.scopeFindings(input, requireCaller(context));
+    authorizeRead(root, context, { name: 'task.read' }, input.task);
+    return readFindings(root, { ...input, task: input.task });
+  } },
   'analysis/at': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readAt(root, input); } },
   'project/shelf': {
     run: (root, _input, context) => {

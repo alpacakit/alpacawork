@@ -84,7 +84,7 @@ function keepRunning(t: TestContext, root: string, runId: string) {
   t.after(() => closeSync(lock));
   assert.equal(tryLock(lock), true);
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
-  try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() })); }
+  try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString(), pids: { agent: 1001, manager: null } })); }
   finally { store.close(); }
   return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(root, runId) };
 }
@@ -407,6 +407,17 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     assert.equal(sentBack.outcome.kind, 'request_accepted');
     assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
   } finally { completed.close(); }
+  // The table reads the checklist with the log: the trial's NG stopped a result; the instruction given in place of
+  // answering the acceptance question is rework no checklist event names.
+  const table = await cli(['analysis', 'checks', '--period', 'all']);
+  const [chosen, own] = table.rows;
+  assert.deepEqual([chosen.check, chosen.text, chosen.uses, chosen.caught, chosen.passed, chosen.firstNg, chosen.canFail, chosen.cost.outputChars],
+    [catalog.entry, 'The focused tests pass', 1, 1, 0, 1, 1, 2]);
+  assert.ok(chosen.cost.check.ms > 0);
+  assert.deepEqual([own.check, own.uses, own.caught], [null, 1, 0]);
+  assert.deepEqual(table.tasks, { checked: 1, unlinked: 1, unrelated: 0 });
+  assert.deepEqual(table.changes.map((change: { check: string; kind: string }) => [change.check, change.kind]),
+    [[catalog.entry, 'added'], [catalog.entry, 'changed']]);
 });
 
 test('global checks merge into each project and retain the checklist snapshots and original definitions', async t => {
@@ -419,6 +430,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   const task = async (parentId: string, title: string) =>
     (await tasks.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!.id;
   const [other, third, child] = [await project(null, 'Service'), await project(null, 'Tools'), await project(own, 'Module')];
+  const unrelated = await project(null, 'Unrelated');
   const [otherTask, thirdTask, childTask] = [await task(other, 'Service change'), await task(third, 'Tool change'),
     await task(child, 'Module change')];
   const startResponsible = async (id: string) => {
@@ -430,7 +442,8 @@ test('global checks merge into each project and retain the checklist snapshots a
     assert.equal(request.outcome.kind, 'request_accepted');
     return keepRunning(t, h.root, request.outcome.request.runId);
   };
-  const env = await startResponsible(h.task.id), thirdEnv = await startResponsible(thirdTask), childEnv = await startResponsible(childTask);
+  const env = await startResponsible(h.task.id), otherEnv = await startResponsible(otherTask);
+  const thirdEnv = await startResponsible(thirdTask), childEnv = await startResponsible(childTask);
   const server = await h.start();
   const cli = async (args: string[], credentials?: NodeJS.ProcessEnv) => {
     const result = await cliRun(server.url, args, credentials);
@@ -472,6 +485,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   /same ancestor chain/u, env);
 
   await cli(['checklist', 'add', first.entry], env);
+  await cli(['checklist', 'add', second.entry], otherEnv);
   const promote = ['check', 'promote', first.entry, second.entry, '--text', 'Verify interface compatibility',
     '--when', 'An interface changes', '--pass', 'Existing clients can read the result', ...args(own, 0)];
   const fit = ['--fit', first.entry + '@' + first.revision + '=Use the suites, then inspect the report',
@@ -499,6 +513,8 @@ test('global checks merge into each project and retain the checklist snapshots a
   assert.equal(after.check.path, 'Code');
   assert.equal(after.history[0].original.text, 'Verify response compatibility');
   assert.equal(after.history[0].promoted.text, 'Verify interface compatibility');
+  await cli(['checklist', 'result', 'C1', '--exit-code', '1', '--version', '1', '--generation', '0'], env);
+  await cli(['checklist', 'ng', 'C1', '--version', '1', '--generation', '0'], otherEnv);
 
   const thirdList = await cli(['check', 'list', '--project', third]);
   assert.deepEqual(thirdList.folders.map(({ path, when }: { path: string; when: string }) => ({ path, when })),
@@ -520,6 +536,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   assert.equal(frozen.source.revision, override.revision);
   assert.equal(frozen.howText, 'Run the tool integration suite');
   assert.equal(frozen.pass, 'Existing clients can read the result');
+  await cli(['check', 'override', global, '--how-text', 'Inspect the tool integration suite', ...args(third, override.revision)]);
   const taskSpecific = await cli(['checklist', 'add', '--new', '--text', 'Review API compatibility contracts',
     '--pass', 'Contracts match', '--how', 'self'], thirdEnv);
   assert.ok(taskSpecific.similarChecks.some((entry: { id: string }) => entry.id === global || entry.id === override.entry));
@@ -543,17 +560,33 @@ test('global checks merge into each project and retain the checklist snapshots a
   assert.equal(childOverride.status, 200, JSON.stringify(childOverride.body));
   assert.equal((await get(child, first.entry)).check.command, 'run-module-suite');
   assert.equal((await writeOverride(childOverride.body.revision, { command: 'run-a-different-suite' })).status, 403);
+  const renamed = await cli(['check', 'set', global, '--text', 'Verify the shared interface', ...args(own, promoted.revision)]);
+  const checks = await cli(['analysis', 'checks', '--period', 'all']);
+  const lineage = checks.rows.find((row: { check: string }) => row.check === global);
+  assert.deepEqual([lineage.project, lineage.path, lineage.text, lineage.deleted, lineage.uses, lineage.tasks],
+    [null, 'API', 'Verify the shared interface', false, 3, 3]);
+  assert.ok(checks.rows.every((row: { check: string }) => row.check !== first.entry && row.check !== second.entry));
+  assert.deepEqual(lineage.global.projects.map(({ project, before, after }: { project: string;
+    before: { uses: number; firstNg: number }; after: { uses: number; firstNg: number } }) => [project, before.uses, before.firstNg, after.uses, after.firstNg]),
+  [[own, 1, 1, 0, 0], [other, 1, 1, 0, 0], [third, 0, 0, 1, 0]]);
+  const scoped = async (project: string) => (await cli(['analysis', 'checks', '--project', project, '--period', 'all'])).changes
+    .filter((mark: { check: string }) => mark.check === global)
+    .map(({ project, kind }: { project: string | null; kind: string }) => [project, kind]);
+  assert.deepEqual(await scoped(other), [[other, 'added'], [other, 'changed'], [null, 'promoted'], [other, 'followed'], [null, 'changed']]);
+  assert.deepEqual(await scoped(third), [[third, 'followed'], [third, 'overridden'], [null, 'changed']]);
+  assert.deepEqual(await scoped(unrelated), []);
   await rejected(['check', 'set', first.entry, '--text', 'Change the original', ...args(own, after.check.catalogRevision)],
     /check override/u);
   const detached = await cli(['check', 'unfollow', first.entry, ...args(own, after.check.catalogRevision)]);
   assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
   const attached = await cli(['check', 'promote', first.entry, '--to', global,
-    '--fit', first.entry + '@' + detached.revision + '=Run the response suite', ...args(own, promoted.revision)], env);
+    '--fit', first.entry + '@' + detached.revision + '=Run the response suite', ...args(own, renamed.revision)], env);
   await cli(['check', 'delete', global, ...args(own, attached.revision)]);
   assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
   const restored = await get(other, second.entry);
   assert.equal(restored.check.text, 'Verify API compatibility');
   assert.equal(restored.history.at(-1).kind, 'unfollowed');
+  assert.deepEqual((await scoped(other)).slice(-2), [[null, 'deleted'], [other, 'unfollowed']]);
   await rejected(['check', 'get', override.entry, '--project', third], /does not exist/u);
   const readPicked = await cli(['checklist', 'get', 'C1', '--task', thirdTask]);
   assert.deepEqual(readPicked.item, frozen);

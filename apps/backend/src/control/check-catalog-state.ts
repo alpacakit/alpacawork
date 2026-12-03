@@ -40,16 +40,23 @@ export function allCatalogProjects(db: DatabaseSync, { includeInactive = false }
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
 
-export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
-  const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
+type RecordedCatalogEvent = CatalogEvent & { scope: Scope; check: string; revision: number; at: string };
+
+export function* catalogEvents(db: DatabaseSync, scopes: readonly Scope[]): Iterable<RecordedCatalogEvent> {
+  const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition,e.at FROM check_catalog_events e
     WHERE e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?)
     ORDER BY e.seq`).iterate(JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
-  const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
-    const scope = byScope.get(row.project_task_id as string | null)!;
-    const id = String(row.entry), revision = Number(row.seq);
-    const { kind, detail } = { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent;
+    const event = { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent;
+    yield { ...event, scope: byScope.get(row.project_task_id as string | null)!,
+      check: String(row.entry), revision: Number(row.seq), at: String(row.at) };
+  }
+}
+
+export function replayCatalog(events: Iterable<RecordedCatalogEvent>) {
+  const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
+  for (const { scope, check: id, revision, kind, detail } of events) {
     if (kind === 'folder') {
       const paths = folders.get(scope.uuid) ?? new Map<string, Folder>();
       paths.set(detail.path, detail);
@@ -72,6 +79,10 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
     entries.set(id, entry);
   }
   return { folders, entries };
+}
+
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
+  return replayCatalog(catalogEvents(db, scopes));
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {

@@ -282,7 +282,9 @@
     "large-output": "大きなツール出力",
     "same-test-same-commit": "同じ作業ツリーでの試験の繰り返し",
     "outputChars": "{{count, number}}文字",
-    "same-result": "同じ結果の読み直し"
+    "same-result": "同じ結果の読み直し",
+    "context-heavy": "文脈の重い実行",
+    "read-heavy": "読む作業が多い"
   },
   "same": "±0",
   "sep": "・",
@@ -431,7 +433,9 @@
       "mcp": "MCP",
       "model": "モデル",
       "skill": "スキル",
-      "tool": "ツール"
+      "tool": "ツール",
+      "content": "作業の中身",
+      "request": "依頼"
     },
     "cache": "キャッシュ",
     "cacheWithin": "うちキャッシュ {{value}}",
@@ -444,7 +448,9 @@
       "mcp": "MCP",
       "model": "モデル",
       "skill": "スキル",
-      "tool": "ツール"
+      "tool": "ツール",
+      "content": "作業の中身",
+      "request": "依頼"
     },
     "input": "入力",
     "inputTokens": "入力トークン",
@@ -463,7 +469,28 @@
     "tasks": "関わったタスク",
     "tokens": "トークン",
     "toolCalls": "ツールの呼び出し",
-    "usedLaunches": "使った起動"
+    "usedLaunches": "使った起動",
+    "context": {
+      "calls": "呼び出し",
+      "meanTokens": "1回あたりの文脈",
+      "tokens": "文脈トークン合計"
+    },
+    "request": {
+      "shared": "複数の依頼で共有した実行",
+      "unknown": "依頼の記録なし",
+      "remaining_one": "ほかの依頼 {{count}}件",
+      "remaining_other": "ほかの依頼 {{count}}件",
+      "remainingHeavy_one": "ほかの依頼のうち {{count}}件も呼び出しの文脈が大きい依頼です。",
+      "remainingHeavy_other": "ほかの依頼のうち {{count}}件も呼び出しの文脈が大きい依頼です。"
+    },
+    "content": {
+      "unknown_one": "合計の分からない実行が {{count}}件あり、観測した分をそのまま入れています。",
+      "unknown_other": "合計の分からない実行が {{count}}件あり、観測した分をそのまま入れています。"
+    },
+    "diagnosis": {
+      "context-heavy": "呼び出しの文脈が大きい → 会話を新しくする・依頼を分ける・読む量を減らす。",
+      "read-heavy": "作業の多くが「読む」 → 先に渡す資料や記憶を足す。"
+    }
   },
   "waits": {
     "away": "不在",
@@ -491,5 +518,122 @@
     "more_other": "ほか {{count}}件",
     "title": "調べていること・直していること",
     "yourTurn": "あなたの番"
+  },
+  "split": {
+    "title": "AI の作業の内訳",
+    "note": "このタスクと下のタスクの AI の時間とトークンを、作業・確認・直し（チェックリストの結果から）と作業の中身（ステップから）に分けたもの。記録から分けられない分は斜線の「分けられない分」です。",
+    "parts": "作業・確認・直し",
+    "contents": "作業の中身",
+    "part": {
+      "work": "作業",
+      "check": "確認",
+      "fix": "直し"
+    },
+    "content": {
+      "read": "読む",
+      "write": "書く",
+      "test": "試す",
+      "delegate": "任せる",
+      "between": "ステップの間"
+    },
+    "unsplit": "分けられない分",
+    "none": "分ける分がありません",
+    "noChecklist": "記録なし（チェックリストの無いタスク）",
+    "noSteps": "記録なし（ステップの時刻が残っていません）",
+    "noCalls": "記録なし（呼び出しごとのトークンが残っていません）",
+    "unobserved_one": "呼び出しごとのトークンが無い実行が {{count}}件あり、そのトークンは分けられない分です。",
+    "unobserved_other": "呼び出しごとのトークンが無い実行が {{count}}件あり、そのトークンは分けられない分です。",
+    "unknownTotal_one": "合計の分からない実行が {{count}}件あり、観測した {{tokens}} をそのまま入れています。",
+    "unknownTotal_other": "合計の分からない実行が {{count}}件あり、観測した {{tokens}} をそのまま入れています。",
+    "exceeded_one": "{{count}}件の実行で、呼び出しの合計が実行の合計を {{tokens}} 超えています。超えた分は内訳に入れていません。",
+    "exceeded_other": "{{count}}件の実行で、呼び出しの合計が実行の合計を {{tokens}} 超えています。超えた分は内訳に入れていません。"
+  },
+  "checks": {
+    "title": "チェック",
+    "none": "この期間にチェックリストのあるタスクはありません。それより前のタスクは記録なしです。",
+    "note": "一覧のチェックごとに1行、最後にタスクが自分で足した項目。直す所は、使った回数が{{count}}回以上のチェックに出します（素通りはいつでも）。チェックを選ぶと、上のグラフにその変更の日の印が付きます。",
+    "own": "タスクが自分で足した項目",
+    "deleted": "（一覧から削除）",
+    "mark": "{{name}} の変更をグラフに印す",
+    "uses_one": "{{count}}回使用（{{tasks}}件のタスク）",
+    "uses_other": "{{count}}回使用（{{tasks}}件のタスク）",
+    "caught_one": "提出前の NG {{count}}",
+    "caught_other": "提出前の NG {{count}}",
+    "passed_one": "素通り {{count}}",
+    "passed_other": "素通り {{count}}",
+    "cost": "確認＋直し {{time}}・{{tokens}}",
+    "costShared": "確認＋直し {{time}}・{{tokens}}（等分を含む）",
+    "noCost": "費用の記録なし",
+    "excluded_one": "対象外 {{count}}",
+    "excluded_other": "対象外 {{count}}",
+    "late_one": "途中で追加 {{count}}",
+    "late_other": "途中で追加 {{count}}",
+    "missing_one": "差し戻し後に足した（確認が無かった）{{count}}",
+    "missing_other": "差し戻し後に足した（確認が無かった）{{count}}",
+    "more_one": "依頼が増えて足した {{count}}",
+    "more_other": "依頼が増えて足した {{count}}",
+    "output": "試験の出力 {{chars}}字",
+    "tasks_one": "チェックリストのあるタスク {{count}}件",
+    "tasks_other": "チェックリストのあるタスク {{count}}件",
+    "unlinked_one": "どの項目にも結ばれていないやり直し {{count}}",
+    "unlinked_other": "どの項目にも結ばれていないやり直し {{count}}",
+    "unrelated_one": "関連不明 {{count}}",
+    "unrelated_other": "関連不明 {{count}}",
+    "diagnosis": {
+      "passed-after-global": "グローバルへ上げた後に素通りが増えた → このプロジェクトでの確かめ方を直すか、このプロジェクトだけ従うのを外す。",
+      "passed-through": "OK なのに差し戻された → 合格の条件を強めるか、試験か別の AI で確かめる。",
+      "fails-first": "最初の結果が NG になりやすい → 依頼文やスキルに入れて、最初から満たす。",
+      "added-late": "作業の途中で足されがち → 「要る時」の文が初めに当たっていない。",
+      "often-excluded": "対象外にされがち → 「要る時」が広すぎる。",
+      "never-fails": "何度使っても NG も素通りも無い → 外すか、安い確かめ方にする。",
+      "costly": "確認の費用がふつうの2倍以上 → 確かめ方を変えるか、点検の依頼をまとめる。"
+    },
+    "change": {
+      "added": "チェックを追加: {{name}}",
+      "changed": "チェックを変更: {{name}}",
+      "deleted": "チェックを削除: {{name}}",
+      "promoted": "グローバルへ上げた: {{name}}",
+      "followed": "グローバルに従う: {{name}}",
+      "overridden": "確かめ方を上書き: {{name}}",
+      "unfollowed": "グローバルに従うのを外す: {{name}}"
+    },
+    "def": {
+      "caughtName": "提出前の NG",
+      "caught": "差し戻しが原因でない NG の結果。あなたが見る前に止めた回数です。",
+      "passedName": "素通り",
+      "passed": "あなたが「足りなかった」「読み違えた」として差し戻した提出の時に OK で、その後 NG になった回数。",
+      "costName": "確認＋直し",
+      "cost": "その項目を確かめていた間（試験・点検の依頼）と、NG の後に直していた間の AI の時間とトークン。複数の項目で重なった分は等分します。",
+      "laterName": "最初の確認の後の回",
+      "later": "このチェックを使ったタスクで、最初の確認の後に続いた回の AI の時間とトークン（待ちを含む）。確認＋直しの費用と見比べます。",
+      "comparisonName": "足された日の前後",
+      "comparison": "このチェックが一覧に足された日の前と後で、同じフォルダのチェックを選んだタスクのうちやり直しのあった数。前に同じフォルダのタスクが無い時はプロジェクト全体です。件数の少ないうちは揺れる観察値で、効き目の証明ではありません。",
+      "globalName": "上げる前と後",
+      "global": "グローバルのチェックは、使ったプロジェクトごとに、項目が写した文（上げる前のプロジェクトの文か、グローバルの文か）で前と後に分けて並べます。上げる前に選んだ項目は、後に届いた結果も前に数えます。プロジェクトをまたいで足さないのは、混ざり方で数字が動くためです。"
+    },
+    "laterRounds": "最初の確認の後の回 {{time}}・{{tokens}}",
+    "ratio_one": "{{reworked}}/{{count}}件（{{scope}}）",
+    "ratio_other": "{{reworked}}/{{count}}件（{{scope}}）",
+    "comparison": "{{day}}に足された前後でやり直しのあったタスク: 前 {{before}} → 後 {{after}}",
+    "scope": {
+      "folder": "同じフォルダ",
+      "project": "プロジェクト全体"
+    },
+    "global": {
+      "tag": "グローバル",
+      "project": "{{project}}: 上げる前 {{before}} → グローバル {{after}}",
+      "side_one": "{{count}}回・初回 NG {{firstNg}}・素通り {{passed}}/{{count}}・確認 {{cost}}",
+      "side_other": "{{count}}回・初回 NG {{firstNg}}・素通り {{passed}}/{{count}}・確認 {{cost}}",
+      "noCost": "記録なし"
+    }
+  },
+  "scopeFindings": {
+    "none": "この期間に気になる所はありません。",
+    "note": "大きなツール出力、呼び出しの文脈が重い実行、読む作業が多い実行。押すとそのタスクの時間軸のその場所を開きます。",
+    "more_one": "ほかに {{count}}件",
+    "more_other": "ほかに {{count}}件",
+    "calls_one": "{{count}}回の呼び出し",
+    "calls_other": "{{count}}回の呼び出し",
+    "skipped": "{{rule}}は、ステップの時刻が残っている実行が無いため調べていません。"
   }
 }

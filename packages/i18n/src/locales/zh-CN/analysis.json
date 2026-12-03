@@ -282,7 +282,9 @@
     "large-output": "较大的工具输出",
     "same-test-same-commit": "在同一工作树上重复测试",
     "outputChars": "{{count, number}} 个字符",
-    "same-result": "重复读取相同结果"
+    "same-result": "重复读取相同结果",
+    "context-heavy": "上下文过重",
+    "read-heavy": "以读取为主"
   },
   "same": "±0",
   "sep": "・",
@@ -431,7 +433,9 @@
       "mcp": "MCP",
       "model": "模型",
       "skill": "技能",
-      "tool": "工具"
+      "tool": "工具",
+      "content": "工作内容",
+      "request": "请求"
     },
     "cache": "缓存",
     "cacheWithin": "其中缓存 {{value}}",
@@ -444,7 +448,9 @@
       "mcp": "MCP",
       "model": "模型",
       "skill": "技能",
-      "tool": "工具"
+      "tool": "工具",
+      "content": "工作内容",
+      "request": "请求"
     },
     "input": "输入",
     "inputTokens": "输入令牌",
@@ -463,7 +469,28 @@
     "tasks": "涉及的任务",
     "tokens": "令牌",
     "toolCalls": "工具调用",
-    "usedLaunches": "使用的启动"
+    "usedLaunches": "使用的启动",
+    "context": {
+      "calls": "调用",
+      "meanTokens": "每次调用的上下文",
+      "tokens": "上下文令牌合计"
+    },
+    "request": {
+      "shared": "多个请求共用的运行",
+      "unknown": "无请求记录",
+      "remaining_one": "其他 {{count}} 个请求",
+      "remaining_other": "其他 {{count}} 个请求",
+      "remainingHeavy_one": "其他请求中还有 {{count}} 个调用上下文较大。",
+      "remainingHeavy_other": "其他请求中还有 {{count}} 个调用上下文较大。"
+    },
+    "content": {
+      "unknown_one": "有 {{count}} 次运行的总量未知，已按观测值计入。",
+      "unknown_other": "有 {{count}} 次运行的总量未知，已按观测值计入。"
+    },
+    "diagnosis": {
+      "context-heavy": "调用的上下文过大 → 开启新对话、拆分请求或减少阅读量。",
+      "read-heavy": "工作大多是「阅读」 → 预先提供资料或记忆。"
+    }
   },
   "waits": {
     "away": "不在",
@@ -491,5 +518,122 @@
     "more_other": "其他 {{count}} 项",
     "title": "正在调查或改进",
     "yourTurn": "轮到你"
+  },
+  "split": {
+    "title": "AI 的工作去向",
+    "note": "此任务及其下级任务中 AI 的时间和 token，按工作、检查、修正（来自检查清单的结果）和工作内容（来自步骤）划分。记录无法划分的部分以斜线显示为“无法划分”。",
+    "parts": "工作、检查、修正",
+    "contents": "工作内容",
+    "part": {
+      "work": "工作",
+      "check": "检查",
+      "fix": "修正"
+    },
+    "content": {
+      "read": "读取",
+      "write": "写入",
+      "test": "测试",
+      "delegate": "委托",
+      "between": "步骤之间"
+    },
+    "unsplit": "无法划分",
+    "none": "没有可划分的部分",
+    "noChecklist": "无记录（此任务没有检查清单）",
+    "noSteps": "无记录（未保留步骤时间）",
+    "noCalls": "无记录（未保留每次调用的用量）",
+    "unobserved_one": "有 {{count}} 次运行未保留每次调用的用量，其 token 计为无法划分。",
+    "unobserved_other": "有 {{count}} 次运行未保留每次调用的用量，其 token 计为无法划分。",
+    "unknownTotal_one": "有 {{count}} 次运行的总量未知，按观测到的 {{tokens}} 计入。",
+    "unknownTotal_other": "有 {{count}} 次运行的总量未知，按观测到的 {{tokens}} 计入。",
+    "exceeded_one": "有 {{count}} 次运行的调用合计超过运行总量 {{tokens}}，超出部分未计入分解。",
+    "exceeded_other": "有 {{count}} 次运行的调用合计超过运行总量 {{tokens}}，超出部分未计入分解。"
+  },
+  "checks": {
+    "title": "检查",
+    "none": "此期间没有带检查清单的任务。更早的任务无记录。",
+    "note": "清单中的每项检查一行，最后是任务自行添加的项目。检查使用 {{count}} 次以上才给出要改之处（放过随时给出）。勾选检查后，上方图表会标出其变更日期。",
+    "own": "任务自行添加的项目",
+    "deleted": "（已从清单删除）",
+    "mark": "在图表上标出 {{name}} 的变更",
+    "uses_one": "使用 {{count}} 次（{{tasks}} 个任务）",
+    "uses_other": "使用 {{count}} 次（{{tasks}} 个任务）",
+    "caught_one": "提交前 NG {{count}}",
+    "caught_other": "提交前 NG {{count}}",
+    "passed_one": "放过 {{count}}",
+    "passed_other": "放过 {{count}}",
+    "cost": "检查＋修正 {{time}}・{{tokens}}",
+    "costShared": "检查＋修正 {{time}}・{{tokens}}（含均分）",
+    "noCost": "无费用记录",
+    "excluded_one": "排除 {{count}}",
+    "excluded_other": "排除 {{count}}",
+    "late_one": "中途添加 {{count}}",
+    "late_other": "中途添加 {{count}}",
+    "missing_one": "退回后补加（之前无检查）{{count}}",
+    "missing_other": "退回后补加（之前无检查）{{count}}",
+    "more_one": "因请求增加而补加 {{count}}",
+    "more_other": "因请求增加而补加 {{count}}",
+    "output": "测试输出 {{chars}} 字符",
+    "tasks_one": "带检查清单的任务 {{count}} 个",
+    "tasks_other": "带检查清单的任务 {{count}} 个",
+    "unlinked_one": "未关联任何项目的返工 {{count}}",
+    "unlinked_other": "未关联任何项目的返工 {{count}}",
+    "unrelated_one": "原因不明 {{count}}",
+    "unrelated_other": "原因不明 {{count}}",
+    "diagnosis": {
+      "passed-after-global": "升为全局后放过的次数增加 → 修改本项目的检查方式，或仅在本项目取消跟随。",
+      "passed-through": "OK 却被退回 → 加强通过条件，或改由测试或其他 AI 检查。",
+      "fails-first": "首次结果常为 NG → 写进请求或技能，从一开始就满足。",
+      "added-late": "常在工作中途添加 → 其“何时需要”在开始时未能匹配。",
+      "often-excluded": "常被排除 → 其“何时需要”范围过宽。",
+      "never-fails": "多次使用从无 NG 也无放过 → 删除，或改用更便宜的检查方式。",
+      "costly": "检查费用为一般检查的 2 倍以上 → 改变检查方式，或合并审查请求。"
+    },
+    "change": {
+      "added": "添加检查：{{name}}",
+      "changed": "更改检查：{{name}}",
+      "deleted": "删除检查：{{name}}",
+      "promoted": "升为全局：{{name}}",
+      "followed": "跟随全局检查：{{name}}",
+      "overridden": "覆盖检查方式：{{name}}",
+      "unfollowed": "取消跟随全局检查：{{name}}"
+    },
+    "def": {
+      "caughtName": "提交前 NG",
+      "caught": "并非由退回引起的 NG 结果：在你看到之前拦下的次数。",
+      "passedName": "放过",
+      "passed": "在你以“不足”或“误读”退回的提交时为 OK，之后为此变为 NG 的次数。",
+      "costName": "检查＋修正",
+      "cost": "检查该项目期间（测试、为其请求的审查）以及 NG 后修正期间 AI 的时间和 token；多个项目重叠的部分均分。",
+      "laterName": "首次检查后的轮次",
+      "later": "使用此检查的任务中，首次检查之后各轮的 AI 时间和令牌（含等待）。与检查＋修改的费用对照。",
+      "comparisonName": "加入日前后",
+      "comparison": "在此检查加入清单的日期前后，选择同一文件夹检查的任务中有返工的数量。之前没有此类任务时为整个项目。数量少时会波动，是观察值而非效果的证明。",
+      "globalName": "升为全局的前后",
+      "global": "全局检查按使用它的每个项目显示，并按每个条目复制的文字分为前后：升为全局之前项目自己的文字，或全局的文字。之前选择的条目，即使结果后来才到也计入之前。不把各项目相加，因为组合会使数字变动。"
+    },
+    "laterRounds": "首次检查后的轮次 {{time}}・{{tokens}}",
+    "ratio_one": "{{reworked}}/{{count}} 个任务（{{scope}}）",
+    "ratio_other": "{{reworked}}/{{count}} 个任务（{{scope}}）",
+    "comparison": "{{day}} 加入前后有返工的任务：前 {{before}} → 后 {{after}}",
+    "scope": {
+      "folder": "同一文件夹",
+      "project": "整个项目"
+    },
+    "global": {
+      "tag": "全局",
+      "project": "{{project}}：升级前 {{before}} → 全局 {{after}}",
+      "side_one": "{{count}} 次・首次 NG {{firstNg}}・放过 {{passed}}/{{count}}・检查 {{cost}}",
+      "side_other": "{{count}} 次・首次 NG {{firstNg}}・放过 {{passed}}/{{count}}・检查 {{cost}}",
+      "noCost": "无记录"
+    }
+  },
+  "scopeFindings": {
+    "none": "此期间没有值得注意的地方。",
+    "note": "较大的工具输出、调用上下文较重的运行、主要在阅读的运行。点击即在该任务的时间轴上打开该位置。",
+    "more_one": "另有 {{count}} 处",
+    "more_other": "另有 {{count}} 处",
+    "calls_one": "{{count}} 次调用",
+    "calls_other": "{{count}} 次调用",
+    "skipped": "未检查{{rule}}：没有运行保留了步骤时间。"
   }
 }

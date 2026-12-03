@@ -6,10 +6,11 @@ import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
-  analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
+  analysisTraceInput, analysisTraceViewSchema, analysisFindingsCommandInput, analysisFindingsViewSchema, analysisScopeFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
+  analysisChecksInput, analysisChecksViewSchema, analysisCheckDiagnoses, ANALYSIS_CHECK_DIAGNOSIS_MEANINGS,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
-  analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
+  analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageListBySchema, analysisUsageValues } from './analysis.js';
 import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
@@ -349,7 +350,7 @@ const definitions = {
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, used)'),
-    text('by', `Breakdown (used: ${analysisUsageGroups}. Other sets: ${analysisTaskGroups})`),
+    text('by', `Breakdown (used: ${analysisUsageListBySchema.options.join(', ')}. Other sets: ${analysisTaskGroups})`),
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
     text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
@@ -387,6 +388,17 @@ const definitions = {
     'Changes need the Runs\' condition records and compare each agent\'s Runs in the order they started; runs.recorded counts the period\'s ' +
     'Runs that have them. A placement\'s agent, model or effort is its task\'s: analysis trace shows those.',
     'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.') }),
+  'analysis/checks': command('read', 'List each check of the catalog as tasks used it over the days analysis tasks reads: how often ' +
+    'it was chosen, what checking and fixing it cost, how often it stopped a result before submission (NG) or let one through, and what to fix about it',
+    analysisChecksInput, [...analysisScope, ...analysisPeriodOptions], { output: analysisChecksViewSchema, help: help(
+    'An item counts on the day it was added to a task\'s checklist. The last row (check null) gathers the items tasks added for themselves.',
+    'caught: NG linked to an ordinary instruction before the item first appeared in a submission. An NG without a usable cause counts in tasks.unrelated. ' +
+    'passed: OK at the submission a send-back judged a shortfall or misreading answered, then NG. ' +
+    'missing and more: added for such a send-back or for other rework counted by task analysis. late: added after the task\'s first choice.',
+    'cost: checking (a review Run, a checklist test execution) and fixing (while the item was NG) given to the item once; shared when split equally with other items. ' +
+    'Tokens need the Runs\' usage observations; Runs before them have none. comparison.at is when the check was added to the catalog.',
+    ...analysisCheckDiagnoses.map(diagnosis => `${diagnosis}: ${ANALYSIS_CHECK_DIAGNOSIS_MEANINGS[diagnosis]}.`),
+    'Diagnoses other than passed-through need at least minUses uses. tasks.unlinked counts rework no checklist event names; changes lists catalog changes for trend marks.') }),
   'analysis/trace': command('read', 'Read one task\'s timeline: lanes (the task, the tasks under it and each placement that ran), spans and ' +
     'marks in time order, the wall time split into parts that do not overlap, the time the user was waited on, and which Runs have step times',
     analysisTraceInput, [
@@ -403,11 +415,13 @@ const definitions = {
     Object.entries(ANALYSIS_STEPS_MISSING_MEANINGS).map(([reason, meaning]) => `${reason}, ${meaning}`).join('; ') + '.',
     'url is the screen\'s address of the same scene, relative to the screen. Read a span\'s records with run get, run steps --step, task get --question.') }),
   'analysis/findings': command('read', 'Find places in one task\'s timeline worth a look, each by a fixed rule with its threshold and the ' +
-    'records it stands on, the longest first; always over the task and every task under it', analysisFindingsInput, [
-    ...analysisTimelineScope, list('rules', `Rules to apply (${analysisFindingRules.join(', ')}; default: all)`),
-    list('threshold', 'Threshold as rule=value: minutes for time, a count for repeats or characters for large-output (e.g. long-wait=60)'),
+    'records it stands on, the longest first. With no task, find Run-level issues across the selected project and days.',
+    analysisFindingsCommandInput, [
+    ...analysisTimelineScope, analysisScope[0]!, ...analysisPeriodOptions, list('rules', `Rules to apply (${analysisFindingRules.join(', ')}; default: all)`),
+    list('threshold', 'Threshold as rule=value: minutes for time, counts for repeats, characters for large-output, ' +
+      'tokens for context-heavy, percent for read-heavy (e.g. long-wait=60)'),
     number('limit', 'Most findings (up to 100, default 20)'),
-  ], { output: analysisFindingsViewSchema, help: help(
+  ], { output: z.union([analysisFindingsViewSchema, analysisScopeFindingsViewSchema]), help: help(
     ...analysisFindingRules.map(rule => `${rule}: ${ANALYSIS_FINDING_RULE_MEANINGS[rule]}.`),
     'The rule set is experimental: rule IDs stay, thresholds may change. Rules that read step times are under skipped when no Run has them.') }),
   'analysis/at': command('read', 'Read the situation of one task at one instant: each task\'s state, the Runs running with their current, ' +

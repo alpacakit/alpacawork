@@ -1,4 +1,4 @@
-import type { TokenCounters } from './run-contract.js';
+import { tokenCountersSchema, type TokenCounters } from './run-contract.js';
 import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
 import { z } from 'zod';
@@ -28,7 +28,8 @@ export const analysisBucketSchema = z.enum(['day', 'week', 'month']);
 export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
 const analysisAxisBySchema = z.enum(['model', 'effort']);
-export const analysisUsageBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
+export const analysisUsageListBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
+export const analysisUsageBySchema = z.enum([...analysisUsageListBySchema.options, 'content', 'request']);
 export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown']);
 export type AnalysisTallyBy = z.infer<typeof analysisTallyBySchema>;
 export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is AnalysisTallyBy =>
@@ -81,7 +82,7 @@ export const analysisUsageInput = z.strictObject({
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine(validateAlone);
 export const analysisListInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape,
-  set: analysisSetSchema, by: analysisUsageBySchema.optional(), key: z.string().min(1).max(512).optional(),
+  set: analysisSetSchema, by: analysisUsageListBySchema.optional(), key: z.string().min(1).max(512).optional(),
   value: analysisValueSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine((input, ctx) => {
@@ -334,7 +335,14 @@ const usageBreakdown = z.strictObject({
   groups: z.array(z.strictObject({ ...group, value: z.string().nullable().optional(), total: count })).nullable(),
   series: z.array(point.extend({ calls: count.nullable(), launches: count, counts: z.array(z.tuple([count, count.positive()])) }).nullable()).nullable(),
   rows: z.array(z.strictObject({ ...group, model: z.strictObject({ name: z.string() }).optional(),
-    effort: z.string().nullable().optional(), counts: analysisUsageCountsSchema, calls: count.nullable() })),
+    effort: z.string().nullable().optional(), counts: analysisUsageCountsSchema, calls: count.nullable(),
+    context: z.strictObject({ calls: count, measuredCalls: count, tokens: count, meanTokens: measurement.nullable(), observedRuns: count }).optional(),
+    diagnosis: z.enum(['context-heavy', 'read-heavy']).nullable().optional(),
+    attribution: z.enum(['assigned', 'merged', 'unknown']).optional(),
+    request: z.string().optional(), task: taskIdSchema.optional(),
+    /** Combined final row for request groups below the display limit. */
+    remainder: z.strictObject({ rows: count.positive(), contextHeavy: count }).optional(),
+  })),
 });
 export const analysisUsageViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisUsageCountsSchema), ever: analysisUsageCountsSchema.nullable(),
@@ -440,6 +448,10 @@ export const ANALYSIS_FINDING_RULE_MEANINGS: Readonly<Record<AnalysisFindingRule
   'same-test-same-commit': 'the same test command in multiple Runs with the same observed commit and tracked diff in a directory reported by the tool or given as an absolute command path; count: Runs',
   rework: 'recorded fixes, redos or dropped results, or rework visible from a user review without a recorded cause',
   idle: 'a stretch this long with nothing running, queued, asked or in review in the task or under it; at: its start, durationMs: its length',
+  'context-heavy': 'a Run whose model calls carried at least this many tokens of context in all (each call\'s input, cache reads and ' +
+    'cache writes, added up: calls times context size); only Runs with per-call usage; at: its start, durationMs: its length, count: calls',
+  'read-heavy': 'a Run with at least 10 minutes of steps, at least this percent of them reading (not writing, testing or ' +
+    'delegating; work-split rules); at: its start, durationMs: the reading time',
 };
 /**
  * Why a Run has no step times: its agent's output names no steps alpacawork reads (`provider-unsupported`), or its
@@ -458,11 +470,25 @@ export const analysisTraceInput = z.strictObject({
   lanes: z.array(z.string().min(1).max(256)).min(1).optional(),
   cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(500).optional(),
 });
-/** `rule=value`: minutes for a time, a count for a repeat. */
+/** `rule=value`: minutes, counts, characters, tokens, or percent, according to the rule. */
 const thresholdText = z.string().regex(new RegExp(`^(${analysisFindingRules.join('|')})=\\d+(\\.\\d+)?$`), 'Expected rule=value');
+export const analysisRunFindingRules = ['large-output', 'context-heavy', 'read-heavy'] as const;
 export const analysisFindingsInput = z.strictObject({
   ...timelineScope, rules: z.array(z.enum(analysisFindingRules)).min(1).optional(),
   threshold: z.array(thresholdText).optional(), limit: z.number().int().min(1).max(100).optional(),
+});
+export const analysisFindingsCommandInput = z.strictObject({
+  ...analysisFindingsInput.shape, ...scope, ...dates.shape, task: taskOnly.optional(),
+}).superRefine((input, ctx) => {
+  const datesGiven = input.period || input.from || input.to || input.end;
+  if (input.task) {
+    if (input.project || datesGiven) ctx.addIssue({ code: 'custom', path: ['task'], message: 'Project and dates apply to workspace findings' });
+  } else {
+    if (datesGiven) validateDates(input, ctx);
+    if (input.scope) ctx.addIssue({ code: 'custom', path: ['scope'], message: 'Scope requires a task' });
+    if (input.rules?.some(rule => !analysisRunFindingRules.some(allowed => allowed === rule)))
+      ctx.addIssue({ code: 'custom', path: ['rules'], message: 'Workspace findings support large-output, context-heavy and read-heavy' });
+  }
 });
 export const analysisAtInput = z.strictObject({ ...timelineScope, at: instant });
 
@@ -531,6 +557,32 @@ export const analysisMarkSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...markBase, kind: z.literal('command-stopped'), run: runId, seconds: count, signal: z.string() }),
   z.strictObject({ ...markBase, kind: z.literal('change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
 ]);
+/**
+ * Where AI time and tokens went, read from the records (no phase is declared): the part (`work`, `check`: a Run asked to
+ * review checklist items or a `checklist test` execution, `fix`: while an item of the Run's task is NG) and the content
+ * (the step that ran: `read`, `write`, `test`, `delegate`, or `between` steps). A null part or content is what could
+ * not be split; every cell sums to the Runs' time and known tokens.
+ */
+export const analysisWorkParts = ['work', 'check', 'fix'] as const;
+export const analysisWorkContents = ['read', 'write', 'test', 'delegate', 'between'] as const;
+const amount = z.strictObject({ ms: count, tokens: count });
+const tokenAllocation = z.strictObject({
+  total: count, placed: count, unallocated: count, observedExcess: count, unknownPlaced: count, unknownUnallocated: count,
+});
+export const analysisWorkSplitSchema = z.strictObject({
+  runs: z.strictObject({ counted: count, withSteps: count, observed: count, unknownTotal: count, exceeded: count }),
+  /** A checklist chosen for work, excluding items carried over from completion conditions. */
+  checklist: z.boolean(),
+  cells: z.array(z.strictObject({ part: z.enum(analysisWorkParts).nullable(), content: z.enum(analysisWorkContents).nullable(),
+    ms: count, tokens: tokenCountersSchema })),
+  ms: count,
+  /** For each counter, cells sum to placed. Known total = placed - unknownPlaced + unallocated. */
+  tokens: z.strictObject({ input: tokenAllocation, cacheRead: tokenAllocation, cacheWrite: tokenAllocation, output: tokenAllocation }),
+});
+export type AnalysisWorkSplit = z.infer<typeof analysisWorkSplitSchema>;
+export type AnalysisWorkPart = typeof analysisWorkParts[number];
+export type AnalysisWorkContent = typeof analysisWorkContents[number];
+
 export const analysisDeliverableSchema = z.strictObject({
   task: taskIdSchema, field: z.enum(['artifact', 'pr']), entry: z.string(), ref: z.string(),
   runs: z.array(runId), match: z.enum(['file', 'pr', 'commit', 'none']),
@@ -553,6 +605,8 @@ export const analysisTraceViewSchema = z.strictObject({
     answerTo: z.strictObject({ user: count, task: count }),
     aiBusyMs: count, aiWorkMs: count, toolMs: count.nullable(), thinkingMs: count.nullable(), stepWorkMs: count.nullable(),
   }),
+  /** The Runs started in the window, whole: where their time and tokens went (work, check, fix; read, write, test, delegate). */
+  work: analysisWorkSplitSchema,
   /**
    * The time the user was waited on and where the user was meanwhile: the same rule as `time.review` + `time.answer` and
    * `waits` of `analysis task` (an open question counts even while an AI works); for a top-level task, the same numbers.
@@ -560,7 +614,7 @@ export const analysisTraceViewSchema = z.strictObject({
   time: z.strictObject({ review: count, answer: count }), waits,
   total: count, cursor: z.string().nullable(), url: z.string(),
 });
-const thresholdSchema = z.strictObject({ value: measurement, unit: z.enum(['minutes', 'count', 'chars']) }).nullable();
+const thresholdSchema = z.strictObject({ value: measurement, unit: z.enum(['minutes', 'count', 'chars', 'tokens', 'percent']) }).nullable();
 export const analysisFindingSchema = z.strictObject({
   id: z.string(), rule: z.enum(analysisFindingRules), at: instant, durationMs: count, lane: z.string().nullable(),
   count: count.nullable(), threshold: thresholdSchema, source: z.enum(['recorded', 'inferred']),
@@ -580,6 +634,12 @@ export const analysisFindingsViewSchema = z.strictObject({
   findings: z.array(analysisFindingSchema), total: count, url: z.string(),
 });
 const stepAt = z.strictObject({ step: count, tool: z.string(), line: z.string(), from: instant.nullable(), to: instant.nullable() });
+export const analysisScopeFindingsViewSchema = analysisFindingsViewSchema.omit({ url: true }).extend({
+  head: analysisHeadSchema,
+  findings: z.array(analysisFindingSchema.extend({ task: taskIdSchema })),
+});
+export type AnalysisScopeFindingsInput = Pick<z.infer<typeof analysisFindingsCommandInput>, 'project' | 'timeZone' | 'period' | 'end' | 'from' | 'to' | 'rules' | 'threshold' | 'limit'>;
+export type AnalysisScopeFindingsView = z.infer<typeof analysisScopeFindingsViewSchema>;
 export const analysisAtViewSchema = z.strictObject({
   head: timelineHead.extend({ at: instant }),
   /** The part of the wall time the instant is in, as the trace's breakdown gives it; null outside the task's period. */
@@ -628,3 +688,56 @@ export type AnalysisTraceView = z.infer<typeof analysisTraceViewSchema>;
 export type AnalysisFinding = z.infer<typeof analysisFindingSchema>;
 export type AnalysisFindingsView = z.infer<typeof analysisFindingsViewSchema>;
 export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
+
+/** What to fix about a check, most pressing first. */
+export const analysisCheckDiagnoses = ['passed-after-global', 'passed-through', 'fails-first', 'added-late', 'often-excluded', 'never-fails', 'costly'] as const;
+export const ANALYSIS_CHECK_DIAGNOSIS_MEANINGS: Readonly<Record<typeof analysisCheckDiagnoses[number], string>> = {
+  'passed-after-global': 'let-throughs per use increased after selecting the global definition in a project: change how the project checks it or unfollow it there',
+  'passed-through': 'OK at a submission later sent back as a shortfall or misreading, then NG: strengthen its pass condition or check it by a test or another AI',
+  'fails-first': 'its first result is NG more often than not: put it in the request or the skill so the work meets it from the start',
+  'added-late': 'added after the first choice, or for a send-back, more often than not: its "when needed" does not match at the start',
+  'often-excluded': 'excluded more often than not: its "when needed" is too wide',
+  'never-fails': 'checked by a way that can fail at least 3 times and never NG nor let through: drop it or check it more cheaply',
+  costly: 'checking time per use is at least twice the median checking time per use: change the way it is checked or batch reviews',
+};
+/** `analysis checks`: each check of the catalog over the period's days, as the tasks that chose it used it. */
+export const analysisChecksInput = z.strictObject({ ...scope, ...dates.shape }).superRefine(validateDates);
+const checkCost = z.strictObject({ check: amount, fix: amount, outputChars: count, shared: z.boolean() });
+const checkVersionCounts = z.strictObject({ uses: count, firstNg: count, results: count, passed: count, cost: amount });
+export const analysisChecksViewSchema = z.strictObject({
+  head: analysisHeadSchema,
+  /** Uses below this give no share-based diagnosis. */
+  minUses: count,
+  /** One row per check of the catalog, then (check null) the items tasks added for themselves. */
+  rows: z.array(z.strictObject({
+    check: z.string().nullable(), project: projectIdSchema.nullable(), path: z.string().nullable(), text: z.string().nullable(),
+    /** Deleted from the catalog since. */
+    deleted: z.boolean(),
+    uses: count, tasks: count, excluded: count, late: count, missing: count, more: count,
+    caught: count, passed: count, results: count, firstNg: count, canFail: count, lastAt: instant,
+    cost: checkCost,
+    laterRounds: amount,
+    comparison: z.strictObject({
+      /** When the check was added to the catalog. */
+      at: instant,
+      before: z.strictObject({ scope: z.enum(['folder', 'project']), tasks: count, reworked: count }),
+      after: z.strictObject({ scope: z.literal('folder'), tasks: count, reworked: count }),
+    }).nullable(),
+    global: z.strictObject({ projects: z.array(z.strictObject({ project: projectIdSchema,
+      before: checkVersionCounts, after: checkVersionCounts, passedAfterGlobal: z.boolean(),
+    })) }).nullable(),
+    diagnoses: z.array(z.enum(analysisCheckDiagnoses)),
+  })),
+  /**
+   * The tasks with a checklist added in the period; their rework no checklist event names (`unlinked`), and events
+   * whose cause is not known or not a send-back (`unrelated`).
+   */
+  tasks: z.strictObject({ checked: count, unlinked: count, unrelated: count }),
+  /** Changes to the catalog's checks in the period, for marks on the trend. */
+  changes: z.array(z.strictObject({ check: z.string(), project: projectIdSchema.nullable(), at: instant,
+    kind: z.enum(['added', 'changed', 'deleted', 'promoted', 'followed', 'overridden', 'unfollowed']) })),
+});
+export type AnalysisChecksInput = z.infer<typeof analysisChecksInput>;
+export type AnalysisChecksView = z.infer<typeof analysisChecksViewSchema>;
+export type AnalysisCheckRow = AnalysisChecksView['rows'][number];
+export type AnalysisCheckDiagnosis = typeof analysisCheckDiagnoses[number];

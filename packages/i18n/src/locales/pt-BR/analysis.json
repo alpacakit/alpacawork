@@ -306,7 +306,9 @@
     "large-output": "Resultado extenso da ferramenta",
     "same-test-same-commit": "Mesmo teste na mesma cópia de trabalho",
     "outputChars": "{{count, number}} caracteres",
-    "same-result": "O mesmo resultado lido de novo"
+    "same-result": "O mesmo resultado lido de novo",
+    "context-heavy": "Contexto pesado",
+    "read-heavy": "Sobretudo leitura"
   },
   "same": "±0",
   "sep": " · ",
@@ -469,7 +471,9 @@
       "mcp": "MCP",
       "model": "Modelo",
       "skill": "Skill",
-      "tool": "Ferramenta"
+      "tool": "Ferramenta",
+      "content": "Conteúdo do trabalho",
+      "request": "Pedido"
     },
     "cache": "Cache",
     "cacheWithin": "Desses, cache {{value}}",
@@ -482,7 +486,9 @@
       "mcp": "MCP",
       "model": "Modelo",
       "skill": "Skill",
-      "tool": "Ferramenta"
+      "tool": "Ferramenta",
+      "content": "Conteúdo do trabalho",
+      "request": "Pedido"
     },
     "input": "Entrada",
     "inputTokens": "Tokens de entrada",
@@ -502,7 +508,28 @@
     "tasks": "Tarefas envolvidas",
     "tokens": "Tokens",
     "toolCalls": "Chamadas de ferramentas",
-    "usedLaunches": "Inícios que a usaram"
+    "usedLaunches": "Inícios que a usaram",
+    "context": {
+      "calls": "Chamadas",
+      "meanTokens": "Contexto por chamada",
+      "tokens": "Tokens de contexto"
+    },
+    "request": {
+      "shared": "Execuções compartilhadas por vários pedidos",
+      "unknown": "Nenhum pedido registrado",
+      "remaining_one": "mais {{count}} pedido",
+      "remaining_other": "mais {{count}} pedidos",
+      "remainingHeavy_one": "{{count}} dos demais pedidos também carrega contexto pesado.",
+      "remainingHeavy_other": "{{count}} dos demais pedidos também carregam contexto pesado."
+    },
+    "content": {
+      "unknown_one": "{{count}} execução não tem total conhecido; o observado é contado como está.",
+      "unknown_other": "{{count}} execuções não têm total conhecido; o observado é contado como está."
+    },
+    "diagnosis": {
+      "context-heavy": "As chamadas levam um contexto grande → comece uma nova conversa, divida o pedido ou leia menos.",
+      "read-heavy": "A maior parte do trabalho é ler → entregue antes materiais ou memória."
+    }
   },
   "waits": {
     "away": "Ausente",
@@ -536,5 +563,122 @@
     "more_other": "Mais {{count}}",
     "title": "Em análise ou melhoria",
     "yourTurn": "Sua vez"
+  },
+  "split": {
+    "title": "Para onde foi o trabalho da IA",
+    "note": "O tempo e os tokens da IA nesta tarefa e nas de baixo, por parte (pelos resultados da checklist) e pelo que fez (pelas etapas). O que os registros não conseguem dividir aparece hachurado como não dividido.",
+    "parts": "Trabalho, verificação e correção",
+    "contents": "O que fez",
+    "part": {
+      "work": "Trabalho",
+      "check": "Verificação",
+      "fix": "Correção"
+    },
+    "content": {
+      "read": "Ler",
+      "write": "Escrever",
+      "test": "Testar",
+      "delegate": "Delegar",
+      "between": "Entre etapas"
+    },
+    "unsplit": "Não dividido",
+    "none": "Nada a dividir",
+    "noChecklist": "Sem registro (esta tarefa não tem checklist)",
+    "noSteps": "Sem registro (os tempos das etapas não foram guardados)",
+    "noCalls": "Sem registro (o uso por chamada não foi guardado)",
+    "unobserved_one": "{{count}} execução não guardou o uso por chamada: seus tokens ficam não divididos.",
+    "unobserved_other": "{{count}} execuções não guardaram o uso por chamada: seus tokens ficam não divididos.",
+    "unknownTotal_one": "{{count}} execução não tem total conhecido; seus {{tokens}} observados entram como foram observados.",
+    "unknownTotal_other": "{{count}} execuções não têm total conhecido; seus {{tokens}} observados entram como foram observados.",
+    "exceeded_one": "Em {{count}} execução as chamadas somam mais que o total da execução, em {{tokens}}; o excesso fica fora da divisão.",
+    "exceeded_other": "Em {{count}} execuções as chamadas somam mais que o total da execução, em {{tokens}}; o excesso fica fora da divisão."
+  },
+  "checks": {
+    "title": "Verificações",
+    "none": "Nenhuma tarefa deste período tem checklist. Tarefas anteriores não têm registro.",
+    "note": "Uma linha por verificação da lista e, por fim, os itens que as tarefas adicionaram por conta própria. O que corrigir aparece quando uma verificação foi usada {{count}} vezes ou mais (deixar passar, sempre). Marque uma verificação para ver suas mudanças nos gráficos acima.",
+    "own": "Itens que as tarefas adicionaram por conta própria",
+    "deleted": "(removida da lista)",
+    "mark": "Marcar nos gráficos as mudanças de {{name}}",
+    "uses_one": "Usada {{count}} vez em {{tasks}} tarefas",
+    "uses_other": "Usada {{count}} vezes em {{tasks}} tarefas",
+    "caught_one": "NG antes da entrega {{count}}",
+    "caught_other": "NG antes da entrega {{count}}",
+    "passed_one": "Deixou passar {{count}}",
+    "passed_other": "Deixou passar {{count}}",
+    "cost": "Verificar e corrigir {{time}} · {{tokens}}",
+    "costShared": "Verificar e corrigir {{time}} · {{tokens}} (dividido igualmente)",
+    "noCost": "Sem custo registrado",
+    "excluded_one": "Excluída {{count}}",
+    "excluded_other": "Excluída {{count}}",
+    "late_one": "Adicionada tarde {{count}}",
+    "late_other": "Adicionada tarde {{count}}",
+    "missing_one": "adicionada após uma devolução (sem verificação) {{count}}",
+    "missing_other": "adicionadas após uma devolução (sem verificação) {{count}}",
+    "more_one": "adicionada quando o pedido cresceu {{count}}",
+    "more_other": "adicionadas quando o pedido cresceu {{count}}",
+    "output": "saída dos testes {{chars}} caracteres",
+    "tasks_one": "{{count}} tarefa com checklist",
+    "tasks_other": "{{count}} tarefas com checklist",
+    "unlinked_one": "retrabalho sem item ligado {{count}}",
+    "unlinked_other": "retrabalho sem item ligado {{count}}",
+    "unrelated_one": "causa desconhecida {{count}}",
+    "unrelated_other": "causa desconhecida {{count}}",
+    "diagnosis": {
+      "passed-after-global": "Mais deixadas passar após adotar a verificação global → corrija como este projeto a verifica ou deixe de segui-la só neste projeto.",
+      "passed-through": "OK, mas devolvido por isso: reforce a condição de aprovação ou verifique com um teste ou outra IA.",
+      "fails-first": "Muitas vezes NG no início: coloque no pedido ou na skill para atender desde o começo.",
+      "added-late": "Muitas vezes adicionada no meio do trabalho: seu \"quando é necessário\" não bate no início.",
+      "often-excluded": "Muitas vezes excluída: seu \"quando é necessário\" é amplo demais.",
+      "never-fails": "Nunca NG nem deixou passar: remova ou verifique de forma mais barata.",
+      "costly": "Custa o dobro de uma verificação comum: mude a forma de verificar ou agrupe as revisões."
+    },
+    "change": {
+      "added": "Verificação adicionada: {{name}}",
+      "changed": "Verificação alterada: {{name}}",
+      "deleted": "Verificação removida: {{name}}",
+      "promoted": "Tornada global: {{name}}",
+      "followed": "Segue a verificação global: {{name}}",
+      "overridden": "Forma de verificar substituída: {{name}}",
+      "unfollowed": "Deixou de seguir a verificação global: {{name}}"
+    },
+    "def": {
+      "caughtName": "NG antes da entrega",
+      "caught": "Um resultado NG que nenhuma devolução causou: parou um resultado antes de você vê-lo.",
+      "passedName": "Deixou passar",
+      "passed": "OK numa entrega que você devolveu por falta ou má leitura, e depois NG por isso.",
+      "costName": "Verificar e corrigir",
+      "cost": "O tempo e os tokens da IA enquanto verificava o item (seus testes, a revisão pedida) e enquanto corrigia após um NG; o que vários itens compartilham é dividido igualmente.",
+      "laterName": "Rodadas após a primeira revisão",
+      "later": "O tempo e os tokens de IA das rodadas após a primeira revisão nas tarefas que usaram esta verificação, esperas incluídas. Compare com o custo de verificar e corrigir.",
+      "comparisonName": "Antes e depois da inclusão",
+      "comparison": "Antes e depois do dia em que esta verificação foi adicionada ao catálogo, quantas das tarefas que escolheram uma verificação da mesma pasta foram refeitas. Sem tais tarefas antes, o projeto inteiro. É uma observação que oscila enquanto os números são pequenos, não uma prova de efeito.",
+      "globalName": "Antes e depois de tornar global",
+      "global": "Uma verificação global aparece por projeto que a usou, dividida pelo texto que cada item copiou: o texto do próprio projeto de antes de torná-la global, ou o texto global. Um item escolhido antes conta como antes, mesmo com resultados posteriores. Os projetos não são somados, pois a mistura mudaria os números."
+    },
+    "laterRounds": "rodadas após a primeira revisão {{time}}, {{tokens}}",
+    "ratio_one": "{{reworked}}/{{count}} tarefa ({{scope}})",
+    "ratio_other": "{{reworked}}/{{count}} tarefas ({{scope}})",
+    "comparison": "tarefas refeitas em torno da inclusão em {{day}}: antes {{before}} → depois {{after}}",
+    "scope": {
+      "folder": "mesma pasta",
+      "project": "projeto inteiro"
+    },
+    "global": {
+      "tag": "global",
+      "project": "{{project}}: antes {{before}} → global {{after}}",
+      "side_one": "{{count}} uso, primeiro NG {{firstNg}}, deixadas passar {{passed}}/{{count}}, verificação {{cost}}",
+      "side_other": "{{count}} usos, primeiro NG {{firstNg}}, deixadas passar {{passed}}/{{count}}, verificação {{cost}}",
+      "noCost": "sem registro"
+    }
+  },
+  "scopeFindings": {
+    "none": "Nada a observar neste período.",
+    "note": "Saídas grandes de ferramentas, execuções cujas chamadas levaram um contexto pesado e execuções gastas sobretudo lendo. Cada uma abre a linha do tempo da tarefa naquele ponto.",
+    "more_one": "mais {{count}}",
+    "more_other": "mais {{count}}",
+    "calls_one": "{{count}} chamada",
+    "calls_other": "{{count}} chamadas",
+    "skipped": "{{rule}} não foi verificado: nenhuma execução manteve os tempos das etapas."
   }
 }

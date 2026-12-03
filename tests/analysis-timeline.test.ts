@@ -32,7 +32,7 @@ function run(id: string, fields: Partial<TraceRun> & { task?: string }): TraceRu
   return { id, task: 'T1', placement: 'owner-seat', role: 'owner', agent: 'claude', model: 'opus', effort: 'medium', state: 'succeeded',
     reason: null, request: `request-${id}`, supersededBy: null, created: at(0), started: at(0), ended: at(10), compactions: [],
     summary: { state: 'unsupported', tests: [], basis: [], outputs: { chars: 0, largest: [] }, produced: { commits: [], prs: [], files: [] } },
-    steps: [], stepsMissing: null, conditions: null, stopped: [], ...fields };
+    steps: [], stepsMissing: null, conditions: null, stopped: [], ...fields, workSpan: { from: fields.started ?? at(0), to: fields.ended ?? at(10) } };
 }
 function step(n: number, from: number, to: number | null, fields: Partial<TraceStep> = {}): TraceStep {
   return { n, id: `call-${n}`, tool: 'Bash', kind: 'command', line: 'pnpm test', fingerprint: 'pnpm test', from: at(from),
@@ -385,4 +385,32 @@ test('an unrecorded decision stays undetermined after the requester moves on', (
       { id: each.request, task: target.id, authorTask: requester.id, at: at(0), by: 'parent', purpose: 'instruction', firstLine: 'Do the work', answers: null });
   assert.deepEqual(spans(data).flatMap(span => span.kind === 'run' && span.taken ? [[span.taken.code, span.taken.source]] : []),
     [['undetermined', 'inferred'], ['undetermined', 'pending']]);
+});
+
+test('a Run is context-heavy on the context its own final calls carried, and read-heavy on its reading share of step time', () => {
+  const call = (id: string, context: number, fields: Record<string, unknown> = {}) => ({ unit: 'call' as const, id, parentId: null,
+    time: { at: stamp(1), source: 'provider' as const, since: null }, counters: { input: context / 2, cacheRead: context / 2, cacheWrite: 0, output: 5 },
+    final: true, scope: 'run' as const, reason: null, stepIds: [], ...fields });
+  const usage = (...observations: ReturnType<typeof call>[]) => ({ evidence: { issues: [], observations }, run: null, includesEarlier: false });
+  const heavy = run('R1', { usage: usage(call('a', 12_000_000), call('b', 8_000_000), call('c', 9_000_000, { scope: 'outside' })) });
+  const light = run('R2', { usage: usage(call('a', 12_000_000), call('b', 7_999_999), call('c', 9_000_000, { final: false })) });
+  const found = find(records([task('T1', [])], [heavy, light]), 'context-heavy');
+  assert.deepEqual(found.map(each => [each.anchor, each.count, each.durationMs / MIN]), [['R1', 2, 10]]);
+
+  const reading = run('R3', { ended: at(20), steps: [step(1, 0, 7, { tool: 'Read', kind: 'file', line: 'a.ts' }),
+    step(2, 7, 10, { kind: 'edit', tool: 'Edit', line: 'a.ts' }), step(3, 10, 12, { tool: 'Grep', kind: 'search', line: 'x' })] });
+  const short = run('R4', { steps: [step(1, 0, 9, { tool: 'Read', kind: 'file', line: 'a.ts' })] });
+  const mixed = run('R5', { steps: [step(1, 0, 5, { tool: 'Read', kind: 'file', line: 'a.ts' }), step(2, 5, 11, { line: 'rm x' })] });
+  const read = find(records([task('T1', [])], [reading, short, mixed]), 'read-heavy');
+  assert.deepEqual(read.map(each => [each.anchor, each.durationMs / MIN, each.evidence]), [['R3', 9, [{ run: 'R3', step: 1 }, { run: 'R3', step: 3 }]]]);
+});
+
+test('read-heavy uses the same equally shared step time as the work breakdown', () => {
+  const overlapping = run('R1', { steps: [
+    step(1, 0, 10, { tool: 'Read', line: 'a.ts' }),
+    step(2, 0, 10, { tool: 'Read', line: 'b.ts' }),
+    step(3, 0, 10, { tool: 'Edit', kind: 'edit', line: 'a.ts' }),
+  ] });
+  const [finding] = find(records([task('T1', [])], [overlapping]), 'read-heavy');
+  assert.equal(finding?.durationMs, 400_000);
 });
