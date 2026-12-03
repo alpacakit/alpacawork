@@ -76,13 +76,12 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
   // On narrow screens the row scrolls sideways and keeps the chosen tab in view.
   // Only the row scrolls, so the dialog keeps the place Notifications was focused at.
   useEffect(() => {
-    if (!narrow) return;
     const row = list.current, active = row?.querySelector('[data-state="active"]');
     if (!row || !active) return;
     const bounds = row.getBoundingClientRect(), chosen = active.getBoundingClientRect();
     if (chosen.left < bounds.left) row.scrollLeft -= bounds.left - chosen.left;
     else if (chosen.right > bounds.right) row.scrollLeft += chosen.right - bounds.right;
-  }, [narrow, tab]);
+  }, [tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
     <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} onValueChange={(value) => setTab(value as SettingsTab)} className={cn("min-h-0 flex-1", !narrow && "flex-row")}>

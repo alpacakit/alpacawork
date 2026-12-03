@@ -870,9 +870,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const keys = keysOf(item);
       if (now.has(keys[0]!)) continue;
       // A move under way is under each of its item's keys alike.
-      const { top, height, left, width } = item.getBoundingClientRect();
-      const drawn = top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
+      const drawn = item.getBoundingClientRect().top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
+      const { height, left, width } = item.getBoundingClientRect();
       for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
     }
     if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
