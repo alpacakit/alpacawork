@@ -3,10 +3,12 @@ import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type Checkl
   type checklistAddInput, type checklistDropInput, type checklistReopenInput, type checklistOkInput,
   type checklistResultInput, type checklistTestInput, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { serverText } from '@alpacawork/i18n/server';
 import { now, type TaskActor } from '@alpacawork/raw';
 import { runNumber } from '@alpacawork/contract/run';
 import { TAKEN_REQUEST_INPUTS_SQL } from '@alpacawork/runs';
 import type { z } from 'zod';
+import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
 import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
 import { appendChecklistEvent, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
@@ -261,8 +263,10 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
         throw new Problem(PROBLEM_CODE.forbidden, 'Cite the user’s approval with --because before excluding a required instruction');
       const trigger = change.input.trigger ?? (approved ? 'instruction' : 'found');
       event = { ...identity, kind: 'dropped', detail: { ...current, reason: change.input.reason, trigger } };
+      const t = serverText(savedHistoryLocale(root));
       new TaskTransition().appendRecord(tx, taskId, { id: opId, at, runId: run, actor, kind: 'reported',
-        title: `Checklist item excluded: ${item.id}`, description: change.input.reason, fromState: null, toState: null,
+        title: t('server:checklistHistory.itemExcluded', { item: item.id }),
+        description: change.input.reason, fromState: null, toState: null,
         reason: { trigger: { code: trigger, fields: [item.id] } } });
     } else if (change.kind === 'reopen') {
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be reopened');

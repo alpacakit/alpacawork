@@ -1,4 +1,4 @@
-import { uiLocaleFromAcceptLanguage } from '@alpacawork/core/ui-language';
+import { matchUiLocale, uiLocaleFromAcceptLanguage, uiLocaleOrDefault, type UiLocale } from '@alpacawork/core/ui-language';
 import { syncFile } from '@alpacawork/db';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -189,19 +189,28 @@ export function savedTheme(root: string): 'light' | 'dark' | null {
     throw error;
   }
 }
-/**
- * The reply language the user's AI conversations are held in (`ai.language`), or null while none is saved. Settings
- * that cannot be read name none: a launch goes on without it.
- */
-export function savedReplyLanguage(root: string): string | null {
+function savedPersonSettings(root: string): SettingValues | null {
   try {
-    const value = createPersonSettings(root).values()['ai.language'];
-    return typeof value === 'string' ? value : null;
+    return createPersonSettings(root).values();
   } catch (error) {
     if (error instanceof Problem && error.code === PROBLEM_CODE.unavailable) return null;
     throw error;
   }
 }
+
+/** The reply language for AI conversations (`ai.language`), if saved and readable. */
+export function savedReplyLanguage(root: string): string | null {
+  const value = savedPersonSettings(root)?.['ai.language'];
+  return typeof value === 'string' ? value : null;
+}
+
+/** Generated History titles follow the reply language when a matching catalog exists. */
+export function savedHistoryLocale(root: string): UiLocale {
+  const settings = savedPersonSettings(root);
+  const reply = settings?.['ai.language'];
+  return (typeof reply === 'string' ? matchUiLocale([reply]) : undefined) ?? uiLocaleOrDefault(settings?.language);
+}
+
 const SNIPPETS_FILE = 'snippets.json';
 /** The person's snippets and revision, shared by the screen and commands. */
 export function createSnippets(root: string) {

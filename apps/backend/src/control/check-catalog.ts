@@ -1,8 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { foldSnippet, matchSnippet, type CatalogCheck, type checkPromoteInput } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { serverText } from '@alpacawork/i18n/server';
 import { now, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
+import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, storedCheck, visibleFolders,
@@ -316,11 +318,14 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         break;
       }
     }
-    if ((input.kind === 'added' || input.kind === 'promoted') && caller.kind === 'run')
+    if ((input.kind === 'added' || input.kind === 'promoted') && caller.kind === 'run') {
+      const t = serverText(savedHistoryLocale(root));
       new TaskTransition().appendRecord(tx, caller.taskId, { id: opId, at: change.at, kind: 'reported', actor,
-        title: input.kind === 'promoted' ? `Global check linked: ${entry}` : `Check added to the catalog: ${entry}`,
+        title: input.kind === 'promoted' ? t('server:checklistHistory.globalLinked', { entry })
+          : t('server:checklistHistory.catalogAdded', { entry }),
         description: input.kind === 'added' ? input.definition.text : input.input.text ?? entry,
         fromState: null, toState: null, runId: caller.runId });
+    }
     return { project: scope.id, revision: catalogRevision(db, scope), entry, ...suggestions };
   });
 }

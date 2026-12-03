@@ -1,4 +1,9 @@
 {
+  "checklistHistory": {
+    "catalogAdded": "已将检查项添加到目录（{{entry}}）",
+    "globalLinked": "已关联全局检查项（{{entry}}）",
+    "itemExcluded": "已排除清单项（{{item}}）"
+  },
   "confirmation": {
     "notTerminal": "请在终端中运行。",
     "prompt": "按 Enter 开始 / 按 Ctrl-C 取消",

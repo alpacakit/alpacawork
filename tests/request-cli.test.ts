@@ -22,6 +22,7 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { cliRun } from './helpers/http-cli.ts';
 import { readChecklist, writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -402,6 +403,8 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
 
 test('global checks merge into each project and retain the checklist snapshots and original definitions', async t => {
   const h = await setup(t, true), own = h.task.meta.parentId!;
+  const settings = createPersonSettings(h.root);
+  await settings.set('ai.language', 'ja-JP', settings.get().revision);
   const tasks = new ControlTaskCommands(h.root, human);
   const project = async (parentId: string | null, title: string) =>
     (await tasks.create({ kind: 'project', parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!.id;
@@ -436,14 +439,15 @@ test('global checks merge into each project and retain the checklist snapshots a
   const get = (id: string, check: string) => cli(['check', 'get', check, '--project', id]);
   const folder = (id: string, revision: number, path: string, when: string) =>
     cli(['check', 'folder', path, '--when', when, ...args(id, revision)]);
-  const add = (id: string, revision: number, from: string, path: string, text: string, method: string[]) =>
+  const add = (id: string, revision: number, from: string, path: string, text: string, method: string[], credentials?: NodeJS.ProcessEnv) =>
     cli(['check', 'add', '--path', path, '--text', text, '--when', 'An interface changes',
-      '--pass', 'The prior clients can still read the data', '--from', from, ...method, ...args(id, revision)]);
+      '--pass', 'The prior clients can still read the data', '--from', from, ...method, ...args(id, revision)], credentials);
 
   const code = await folder(own, 0, 'Code', 'Code changes');
   const api = await folder(other, 0, 'API', 'API changes');
+  const addedNote = randomUUID();
   const first = await add(own, code.revision, h.task.id, 'Code', 'Verify response compatibility',
-    ['--how', 'test', '--command', 'run-private-code-suite']);
+    ['--how', 'test', '--command', 'run-private-code-suite', '--op-id', addedNote], env);
   const second = await add(other, api.revision, otherTask, 'API', 'Verify API compatibility', ['--how', 'review']);
   assert.deepEqual(second.promotionCandidates, [{ id: first.entry, project: own, projectName: 'Test project',
     text: 'Verify response compatibility', when: 'An interface changes', pass: 'The prior clients can still read the data',
@@ -475,8 +479,9 @@ test('global checks merge into each project and retain the checklist snapshots a
     text: 'Verify API compatibility', when: 'An interface changes', pass: 'Older clients verify the JSON schema',
     how: 'review', revision: amended.revision });
   assert.deepEqual((await cli(['check', 'list', '--project', own])).projects[0], { project: null, revision: 0 });
+  const promotedNote = randomUUID();
   const promoted = await cli([...promote, ...fit.slice(0, 2), '--fit', second.entry + '@' + amended.revision + '=Compare JSON schemas',
-    '--path', 'API', '--how', 'test'], env);
+    '--path', 'API', '--how', 'test', '--op-id', promotedNote], env);
   const global = promoted.entry;
   const after = await get(own, first.entry), globalLink = { check: global, revision: promoted.revision };
   assert.deepEqual(after, await get(own, global));
@@ -547,6 +552,16 @@ test('global checks merge into each project and retain the checklist snapshots a
   const oldItem = await cli(['checklist', 'get', 'C1'], env);
   assert.equal(oldItem.item.text, 'Verify response compatibility');
   assert.equal(oldItem.item.source.global, undefined);
+
+  const excludedNote = randomUUID();
+  await cli(['checklist', 'drop', 'C1', '--reason', 'Outside the scope', '--op-id', excludedNote], env);
+  const history = await cli(['task', 'get', '--task', h.task.id, '--log', '100'], env);
+  const records: { id: string; title: string }[] = history.task.log;
+  for (const [operation, item] of [[addedNote, first.entry], [promotedNote, global], [excludedNote, 'C1']]) {
+    const record = records.find(record => record.id === operation);
+    assert.ok(record?.title.includes(item));
+    assert.match(record.title, /\p{Script=Han}/u);
+  }
 });
 
 test('excluding a checklist item requires approval when its source is a user instruction', async t => {

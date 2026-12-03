@@ -1,4 +1,9 @@
 {
+  "checklistHistory": {
+    "catalogAdded": "一覧にチェックを追加（{{entry}}）",
+    "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
+    "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
+  },
   "confirmation": {
     "notTerminal": "端末から打ち直してください。",
     "prompt": "Enter で始める / Ctrl-C でやめる",

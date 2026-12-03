@@ -1,4 +1,9 @@
 {
+  "checklistHistory": {
+    "catalogAdded": "Verificação adicionada ao catálogo ({{entry}})",
+    "globalLinked": "Verificação global vinculada ({{entry}})",
+    "itemExcluded": "Item excluído da lista de verificação ({{item}})"
+  },
   "confirmation": {
     "notTerminal": "Execute isto em um terminal.",
     "prompt": "Enter para iniciar / Ctrl-C para cancelar",
