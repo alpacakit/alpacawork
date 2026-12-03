@@ -151,20 +151,25 @@ test('a field with stored values keeps its type, list shape and members; with no
 test('the retired field migrates recognized status words and preserves every original condition', t => {
   const db = database();
   t.after(() => db.close());
-  const originals = ['Open the link — met (browser)', 'Inspect the output — 充足（記録済み）', 'Read the file — 已满足',
-    'Validate the result — atendida', 'Check the report — cumplida', 'The result is stable — not met',
-    'The link works — 未充足', 'Record the result', 'Check the remaining item — 一部だけ確認'];
-  db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)").run(JSON.stringify(originals));
+  const verified = [
+    ['Open the link', ' — met (browser — manual inspection)'], ['Inspect the output', ' —充足（記録済み）'],
+    ['Read the file', '— 已满足'], ['Validate the result', ' — atendida'], ['Check the report', ' — cumplida'],
+  ];
+  const unverified = [['The result is stable', ' — not met'], ['The link works', ' — 未充足'],
+    ['Record the result', ''], ['Check the remaining item', ' — 一部だけ確認']];
+  const conditions = [...verified, ...unverified];
+  db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)")
+    .run(JSON.stringify(conditions.map(([text, suffix]) => text + suffix)));
   db.exec('BEGIN IMMEDIATE');
   migrateChecklistConditions(db);
   db.exec('COMMIT');
   assert.deepEqual(readChecklist(db, 'T2'), {
     task: 'T2', summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
     groups: [{ path: null, summary: { ok: 5, unchecked: 4, ng: 0, excluded: 0 },
-      items: originals.map((original, index) => ({
-        id: 'C' + (index + 1), text: original.split(' — ')[0], pass: original.split(' — ')[0],
-        how: 'self', path: null, source: { kind: 'migration', original },
-        version: 1, generation: 0, status: index < 5 ? 'ok' : 'unchecked',
+      items: conditions.map(([text, suffix], index) => ({
+        id: 'C' + (index + 1), text, pass: text,
+        how: 'self', path: null, source: { kind: 'migration', original: text + suffix },
+        version: 1, generation: 0, status: index < verified.length ? 'ok' : 'unchecked',
       })) }],
   });
   assert.deepEqual(readTaskValues(db, ['T2']).get('T2') ?? {}, {});

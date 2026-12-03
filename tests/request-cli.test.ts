@@ -301,4 +301,19 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.deepEqual(view.checklist.items.map((item: { id: string }) => item.id), ['C1']);
   assert.equal(view.checklist.summary.ok, 1);
   assert.deepEqual(view.checklistSubmissions[submission], reported.checklist);
+
+  const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    completed.write(tx => {
+      for (const run of [reviewRun, ownerRun]) {
+        tx.finish({ ...tx.get(run)!, state: 'succeeded', ended_at: new Date().toISOString() },
+          { state: 'present', text: 'Fixture result' });
+      }
+    });
+    const head = await new ControlTaskStore(h.root).get(task);
+    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(),
+      expectedTaskHash: head.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+    assert.equal(sentBack.outcome.kind, 'request_accepted');
+    assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
+  } finally { completed.close(); }
 });

@@ -10,7 +10,7 @@ const statusWords = (...words: string[]) => new RegExp('^(?:' + words.join('|') 
 const LEGACY_OK = statusWords(
   'met|satisfied|passed|complete(?:d)?|done|verified',
   'atendid[ao]|cumprid[ao]|satisfeit[ao]|cumplid[ao]|satisfech[ao]',
-  '充足を維持|充足|満たした|確認済み?|済み?|達成|合格|完了|守った',
+  '充足を維持|充足|満たした|満たす|(?:合成試験で)?確認済み?|済み?|達成|合格|完了|守った',
   '已[满滿]足|已完成|已[确確][认認]|通过|通過',
 );
 const LEGACY_UNCHECKED = statusWords(
@@ -20,11 +20,17 @@ const LEGACY_UNCHECKED = statusWords(
   '未[满滿]足|未确认|未完成|部分满足|部分滿足',
 );
 export function legacyCondition(original: string) {
+  // An annotation can contain another dash. Only an explicit status can make a nonstandard separator count.
+  for (const { index } of [...original.matchAll(/—/gu)].reverse()) {
+    const text = original.slice(0, index).trim(), suffix = original.slice(index + 1).trim();
+    if (!text) continue;
+    if (LEGACY_UNCHECKED.test(suffix)) return { text, status: 'unchecked' as const };
+    if (LEGACY_OK.test(suffix)) return { text, status: 'ok' as const };
+  }
   const separator = original.lastIndexOf(' — ');
   const text = (separator < 0 ? original : original.slice(0, separator)).trim() || original.trim();
-  const status = separator < 0 ? '' : original.slice(separator + 3).trim();
-  return { text, status: !status || LEGACY_UNCHECKED.test(status) ? 'unchecked' :
-    LEGACY_OK.test(status) ? 'ok' : 'unrecognized' };
+  const suffix = separator < 0 ? '' : original.slice(separator + 3).trim();
+  return { text, status: suffix ? 'unrecognized' as const : 'unchecked' as const };
 }
 
 export function migrateChecklistConditions(db: DatabaseSync) {

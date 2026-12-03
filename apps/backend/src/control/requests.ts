@@ -355,10 +355,13 @@ export class RequestService {
           const needsOpenWork = placement.responsible && (mode === 'new' || carriedRows.some(row => row.outcome === 'handover') ||
             reserved.some(id => tx.getReturn(id)?.outcome === 'handover'));
           const admittedTree = new TaskTree(admittedTasks);
-          const questions = admittedTasks.flatMap(each => userQuestions(each.meta.log));
-          const rework = !placement.responsible ? false : taskOutcome(admitted.meta.log, admitted.meta.baseState,
-            request.submittedAt, questions).rework.some(entry => entry.id === request.id);
-          const prompt = startText({ checklist: taskChecklistPreview(db, task.id, rework),
+          const checklist = taskChecklistPreview(db, task.id);
+          const decision = placement.responsible && checklist.summary.ok > 0 ? sourceDecision(db, request.id, task.id)?.taken.code : undefined;
+          const rework = placement.responsible && checklist.summary.ok > 0 && (
+            decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
+              request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
+              .rework.some(entry => entry.id === request.id));
+          const prompt = startText({ checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
