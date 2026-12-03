@@ -131,9 +131,10 @@ function transact<T>(db: IDBDatabase, change: (held: { control: unknown; slots: 
   });
 }
 const slotRecord = (slot: Slot, data: unknown) => ({ ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } });
-const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data));
+// Size the index fields and their entries separately so unchanged rows share their size between updates.
+const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data), slot.key[0] === 'index' ? 2 : undefined);
 /** Compare every metadata field independent of property order; proven shared payloads need no serialization. */
-const sameSlot = (before: Slot | undefined, after: Slot) => !!before
+const sameSlot = (before: Slot | undefined, after: Slot) => before === after || !!before
   && hashKey([slotRecord(before, null)]) === hashKey([slotRecord(after, null)])
   && (before.query.state.data === after.query.state.data
     || sameReadPayload(before.query.state.data, after.query.state.data));

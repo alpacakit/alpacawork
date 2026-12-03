@@ -75,7 +75,8 @@ export function parseReadJson(text: string): unknown {
   return freezeParsedJson(value) !== undefined ? value : undefined;
 }
 
-export const readSize = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+const utf8 = new TextEncoder();
+export const readSize = (value: unknown) => utf8.encode(JSON.stringify(value)).byteLength;
 type Payload = { text: string; bytes: number };
 // A numeric size can follow immutable data without retaining a second copy of its body.
 // Encoding already needed for bytes can serve a same-job save; text remains collectible while Query data stays alive.
@@ -92,7 +93,7 @@ function encode(data: unknown, knownBytes?: number, preserveZero = true): Payloa
   const negativeZeros = preserveZero ? negativeZerosIn(data) : 0;
   const text = negativeZeros ? signedJson(data) : JSON.stringify(data);
   // The historical logical budget counts JSON.stringify(-0) as the one-byte 0.
-  return { text, bytes: knownBytes ?? new TextEncoder().encode(text).byteLength - negativeZeros };
+  return { text, bytes: knownBytes ?? utf8.encode(text).byteLength - negativeZeros };
 }
 /** Validate before encoding so JSON cannot silently drop accessors, holes, undefined or nonfinite numbers. */
 export function readPayload(data: unknown): Payload {
@@ -104,11 +105,29 @@ export function readPayload(data: unknown): Payload {
   if (object) jsonMemo.set(object, { bytes: payload.bytes, payload: new WeakRef(payload) });
   return payload;
 }
-function readJsonBytes(data: unknown): number {
+/**
+ * Count an immutable container from its parts so a new snapshot can reuse the sizes of shared rows. Delimiters and
+ * separators are ASCII, and native JSON still defines the logical size of keys and values, including signed zeros.
+ */
+function sharedJsonBytes(data: object, depth: number): number {
+  let bytes = 2, count = 0;
+  if (Array.isArray(data)) {
+    for (const value of data) { bytes += readJsonBytes(value, depth); count++; }
+  } else {
+    for (const [key, value] of Object.entries(data)) { bytes += readSize(key) + 1 + readJsonBytes(value, depth); count++; }
+  }
+  return bytes + Math.max(0, count - 1);
+}
+function readJsonBytes(data: unknown, shareDepth?: number): number {
   if (!isReadDataImmutable(data)) return readSize(data);
   const object = data as object, memo = jsonMemo.get(object);
   // Never dereference text just to read bytes: WeakRef.deref keeps it alive for this job.
   if (memo) return memo.bytes;
+  if (shareDepth !== undefined) {
+    const bytes = shareDepth > 0 ? sharedJsonBytes(object, shareDepth - 1) : readSize(data);
+    jsonMemo.set(object, { bytes });
+    return bytes;
+  }
   const payload = encode(data, undefined, false);
   // Ordinary JSON is already the exact storage representation. Keep only a weak result, as readPayload does;
   // signed zero's normalized sizing text must never stand in for its lossless storage text.
@@ -132,8 +151,9 @@ function sameProvenJson(a: unknown, b: unknown): boolean {
 export function readPayloadMatches(data: unknown, text: string) {
   return isReadDataImmutable(data) && unusualJson.get(data as object)?.plain !== false && readPayload(data).text === text;
 }
-/** Exact logical JSON UTF8 bytes of a record containing data once, preserving undefined omission. */
-export function readDataSize(data: unknown, record: (data: unknown) => unknown) {
-  const bytes = readJsonBytes(data);
+/** Exact logical JSON UTF8 bytes of a record containing data once, preserving undefined omission.
+ * Use shareDepth for snapshots with stable subtrees, stopping where each whole subtree can be sized by native JSON. */
+export function readDataSize(data: unknown, record: (data: unknown) => unknown, shareDepth?: number) {
+  const bytes = readJsonBytes(data, shareDepth);
   return data === undefined ? readSize(record(data)) : readSize(record(null)) - 4 + bytes;
 }

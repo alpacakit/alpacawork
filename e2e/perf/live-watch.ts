@@ -6,8 +6,9 @@
  * (`--release`), so before and after differ only there.
  *
  *   node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/out.json
- *     [--width 1440] [--throttle 4] [--rounds 3] [--span 9000] [--every 700] [--counts] [--profile]
+ *     [--surface detail|list] [--width 1440] [--throttle 4] [--rounds 3] [--span 9000] [--every 700] [--counts] [--profile]
  *
+ * `--surface list` watches the same work from the list at desktop width, with the detail closed.
  * `--counts` adds per-component renders (names need a `--mode profiling` build) and `--profile` the hottest functions:
  * they cost time, so read times from a run without them. MOTION_TRACE=1 keeps a trace per window.
  */
@@ -28,10 +29,12 @@ import { hold, seedHistoryFlow } from './history-flow-scene.ts';
 const { values: args } = parseArgs({ options: {
   release: { type: 'string' }, out: { type: 'string' }, width: { type: 'string', default: '1440' }, throttle: { type: 'string', default: '4' },
   rounds: { type: 'string', default: '3' }, span: { type: 'string', default: '9000' }, every: { type: 'string', default: '700' },
-  counts: { type: 'boolean' }, profile: { type: 'boolean' }, cache: { type: 'string' },
+  surface: { type: 'string', default: 'detail' }, counts: { type: 'boolean' }, profile: { type: 'boolean' }, cache: { type: 'string' },
 } });
 if (!args.release || !args.out) throw new Error('--release and --out are required');
 const release = resolve(args.release), output = resolve(args.out), span = Number(args.span), every = Number(args.every), width = Number(args.width);
+const surface = args.surface, detail = surface === 'detail';
+if (!detail && (surface !== 'list' || width < 700)) throw new Error('Use detail or a desktop-width list');
 const updatesPerRun = Math.ceil(span / every) - 1;
 if (!Number.isFinite(updatesPerRun) || every <= 0 || updatesPerRun < 2) throw new Error('The window must fit at least two updates per Run');
 mkdirSync(dirname(output), { recursive: true });
@@ -129,11 +132,12 @@ try {
   const row = page.locator(`[data-row="${scene.task}"][data-row-section="doing"]`);
   const speed = row.locator('[data-token-speed]');
   const visibleNotes = () => Promise.all(workers.map(worker => expect(card.getByText(worker.note, { exact: true })).toBeVisible()));
-  await page.goto(new URL(`?agent=1&task=${scene.task}`, app.url).toString());
-  await reader.locator('[data-report-feed][data-history-ready="true"]').waitFor({ timeout: 60000 });
+  await page.goto(new URL(detail ? `?agent=1&task=${scene.task}` : '?agent=1', app.url).toString());
+  if (detail) await reader.locator('[data-report-feed][data-history-ready="true"]').waitFor({ timeout: 60000 });
+  else await expect(reader).toHaveCount(0);
   await expect(row).toBeVisible();
   if (width >= 700) await expect(speed).toBeVisible();
-  await visibleNotes();
+  if (detail) await visibleNotes();
   await page.waitForTimeout(2000);
   const run = async (name: string, writes: boolean) => {
     await page.evaluate(() => { (window as any).watchRenders = {}; (window as any).watchOrigins = {}; (window as any).watchHooks = {}; (window as any).watchCost = {}; });
@@ -154,12 +158,12 @@ try {
       if (activity.some(worker => worker.sent !== (writes ? updatesPerRun : 0))) throw new Error(`${name}: wrong number of updates`);
       await expect(row).toBeVisible();
       const began = performance.now();
-      await visibleNotes();
+      if (detail) await visibleNotes();
       if (writes && width >= 700) await expect(speed).toHaveText(/^[1-9]/);
       result.deliveryCheckMs = Math.round(performance.now() - began);
       result.valid = true;
     } finally {
-      writeFileSync(output, JSON.stringify({ version: 1, browser: browserVersion, release, throttle: Number(args.throttle), span, every, results }, null, 2));
+      writeFileSync(output, JSON.stringify({ version: 1, browser: browserVersion, release, surface, throttle: Number(args.throttle), span, every, results }, null, 2));
     }
   };
   for (let round = 0; round < Number(args.rounds); round++) {
