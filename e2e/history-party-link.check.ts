@@ -19,7 +19,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     // The child's own History holds the same record, and a reader stepped away from can stay drawn: read T11's.
     const reader = page.locator('aside[data-reader-mode]').filter({ has: page.locator('[data-input-view="T11"]') });
     const row = reader.locator(`[data-report-key="log:T118:${question}"]`);
-    const head = row.locator('article > div > button[aria-expanded]');
+    const head = row.locator('article > [data-record] > div > button[aria-expanded]');
     if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page);
@@ -38,7 +38,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T118');
     await page.goBack();
     await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T11');
-    await expect(row.locator('article > div > button[aria-expanded]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(row.locator('article > [data-record] > div > button[aria-expanded]')).toHaveAttribute('aria-expanded', 'true');
     // And a press on its kind's word goes the same way.
     await row.locator('[data-row-parties] [data-row-open] [data-row-party]').click();
     await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T118');

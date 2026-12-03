@@ -44,7 +44,7 @@ const instructionTest = readOnlyTest(root => seedInstruction(root));
 instructionTest('a send-back is one full instruction on first read, reload and delta at 1440px', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const events = (await (await page.request.get(`${runtime.origin}/api/task/history?task=T111&limit=80`)).json()).events;
+  const events = (await (await page.request.get(`${runtime.origin}/api/task/history?task=T111&mode=latest`)).json()).events;
   const instruction = events.find((event: { title: string }) => event.title === instructionText);
   const rows = page.locator(`[data-report-key="request:${instruction.id}"], [data-report-key="log:T111:${instruction.id}"]`);
   await expect(rows).toHaveCount(1);
@@ -71,8 +71,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     // The newest report stands open when it says more than its title (this one does not); every other row opens and
     // closes where it is, itself alone.
     await expect(reports.first()).toContainText("Please review");
-    const closed = await reports.filter({ has: page.locator('article > div > button[aria-expanded="false"]') }).first().getAttribute("data-report-key");
-    const toggle = reader.locator(`[data-report-key="${closed}"] article > div > button[aria-expanded]`);
+    const closed = await reports.filter({ has: page.locator('article > [data-record] > div > button[aria-expanded="false"]') }).first().getAttribute("data-report-key");
+    const toggle = reader.locator(`[data-report-key="${closed}"] article > [data-record] > div > button[aria-expanded]`);
     await expect(reports.first()).toBeInViewport();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
@@ -319,7 +319,7 @@ notedInstructionTest('one Request retains its note and nested delivered body at 
  await page.screenshot({path:info.outputPath(`note-body.png`)});
  await page.reload();await expect(row).toHaveCount(1);await expect(row.locator('[data-row-words]')).toContainText(requestNote.title);
  await expect(body).toHaveAttribute('aria-expanded','false');
- const events=(await(await page.request.get(`${runtime.origin}/api/task/history?task=T111&limit=80`)).json()).events.filter((e:{id:string})=>e.id==='review-instruction');
+ const events=(await(await page.request.get(`${runtime.origin}/api/task/history?task=T111&mode=latest`)).json()).events.filter((e:{id:string})=>e.id==='review-instruction');
  expect(events).toHaveLength(1);expect(events[0].note).toEqual(requestNote);expect(events[0].summary).toBe(`${instructionText}\nThe complete send-back`);
 });
 
@@ -340,7 +340,7 @@ test.describe('qualified History refusal', () => {
     await expect(own).toContainText(body);
     await reader.locator('header [data-reader-back]').click();
     await expect(reader.locator("[data-report-feed]")).toHaveAttribute("data-history-ready", "true");
-    const initialHistory = await (await page.request.get(runtime.origin + `/api/task/history?task=${id}&children=1&limit=80`)).json();
+    const initialHistory = await (await page.request.get(runtime.origin + `/api/task/history?task=${id}&mode=latest`)).json();
     expect(initialHistory.events.some((event: { open?: boolean }) => event.open)).toBe(false);
     const requests: { url: string; status: number }[] = [];
     await page.route('**/api/task/history?**', async route => {

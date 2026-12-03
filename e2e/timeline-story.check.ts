@@ -21,7 +21,7 @@ async function position(page: Page, task: string, question: string, name: string
     const visibleTop = await visibleReaderContentTop(reader(page));
     const measured = await target.evaluate((el, top) => {
     const area = el.closest('[data-reader-content]')!.getBoundingClientRect();
-    const head = el.querySelector('article > div > button[aria-expanded]')!.getBoundingClientRect();
+    const head = el.querySelector('article > [data-record] > div > button[aria-expanded]')!.getBoundingClientRect();
     const choices = [...el.querySelectorAll('[data-waiting-report-actions] [role=group] button')].map(button => button.getBoundingClientRect());
     return { visibleTop: top, contentBottom: area.bottom, headingTop: head.top, headingBottom: head.bottom,
       headerHeight: el.closest('aside')!.querySelector('[data-reader-header]')!.getBoundingClientRect().height,
@@ -42,7 +42,7 @@ async function position(page: Page, task: string, question: string, name: string
   try {
   await expect.poll(async () => {
     const top = await visibleReaderContentTop(reader(page));
-    return target.evaluate((el, top) => Math.abs(el.querySelector('article > div > button[aria-expanded]')!.getBoundingClientRect().top
+    return target.evaluate((el, top) => Math.abs(el.querySelector('article > [data-record] > div > button[aria-expanded]')!.getBoundingClientRect().top
       - Math.max(top, (el.closest('[data-day]')!.querySelector('[data-day-head]')?.getBoundingClientRect().bottom ?? -Infinity))), top);
   }).toBeLessThan(1.5);
   await settleMotion(page, reader(page));
@@ -91,7 +91,7 @@ for (const [name, width, height] of [['pc', 1440, 1000]] as ['pc' | 'sp390' | 's
       await open(page, runtime, `?task=${STORY.single}&agent=1`);
       const bar = reader(page).locator('[data-questions-bar]');
       await expect(bar).toContainText('Question for you · 1');
-      const history = await (await page.request.get(`${runtime.origin}/api/task/history?task=${STORY.single}&children=1&limit=80`)).json();
+      const history = await (await page.request.get(`${runtime.origin}/api/task/history?task=${STORY.single}&mode=latest`)).json();
       expect(history.events.some((event: { id: string }) => event.id === STORY.singleQuestion)).toBe(false);
       await bar.locator('button').click();
       await position(page, STORY.single, STORY.singleQuestion, `timeline-story-${name}-single`);
@@ -162,7 +162,8 @@ for (const width of [1440]) {
       await expect.poll(() => new URL(page.url()).searchParams.get('event')).toBe(key(STORY.single, STORY.singleQuestion));
       const target = row(page, STORY.single, STORY.singleQuestion);
       await expect(target.locator('[data-waiting-report-actions]')).toHaveCount(0);
-      await expect(target.locator('[data-rail-time] svg').first()).toHaveClass(/text-muted/);
+      // Closed, its mark no longer waits: it takes its sender's colour, as every quiet row's mark does.
+      await expect(target.locator('[data-rail-time] svg').first()).toHaveClass(/text-\(--tint\)/);
       await keepShot(page, `timeline-story-${width}-${kind}`);
     });
     if (width === 390) lifecycle('a held question retains its entry and choices in grey through reload', async ({ page, runtime }) => {
