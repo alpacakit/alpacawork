@@ -263,12 +263,14 @@ async fn open_connection_settings(
 )]
 fn set_window_background(window: WebviewWindow, rgb: [u8; 3]) -> Result<(), String> {
     let [r, g, b] = rgb;
-    let color = Color(r, g, b, 255);
+    apply_window_background(&window, Color(r, g, b, 255)).map_err(|error| error.to_string())
+}
+
+fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Result<()> {
+    window.set_background_color(Some(color))?;
     #[cfg(target_os = "linux")]
-    color_resize_surface(&window, color).map_err(|error| error.to_string())?;
-    window
-        .set_background_color(Some(color))
-        .map_err(|error| error.to_string())
+    color_resize_surface(window, color)?;
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -316,6 +318,9 @@ fn save_server_url(
         report_error("save server URL", &error);
         "save"
     })?;
+    if let Err(error) = apply_window_background(&main, INITIAL_BACKGROUND) {
+        report_error("reset window background", &error);
+    }
     main.navigate(url).map_err(|error| {
         report_error("open saved server URL", &error);
         "navigate"
