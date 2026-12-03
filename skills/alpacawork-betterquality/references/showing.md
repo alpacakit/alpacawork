@@ -4,7 +4,7 @@ Read this when the frame has checks of whether the result lands with its audienc
 
 ## The brief
 
-Each round, start a **new** stand-in: a new subagent or agent conversation that does not inherit yours (no fork of the builder's context). Write the brief in the language the real audience reads, and give it only:
+Each round, start a **new** stand-in ([alpacawork.md](alpacawork.md) says how). Write the brief in the language the real audience reads, and give it only:
 
 - the role, written from the background in the frame, including their own circumstances that the purpose needs. When the audience already uses the result, include what they are used to (how they do the task today). For example: "You are a developer who uses Claude Code daily and knows Cursor; you have never heard of this tool; you scroll past this on X with the sound off." or "You run a small bakery and use your phone for everything; this error appears while you are paying a supplier.";
 - the result, shown as the audience meets it (see "Showing it, by kind");
@@ -14,7 +14,7 @@ Each round, start a **new** stand-in: a new subagent or agent conversation that 
 
 When people come with one need at a time, give each stand-in one need; with many needs, pick a few that differ. A stand-in given a long list answers from memory after reading everything once.
 
-Withhold the purpose, the frame, the checks, earlier versions, the builder's intent and other stand-ins' answers. A stand-in that can read files can find them: keep the frame and the log in a work location outside the result and out of its reach, and tell it to open nothing but what it is shown.
+Withhold the purpose, the frame, the checks, earlier versions, the builder's intent and other stand-ins' answers. A stand-in that can read files can find them: keep the frame and the log in a work location outside the result and out of its reach, and tell it to open nothing but what it is shown — no other file and no record of the task.
 
 ## Showing it, by kind
 

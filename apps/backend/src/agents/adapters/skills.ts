@@ -16,10 +16,10 @@ export function catalogContext(id: BuiltinAdapterId, input: Pick<CatalogInput, '
   for (let at = codex ? 2 : 1; at < input.argv.length; at++) {
     const arg = input.argv[at]!;
     if (codex && (arg === '-c' || arg === '--config')) {
-      // These existing coordinator presentation overrides do not affect skill discovery.
+      // These overrides (presentation, and leaving out the agent's own subagents) do not affect skill discovery.
       const value = input.argv[++at] ?? '';
       const split = value.indexOf('=');
-      if (!['model_reasoning_effort', 'service_tier', 'model_verbosity'].includes(value.slice(0, split)))
+      if (!['model_reasoning_effort', 'service_tier', 'model_verbosity', 'agents.enabled'].includes(value.slice(0, split)))
         throw new CatalogUnavailable('launch');
       try {
         const ast = parseLaunchOptions(value.slice(split + 1));
