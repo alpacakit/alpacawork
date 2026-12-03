@@ -552,7 +552,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
-  // words; an open body starts 12px under them and ends with its copy, 8px above the divider (ROW_HEAD, BodyCopy).
+  // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
+  // its own but stands on the head's first line, left of the ⌃ (ROW_HEAD, HeadCopy).
   // A nested group (earlier reports, waiting actions) opens 16px below the body as a line plus 12px, like a quote.
   // The rail is the list's 1px left border, its left edge a pixel left of a row's edge (--rail): what stands on it is
   // centred on the border's centre, from a row's edge or a gutter further from inside its words (RailTime).
@@ -845,6 +846,8 @@ function RecordRow({ row, line, lit, onPoint, open, onToggle, task, gallery, onF
   const context = { task, gallery, onFollow };
   const elsewhere = passed && home !== task.id ? home : null;
   const ways = passed && (workTurn || elsewhere) ? <InstructionWays workTurn={workTurn} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} /> : received;
+  // What its copy takes: a note's own words where it has one, else what the record says.
+  const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
   return <article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {line}
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -853,6 +856,7 @@ function RecordRow({ row, line, lit, onPoint, open, onToggle, task, gallery, onF
       {/* Pointed at, its head takes the ground every pressable row of the app takes (bg-hover), a little out past its words. */}
       <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_HEAD} -mx-1.5 items-center rounded-sm px-1.5 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
+      {open && copy && <HeadCopy text={copy} />}
     </div>
     <DisclosureBody open={open}><div className="min-w-0 pb-2 font-normal text-ink">
       <RowParties row={row} onFollow={onFollow} />
@@ -861,16 +865,21 @@ function RecordRow({ row, line, lit, onPoint, open, onToggle, task, gallery, onF
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
       {report.note?.description
         ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
-          <BodyCopy text={() => reportCopy(report.note!.title, report.note!.description)} beside={received} />
-          <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} /></RowFold></>
-        : <RecordBody report={report} {...context} beside={ways}>
+          <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
+        : <RecordBody report={report} {...context}>
           {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
         </RecordBody>}
-      {received && !report.note?.description && !report.description && <p data-row-received className="mt-1 text-xs text-muted">{received}</p>}
+      {/* Where it leads (an instruction's work, its Task) or that it was taken in: a line of its own under what it says. */}
+      {ways && <div data-row-ways className="mt-2">{typeof ways === "string" ? <p data-row-received className="m-0 text-xs text-muted">{ways}</p> : ways}</div>}
       {row.older.length > 0 && <RowFold label={t("reportFeed.row.older", { n: row.older.length })} holds={row.older.map(each => each.key)}>
-        <ol className="m-0 list-none p-0">{row.older.map(each => <li key={each.key} data-folded-report={each.key} className="border-t border-rule py-2">
-          <p className="mb-1 text-xs tabular-nums text-muted"><time dateTime={each.at}>{label(each.at)}</time></p>
-          <RecordBody report={each} {...context} /></li>)}</ol></RowFold>}
+        <ol className="m-0 list-none p-0">{row.older.map(each => {
+          const copied = recordCopy(each);
+          return <li key={each.key} data-folded-report={each.key} className="border-t border-rule py-2">
+            {/* Its copy stands on its time's line, as a row's stands on its head's. */}
+            <p className="mb-1 flex items-center justify-between gap-2 text-xs tabular-nums text-muted"><time dateTime={each.at}>{label(each.at)}</time>
+              {copied && <CopyButton clip={() => textClip(copied())} label={t("reportFeed.copy")} className="-my-1.5 size-7 min-h-7 narrow:-my-3.5 narrow:size-11 narrow:min-h-11" />}</p>
+            <RecordBody report={each} {...context} /></li>;
+        })}</ol></RowFold>}
       {report.causes?.length ? <ul className="mt-2 m-0 list-none p-0 text-xs text-muted">{report.causes.map(cause => <li key={cause.id}>
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
@@ -888,12 +897,26 @@ function CloseRun({ runId, taskId }: { runId: string; taskId: string }) {
     onClick={() => useDialogStore.getState().openRun({ runId })}>{t("people:records.close")}</Button>;
 }
 
-/** What a record says, as its row opens it: its words, then what it asks (`children`), then the copy of the words, which closes them. */
-function RecordBody({ report, task, gallery, onFollow, beside, children }: { report: ReportEvent; task: MarkdownTask; gallery: GalleryImage[]; onFollow: (id: string) => void; beside?: ReactNode; children?: ReactNode }) {
+/**
+ * What a record copies, with its Markdown as written: a report its title and body; an instruction, an answer or a
+ * dialogue's reply its body alone (their words are its first line); words with no body, those words. Nothing to copy, null.
+ */
+function recordCopy(report: ReportEvent): (() => string) | null {
+  if (report.description) { const description = report.description, whole = isInstruction(report) || report.kind === "answer" || report.kind === "dialogue";
+    return () => reportCopy(whole ? "" : report.text, description); }
+  return report.kind === "dialogue" && report.text ? () => report.text : null;
+}
+
+/**
+ * What a record says, as its row opens it: its words, then what it asks (`children`). Its copy stands on its row's head
+ * (HeadCopy); held where it has no head of its own (`copy`: the words sent under a note), the copy closes them.
+ */
+function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: GalleryImage[]; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
   const openTaskFile = useViewStore(state => state.openTaskFile);
   // A dialogue's body is your words whole, then the reply.
   const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap text-soft">{report.text}</p> : null;
-  if (!report.description) return <>{yours}{children}{yours && <BodyCopy text={() => report.text} beside={beside} />}</>;
+  const copied = copy ? recordCopy(report) : null;
+  if (!report.description) return <>{yours}{children}{copied && <BodyCopy text={copied} />}</>;
   const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
   const sent = request ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
@@ -914,7 +937,7 @@ function RecordBody({ report, task, gallery, onFollow, beside, children }: { rep
       : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} onFollow={onFollow}
         files={report.kind === "dialogue" && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
     {children}
-    <BodyCopy text={() => reportCopy(request || report.kind === "answer" || report.kind === "dialogue" ? "" : report.text, report.description)} beside={beside} />
+    {copied && <BodyCopy text={copied} />}
   </>;
 }
 
@@ -1384,20 +1407,26 @@ function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>) {
 }
 
 /**
- * An opened detail's copy: what it reads, with its Markdown as written. It closes the body at the right, under the
- * words it copies and the question they ask, so the title keeps the row's whole width and a question with no
- * words before it opens on the question, not on a line holding only this mark.
+ * A copy that closes what it copies at the right, on a line of its own: Context's, and the words sent under a note.
+ * Its icon ends on the column's right edge (press-end); the disclosure's clip reaches past that edge.
  */
-function BodyCopy({ text, beside }: { text: () => string; beside?: ReactNode }) {
+function BodyCopy({ text }: { text: () => string }) {
   const { t } = useTranslation("reader");
-  // 4px round it, so its focus ring is not cut by the disclosure's clip. Whether it was taken in closes the body with it, on its left.
-  // Its icon ends on the row's right edge, over the disclosure's ∨ (press-end); the disclosure's clip reaches past that edge.
-  return <div className="flex items-center justify-between gap-2 py-1 pl-1">
-    {typeof beside === "string" ? <p data-row-received className="m-0 text-xs text-muted">{beside}</p> : beside ?? <span />}
+  // 4px round it, so its focus ring is not cut by the disclosure's clip.
+  return <div className="flex items-center justify-end py-1 pl-1">
     <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")} className="press-end press-reach min-h-7 w-(--edge-press) narrow:min-h-11 narrow:w-(--edge-press) [--edge-press:--spacing(7)] [--edge-icon:--spacing(3.5)]" /></div>;
 }
 
-
+/**
+ * An open row's copy, on its head's first line just left of its ⌃, centred on the line as the rail's mark is (--dot):
+ * it takes no line of its own, so the body ends with its last words and what hangs under it follows them. It is drawn
+ * while the row is open, on a phone as on a computer, and comes right after the head in the order of the keys.
+ */
+function HeadCopy({ text }: { text: () => string }) {
+  const { t } = useTranslation("reader");
+  return <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")}
+    className="absolute top-(--dot) right-4 size-7 min-h-7 -translate-y-1/2 narrow:right-2 narrow:size-11 narrow:min-h-11" />;
+}
 
 /** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */
 const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNullable<ReportEvent["mark"]>;
