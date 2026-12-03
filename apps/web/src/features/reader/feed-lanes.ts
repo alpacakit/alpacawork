@@ -16,7 +16,7 @@ export type LaneTurn = Pick<FeedTurn, "key" | "passed"> & { places: readonly Rai
 export type LaneDay = { key: string; turns: readonly LaneTurn[] };
 export type FeedRowLanes = RowLanes<LaneInk>;
 /** What draws nothing but each lane's faint line: a row outside every turn. */
-export const NO_LANES: FeedRowLanes = { dot: null, through: [], into: [], out: null, stay: null, bands: [] };
+export const NO_LANES: FeedRowLanes = { dot: null, through: [], into: [], arrives: null, out: null, stay: null, bands: [] };
 
 /** The key a place's lines are kept under: its row's, its turn's work, or its turn's divider. */
 export const placeKey = (turn: string, place: RailPlace) => place.row ? place.row.key : workKey(turn);

@@ -93,11 +93,14 @@ test("instructions bend to the owner, whose work stays on that lane until the re
   const instruction = row("R0");
   const part = (element: Element, selector: string) => element.querySelector<HTMLElement>(`:scope > ${selector}`)!;
   expect(part(instruction, "[data-lane-bend]").style.getPropertyValue("--lane-tint")).toBe("var(--party-coordinator)");
-  expect(part(instruction, "[data-lane-head]").querySelector("path")?.getAttribute("fill")).toContain("color-mix");
+  // The work took the instruction up: the line runs on from the bend, and its head stands at the work's row, not at the bend.
+  expect(instruction.querySelector(':scope > [data-lane-head="last"]')).toBeNull();
   expect(part(instruction, '[data-lane-line="carry"]').style.getPropertyValue("--lane-tint")).toBe("var(--party-coordinator)");
   expect(instruction.querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("bg-transparent ring-0");
   const work = document.querySelector<HTMLElement>('[data-work-row="D0"]')!;
   expect(part(work, '[data-lane-line="into"]').style.getPropertyValue("--lane-tint")).toBe("var(--party-coordinator)");
+  expect(part(work, '[data-lane-head="arrives"]').style.getPropertyValue("--lane-tint")).toBe("var(--party-coordinator)");
+  expect(part(work, '[data-lane-head="arrives"]').querySelector("path")?.getAttribute("fill")).toContain("color-mix");
   expect(part(work, '[data-lane-line="stay"]').style.getPropertyValue("--lane-tint")).toBe("var(--muted)");
   const report = row("E0");
   expect(part(report, '[data-lane-line="into"]').style.getPropertyValue("--lane-tint")).toBe("var(--muted)");
