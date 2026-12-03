@@ -505,11 +505,12 @@
       "only": "仅显示 {{who}}"
     },
     "head": {
-      "and": "・",
       "asked": "<v>{{at}}</v> 的请求",
       "question": "{{at}} 已提问",
       "report": "{{at}} 已报告",
-      "tokens": "令牌 <v>{{tokens}}</v>",
+      "since": "自请求起 {{time}}",
+      "toQuestion": "从请求到提问 {{time}}",
+      "toReport": "从请求到报告 {{time}}",
       "working": "工作中"
     },
     "instructionWork": "查看之后的工作",

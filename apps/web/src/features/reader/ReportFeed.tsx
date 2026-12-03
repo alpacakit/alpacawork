@@ -10,7 +10,7 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, useDeferredValue } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
 import { Trans, useTranslation } from "react-i18next";
@@ -706,27 +706,28 @@ function WorkRow({ at, hands, fed, ...turn }: TurnWorkProps & { at: string; hand
 
 /**
  * A turn's head over its records: when you asked, as a divider of its own (quieter than a day's), and under it how it
- * ended and what it took: when its report or question came and how long after your words, or that it is still at work and
- * for how long, and the tokens its work took (the work's own total, read with the work). What is not known is not said.
- * While the card of the work going on stands in it (`carded`), that card says it is at work and for how long.
+ * ended and what it took, said plainly in one colour and weight as the work's own head says its figures (TurnWork):
+ * when its report or question came, how long that was after your words (or that it is still at work, and for how long),
+ * and the tokens its work took (the work's own total, read with the work). Each figure says what it is, so a length
+ * never reads as part of the time beside it. What is not known is not said. While the card of the work going on stands
+ * in it (`carded`), that card says it is at work and for how long.
  */
 const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end, carded }: { taskId: string; turnKey: string; head: TurnHead; end: ReportEvent | null; carded: boolean }) {
   const { t, clock, length } = useTurnWords();
   const tokens = useHeldTurnWork(taskId, turnKey, head.seats > 0)?.tokens ?? null;
-  const value = (text: ReactNode) => <span className="text-ink">{text}</span>;
-  const parts = [head.live ? !carded && <>{value(t("turns.head.working"))}</> : end && t(end.kind === "question" ? "turns.head.question" : "turns.head.report", { at: clock(end.at) }),
-    head.live ? !carded && value(<Since from={head.from} />) : end && value(length(Date.parse(end.at) - Date.parse(head.from))),
-    tokens !== null && <Trans t={t} i18nKey="turns.head.tokens" values={{ tokens: tokenText(tokens) }} components={{ v: <span className="text-ink" /> }} />].filter(Boolean);
+  const parts = [head.live ? !carded && t("turns.head.working") : end && t(end.kind === "question" ? "turns.head.question" : "turns.head.report", { at: clock(end.at) }),
+    head.live ? !carded && <Since from={head.from} /> : end && t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: length(Date.parse(end.at) - Date.parse(head.from)) }),
+    tokens !== null && t("turns.total", { tokens: tokenText(tokens) })].filter(Boolean);
   return <div data-turn-head className="pt-4.5 pb-1.5 pl-(--gutter) text-xs text-soft tabular-nums">
     <div className="flex items-center gap-x-3"><span className="flex-none"><Trans t={t} i18nKey="turns.head.asked" values={{ at: clock(head.from) }} components={{ v: <span className="text-sm text-ink" /> }} /></span>
       <span aria-hidden className="min-w-4 flex-1 border-t border-rule" /></div>
-    {parts.length > 0 && <p className="m-0 mt-1">{parts.map((part, at) => <Fragment key={at}>{at > 0 && t("turns.head.and")}{part}</Fragment>)}</p>}
+    {parts.length > 0 && <p data-turn-summary className="m-0 mt-1 flex flex-wrap gap-x-3">{parts.map((part, at) => <span key={at} className="whitespace-nowrap">{part}</span>)}</p>}
   </div>;
 });
 /** How long since `from`, kept up to date: a turn still at work. */
 function Since({ from }: { from: string }) {
-  const { length } = useTurnWords(), now = useNow();
-  return <>{length(Math.max(0, now - Date.parse(from)))}</>;
+  const { t, length } = useTurnWords(), now = useNow();
+  return <>{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</>;
 }
 
 /** How the rail is read, once where it starts: newest on top, a head where one handed on to the next, and whose colour is whose. */

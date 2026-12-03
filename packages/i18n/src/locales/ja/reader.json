@@ -505,11 +505,12 @@
       "only": "{{who}} だけを表示"
     },
     "head": {
-      "and": "・",
       "asked": "<v>{{at}}</v> の依頼",
       "question": "{{at}} に質問",
       "report": "{{at}} に報告",
-      "tokens": "トークン <v>{{tokens}}</v>",
+      "since": "依頼から {{time}}",
+      "toQuestion": "依頼から質問まで {{time}}",
+      "toReport": "依頼から報告まで {{time}}",
       "working": "作業中"
     },
     "instructionWork": "その後の作業を見る",

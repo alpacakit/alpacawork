@@ -525,11 +525,12 @@
       "only": "Show only {{who}}"
     },
     "head": {
-      "and": " · ",
       "asked": "Request at <v>{{at}}</v>",
       "question": "Asked at {{at}}",
       "report": "Reported at {{at}}",
-      "tokens": "<v>{{tokens}}</v> tokens",
+      "since": "Since the request: {{time}}",
+      "toQuestion": "Request to question: {{time}}",
+      "toReport": "Request to report: {{time}}",
       "working": "Working"
     },
     "instructionWork": "See the work that followed",
