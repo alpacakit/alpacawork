@@ -16,7 +16,7 @@ Build it when you start the task, and add to it when a new requirement appears.
 
 - An item is a state of the finished result, the condition under which it passes, and one way to verify it. Work steps ("build X", "investigate Y") belong to your plan; a person's judgment (acceptance, a choice) stays a question.
 - Each item, and each catalog check, covers one kind of fault. Split conditions that are checked in different ways or at different times, or that need different kinds of fix (how a screen looks, how its code is built); keep the rest in one pass condition and name the failed detail in the NG's note. No two checks cover the same fault: the analysis counts NGs per check, so a mixed check hides which kind failed and an overlap counts one fault twice.
-- Choose the way by who can tell a bad state: `test` when a command's exit code decides; `review` when a member placed on the task judges; `self` when the agent doing the work checks the real thing. A check you judge from other AIs' answers, such as audience stand-ins', is `self`: the owner sends the OK with the evidence in `--note`.
+- Choose the way by who can tell a bad state: `test` when a command's exit code decides; `review` when a member placed on the task judges; `self` when the agent doing the work checks the real thing. A check you judge from other AIs' answers, such as audience stand-ins', is `self`, sent by the owner.
 - An item cannot be edited. To replace one, add the corrected item and drop the old one with `checklist drop C3 --reason …`. Adding a catalog check that is already on the checklist changes nothing (`alreadyAdded`).
 - Drop an item only when it no longer applies, never to make the result pass. An item from the user's own words is dropped only after the user approves; cite their answer with `--because`.
 
@@ -41,12 +41,12 @@ The global catalog acts as the topmost parent of every project: `check list` rea
 
 ## Send results
 
-Do not pass `--version` or `--generation`: the CLI pins them when the check starts (a review request pins them for its reviewer). Only `checklist result`, for a program that runs the test itself, takes them, read from `checklist get C3` before the run. A result from a check started before the item's latest NG or reopen only goes into the history.
+Do not pass `--version` or `--generation`: the CLI pins them when the check starts (a review request pins them for its reviewer). Only `checklist result`, for a program that runs the test itself, takes them, read from `checklist get C3` before the run. A result from a check started before the item's latest NG or reopen only goes into the history. `checklist ok` and `checklist ng` take `--note`: one line on what you checked and found, or what fails. The screen shows it with the result.
 
 | Way to verify | Who sends OK | How |
 |---|---|---|
 | `test` | owner or member | Wrap the command: `checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `checklist ok` is refused for a test item. |
-| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `checklist ok C5` or `checklist ng C5 --note …` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
+| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `checklist ok C5` or `checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `checklist ok C3` after checking the real thing. |
 
 - Any Run of the task may send `checklist ng C3 --note "<what fails>"`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.

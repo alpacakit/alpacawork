@@ -312,14 +312,18 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   try { assert.match(JSON.stringify(runs.getFileText(reviewRun, 'prompt')), /Review requested: C1/); }
   finally { runs.close(); }
 
-  const rejected = await write('checklist/ok', { item: 'C1', version: 1, generation: 0 }, ownerEnv);
+  const note = 'Read the result';
+  const rejected = await write('checklist/ok', { item: 'C1', version: 1, generation: 0, note }, ownerEnv);
   assert.equal(rejected.status, 403, await rejected.text());
-  const unpinned = await write('checklist/ok', { item: 'C1' }, memberEnv);
+  const unpinned = await write('checklist/ok', { item: 'C1', note }, memberEnv);
   assert.equal(unpinned.status, 400);
-  const passed = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  const silent = await write('checklist/ok', { item: 'C1', version: 1, generation: 0 }, memberEnv);
+  assert.equal(silent.status, 400, 'an OK without a note is refused');
+  const passed = await cli(['checklist', 'ok', 'C1', '--note', note], memberEnv);
+  assert.equal(passed.events.at(-1).detail.note, note);
   assert.equal(passed.item.status, 'ok');
   await cli(['checklist', 'reopen', 'C1'], ownerEnv);
-  const late = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  const late = await cli(['checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(late.item.status, 'unchecked');
   assert.deepEqual(late.events.filter((event: { kind: string }) => event.kind === 'ok')
     .map((event: { detail: { generation: number; receivedGeneration: number } }) =>
@@ -333,7 +337,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 0);
   deliverJoinedRequest(h.root, another.outcome.request.runId, reviewRun);
   assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 1);
-  const joinedResult = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  const joinedResult = await cli(['checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(joinedResult.item.status, 'ok');
   assert.equal(joinedResult.events.at(-1).because, null);
   const attempts = new RunStore(h.root, { busyTimeoutMs: 1000 });

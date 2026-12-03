@@ -123,7 +123,7 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('from', 'Source Task IDs')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
-const checkResultOptions = [checklistTask, checkItem, ...checkPin, checkCause, text('note', 'Evidence or reason')];
+const checkResultOptions = [checklistTask, checkItem, ...checkPin, checkCause, text('note', 'What was checked and found, or what fails')];
 const checkExitCode = number('exitCode', 'Process exit code', { allowZero: true });
 const help = (...lines: string[]) => `\n${lines.join('\n')}`;
 /** What one compaction costs, wherever a command can ask for it. */
@@ -740,7 +740,7 @@ const definitions = {
   'checklist/result': command('write', 'Report the exit code of a test run by another program', checklistResultInput,
     [...checkResultOptions, checkExitCode], { output: checklistReadResultSchema }),
   'checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
-    [checklistTask, checkItem, checkCause, text('note', 'Evidence or reason'),
+    [checklistTask, checkItem, checkCause, text('note', 'What was checked and found, or what fails'),
       ...[...checkPin, checkExitCode, json('trial', 'Captured test execution')].map(option => ({ ...option, apiOnly: true as const }))], { output: checklistReadResultSchema, cliHelp: '\nPass the command and its arguments after --.' }),
   'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
     text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
