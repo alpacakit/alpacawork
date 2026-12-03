@@ -651,6 +651,8 @@
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
+      "calledBy": "Called by {{role}}",
+      "calledTime": "An AI's time when called by another is part of the caller's work time.",
       "ended": "The work time counts Runs under way too. The rest counts Runs that have ended.",
       "fewer": "Show fewer",
       "input": "Input",

@@ -615,6 +615,8 @@
     "stats": {
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
+      "calledBy": "由{{role}}调用的 AI",
+      "calledTime": "被调用的 AI 的工作时间计入调用方的工作时间。",
       "ended": "工作时间包含正在进行的运行。其余仅统计已结束的运行。",
       "fewer": "收起",
       "input": "输入",

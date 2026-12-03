@@ -1,7 +1,7 @@
 /** DB-free final observation, shared by the manager and the serve adapter. */
 import { join } from 'node:path';
 import { digestBytes, publishImmutable } from '@alpacawork/core';
-import { type TokenCounters } from '@alpacawork/contract/run';
+import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
 import { failureAvailability } from '@alpacawork/contract/agent-diagnostics';
 import type { CompactionOutcome, ResultObservation } from '@alpacawork/contract/run-protocol';
@@ -15,7 +15,7 @@ type FinalResult = { state: 'present'; text: string } | { state: 'missing' | 'to
 export type EndObservation = { outcome: Outcome; finalResult: FinalResult; session: string | null;
   availability?: RunAvailability;
   handoffSafe?: true;
-  measuredUsage: { scope: 'conversation' | 'run'; counters: TokenCounters } | null; exit: AgentExit | null;
+  measuredUsage: AgentUsage | null; exit: AgentExit | null;
   /** What the agent said of the compaction its launch asked for. */
   compaction: CompactionOutcome | null };
 /** The result of a run whose reply cannot be read: what a failed reader said of it, else missing. */

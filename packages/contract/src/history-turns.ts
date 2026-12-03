@@ -165,7 +165,10 @@ export const taskRunStatsSchema = z.object({
   usesUnknown: count,
   /** Every Run counted, by who ran it: unlike a turn's lines, the figures of the subtree name a child's members apart. */
   models: z.array(z.object({ role: z.enum(['owner', 'member', 'child', 'childMember']), agent: z.string(),
-    modelId: z.string().nullable(), effort: z.string().nullable(), runs: count, ms: count, output: count, tokens: count,
+    modelId: z.string().nullable(), effort: z.string().nullable(),
+    /** A model the role's Runs called inside their conversation (a subagent): `runs` counts those Runs, `ms` is 0 (its
+     * time is theirs), and its tokens are not in the role's own line. */
+    called: z.boolean(), runs: count, ms: count, output: count, tokens: count,
     /** What it was used for: each request's (a member's) or report's (an owner's) first words, newest first for an owner. */
     words: z.array(z.string()) }).strict()),
   skills: z.array(z.object({ name: z.string(), calls: count }).strict()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()),

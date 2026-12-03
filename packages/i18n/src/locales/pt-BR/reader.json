@@ -688,6 +688,8 @@
     "stats": {
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
+      "calledBy": "Chamada por {{role}}",
+      "calledTime": "O tempo de uma IA chamada por outra faz parte do tempo de trabalho de quem a chamou.",
       "ended": "O tempo de trabalho inclui as execuções em andamento. O resto conta as encerradas.",
       "fewer": "Mostrar menos",
       "input": "Entrada",

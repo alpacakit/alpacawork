@@ -39,7 +39,8 @@ test('native assigned sessions, reply, usage and tool activity use only root str
     } });
   const read = native.read(resume, f.folder, exit);
   assert.deepEqual(read.outcome, { state: 'succeeded', session: 'session', result: 'synthetic reply' });
-  assert.deepEqual(read.usage, { scope: 'conversation', counters });
+  assert.deepEqual(read.usage, { scope: 'conversation', counters, models: { main: null, counters: {
+    first: { input: 7, cacheRead: 3, cacheWrite: 1, output: 1 }, second: { input: 3, cacheRead: 1, cacheWrite: 0, output: 1 } } } });
   assert.equal(read.failure, undefined);
   const stdin = new PassThrough(), channel = new AgentInputChannel<string>(stdin, native.input);
   let sent = ''; stdin.on('data', chunk => { sent += chunk; });

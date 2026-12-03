@@ -57,19 +57,21 @@ export const claudeInput: InputProtocol = {
   },
   turnEnded: (value, session) => { const row = object(value); return row.type === 'result' && ownSession(row, session); },
 };
-/** Native modelUsage is a conversation total of four disjoint classes, summed across models. */
-export function claudeUsage(value: unknown): AgentUsage | null {
-  const models = Object.values(object(value)).map(object);
+/**
+ * Native modelUsage is a conversation total of four disjoint classes per model: the conversation's own model (`main`, as
+ * its init row names it) and those of the subagents it called.
+ */
+export function claudeUsage(value: unknown, main: string | null): AgentUsage | null {
+  const models = Object.entries(object(value)).map(([name, usage]) => [name, object(usage)] as const);
   if (!models.length) return null;
-  const sum = (key: string): number | null => {
-    const counts = models.map(model => model[key]);
-    return counts.every(n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0)
-      ? (counts as number[]).reduce((a, b) => a + b, 0) : null;
-  };
-  const parsed = agentUsageSchema.safeParse({ scope: 'conversation', counters: {
-    input: sum('inputTokens'), cacheRead: sum('cacheReadInputTokens'),
-    cacheWrite: sum('cacheCreationInputTokens'), output: sum('outputTokens'),
-  } });
+  const read = (usage: Record<string, unknown>) => ({ input: usage.inputTokens, cacheRead: usage.cacheReadInputTokens,
+    cacheWrite: usage.cacheCreationInputTokens, output: usage.outputTokens });
+  const byModel = Object.fromEntries(models.map(([name, usage]) => [name, read(usage)]));
+  const counters = Object.fromEntries((['input', 'cacheRead', 'cacheWrite', 'output'] as const).map(key => {
+    const counts = Object.values(byModel).map(model => model[key]);
+    return [key, counts.every(n => typeof n === 'number') ? (counts as number[]).reduce((a, b) => a + b, 0) : null];
+  }));
+  const parsed = agentUsageSchema.safeParse({ scope: 'conversation', counters, models: { main, counters: byModel } });
   return parsed.success ? parsed.data : null;
 }
 /** `/usage`'s windows: the 5-hour session, the week, and a week per model (Fable, Opus…). Utilization is 0-100 here. */
@@ -203,7 +205,7 @@ export const claudeAdapter: AgentAdapter = {
   skillCatalogContext: input => catalogContext('claude', input),
   read(invocation, folder, exit) {
     let completion: { result: string; is_error: boolean } | null = null;
-    let usage: AgentUsage | null = null, failure: RunFailure | undefined;
+    let usage: AgentUsage | null = null, failure: RunFailure | undefined, main: string | null = null;
     // When the limit that refused the turn lifts: its own event comes just before the error words.
     let resetsAt: string | undefined;
     // The API error said in the turn now open; a turn's result ends it.
@@ -220,7 +222,8 @@ export const claudeAdapter: AgentAdapter = {
       if (invocation.session !== null && (row.session_id == null || row.session_id === invocation.session))
         tools.observe(claudeActivity(row, ''));
       if (!ownSession(row, invocation.session)) return;
-      if (row.type === 'system' && row.subtype === 'init') { completion = null; usage = null; failure = undefined; resetsAt = undefined; said = undefined; }
+      if (row.type === 'system' && row.subtype === 'init') { completion = null; usage = null; failure = undefined; resetsAt = undefined; said = undefined;
+        main = typeof row.model === 'string' && row.model ? row.model : null; }
       if (row.type === 'rate_limit_event' && object(row.rate_limit_info).status === 'rejected') resetsAt = resetTime(object(row.rate_limit_info).resetsAt) ?? undefined;
       if (row.type === 'assistant' && row.is_api_error_message === true) {
         completion = null;
@@ -229,7 +232,7 @@ export const claudeAdapter: AgentAdapter = {
           .map(part => object(part).text).join('\n') : undefined, resetsAt);
       }
       if (row.type !== 'result') return;
-      usage = claudeUsage(row.modelUsage);
+      usage = claudeUsage(row.modelUsage, main);
       if (typeof row.result === 'string' && typeof row.is_error === 'boolean') {
         completion = { result: row.result, is_error: row.is_error };
         // A general terminal ("Request failed.") does not hide the recognized error its own turn already said.

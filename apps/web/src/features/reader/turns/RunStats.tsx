@@ -45,7 +45,7 @@ export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: d
   const line = own.data?.stats;
   if (!line || !line.runs) return line ? null : <div ref={box} className={HEAD}>{offline ? <ReadNote kind="absent" /> : ready && <RegionSkeleton shape="figures" />}</div>;
   // The other choice's figures stand, faded, until its own are read: the box keeps its height.
-  const owner = line.models.find(model => model.role === "owner"), waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
+  const owner = line.models.find(model => model.role === "owner" && !model.called), waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
   return <div ref={box} data-run-stats>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Worked taskId={taskId} ended={line.ms} /></span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Rising value={sum(line.tokens)} say={value => t("turns.stats.tokens", { tokens: tokenText(value) })} /></span>
@@ -60,7 +60,7 @@ export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: d
 });
 
 /** Which rows the opened figures have: the box grows or shrinks to them as they change. */
-const modelKey = (model: TaskRunStats["models"][number]) => `${model.role}${model.agent}${model.modelId}${model.effort}`;
+const modelKey = (model: TaskRunStats["models"][number]) => `${model.role}${model.agent}${model.modelId}${model.effort}${model.called}`;
 const rowsIn = (stats: TaskRunStats) => [...stats.models.map(modelKey).sort(), ...stats.skills.map(each => each.name).sort(), ...stats.mcp.map(each => each.name).sort(), stats.tokensUnknown > 0, stats.usesUnknown > 0].join();
 const Tokens = ({ value }: { value: number }) => <Rising value={value} say={tokenText} />;
 
@@ -81,7 +81,7 @@ function Worked({ taskId, ended, below = false }: { taskId: string; ended: numbe
 const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRunStats; taskId: string; below: boolean }) {
   const { t } = useTurnWords();
   const models = [...stats.models].sort((a, b) => b.tokens - a.tokens), most = Math.max(1, ...models.map(model => model.tokens));
-  const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
+  const notes = [stats.models.some(model => model.called) && t("turns.stats.calledTime"), stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
   return <div className="mt-3 flex flex-col gap-5">
     <section className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3"><h3 className={`${TITLE} pb-1.5`}>{t("turns.stats.models")}</h3><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.time")}</span><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.tokens")}</span><span />
       <ul className={`${ROW} m-0 list-none p-0`}>{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}
@@ -107,8 +107,9 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
   const { t } = useTurnWords(), { t: tree } = useTranslation("tree");
   const [open, setOpen] = useState(false), first = model.words[0];
   const role = t(`reportFeed.row.party.${model.role === "owner" ? "self" : model.role === "child" ? "child" : "member"}`);
-  const inside = <><span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="font-semibold text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span><span className="whitespace-nowrap text-soft">{t("turns.stats.roleRuns", { role, count: model.runs })}</span></span>
-    <span className={`${NUMBER} text-soft`}><Said of="time" />{workTimeWords(model.ms, tree)}</span><span className={`${NUMBER} text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
+  // A model called inside a conversation has no time of its own: it is the caller's.
+  const inside = <><span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="font-semibold text-ink">{model.called ? shortModel(model.modelId ?? model.agent) : agentModelName(model.modelId, model.effort, model.agent).full}</span><span className="whitespace-nowrap text-soft">{model.called ? t("turns.stats.calledBy", { role }) : t("turns.stats.roleRuns", { role, count: model.runs })}</span></span>
+    <span className={`${NUMBER} text-soft`}>{!model.called && <><Said of="time" />{workTimeWords(model.ms, tree)}</>}</span><span className={`${NUMBER} text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
     <span className="flex h-4.5 w-3.5 items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span>
     <span className="col-span-3 mt-1.5"><Share of={model.tokens} most={most} /></span>
     {first && !open && <span className="col-span-3 mt-1.5 truncate text-soft">{first}</span>}</>;

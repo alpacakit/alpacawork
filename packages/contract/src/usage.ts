@@ -1,6 +1,6 @@
 /** Run intervals and additive usage shared by CLI and browser views. */
 import type { ControlRunDTO } from './control-contract.js';
-import { TOKEN_COUNTER_KEYS, type ReadRunRecord, type TokenCounters } from './run-contract.js';
+import { TOKEN_COUNTER_KEYS, type ReadRunRecord, type RunUsage, type TokenCounters } from './run-contract.js';
 
 type TimedRun = Pick<ControlRunDTO, 'startedAt' | 'endedAt' | 'state'>;
 
@@ -74,4 +74,15 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
     tokens = addTokenCounters(tokens, usage.tokens);
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
+}
+
+/**
+ * A Run's tokens by the model that spent them: its conversation's own, and each model it called inside the conversation
+ * (subagents). Where the agent gave no split, they are all its own.
+ */
+export function runTokenShares(usage: Pick<RunUsage, 'run' | 'models'> | null): { own: TokenCounters | null; called: { model: string; tokens: TokenCounters }[] } {
+  const split = usage?.models?.run, main = usage?.models?.main;
+  if (!usage?.run || !split || !main || !split[main]) return { own: usage?.run ?? null, called: [] };
+  return { own: split[main], called: Object.entries(split).filter(([model, tokens]) => model !== main && totalTokenCounters(tokens) > 0)
+    .map(([model, tokens]) => ({ model, tokens })) };
 }

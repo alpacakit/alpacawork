@@ -188,10 +188,20 @@ export const tokenCountersSchema = z.object({
 }).strict();
 export type TokenCounters = z.infer<typeof tokenCountersSchema>;
 export const TOKEN_COUNTER_KEYS = tokenCountersSchema.keyof().options;
+/** Counters by the model that spent them (the agent's own model names). */
+export const modelTokensSchema = z.record(z.string().min(1).max(200), tokenCountersSchema);
+export type ModelTokens = z.infer<typeof modelTokensSchema>;
 export const runUsageSchema = z.object({
   conversation: tokenCountersSchema.nullable(),
   run: tokenCountersSchema.nullable(),
   includesEarlier: z.boolean(),
+  /**
+   * The same counters split by model, when the agent reports them: `main` is the conversation's own model; the others
+   * worked inside it (subagents the agent called). Each scope adds up to its counters above, and is null where they
+   * cannot be split.
+   */
+  models: z.object({ main: z.string().min(1).max(200).nullable(), conversation: modelTokensSchema.nullable(),
+    run: modelTokensSchema.nullable() }).strict().optional(),
 }).strict();
 export type RunUsage = z.infer<typeof runUsageSchema>;
 /** How many compactions a Run keeps: its agent's latest ones. */

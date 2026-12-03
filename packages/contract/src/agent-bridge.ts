@@ -3,13 +3,15 @@
  * and what the tool ran and got back as written, up to the limit a step's opened text has.
  */
 import { z } from 'zod';
-import { tokenCountersSchema } from './run-contract.js';
+import { modelTokensSchema, tokenCountersSchema } from './run-contract.js';
 import type { RunFailure } from './run-failure.js';
 import type { ContextUpdate } from './agent-context.js';
 import { RUN_STEP_FULL_TEXT_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, runStepLineSchema, runStepTextSchema } from './work-contract.js';
 import { clipRunText, runTextCodePoints } from './work-preview.js';
 
-export const agentUsageSchema = z.object({ scope: z.enum(['conversation', 'run']), counters: tokenCountersSchema }).strict();
+/** `models`: the counters split by model, in the same scope; `main` is the conversation's own model (see RunUsage). */
+export const agentUsageSchema = z.object({ scope: z.enum(['conversation', 'run']), counters: tokenCountersSchema,
+  models: z.object({ main: z.string().min(1).max(200).nullable(), counters: modelTokensSchema }).strict().optional() }).strict();
 export type AgentUsage = z.infer<typeof agentUsageSchema>;
 /** Compact the conversation before this instruction: the agent summarizes its history with its own model. `instructions`
  * is what the summary should keep in focus, for an agent that takes it (AdapterDescription.compaction). */

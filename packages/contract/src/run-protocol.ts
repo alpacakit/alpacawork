@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { agentInvocationSchema } from './agent-launch.js';
+import { agentUsageSchema } from './agent-bridge.js';
 import { runAvailabilitySchema } from './run-failure.js';
 import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
@@ -54,11 +55,9 @@ export const UNSETTLED_INPUT_STATES = ['reserved', 'attempted', 'uncertain'] as 
 export const AWAITING_RECEIPT_STATES = ['attempted', 'uncertain'] as const satisfies readonly RunInputState[];
 export const inputUnsettled = (state: unknown): boolean => (UNSETTLED_INPUT_STATES as readonly unknown[]).includes(state);
 export const inputAwaitsReceipt = (state: unknown): boolean => (AWAITING_RECEIPT_STATES as readonly unknown[]).includes(state);
-const counters = z.object({ input: z.number().int().nonnegative().safe(), cacheRead: z.number().int().nonnegative().safe(),
-  cacheWrite: z.number().int().nonnegative().safe(), output: z.number().int().nonnegative().safe() }).strict();
 export const observationSchema = z.object({
   outcome: z.object({ state: z.enum(['succeeded', 'failed', 'cancelled', 'needs_review']), reason: z.string().nullable() }).strict(),
-  session: z.string().nullable(), measuredUsage: z.object({ scope: z.enum(['conversation', 'run']), counters }).strict().nullable(),
+  session: z.string().nullable(), measuredUsage: agentUsageSchema.nullable(),
   availability: runAvailabilitySchema.optional(),
   handoffSafe: z.literal(true).optional(),
   exit: z.object({ code: z.number().int().nullable(), signal: z.string().nullable() }).strict().nullable(),

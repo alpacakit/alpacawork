@@ -1,5 +1,6 @@
 /** Serve commits a manager's final observation against the current conversation totals. */
 import type { RunUsage,RuntimeRunRecord,TokenCounters } from '@alpacawork/contract/run';
+import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import type { RunTransaction } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
 import { TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
@@ -7,16 +8,35 @@ import { captureAnswerFiles } from '../coordinator/answer-files.js';
 import type { AnswerFile } from '@alpacawork/contract';
 export { terminateAgent } from './termination.js';
 import type { EndObservation } from './result-observation.js';
-/** The transaction sees the preceding committed conversation total. */
-function runUsage(run: RuntimeRunRecord, observed: { scope: 'conversation' | 'run'; counters: TokenCounters }, tx: RunTransaction): RunUsage {
-  if (observed.scope === 'run') {
-    const previous = run.resumes === null ? null : tx.runtimeGet(run.resumes)?.usage?.conversation;
-    const conversation = run.resumes === null ? observed.counters : previous &&
-      Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => [key, previous[key] + observed.counters[key]])) as TokenCounters;
-    const valid = conversation && TOKEN_COUNTER_KEYS.every(key => Number.isSafeInteger(conversation[key]));
-    return { conversation: valid ? conversation : null, run: observed.counters, includesEarlier: false };
+type Counts = Record<string, TokenCounters>;
+/** `later` plus (1) or less (-1) `earlier`, model by model; null when a model of `earlier` is gone or a count goes wrong. */
+function step(later: Counts, earlier: Counts, sign: 1 | -1): Counts | null {
+  if (sign === -1 && Object.keys(earlier).some(model => !(model in later))) return null;
+  const out: Counts = {};
+  for (const model of new Set([...Object.keys(later), ...Object.keys(earlier)])) {
+    const counts = Object.fromEntries(TOKEN_COUNTER_KEYS.map(key =>
+      [key, (later[model]?.[key] ?? 0) + sign * (earlier[model]?.[key] ?? 0)])) as TokenCounters;
+    if (!TOKEN_COUNTER_KEYS.every(key => Number.isSafeInteger(counts[key]) && counts[key] >= 0)) return null;
+    out[model] = counts;
   }
-  const conversation = observed.counters;
+  return out;
+}
+const one = (counts: TokenCounters | null | undefined): Counts | null => counts ? { all: counts } : null;
+
+/**
+ * The transaction sees the preceding committed conversation total. The counters and their split by model take one
+ * rule: a Run's own share is its conversation total less the one before it (or, measured per Run, the reverse). A split
+ * is left unknown where the one before it is.
+ */
+function runUsage(run: RuntimeRunRecord, observed: AgentUsage, tx: RunTransaction): RunUsage {
+  const byModel = observed.models?.counters;
+  if (observed.scope === 'run') {
+    const previous = run.resumes === null ? null : tx.runtimeGet(run.resumes)?.usage ?? null;
+    const sum = (now: Counts, before: Counts | null) => run.resumes === null ? now : before && step(now, before, 1);
+    return { conversation: sum(one(observed.counters)!, one(previous?.conversation))?.all ?? null, run: observed.counters,
+      includesEarlier: false,
+      ...byModel && { models: { main: observed.models!.main, conversation: sum(byModel, previous?.models?.conversation ?? null), run: byModel } } };
+  }
   let predecessor = run.resumes === null ? null : tx.runtimeGet(run.resumes);
   const includesEarlier = predecessor !== null && predecessor.usage === null ||
     run.resumes !== null && predecessor === null;
@@ -25,9 +45,10 @@ function runUsage(run: RuntimeRunRecord, observed: { scope: 'conversation' | 'ru
     seen.add(predecessor.id);
     predecessor = tx.runtimeGet(predecessor.resumes);
   }
-  const previous = predecessor?.usage?.conversation;
-  const delta = Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => [key, conversation[key] - (previous?.[key] ?? 0)])) as TokenCounters;
-  return { conversation, run: TOKEN_COUNTER_KEYS.every(key => delta[key] >= 0) ? delta : null, includesEarlier };
+  const previous = predecessor?.usage ?? null;
+  return { conversation: observed.counters, run: step(one(observed.counters)!, one(previous?.conversation) ?? {}, -1)?.all ?? null, includesEarlier,
+    ...byModel && { models: { main: observed.models!.main, conversation: byModel,
+      run: previous === null ? byModel : previous.models?.conversation ? step(byModel, previous.models.conversation, -1) : null } } };
 }
 
 /**
