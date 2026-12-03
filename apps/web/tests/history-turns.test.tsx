@@ -1,7 +1,7 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { askedOf, dialogueRows, feedTurns, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
-import type { HistoryRow } from "../src/domain/history-rows";
+import { namesRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -139,8 +139,6 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   expect(rail[1]).toMatchObject({ verdicts: false, confirmedAbove: true });
   // The work starts when it was asked for: the time of what handed it on.
   expect(rail[2]).toMatchObject({ part: "work", at: at(1) });
-  // Who each went to wrote the row right above it, so the rail says who; the newest went to nobody above it.
-  expect(rail.map(place => place.toAbove)).toEqual([false, true, true, true]);
   // Until the report comes the work stands on the rail above your words, the owner's: your words hand it on.
   const [going] = feedTurns([ask], new Map([["t", head("b")]]));
   expect(turnRail(going!, self, true).map(place => [place.row?.key ?? place.part, place.hands, place.fed])).toEqual([["work", false, true], ["ask", true, false]]);
@@ -180,8 +178,6 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   // Your words hand up to the reply, the reply to the instruction, the instruction to the work and the work to its report.
   expect(rail.map(place => place.hands)).toEqual([false, false, true, true, false, true, true]);
   expect(rail.map(place => place.fed)).toEqual([false, true, true, false, true, true, false]);
-  // The reply went to you, not to the Coordinator above it: its head still names you.
-  expect(rail.map(place => place.toAbove)).toEqual([false, false, true, true, false, false, true]);
   // Each row is the record with only its own part: the reply is the Coordinator's to you, your words are yours alone.
   const { words, reply } = dialogueRows(ask)!;
   expect(reply).toMatchObject({ key: "reply:ask", report: { key: "ask", text: "", description: "I asked the owner." }, flow: { from: coordinator, to: you }, name: { ends: [{ party: "coordinator" }, { party: "you" }] } });
@@ -203,4 +199,15 @@ test("a turn's rail: work going on now is the newest of its turn, at its top, wh
   expect(rail.map(place => [place.row?.key ?? place.part, place.hands, place.fed])).toEqual([["work", false, true], ["answer", true, true], ["asked", true, true], ["ask", true, false]]);
   // How a result was taken waits for the work to end.
   expect(rail.some(place => place.part === "record" && place.verdicts)).toBe(false);
+});
+
+test("a row's head names who it went to only where its kind does not say it", () => {
+  const you = { party: "you" } as const, coordinator = { party: "coordinator" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const member = { ...owner, role: "member" } as const, child = { party: "child", taskId: "T2" } as const, parent = { party: "parent", taskId: "T0" } as const;
+  const names = (from: object, to: object | null, report: object = {}) => namesRecipient({ flow: { from, to }, report } as never);
+  // Your words to the Coordinator, its reply to you, its instruction to this Task's owner, the owner's report to you: never.
+  expect([names(you, coordinator), names(coordinator, you), names(coordinator, owner), names(owner, you), names(owner, owner)]).toEqual([false, false, false, false, false]);
+  // To another Task, to a member, a member's report to its owner, and the AI a stopped Run was carried on to: always.
+  expect([names(coordinator, child), names(owner, parent), names(you, member), names(member, owner), names(owner, owner, { carriedOn: true })]).toEqual([true, true, true, true, true]);
+  expect(names(owner, null)).toBe(false);
 });

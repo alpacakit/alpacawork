@@ -47,6 +47,18 @@ export function rowName({ from, to }: Flow, agent?: (end: FlowEnd, side: 'from' 
 }
 
 
+/**
+ * Whether a row's head names who it went to: only where that is not who its kind goes to anyway. You, the Coordinator
+ * (your words) and this Task's owner (an instruction, a change, a confirmation) are where a row goes unless it says
+ * otherwise, and following the rail up shows them; another Task, a member, a member's report to its owner, and the
+ * AI a stopped Run's request was carried on to are named. A screen reader, which follows no rail, hears both ends.
+ */
+export function namesRecipient({ flow: { from, to }, report }: Pick<HistoryRow, 'flow' | 'report'>): boolean {
+  if (!to || report.carriedOn) return !!to;
+  if (to.party === 'you' || to.party === 'coordinator') return false;
+  return to.party !== 'self' || to.role === 'member' || from.role === 'member';
+}
+
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
   if (!a || !b) return !a && !b;

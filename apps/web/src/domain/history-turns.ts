@@ -222,14 +222,14 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
 /**
  * A place on a turn's rail, newest first. Each says whether what is right under it handed it what it says (`fed`: its
  * line stops short there) and whether it handed what it says on to what is right above it (`hands`: its line runs up to
- * that with a head). `toAbove`: whoever it went to wrote what stands right above it, so the rail says who that was.
+ * that with a head).
  * A record (`record`) says whether it is the Coordinator's instruction passing on your words (`passed`), that your
  * confirmation stands right above it (`confirmedAbove`), and that how the turn's result was taken stands under it
  * (`verdicts`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's work (`work`)
  * is the owner's row of its own, from `at`: under the report or question it produced, or, until one comes, above the
  * record it is of.
  */
-export type RailPlace = { hands: boolean; fed: boolean; toAbove: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; confirmedAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; confirmedAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 
 type Placed = { part: "record"; row: HistoryRow; passed: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
@@ -255,10 +255,10 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     if (worked && (row === end || row === lead && standing)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
-  const toAbove = items.map((_, at) => at > 0 && handedUp(flows[at]!, flows[at - 1]!));
-  const hands = items.map((each, at) => { const above = items[at - 1]; return toAbove[at]! || each.part === "reply" && above?.part === "record" && above.passed; });
+  const hands = items.map((each, at) => { const above = items[at - 1];
+    return at > 0 && handedUp(flows[at]!, flows[at - 1]!) || each.part === "reply" && above?.part === "record" && above.passed; });
   return items.map((each, at): RailPlace => {
-    const joins = { hands: hands[at]!, fed: !!hands[at + 1], toAbove: toAbove[at]! };
+    const joins = { hands: hands[at]!, fed: !!hands[at + 1] };
     // The work starts when what is right under it handed it on, else when the turn did.
     if (each.part === "work") return { ...each, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { ...each, ...joins };

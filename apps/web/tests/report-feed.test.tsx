@@ -128,7 +128,7 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   expect(said(reply)).toBe("From Coordinator to You · Reply");
   expect(said(words)).toBe("From You to Coordinator · Conversation");
   expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  // Who your words went to wrote the row above: the head names only you, and the rail says the rest.
+  // Your words go to the Coordinator, its reply to you: neither head names who it went to, and the rail says it.
   expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
   // Each row's line is its own party's, your words' all the way down.
   expect(reply.className).toContain("--party-coordinator");
@@ -144,8 +144,7 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   // Folded, the reply's first line is its words; opened, your words are said whole, and the address is the dialogue's.
   fireEvent.click(reply.querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(reply.querySelector("[data-row-words]")?.textContent).toBe("Check results"));
-  // It went to you, not to whoever wrote the row above it: its head names both.
-  expect([...reply.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator", "you"]);
+  expect([...reply.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   expect(useViewStore.getState().event).toBeNull();
   fireEvent.click(words.querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(words.querySelector("[data-row-said-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
@@ -214,12 +213,12 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   expect(row.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
   expect(said(row)).toBe("Owner: · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
-  // The instruction hands up to the work, and the work to its report; the instruction does not name who it went to.
+  // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
   const instruction = row.nextElementSibling!;
   for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
-  // The report is the newest row, standing open: who it went to has no row above, so it names them.
-  expect([...row.previousElementSibling!.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self", "you"]);
+  // The report, standing open, goes to you as a report does: it names only the owner.
+  expect([...row.previousElementSibling!.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self"]);
   // The instruction's way to the work opens it. Open, it too names only who it came from.
   fireEvent.click(instruction.querySelector("button[aria-expanded]")!);
   fireEvent.click(await waitFor(() => instruction.querySelector<HTMLElement>("[data-instruction-work]")!));
