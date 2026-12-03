@@ -44,19 +44,23 @@ test("an item that follows a global check names it and this project's way of che
     status: "unchecked" as const, ngs: 0, events: [] };
   const followed = { ...item, id: "C1", text: "Unit tests pass", howText: "Run pnpm test:web",
     source: { kind: "catalog" as const, check: "K12", project: "P1", revision: 2, catalogRevision: 3, global: { check: "K50", revision: 1 } } };
+  const commandOnly = { ...item, id: "C3", text: "Suite passes", command: "suite-target",
+    source: { kind: "catalog" as const, check: "K14", project: "P1", revision: 1, catalogRevision: 3, global: { check: "K13", revision: 1 } } };
   const own = { ...item, id: "C2", text: "Lint passes", source: { kind: "catalog" as const, check: "K13", project: "P1", revision: 1, catalogRevision: 3 } };
-  const summary = { unchecked: 2, ok: 0, ng: 0, excluded: 0 };
-  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own] }] });
+  const summary = { unchecked: 3, ok: 0, ng: 0, excluded: 0 };
+  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own, commandOnly] }] });
   const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
     <Today.Provider value={0}><ChecklistLine taskId="T1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
   (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
-  await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(2));
-  const [first, second] = [...container.querySelectorAll("li li")] as HTMLElement[];
+  await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(3));
+  const [first, second, third] = [...container.querySelectorAll("li li")] as HTMLElement[];
   expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));
-  for (const row of [first!, second!]) row.querySelector("button")!.click();
+  for (const row of [first!, second!, third!]) row.querySelector("button")!.click();
   await waitFor(() => expect(first!.textContent).toContain("turns.checklist.follows K50"));
-  expect(first!.textContent).toContain("turns.checklist.howHereRun pnpm test:web");
+  expect(first!.textContent).toContain("turns.checklist.howHereRun pnpm test:webpnpm test");
+  expect(third!.textContent).toContain("turns.checklist.follows K13");
+  expect(third!.textContent).toContain("turns.checklist.howHeresuite-target");
   expect(second!.textContent).not.toContain("turns.checklist.follows");
   expect(second!.textContent).not.toContain("turns.checklist.howHere");
 });

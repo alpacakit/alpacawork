@@ -88,7 +88,9 @@ function Check({ item, senders }: { item: Item; senders: Senders }) {
       <p className="m-0 text-soft">{t("turns.checklist.pass")}</p>
       <p className="m-0 mb-2 whitespace-pre-wrap text-ink">{item.pass}</p>
       <p className="m-0 mb-2 text-soft">{t("turns.checklist.howLabel")}<span className="text-ink">{t(`turns.checklist.how.${item.how}`)}</span></p>
-      {item.howText && <p className="m-0 mb-2 text-soft">{t("turns.checklist.howHere")}<span className="whitespace-pre-wrap text-ink">{item.howText}</span></p>}
+      {global && (item.howText || item.command) && <p className="m-0 mb-2 text-soft">{t("turns.checklist.howHere")}
+        {item.howText && <span className="whitespace-pre-wrap text-ink">{item.howText}</span>}
+        {item.command && <code className={`${item.howText ? "block " : ""}font-mono break-all whitespace-pre-wrap text-ink`}>{item.command}</code>}</p>}
       {item.reason && <p className="m-0 mb-2 text-soft">{t("turns.checklist.reason", { reason: item.reason })}</p>}
       <ol className="m-0 flex list-none flex-col gap-1 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol>
     </div></DisclosureBody></li>;
