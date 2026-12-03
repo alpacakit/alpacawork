@@ -105,7 +105,7 @@ function Sent({ event, senders }: { event: Event; senders: Senders }) {
       {who && <span className="text-soft">{who}</span>}
       {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
       {event.uncounted && <span className="text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</span>
-    {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono break-all whitespace-pre-wrap text-ink">{trial.argv.map(shellWord).join(" ")}</code>
+    {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono break-all whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span className="whitespace-nowrap">{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
       <span className={`whitespace-nowrap ${trial.dirty === true ? "font-semibold text-ink" : ""}`}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
@@ -114,10 +114,14 @@ function Sent({ event, senders }: { event: Event; senders: Senders }) {
   </li>;
 }
 
-/** Words a shell reads as its own syntax wherever they stand, so typed bare they would not run as the test did. */
+/** Words a shell reads as its own syntax where a command starts, so typed bare there they would not run as the test did. */
 const RESERVED = new Set(["!", "[[", "]]", "{", "}", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while"]);
-/** An argument as a shell would need it typed, so spaces, empty ones and reserved words keep what they were. */
-export const shellWord = (word: string) => /^[\w@%+=:,./-]+$/u.test(word) && !RESERVED.has(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+/**
+ * A test's command as a shell would need it typed to run the same: spaces and empty arguments keep their bounds, and a
+ * command named like a reserved word or an assignment (`name=value`) is quoted so it still runs as the command.
+ */
+export const shellCommand = (argv: readonly string[]) => argv.map((word, at) =>
+  /^[\w@%+=:,./-]+$/u.test(word) && !(at === 0 && (RESERVED.has(word) || word.includes("="))) ? word : `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 
 /** Who sent an event, as the Run was launched: its seat then and its model. */
 function useSender(run: string | null, senders: Senders): string | null {

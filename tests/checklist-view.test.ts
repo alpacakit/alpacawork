@@ -30,7 +30,9 @@ test('a result sent for an earlier round or after exclusion stays in the history
   assert.deepEqual(Object.keys(view.senders).sort(), ['R1', 'R2']);
   assert.equal(view.senders.R2!.role, 'worker');
   assert.equal(view.senders.R2!.modelId, 'fable');
-  // A sender read back after a failed read changes the version, so the screen reads the list again.
-  assert.equal(checklistVersion(events, runs), '6:2');
-  assert.equal(checklistVersion(events, runs.slice(0, 1)), '6:1');
+  // A sender read back after a failed read, or one lost, changes the version, so the screen reads the list again.
+  assert.equal(checklistVersion(events, runs), '6:R1,R2');
+  assert.equal(checklistVersion(events, runs.slice(0, 1)), '6:R1');
+  // One sender read back as another is lost names as many, and still another version.
+  assert.equal(checklistVersion(events, runs.slice(1, 2)), '6:R2');
 });

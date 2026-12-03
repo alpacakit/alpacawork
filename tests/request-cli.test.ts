@@ -391,7 +391,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const checks = shown.groups.flatMap((group: { items: { id: string; ngs: number; events: { seq: number }[] }[] }) => group.items);
   assert.deepEqual(checks.map((item: { id: string; ngs: number }) => [item.id, item.ngs]), [['C1', 0], ['C2', 1]]);
   const history = await screen(`/api/task/history?task=${task}&mode=latest`);
-  assert.equal(history.checklist, `${Math.max(...checks.flatMap((item: { events: { seq: number }[] }) => item.events.map(event => event.seq)))}:${Object.keys(shown.senders).length}`);
+  assert.equal(history.checklist, `${Math.max(...checks.flatMap((item: { events: { seq: number }[] }) => item.events.map(event => event.seq)))}:${Object.keys(shown.senders).sort().join(',')}`);
 
   const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {

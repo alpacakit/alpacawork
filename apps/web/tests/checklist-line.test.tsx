@@ -9,7 +9,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { ChecklistLine, shellWord } from "@/features/reader/turns/ChecklistLine";
+import { ChecklistLine, shellCommand } from "@/features/reader/turns/ChecklistLine";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 
 afterEach(() => { cleanup(); read.checklist.mockReset(); });
@@ -34,5 +34,6 @@ test("a list History moved past that could not be read again says so, rather tha
 });
 
 test("a test's command reads as a shell would need it typed to run the same", () => {
-  expect(["time", "-v", "true", "my app", "", "it's"].map(shellWord).join(" ")).toBe(`'time' -v true 'my app' '' 'it'\\''s'`);
+  expect(shellCommand(["time", "-v", "true", "my app", "", "it's", "a=b"])).toBe(`'time' -v true 'my app' '' 'it'\\''s' a=b`);
+  expect(shellCommand(["fixture=trial", "--run"])).toBe(`'fixture=trial' --run`);
 });

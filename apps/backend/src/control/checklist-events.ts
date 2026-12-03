@@ -92,12 +92,12 @@ const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]
 };
 
 /**
- * What `checklistView` answers changes with: the last event and how many senders it can name (a Run read back after a
- * failed read names one more). Absent while there is no event.
+ * What `checklistView` answers changes with: the last event and which senders it can name (a Run read back after a
+ * failed read, or one no longer read). Absent while there is no event.
  */
 export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[]): string | undefined {
   const last = events.at(-1);
-  return last && `${last.seq}:${sendersOf(events, runs).length}`;
+  return last && `${last.seq}:${sendersOf(events, runs).map(run => run.id).sort().join(',')}`;
 }
 
 export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {
