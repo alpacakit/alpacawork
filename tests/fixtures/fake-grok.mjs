@@ -38,10 +38,18 @@ if (prompt === 'auto-compact') {
   emit({ type: 'auto_compact_completed' });
   usage(7_000);
 }
+if (prompt === 'measured') {
+  const usage = (messageId, output_tokens) => emit({ type: 'usage', messageId,
+    usage: { input_tokens: 1, output_tokens, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } });
+  usage('reply-1', 4);
+  usage('reply-1', 4);
+  usage('reply-2', 4);
+  usage('reply-3', 0);
+}
 if (prompt === 'disconnect') process.exit(1);
 if (prompt === 'no-end') process.exit(0);
 if (prompt === 'truncated') { process.stdout.write('{'); process.exit(0); }
 emit({ type: 'end', stopReason: prompt === 'refused' ? 'refusal' : 'end_turn',
-  sessionId: prompt === 'wrong-session' ? 'wrong' : session, usage: { input_tokens: 1, output_tokens: 2 } });
+  sessionId: prompt === 'wrong-session' ? 'wrong' : session, usage: { input_tokens: 1, output_tokens: prompt === 'measured' ? 8 : 2 } });
 if (prompt === 'after-end') emit({ type: 'text', data: 'late' });
 process.exit(prompt === 'false-success' ? 1 : 0);

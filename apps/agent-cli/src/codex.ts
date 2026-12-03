@@ -79,7 +79,7 @@ export class CodexRuntime implements Runtime {
   private endedTurns = new Set<string>();
   private lastMessage = '';
   private usage: AgentUsage | null = null;
-  private previousOutput: number | null;
+  private readonly outputTotals = new Map<string, number>();
   private turnCount = 0;
   private lastFailed = false;
   private closing = false;
@@ -87,7 +87,6 @@ export class CodexRuntime implements Runtime {
 
   constructor(args: string[], private readonly io: RuntimeIO, private readonly command: string) {
     this.options = withUsage(USAGE, () => parseOptions(args));
-    this.previousOutput = this.options.resume === null ? 0 : null;
   }
 
   idle(): boolean { return this.turnId === null; }
@@ -149,6 +148,7 @@ export class CodexRuntime implements Runtime {
       : await this.request('thread/resume', { ...thread, threadId: this.options.resume });
     if (this.options.resume && opened.thread.id !== this.options.resume) throw new Error('Codex resumed a different thread than requested');
     this.threadId = opened.thread.id;
+    if (this.options.resume === null) this.outputTotals.set(this.threadId, 0);
     this.io.emit({ type: 'thread.started', thread_id: this.threadId });
   }
 
@@ -225,7 +225,17 @@ export class CodexRuntime implements Runtime {
   }
   private notify(message: Message): void {
     const params = message.params ?? {};
-    // app-server also reports the threads of sub-agents this thread spawns; only this thread's turn is the Run's.
+    if (message.method === 'thread/tokenUsage/updated') {
+      // Output from the app-server's subagent threads belongs to the Run too. Its context belongs to the root.
+      if (typeof params.threadId === 'string' && params.threadId) this.observeOutput(params.threadId, params.tokenUsage);
+      if (params.threadId === this.threadId) {
+        this.usage = codexUsage(params.tokenUsage?.total);
+        const context = codexContext(params.tokenUsage);
+        if (context && this.compactedFill) this.compactedFill.context = context;
+        else if (context) this.io.emit({ type: 'context.updated', context });
+      }
+      return;
+    }
     if (params.threadId !== this.threadId) return;
     if (this.compaction && this.compacting(message.method, params)) return;
     if (message.method === 'turn/started') {
@@ -246,18 +256,6 @@ export class CodexRuntime implements Runtime {
         else this.endCompaction(true);
       }
       this.io.emit({ type: message.method === 'item/started' ? 'item.started' : 'item.completed', item: boundaryItem(snake(String(item.type)), item) });
-    } else if (message.method === 'thread/tokenUsage/updated') {
-      this.usage = codexUsage(params.tokenUsage?.total);
-      const total = callTokens(params.tokenUsage?.total?.outputTokens);
-      if (total !== null) {
-        const previous = this.previousOutput;
-        this.previousOutput = total;
-        if (this.turnId !== null && !this.compaction && previous !== null && total > previous)
-          this.io.emit({ type: 'model.output', tokens: total - previous });
-      }
-      const context = codexContext(params.tokenUsage);
-      if (context && this.compactedFill) this.compactedFill.context = context;
-      else if (context) this.io.emit({ type: 'context.updated', context });
     } else if (message.method === 'turn/completed') {
       const turn = params.turn ?? {};
       this.endedTurns.add(turn.id);
@@ -278,6 +276,19 @@ export class CodexRuntime implements Runtime {
     } else if (message.method === 'error') {
       this.io.emit({ type: 'error', message: params.error?.message ?? params.message ?? 'error' });
     }
+  }
+
+  private observeOutput(threadId: string, value: unknown): void {
+    const usage = usageRecord(value);
+    const total = callTokens(usageRecord(usage.total).outputTokens);
+    if (total === null) return;
+    const previous = this.outputTotals.get(threadId);
+    this.outputTotals.set(threadId, total);
+    if (this.turnId === null || this.compaction || (previous === undefined && threadId === this.options.resume)) return;
+    // A newly observed fork can inherit its parent's total. Only its latest response is new on the first observation.
+    const latest = callTokens(usageRecord(usage.last).outputTokens);
+    const tokens = previous === undefined ? Math.min(total, latest ?? 0) : total - previous;
+    if (tokens > 0) this.io.emit({ type: 'model.output', tokens });
   }
 
   /** Whether a notification belongs to the compaction turn: it starts no Run turn, shows no items and ends in the compaction's result. */

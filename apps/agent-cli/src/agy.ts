@@ -128,10 +128,10 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (state !== 'DONE') return;
     // A checkpoint in a regular turn does not establish that the conversation compacted.
     if (type === 'checkpoint' && active.purpose.kind === 'compaction') active.checkpoint = true;
+    const usage = usageRecord(step.usage);
+    const output = callTokens(usage.output_tokens);
+    if (output !== null) this.emit(active, { type: 'model.output', tokens: output });
     if (type === 'agent_response') {
-      const usage = usageRecord(step.usage);
-      const output = callTokens(usage.output_tokens);
-      if (output !== null) this.emit(active, { type: 'model.output', tokens: output });
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
       if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });
     }

@@ -15,7 +15,13 @@ import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
 type Options = { output: string | null; session: string | null; model: string | null; effort: string | null };
-type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null };
+type Active = Turn & {
+  directory: string;
+  text: string;
+  terminal: Record<string, unknown> | null;
+  error: string | null;
+  measuredResponses: Set<string>;
+};
 const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT]';
 
 /**
@@ -73,7 +79,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       { stdio: ['ignore', 'pipe', 'inherit'] });
     } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
     child.once('close', () => rmSync(directory, { recursive: true, force: true }));
-    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null };
+    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null, measuredResponses: new Set() };
   }
   private begin(active: Active): void {
     // Native streams are projected from the root session. Fresh IDs are assigned before launch.
@@ -100,8 +106,15 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         this.emit(active, { type: 'item.completed', item: { type: 'agent_message', text: event.data } });
       }
     } else if (event.type === 'usage') {
-      const context = grokContext(event.usage);
-      if (context && active.purpose.kind === 'instruction') this.io.emit({ type: 'context.updated', context });
+      const usage = usageRecord(event.usage);
+      const tokens = callTokens(usage.output_tokens);
+      const messageId = typeof event.messageId === 'string' && event.messageId ? event.messageId : null;
+      if (tokens !== null && (messageId === null || !active.measuredResponses.has(messageId))) {
+        if (messageId !== null) active.measuredResponses.add(messageId);
+        this.emit(active, { type: 'model.output', tokens });
+      }
+      const context = grokContext(usage);
+      if (context) this.emit(active, { type: 'context.updated', context });
     } else if (event.type === 'auto_compact_completed' && active.purpose.kind === 'instruction') {
       // The native stream confirms success without reporting counts. The Run uses the readings around it.
       this.io.emit({ type: 'context.updated', context: { usedTokens: null, compacted: true, compactionDetails: { automatic: true } } });

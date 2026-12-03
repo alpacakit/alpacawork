@@ -86,6 +86,14 @@ test('Grok resumes a supplied conversation without starting a replacement', asyn
   assert.equal(h.events().find(row => row.type === 'thread.started').thread_id, session);
 });
 
+test('Grok live output counts each response once without recounting the terminal total', async t => {
+  const h = setup(t);
+  h.send('one', 'measured');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [4, 4, 0]);
+});
+
 test('Grok records a successful automatic compaction with the readings around it', async t => {
   const h = setup(t);
   h.send('one', 'auto-compact'); h.child.stdin.end();

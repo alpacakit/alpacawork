@@ -94,6 +94,16 @@ test('Codex live output counts new tokens across resumed and reset conversation 
   }
 });
 
+test('Codex live output counts only new tokens from each descendant thread', async t => {
+  const h = setup(t);
+  const b = h.start([]);
+  b.send('one', JSON.stringify({ child: true }));
+  b.child.stdin.end();
+  assert.equal(await b.exited, 0, b.stderr());
+  assert.deepEqual(b.events().filter(event => event.type === 'model.output').map(event => event.tokens), [9, 3, 5, 2]);
+  assert.equal(b.events().some(event => event.type === 'context.updated'), false);
+});
+
 test('a saved image line reaches Codex as localImage beside the unchanged instruction text', async t => {
   const h = setup(t);
   const image = join(h.area, 'shot.png');

@@ -24,7 +24,12 @@ async function run(id, plan) {
     const child = 'thread-child', childTurn = `child-${id}`;
     notify('turn/started', { turn: { id: childTurn } }, child);
     notify('item/completed', { item: { type: 'agentMessage', id: `m-${childTurn}`, text: 'child reply', phase: 'final_answer' } }, child);
-    notify('thread/tokenUsage/updated', { tokenUsage: { total: { inputTokens: 999, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 9, reasoningOutputTokens: 0 } } }, child);
+    const usage = (threadId, total, last) => notify('thread/tokenUsage/updated', { turnId: childTurn,
+      tokenUsage: { total: { outputTokens: total }, last: { outputTokens: last, totalTokens: 999 } } }, threadId);
+    usage(child, 109, 9);
+    usage('thread-grandchild', 3, 3);
+    usage(child, 109, 9);
+    usage(child, 114, 5);
     notify('turn/completed', { turn: { id: childTurn, status: 'completed' } }, child);
     log({ child: 'done' });
   }

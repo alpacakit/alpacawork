@@ -43,8 +43,7 @@ export class CopilotRuntime implements Runtime {
   private waiting = new Map<string, { input: Instruction; observed: boolean; interactionId?: string }>();
   private lastMessage = '';
   /** Every model call of this process (one Run), so each turn's completion carries the Run's whole usage so far. */
-  private calls: unknown[] = [];
-  private readonly measuredCalls = new Set<string>();
+  private readonly calls = new Map<string, { outputTokens?: number }>();
   private turnCount = 0;
   private lastFailed = false;
   private health: NodeJS.Timeout | null = null;
@@ -146,22 +145,28 @@ export class CopilotRuntime implements Runtime {
     }
   }
 
+  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean): void {
+    const previous = this.calls.get(key);
+    const tokens = callTokens(usage.outputTokens);
+    if (previous && (callTokens(previous.outputTokens) !== null || tokens === null)) return;
+    this.calls.set(key, usage);
+    if (reportOutput && tokens !== null) this.io.emit({ type: 'model.output', tokens });
+  }
+
   private receive(event: SessionEvent): void {
     if (this.closing) return;
     // Sub-agents' model calls are this Run's cost too; their other events are not this conversation's. A compaction's model
     // call has no assistant.usage: its counters, in the same fields, come with its end.
     if (event.type === 'assistant.usage') {
-      this.calls.push(event.data);
       const key = event.data.apiCallId ? `call:${event.data.apiCallId}` : `event:${event.id}`;
-      const tokens = callTokens(event.data.outputTokens);
-      if (tokens !== null && !this.measuredCalls.has(key)) {
-        this.measuredCalls.add(key);
-        this.io.emit({ type: 'model.output', tokens });
-      }
+      this.observeUsage(key, event.data, true);
       return;
     }
     // Its end also says the conversation's fill after it (copilotContext).
-    if (event.type === 'session.compaction_complete' && event.data.compactionTokensUsed) this.calls.push(event.data.compactionTokensUsed);
+    if (event.type === 'session.compaction_complete' && event.data.compactionTokensUsed) {
+      const key = event.data.requestId ? `compaction:${event.data.requestId}` : `event:${event.id}`;
+      this.observeUsage(key, event.data.compactionTokensUsed, this.busy && event.data.trigger !== 'manual');
+    }
     if (event.agentId) return;
     const context = copilotContext(event.type, event.data);
     if (context) { this.io.emit({ type: 'context.updated', context }); return; }
@@ -218,7 +223,7 @@ export class CopilotRuntime implements Runtime {
     if (error) this.io.emit({ type: 'turn.failed', error: { message: error } });
     else {
       if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
-      this.io.emit({ type: 'turn.completed', usage: copilotUsage(this.calls) });
+      this.io.emit({ type: 'turn.completed', usage: copilotUsage([...this.calls.values()]) });
     }
     this.io.idle();
   }
