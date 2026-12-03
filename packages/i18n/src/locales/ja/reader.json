@@ -383,10 +383,6 @@
     "working": {
       "others_other": "ほか{{count}}人",
       "tookOver": "{{agent}} が{{reason}}で止まったため引き継ぎ"
-    },
-    "lanes": {
-      "label": "各線が表す人",
-      "task": "責任者・作業者・別のタスク"
     }
   },
   "ruleTab": {

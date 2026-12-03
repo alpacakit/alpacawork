@@ -104,6 +104,7 @@ test('the detail review stays in the state colour when the list snapshot lacks i
   </ReaderCardContext></TestWorkspace>);
   const review = document.querySelector('[data-report-key="log:T1:ownReview"]')!;
   expect(review.querySelector('[data-rail-time] svg')?.classList.contains('text-turn')).toBe(true);
-  // The review state belongs to the mark. The lane guide still identifies the sender.
-  expect(review.querySelector(':scope > [data-lane-guide]')).not.toBeNull();
+  // Its own line on the rail says it, in the colour its mark has: no line is laid over the record.
+  expect(review.querySelector(':scope > [data-rail-line]')?.classList.contains('text-turn')).toBe(true);
+  expect(review.querySelector('[data-report-line]')).toBeNull();
 });

@@ -110,7 +110,7 @@ test("a short request keeps its two-line preview without an expansion control", 
   }
 });
 
-test("a report connects through an intervening request to its verdict and sort reverses the curve", () => {
+test("a report connects through an intervening request to its verdict and sort turns the line on from its arrow", () => {
   const piece = job("1", 1);
   piece.report = { at: at(2), run: "R1" as never, words: "Result", more: false, failure: null };
   piece.verdicts = [{ code: "adopted", at: at(4), by: "asker", origin: "review", cause: null, aspects: [], note: null, next: null }];
@@ -120,16 +120,29 @@ test("a report connects through an intervening request to its verdict and sort r
   const report = container.querySelector('[data-turn-run="R1"]')!;
   const verdict = container.querySelector('[data-verdict="adopted"]')!;
   const between = container.querySelector('[data-turn-job="2"]')!;
-  const curve = () => report.querySelector("[data-lane-bend] path")!.getAttribute("d");
+  const carry = () => report.querySelector<HTMLElement>('[data-lane-line="carry"]')!.style.top;
   expect(report.querySelector('[data-lane-line="carry"]')).not.toBeNull();
   expect(between.querySelector('[data-lane-line="through"]')).not.toBeNull();
   expect(verdict.querySelector('[data-lane-line="into"]')).not.toBeNull();
   expect(request.querySelector('[data-lane-band="out"]')).not.toBeNull();
   expect(report.querySelector('[data-lane-band="into"]')).not.toBeNull();
-  const upward = curve();
+  expect(report.querySelector("[data-lane-across]")).not.toBeNull();
+  expect(carry()).toBe("0px");
   fireEvent.click(getByRole("button", { name: "turns.order.toOld" }));
-  expect(curve()).not.toBe(upward);
+  expect(carry()).toBe("var(--lane-dot)");
   expect(request.compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("work asked for again after a send-back crosses and runs in the sent-back colour, and a plain request in its sender's", () => {
+  const redo = job("2", 3);
+  redo.requests = [{ ...redo.requests[0]!, again: { at: at(2) } }];
+  redo.report = { at: at(4), run: "R2" as never, words: "Fixed", more: false, failure: null };
+  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1), redo])} records={records} named={null} only={null}
+    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
+  const tint = (row: string, part: string) => container.querySelector<HTMLElement>(`[data-turn-job="${row}"] ${part}`)!.style.getPropertyValue("--lane-tint");
+  expect(tint("2", "[data-lane-across]")).toBe("var(--sent-back)");
+  expect(tint("2", '[data-lane-line="carry"]')).toBe("var(--sent-back)");
+  expect(tint("1", "[data-lane-across]")).toBe("var(--muted)");
 });
 
 test("a hand-over names its receiver where its lines cannot tell who, and one name per seat holds in the head, the rows and the filter", () => {
@@ -144,10 +157,6 @@ test("a hand-over names its receiver where its lines cannot tell who, and one na
   expect(container.querySelector('[data-turn-run="R1"] [data-turn-to]')).toBeNull();
   expect(container.querySelector('[data-turn-run="R2"] [data-turn-to]')?.textContent).toBe("→ reportFeed.row.party.self");
   expect(container.querySelector('[data-turn-job="3"] [data-turn-to]')?.textContent).toBe("→ reportFeed.row.party.member m");
-  // Only a row whose hand-over nobody took up is marked to have the room for its head past its bend, on the side time runs to.
-  const roomy = () => [...container.querySelectorAll<HTMLElement>("li.turn-row")].map(row => [!!row.querySelector(':scope > div > [data-lane-head="last"]'), row.querySelector(":scope > [data-lane-room]")?.getAttribute("data-lane-room") ?? null]);
-  expect(roomy().some(([last]) => last)).toBe(true);
-  expect(roomy().every(([last, room]) => room === (last ? "up" : null))).toBe(true);
   const heads = () => [...container.querySelectorAll("[data-lane-name-of]")].map(name => name.textContent);
   expect(heads()).toEqual(["reportFeed.row.party.self", "reportFeed.row.party.member m", "reportFeed.row.party.member opus"]);
   expect([...container.querySelectorAll("[data-lane-name-of]")].every(name => name.querySelector("svg"))).toBe(true);
@@ -206,7 +215,7 @@ test("an answer from the Coordinator and a child's question to you run on your a
   const lanes = [...container.querySelectorAll("[data-lane-name-of]")].map(name => name.getAttribute("data-lane-name-of"));
   expect(lanes).toContain("c");
   expect(lanes.some(key => key === "u" || key === "k")).toBe(true);
-  expect(container.querySelector('[data-turn-record="question"] [data-lane-bend]')).not.toBeNull();
+  expect(container.querySelector('[data-turn-record="question"] [data-lane-across]')).not.toBeNull();
 });
 
 test("a request the Coordinator passed on runs into the next row of the very owner it went to, whichever way the rows are sorted", () => {
@@ -251,7 +260,7 @@ test("on a phone with no lane left for the Coordinator, what it passed on names 
   const row = container.querySelector('[data-turn-record="passed"]')!;
   expect(row.textContent).toContain("reportFeed.row.party.coordinator");
   expect(row.querySelector("[data-turn-to]")?.textContent).toBe("→ reportFeed.row.party.self");
-  expect(row.querySelector("[data-lane-bend], [data-lane-dot]")).toBeNull();
+  expect(row.querySelector("[data-lane-across], [data-lane-dot]")).toBeNull();
 });
 
 test("six seats on a phone share marks without drawing connections between them", () => {
@@ -267,7 +276,7 @@ test("six seats on a phone share marks without drawing connections between them"
   expect(flow.style.getPropertyValue("--lane-count")).toBe("1");
   expect(flow.querySelectorAll("[data-lane-dot]")).toHaveLength(6);
   expect(flow.querySelector("[data-lane-mark]")).not.toBeNull();
-  expect(flow.querySelector("[data-lane-bend], [data-lane-line], [data-lane-band]")).toBeNull();
+  expect(flow.querySelector("[data-lane-across], [data-lane-line], [data-lane-band]")).toBeNull();
   expect(flow.querySelector('[data-turn-job="0"]')?.textContent).toContain("→ reportFeed.row.party.member");
 });
 
