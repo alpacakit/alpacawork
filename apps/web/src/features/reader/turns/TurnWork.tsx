@@ -41,7 +41,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 });
 
-export type TurnWorkProps = { /** It hangs under the report or question it produced, folded to its head line until opened. */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** It stands under the report or question it produced, folded to its head line until opened. */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
@@ -117,7 +117,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded
   // under its result, it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
-  const frame = `${hang ? "mt-2.5 mb-1 ml-5" : "my-2 ml-(--gutter)"} overflow-clip rounded-md bg-well text-xs`;
+  // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at.
+  const frame = "mt-2 mb-2.5 overflow-clip rounded-md bg-well text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>

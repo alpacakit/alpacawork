@@ -347,12 +347,14 @@
         "expired": "失効",
         "instruction": "指示",
         "question": "質問",
+        "reply": "返事",
         "report": "報告",
         "request": "依頼",
         "review": "報告",
         "run_end": "停止",
         "urgent": "緊急",
-        "withdrawn": "取り下げ"
+        "withdrawn": "取り下げ",
+        "work": "作業"
       },
       "older": "前の{{n}}回を表示",
       "openTask": "「{{task}}」を開く",

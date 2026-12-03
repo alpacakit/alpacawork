@@ -347,12 +347,14 @@
         "expired": "已失效",
         "instruction": "指示",
         "question": "提问",
+        "reply": "回复",
         "report": "报告",
         "request": "委托",
         "review": "报告",
         "run_end": "已停止",
         "urgent": "紧急",
-        "withdrawn": "已撤回"
+        "withdrawn": "已撤回",
+        "work": "工作"
       },
       "older": "显示更早的 {{n}} 条",
       "openTask": "打开“{{task}}”",

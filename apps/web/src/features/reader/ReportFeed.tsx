@@ -63,7 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
+import { feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -383,8 +383,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       const box = node.getBoundingClientRect();
       return !!viewport && box.bottom > viewport.top && box.top < viewport.bottom && box.height > 0;
     };
-    for (const row of feedList.current?.querySelectorAll<HTMLElement>('li[data-report-key]') ?? [])
-      if (visible(row)) kept.add(row.dataset.reportKey!);
+    for (const row of feedList.current?.querySelectorAll<HTMLElement>('li[data-report-key], li[data-reply-of]') ?? [])
+      if (visible(row)) kept.add(row.dataset.reportKey ?? row.dataset.replyOf!);
     for (const node of feedList.current?.querySelectorAll<HTMLElement>('[data-history-keep]') ?? [])
       for (const key of node.dataset.historyKeep!.split(' ')) kept.add(key);
     // A row is held through the oldest record it stands for.
@@ -414,7 +414,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // so an older one does not open first and fold again. The task's own text is Context, under the title.
   const historyUnavailable = !!historyRead.error && !historyRead.assessment.display;
   const standingCandidate = shown.find(report => canStand(report) && !passedOn.has(report.key));
-  const standing = firstReport || !history.data && !historyUnavailable ? null : standingCandidate?.key ?? null;
+  // A dialogue's reply stands open on its own row, over your words (turnRail).
+  const standing = firstReport || !history.data && !historyUnavailable || !standingCandidate ? null
+    : standingCandidate.kind === "dialogue" && standingCandidate.description ? replyKey(standingCandidate.key) : standingCandidate.key;
   // The URL's event opens its row.
   useEffect(() => {
     const row = event ? rows.find(each => each.key === targets.get(event)) : undefined;
@@ -444,13 +446,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [address, everyTurn, targets, setChosen]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
-    // Each row is its own address.
-    const address = row.key;
-    if (!wasOpen) useViewStore.getState().setEvent(address);
-    else if (useViewStore.getState().event === address) useViewStore.getState().setEvent(null);
+    // Each row is its own address; a dialogue's reply is the dialogue's, whose address opens your words.
+    const address = row.key, reply = address !== row.report.key;
+    if (!reply && !wasOpen) useViewStore.getState().setEvent(address);
+    else if (!reply && useViewStore.getState().event === address) useViewStore.getState().setEvent(null);
     // The row pressed stays where it was pressed, whatever else opens or closes with it (reading-position). The rows
     // are not drawn again yet; a restoration of where the reader was read has just stood aside for the new address.
-    const pressed = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(row.key)}"]`);
+    const pressed = feedList.current?.querySelector<HTMLElement>(reply ? `li[data-reply-of="${CSS.escape(row.report.key)}"]` : `li[data-report-key="${CSS.escape(row.key)}"]`);
     if (pressed) keepPressedRow(pressed);
   }, [setChosen]);
   // A jump (a time mark, a link): name the row, flash it and bring it into view, reading older History pages until it is
@@ -594,14 +596,18 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [openWork]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
-   * A turn's records and work in their places on the rail (turnRail). While the card of the work going on holds a turn's
-   * work (`carded`, CardHolds), the turn has none of its own: neither on the rail nor hung, nor its verdicts under its record.
+   * A turn's records, replies and work in their places on the rail (turnRail). While the card of the work going on holds a
+   * turn's work (`carded`, CardHolds), the turn has none of its own: neither on the rail, nor its verdicts under its record.
    */
   const railOf = (turn: FeedTurn, carded: boolean) => {
-    const work = turn.head && turn.head.seats > 0 && !carded ? workOf(turn) : null;
-    return turnRail(turn, selfFlow, !!work).map(place => !place.row ? <StandingWork key={`work:${turn.key}`} hands={place.hands} fed={place.fed} {...work!} />
-      : item(place.row, { hands: place.hands, fed: place.fed, passed: place.passed, workTurn: place.passed && turn.head ? turn.key : null,
-        work: place.work ? work : null, verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove }));
+    const work = turn.head && turn.head.seats > 0 && !carded ? workOf(turn) : null, end = !!turnEnd(turn);
+    return turnRail(turn, selfFlow, !!work).map(place => {
+      if (place.part === "work") return <WorkRow key={`work:${turn.key}`} at={place.at} hands={place.hands} fed={place.fed} {...work!} hang={end} />;
+      const joins = { hands: place.hands, fed: place.fed, toAbove: place.toAbove };
+      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, workTurn: null, verdicts: null, confirmedAbove: false });
+      return item(place.row, { ...joins, reply: false, passed: place.passed, workTurn: place.passed && turn.head ? turn.key : null,
+        verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove });
+    });
   };
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -669,10 +675,29 @@ function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
   return children(runs.length > 0 || work.length > 0);
 }
 
-/** A turn's work standing on the rail until its report or question comes: the owner's, with its mark at its head line. */
-function StandingWork({ hands, fed, ...turn }: TurnWorkProps & { hands: boolean; fed: boolean }) {
-  return <li data-motion-key={`work:${turn.turnKey}`} className={`relative ${TINT.self} [--dot:--spacing(7)]`}><RailLine hands={hands} fed={fed} />
-    <TimelineMark kind="said" tone="plain" className={`${ON_RAIL} top-(--dot) -translate-y-1/2`} /><TurnWork {...turn} /></li>;
+/**
+ * A turn's work as the owner's row on the rail, between what handed it on and what came of it: its head as every row's
+ * (when it started, what it is, whose), and the work under it. Under the report or question it produced it stands folded
+ * to its head line (`hang`); until one comes it stands open, above the record it is of. Who it went to is the owner
+ * itself, so its head names only the owner.
+ */
+function WorkRow({ at, hands, fed, ...turn }: TurnWorkProps & { at: string; hands: boolean; fed: boolean }) {
+  const { reader: t } = useFeedWords();
+  const label = useFeedClock(true);
+  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row group/row relative pl-(--gutter) ${DOT} ${TINT.self}`}>
+    <RailLine hands={hands} fed={fed} />
+    <article className="relative">
+      <div data-work-row-head className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5">
+        <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
+        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
+          <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: t("reportFeed.row.party.self") })}</span>
+          <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
+          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5 narrow:text-micro"><PartyTag end={{ party: "self" }} /></span>
+        </span>
+      </div>
+      <TurnWork {...turn} />
+    </article>
+  </li>;
 }
 
 /**
@@ -723,37 +748,37 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, pressed, flash,
   const tone = reportTone(report);
   const line = lit ? <span aria-hidden data-report-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current ${TONE[tone]}`} />
     : <span aria-hidden data-hover-line className={`${ON_RAIL} -ml-(--gutter) inset-y-0 w-0.5 bg-current invisible group-hover/row:visible ${TONE[tone]}`} />;
-  return <li data-report-key={row.key} data-history-keep={pressed ? row.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
+  // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
+  const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
+  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")} data-lit={pointed || undefined}
     onMouseEnter={() => (report.mark || report.finish) && point(row.key)} onMouseLeave={() => (report.mark || report.finish) && point(null)}
     className={`history-row group/row relative pl-(--gutter) ${DOT} ${TINT[tintOf(row)]}`}>
     <RailLine hands={hands} fed={fed} />
-    <RecordRow row={row} line={line} fed={fed} {...props} />
+    <RecordRow row={row} line={line} {...props} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.passed === b.passed && a.workTurn === b.workTurn && a.verdicts === b.verdicts
-  && a.confirmedAbove === b.confirmedAbove && sameWork(a.work, b.work) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
+}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.toAbove === b.toAbove && a.reply === b.reply && a.passed === b.passed && a.workTurn === b.workTurn
+  && a.verdicts === b.verdicts && a.confirmedAbove === b.confirmedAbove && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && a.onWork === b.onWork);
-/** A turn's work, as its props say it: drawn again only when one of them is another. */
-const sameWork = (a: TurnWorkProps | null, b: TurnWorkProps | null) => a === b || !!a && !!b && (Object.keys(a) as (keyof TurnWorkProps)[]).every(key => a[key] === b[key])
-  && Object.keys(a).length === Object.keys(b).length;
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 /**
  * Where a row stands in its turn. `hands`/`fed`: whether it handed what it says to the row right above it, and whether the
- * row right under it handed it what it says (RailLine). `passed`: an instruction the Coordinator passed on of your words,
- * with `workTurn` the turn whose work it opens. `work`: the turn's work, hung under the report or question it produced.
- * `verdicts`: the turn whose verdicts stand under it while its work hangs under another row. `confirmedAbove`: your
- * confirmation stands right above it, so it does not say it again.
+ * row right under it handed it what it says (RailLine). `toAbove`: whoever it went to wrote the row right above it, so
+ * its head names only who it came from. `reply`: the Coordinator's reply of a dialogue, on its own row over your words.
+ * `passed`: an instruction the Coordinator passed on of your words, with `workTurn` the turn whose work it opens.
+ * `verdicts`: the turn whose verdicts stand under it. `confirmedAbove`: your confirmation stands right above it, so it
+ * does not say it again.
  */
-type RowPlace = { hands: boolean; fed: boolean; passed: boolean; workTurn: string | null; work: TurnWorkProps | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
+type RowPlace = { hands: boolean; fed: boolean; toAbove: boolean; reply: boolean; passed: boolean; workTurn: string | null; verdicts: FeedTurn | null; confirmedAbove: boolean };
 type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, "hands" | "fed">;
-type RecordProps = RowProps & { line: ReactNode; fed: boolean };
+type RecordProps = RowProps & { line: ReactNode };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork, fed, passed, workTurn, work, verdicts, confirmedAbove }: RecordProps) {
+function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork, toAbove, reply, passed, workTurn, verdicts, confirmedAbove }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
@@ -761,11 +786,12 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
   const home = report.taskId;
   const request = isInstruction(report);
   const plain = (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim();
-  const kindWord = t(`reportFeed.row.kind.${passed ? "instruction" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  const kindWord = t(`reportFeed.row.kind.${reply ? "reply" : passed ? "instruction" : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
   const names = useContext(AgentNames);
   // An instruction says what the Coordinator asked in its own words; the quote of yours it opens with is read open.
   const asked = passed && request && report.description ? ownWords(splitAttachments(report.description, "").words || report.description).replace(/\s+/g, " ") : null;
   const words = same ? t("reportFeed.row.sameTitle")
+    : reply ? firstReportLine(report.description ?? "")
     : asked ? taskStatement(asked, home)
     : report.carriedOn ? carriedOnWords(report, names, t, ui)
     : report.changed ? t("reportFeed.row.changedTo", { state: stateWords(report.changed) })
@@ -773,7 +799,7 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
     : report.kind === "error" || report.kind === "run_end" ? t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") })
     : report.kind === "answer" ? answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord
     : taskStatement(plain, home) || kindWord;
-  // An instruction's, an answer's or a dialogue's words (yours or the reply) are its body's first line: open, the body says them once.
+  // An instruction's, an answer's or a dialogue's words (yours, or its reply on its own row) are its body's first line: open, the body says them once.
   const dialogue = report.kind === "dialogue", firstLine = request || report.kind === "answer" || dialogue;
   const handsOver = !report.note && (!!report.description || dialogue) && firstLine, bodySaysIt = open && handsOver;
   const wordsLine = useRef<HTMLSpanElement>(null);
@@ -792,19 +818,13 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
   const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
   const lines = <>
     <RailTime tinted mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} open={open} />
+    <RowName row={row} kindWord={kindWord} open={open} toAbove={toAbove} />
     <span className="col-start-3 row-start-1 flex items-center justify-self-end"><DisclosureChevron open={open} /></span>
-    {/* What the row says, closed: its words, and a dialogue's reply under them. Handed over to the body, they leave as one,
-        so the row never stands taller on the way than at either end. */}
+    {/* What the row says, closed. Handed over to the body, the words leave as one, so the row never stands taller on the
+        way than at either end. A reply, as an instruction passed on, says up to two lines of what it is. */}
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
-      <span data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine && !passed ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span>
-      {/* A dialogue's reply under your words, the Coordinator's, read as every row's words are. Beside it the rail takes
-          the Coordinator's colour: over the line of yours from the reply's top down (a little faint over the ground, as
-          that line is), on to the row's end below it (ReplyLine). */}
-      {dialogue && report.description && <span data-row-reply className={`relative mt-1 flex min-w-0 items-baseline gap-1.5 text-sm ${SOFT_WORDS}`}>
-        <span aria-hidden className={`${REPLY_LINE} -top-0.5 bottom-0`} />
-        <TextMark><Icon name="chat" className="size-3.5 text-(--party-coordinator)" /></TextMark><span dir="auto" className="line-clamp-2 min-w-0 narrow:line-clamp-4">{firstReportLine(report.description)}</span></span>}</span>}
+      <span data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || report.kind === "run_end" || report.kind === "error" ? "" : firstLine && !passed && !reply ? "line-clamp-1" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+        heading ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -818,12 +838,11 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
   return <article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {line}
     <div className="relative flex items-baseline gap-2">
-      {dialogue && report.description && !bodySaysIt && !fed && <span aria-hidden className={`${REPLY_LINE} bottom-0 h-2.5`} />}
       <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_HEAD} items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
     </div>
     <DisclosureBody open={open}><div className="min-w-0 pb-2 font-normal text-ink">
-      <RowParties row={row} onFollow={onFollow} />
+      <RowParties row={row} onFollow={onFollow} toAbove={toAbove} />
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
@@ -843,9 +862,8 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
     </div></DisclosureBody>
-    {/* How the turn's result was taken stands under the record it was taken on, its work under what it produced, a step in. */}
+    {/* How the turn's result was taken stands under the record it was taken on, a step in. */}
     {verdicts?.head && <div className="[--gutter:--spacing(5)]"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
-    {work && <TurnWork {...work} hang />}
   </article>;
 }
 
@@ -911,8 +929,6 @@ function InstructionWays({ workTurn, elsewhere, onWork, onFollow }: { workTurn: 
 
 /** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
 const SOFT_WORDS = "text-soft group-hover/row:text-ink group-data-lit/row:text-ink";
-/** The Coordinator's colour beside its reply, laid over the line of your words: faint as that line is, over the ground, and gone while the row's own lit line shows. */
-const REPLY_LINE = `${ON_RAIL} -ml-(--gutter) w-0.5 bg-[color-mix(in_srgb,var(--party-coordinator)_55%,var(--lit))] group-hover/row:invisible group-data-lit/row:invisible`;
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
@@ -927,9 +943,11 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * went to on the right, as short tags and the arrow. What it is comes first, right after the time, so rows can be read
  * down by kind. A screen reader hears it as words. It stays one line; where even short tags do not fit (larger text),
  * the two ends are cut at the line's end and what the record is stays whole. Open, the row says who it was between
- * whole at the top of what it opens (RowParties), so its head keeps only what it is.
+ * whole at the top of what it opens (RowParties), so its head keeps only what it is. Where whoever it went to wrote the
+ * row right above it (`toAbove`), the rail's hand-over says who that was: only who it came from is named, and a screen
+ * reader, which follows no rail, still hears both.
  */
-function RowName({ row, kindWord, open }: { row: HistoryRow; kindWord: string; open: boolean }) {
+function RowName({ row, kindWord, open, toAbove }: { row: HistoryRow; kindWord: string; open: boolean; toAbove: boolean }) {
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row);
@@ -949,7 +967,7 @@ function RowName({ row, kindWord, open }: { row: HistoryRow; kindWord: string; o
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
     {!open && <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5 narrow:text-micro">
       <PartyTag end={"own" in name ? name.own : name.ends[0]} told={told} />
-      {"ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted group-hover/row:text-ink group-data-lit/row:text-ink" /></TextMark>
+      {"ends" in name && !toAbove && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted group-hover/row:text-ink group-data-lit/row:text-ink" /></TextMark>
         <PartyTag end={name.ends[1]} told={told} /></>}
     </span>}
   </span>;
@@ -1014,15 +1032,15 @@ function PartyTag({ end, whole, told, onOpen }: { end: NameEnd; whole?: boolean;
 /**
  * At the top of an open row: who it was between, whole, from on the left to on the right. A tag naming another
  * Task is the way to it, followed as any task reference in the row is (followReference: Back reopens this row and marks
- * the tag); no separate line stands for the link.
+ * the tag); no separate line stands for the link. Who it went to is left to the rail where the row right above is theirs (`toAbove`).
  */
-function RowParties({ row, onFollow }: { row: HistoryRow; onFollow: (id: string) => void }) {
+function RowParties({ row, onFollow, toAbove }: { row: HistoryRow; onFollow: (id: string) => void; toAbove: boolean }) {
   const name = rowEnds(row);
   const tag = (end: NameEnd) => <PartyTag end={end} whole onOpen={end.taskId && end.party !== "self"
     ? button => followReference(button, end.taskId!, () => onFollow(end.taskId!)) : undefined} />;
   // From, then the arrow and to: on one line where both fit, else to goes under from with its arrow. Each end whole.
   return <div data-row-parties className="mb-2 flex flex-wrap items-baseline gap-x-1 gap-y-1 text-xs text-soft">
-    {"own" in name ? tag(name.own) : <>{tag(name.ends[0])}
+    {"own" in name || toAbove ? tag("own" in name ? name.own : name.ends[0]) : <>{tag(name.ends[0])}
       <span className="flex max-w-full items-baseline gap-x-1"><TextMark><Icon name="arrowRight" className="size-3.5 text-muted" /></TextMark>{tag(name.ends[1])}</span></>}
   </div>;
 }

@@ -382,12 +382,14 @@
         "expired": "Expirada",
         "instruction": "Instrução",
         "question": "Pergunta",
+        "reply": "Retorno",
         "report": "Relatório",
         "request": "Solicitação",
         "review": "Relatório",
         "run_end": "Parada",
         "urgent": "Urgente",
-        "withdrawn": "Retirada"
+        "withdrawn": "Retirada",
+        "work": "Trabalho"
       },
       "older": "Mostrar {{n}} anteriores",
       "openTask": "Abrir “{{task}}”",

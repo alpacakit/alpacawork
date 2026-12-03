@@ -364,12 +364,14 @@
         "expired": "Expired",
         "instruction": "Instruction",
         "question": "Question",
+        "reply": "Reply",
         "report": "Report",
         "request": "Request",
         "review": "Report",
         "run_end": "Stopped",
         "urgent": "Urgent",
-        "withdrawn": "Withdrawn"
+        "withdrawn": "Withdrawn",
+        "work": "Work"
       },
       "older": "Show {{n}} earlier",
       "openTask": "Open “{{task}}”",

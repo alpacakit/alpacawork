@@ -114,27 +114,43 @@ test("a hold and its restoration say only which state who set; what they recorde
   expect(document.querySelector('[data-report-key="log:T1:Lhold"]')?.textContent).toContain("Later");
 });
 
-test("a dialogue with the Coordinator is one row: your words, then its reply, which opens as Markdown", async () => {
+test("a dialogue with the Coordinator is two rows: your words, and right above them its reply, which opens as Markdown", async () => {
   await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "turn-1", kind: "dialogue",
     title: "Have the fictional catalog cards been checked?", summary: "## Check results\n\n**Sample card** was read." }]) } }));
+  useViewStore.setState(useViewStore.getInitialState());
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
-  expect(said(row)).toBe("From You to Coordinator · Conversation");
-  expect(document.querySelectorAll("[data-report-key^='dialogue:']")).toHaveLength(1);
-  const disclosure = row.querySelector("[data-disclosure-body]")!;
-  // With no report yet, it is the newest thing written to the task, so it stands open: your words, then the reply whole.
-  expect(disclosure.getAttribute("data-open")).toBe("true");
-  expect(row.querySelector("[data-row-said-words]")?.textContent).toBe("Have the fictional catalog cards been checked?");
-  expect(within(row).getByRole("heading", { name: "Check results" })).toBeTruthy();
-  expect(within(row).getByText("Sample card").tagName).toBe("STRONG");
-  // Folded, your words are its first line and the reply's first line stands under them.
-  fireEvent.click(row.querySelector("button[aria-expanded]")!);
-  expect(disclosure.getAttribute("data-open")).toBe("false");
-  await waitFor(() => expect(row.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
-  expect(row.querySelector("[data-row-reply]")?.textContent).toBe("Check results");
-  // Your words and the reply leave as one as the row opens: the reply staying on to the end made the row jump back.
-  expect(row.querySelector("[data-row-said-lines] [data-row-reply]")).not.toBeNull();
+  const words = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
+  const reply = document.querySelector<HTMLElement>('[data-reply-of="dialogue:T1:turn-1"]')!;
+  // The reply is the Coordinator's row right above your words, and your words hand up to it.
+  expect(reply.nextElementSibling).toBe(words);
+  expect(said(reply)).toBe("From Coordinator to You · Reply");
+  expect(said(words)).toBe("From You to Coordinator · Conversation");
+  expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  // Who your words went to wrote the row above: the head names only you, and the rail says the rest.
+  expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
+  // Each row's line is its own party's, your words' all the way down.
+  expect(reply.className).toContain("--party-coordinator");
+  expect(words.className).toContain("--party-you");
+  // With no report yet, the reply is the newest thing written to the task, so it stands open whole; your words stay one line.
+  expect(reply.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(within(reply).getByRole("heading", { name: "Check results" })).toBeTruthy();
+  expect(within(reply).getByText("Sample card").tagName).toBe("STRONG");
+  expect(reply.textContent).not.toContain("Have the fictional catalog cards been checked?");
+  expect(words.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
+  expect(words.querySelector("[data-row-words]")?.textContent).toBe("Have the fictional catalog cards been checked?");
+  expect(words.textContent).not.toContain("Check results");
+  // Folded, the reply's first line is its words; opened, your words are said whole, and the address is the dialogue's.
+  fireEvent.click(reply.querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(reply.querySelector("[data-row-words]")?.textContent).toBe("Check results"));
+  // It went to you, not to whoever wrote the row above it: its head names both.
+  expect([...reply.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator", "you"]);
+  expect(useViewStore.getState().event).toBeNull();
+  fireEvent.click(words.querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(words.querySelector("[data-row-said-words]")?.textContent).toBe("Have the fictional catalog cards been checked?"));
+  expect(useViewStore.getState().event).toBe("dialogue:T1:turn-1");
+  expect(reply.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("what the Coordinator asked for your words is a row above them that reads its own words and leads to the other Task", async () => {
@@ -167,7 +183,7 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(row("R1").querySelector("[data-instruction-task]")).toBeNull();
 });
 
-test("a turn's work folded under its report opens for the way to it from an instruction, and for an address into it", async () => {
+test("a turn's work is the owner's row under its report, folded; it opens for the way to it from an instruction, and for an address into it", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered" | "work" | "result") => ({ key: "D1", part });
@@ -189,14 +205,25 @@ test("a turn's work folded under its report opens for the way to it from an inst
     render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
     return () => document.querySelector<HTMLElement>('[data-turn-work="D1"]');
   };
-  // Folded under the report it produced.
+  // The owner's row between the instruction and the report it produced, folded.
   let box = show(null);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("false"));
-  expect(box()!.closest("[data-report-key]")?.getAttribute("data-report-key")).toBe("log:T1:E1");
-  // The instruction's way to the work opens it.
-  const instruction = document.querySelector<HTMLElement>('[data-report-key$=":R1"]')!;
+  const row = box()!.closest<HTMLElement>("li[data-work-row]")!;
+  expect(box()!.closest("[data-report-key]")).toBeNull();
+  expect(row.previousElementSibling?.getAttribute("data-report-key")).toBe("log:T1:E1");
+  expect(row.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
+  expect(said(row)).toBe("Owner: · Work");
+  expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
+  // The instruction hands up to the work, and the work to its report; the instruction does not name who it went to.
+  const instruction = row.nextElementSibling!;
+  for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
+  expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
+  // The report is the newest row, standing open: who it went to has no row above, so it names them.
+  expect([...row.previousElementSibling!.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self", "you"]);
+  // The instruction's way to the work opens it. Open, it too names only who it came from.
   fireEvent.click(instruction.querySelector("button[aria-expanded]")!);
   fireEvent.click(await waitFor(() => instruction.querySelector<HTMLElement>("[data-instruction-work]")!));
+  expect([...instruction.querySelectorAll("[data-row-parties] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
@@ -404,10 +431,10 @@ test("each instruction opens its complete Markdown in the report column without 
     await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
-  // The dialogue is the newest thing written and no report has come, so it stands open; folded, it is one quiet line.
+  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are one quiet line.
   const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1"]')!;
-  expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(dialogue.querySelector("button[aria-expanded]")!);
+  expect(document.querySelector('[data-reply-of="dialogue:T1:D1"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-1");
   expect(document.querySelector("[data-report-start]")).toBeNull();
   expect(document.querySelector("[data-all-records]")).toBeNull();
