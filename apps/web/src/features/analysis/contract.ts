@@ -1,4 +1,4 @@
-import { analysisAtViewSchema, analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageViewSchema,
+import { analysisChecksViewSchema, type AnalysisChecksView, analysisScopeFindingsViewSchema, analysisAtViewSchema, analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema, analysisUsageViewSchema,
   type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisTaskCounts, type AnalysisTasksView,
   type AnalysisUnitList, type AnalysisTraceView, type AnalysisFindingsView, type AnalysisAtView, type AnalysisChangesView, type AnalysisSpan, type AnalysisMark, type AnalysisFinding, type AnalysisLane, type AnalysisUnitValues, type AnalysisUsageCounts, type AnalysisUsageView } from "@alpacawork/contract/analysis";
 import type { AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
@@ -13,8 +13,12 @@ export type AnalysisBreakdownKeys = typeof analysisBreakdownKeys[number];
 export const tasksViewSchema = analysisTasksViewSchema;
 export const traceViewSchema = analysisTraceViewSchema;
 export const findingsViewSchema = analysisFindingsViewSchema;
+export const scopeFindingsViewSchema = analysisScopeFindingsViewSchema;
+export type ScopeFindingsView = import("@alpacawork/contract/analysis").AnalysisScopeFindingsView;
 export const atViewSchema = analysisAtViewSchema;
 export const changesViewSchema = analysisChangesViewSchema;
+export const checksViewSchema = analysisChecksViewSchema;
+export type ChecksView = AnalysisChecksView;
 export const usageViewSchema = analysisUsageViewSchema;
 export const tasksBreakdownSchema = analysisTasksBreakdownViewSchema;
 export const usageBreakdownSchema = analysisUsageBreakdownViewSchema;

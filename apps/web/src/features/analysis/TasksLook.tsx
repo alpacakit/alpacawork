@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { i18n } from "@alpacawork/i18n";
-import { daysBetween, decimalText, delta, format, inUnit, parts, share, shareDelta, previousName, unitOf, type Kind } from "./format";
+import { dayIn, daysBetween, decimalText, delta, format, inUnit, parts, share, shareDelta, previousName, unitOf, type Kind } from "./format";
 import { Grass } from "./charts";
 import { BreakdownTable, type Cell } from "./BreakdownTable";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -14,6 +14,7 @@ import { useTasksBreakdown, useChanges, useNear } from "./data";
 import { Causes } from "./Causes";
 import { Waits } from "./Waits";
 import type { ChangeMark } from "./rows";
+import { Checks, useCheckMarks } from "./Checks";
 import type { ChangesView } from "./contract";
 import { useViewStore } from "@/state/view-store";
 
@@ -43,7 +44,10 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const project = useViewStore(state => state.project);
   const changeRead = useChanges(project, span, live);
   // Another project's or span's changes are never drawn on these charts while this one's are read.
-  const changes = useChangeMarks(changeRead.isPlaceholderData ? undefined : changeRead.data, view.head.timeZone);
+  const runChanges = useChangeMarks(changeRead.isPlaceholderData ? undefined : changeRead.data, view.head.timeZone);
+  // The marked checks' changes in the catalog stand with them (the checks table below marks them).
+  const checkChanges = useCheckMarks(span, live, view.head.timeZone);
+  const changes = checkChanges.length ? [...runChanges, ...checkChanges] : runChanges;
 
   const countGap = before ? delta("tasks", now.passed, before.passed) : null;
   const shareGap = before ? shareDelta(now.share, before.share) : null;
@@ -207,6 +211,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
     {rows}
     <Causes accepted={accepted} open={open} />
     <TasksBreakdown span={span} root={root} open={open} />
+    <Checks span={span} root={root} live={live} />
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
       <RuleCard><Rule name={t("tasks.passed")}>{t("def.lead")}<ul><li>{t("def.one")}</li><li>{t("def.two")}</li><li>{t("def.three")}</li></ul>
@@ -222,6 +227,12 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <Rule name={t("def.perTaskName")}>{t("def.perTaskText")}</Rule></RuleCard>
       <RuleCard><Rule name={t("def.prName")}>{t("def.prText")}</Rule>
         <Rule name={t("def.modelName")}>{t("def.modelText")}</Rule></RuleCard>
+      <RuleCard><Rule name={t("checks.def.caughtName")}>{t("checks.def.caught")}</Rule>
+        <Rule name={t("checks.def.passedName")}>{t("checks.def.passed")}</Rule>
+        <Rule name={t("checks.def.costName")}>{t("checks.def.cost")}</Rule>
+        <Rule name={t("checks.def.laterName")}>{t("checks.def.later")}</Rule>
+        <Rule name={t("checks.def.comparisonName")}>{t("checks.def.comparison")}</Rule>
+        <Rule name={t("checks.def.globalName")}>{t("checks.def.global")}</Rule></RuleCard>
       <RuleCard><Rule name={t("def.everName")}>{t("def.everText")}</Rule>
         <Rule name={t("def.dayName")}>{zone}</Rule></RuleCard>
     </Rules>
@@ -268,8 +279,7 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
 function useChangeMarks(view: ChangesView | undefined, zone: string): ChangeMark[] {
   const { t } = useTranslation("analysis");
   if (!view) return [];
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
-  return view.changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
+  return view.changes.map(change => ({ day: dayIn(change.at, zone), words: change.changes.map(each => changeWords(each, t)) }));
 }
 /**
  * One change in words: a skill or an instruction file by its name (its versions are digests, which say nothing), the

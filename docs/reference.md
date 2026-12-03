@@ -112,6 +112,7 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
 | `alpacawork analysis changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
+| `alpacawork analysis checks --period 28d` | Each check of the catalog: how often tasks used it, what checking and fixing it cost, how often it stopped a result before submission or let one through, and what to fix about it |
 
 Periods are `today`, `7d`, `28d` and `all`. Use `--end YYYY-MM-DD` to move the first three periods.
 Use inclusive `--from YYYY-MM-DD` and `--to YYYY-MM-DD` for a custom range. The server's time zone can be
@@ -191,7 +192,8 @@ lacks them, the step-level values (`toolMs`, `thinkingMs`, `stepWorkMs`) are `nu
 says the numbers no longer change with the time of the read.
 
 Findings come from an experimental rule set (rule IDs stay; thresholds may change). `--threshold rule=value` takes
-minutes for a time and a count for a repeat. A finding's evidence names the Run, step, question or record it stands on;
+minutes for a time, a count for a repeat, characters for `large-output`, tokens for `context-heavy` and a percent for
+`read-heavy`. A finding's evidence names the Run, step, question or record it stands on;
 a record carries its first line. The rules:
 
 - `long-wait`: a question (to anyone) open while no AI of the task or under it ran; at: when it was asked, durationMs: that time.
@@ -205,6 +207,71 @@ a record carries its first line. The rules:
 - `failed-run`: a Run that failed or was stopped, with the Run that took its place; at: its start, durationMs: its length.
 - `rework`: a recorded fix, redo or dropped result, including a decision given in an answer, or rework visible from a review. The time starts at the record and runs through the linked follow-up Run for a recorded decision. For rework inferred from a review, the time runs until the task next asks for acceptance or finishes.
 - `idle`: a stretch this long with nothing running, queued, asked or in review in the task or under it; at: its start, durationMs: its length.
+- `context-heavy`: a Run whose model calls carried at least this many tokens of context in all (each call's input, cache reads and cache writes, added up: calls times context size); only Runs with per-call usage; at: its start, durationMs: its length, count: calls.
+- `read-heavy`: a Run with at least 10 minutes of steps, at least this percent of them reading (not writing, testing or delegating); at: its start, durationMs: the reading time.
+
+Without `--task`, `analysis findings` reads Run findings across the selected project and days (the last 28 days by
+default). It applies the same `large-output`, `context-heavy` and `read-heavy` rules to Runs started in that period.
+Each finding names its task and links to the timeline. Context size uses calls with all three input counters recorded.
+
+The trace's `work` splits the elapsed Run time counted by `runMs` and the tokens of Runs started in the window.
+A `checklist test` execution and time spent answering a review request that names items count as `check`. A joined review
+counts from when the executing Run took it in. Other time while an item of that Run's task is NG counts as `fix`. The
+rest counts as `work`. Content is `read`, `write`, `test`, `delegate`, or `between` steps. Overlapping steps share
+the time equally. Call time determines its part and step IDs independently determine its content.
+
+A cell's `part` or `content` is null when that axis is unknown. Cell milliseconds add up to `ms`. Cell token counters
+add up to `tokens.<counter>.placed` for each of `input`, `cacheRead`, `cacheWrite` and `output`. The known `total`
+equals `placed - unknownPlaced + unallocated`. `unknownPlaced` and `unknownUnallocated` show the observations of Runs
+whose total is unknown. `observedExcess` sums each Run's observations above its known total. Observations in such a
+Run are scaled to its known total per counter before allocation. Unallocated known tokens and observed excess are
+reported separately. Rounding keeps milliseconds and tokens additive. `checklist` is true when a checklist was chosen
+for work. Items carried over from completion conditions do not establish coverage.
+
+`analysis usage --by content` uses the same split to show read, write, test, delegate, between steps and unallocated
+usage for the selected days. A Run or task can appear in several content rows. `--by request` follows the same
+recorded requests, joined inputs and returns as `analysis turns`. The `attribution` of each row is `assigned`,
+`merged` for shared Runs, or `unknown`. Each row's `context` gives `calls` counted from final per-call records,
+`measuredCalls` with complete input and cache counters, their summed context `tokens`, `meanTokens` per measured
+call (null when unavailable), and `observedRuns` with at least one final call. Notifications do not give a call count.
+The first 50 request groups are ranked by summed context tokens. If more groups remain, the final row has key
+`request:remaining`, the combined counts and context of their Runs, and `remainder.rows` and `remainder.contextHeavy`
+for the number of merged rows and how many had the context-heavy diagnosis. Its `counts.tasks` counts each task
+once within that row. A task can also appear in any of the top rows.
+Both breakdowns return rows for the selected period. An assigned request row has `diagnosis: "context-heavy"` when its
+measured calls sum to at least 20 million context tokens. The read row has `diagnosis: "read-heavy"` when reading
+accounts for at least 60% of classified step time and there are at least 10 minutes of classified steps. Other rows
+in these breakdowns have `diagnosis: null`. Workspace findings and content use the same recorded step times as
+the individual task analysis, including in Runs whose output exceeds the tally's stdout limit.
+
+`analysis checks` takes the scope and days of `analysis tasks` and counts items added in the period. Catalog rows are
+keyed by check lineage: a followed check uses the global ID, and a check of its own uses its own ID. Unused catalog
+checks have zero uses. The final row (`check: null`) covers task-only items. `caught` counts effective NG results linked to
+ordinary instructions before the item first appeared in a submission. `passed` counts one effective return to NG per item and shortfall or misreading decision when
+the item was OK at the exact report or question under review. `missing` counts additions for such decisions and
+`more` additions tied to an action the task analysis counts as rework, without such a decision. `cost` holds check
+and fix time and tokens split among items (`shared` where divided equally), and the output characters of recorded
+tests. `diagnoses` give the priorities for changing the check. `tasks.unlinked` counts rework with no effective checklist
+event citing it, for units with a checklist selection in the period and units requested in the period after the first
+check was registered in a catalog visible to their project. `tasks.unrelated` counts checklist events without a usable cause for the
+outcome being counted. `changes` includes additions, edits, deletions, promotions, follows, overrides and unfollows.
+Each mark names the lineage and the project where it was recorded (`null` for the global catalog). A project scope
+includes global marks from the intervals in which a project in its catalog scope followed the check. If a task in
+scope selected a check directly from the global catalog by the end of the period, marks cover that check's catalog lifetime.
+
+Catalog definitions and unused rows use the catalog as of the end of the selected days.
+Each row's `comparison.at` is when its check was added to the catalog. Each side gives `tasks` and `reworked`
+(the units with at least one rework record). The folder cohort uses each unit's first selection of a check in that
+folder through the end of the selected days. When the folder has no earlier selections, `before.scope` is `project`
+and uses the project cohort by request date. `laterRounds` sums the milliseconds, including waiting, and tokens from
+every round after the first for the units that used the check in the selected days. Each unit contributes once per row.
+
+On global rows, `global.projects` compares the definitions used in each project. `before` includes the project
+definitions carried into that lineage by promotion, including results received later. `after` includes items that
+selected a global version. Both give `uses`, `firstNg`, `results`, `passed` and checking `cost` (`ms` and `tokens`).
+Use `firstNg / results` for the share of first results that were NG. `passedAfterGlobal` is true for a project when
+each side has at least `minUses` items and let-throughs per use increased. If any project qualifies, the row puts
+`passed-after-global` first in `diagnoses`. Rows for project-only and task-only checks have `global: null`.
 
 An `instruction` mark's `label` is what its sender said it was (`kind`, and `fixes` for a fix), or `null` when it was sent with none.
 `url` in the answers of `analysis trace`, `analysis findings` (and each finding) and `analysis at` is the screen's address

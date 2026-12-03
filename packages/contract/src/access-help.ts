@@ -36,7 +36,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'task.file-get': readUp,
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
-  'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
+  'analysis.changes': readTree, 'analysis.checks': readTree, 'analysis.trace': readUp, 'analysis.at': readUp,
+  'analysis.findings': [...readUp, { label: 'Read findings across the workspace or a project without a task', action: { name: 'task.list' } }],
   'task.list': readTree, 'run.list': readTree,
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [

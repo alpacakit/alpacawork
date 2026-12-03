@@ -74,6 +74,32 @@ in the timeline, and `overnightAt` and `runAt` for inspecting a 9-hour review wa
 All saved Runs have ended and use inert launches. Stop the server before running
 `node scripts/dev-fixtures/fixture.ts remove --root /tmp/my-analysis-trace-scene`.
 
+## Analysis checks and AI work
+
+```sh
+node scripts/dev-fixtures/checks-scene.ts --dest /tmp/my-checks-scene
+node apps/backend/dist/backend.js --workspace /tmp/my-checks-scene workspace serve --port 0
+```
+
+Open Analysis, choose 28 days, and scroll to Checks. The generated `globalCheck` was promoted from the same
+focus check in two projects. Its let-through rate went up in billing and stayed flat in refund help.
+The `promotionBoundaryTask` kept its local definition when the review result arrived after promotion.
+The `comparisonCheck` compares the folder's rework rates before and after a catalog edit.
+
+Open `showcaseTask` for the work breakdown with four token counters or `legacyTask` for the task predating
+checklists. The workspace findings include the context-heavy and read-heavy Run from `findingsTask`.
+Point `ALPACAWORK_SERVER` at the URL printed by serve and replace `SHOWCASE_TASK` with `showcaseTask` from the generator output:
+
+```sh
+alpacawork analysis checks --period 28d
+alpacawork analysis trace --task SHOWCASE_TASK
+alpacawork analysis findings --period 28d
+alpacawork analysis usage --period 28d --by content
+alpacawork analysis usage --period 28d --by request
+```
+
+Stop the server before running `node scripts/dev-fixtures/fixture.ts remove --root /tmp/my-checks-scene`.
+
 ## Counts and uses
 
 | Profile | Task rows (including projects) | History | Runs | Use |

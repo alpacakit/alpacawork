@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { atViewSchema, changesViewSchema, findingsViewSchema, tasksBreakdownSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
+import { atViewSchema, changesViewSchema, checksViewSchema, findingsViewSchema, scopeFindingsViewSchema, tasksBreakdownSchema, tasksViewSchema, unitListSchema, unitValuesSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 
@@ -86,7 +86,7 @@ export function useTasksBreakdown(project: string | null, span: Span, bucket: Bu
   return useQuery({ ...resources.analysisView(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" }, tasksBreakdownSchema), enabled });
 }
 /** Skills, tools and MCP come with their trends over the whole record, as the calls' chart draws them. */
-export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
+export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group | "content" | "request", enabled = true) {
   const root = useWorkspaceInfo(info => info.root), view = by === "skill" || by === "tool" || by === "mcp" ? "history-breakdown" : "breakdown";
   return useQuery({ ...resources.analysisView(root, "usage", { ...scope(project, span), bucket, by, view }, usageBreakdownSchema), enabled });
 }
@@ -214,4 +214,18 @@ export function useAt(task: string, at: string | null) {
 export function useChanges(project: string | null, span: Span, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisTimeline(root, "changes", { ...scope(project, span), limit: "100" }, changesViewSchema), enabled });
+}
+/** The places worth a look over the span, in every Run of the scope (`analysis findings` without a task). */
+export function useScopeFindings(project: string | null, span: Span, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ ...resources.analysisTimeline(root, "findings", { ...scope(project, span), limit: "20" }, scopeFindingsViewSchema), enabled });
+}
+
+/**
+ * Each check of the catalog over the face's span (`analysis checks`): how often it was used, what it cost, what it
+ * stopped and let through, and what to fix about it. `enabled`: false until its table comes near or a check is marked.
+ */
+export function useChecks(project: string | null, span: Span, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ ...resources.analysisTimeline(root, "checks", scope(project, span), checksViewSchema), enabled });
 }

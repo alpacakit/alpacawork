@@ -154,6 +154,9 @@ export { addAnalysisDays as addDays, countAnalysisDays as daysBetween, analysisW
 const fmt = (options: Intl.DateTimeFormatOptions, zone = "UTC") =>
   once(`date ${zone} ${JSON.stringify(options)}`, language => new Intl.DateTimeFormat(language, { ...options, timeZone: zone }));
 export const dateLabel = (day: string) => fmt({ dateStyle: "medium" }).format(utc(day));
+/** The day an instant falls on in the zone, as `YYYY-MM-DD`. */
+export const dayIn = (at: string, zone: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
 export const dayLabel = (day: string) => fmt({ month: "numeric", day: "numeric" }).format(utc(day));
 export const monthLabel = (day: string) => fmt({ month: "short" }).format(utc(day));
 export const weekdayLabel = (day: string) => fmt({ weekday: "short" }).format(utc(day));

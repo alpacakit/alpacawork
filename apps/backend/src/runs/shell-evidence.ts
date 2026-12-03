@@ -75,6 +75,7 @@ const testScript = (word: string | null | undefined) => !!word && /^test(?:$|[:_
 
 function runsTest(words: (string | null)[]): boolean {
   const [program, ...args] = invocation(words);
+  if (program === 'alpacawork' && args[0] === 'checklist' && args[1] === 'test') return args.includes('--');
   if (wrappers.has(program)) return runsTest(args[0] === '--' ? args.slice(1) : args);
   if (packageManagers.has(program)) {
     const [, remaining] = packageArguments(program, args);

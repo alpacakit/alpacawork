@@ -3,8 +3,8 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { dayLabel, daysBetween, delta, format, tokenColumn, unitOf as unitWord, type Kind } from "./format";
-import { BreakdownTable } from "./BreakdownTable";
+import { dayLabel, daysBetween, delta, duration, format, parts, tokenColumn, unitOf as unitWord, type Kind } from "./format";
+import { BreakdownTable, type Cell } from "./BreakdownTable";
 import { cell, head, useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
 import { ReadPart, useReadSet, ChartHead, Compare, Num, Rule, RuleCard, Rules, rowName, Section, Seg, Value, useChoices, type UsageGroup } from "./parts";
@@ -12,6 +12,7 @@ import { analysisRecordStart, analysisTokenTotal } from "@alpacawork/contract/an
 import type { TasksView, UsageCounts, UsageView } from "./contract";
 import type { Span } from "./place";
 import { useUsageBreakdown, useNear } from "./data";
+import { ScopeFindings } from "./ScopeFindings";
 import { useViewStore } from "@/state/view-store";
 import { CallsControls, callsSay, useCalls } from "./Calls";
 import { LaunchControls, launchesParts, launchesSay, useLaunches, type LaunchAnswers } from "./Launches";
@@ -219,6 +220,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     <ChartHead />
     {rows}
     <Breakdown span={span} root={root} group={usageGroup} days={days} open={open} choose={next => choose({ usageGroup: next, all: false })} />
+    <ScopeFindings span={span} root={root} />
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>
@@ -258,7 +260,8 @@ function Breakdown({ span, root, group, days, open, choose }: {
   const breakdownSet = useReadSet("usage-breakdown", [breakdownRead]);
   const breakdown = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, rows = breakdown?.rows ?? [];
   const by = (breakdown?.by as UsageGroup | undefined) ?? group;
-  const member = (key: string) => ({ group: by, member: key });
+  // Only the axes with lists open one; the content and the request open none (their cells are plain).
+  const member = (key: string) => ({ group: by as Exclude<UsageGroup, "content" | "request">, member: key });
   const counted = by === "skill" || by === "tool" || by === "mcp";
   const since = breakdown?.since ?? null;
   const before = counted && (since === null || days.to < since);
@@ -267,27 +270,55 @@ function Breakdown({ span, root, group, days, open, choose }: {
   const tokenRead = { tokens, output: VALUES.output.read, input: VALUES.input.read, cache: VALUES.cache.read };
   const steps = Object.fromEntries(tokenKeys.map(key => [key, tokenColumn(rows.map(row => tokenRead[key](row.counts)))])) as Record<typeof tokenKeys[number], ReturnType<typeof tokenColumn>>;
   const tokenHead = (key: typeof tokenKeys[number]) => steps[key].unit ? t("table.head", { name: t(`usage.${key}`), unit: steps[key].unit }) : t(`usage.${key}`);
+  // Their time is written with its unit in each cell (minutes under an hour), since a split of a Run is often minutes
+  // and an hour column would show it as nothing.
+  // The content of the work and the request are read from each Run's records, not counted per day: their rows open no
+  // list. A request leads with how large the context its calls carried was; a content with its tokens and time.
+  const derived = by === "content" || by === "request";
+  // The Runs whose total is not known put what they observed in, and say how many they are (the unsplit row holds them).
+  const unknownRuns = by === "content" ? rows.reduce((sum, row) => sum + row.counts.tokensUnknown, 0) : 0;
+  const plain = (kind: Exclude<Kind, "tokens">, value: number): Cell => ({ text: parts(kind, value).value });
+  const contextColumn = tokenColumn(rows.map(row => row.context?.meanTokens ?? 0));
+  const contextHead = contextColumn.unit ? t("table.head", { name: t("usage.context.meanTokens"), unit: contextColumn.unit }) : t("usage.context.meanTokens");
   // The model and the AI kind lead with the tokens, the use's first number above; the rest lead with their own count.
   const columns = by === "skill" ? [head(t("usage.usedLaunches"), "times"), head(t("usage.tasks"), "tasks")]
     : counted ? [head(t("usage.calls"), "times"), head(t("usage.usedLaunches"), "times"), head(t("usage.tasks"), "tasks")]
-      : [...tokenKeys.map(tokenHead), head(t("usage.launches"), "times"), head(t("usage.runMs"), "hours"),
-        head(t("usage.newConversations"), "times"), head(t("usage.tasks"), "tasks")];
+      : by === "request" ? [head(t("usage.context.calls"), "times"), contextHead, ...tokenKeys.map(tokenHead), head(t("usage.launches"), "times"),
+        t("usage.runMs")]
+        : [...tokenKeys.map(tokenHead), head(t("usage.launches"), "times"), derived ? t("usage.runMs") : head(t("usage.runMs"), "hours"),
+          ...by === "content" ? [] : [head(t("usage.newConversations"), "times")], head(t("usage.tasks"), "tasks")];
+  const nameOf = (row: typeof rows[number]) => by === "content" ? t(row.key === "unallocated" ? "split.unsplit" : `split.content.${row.key}`)
+    : by === "request" && row.remainder ? t("usage.request.remaining", { count: row.remainder.rows })
+    : by === "request" && row.attribution !== "assigned" ? t(row.attribution === "merged" ? "usage.request.shared" : "usage.request.unknown")
+      : rowName(row, t("tasks.noAgent"), by === "agent");
   const table = rows.map(row => {
     const c = row.counts, tasks = cell("tasks", c.tasks, () => open({ set: "used", value: "launches", ...member(row.key) }));
     const launches = cell("times", c.launches, () => open({ set: "used", value: "launches", ...member(row.key) }));
     const tokenCell = (key: typeof tokenKeys[number]) => { const value = tokenRead[key](c);
-      return { text: steps[key].write(value), open: value ? () => open({ set: "used", value: key, ...member(row.key) }) : undefined }; };
+      return { text: steps[key].write(value), open: value && !derived ? () => open({ set: "used", value: key, ...member(row.key) }) : undefined }; };
     const cells = by === "skill" ? [cell("times", row.calls ?? 0, () => open({ set: "used", value: "calls", ...member(row.key) })), tasks]
       : counted ? [cell("times", row.calls ?? 0, () => open({ set: "used", value: "calls", ...member(row.key) })), launches, tasks]
-        : [...tokenKeys.map(tokenCell), ...(["launches", "runMs", "newConversations"] as const).map(key =>
-          cell(VALUES[key].kind, VALUES[key].read(c), () => open({ set: "used", value: key, ...member(row.key) }))), tasks];
-    return { key: row.key, name: rowName(row, t("tasks.noAgent"), by === "agent"), bar: counted ? row.calls ?? 0 : tokens(c), cells };
+        : by === "request" ? [row.context?.observedRuns ? plain("times", row.context.calls) : { text: "—" },
+          { text: row.context?.meanTokens === null || row.context?.meanTokens === undefined ? "—" : contextColumn.write(row.context.meanTokens) },
+          ...tokenKeys.map(tokenCell), plain("times", c.launches), { text: duration(c.runMs) }]
+          : derived ? [...tokenKeys.map(tokenCell), plain("times", c.launches), { text: duration(c.runMs) }, plain("tasks", c.tasks)]
+            : [...tokenKeys.map(tokenCell), ...(["launches", "runMs", "newConversations"] as const).map(key =>
+              cell(VALUES[key].kind, VALUES[key].read(c), () => open({ set: "used", value: key, ...member(row.key) }))), tasks];
+    return { key: row.key, name: nameOf(row), // The rest of the requests in one row stays last and out of the bars' scale: it is a sum, not a request.
+    bar: counted ? row.calls ?? 0 : by === "request" ? (row.remainder ? 0 : row.context?.tokens ?? 0) : tokens(c), cells };
   });
   return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={group} onChange={next => choose(next as UsageGroup)}
-    items={(["model", "agent", "skill", "tool", "mcp"] as const).map(key => [key, t(`usage.by.${key}`)] as const)} />}>
+    items={(["model", "agent", "skill", "tool", "mcp", "content", "request"] as const).map(key => [key, t(`usage.by.${key}`)] as const)} />}>
     <ReadPart set={breakdownSet} skeleton={<RegionSkeleton shape="analysisRows" />}>{() => <>
       {before ? <p className="text-soft">{t("usage.none")}</p>
         : <BreakdownTable tone="working" id={`usage-${group}`} head={t(`usage.heads.${group}`)} columns={columns} rows={table} />}
+      {/* What to fix where the content or a request shows it: one line per row that has it, under the table. */}
+      {derived && rows.some(row => row.diagnosis) && <ul data-usage-diagnoses="" className="mt-2 space-y-0.5 text-base">
+        {rows.filter(row => row.diagnosis).map(row => <li key={row.key}><span className="font-semibold">{nameOf(row)}</span>
+          <span className="ms-2">{t(`usage.diagnosis.${row.diagnosis!}`)}</span></li>)}</ul>}
+      {by === "request" && rows.map(row => row.remainder?.contextHeavy ?? 0).filter(Boolean).map(count =>
+        <p key="remaining" className="mt-1 text-xs text-muted">{t("usage.request.remainingHeavy", { count })}</p>)}
+      {by === "content" && unknownRuns > 0 && <p className="mt-2 text-xs text-muted">{t("usage.content.unknown", { count: unknownRuns })}</p>}
     </>}</ReadPart>
   </Section></div>;
 }

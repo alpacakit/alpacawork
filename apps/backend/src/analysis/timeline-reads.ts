@@ -3,7 +3,7 @@
  * answer counted from that load alone (timeline.ts, findings.ts). The caller has authorized reading the task.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -40,6 +40,10 @@ import { deliverableRefs, fileReference, joinDeliverables } from './deliverables
 import { readRunSummaryFacts, readSummaryStepIndex, summaryObservations } from './run-summary-read.js';
 import { excerpt } from '../receiver/history-turn-words.js';
 import { readTallyScope } from './tally-scope.js';
+import { eventsOf } from '../control/checklist-events.js';
+import { reviewItems, runUsageOf } from './check-reads.js';
+import { recordedWorkSpan, workSplit } from './work-split.js';
+import type { ChecklistEvent, ReviewItem } from './work-split.js';
 
 const FIRST_LINE = 200;
 const firstLine = (text: string) => {
@@ -99,52 +103,68 @@ function stoppedCommands(folder: string): TraceRun['stopped'] {
   return result.sort((a, b) => a.at - b.at);
 }
 
-type TraceStepRead = { steps: TraceStep[] | null; missing: TraceRun['stepsMissing']; tests: TestObservation[] };
-const endedSteps = new Kept<string, TraceStepRead>(512);
+type TraceStepRead = { steps: TraceStep[] | null; stepRecords?: TraceStep[]; missing: TraceRun['stepsMissing']; tests: TestObservation[] };
+type TraceEvidence = TraceStepRead & { summary: ReturnType<typeof readRunSummaryFacts>['summary'] };
+const endedSteps = new Kept<string, { version: string; value: TraceEvidence }>(2048);
+const fileVersion = (stat: Stats | undefined) => stat ? `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : '';
 
-/** Reuse the projection after a Run ends. Its last step times may still be written as the Run settles. */
-async function traceSteps(root: string, run: RunRecord, canReadStepEvidence: boolean): Promise<TraceStepRead> {
+/** A Run's step and summary files can settle independently of its database record. */
+export function traceFiles(root: string, id: string) {
+  const folder = runFolder(root, id);
+  const stat = (file: string) => statSync(join(folder, file), { throwIfNoEntry: false });
+  const journal = stat(RUN_FILES.steps), hasTimes = journal !== undefined || existsSync(join(folder, RUN_FILES.conditions));
+  return { folder, hasTimes, version: [hasTimes, fileVersion(journal), fileVersion(stat(RUN_FILES.stdout)),
+    fileVersion(stat(RUN_FILES.tally))].join('\0') };
+}
+
+async function traceSteps(root: string, run: RunRecord, canReadStepEvidence: boolean, usageEvidence: boolean, hasTimes: boolean): Promise<TraceStepRead> {
   if (run.started_at === null || run.state === 'joined') return { steps: [], missing: null, tests: [] };
-  const folder = runFolder(root, run.id);
-  const journal = statSync(join(folder, RUN_FILES.steps), { throwIfNoEntry: false });
-  const hasTimes = journal !== undefined || existsSync(join(folder, RUN_FILES.conditions));
-  if (!hasTimes && !canReadStepEvidence) return { steps: null, missing: 'missing-step-times', tests: [] };
-
-  const key = `${root}\0${run.id}\0${journal?.size ?? 0}\0${canReadStepEvidence}`;
-  const keep = run.ended_at !== null;
-  const cached = keep ? endedSteps.get(key) : undefined;
-  if (cached) return cached;
+  if (!hasTimes && !canReadStepEvidence && !usageEvidence) return { steps: null, missing: 'missing-step-times', tests: [] };
 
   const index = hasTimes ? await runStepIndexOf(root, run) : await readSummaryStepIndex(root, run);
   if (!index) return { steps: null, missing: 'provider-unsupported', tests: [] };
   const tests = canReadStepEvidence ? testObservations(summaryObservations(index)) : [];
   const steps: TraceStep[] = [];
-  if (hasTimes) for (const { entry: step, evidence } of index.observations()) {
+  for (const { entry: step, evidence } of index.observations()) {
     steps.push({ n: step.n, id: step.id, tool: step.tool, kind: step.kind, line: step.text,
       fingerprint: step.fingerprint && `${step.fingerprint.line}\0${step.fingerprint.bodyDigest ?? ''}`,
       from: step.startedAt === null ? null : Date.parse(step.startedAt), to: step.endedAt === null ? null : Date.parse(step.endedAt),
       state: step.state, source: step.startSource, inside: step.parentId, subagentSteps: step.subagentSteps,
       output: step.output?.whole ? step.output.digest : null, outputChars: step.output?.chars ?? evidence?.chars ?? 0, more: step.more });
   }
-  const missing = !hasTimes ? 'missing-step-times' : timedSteps(steps) ? null : 'missing-step-times';
-  const result: TraceStepRead = { steps: missing === null ? steps : null, missing, tests };
-  if (keep) endedSteps.set(key, result);
-  return result;
+  const missing = hasTimes && timedSteps(steps) ? null : 'missing-step-times';
+  return { steps: missing === null ? steps : null, stepRecords: steps, missing, tests };
 }
 
-async function traceRun(root: string, record: RunRecord, tallySince: number | null): Promise<TraceRun> {
+/** Both analyses use the same recorded step times. The journal and tally can settle after the Run ends. */
+async function traceEvidence(root: string, run: RunRecord, tallySince: number | null, hasCallSteps: boolean,
+  files: ReturnType<typeof traceFiles> | undefined): Promise<TraceEvidence> {
+  const { folder, hasTimes, version: disk } = files ?? traceFiles(root, run.id);
+  const keep = files === undefined && run.ended_at !== null;
+  const version = keep ? JSON.stringify([run.state, run.launch.adapter, run.cwd, run.started_at, run.ended_at, run.pids.agent,
+    tallySince, hasCallSteps, disk]) : '';
+  const cached = keep ? endedSteps.get(folder) : undefined;
+  if (cached?.version === version) return cached.value;
+  const { summary, canReadStepEvidence } = readRunSummaryFacts(root, run, tallySince);
+  const value = { ...await traceSteps(root, run, canReadStepEvidence, hasCallSteps, hasTimes), summary };
+  if (keep) endedSteps.set(folder, { version, value });
+  return value;
+}
+
+export async function traceRun(root: string, record: RunRecord, tallySince: number | null, now: number, usage: TraceRun['usage'],
+  files?: ReturnType<typeof traceFiles>): Promise<TraceRun> {
   const values = record.launch.values as Record<string, unknown>, text = (key: string) => typeof values[key] === 'string' ? values[key] as string : null;
   const time = (value: string | null) => value === null ? null : Date.parse(value);
-  const folder = runFolder(root, record.id);
-  const { summary, canReadStepEvidence } = readRunSummaryFacts(root, record, tallySince);
-  const { steps, missing, tests } = await traceSteps(root, record, canReadStepEvidence);
+  const hasCallSteps = usage?.evidence?.observations.some(row => row.scope === 'run' && row.final && row.stepIds.length > 0) ?? false;
+  const { steps, stepRecords, missing, tests, summary } = await traceEvidence(root, record, tallySince, hasCallSteps, files);
+  const folder = files ? { conditions: null, stopped: [] } : folderFacts(root, record, runFolder(root, record.id));
   return { id: record.id, task: record.task, placement: record.placementId, role: record.role === 'owner' ? 'owner' : 'member',
     agent: record.agent, model: text('model'), effort: text('effort'), state: record.state, reason: record.reason,
     request: record.requestId, supersededBy: record.supersededBy ?? null,
     created: Date.parse(record.created_at), started: time(record.started_at), ended: time(record.ended_at),
     compactions: (record.compactions ?? []).map(({ at, windowTokens: _window, ...kept }) => ({ ...kept, at: Date.parse(at) })),
     summary: { ...summary, tests },
-    steps, stepsMissing: missing, ...folderFacts(root, record, folder) };
+    steps, stepRecords, workSpan: recordedWorkSpan(record, now), stepsMissing: missing, usage, ...folder };
 }
 /**
  * What an ended Run's folder says of how it was launched and which commands were stopped, read once: the Run's manager
@@ -201,9 +221,10 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
   now = Date.now()): Promise<TraceRecords> {
   const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true);
   let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>,
-    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>;
+    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>, checklists: Map<string, ChecklistEvent[]>,
+    reviews: Map<string, ReviewItem[]>, usage: Map<string, NonNullable<TraceRun['usage']>>;
   try {
-    ({ family, logs, runs, requests, valueChanges, refs, answerRuns } = store.read(db => {
+    ({ family, logs, runs, requests, valueChanges, refs, answerRuns, checklists, reviews, usage } = store.read(db => {
       const family = familyOf(db, task), ids = family.map(row => row.id);
       const valueChanges = new Map<string, TraceValueChange>(), catalog = readFieldCatalog(db);
       for (const change of readValueChanges(db, { tasks: family.map(row => row.internal) })) {
@@ -216,15 +237,19 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       const internal = family.map(row => row.internal), logs = taskLogs(db, root, internal);
       const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
         .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
+      const runStore = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
+      let usage: Map<string, NonNullable<TraceRun['usage']>>;
+      try { usage = new Map(runs.map(record => [record.id, runUsageOf(runStore, record)])); } finally { runStore.close(); }
       return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
-        answerRuns: runsAfterAnswers(root, db, logs.values(), runs) };
+        answerRuns: runsAfterAnswers(root, db, logs.values(), runs), usage, reviews: reviewItems(db, runs),
+        checklists: new Map(family.map(row => [row.id, eventsOf(db, row.internal)])) };
     }));
   } finally { store.close(); }
   const tasks: TraceTask[] = family.map(row => ({ id: row.id, parent: row.parent, title: row.title, created: Date.parse(row.created),
     log: logs.get(row.internal) ?? [] }));
   const traced: TraceRun[] = [];
   const since = readTallyScope(root);
-  for (const record of runs) traced.push(await traceRun(root, record, since));
+  for (const record of runs) traced.push(await traceRun(root, record, since, now, usage.get(record.id)));
   const deliverables = joinDeliverables(root, refs.filter(ref => scope === 'subtree' || ref.task === task), tasks, traced);
   const deliveredFiles = new Map<string, Set<string>>();
   for (const item of deliverables) {
@@ -237,7 +262,7 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       deliveredFiles.set(run, files);
     }
   }
-  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns,
+  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns, checklists, reviews,
     deliverables, deliveredFiles, rootState: family[0]!.state,
     activity, version: versionOf(tasks, traced, answerRuns), now };
 }
@@ -301,7 +326,7 @@ export async function readTrace(root: string, input: AnalysisTraceInput, activit
     },
     lanes: lanesListed, deliverables: [...records.deliverables],
     spans: page.flatMap(item => 'span' in item ? [item.span] : []), marks: page.flatMap(item => 'mark' in item ? [item.mark] : []),
-    breakdown: breakdown(records, window, segments(records, window)), time, waits,
+    breakdown: breakdown(records, window, segments(records, window)), work: workSplit(records, window), time, waits,
     total: items.length, cursor: end < items.length ? `${selector}.${records.version}.${end}` : null,
     url: sceneUrl(records.root, scope, input.from ? { at: input.from } : {}),
   };

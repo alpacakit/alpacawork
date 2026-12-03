@@ -37,12 +37,14 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
  * The items the events leave, and why an event did not count: it came after the item was set aside, or it was pinned to
  * an earlier round of the item (reopened or sent back since).
  */
-function foldChecklist(events: readonly ChecklistEvent[]) {
+function foldChecklist(events: readonly ChecklistEvent[], visit?: (event: ChecklistEvent, item: ChecklistItem) => void) {
   const items = new Map<number, ChecklistItem>();
   const uncounted = new Map<number, 'excluded' | 'earlier'>();
   for (const event of events) {
     if (event.kind === 'added') {
-      items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
+      const item: ChecklistItem = { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' };
+      items.set(event.item, item);
+      visit?.(event, item);
       continue;
     }
     const item = items.get(event.item);
@@ -55,8 +57,14 @@ function foldChecklist(events: readonly ChecklistEvent[]) {
       case 'ok': item.status = 'ok'; break;
       case 'ng': item.status = 'ng'; item.generation++; break;
     }
+    visit?.(event, item);
   }
   return { items: [...items.values()], uncounted };
+}
+
+/** Visit each effective event with the state it leaves the item in, using the same pins as checklist reads. */
+export function replayChecklist(events: readonly ChecklistEvent[], visit: (event: ChecklistEvent, item: ChecklistItem) => void): void {
+  foldChecklist(events, visit);
 }
 
 /** The list's two levels: a group per top folder of the catalog (null: this task only), in the order items were added. */

@@ -8,22 +8,23 @@ import type { RecordsReader, TaskBundle } from '../receiver/projection-contract.
 import type { TurnRun } from '../receiver/history-turn-records.js';
 
 type Origin = { id: string; at: string; kind: 'message' | 'request' | 'answer'; text: string | null };
-type Link = { origins: readonly string[]; basis: AnalysisTurnLink; incomplete: boolean };
+type Link = { origins: readonly string[]; basis: AnalysisTurnLink; incomplete: boolean; jobs: readonly string[]; jobsIncomplete: boolean };
 type Reply = { task: string; at: string; id: string; run: RunId; kind: 'message' | 'report' | 'review' | 'question'; text: string };
 export type Turn = {
   origin: Origin; tasks: Set<string>; direct: Set<string>; requests: StoredRequest[];
   runs: LinkedRun[]; replies: Reply[]; notes: { task: string; log: TaskLog }[]; decisions: Map<string, Decision & { task: string; run: RunId; attribution: ReturnType<typeof attribution> }>;
 };
 export type LinkedRun = { run: TurnRun; link: Link };
-const unknown: Link = { origins: [], basis: 'unknown', incomplete: true };
-const only = (id: string): Link => ({ origins: [id], basis: 'request', incomplete: false });
+const unknown: Link = { origins: [], basis: 'unknown', incomplete: true, jobs: [], jobsIncomplete: true };
+const only = (id: string): Link => ({ origins: [id], basis: 'request', incomplete: false, jobs: [id], jobsIncomplete: false });
 const isMessage = (actor: TaskActor) => actor.kind === 'main' ? actor.message : undefined;
 const isDirect = (actor: TaskActor) => actor.kind === 'human' || actor.kind === 'main' && actor.quote !== undefined;
 
 function combine(links: readonly Link[], basis: AnalysisTurnLink): Link {
   if (!links.length) return unknown;
   return { origins: [...new Set(links.flatMap(link => link.origins))].sort(), basis,
-    incomplete: links.some(link => link.incomplete) };
+    incomplete: links.some(link => link.incomplete), jobs: [...new Set(links.flatMap(link => link.jobs))],
+    jobsIncomplete: links.some(link => link.jobsIncomplete) };
 }
 
 export const attribution = (link: Link) =>
@@ -204,13 +205,15 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
     if ('origins' in source) return source;
     const root = keyOf(source), cached = resolved.get(root);
     if (cached) return cached;
-    const pending = [{ key: root, ...edges(source), links: [] as Link[] }], visiting = new Set([root]);
+    const pending = [{ key: root, node: source, ...edges(source), links: [] as Link[] }], visiting = new Set([root]);
     while (pending.length) {
       const node = pending.at(-1)!;
       const next = node.edges[node.links.length];
       if (next === undefined) {
         const link = node.basis ? combine(node.links, node.basis) : node.links[0] ?? unknown;
-        resolved.set(node.key, link);
+        const request = node.node.kind === 'request' ? requests.get(node.node.id) : undefined;
+        resolved.set(node.key, request && request.purpose !== 'return_continuation'
+          ? { ...link, jobs: [request.id], jobsIncomplete: false } : link);
         visiting.delete(node.key); pending.pop();
       } else if ('origins' in next) node.links.push(next);
       else {
@@ -218,7 +221,7 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
         if (link || visiting.has(key)) node.links.push(link ?? unknown);
         else {
           visiting.add(key);
-          pending.push({ key, ...edges(next), links: [] });
+          pending.push({ key, node: next, ...edges(next), links: [] });
         }
       }
     }
@@ -291,6 +294,6 @@ export function* turnIndex(records: RecordsReader, bundles: readonly TaskBundle[
     turn.replies.push({ task: bundle.task.id, at: run.ended_at, id: messageId, run: run.id, kind: 'message', text: answer });
     yield;
   }
-  return { turns, runs: linked.filter(({ run, link }) => run.task !== null || link.origins.some(id => messageTasks.has(id))), returns };
+  return { turns, requests, runs: linked.filter(({ run, link }) => run.task !== null || link.origins.some(id => messageTasks.has(id))), returns };
 }
 export type TurnIndex = ReturnType<typeof turnIndex> extends Generator<unknown, infer Index, unknown> ? Index : never;

@@ -5,14 +5,15 @@
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { AnalysisEvidence, AnalysisFindingRule } from '@alpacawork/contract/analysis';
-import { analysisFindingRules } from '@alpacawork/contract/analysis';
+import { analysisFindingRules, analysisRunFindingRules } from '@alpacawork/contract/analysis';
 import { isRequestLog, needsCause, type TakenReason } from '@alpacawork/raw';
 import { questionsOf } from '@alpacawork/raw/questions';
 import { decisionEntries } from '../control/recorded-verdicts.js';
 import { median, prLinks, questionKind, taskOutcome, userQuestions } from './rules.js';
+import { callContext, splitRunOf, stepContent, stepMayWrite, stepTime, type SplitRun } from './work-split.js';
 import { iso, queueInterval, segments, unionMs, type Interval, type TraceRecords, type TraceRun, type TraceStep } from './timeline.js';
 
-export type Threshold = { value: number; unit: 'minutes' | 'count' | 'chars' };
+export type Threshold = { value: number; unit: 'minutes' | 'count' | 'chars' | 'tokens' | 'percent' };
 /** The default threshold of each rule; null for a rule that finds every case. */
 export const DEFAULT_THRESHOLDS: Readonly<Record<AnalysisFindingRule, Threshold | null>> = {
   'long-wait': { value: 30, unit: 'minutes' },
@@ -28,21 +29,25 @@ export const DEFAULT_THRESHOLDS: Readonly<Record<AnalysisFindingRule, Threshold 
   'large-output': { value: 40_000, unit: 'chars' },
   'same-test-same-commit': { value: 2, unit: 'count' },
   idle: { value: 15, unit: 'minutes' },
+  'context-heavy': { value: 20_000_000, unit: 'tokens' },
+  'read-heavy': { value: 60, unit: 'percent' },
 };
 /** Rules that read step times: with no Run of the scope holding them, they cannot find anything and say so. */
-export const STEP_RULES: ReadonlySet<AnalysisFindingRule> = new Set(['long-step', 'repeated-failure', 'same-result', 'fan-out']);
+export const STEP_RULES: ReadonlySet<AnalysisFindingRule> = new Set(['long-step', 'repeated-failure', 'same-result', 'fan-out', 'read-heavy']);
 /** A finding of many steps names the first few; `count` says how many there were. */
 const EVIDENCE_STEPS = 10;
 
 /** A long step is also one this many times its fingerprint's median, and at least LONG_STEP_FLOOR_MS. */
 const LONG_STEP_FACTOR = 3, LONG_STEP_FLOOR_MS = 30_000;
 const MINUTE = 60_000;
+/** A Run is judged read-heavy only on at least this much step time. */
+const READ_HEAVY_FLOOR_MS = 10 * MINUTE;
 
 export type Found = { rule: AnalysisFindingRule; anchor: string; at: number; durationMs: number; lane: string | null;
   count: number | null; source: 'recorded' | 'inferred'; evidence: AnalysisEvidence[]; taken?: TakenReason };
 
 const taskLane = (task: string) => `task:${task}`;
-const agentLane = (run: TraceRun) => `agent:${run.placement}`;
+const agentLane = (run: Pick<TraceRun, 'placement'>) => `agent:${run.placement}`;
 const limitOf = (threshold: Threshold | null) => threshold === null ? 0 : threshold.unit === 'minutes' ? threshold.value * MINUTE : threshold.value;
 
 /** `rule=value` options over the defaults; a rule without a threshold refuses one. */
@@ -98,29 +103,6 @@ const stepEvidence = (run: TraceRun, steps: readonly TraceStep[]) => steps.slice
 
 const stepMs = (step: TraceStep, run: TraceRun, end: number) => (step.to ?? run.ended ?? end) - step.from!;
 const timedTopSteps = (run: TraceRun) => (run.steps ?? []).filter(step => step.inside === null && step.from !== null);
-
-/**
- * Shell commands that write files or the work folder (by their first line), the one list the repeat rules read: output
- * redirection (other than to /dev/null or another stream), tee, rm, mv, cp, sed -i, touch, mkdir, ln, chmod, truncate,
- * dd, patch, git commands that change the work folder, package installs, and interpreters run inline (which may write).
- */
-export const WRITING_COMMANDS: readonly RegExp[] = [
-  // A redirection to a file, `>&file` and `&>file` included; not `2>&1`, `>&-` or /dev/null.
-  /(?:^|[^=\-<>&])(?:&>>?|>>?)(?:&(?![0-9-]))?(?![&>=])(?!\s*\/dev\/null)/,
-  /\b(?:tee|rm|rmdir|mv|cp|touch|mkdir|ln|chmod|chown|truncate|dd|patch|install|rsync|unzip|tar)\b/,
-  /\bsed\b[^|;&]*\s-[a-zA-Z]*i/,
-  /\bperl\b[^|;&]*\s-[a-zA-Z]*i/,
-  // Global options (`-C <path>`, `-c <key=value>`, `--git-dir=…`) may come before the command.
-  /\bgit(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+(?:commit|checkout|switch|restore|apply|am|reset|merge|rebase|pull|stash|cherry-pick|revert|add|rm|mv|clean|worktree|branch|tag|init|clone)\b/,
-  /\b(?:pnpm|npm|yarn|pip3?|cargo|go)\s+(?:install|i|add|remove|update|get|build)\b/,
-  /\b(?:python3?|node|ruby|perl|bash|sh|zsh)\s+(?:-[a-zA-Z]*[ce]\b|-\s*$|-\s*<<)/,
-];
-/**
- * Whether a step may have written: an edit, a command matching WRITING_COMMANDS, or one whose body (lines after its
- * first) is not read here. When it is not known, it counts as a write, so a repeat across it is no finding.
- */
-export const writes = (step: TraceStep) => step.kind === 'edit' ||
-  step.kind === 'command' && (step.more > 0 || WRITING_COMMANDS.some(pattern => pattern.test(step.line)));
 
 type Rule = (records: TraceRecords, window: Interval, threshold: Threshold | null) => Found[];
 
@@ -205,7 +187,7 @@ const rules: Record<AnalysisFindingRule, Rule> = {
       groups.clear();
     };
     for (const step of timedTopSteps(run)) {
-      if (writes(step)) { flush(); continue; }
+      if (stepMayWrite(step)) { flush(); continue; }
       // Only a step known to have succeeded, with the whole of its output kept, compares.
       if (step.state !== 'done' || !step.fingerprint || step.output === null) continue;
       const key = `${step.fingerprint}\u0000${step.output}`;
@@ -245,16 +227,7 @@ const rules: Record<AnalysisFindingRule, Rule> = {
    * and an instruction given in place of answering a question asking to take a result. Its time runs until the task the
    * record is on next puts a result to the user (waits for review, or asks to take it) or is done.
    */
-  'large-output': (records, _window, threshold) => records.runs.flatMap(run => {
-    if (run.started === null || !['complete', 'partial'].includes(run.summary.state)) return [];
-    const entries = run.steps?.map(step => ({ step: step.n, at: step.to ?? step.from, chars: step.outputChars ?? 0 })) ??
-      run.summary.outputs.largest.map(item => ({ ...item, at: null }));
-    return entries.filter(item => item.chars >= limitOf(threshold)).map(item => ({
-      rule: 'large-output', anchor: `${run.id}.${item.step}`, at: item.at ?? run.started!, durationMs: 0,
-      lane: agentLane(run), count: item.chars, source: item.at === null ? 'inferred' : 'recorded',
-      evidence: [{ run: run.id, step: item.step }],
-    }));
-  }),
+  'large-output': (records, _window, threshold) => records.runs.flatMap(run => largeOutput(run, threshold)),
   'same-test-same-commit': (records, _window, threshold) => {
     const groups = new Map<string, Map<string, { run: TraceRun; step: number; at: number; timed: boolean }>>();
     for (const run of records.runs) {
@@ -315,11 +288,91 @@ const rules: Record<AnalysisFindingRule, Rule> = {
         evidence: [logEvidence(records, task.id, id), ...question ? [question] : []] }];
     })];
   },
+  'context-heavy': (records, _window, threshold) => records.runs.flatMap(run => contextHeavy(run, threshold, callContext(run.usage?.evidence ?? null))),
+  'read-heavy': (records, _window, threshold) => records.runs.flatMap(run => readHeavy(run, threshold)),
   /** A stretch at least the threshold long when nothing ran, nothing waited in the queue and no question or review was open. */
   idle: (records, window, threshold) => segments(records, window).filter(part => part.key === 'idle' && part.to - part.from >= limitOf(threshold))
     .map(part => ({ rule: 'idle' as const, anchor: iso(part.from), at: part.from, durationMs: part.to - part.from,
       lane: taskLane(records.root), count: null, source: 'recorded' as const, evidence: [idleEvidence(records, part.from)] })),
 };
+
+function outputFacts(run: TraceRun) {
+  if (run.started === null || !['complete', 'partial'].includes(run.summary.state)) return [];
+  const entries = run.steps?.map(step => ({ step: step.n, at: step.to ?? step.from, chars: step.outputChars ?? 0 })) ??
+    run.summary.outputs.largest.map(item => ({ ...item, at: null }));
+  return entries.map(item => ({ ...item, inferred: item.at === null, at: item.at ?? run.started! }));
+}
+
+function outputFinding(run: RunLocation, item: ReturnType<typeof outputFacts>[number]): Found {
+  return { rule: 'large-output', anchor: `${run.id}.${item.step}`, at: item.at, durationMs: 0,
+    lane: agentLane(run), count: item.chars, source: item.inferred ? 'inferred' : 'recorded',
+    evidence: [{ run: run.id, step: item.step }] };
+}
+
+function largeOutput(run: TraceRun, threshold: Threshold | null): Found[] {
+  return outputFacts(run).filter(item => item.chars >= limitOf(threshold)).map(item => outputFinding(run, item));
+}
+
+export function isContextHeavy({ measuredCalls, tokens }: ReturnType<typeof callContext>,
+  threshold = DEFAULT_THRESHOLDS['context-heavy']) {
+  return measuredCalls > 0 && tokens >= limitOf(threshold);
+}
+
+export function isReadHeavy({ total, read }: ReturnType<typeof stepTime>, threshold = DEFAULT_THRESHOLDS['read-heavy']) {
+  return total >= READ_HEAVY_FLOOR_MS && read * 100 >= total * limitOf(threshold);
+}
+
+type RunLocation = Pick<TraceRun, 'id' | 'placement'>;
+type ContextRun = RunLocation & Pick<TraceRun, 'workSpan'>;
+
+function contextHeavy(run: ContextRun, threshold: Threshold | null, context: ReturnType<typeof callContext>): Found[] {
+  if (!run.workSpan) return [];
+  const { from, to } = run.workSpan;
+  return isContextHeavy(context, threshold) ? [{ rule: 'context-heavy', anchor: run.id,
+    at: from, durationMs: to - from, lane: agentLane(run), count: context.calls, source: 'recorded', evidence: [{ run: run.id }] }] : [];
+}
+
+function readHeavy(run: TraceRun, threshold: Threshold | null): Found[] {
+  const split = splitRunOf(run, []);
+  if (!split?.steps) return [];
+  const time = stepTime(split);
+  if (!isReadHeavy(time, threshold)) return [];
+  return [readingFinding(run, split, time.read)];
+}
+
+function readingFinding(run: TraceRun, split: SplitRun, read: number): Found {
+  const tests = new Set(run.summary.tests.map(({ test }) => test.step));
+  const steps = timedTopSteps(run).filter(step => stepContent(step, tests) === 'read');
+  return { rule: 'read-heavy', anchor: run.id, at: split.from, durationMs: read, lane: agentLane(run),
+    count: null, source: 'recorded', evidence: steps.length ? stepEvidence(run, steps) : [{ run: run.id }] };
+}
+
+/** Measurements independent of the thresholds on a particular scope read. */
+export function measureRunFindings(run: TraceRun, split: SplitRun | null,
+  time: ReturnType<typeof stepTime>, context: ReturnType<typeof callContext>) {
+  const lines = new Map(run.stepRecords?.map(step => [step.n, step.line]));
+  const preview = (step: number | undefined) => step === undefined ? null : lines.get(step) ?? null;
+  const reading = split?.steps && isReadHeavy(time, null) ? readingFinding(run, split, time.read) : null;
+  const first = reading?.evidence[0];
+  return { id: run.id, placement: run.placement, workSpan: run.workSpan, timed: run.steps !== null, context, time,
+    reading: reading && { finding: reading, line: first && 'run' in first ? preview(first.step) : null },
+    outputs: outputFacts(run).map(item => ({ ...item, line: preview(item.step) })) };
+}
+
+export function runFindings(run: ReturnType<typeof measureRunFindings>, chosen: readonly (typeof analysisRunFindingRules)[number][],
+  thresholds: ReturnType<typeof thresholdsOf>): { finding: Found; line: string | null }[] {
+  return chosen.flatMap(rule => {
+    switch (rule) {
+      case 'large-output': return run.outputs.filter(item => item.chars >= limitOf(thresholds[rule]))
+        .map(item => ({ finding: outputFinding(run, item), line: item.line }));
+      case 'context-heavy': return contextHeavy(run, thresholds[rule], run.context).map(finding => ({ finding, line: null }));
+      case 'read-heavy': return run.reading && isReadHeavy(run.time, thresholds[rule]) ? [run.reading] : [];
+    }
+  });
+}
+
+export const compareFindings = (a: Found, b: Found) =>
+  b.durationMs - a.durationMs || a.at - b.at || a.anchor.localeCompare(b.anchor);
 
 /** The last record before an idle stretch: what the task or those under it did just before nothing went on. */
 function idleEvidence(records: TraceRecords, at: number): AnalysisEvidence {
@@ -336,7 +389,7 @@ export function findFindings(records: TraceRecords, window: Interval, chosen: re
   thresholds: Record<AnalysisFindingRule, Threshold | null>): Found[] {
   return chosen.flatMap(rule => rules[rule](records, window, thresholds[rule]))
     .filter(found => found.at >= window.from && found.at <= window.to)
-    .sort((a, b) => b.durationMs - a.durationMs || a.at - b.at || a.anchor.localeCompare(b.anchor));
+    .sort(compareFindings);
 }
 
 export const allRules = analysisFindingRules;

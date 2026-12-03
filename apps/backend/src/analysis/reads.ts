@@ -18,7 +18,10 @@ import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type 
 import { CluesSum, waitsOf } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
 import { readChanges } from './timeline-reads.js';
-import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
+import { analysisChartStart, type AnalysisChangesInput, type AnalysisChecksInput, type AnalysisScopeFindingsInput } from '@alpacawork/contract/analysis';
+import { contentUsageRows, requestUsageRows, scopeFindings } from './work-reads.js';
+import type { TurnIndex } from './turns.js';
+import { readChecks } from './check-reads.js';
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyFields, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageOf } from './paging.js';
@@ -334,7 +337,7 @@ class ScopedAnalysis {
   constructor(private readonly facts: AnalysisFacts, private readonly view: ScopeView | null, first: number, readonly project: string | null,
     readonly allows: (project: string) => boolean, private readonly timeZone: string, readonly now: number,
     tallySince: number, private readonly tallies: ReadonlyMap<string, Tally>, private readonly models: ReadonlyMap<string, string>,
-    readonly date: ReturnType<typeof calendar>) {
+    readonly date: ReturnType<typeof calendar>, private readonly root: string) {
     this.today = date(now);
     this.tallyDay = date(tallySince);
     this.datedUnits = view?.units ?? [];
@@ -377,7 +380,7 @@ class ScopedAnalysis {
       return by === 'model' ? [{ key, label, model: { name } }] : [{ key, label, effort }];
     }
     const tally = this.tallies.get(run.id);
-    if (!tally) return [];
+    if (!tally || !isAnalysisTallyBy(by)) return [];
     return tallyGroups(tally, by).map(({ key, label }) => ({ key, label }));
   }
 
@@ -567,7 +570,7 @@ class ScopedAnalysis {
     return { from, finished };
   }
 
-  async usage(input: AnalysisUsageInput, slices: Slices): Promise<AnalysisUsageView> {
+  async usage(input: AnalysisUsageInput, slices: Slices, turns: () => Promise<TurnIndex>): Promise<AnalysisUsageView> {
     const head = this.head(input), view = this.view!, chart = usageChart(head, input.bucket, input.view);
     const filtered = hasAnalysisUsageFilters(input);
     let daily: DailyUsage | undefined;
@@ -586,7 +589,7 @@ class ScopedAnalysis {
     const series = chart.trend && { bucket: chart.trend.bucket, points: daily ? chart.trend.points
       .map(point => ({ ...point, counts: daily.count(point, this.now) })) : [] };
     return { head, counts: { value, previous: head.previous && count(head.previous) }, ever, ...(series && { series }),
-      breakdown: input.by ? await this.usageBy(input.by, head, input, chart, slices) : null };
+      breakdown: input.by ? await this.usageBy(input.by, head, input, chart, slices, turns) : null };
   }
 
   /** A breakdown alone (`--view breakdown`): the same one its command gives with `--by`. */
@@ -594,13 +597,19 @@ class ScopedAnalysis {
     const head = this.head(input);
     return { head, breakdown: this.taskBreakdown(input.by!, within(this.datedUnits, head.period).filter(item => isFinished(item.unit))) };
   }
-  async usageBreakdown(input: AnalysisUsageInput, slices: Slices): Promise<AnalysisUsageBreakdownView> {
+  async usageBreakdown(input: AnalysisUsageInput, slices: Slices, turns: () => Promise<TurnIndex>): Promise<AnalysisUsageBreakdownView> {
     const head = this.head(input);
-    return { head, breakdown: await this.usageBy(input.by!, head, input, usageChart(head, input.bucket, input.view), slices) };
+    return { head, breakdown: await this.usageBy(input.by!, head, input, usageChart(head, input.bucket, input.view), slices, turns) };
   }
 
-  private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageFilters, chart: UsageChart, slices: Slices) {
+  private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageFilters, chart: UsageChart, slices: Slices, turns: () => Promise<TurnIndex>) {
     const filters = { model: input.model ?? null, effort: input.effort ?? null, effortMissing: input.effortMissing ?? false };
+    if (by === 'content' || by === 'request') {
+      const launches = [...this.launchesIn(head.period, input)];
+      const rows = by === 'content' ? await contentUsageRows(this.root, launches, this.now, this.facts.first, slices)
+        : await requestUsageRows(this.root, launches, await turns(), items => this.useCounts(items), slices);
+      return { by, since: null, filters, counted: null, groups: null, series: null, rows };
+    }
     if (isAnalysisTallyBy(by)) return { ...this.countedBreakdown(by, head, input, chart), filters };
     const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
       : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
@@ -718,6 +727,11 @@ class ScopedAnalysis {
 
   /** The user's actions on every task, as the counts read them (presence.ts). */
   activity() { return this.facts.activity(); }
+  checks(input: AnalysisChecksInput) { return readChecks(this.root, this.head(input), this.allows, this.facts, this.now); }
+  scopeFindings(input: AnalysisScopeFindingsInput, slices: Slices) {
+    const head = this.head(input.period || input.from ? input : { ...input, period: '28d' });
+    return scopeFindings(this.root, [...this.launchesIn(head.period, {})], head, input, this.now, slices);
+  }
 
   task(asked: string): AnalysisUnitValues {
     const root = this.facts.rootOf.get(asked), unit = root && this.facts.units.get(root);
@@ -819,7 +833,7 @@ export class AnalysisReader {
    * Reported model names are also fixed before gathering the answer, even if a tally arrives while counting yields.
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
-    apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>): Promise<T> {
+    apply: (view: ScopedAnalysis, slices: Slices, readScope: string | null) => T | Promise<T>): Promise<T> {
     const store = new ControlStore(this.root, { busyTimeoutMs: 10_000 }, true), slices = new Slices();
     let readScope: string | null;
     try { ({ readScope } = store.read(db => authorize(db, caller, { name: 'task.list' }, { task: null, quote: null }))); }
@@ -830,8 +844,8 @@ export class AnalysisReader {
     const allows = matchingProject(id => facts.nodes.get(id), project, readScope), date = calendar(zone), scope = JSON.stringify([project, readScope]);
     const view = needs === 'facts' ? null : await this.view(facts, zone, scope, allows, date, slices);
     const analysis = new ScopedAnalysis(facts, view, view?.first ?? firstOf(facts, scope, allows), project, allows, zone,
-      Date.now(), this.tallySince, this.tallies, this.models(), date);
-    return await apply(analysis, slices);
+      Date.now(), this.tallySince, this.tallies, this.models(), date, this.root);
+    return await apply(analysis, slices, readScope);
   }
 
   /** A scope's units and launches for these facts: kept per zone and scope, made again only when the facts change. */
@@ -864,12 +878,20 @@ export class AnalysisReader {
       ...await view.tasks(input, slices), activeWork: await readWork?.(view.allows, slices) ?? [],
     }));
   }
-  usage(input: AnalysisUsageInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.usage(input, slices));
+  usage(input: AnalysisUsageInput, caller: Caller, frame?: () => Promise<PublishedFrame>) {
+    return this.scoped(input, caller, 'scope', (view, slices, scope) =>
+      view.usage(input, slices, this.usageTurns(view, slices, scope, frame)));
   }
   tasksBreakdown(input: AnalysisTasksInput, caller: Caller) { return this.scoped(input, caller, 'scope', async view => view.tasksBreakdown(input)); }
-  usageBreakdown(input: AnalysisUsageInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.usageBreakdown(input, slices));
+  usageBreakdown(input: AnalysisUsageInput, caller: Caller, frame?: () => Promise<PublishedFrame>) {
+    return this.scoped(input, caller, 'scope', (view, slices, scope) =>
+      view.usageBreakdown(input, slices, this.usageTurns(view, slices, scope, frame)));
+  }
+  private usageTurns(view: ScopedAnalysis, slices: Slices, scope: string | null, frame?: () => Promise<PublishedFrame>) {
+    return async () => {
+      if (!frame) throw new Error('Request usage requires the published turn records');
+      return this.turnReader.index(await frame(), view.project, scope, project => project !== null && view.allows(project), slices);
+    };
   }
   list(input: AnalysisListInput, caller: Caller) { return this.scoped(input, caller, 'scope', (view, slices) => view.list(input, slices)); }
   task(input: AnalysisTaskInput, caller: Caller) { return this.scoped(input, caller, 'facts', view => view.task(input.task)); }
@@ -878,6 +900,12 @@ export class AnalysisReader {
   }
   /** The user's actions on every task, read from the same facts as the counts, for a reader that splits waits as they do. */
   activity(caller: Caller) { return this.scoped({}, caller, 'facts', view => view.activity()); }
+  checks(input: AnalysisChecksInput, caller: Caller) {
+    return this.scoped(input, caller, 'facts', view => view.checks(input));
+  }
+  scopeFindings(input: AnalysisScopeFindingsInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.scopeFindings(input, slices));
+  }
   changes(input: AnalysisChangesInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => readChanges(this.root, view.head(input), view.datedLaunches, input, slices));
   }
