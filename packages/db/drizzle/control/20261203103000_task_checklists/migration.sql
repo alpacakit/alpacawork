@@ -1,9 +1,9 @@
 -- Catalog revisions are append-only. The sequence of an add supplies a workspace-wide check ID.
 CREATE TABLE check_catalog_events (
   seq INTEGER PRIMARY KEY,
-  project_task_id TEXT NOT NULL REFERENCES tasks(id),
+  project_task_id TEXT REFERENCES tasks(id),
   entry TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK(kind IN ('folder', 'added', 'changed', 'deleted')),
+  kind TEXT NOT NULL CHECK(kind IN ('folder', 'added', 'changed', 'deleted', 'promoted', 'followed', 'overridden', 'unfollowed')),
   definition TEXT CHECK(definition IS NULL OR json_valid(definition)),
   at TEXT NOT NULL,
   actor TEXT NOT NULL CHECK(json_valid(actor)),
@@ -11,7 +11,7 @@ CREATE TABLE check_catalog_events (
   run_id TEXT
 ) STRICT;
 --> statement-breakpoint
-CREATE INDEX check_catalog_entry ON check_catalog_events(project_task_id, entry, seq DESC);
+CREATE INDEX check_catalog_entry ON check_catalog_events(entry, seq DESC);
 --> statement-breakpoint
 CREATE INDEX check_catalog_project_revision ON check_catalog_events(project_task_id, seq DESC);
 --> statement-breakpoint

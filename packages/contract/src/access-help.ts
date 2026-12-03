@@ -100,6 +100,10 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'check.list': readUp, 'check.get': readUp, 'checklist.get': read,
   'check.add': [{ label: 'Register a check in this project', action: { name: 'check.register' } }],
   'check.folder': [{ label: 'Create a folder in this project', action: { name: 'check.register' } }],
+  'check.promote': [{ label: 'Promote a source from this project along with other catalog checks', action: { name: 'check.register' } }],
+  'check.override': [{ label: 'Start following a global check in this project', action: { name: 'check.register' } },
+    { label: 'Change an existing override', action: { name: 'check.manage' } }],
+  'check.unfollow': [{ label: 'Stop following a global check', action: { name: 'check.manage' } }],
   'check.set': [{ label: 'Change a check', action: { name: 'check.manage' } }],
   'check.delete': [{ label: 'Delete a check', action: { name: 'check.manage' } }],
   ...Object.fromEntries(['add', 'drop', 'reopen'].map(name =>

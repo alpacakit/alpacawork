@@ -76,6 +76,18 @@ function deliverJoinedRequest(root: string, runId: string, into: string) {
   } finally { store.close(); }
 }
 
+function keepRunning(t: TestContext, root: string, runId: string) {
+  const folder = runFolder(root, runId);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const lock = openSync(join(folder, RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
+  t.after(() => closeSync(lock));
+  assert.equal(tryLock(lock), true);
+  const store = new RunStore(root, { busyTimeoutMs: 1000 });
+  try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() })); }
+  finally { store.close(); }
+  return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(root, runId) };
+}
+
 test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruction to a member', async t => {
   const h = await setup(t, false), path = join(h.root, 'brief.txt');
   writeFileSync(path, 'First line\nSecond line\n');
@@ -260,18 +272,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const first = await service.request({ task, body: 'Verify the change', opId: randomUUID(),
     expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
   assert.equal(first.outcome.kind, 'request_accepted');
-  const keepRunning = (runId: string) => {
-    const folder = runFolder(h.root, runId);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const lock = openSync(join(folder, RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
-    t.after(() => closeSync(lock));
-    assert.equal(tryLock(lock), true);
-    const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
-    try { store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() })); }
-    finally { store.close(); }
-    return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(h.root, runId) };
-  };
-  const ownerRun = first.outcome.request.runId, ownerEnv = keepRunning(ownerRun);
+  const ownerRun = first.outcome.request.runId, ownerEnv = keepRunning(t, h.root, ownerRun);
   reconcileLinks(h.root, project);
   const actor = { kind: 'placement', placementId: h.owner.id } as const;
   const owner = { kind: 'run', runId: ownerRun, taskId: task, placementId: h.owner.id,
@@ -286,7 +287,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const review = await service.request({ task, body: brief, opId: reviewId, agent: member.id, review: ['C1'],
     expectedTaskHash: current.hash, expectedPlacementRevision: member.revision }, actor, owner);
   assert.equal(review.outcome.kind, 'request_accepted');
-  const reviewRun = review.outcome.request.runId, memberEnv = keepRunning(reviewRun);
+  const reviewRun = review.outcome.request.runId, memberEnv = keepRunning(t, h.root, reviewRun);
   const child = (await new ControlTaskCommands(h.root, human).create({ parentId: task, userRequested: false,
     tasks: [{ title: 'Child task' }] })).tasks[0]!;
   const server = await h.start();
@@ -397,6 +398,149 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     assert.equal(sentBack.outcome.kind, 'request_accepted');
     assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
   } finally { completed.close(); }
+});
+
+test('global checks merge into each project and retain the checklist snapshots and original definitions', async t => {
+  const h = await setup(t, true), own = h.task.meta.parentId!;
+  const tasks = new ControlTaskCommands(h.root, human);
+  const project = async (parentId: string | null, title: string) =>
+    (await tasks.create({ kind: 'project', parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!.id;
+  const task = async (parentId: string, title: string) =>
+    (await tasks.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!.id;
+  const [other, third, child] = [await project(null, 'Service'), await project(null, 'Tools'), await project(own, 'Module')];
+  const [otherTask, thirdTask, childTask] = [await task(other, 'Service change'), await task(third, 'Tool change'),
+    await task(child, 'Module change')];
+  const startResponsible = async (id: string) => {
+    const store = new ControlTaskStore(h.root);
+    const owner = id === h.task.id ? h.owner : await assignResponsible(h.root, await store.get(id), 'codex');
+    const current = await store.get(id);
+    const request = await new TaskRequestService(h.root).request({ task: id, body: 'Check the change', opId: randomUUID(),
+      expectedTaskHash: current.hash, expectedPlacementRevision: owner.revision }, human, human);
+    assert.equal(request.outcome.kind, 'request_accepted');
+    return keepRunning(t, h.root, request.outcome.request.runId);
+  };
+  const env = await startResponsible(h.task.id), thirdEnv = await startResponsible(thirdTask), childEnv = await startResponsible(childTask);
+  const server = await h.start();
+  const cli = async (args: string[], credentials?: NodeJS.ProcessEnv) => {
+    const result = await cliRun(server.url, args, credentials);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const rejected = async (args: string[], message: RegExp, credentials?: NodeJS.ProcessEnv) => {
+    const result = await cliRun(server.url, args, credentials);
+    assert.equal(result.code, 2, result.stdout);
+    assert.match(result.stderr, message);
+    return JSON.parse(result.stderr).error;
+  };
+  const args = (id: string, revision: number) => ['--project', id, '--expected-revision', String(revision)];
+  const get = (id: string, check: string) => cli(['check', 'get', check, '--project', id]);
+  const folder = (id: string, revision: number, path: string, when: string) =>
+    cli(['check', 'folder', path, '--when', when, ...args(id, revision)]);
+  const add = (id: string, revision: number, from: string, path: string, text: string, method: string[]) =>
+    cli(['check', 'add', '--path', path, '--text', text, '--when', 'An interface changes',
+      '--pass', 'The prior clients can still read the data', '--from', from, ...method, ...args(id, revision)]);
+
+  const code = await folder(own, 0, 'Code', 'Code changes');
+  const api = await folder(other, 0, 'API', 'API changes');
+  const first = await add(own, code.revision, h.task.id, 'Code', 'Verify response compatibility',
+    ['--how', 'test', '--command', 'run-private-code-suite']);
+  const second = await add(other, api.revision, otherTask, 'API', 'Verify API compatibility', ['--how', 'review']);
+  assert.deepEqual(second.promotionCandidates, [{ id: first.entry, project: own, projectName: 'Test project',
+    text: 'Verify response compatibility', when: 'An interface changes', pass: 'The prior clients can still read the data',
+    how: 'test', revision: first.revision }]);
+  const caseOnly = await rejected(['check', 'add', '--path', 'Code', '--text', 'VERIFY RESPONSE COMPATIBILITY',
+    '--when', 'An interface changes', '--pass', 'Clients can read', '--from', childTask, '--how', 'review', ...args(child, 0)],
+    /existing check/u);
+  assert.match(JSON.stringify(caseOnly), new RegExp(first.entry, 'u'));
+  const childCheck = await add(child, 0, childTask, 'Code', 'Verify module compatibility', ['--how', 'review']);
+  await rejected(['check', 'promote', first.entry, childCheck.entry, '--text', 'Verify interface compatibility',
+    '--when', 'An interface changes', '--pass', 'Existing clients can read the result',
+    '--fit', first.entry + '@' + first.revision + '=Inspect the report',
+    '--fit', childCheck.entry + '@' + childCheck.revision + '=Compare module interfaces', ...args(own, 0)],
+  /same ancestor chain/u, env);
+
+  await cli(['checklist', 'add', first.entry], env);
+  const promote = ['check', 'promote', first.entry, second.entry, '--text', 'Verify interface compatibility',
+    '--when', 'An interface changes', '--pass', 'Existing clients can read the result', ...args(own, 0)];
+  const fit = ['--fit', first.entry + '@' + first.revision + '=Use the suites, then inspect the report',
+    '--fit', second.entry + '@' + second.revision + '=Compare the published contracts'];
+  await rejected([...promote, ...fit.slice(0, 2)], /every source/u, env);
+  await rejected([...promote, ...fit, '--how', 'test'], /--path/u, env);
+  await rejected([...promote, ...fit, '--path', 'Shared'], /--how/u, env);
+  await rejected([...promote, '--fit', first.entry + '@' + (first.revision + 1) + '=Stale', ...fit.slice(2),
+    '--path', 'Shared', '--how', 'test'], /source check changed/u, env);
+  assert.deepEqual((await cli(['check', 'list', '--project', own])).projects[0], { project: null, revision: 0 });
+  const promoted = await cli([...promote, ...fit, '--path', 'Shared', '--how', 'test'], env);
+  const global = promoted.entry;
+  const after = await get(own, first.entry), globalLink = { check: global, revision: promoted.revision };
+  assert.deepEqual(after, await get(own, global));
+  assert.deepEqual(after.check.global, globalLink);
+  assert.equal(after.check.howText, 'Use the suites, then inspect the report');
+  assert.equal(after.check.command, 'run-private-code-suite');
+  assert.equal(after.check.path, 'Code');
+  assert.equal(after.history[0].original.text, 'Verify response compatibility');
+  assert.equal(after.history[0].promoted.text, 'Verify interface compatibility');
+
+  const thirdList = await cli(['check', 'list', '--project', third]);
+  assert.deepEqual(thirdList.folders.map(({ path, when }: { path: string; when: string }) => ({ path, when })),
+    [{ path: 'Shared', when: 'Code changes' }]);
+  await rejected(['checklist', 'add', global], /check override/u, thirdEnv);
+  const shareResult = await add(third, 0, thirdTask, 'Shared', 'Inspect interface compatibility sample', ['--how', 'self']);
+  assert.equal(shareResult.similar[0].id, global);
+  const localInShared = await folder(third, shareResult.revision, 'Shared', 'Tool changes');
+  assert.equal((await cli(['check', 'list', '--project', third])).folders[0].when, 'Tool changes');
+  await rejected(['check', 'promote', shareResult.entry, '--to', global,
+    '--fit', shareResult.entry + '@' + shareResult.revision + '=Inspect the tool output', ...args(own, promoted.revision)],
+  /own project/u, env);
+  const override = await cli(['check', 'override', global, '--how-text', 'Run the tool integration suite',
+    '--command', 'run-tool-suite', ...args(third, localInShared.revision)]);
+  const picked = await cli(['checklist', 'add', global, override.entry], thirdEnv);
+  const frozen = picked.groups[0].items[0];
+  assert.equal(picked.summary.unchecked, 1);
+  assert.deepEqual(frozen.source.global, globalLink);
+  assert.equal(frozen.source.revision, override.revision);
+  assert.equal(frozen.howText, 'Run the tool integration suite');
+  assert.equal(frozen.pass, 'Existing clients can read the result');
+  const taskSpecific = await cli(['checklist', 'add', '--new', '--text', 'Review API compatibility contracts',
+    '--pass', 'Contracts match', '--how', 'self'], thirdEnv);
+  assert.ok(taskSpecific.similarChecks.some((entry: { id: string }) => entry.id === global || entry.id === override.entry));
+  assert.ok(taskSpecific.similarChecks.every((entry: { id: string }) => entry.id !== second.entry));
+  assert.equal(taskSpecific.promotionCandidates, undefined);
+  await rejected(['check', 'promote', shareResult.entry, '--to', global,
+    '--fit', shareResult.entry + '@' + shareResult.revision + '=Inspect the tool output', ...args(third, promoted.revision)],
+  /already follows/u);
+  assert.equal((await get(child, global)).check.id, first.entry);
+  assert.equal((await get(child, global)).check.command, 'run-private-code-suite');
+  const writeOverride = async (expectedRevision: number, method: object) => {
+    const response = await commandFetch(new URL('/api/commands/check/override', server.url), {
+      method: 'POST', headers: { 'content-type': 'application/json',
+        authorization: `Alpacawork-Run ${childEnv.ALPACAWORK_RUN}:${childEnv.ALPACAWORK_RUN_TOKEN}` },
+      body: JSON.stringify({ check: global, expectedRevision, ...method }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  assert.equal((await writeOverride(childCheck.revision, { how: 'self' })).status, 403);
+  const childOverride = await writeOverride(childCheck.revision, { howText: 'Run the module suite', command: 'run-module-suite' });
+  assert.equal(childOverride.status, 200, JSON.stringify(childOverride.body));
+  assert.equal((await get(child, first.entry)).check.command, 'run-module-suite');
+  assert.equal((await writeOverride(childOverride.body.revision, { command: 'run-a-different-suite' })).status, 403);
+  await rejected(['check', 'set', first.entry, '--text', 'Change the original', ...args(own, after.check.catalogRevision)],
+    /check override/u);
+  const detached = await cli(['check', 'unfollow', first.entry, ...args(own, after.check.catalogRevision)]);
+  assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
+  const attached = await cli(['check', 'promote', first.entry, '--to', global,
+    '--fit', first.entry + '@' + detached.revision + '=Run the response suite', ...args(own, promoted.revision)], env);
+  await cli(['check', 'delete', global, ...args(own, attached.revision)]);
+  assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
+  const restored = await get(other, second.entry);
+  assert.equal(restored.check.text, 'Verify API compatibility');
+  assert.equal(restored.history.at(-1).kind, 'unfollowed');
+  await rejected(['check', 'get', override.entry, '--project', third], /does not exist/u);
+  const readPicked = await cli(['checklist', 'get', 'C1', '--task', thirdTask]);
+  assert.deepEqual(readPicked.item, frozen);
+  const oldItem = await cli(['checklist', 'get', 'C1'], env);
+  assert.equal(oldItem.item.text, 'Verify response compatibility');
+  assert.equal(oldItem.item.source.global, undefined);
 });
 
 test('excluding a checklist item requires approval when its source is a user instruction', async t => {

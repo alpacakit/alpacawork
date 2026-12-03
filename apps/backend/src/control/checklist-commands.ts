@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
+import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
   type checklistAddInput, type checklistDropInput, type checklistReopenInput, type checklistOkInput,
   type checklistResultInput, type checklistTestInput, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -8,7 +8,7 @@ import { runNumber } from '@alpacawork/contract/run';
 import { TAKEN_REQUEST_INPUTS_SQL } from '@alpacawork/runs';
 import type { z } from 'zod';
 import type { Caller } from './authorize.js';
-import { findChecks, requireCatalogFolder, validateCheckMethod } from './check-catalog.js';
+import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
 import { appendChecklistEvent, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 
@@ -159,15 +159,20 @@ function similarItems(db: DatabaseSync, task: string, project: string, definitio
     .map(({ score: _score, ...suggestion }) => suggestion);
 }
 
-function definitions(db: DatabaseSync, project: string, input: Input<typeof checklistAddInput>, because: string | null) {
-  if (input.checks?.length === 0) return [];
+function definitions(db: DatabaseSync, project: string, input: Input<typeof checklistAddInput>, because: string | null,
+  selected: readonly CatalogCheck[]): ChecklistDefinition[] {
+  if (input.checks && !selected.length) return [];
   const origin = input.source === 'instruction' ? instructionSource(db, because) : undefined;
   if (input.source === 'instruction' && !origin)
     throw new Problem(PROBLEM_CODE.invalidInput, 'For an instruction source, cite its request or answer with --because');
   const authority = input.source && { kind: input.source, id: origin?.id ?? project };
-  if (input.checks) return findChecks(db, project, input.checks).map(check => {
-    const { id, revision, catalogRevision, project, path, text, pass, how, command } = check;
-    return { text, pass, how, ...(command === undefined ? {} : { command }), path, source: { kind: 'catalog' as const, check: id, project, revision, catalogRevision, ...(authority && { authority }) } };
+  if (input.checks) return selected.map(check => {
+    const { id, revision, catalogRevision, project, global, path, text, pass, how, howText, command } = check;
+    if (how === 'test' && command === undefined && global)
+      throw new Problem(PROBLEM_CODE.invalidInput, `Set this project's test command with check override ${global.check} --command before adding the check`,
+        { check: global.check });
+    return { text, pass, how, ...(command === undefined ? {} : { command }), ...(howText && { howText }), path,
+      source: { kind: 'catalog', check: id, project, revision, catalogRevision, ...(global && { global }), ...(authority && { authority }) } };
   });
   if (input.path) requireCatalogFolder(db, project, input.path);
   const definition: ChecklistDefinition = { text: input.text!, pass: input.pass!, how: input.how!,
@@ -215,19 +220,33 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     const events = eventsOf(db, task.uuid);
     const items = checklistItems(events);
     if (change.kind === 'add') {
-      const activeFromCatalog = new Map(items.flatMap(item => item.source.kind === 'catalog' && item.status !== 'excluded'
-        ? [[item.source.check, item.id] as const] : []));
-      const requested = change.input.checks && [...new Set(change.input.checks)];
-      const alreadyAdded = (requested ?? []).flatMap(check => {
-        const item = activeFromCatalog.get(check);
-        return item ? [{ check, item }] : [];
-      });
-      const added = definitions(db, task.project, { ...change.input,
-        checks: requested?.filter(check => !activeFromCatalog.has(check)) }, because);
+      const activeFromCatalog = new Map<string, string>();
+      for (const item of items) if (item.source.kind === 'catalog' && item.status !== 'excluded') {
+        activeFromCatalog.set(item.source.check, item.id);
+        if (item.source.global) activeFromCatalog.set(item.source.global.check, item.id);
+      }
+      const requested = [...new Set(change.input.checks ?? [])];
+      const unresolved = requested.filter(check => !activeFromCatalog.has(check));
+      const resolved = new Map((unresolved.length ? findChecks(db, task.project, unresolved) : []).map((check, index) => [unresolved[index]!, check]));
+      const selected: CatalogCheck[] = [], alreadyAdded: { check: string; item: string }[] = [];
       let next = items.length + 1;
+      for (const check of requested) {
+        const definition = resolved.get(check);
+        const existing = activeFromCatalog.get(check) ?? (definition && activeFromCatalog.get(definition.id)) ??
+          (definition?.global && activeFromCatalog.get(definition.global.check));
+        if (existing) {
+          alreadyAdded.push({ check, item: existing });
+          continue;
+        }
+        selected.push(definition!);
+        const item = 'C' + (next + selected.length - 1);
+        activeFromCatalog.set(definition!.id, item);
+        if (definition!.global) activeFromCatalog.set(definition!.global.check, item);
+      }
+      const added = definitions(db, task.project, change.input, because, selected);
       for (const detail of added) appendChecklistEvent(db, task.uuid, { kind: 'added', item: next++, at, run, because, detail });
-      return { ...readChecklist(db, taskId), ...(alreadyAdded.length && { alreadyAdded }), ...(change.input.new && added[0] &&
-        { similar: similarItems(db, task.uuid, task.projectUuid, added[0]) }) };
+      return { ...readChecklist(db, taskId), ...(alreadyAdded.length > 0 && { alreadyAdded }), ...(change.input.new && added[0] &&
+        { similar: similarItems(db, task.uuid, task.projectUuid, added[0]), similarChecks: similarCatalogChecks(db, task.project, added[0]) }) };
     }
     const item = requireItem(items, change.input.item);
     const identity = { item: checklistNumber(item.id), at, run, because };

@@ -1,4 +1,4 @@
-import { findChecks, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
+import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist } from './control/checklist-commands.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -374,12 +374,14 @@ function readCatalogCommand<T>(root: string, input: { project?: string }, contex
   });
 }
 
-function catalogCommand<Name extends 'check/folder' | 'check/add' | 'check/set' | 'check/delete'>(
+function catalogCommand<Name extends 'check/folder' | 'check/add' | 'check/set' | 'check/delete' |
+  'check/promote' | 'check/override' | 'check/unfollow'>(
   name: Name, change: (input: Omit<CommandInput<Name>, 'project' | 'expectedRevision'>) => CatalogWrite):
   ServerCommand<CommandInput<Name>> {
   return {
     act: (input, { root, db, caller, cwd }) => ({
-      action: { name: name === 'check/add' || name === 'check/folder' ? 'check.register' : 'check.manage' },
+      action: { name: name === 'check/add' || name === 'check/folder' || name === 'check/promote' || name === 'check/override'
+        ? 'check.register' : 'check.manage' },
       task: checkProject(root, db, input.project, caller, cwd),
     }),
     run: (root, { project, expectedRevision, ...input }, context) => {
@@ -411,11 +413,14 @@ function checklistCommand<Name extends 'checklist/add' | 'checklist/drop' | 'che
 
 export const checklistCommands = {
   'check/list': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => listChecks(db, project, input)) },
-  'check/get': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => ({ check: findChecks(db, project, [input.check])[0] })) },
+  'check/get': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check)) },
   'check/folder': catalogCommand('check/folder', input => ({ kind: 'folder', ...input })),
   'check/add': catalogCommand('check/add', definition => ({ kind: 'added', definition })),
   'check/set': catalogCommand('check/set', ({ check, ...definition }) => ({ kind: 'changed', check, definition })),
   'check/delete': catalogCommand('check/delete', input => ({ kind: 'deleted', ...input })),
+  'check/promote': catalogCommand('check/promote', input => ({ kind: 'promoted', input })),
+  'check/override': catalogCommand('check/override', ({ check, ...method }) => ({ kind: 'overridden', check, method })),
+  'check/unfollow': catalogCommand('check/unfollow', input => ({ kind: 'unfollowed', ...input })),
   'checklist/get': { run: (root, input, context) => {
     const caller = requireCaller(context);
     const task = reportedTask(input, caller);

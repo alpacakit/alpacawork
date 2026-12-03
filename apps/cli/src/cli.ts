@@ -98,6 +98,8 @@ function sendWorkingDirectory(headers: Headers): void {
 const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
   'check/get': { key: 'check' }, 'check/set': { key: 'check' }, 'check/delete': { key: 'check' },
   'check/folder': { key: 'path' }, 'checklist/get': { key: 'item' },
+  'check/promote': { key: 'checks', variadic: true },
+  'check/override': { key: 'check' }, 'check/unfollow': { key: 'check' },
   'checklist/add': { key: 'checks', variadic: true },
   'checklist/drop': { key: 'item' }, 'checklist/reopen': { key: 'item' },
   'checklist/ok': { key: 'item' }, 'checklist/ng': { key: 'item' }, 'checklist/result': { key: 'item' },
@@ -341,7 +343,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
         return Number(value);
       });
       else if (option.kind === 'list') command.option(`${syntax} <value>`, description,
-        (value: string, previous: string[] = []) => [...previous, ...value.split(',')]);
+        (value: string, previous: string[] = []) => [...previous, ...(option.literalList ? [value] : value.split(','))]);
       else command.option(`${syntax} <${option.kind === 'file' ? 'path' : 'value'}>`, description);
     }
     if (writes && spec.id !== 'checklist/test') command.option('--op-id <id>', 'Operation ID (new UUID if omitted). See alpacawork -h for retry rules.');

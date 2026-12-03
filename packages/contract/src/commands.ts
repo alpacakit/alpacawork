@@ -1,4 +1,4 @@
-import { checkListInput, checkGetInput, checkFolderInput, checkAddInput, checkSetInput, checkDeleteInput,
+import { checkListInput, checkGetInput, checkFolderInput, checkAddInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkOverrideInput, checkUnfollowInput,
   checklistGetInput, checklistAddInput, checklistDropInput, checklistReopenInput, checklistOkInput, checklistNgInput,
   checklistResultInput, checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
@@ -61,6 +61,7 @@ export type CommandOption = {
   local?: true;
   apiOnly?: true;
   allowZero?: true;
+  literalList?: true;
 };
 export function commandFlag(option: Pick<CommandOption, 'key' | 'kind'>): string {
   return '--' + option.key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) +
@@ -114,7 +115,9 @@ const checkItem = text('item', 'Checklist item ID');
 const checkKey = text('check', 'Catalog check ID');
 const checkPath = text('path', 'Slash-separated folder path');
 const checkWhen = text('when', 'When this check or folder is relevant');
-const checkRevision = number('expectedRevision', 'Current catalog revision of this project from check list', { allowZero: true });
+const checkRevision = number('expectedRevision', 'Current revision of the catalog being changed, from check list', { allowZero: true });
+const checkFit: CommandOption = { kind: 'list', key: 'fit', description: 'Source check, read revision and local verification in the form K12@3=wording',
+  cliDetail: 'Repeat once for each source check.', literalList: true };
 const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pass criterion'),
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('from', 'Source Task IDs')];
@@ -704,13 +707,22 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
-  'check/list': command('read', 'List or search checks in the project and its ancestors', checkListInput,
+  'check/list': command('read', 'List or search checks in the project, its ancestors and the global catalog', checkListInput,
     [checkProject, text('under', 'Folder to open'), text('search', 'Search words')], { output: checkListResultSchema }),
   'check/get': command('read', 'Read one catalog check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
   'check/folder': command('write', 'Create or update a catalog folder', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
   'check/add': command('write', 'Register a check in the project catalog', checkAddInput, [checkProject, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
   'check/set': command('write', 'Change a catalog check', checkSetInput, [checkProject, checkKey, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
   'check/delete': command('write', 'Remove a check from the catalog', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'check/promote': command('write', 'Promote project checks or follow an existing global check', checkPromoteInput,
+    [checkProject, list('checks', 'Source check IDs'), checkFit, text('to', 'Existing global check ID'), checkPath, checkWhen,
+      text('text', 'What to verify'), text('pass', 'Pass criterion'), text('how', 'Default method: review, self or test'), checkRevision],
+    { output: checkWriteResultSchema, help: help('Supply the global catalog revision from check list.') }),
+  'check/override': command('write', 'Set how a project verifies a global check', checkOverrideInput,
+    [checkProject, checkKey, text('howText', 'How this project verifies the global criterion'),
+      text('how', 'How to verify: review, self or test'), text('command', 'Project test command'), checkRevision], { output: checkWriteResultSchema }),
+  'check/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
+    [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
   'checklist/get': command('read', 'Read checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
   'checklist/add': command('write', 'Add catalog checks or one task-specific check', checklistAddInput,
     [checklistTask, list('checks', 'Catalog check IDs'), boolean('new', 'Add one task-specific check'),
