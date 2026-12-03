@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
@@ -211,6 +211,8 @@ const claudeNestedOutput: NonNullable<AgentAdapter['nestedOutput']> = {
     // worktrees share; a session's record lies in the folder of the directory it runs in. That folder is found by the
     // record, which appears with the session's first message.
     const projects = dirname(dirname(memory.replace(/\/+$/, '')));
+    // Auto memory moved elsewhere by a setting says nothing of where the records are.
+    if (basename(projects) !== 'projects') return null;
     return {
       key: join(projects, session),
       find() {
