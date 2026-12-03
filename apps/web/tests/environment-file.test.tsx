@@ -84,7 +84,7 @@ test.each([
   await i18n.changeLanguage(language);
   // With codex there already, the kind offered first when adding is claude, whose other way in is a key.
   const draft = { source: "{}", agents: [newAgentDraft("codex", "codex", "codex")] };
-  const view = render(<AgentSettings draft={draft} onChange={() => {}} environmentFile={PATH} />);
+  const view = render(<TestWorkspace data={screenData()}><AgentSettings draft={draft} onChange={() => {}} environmentFile={PATH} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: add }));
   // The sign-in command is set in code inside the sentence, so the sentence is read whole.
   const sentence = (text: string) => screen.getByText((_, element) => element?.tagName === "P" && element.textContent === text);
@@ -93,7 +93,7 @@ test.each([
   expect(screen.getByText(hint)).toBeTruthy();
   // Until the server has said where its file is, only the sign-in is asked for: no place is guessed.
   view.unmount();
-  render(<AgentSettings draft={draft} onChange={() => {}} />);
+  render(<TestWorkspace data={screenData()}><AgentSettings draft={draft} onChange={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: add }));
   expect(sentence(withoutFile)).toBeTruthy();
 });
