@@ -148,7 +148,8 @@ export class CopilotRuntime implements Runtime {
 
   private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean): void {
     const previous = this.calls.get(key);
-    if (previous && (callTokens(previous.outputTokens) !== null || callTokens(usage.outputTokens) === null)) return;
+    // A count of 0 leaves the call open, as ModelOutput does: a later count for it replaces it.
+    if (previous && (callTokens(previous.outputTokens) || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
     if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
   }
