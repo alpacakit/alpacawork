@@ -15,6 +15,7 @@ import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, Pla
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
 import type { RunSnapshot, StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { ProjectShelf } from '../control/project-shelf.js';
+import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { seatSettings } from '../control/wake.js';
 
 /** A Task's public ID (T42, P3). */
@@ -64,6 +65,8 @@ export interface TaskBundle {
   readonly answerTexts: Readonly<Record<string, string>>;
   readonly requestedByUser: ControlTreeDTO['requestedByUser'][string] | null;
   readonly files: ControlTreeDTO['tasks'][number]['files'];
+  /** Every event of its checklist, oldest first. Present on database-backed bundles. */
+  readonly checklist?: readonly ChecklistEvent[];
 }
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {

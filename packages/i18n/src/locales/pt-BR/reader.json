@@ -763,7 +763,46 @@
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você"
+    "you": "você",
+    "checklist": {
+      "commit": "commit {{commit}}",
+      "dirty": "alterações não confirmadas",
+      "dot": " · ",
+      "event": {
+        "added": "Adicionada",
+        "dropped": "Excluída",
+        "reopened": "Reaberta"
+      },
+      "excluded": "Excluídas {{n}}",
+      "exit": "código de saída {{code}}",
+      "how": {
+        "review": "Outra IA",
+        "self": "IA que trabalhou",
+        "test": "Teste"
+      },
+      "ng": "NG {{n}}",
+      "ngs": "NG ×{{n}}",
+      "of": "{{ok}}/{{total}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "own": "Só esta tarefa",
+      "pass": "Condição para passar",
+      "reason": "Excluída porque: {{reason}}",
+      "status": {
+        "excluded": "Excluída",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "Não verificada"
+      },
+      "title": "Verificações",
+      "unchecked": "Não verificadas {{n}}",
+      "unread": "Não foi possível carregar a lista de verificações",
+      "via": {
+        "api": "Declarado via API",
+        "migration": "Das condições de conclusão",
+        "result": "Declarado",
+        "test": "Executou o teste"
+      }
+    }
   },
   "viewer": {
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",

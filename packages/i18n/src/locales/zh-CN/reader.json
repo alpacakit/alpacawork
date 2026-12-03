@@ -670,7 +670,46 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "checklist": {
+      "commit": "提交 {{commit}}",
+      "dirty": "有未提交的更改",
+      "dot": " · ",
+      "event": {
+        "added": "已添加",
+        "dropped": "设为不适用",
+        "reopened": "重新检查"
+      },
+      "excluded": "不适用 {{n}}",
+      "exit": "退出码 {{code}}",
+      "how": {
+        "review": "另一个 AI",
+        "self": "执行的 AI",
+        "test": "测试"
+      },
+      "ng": "NG {{n}}",
+      "ngs": "NG {{n}} 次",
+      "of": "{{ok}}/{{total}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "own": "仅此任务",
+      "pass": "通过条件",
+      "reason": "不适用的原因：{{reason}}",
+      "status": {
+        "excluded": "不适用",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "未检查"
+      },
+      "title": "检查",
+      "unchecked": "未检查 {{n}}",
+      "unread": "无法加载检查清单",
+      "via": {
+        "api": "通过 API 申报",
+        "migration": "从完成条件迁移",
+        "result": "申报",
+        "test": "运行了测试"
+      }
+    }
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

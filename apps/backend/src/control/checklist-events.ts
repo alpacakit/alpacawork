@@ -1,22 +1,31 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { touch } from '@alpacawork/db';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
 import type { z } from 'zod';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
 export type NewChecklistEvent = EventPayload<ChecklistEvent>;
+export type { ChecklistEvent };
 
 export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
   if (!db.isTransaction) throw new Error('Checklist events require a transaction');
-  db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
+  const { lastInsertRowid } = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
     .run(uuid, event.item, event.kind, event.at, event.run, event.because, JSON.stringify(event.detail));
+  touch(db, { kind: 'checklist', id: JSON.stringify([uuid, Number(lastInsertRowid)]) });
 }
+
+const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+  run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
 
 export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
   return db.prepare(`SELECT * FROM checklist_events WHERE task_id=? AND seq<=?
-    ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item])
-    .map(row => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
-      run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent);
+    ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item]).map(eventOf);
+}
+
+/** A Task's events by its public ID, as the screen's records hold them. */
+export function taskChecklistEvents(db: DatabaseSync, task: string): ChecklistEvent[] {
+  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=? ORDER BY e.seq`).all(task).map(eventOf);
 }
 
 export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {
@@ -37,6 +46,26 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
     }
   }
   return [...items.values()];
+}
+
+/** The list's two levels: a group per top folder of the catalog (null: this task only), in the order items were added. */
+export function checklistGroups<Item extends ChecklistItem>(items: readonly Item[]) {
+  const groups = new Map<string | null, Item[]>();
+  for (const entry of items) {
+    const group = entry.path?.split('/')[0] ?? null;
+    groups.set(group, [...groups.get(group) ?? [], entry]);
+  }
+  return [...groups].map(([path, entries]) => ({ path, summary: checklistSummary(entries), items: entries }));
+}
+
+/** What the screen shows of a checklist: each item with every event sent to it and how many NGs it received. */
+export function checklistView(events: readonly ChecklistEvent[]) {
+  const items = checklistItems(events);
+  const groups = checklistGroups(items.map(item => {
+    const own = events.filter(event => checklistId(event.item) === item.id);
+    return { ...item, ngs: own.filter(event => event.kind === 'ng').length, events: own };
+  }));
+  return { summary: checklistSummary(items), groups };
 }
 
 export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {

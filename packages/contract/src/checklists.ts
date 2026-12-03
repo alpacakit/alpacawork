@@ -144,4 +144,10 @@ export const checklistAddResultSchema = checklistListSchema.extend({
   alreadyAdded: z.array(z.strictObject({ check: checkIdSchema, item: checklistIdSchema })).optional(),
 });
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
+/** The screen's checklist of a Task: each item with every event sent to it, and how many of them were NG. */
+export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
+  path: z.string().nullable(), summary: checklistSummarySchema,
+  items: z.array(checklistItemSchema.extend({ ngs: revision, events: z.array(checklistEventSchema) })),
+})) });
+export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });

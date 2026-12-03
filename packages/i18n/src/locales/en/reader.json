@@ -716,7 +716,46 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not read the work details",
-    "you": "you"
+    "you": "you",
+    "checklist": {
+      "commit": "commit {{commit}}",
+      "dirty": "uncommitted changes",
+      "dot": " · ",
+      "event": {
+        "added": "Added",
+        "dropped": "Excluded",
+        "reopened": "Reopened"
+      },
+      "excluded": "Excluded {{n}}",
+      "exit": "exit code {{code}}",
+      "how": {
+        "review": "Another AI",
+        "self": "Working AI",
+        "test": "Test"
+      },
+      "ng": "NG {{n}}",
+      "ngs": "NG ×{{n}}",
+      "of": "{{ok}}/{{total}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "own": "This task only",
+      "pass": "Pass condition",
+      "reason": "Excluded because: {{reason}}",
+      "status": {
+        "excluded": "Excluded",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "Unchecked"
+      },
+      "title": "Checks",
+      "unchecked": "Unchecked {{n}}",
+      "unread": "Couldn't load the checklist",
+      "via": {
+        "api": "Reported via API",
+        "migration": "From done conditions",
+        "result": "Reported",
+        "test": "Ran the test"
+      }
+    }
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

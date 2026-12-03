@@ -8,7 +8,7 @@ export function bundleReloadKeys(db: DatabaseSync, tasks: readonly string[]): Ch
     for (const row of db.prepare(sql).all(id)) keys.push({ kind, id: String(row.id) });
   };
   for (const id of tasks) {
-    for (const kind of ['task', 'task_value', 'dependency', 'files'] as const) keys.push({ kind, id });
+    for (const kind of ['task', 'task_value', 'dependency', 'files', 'checklist'] as const) keys.push({ kind, id });
     if (db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project') keys.push({ kind: 'project_field', id });
     add('log', 'SELECT id FROM task_log WHERE task_id=(SELECT id FROM tasks WHERE external_id=?)', id);
     for (const [kind, table] of [['placement', 'placements'], ['request', 'requests'], ['wait_cycle', 'wait_cycles']] as const)

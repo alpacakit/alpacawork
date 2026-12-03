@@ -763,7 +763,46 @@
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
     "workUnread": "No se pudieron leer los detalles del trabajo",
-    "you": "ti"
+    "you": "ti",
+    "checklist": {
+      "commit": "commit {{commit}}",
+      "dirty": "cambios sin confirmar",
+      "dot": " · ",
+      "event": {
+        "added": "Añadida",
+        "dropped": "Excluida",
+        "reopened": "Reabierta"
+      },
+      "excluded": "Excluidas {{n}}",
+      "exit": "código de salida {{code}}",
+      "how": {
+        "review": "Otra IA",
+        "self": "IA que trabajó",
+        "test": "Prueba"
+      },
+      "ng": "NG {{n}}",
+      "ngs": "NG ×{{n}}",
+      "of": "{{ok}}/{{total}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "own": "Solo esta tarea",
+      "pass": "Condición para aprobar",
+      "reason": "Excluida porque: {{reason}}",
+      "status": {
+        "excluded": "Excluida",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "Sin comprobar"
+      },
+      "title": "Comprobaciones",
+      "unchecked": "Sin comprobar {{n}}",
+      "unread": "No se pudo cargar la lista de comprobaciones",
+      "via": {
+        "api": "Declarado por API",
+        "migration": "Desde las condiciones de finalización",
+        "result": "Declarado",
+        "test": "Ejecutó la prueba"
+      }
+    }
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",
