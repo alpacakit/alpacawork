@@ -158,7 +158,8 @@ test('the retired field migrates recognized status words and preserves every ori
     ['Confirm the reply', ' — 対応済み'], ['Check the input', ' — 充足・確認済み'], ['Run the check', ' — ✅'],
   ];
   const unverified = [['The result is stable', ' — not met, see PR'], ['The link works', ' — 未充足'],
-    ['Record the result', ''], ['Check these two details — keyboard access and labels', '']];
+    ['Record the result', ''], ['Check these two details — keyboard access and labels', ''],
+    ['Dialog — OK closes it', ''], ['保存 — 完了 の表示が出る', ''], ['A — OK ではない', '']];
   const conditions = [...verified, ...unverified];
   db.prepare("INSERT INTO task_values(task_id,field_id,value) VALUES ('t','conditions',?)")
     .run(JSON.stringify(conditions.map(([text, suffix]) => text + suffix)));

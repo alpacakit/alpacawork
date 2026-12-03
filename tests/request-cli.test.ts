@@ -23,7 +23,7 @@ import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-route
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { cliRun } from './helpers/http-cli.ts';
-import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
+import { readChecklist, writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
@@ -57,6 +57,23 @@ async function setup(t: TestContext, userRequested: boolean) {
     servers.push(server);
     return server;
   } };
+}
+
+/** The input importer records both the delivery receipt and the Run it entered. */
+function deliverJoinedRequest(root: string, runId: string, into: string) {
+  const store = new RunStore(root, { busyTimeoutMs: 1000 });
+  try {
+    store.write(tx => {
+      const launch = reserveAttempt(store, tx, tx.runtimeGet(into)!, resolve('apps/backend/dist/run-manager.js'),
+        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+      store.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
+      store.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
+        VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(runId.slice(1)), 'a'.repeat(64));
+      const joined = tx.get(runId)!;
+      tx.finish({ ...joined, state: 'joined', into, ended_at: new Date().toISOString() }, { state: 'missing', text: null });
+      tx.updateRequest(joined.requestId, 'queued');
+    });
+  } finally { store.close(); }
 }
 
 test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruction to a member', async t => {
@@ -129,7 +146,41 @@ test('CLI task request returns the original instruction after review waiting and
   assert.equal(JSON.parse(changed.stderr).error.code, 'idempotency_conflict');
 });
 
- test('the adopted task request input keeps annotations out of its public instruction contract', () => {
+ test('checklist instructions retain their human source when cited by review decision', async t => {
+  const h = await setup(t, true), task = h.task.id;
+  const service = new TaskRequestService(h.root);
+  const first = await service.request({ task, body: 'Check the result', opId: randomUUID(),
+    expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const runId = first.outcome.request.runId;
+  const actor = { kind: 'placement', placementId: h.owner.id } as const;
+  const owner = { kind: 'run', runId, placementId: h.owner.id, taskId: task, role: 'owner', responsible: true } as const;
+  const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: new Date().toISOString() }));
+    const submitted = await new TaskReportService(h.root).report({ task, state: 'done', title: 'Ready for review',
+      description: 'The result is ready for review', opId: randomUUID(), expectedTaskHash: first.task.hash }, actor, owner);
+    assert.equal(submitted.task.state, 'waiting');
+    store.write(tx => tx.finish({ ...tx.get(runId)!, state: 'succeeded', ended_at: new Date().toISOString() },
+      { state: 'present', text: 'Fixture result' }));
+    await new ReturnRouter(h.root).pass();
+    const head = await new ControlTaskStore(h.root).get(task);
+    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(), decision: 'fix', cause: 'shortfall',
+      expectedTaskHash: head.hash, expectedPlacementRevision: h.owner.revision }, human, human);
+    assert.equal(sentBack.outcome.kind, 'request_accepted');
+    const decision = store.connection.prepare('SELECT id FROM result_decisions WHERE source_id=?').get(sentBack.outcome.opId);
+    assert.ok(decision);
+    const resumedOwner = { ...owner, runId: sentBack.outcome.request.runId };
+    const fromDecision = writeChecklist(h.root, task, { kind: 'add', input: { new: true, source: 'instruction',
+      text: 'The case reported by the user is covered', pass: 'The new case passes', how: 'self', because: String(decision.id),
+    } }, actor, resumedOwner, randomUUID());
+    assert.deepEqual(fromDecision.groups[0]?.items[0]?.source, { kind: 'instruction', id: sentBack.outcome.opId });
+    assert.throws(() => writeChecklist(h.root, task, { kind: 'drop', input: { item: 'C1', reason: 'Outside the scope' } },
+      actor, resumedOwner, randomUUID()), { code: 'forbidden' });
+  } finally { store.close(); }
+});
+
+test('the adopted task request input keeps annotations out of its public instruction contract', () => {
   const base = { task: 'T1', instruction: 'Sent body', expectedTaskHash: 'a'.repeat(64), expectedPlacementRevision: 1 };
   assert.equal(taskRequestInput.safeParse(base).success,true);
   assert.equal(taskRequestInput.safeParse({ ...base, title: 'History', description: 'Summary' }).success, false);
@@ -277,26 +328,23 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     agent: member.id, review: ['C1'], expectedHeadRun: reviewRun,
     expectedTaskHash: revision.hash, expectedPlacementRevision: member.revision }, actor, owner);
   assert.equal(another.outcome.kind, 'request_accepted');
-  const joined = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 0);
+  deliverJoinedRequest(h.root, another.outcome.request.runId, reviewRun);
+  assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 1);
+  const joinedResult = await cli(['checklist', 'ok', 'C1'], memberEnv);
+  assert.equal(joinedResult.item.status, 'ok');
+  assert.equal(joinedResult.events.at(-1).because, null);
+  const attempts = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {
-    const joinedRun = another.outcome.request.runId;
-    assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 0);
-    joined.write(tx => {
-      const launch = reserveAttempt(joined, tx, tx.runtimeGet(reviewRun)!, resolve('apps/backend/dist/run-manager.js'),
-        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
-      joined.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
-      joined.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
-        VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(joinedRun.slice(1)), 'a'.repeat(64));
-      const run = tx.get(joinedRun)!;
-      tx.finish({ ...run, state: 'joined', into: reviewRun, ended_at: new Date().toISOString() }, { state: 'missing', text: null });
-      tx.updateRequest(run.requestId, 'queued');
+    const fallback = attempts.write(tx => {
+      const original = tx.get(reviewRun)!;
+      return tx.create({ ...original, attempt: 1, firstRunId: original.id }, 'The original request and the received review update');
     });
-    assert.equal((await cli(['checklist', 'get', 'C1'], memberEnv)).review.generation, 1);
-    const joinedResult = await cli(['checklist', 'ok', 'C1'], memberEnv);
-    assert.equal(joinedResult.item.status, 'ok');
-    assert.equal(joinedResult.events.at(-1).because, null);
-    await cli(['checklist', 'reopen', 'C1'], ownerEnv);
-  } finally { joined.close(); }
+    assert.deepEqual(readChecklist(attempts.connection, task, 'C1', {
+      kind: 'run', role: 'worker', responsible: false, taskId: task, placementId: member.id, runId: fallback.id,
+    }).review, { version: 1, generation: 1 });
+  } finally { attempts.close(); }
+  await cli(['checklist', 'reopen', 'C1'], ownerEnv);
 
   const folder = await cli(['check', 'folder', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
   const catalog = await cli(['check', 'add', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
@@ -344,7 +392,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
       }
     });
     const head = await new ControlTaskStore(h.root).get(task);
-    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(),
+    const sentBack = await service.request({ task, body: 'The tests need another look', opId: randomUUID(), decision: 'fix', cause: 'shortfall',
       expectedTaskHash: head.hash, expectedPlacementRevision: h.owner.revision }, human, human);
     assert.equal(sentBack.outcome.kind, 'request_accepted');
     assert.match(JSON.stringify(completed.getFileText(sentBack.outcome.request.runId, 'prompt')), /C2 \[ok\] The tests pass/);
@@ -382,4 +430,16 @@ test('excluding a checklist item requires approval when its source is a user ins
   assert.equal(drop('C1').item.status, 'excluded');
   assert.equal(drop('C2').item.status, 'excluded');
   assert.throws(() => drop('C3'), { code: 'forbidden' });
+
+  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try { runs.write(tx => tx.update({ ...tx.get(owner.runId)!, state: 'running', started_at: new Date().toISOString() })); }
+  finally { runs.close(); }
+  const head = await new ControlTaskStore(h.root).get(child.id);
+  const instruction = await service.request({ task: child.id, body: 'Verify the user scenario', opId: randomUUID(),
+    expectedHeadRun: owner.runId, expectedTaskHash: head.hash, expectedPlacementRevision: member.revision }, human, human);
+  assert.equal(instruction.outcome.kind, 'request_accepted');
+  deliverJoinedRequest(h.root, instruction.outcome.request.runId, owner.runId);
+  assert.throws(() => add('The user scenario passes', 'instruction'), { code: 'invalid_input' });
+  add('The user scenario passes', 'instruction', instruction.outcome.opId);
+  assert.throws(() => drop('C4'), { code: 'forbidden' });
 });

@@ -4,6 +4,8 @@ import { type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistN
   type checklistResultInput, type checklistTestInput, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { now, type TaskActor } from '@alpacawork/raw';
+import { runNumber } from '@alpacawork/contract/run';
+import { TAKEN_REQUEST_INPUTS_SQL } from '@alpacawork/runs';
 import type { z } from 'zod';
 import type { Caller } from './authorize.js';
 import { findChecks, requireCatalogFolder, validateCheckMethod } from './check-catalog.js';
@@ -52,15 +54,13 @@ export function recordChecklistReview(db: DatabaseSync, request: string, task: s
   }
 }
 
-// The importer marks later Requests joined only after the running agent takes them in.
-const receivedRequests = (db: DatabaseSync, run: string) => db.prepare(`SELECT q.id,q.purpose
-  FROM runs active JOIN runs delivered ON delivered.placement_id=active.placement_id
-  JOIN requests q ON q.id=delivered.request_id WHERE active.id=?
-    AND (delivered.id=active.id OR delivered.state='joined' AND delivered.into_id=? AND EXISTS (
-      SELECT 1 FROM run_attempts a JOIN run_inputs i ON i.attempt_id=a.attempt_id
-      WHERE a.run_no=active.id AND i.instruction_run_no=delivered.id AND i.state='taken'))
-  ORDER BY (delivered.id<>active.id) DESC,json_extract(delivered.record,'$.ended_at') DESC,delivered.id DESC`)
-  .all(Number(run.slice(1)), run);
+function receivedRequests(db: DatabaseSync, run: string) {
+  const number = runNumber(run);
+  return db.prepare(`SELECT q.id,q.purpose FROM runs delivered JOIN requests q ON q.id=delivered.request_id
+    WHERE delivered.id=? OR delivered.id IN (${TAKEN_REQUEST_INPUTS_SQL})
+    ORDER BY (delivered.id<>?) DESC,json_extract(delivered.record,'$.ended_at') DESC,delivered.id DESC`)
+    .all(number, number, number);
+}
 
 function reviewPinsForRun(db: DatabaseSync, run: string, item: string): CheckPin[] {
   const select = db.prepare('SELECT version,generation FROM checklist_reviews WHERE request_id=? AND item=?');
@@ -120,23 +120,25 @@ function cause(db: DatabaseSync, task: string, run: string, explicit: string | u
   return explicit;
 }
 
-function userCause(db: DatabaseSync, because: string | null, approval?: { task: string; after: string }): boolean {
-  if (!because) return false;
-  const row = db.prepare(`SELECT coalesce(q.author,json_extract(l.entry,'$.actor')) AS actor
+function instructionSource(db: DatabaseSync, because: string | null) {
+  if (!because) return;
+  const row = db.prepare(`SELECT l.id,l.task_id,coalesce(q.submitted_at,l.at) AS at,
+      CASE WHEN q.id IS NOT NULL OR json_extract(asked.entry,'$.askedTo') IS NULL
+        THEN coalesce(q.author,json_extract(l.entry,'$.actor')) END AS actor
     FROM task_log l LEFT JOIN requests q ON q.id=l.request_id
     LEFT JOIN task_log_question link ON link.log_id=l.id
     LEFT JOIN task_log asked ON asked.id=link.question_log_id
-    WHERE l.id=? AND (? IS NULL OR l.task_id=? AND coalesce(q.submitted_at,l.at)>?)
-      AND (q.id IS NOT NULL OR l.kind='answered' AND json_extract(asked.entry,'$.askedTo') IS NULL)`)
-    .get(because, approval?.task ?? null, approval?.task ?? null, approval?.after ?? null);
-  if (!row?.actor) return false;
-  const actor: TaskActor = JSON.parse(String(row.actor));
-  return actor.kind === 'human' || actor.kind === 'main' && !!actor.quote;
+    WHERE l.id=coalesce((SELECT source_id FROM result_decisions WHERE id=?),?)
+      AND (q.purpose<>'return_continuation' OR l.kind='answered')`).get(because, because);
+  if (!row) return;
+  const actor: TaskActor | null = row.actor ? JSON.parse(String(row.actor)) : null;
+  return { id: String(row.id), task: String(row.task_id), at: String(row.at),
+    user: actor?.kind === 'human' || actor?.kind === 'main' && !!actor.quote };
 }
 
 function fromUser(db: DatabaseSync, source: ChecklistDefinition['source']): boolean {
   const authority = source.kind === 'catalog' ? source.authority : source;
-  return authority?.kind === 'instruction' && userCause(db, authority.id);
+  return authority?.kind === 'instruction' && instructionSource(db, authority.id)?.user === true;
 }
 
 const words = (value: string): Set<string> =>
@@ -158,8 +160,12 @@ function similarItems(db: DatabaseSync, task: string, project: string, definitio
 }
 
 function definitions(db: DatabaseSync, project: string, input: Input<typeof checklistAddInput>, because: string | null) {
-  const authority = input.source && { kind: input.source, id: input.source === 'policy' ? project : because };
-  if (input.checks) return (input.checks.length ? findChecks(db, project, input.checks) : []).map(check => {
+  if (input.checks?.length === 0) return [];
+  const origin = input.source === 'instruction' ? instructionSource(db, because) : undefined;
+  if (input.source === 'instruction' && !origin)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'For an instruction source, cite its request or answer with --because');
+  const authority = input.source && { kind: input.source, id: origin?.id ?? project };
+  if (input.checks) return findChecks(db, project, input.checks).map(check => {
     const { id, revision, catalogRevision, project, path, text, pass, how, command } = check;
     return { text, pass, how, ...(command === undefined ? {} : { command }), path, source: { kind: 'catalog' as const, check: id, project, revision, catalogRevision, ...(authority && { authority }) } };
   });
@@ -230,7 +236,8 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     if (change.kind === 'drop') {
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'Checklist item is already excluded');
       const added = events.find(event => event.kind === 'added' && event.item === identity.item)!;
-      const approved = userCause(db, because, { task: task.uuid, after: added.at });
+      const approval = instructionSource(db, because);
+      const approved = approval?.user && approval.task === task.uuid && approval.at > added.at;
       if (fromUser(db, item.source) && !approved)
         throw new Problem(PROBLEM_CODE.forbidden, 'Cite the user’s approval with --because before excluding a required instruction');
       const trigger = change.input.trigger ?? (approved ? 'instruction' : 'found');

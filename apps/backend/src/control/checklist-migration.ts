@@ -5,13 +5,15 @@ import { appendChecklistEvent } from './checklist-events.js';
 export const CHECKLIST_MIGRATION = 'task-checklists-v1';
 
 // The localized labels plus unambiguous completion words used in the retired field.
-const STATUS_END = '(?=$|[\\s(（:：,，、。.;；—])';
+const STATUS_END = '(?=\\s*(?:$|[(（:：,，、。.;；—]))';
 const statusWords = (...words: string[]) => new RegExp('^(?:' + words.join('|') + ')' + STATUS_END, 'iu');
 const LEGACY_OK = statusWords(
   'met|satisfied|passed|complete(?:d)?|done|verified|ok|✅',
   'atendid[ao]|cumprid[ao]|satisfeit[ao]|cumplid[ao]|satisfech[ao]',
   '充足(?:を維持|済み?|した|・確認済み?)?|満たした|満たす|(?:合成試験で)?確認済み?|済み?|(?:対応|達成|完了)済み?|達成|合格|完了|守った',
   '\\d+(?:項目|単位|件)(?:とも|すべて)充足|(?:試験|(?:再)?点検|審査)(?:に)?合格',
+  // A round count is evidence when its annotation identifies the review rounds.
+  '合格\\s+\\d+/\\d+(?=\\s*[(（]\\s*\\d+回目)',
   '已[满滿]足|已完成|已[确確][认認]|通过|通過',
 );
 const LEGACY_UNCHECKED = statusWords(

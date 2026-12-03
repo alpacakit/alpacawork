@@ -138,6 +138,12 @@ type StoredRunFile = { record: RuntimeRunRecord; text: string | null; state: Run
 // a condition's `task_id` and `conversation_id` are the Request's.
 /** Shared SQL for a request's current Run rather than all its historical trials. */
 export const currentRequestRun = (request: string) => `SELECT id FROM runs WHERE request_id = ${request} ORDER BY attempt DESC LIMIT 1`;
+
+/** Later inputs received by this attempt or carried over in its fallback prompt. */
+export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FROM runs active
+  JOIN runs carrier ON carrier.request_id=active.request_id AND carrier.attempt<=active.attempt
+  JOIN run_attempts a ON a.run_no=carrier.id JOIN run_inputs i USING(attempt_id)
+  WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
   q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.body, q.purpose, q.author, q.submitted_at, q.reason`;
 const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.delivery_state,
