@@ -420,7 +420,7 @@ test("each instruction opens its complete Markdown in the report column without 
   const long = document.querySelector('[data-report-key="request:Q5"]')! as HTMLElement;
   const longHead = long.querySelector("[data-row-words]")!;
   expect(longHead.textContent).toBe(paragraph);
-  expect(longHead.className).toContain("line-clamp-1");
+  expect(longHead.className).toContain("line-clamp-2");
   fireEvent.click(long.querySelector("button[aria-expanded]")!);
   // The first line is the body's: open, it is said once. Its words fold away as the body opens, hidden from reading.
   expect(long.querySelector("[data-row-said-lines]:not([aria-hidden=true])")).toBeNull();
@@ -432,9 +432,9 @@ test("each instruction opens its complete Markdown in the report column without 
     const row = document.querySelector(`[data-report-key="request:${id}"]`)! as HTMLElement;
     const head = row.querySelector("[data-row-words]")!;
     expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
-    // Closed, an instruction is one line, since a message from the chat box is often a single long paragraph.
+    // Closed, an instruction is up to two lines, as every row is.
     expect(head.textContent).toBe(line);
-    expect(head.className).toContain("line-clamp-1");
+    expect(head.className).toContain("line-clamp-2");
     fireEvent.click(row.querySelector("button[aria-expanded]")!);
     expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
     expect(within(row).getByText(text).tagName).toBe("STRONG");
@@ -443,11 +443,11 @@ test("each instruction opens its complete Markdown in the report column without 
     await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
-  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are one quiet line.
+  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are quiet, up to two lines.
   const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1"]')!;
   expect(document.querySelector('[data-reply-of="dialogue:T1:D1"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
   expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
-  expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-1");
+  expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
   expect(document.querySelector("[data-report-start]")).toBeNull();
   expect(document.querySelector("[data-all-records]")).toBeNull();
 });
@@ -560,7 +560,7 @@ test("your words to the Coordinator open like any row whose words are its body, 
     const row = document.querySelector('[data-report-key="dialogue:T1:D9"]')!;
     const head = row.querySelector<HTMLButtonElement>("article > [data-record] > div > button[aria-expanded]")!;
     expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(row.querySelector("[data-row-words]")?.className).toContain("line-clamp-1");
+    expect(row.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
     fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(row.querySelector("[data-disclosure-body]")?.textContent).toContain("It should also cover the card company's reason.");
@@ -1496,7 +1496,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
 });
 
-test("a stop the AI stack carried on goes to the AI that took over, closed and open alike", async () => {
+test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "R1", kind: "error", title: "exit",
     cause: "session_limit", carriedOn: true, author: { kind: "owner", profileKey: "claude", modelId: "opus", effort: "high" },
@@ -1504,9 +1504,8 @@ test("a stop the AI stack carried on goes to the AI that took over, closed and o
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);
   expect(row.querySelector("[data-row-ends]")?.textContent).toContain("gpt-6.2-sol");
-  fireEvent.click(row.querySelector<HTMLElement>("button[aria-expanded]")!);
-  await waitFor(() => expect(row.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
-  const ends = row.querySelector<HTMLElement>("button[aria-expanded] [data-row-ends]")!;
-  expect(ends.textContent).toContain("gpt-6.2-sol");
-  expect(ends.textContent).not.toContain("You");
+  expect(row.querySelector("[data-row-ends]")?.textContent).not.toContain("You");
+  // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.
+  expect(row.querySelector("button[aria-expanded]")).toBeNull();
+  expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
 });

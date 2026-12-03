@@ -294,7 +294,6 @@
     "goQuestion": "回答：给你的 1 个提问，{{title}}",
     "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
-    "legend": "最新的在上。<hand>↑</hand> 表示交给下一位的地方（颜色为交出者）",
     "listQuestions_other": "给你的 {{count}} 个提问的列表",
     "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问",
@@ -506,8 +505,6 @@
     },
     "head": {
       "asked": "<v>{{at}}</v> 的请求",
-      "question": "{{at}} 已提问",
-      "report": "{{at}} 已报告",
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
       "toReport": "从请求到报告 {{time}}",

@@ -1,4 +1,10 @@
 import { stylesheet } from "./stylesheet";
+import { vi } from "vitest";
+
+// jsdom lays nothing out, so no words are ever measured as cut. A History row's clamped words are taken as cut (the row
+// opens, as a long one does) unless a test says which fit: `globalThis.wordsFit = box => ...`, set before the row is drawn.
+vi.mock("../src/lib/words-cut", () => ({ watchCut: (box: HTMLElement, tell: (cut: boolean) => void) => {
+  tell(!(globalThis as { wordsFit?: (box: HTMLElement) => boolean }).wordsFit?.(box)); return () => {}; } }));
 
 if (typeof window !== "undefined") {
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null,

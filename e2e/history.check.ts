@@ -1,44 +1,12 @@
-import { inertFixtureLaunch } from '../tests/helpers/agent-stub.ts';
 import { projectRows } from './fixture/list-rows.ts';
 import { seedReviewRun } from "./fixture-writes.ts";
 import { expect, open, readOnlyTest, settleMotion, test } from "./fixtures.ts";
 import { patchTask } from "./fixture/task-state.ts";
-import { RunStore } from "@alpacawork/runs";
-import { ControlStore } from "@alpacawork/db";
+import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111'])); } });
 
-const instructionText = 'Review the revised result';
-function seedInstruction(root: string, note?: { title: string; description: string | null }) {
-  const store = new ControlStore(root);
-  const id = 'review-instruction';
-  try { store.write(db => {
-    const runs = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
-    try { runs.write(tx => {
-      const placement = tx.responsiblePlacement('T111')!;
-      const prior = tx.requests().find(request => request.taskId === 'T111')!;
-      tx.insertRequest({ id, taskId: 'T111', placementId: placement.id, placementRevision: placement.revision,
-        taskHash: prior.taskHash, headRunId: tx.conversationHead(placement.id)?.id ?? null, waitCycleId: null,
-        mode: 'new', body: `${instructionText}\nThe complete send-back`, purpose: 'review_send_back', author: { kind: 'human' },
-        submittedAt: '2026-10-19T09:00:00.000Z', deliveryState: 'queued' });
-      const run = tx.create({ task: 'T111', placementId: placement.id, requestId: id, agent: 'codex', role: 'owner',
-        resumes: null, continues: false, session: null, caller: null, cwd: root,
-        launch: inertFixtureLaunch('codex') }, 'fixture instruction');
-      const running = { ...run, state: 'running' as const, started_at: run.created_at }; tx.update(running);
-      const endedAt = new Date(Date.parse(run.created_at) + 1).toISOString();
-      tx.finish({ ...running, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'fixture reply' });
-      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry)
-        SELECT ?,t.id,(SELECT count(*) FROM task_log WHERE task_id=t.id),? FROM tasks t WHERE external_id='T111'`)
-        .run(`${id}-handoff`,JSON.stringify({ id: `${id}-handoff`, kind: 'reported', at: endedAt, title: 'Fixture handoff',
-          description: null, actor: { kind: 'placement', placementId: placement.id }, fromState: 'doing', toState: 'waiting', runId: run.id }));
-      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id,note_title,note_description)
-        SELECT ?,t.id,(SELECT count(*) FROM task_log WHERE task_id=t.id),?,?,? FROM tasks t WHERE external_id='T111'`)
-        .run(id,id,note?.title ?? null,note?.description ?? null);
-      db.prepare("UPDATE tasks SET revision=revision+1 WHERE external_id='T111'").run();
-    }); } finally { runs.close(); }
-  }); } finally { store.close(); }
-}
 const instructionTest = readOnlyTest(root => seedInstruction(root));
 
 instructionTest('a send-back is one full instruction on first read, reload and delta at 1440px', async ({ page, runtime }) => {
@@ -65,6 +33,10 @@ instructionTest('a send-back is one full instruction on first read, reload and d
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`report column starts with the newest report at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
+    // A row that says more than its title, so one opens: a row whose closed words are all it has is no toggle. An older
+    // one, so the newest report still stands first.
+    patchTask(runtime.root, 'T111', { logs: [{ id: 'said-more', kind: 'reported', at: '2026-01-05T09:00:00.000Z',
+      actor: { kind: 'human' }, fromState: null, toState: null, title: 'Checked the originals', description: 'Two invoices need another look.' }] });
     await open(page, runtime, "?task=T111");
     const reader = page.getByRole("complementary");
     const reports = reader.locator("[data-report-key]");

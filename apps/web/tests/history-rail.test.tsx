@@ -47,16 +47,28 @@ async function twoTurns() {
   return { row, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
 }
 
-test("a turn's summary says each figure with its label, in one colour and weight", async () => {
+test("a turn's divider is one line set to the right: a rule, when it was asked, how long it took and its tokens, in one colour, size and weight", async () => {
   const { turn } = await twoTurns();
-  const summary = await waitFor(() => {
-    const found = turn("D1").querySelector<HTMLElement>("[data-turn-summary]");
-    expect(found?.textContent).toContain("tokens in all");
+  const head = await waitFor(() => {
+    const found = turn("D1").querySelector<HTMLElement>(":scope > [data-turn-head]");
+    expect(found?.querySelector("[data-turn-tokens]")).not.toBeNull();
     return found!;
   });
-  expect(summary.textContent).toMatch(/^Reported at .+Request to report: 9 min.*1\.2M tokens in all$/);
-  // No figure stands out from its words: nothing in it takes the ink or a weight of its own.
-  expect(summary.querySelector(".text-ink, [class*='font-']")).toBeNull();
+  // One line: the rule first (it takes the room left and gives way first), then the words, set to the right.
+  const line = head.querySelector<HTMLElement>(":scope > p")!;
+  expect(head.querySelectorAll(":scope > p")).toHaveLength(1);
+  expect([...line.children].map(part => part.hasAttribute("data-turn-rule") ? "rule" : "words")).toEqual(["rule", "words"]);
+  expect(line.querySelector("[data-turn-rule]")?.className).toContain("min-w-0 flex-1");
+  expect(line.querySelector("[data-turn-line]")?.className).toContain("justify-end");
+  // Seen, the figures stand bare; what each is is said to a screen reader alone. The summary's lines are gone.
+  const seen = (part: Element) => [...part.childNodes].filter(node => !(node instanceof HTMLElement && node.classList.contains("sr-only"))).map(node => node.textContent).join("");
+  expect([...line.querySelectorAll("[data-turn-line] > span")].map(seen)).toEqual([expect.stringMatching(/^Request at /), "9 min", "1.2M tokens"]);
+  expect(head.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
+  expect(head.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
+  expect(head.querySelector("[data-turn-summary]")).toBeNull();
+  expect(head.textContent).not.toContain("Reported at");
+  // Nothing in it stands out: the time takes neither the ink nor a size or weight of its own.
+  expect(head.querySelector(".text-ink, .text-sm, [class*='font-']")).toBeNull();
 });
 
 test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {
@@ -65,7 +77,7 @@ test("the rail runs unbroken from mark to mark, across a turn's divider, and bre
   // reply stands on its own row above them).
   const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
   expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
-  expect(join.className).toContain("-top-2 bottom-0");
+  expect(join.className).toContain("-top-1 bottom-0");
   // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
   const first = row("E0");
   expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
@@ -106,19 +118,18 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
   expect(turn("D0").querySelector("li.mt-3")).toBeNull();
-  // The divider stands further from the turn above than rows do from each other (that turn's 8px foot and 14px here),
-  // and as far from its first row as its figures stand under it leaves room for: 14px under them.
-  expect(turn("D1").className).toMatch(/(^| )pb-2( |$)/);
-  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).toContain("pt-3.5 pb-3.5");
-  expect(turn("D1").querySelector("[data-turn-summary]")?.className).toContain("mt-1.5");
+  // The divider is a line of its own between two turns and takes no room but its line: the turn above ends 4px under
+  // its last row (18px under that row's words), and the first row under it keeps its own 10px.
+  expect(turn("D1").className).toMatch(/(^| )pb-1( |$)/);
+  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).not.toMatch(/(^| )p[tby]-/);
 });
 
-test("the legend shows the hand-over's head as the rail draws it, and still says the arrow aloud", async () => {
+test("History has no legend: the turns start right under its head", async () => {
   await twoTurns();
-  const legend = document.querySelector<HTMLElement>("[data-rail-legend]")!;
-  expect(legend.querySelector("[data-legend-hand][aria-hidden] [data-rail-hand] path")?.getAttribute("fill")).toBe("currentColor");
-  expect(legend.querySelector(".sr-only")?.textContent).toBe("↑");
-  expect(legend.textContent).toContain("Newest on top. ↑ marks where");
+  expect(document.querySelector("[data-rail-legend], [data-legend-hand]")).toBeNull();
+  expect(document.querySelector("[data-report-feed]")?.textContent).not.toContain("Newest on top");
+  const list = document.querySelector<HTMLElement>("[data-history-head] + ol")!;
+  expect(list.className).toContain("pt-4");
 });
 
 test("a row pointed at says its own line and words more strongly, not its state's colour, and the work under it is a row apart", async () => {
