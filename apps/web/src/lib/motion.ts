@@ -231,7 +231,9 @@ const CARRIED_PX = 28;
  * while a long history is not styled and laid out a second time for one screen of it.
  */
 export function stillCopy(element: HTMLElement) {
-  const all = [...element.querySelectorAll<HTMLElement>("*")];
+  // Only what is drawn can be scrolled or scroll: what has no box, or is skipped off the screen (content-visibility, a
+  // long History's rows), is left unasked, since asking it where it is scrolled would lay all of it out first.
+  const all = [...element.querySelectorAll<HTMLElement>("*")].filter(drawnNow);
   const scrolled = all.filter((each) => each.scrollTop > 0).map((each) => [pathIn(element, each), each.scrollTop] as const);
   const moving = [...new Set((element.getAnimations?.({ subtree: true }) ?? []).map((each) => (each.effect as KeyframeEffect | null)?.target)
     .filter((each): each is Element => each instanceof Element))].map((each) => {
@@ -260,6 +262,8 @@ export function stillCopy(element: HTMLElement) {
   const place = () => { for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top; };
   return { copy, place };
 }
+/** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
+const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
 /**
  * What the scrollers among `elements` hold wholly a screen or more past where they are scrolled to, outermost first, each
  * with its laid-out height: a copy never scrolls, so none of it shows. Measured in layout (offsets), not as drawn, so a

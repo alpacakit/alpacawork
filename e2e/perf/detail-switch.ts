@@ -1,5 +1,6 @@
 /** A list row pressed → the detail switched to it and readable, on the common synthetic workspace, with the cases that
  * weigh most: a long History, many children, many files, and an ordinary Task; each first seen (cold) and seen again (warm).
+ * On a computer it also opens an ordinary Task with the detail closed (`open`).
  * Each press is split into where its time went: the reads it waited on, main-thread script, style and layout, and the
  * motion that ran. The same script runs against any built checkout (`--release`), so before and after differ only there.
  *
@@ -45,7 +46,9 @@ function chooseCases(root: string) {
     const ordinary = (db.prepare(`SELECT t.id FROM tasks t JOIN task_log l ON l.task_id = t.id WHERE t.kind = 'task' AND t.lifecycle = 'active'
       AND t.base_state IN ('doing', 'waiting', 'todo') GROUP BY t.id HAVING COUNT(*) BETWEEN 20 AND 40 ORDER BY t.number`).all() as { id: string }[]).map(row => number(row.id));
     const projects: Record<string, string> = Object.fromEntries(ordinary.map(task => [task, `P${(db.prepare('SELECT p.number FROM tasks t JOIN tasks p ON p.id = t.project_task_id WHERE t.number = ?').get(Number(task.slice(1))) as { number: number }).number}`]));
-    return { history: number(longest.id), historyLogs: longest.n, ordinary, projects };
+    // Children cannot go under a held Task, so the Task given children is one that is not held.
+    const held = new Set((db.prepare(`SELECT number FROM tasks WHERE kind = 'task' AND hold = 1`).all() as { number: number }[]).map(row => `T${row.number}`));
+    return { history: number(longest.id), historyLogs: longest.n, ordinary, projects, held };
   } finally { db.close(); }
 }
 
@@ -228,18 +231,24 @@ try {
       const rows = await open();
       const shown = chosen.ordinary.filter(id => rows.has(id));
       if (shown.length < 4 || !rows.has(chosen.history)) throw new Error(`Rows not shown: ${chosen.history} ${shown.join(',')} of ${[...rows].slice(0, 40).join(',')}`);
-      const [first, second, childrenTask, filesTask] = shown;
-      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask!, chosen.projects[childrenTask!]!, filesTask!));
+      const childrenTask = shown.find(id => !chosen.held.has(id));
+      if (!childrenTask) throw new Error(`No shown Task that is not held: ${shown.join(',')}`);
+      const [first, second, filesTask] = shown.filter(id => id !== childrenTask);
+      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask, chosen.projects[childrenTask]!, filesTask!));
       await open();
-      const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask! }, { kind: 'files', id: filesTask! }];
+      const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask }, { kind: 'files', id: filesTask! }];
       const back = async () => { if (narrow) { await page.keyboard.press('Escape'); await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.goBack()); await quiet(page, 800); } };
       // The detail starts open on an ordinary Task (a computer switches from it; a phone comes back to the list).
       await page.locator(`[data-time-tree] [data-read="${first}"]`).first().click(); await quiet(page, 1500); await back();
-      for (const visit of ['cold', 'warm'] as const) for (const each of cases) {
+      // Opening: the detail closed, then a row pressed (a computer; a phone always opens from the list).
+      const close = async () => { if (narrow) return; await page.keyboard.press('Escape');
+        await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }); await quiet(page, 800); };
+      for (const visit of ['cold', 'warm'] as const) for (const each of [...cases, ...narrow ? [] : [{ kind: 'open', id: first! }]]) {
+        if (each.kind === 'open') await close();
         const measured = await press(page, cdp, each.id, narrow);
         results.push({ round, width, throttle, visit, kind: each.kind, ...measured });
         console.error(`[detail-switch] ${round} ${width} ${visit} ${each.kind} ${each.id}: header ${measured.headerMs} ready ${measured.readyMs} quiet ${measured.quietMs} reads ${measured.readWaitMs} main ${measured.mainMs.task}`);
-        writeFileSync(join(out, 'results.json'), JSON.stringify({ release, throttle, cases: chosen, fixture: original.counts, results }, null, 1));
+        writeFileSync(join(out, 'results.json'), JSON.stringify({ release, throttle, cases: { ...chosen, held: [...chosen.held] }, fixture: original.counts, results }, null, 1));
         await back();
       }
       await context.close();
