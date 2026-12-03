@@ -30,7 +30,8 @@ test("a refusal stays to be sent again until a later message reaches that Task",
   expect([unsent(before.get("tried")!), unsent(after.get("tried")!)]).toEqual([true, false]);
   // A Task written on in the same message is handed, not refused; a turned-down write elsewhere keeps it unsettled.
   const mixed = handoffs([turn("both", { writes: [write("T1", "answered", "1-A")], refused: [refusal("T1"), refusal("T2")] })], NONE).get("both")!;
-  expect(mixed).toEqual({ slips: [{ task: "T1", handed: true, words: "1-A" }, { task: "T2", handed: false, resent: false }] });
+  // What was written is an answer: its slip says so, as the Task's History does.
+  expect(mixed).toEqual({ slips: [{ task: "T1", handed: true, words: "1-A", answer: true }, { task: "T2", handed: false, resent: false }] });
   expect(settled(mixed)).toBe(false);
 });
 

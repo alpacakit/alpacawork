@@ -608,7 +608,8 @@
     },
     "skills": "技能",
     "slip": {
-      "to": "已转交给 {{task}}"
+      "answer": "回答已转交给 {{task}}",
+      "to": "委托已转交给 {{task}}"
     },
     "stats": {
       "cacheRead": "缓存读取",

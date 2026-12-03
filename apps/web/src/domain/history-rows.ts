@@ -217,7 +217,7 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
  * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
  *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
- *   earlier repeats folded under it, and where it leads (`leadsOn`: that it was taken in, the work an instruction passed
+ *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, the work an instruction passed
  *   on asked for, another Task it names);
  * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
  *   carried on), the open row is the same words under the same head: nothing more;
@@ -228,7 +228,7 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  */
 export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean): boolean {
   const { report } = row;
-  if (leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length) return false;
+  if (leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
   if (report.description) return words === report.description.trim() && plainLine(report.description);
   // Your words to the Coordinator are drawn whole under the head, as written. The address they open with when sent to
   // this Task (its number and title) is where they went, which the row's place already says, not more of what they say.

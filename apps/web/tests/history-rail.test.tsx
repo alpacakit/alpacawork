@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
-import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { useViewStore } from "../src/state/view-store";
@@ -201,6 +201,15 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect(kinds).toMatchObject({ D2: "Answer", A2: "Answer", R2: "Answer" });
   // Words that answer nothing, and what was passed on of them: a request. The question and the Coordinator's reply keep their words.
   expect(kinds).toMatchObject({ D1: "Request", R1: "Request", Q1: "Question" });
+  // What the Coordinator passed on says first where it went, in the conversation's slip, with the row's own word; it
+  // stands in the head on a line of its own, so the words under it keep their two lines, closed and open alike.
+  const slip = (id: string) => document.querySelector(`[data-report-key$=":${id}"] [data-row-slip] [data-task-slip]`)?.textContent ?? null;
+  expect([slip("R2"), slip("A2"), slip("R1")]).toEqual(["Answer passed to T1", "Answer passed to T1", "Request passed to T1"]);
+  expect([slip("D2"), slip("D1"), slip("Q1")]).toEqual([null, null, null]);
+  const passedRow = document.querySelector<HTMLElement>('[data-report-key$=":R1"]')!;
+  expect(passedRow.querySelector("[data-row-slip] + [data-row-said-lines] [data-row-words]")?.className).toContain("line-clamp-2");
+  fireEvent.click(passedRow.querySelector("button[aria-expanded]")!);
+  expect(passedRow.querySelector("button[aria-expanded='true'] [data-row-slip]")?.textContent).toBe("Request passed to T1");
   expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Conversation"]));
   expect([...document.querySelectorAll("[data-row-kind]")].map(kind => kind.textContent)).not.toEqual(expect.arrayContaining(["Instruction"]));
 });

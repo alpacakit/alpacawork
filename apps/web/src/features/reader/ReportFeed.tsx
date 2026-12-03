@@ -63,6 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
+import { TaskSlip } from "@/features/coordinator/HandoffLines";
 import { dialogueRows, feedTurns, replyKey, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
@@ -836,8 +837,8 @@ const TurnHeadLine = memo(function TurnHeadLine({ taskId, turnKey, head, end, ca
       <span data-turn-line className="flex min-w-0 flex-wrap justify-end gap-x-2.5">
         <span className="whitespace-nowrap"><Trans t={t} i18nKey="turns.head.asked" values={{ at: clock(head.from) }} components={{ v: <span /> }} /></span>
         {head.live && !carded && <><span className="whitespace-nowrap">{t("turns.head.working")}</span><span className="whitespace-nowrap"><Since from={head.from} /></span></>}
-        {took !== null && <span data-turn-took className="whitespace-nowrap"><span className="sr-only">{t(end!.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{took}</span></span>}
-        {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
+        {took !== null && <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end!.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{took}</span></span>}
+        {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
       </span></p>
   </div>;
 });
@@ -937,10 +938,11 @@ function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, o
   const [fits, setFits] = useState<boolean | null>(null);
   const waits = all && !uncut && fits === null, opens = !(all && (uncut || fits === true));
   const open = wanted && opens && !waits;
-  const wordsBox = useRef<HTMLSpanElement>(null);
+  // Watched from the words' own ref: the head is a button or not by this answer, so the words are drawn anew when it
+  // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
+  // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
   const measured = all && !uncut && !open;
-  useLayoutEffect(() => {
-    const box = wordsBox.current;
+  const wordsBox = useCallback((box: HTMLSpanElement | null) => {
     if (measured && box) return watchCut(box, cut => setFits(!cut));
   }, [measured, words]);
   // The commit the first measure comes in is no move of the row: what it opens then is drawn open at once.
@@ -973,9 +975,12 @@ function RecordRow({ row, lit, onPoint, open: wanted, onToggle, task, gallery, o
     <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${open && copy ? "pl-7 narrow:pl-6" : ""} ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
     {/* What the row says, closed: up to two lines, whatever it is, so a row never keeps a line's room it does not use.
         Handed over to the body, the words leave as one, so the row never stands taller on the way than at either end. */}
+    {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
+        own: the words under it keep their two lines, and it stands the same closed and open. */}
+    {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} /></span>}
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
       <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span></span>}
+        heading ? "text-ink" : faint || dialogue || passed ? opens ? SOFT_WORDS : SOFT_WORDS_STILL : strong ? "text-ink" : opens ? ROW_WORDS : ROW_WORDS_STILL}`}>{words}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -1107,6 +1112,9 @@ function RowWays({ workTurn, elsewhere, onWork, onFollow }: { workTurn: string |
 
 /** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
 const SOFT_WORDS = "text-soft group-hover/row:text-ink group-data-lit/row:text-ink";
+/** The same words on a row with nothing to open: pointing at it changes nothing a press would act on, so they keep their
+ * colour (the record's ground still says which row the pointer is on); named by a jump, they are read as any row's. */
+const SOFT_WORDS_STILL = "text-soft group-data-lit/row:text-ink", ROW_WORDS_STILL = "text-row-words group-data-lit/row:text-ink";
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */

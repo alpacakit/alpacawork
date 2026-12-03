@@ -13,7 +13,7 @@ import { choiceWord } from "@alpacawork/contract";
 import { causeReason } from "@/domain/run-labels";
 import { reducedMotion } from "@/lib/motion";
 import { tokenText } from "@/domain/tokens";
-import { verdictsOf } from "@/domain/history-turns";
+import { carriesAnswer, verdictsOf } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
@@ -149,10 +149,11 @@ export const RecordRow = memo(function RecordRow({ row, ends, verdict, jump, nam
   const words = useRowWords();
   const [open, setOpen] = useState(named);
   useEffect(() => { if (named) setOpen(true); }, [named]);
-  const { report } = row, answer = report.kind === "answer", kind = t(`reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
+  // The same word as its row in History says: a request that carries an answer is an answer, your words a request.
+  const { report } = row, answer = report.kind === "answer", saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind, kind = t(`reportFeed.row.kind.${saidAs}`);
   const text = taskStatement(withoutPicks((report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text)), report.picks).replace(/\s+/g, " ").trim(), reading.taskId), body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text, repeats = open && !!body && body.trimStart().startsWith(text.slice(0, 40));
-  const head = verdict ? <VerdictHead verdict={verdict} ends={ends} /> : <span className="text-soft"><Said {...answer ? words("answer", ends, {}, `reportFeed.row.kind.answer`) : words("record", ends, { what: kind }, `reportFeed.row.kind.${report.kind === "report" && report.set === "done" ? "done" : report.kind}`)} /></span>;
+  const head = verdict ? <VerdictHead verdict={verdict} ends={ends} /> : <span className="text-soft"><Said {...saidAs === "answer" ? words("answer", ends, {}, `reportFeed.row.kind.answer`) : words("record", ends, { what: kind }, `reportFeed.row.kind.${saidAs}`)} /></span>;
   const outcome = report.kind === "question" ? row.outcome : null;
   const closure = outcome?.kind === "answered" ? t("reportFeed.row.end.answered", { who: t(`reportFeed.row.party.${outcome.who}`), at: clock(outcome.at) })
     : outcome?.kind === "closed" ? t(`reportFeed.row.end.closed.${outcome.why}`)

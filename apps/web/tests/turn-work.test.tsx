@@ -107,6 +107,19 @@ test("the diagram shows the same question closure as History and says when the a
   expect(getByText("turns.answerNotReceived")).toBeTruthy();
 });
 
+test("a record in the work says the word its History row says: a request that carries an answer is an answer", () => {
+  const child = { id: "T2", parentId: "T1", title: "Child work" };
+  const event = (id: string, minute: number, values: Partial<ReportEvent> = {}): ReportEvent =>
+    ({ key: id, id, at: at(minute), kind: "request", taskId: child.id, text: id, description: null, mark: null, by: "main", ...values });
+  const rows = historyRows([event("carried", 6, { answers: "question" }), event("asked", 5)], { id: "T1", parentId: null }, () => child);
+  const { container } = render(page(client(), <TurnFlow work={work([])} records={rows} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const said = (key: string) => container.querySelector(`[data-turn-record="${key}"]`)?.textContent ?? "";
+  expect(said("carried")).toContain("reportFeed.row.kind.answer");
+  expect(said("carried")).not.toContain("reportFeed.row.kind.request");
+  expect(said("asked")).toContain("reportFeed.row.kind.request");
+});
+
 test("a turn somebody starts to work in after it was drawn is read, and read again once for another version", async () => {
   const queries = client(), ui = (value: TurnHead) => page(queries, <TurnWork turnKey="t" head={value} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => work([job("1", 1)], "2"));

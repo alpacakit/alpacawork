@@ -681,7 +681,8 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pasado a {{task}}"
+      "answer": "Respuesta pasada a {{task}}",
+      "to": "Solicitud pasada a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

@@ -3,8 +3,14 @@ import { vi } from "vitest";
 
 // jsdom lays nothing out, so no words are ever measured as cut. A History row's clamped words are taken as cut (the row
 // opens, as a long one does) unless a test says which fit: `globalThis.wordsFit = box => ...`, set before the row is drawn.
+// A test that changes the answer later (the column's width changed) calls `globalThis.measureWords()`, inside `act`:
+// every box still watched is told again, as the observer would on a resize; a box no longer in the page is not.
+type Fit = { wordsFit?: (box: HTMLElement) => boolean; measureWords?: () => void; wordsWatched?: () => HTMLElement[] };
+const boxes = new Map<HTMLElement, (cut: boolean) => void>();
+(globalThis as Fit).measureWords = () => { for (const [box, tell] of [...boxes]) if (box.isConnected) tell(!(globalThis as Fit).wordsFit?.(box)); };
+(globalThis as Fit).wordsWatched = () => [...boxes.keys()];
 vi.mock("../src/lib/words-cut", () => ({ watchCut: (box: HTMLElement, tell: (cut: boolean) => void) => {
-  tell(!(globalThis as { wordsFit?: (box: HTMLElement) => boolean }).wordsFit?.(box)); return () => {}; } }));
+  boxes.set(box, tell); tell(!(globalThis as Fit).wordsFit?.(box)); return () => { boxes.delete(box); }; } }));
 
 if (typeof window !== "undefined") {
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null,

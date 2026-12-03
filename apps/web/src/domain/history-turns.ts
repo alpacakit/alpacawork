@@ -237,7 +237,7 @@ export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; ro
  * Whether what the Coordinator passed on is an answer to a question: the answer's own record, or the request that
  * carries it to the Task. The record says so itself; nothing is told from the times.
  */
-const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
+export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
 type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
 /**
  * A turn on the rail: each record; for your words, what was passed on of them and the Coordinator's reply right above
@@ -256,7 +256,9 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
   for (const row of turnRows(turn)) {
     const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
     for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each) });
-    // Your words are an answer when what was passed on of them is one.
+    // Your words are an answer when what was passed on of them is one. Words that answer and ask for more at once
+    // (an answer and a new request passed on of the same message) are an answer too: the question they close is what
+    // the reader looks for under it, and the request passed on says the rest on its own row.
     const answers = passed.some(carriesAnswer), dialogue = dialogueRows(row);
     if (dialogue) items.push({ part: "reply", row: dialogue.reply }, { part: "record", row: dialogue.words, passed: false, answers });
     else items.push({ part: "record", row, passed: false, answers });

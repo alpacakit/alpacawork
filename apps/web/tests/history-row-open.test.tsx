@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { closedSaysAll, type HistoryRow } from "../src/domain/history-rows";
@@ -9,11 +9,11 @@ import { dto, historyFixture, screenData, TestWorkspace, tree } from "./fixtures
 beforeAll(() => startI18n());
 afterEach(cleanup);
 
-type Fit = { wordsFit?: (box: HTMLElement) => boolean };
+type Fit = { wordsFit?: (box: HTMLElement) => boolean; measureWords: () => void; wordsWatched: () => HTMLElement[] };
 /** Which clamped words fit their two lines (tests/setup.ts): jsdom lays nothing out, so a test says it. */
 function fitting(fit: (words: string) => boolean) {
-  (globalThis as Fit).wordsFit = box => fit(box.textContent ?? "");
-  onTestFinished(() => { delete (globalThis as Fit).wordsFit; });
+  (globalThis as unknown as Fit).wordsFit = box => fit(box.textContent ?? "");
+  onTestFinished(() => { delete (globalThis as unknown as Fit).wordsFit; });
 }
 async function feed(events: Parameters<typeof historyFixture>[0]) {
   const was = i18n.language;
@@ -66,6 +66,37 @@ test("the same row opens while its words are cut at the width it is drawn in", a
   fireEvent.click(long);
   expect(long.getAttribute("aria-expanded")).toBe("true");
   expect(row("dialogue:T1:D2").querySelector("[data-row-said-words]")?.textContent).toBe(LONG);
+});
+
+test("a row is measured on after it was told to fit: in a narrower column its words are cut, the chevron comes back and it opens; wider again, it stops opening", async () => {
+  let narrow = false;
+  fitting(() => !narrow);
+  const { row, toggle } = await feed([{ id: "D1", kind: "dialogue", at: "2026-09-24T10:00:00Z", title: LONG }]);
+  const key = "dialogue:T1:D1", measure = () => act(() => (globalThis as unknown as Fit).measureWords());
+  const watched = () => (globalThis as unknown as Fit).wordsWatched();
+  expect(toggle(key)).toBeNull();
+  // The words drawn now are the ones watched: the head is no button, and they were drawn anew with it.
+  expect(watched()).toEqual([row(key).querySelector("[data-row-whole] [data-row-words]")]);
+  narrow = true; measure();
+  expect(toggle(key)?.getAttribute("aria-expanded")).toBe("false");
+  expect(row(key).querySelector("[data-row-whole]")).toBeNull();
+  expect(row(key).querySelector("[data-row-chevron]")?.className).not.toContain("invisible");
+  expect(watched()).toEqual([row(key).querySelector("button [data-row-words]")]);
+  fireEvent.click(toggle(key)!);
+  expect(toggle(key)!.getAttribute("aria-expanded")).toBe("true");
+  expect(row(key).querySelector("[data-row-said-words]")?.textContent).toBe(LONG);
+  // Open, nothing is clamped, so nothing is measured; closed again and wider, it fits and stops opening.
+  expect(watched()).toEqual([]);
+  fireEvent.click(toggle(key)!);
+  await waitFor(() => expect(watched()).toHaveLength(1));
+  expect(toggle(key)).not.toBeNull();
+  narrow = false; measure();
+  expect(toggle(key)).toBeNull();
+  expect(row(key).querySelector("[data-row-whole] [data-row-chevron]")?.className).toContain("invisible");
+  expect(watched()).toEqual([row(key).querySelector("[data-row-whole] [data-row-words]")]);
+  // And back once more: the answer is never the last one.
+  narrow = true; measure();
+  expect(toggle(key)).not.toBeNull();
 });
 
 test("what only stands open makes a short row open: a body, line breaks, a reply drawn as more than its words, where it leads", async () => {
@@ -121,6 +152,8 @@ test("the rule for nothing more: only words that are the whole record, with noth
   expect(closedSaysAll(row({ text: "Title alone" }, { older: [{}] as never }), "Title alone", false)).toBe(false);
   expect(closedSaysAll(row({ kind: "answer", text: "Yes" }, { asks: "Which one?" }), "Yes", false)).toBe(false);
   expect(closedSaysAll(row({ text: "Title alone", question: "Q1" }), "Title alone", false)).toBe(false);
+  expect(closedSaysAll(row({ kind: "answer", text: "Yes", answerFiles: { requestId: "r", files: [{ state: "ready", href: "a.png", name: "a.png", size: 1 }] } }), "Yes", false)).toBe(false);
+  expect(closedSaysAll(row({ kind: "answer", text: "Yes", answerFiles: { requestId: "r", files: [] } }), "Yes", false)).toBe(true);
   expect(closedSaysAll(row({ text: "Title alone", note: { title: "Note", description: "Why." } }), "Note", false)).toBe(false);
   expect(closedSaysAll(row({ kind: "error", text: "exit", causes: [{ id: "c", taskId: "T2", at: "", title: "" }] }), "The run failed", false)).toBe(false);
 });

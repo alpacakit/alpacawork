@@ -47,6 +47,14 @@ test("your words are an answer when what was passed on of them answers a questio
   expect(said).toHaveLength(7);
 });
 
+test("words that answer a question and ask for more at once are an answer; each record passed on of them says what it is", () => {
+  const byCoordinator = { from: { party: "coordinator" }, to: { party: "self" } }, self = { from: { party: "self" }, to: null } as never;
+  const passes = (key: string, minute: number, kind: string, more: object) => ({ ...row(key, minute, kind, { key: "w", part: kind === "answer" ? "ask" : "covered" }, more), flow: byCoordinator }) as unknown as HistoryRow;
+  const rows = [passes("more", 5, "request", { message: "w" }), passes("a", 4, "answer", { message: "w", answers: "q" }), row("w", 1, "dialogue", { key: "w", part: "ask" })];
+  const said = feedTurns(rows, new Map([["w", head("1")]])).flatMap(turn => turnRail(turn, self, false)).flatMap(place => place.part === "record" ? [[place.row.key, place.answers]] : []);
+  expect(said).toEqual([["more", false], ["a", true], ["w", true]]);
+});
+
 test("a History read again keeps the turns it did not change", () => {
   const read = (words: string) => [row("b", 5, "review", { key: "new", part: "result" }, { text: words }), row("a", 1, "review", { key: "old", part: "result" })];
   const before = feedTurns(read("one"), new Map([["new", head("1")], ["old", head("1")]]));
