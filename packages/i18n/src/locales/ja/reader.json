@@ -510,6 +510,7 @@
       "tokens": "トークン <v>{{tokens}}</v>",
       "working": "作業中"
     },
+    "instructionWork": "その後の作業を見る",
     "list": {
       "adopted": {
         "all": {
@@ -609,8 +610,7 @@
     },
     "skills": "スキル",
     "slip": {
-      "to": "{{task}} に指示が渡りました",
-      "work": "その後の作業を見る"
+      "to": "{{task}} に指示が渡りました"
     },
     "stats": {
       "cacheRead": "キャッシュ読み取り",

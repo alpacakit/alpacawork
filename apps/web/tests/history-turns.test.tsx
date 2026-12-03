@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, feedTurns, handedUp, turnEnd, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, feedTurns, handedUp, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import type { HistoryRow } from "../src/domain/history-rows";
 
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -121,4 +121,22 @@ test("a row hands up only to the row above that wrote to whoever it went to, and
   const above = [said("confirm", 9, "confirm", you), said("later", 8, "report", owner), said("first", 7, "question", owner), said("member", 6, "report", { ...owner, role: "member" })];
   expect(turnEnd({ above })?.key).toBe("first");
   expect(turnEnd({ above: [above[0]!, above[3]!] })).toBeNull();
+});
+
+test("a turn's rail: the work hangs under the report it produced, stands above what it is of until one comes, and lines join who handed on to whom", () => {
+  const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string) =>
+    ({ ...row(key, minute, kind, { key: "t", part }), flow: { from, to } }) as unknown as HistoryRow;
+  const self = { from: owner, to: owner };
+  const ask = said("ask", 1, "request", you, owner, "ask"), done = said("done", 5, "report", owner, you, "result"), confirm = said("confirm", 6, "confirm", you, owner, "after");
+  const [ended] = feedTurns([confirm, done, ask], new Map([["t", head("a")]]));
+  const rail = turnRail(ended!, self, true);
+  expect(rail.map(place => place.row?.key ?? "work")).toEqual(["confirm", "done", "ask"]);
+  expect(rail.map(place => [place.hands, place.fed])).toEqual([[false, true], [true, true], [true, false]]);
+  expect(rail[1]).toMatchObject({ work: true, verdicts: false, confirmedAbove: true });
+  // Until the report comes the work stands on the rail above your words, the owner's: your words hand it on.
+  const [going] = feedTurns([ask], new Map([["t", head("b")]]));
+  expect(turnRail(going!, self, true).map(place => [place.row?.key ?? "work", place.hands, place.fed])).toEqual([["work", false, true], ["ask", true, false]]);
+  // A turn that shows no work has no place for it.
+  expect(turnRail(going!, self, false).map(place => place.row?.key)).toEqual(["ask"]);
 });

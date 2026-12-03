@@ -196,3 +196,38 @@ export const handedUp = (lower: Flow, upper: Flow) => !!lower.to && sameEnd(lowe
 /** What ended a turn: the first report or question its Task's owner sent back. */
 export const turnEnd = (turn: Pick<FeedTurn, "above">): HistoryRow | null => [...turn.above].reverse().find(({ report, flow }) =>
   (report.kind === "report" || report.kind === "review" || report.kind === "question") && flow.from.party === "self" && flow.from.role !== "member") ?? null;
+/** The record a turn's verdicts stand under: the one that waits on you, else what the turn ended with. */
+const verdictsRow = (turn: Pick<FeedTurn, "above">): HistoryRow | undefined => turn.above[Math.max(0, turn.above.findIndex(row => row.report.currentWait))];
+
+/**
+ * A place on a turn's rail, newest first. A record says whether what is right under it handed it what it says (`fed`:
+ * its line stops short there) and whether it handed what it says on to what is right above it (`hands`: its line runs up
+ * to that with a head); `passed` says it is the Coordinator's instruction passing on your words, `confirmedAbove` that
+ * your confirmation stands right above it, `work` that the turn's work hangs under it, and `verdicts` that how the turn's
+ * result was taken stands under it while the work hangs under another. With no record (`row` null), the turn's work
+ * stands on the rail itself, the owner's, until its report or question comes.
+ */
+export type RailPlace = { row: HistoryRow; passed: boolean; hands: boolean; fed: boolean; confirmedAbove: boolean; work: boolean; verdicts: boolean }
+  | { row: null; hands: boolean; fed: boolean };
+
+/**
+ * A turn on the rail: each record, what was passed on of your words right above the words, and, when the turn shows its
+ * work (`worked`), that work hung under the report or question it produced or, until one comes, standing right above the
+ * record it is of. `self` is the open Task's owner's flow, the one the standing work has.
+ */
+export function turnRail(turn: FeedTurn, self: Flow, worked: boolean): RailPlace[] {
+  const end = turn.head ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end;
+  const items: ({ row: HistoryRow; passed: boolean } | null)[] = [];
+  if (!turn.above.length && standing) items.push(null);
+  for (const row of turnRows(turn)) {
+    for (const each of [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at))) items.push({ row: each, passed: true });
+    items.push({ row, passed: false });
+    if (row === lead && standing) items.push(null);
+  }
+  const flows = items.map(each => each?.row.flow ?? self);
+  return items.map((each, at): RailPlace => {
+    const hands = at > 0 && handedUp(flows[at]!, flows[at - 1]!), fed = at + 1 < items.length && handedUp(flows[at + 1]!, flows[at]!);
+    if (!each) return { row: null, hands, fed };
+    return { ...each, hands, fed, confirmedAbove: items[at - 1]?.row.report.kind === "confirm", work: worked && each.row === end, verdicts: worked && !!end && each.row === lead };
+  });
+}

@@ -551,6 +551,7 @@
       "tokens": "<v>{{tokens}}</v> tokens",
       "working": "Trabajando"
     },
+    "instructionWork": "Ver el trabajo que siguió",
     "list": {
       "adopted": {
         "all": {
@@ -682,8 +683,7 @@
     },
     "skills": "Skills",
     "slip": {
-      "to": "Pasado a {{task}}",
-      "work": "Ver el trabajo que siguió"
+      "to": "Pasado a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

@@ -10,7 +10,7 @@ import type { Handoff, HandoffSlip } from "./handoff";
 
 /*
  * Hallmark · component: where an answered message's words went, under its answer (folded: under its first line) · states:
- * handed (History's slip, filled, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
+ * handed (History's box, filled, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
  * quiet once a later message reached that Task) · none (said at full strength, so it stands out among the quiet handed
  * ones). Every state is a slip, so none of them reads as one more line of the answer: a handed one is filled, one that
  * reached no Task is only outlined, in a line of the screen's own (no see-through). Its words sit midway in it by their

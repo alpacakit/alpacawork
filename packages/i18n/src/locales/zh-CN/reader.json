@@ -510,6 +510,7 @@
       "tokens": "令牌 <v>{{tokens}}</v>",
       "working": "工作中"
     },
+    "instructionWork": "查看之后的工作",
     "list": {
       "adopted": {
         "all": {
@@ -609,8 +610,7 @@
     },
     "skills": "技能",
     "slip": {
-      "to": "已转交给 {{task}}",
-      "work": "查看之后的工作"
+      "to": "已转交给 {{task}}"
     },
     "stats": {
       "cacheRead": "缓存读取",

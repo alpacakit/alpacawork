@@ -24,7 +24,7 @@ import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
-import { TONE, stateWord, type Tone } from "@/components/ui/tone";
+import { TONE, stateWord } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -63,7 +63,7 @@ import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBo
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { feedTurns, handedUp, turnEnd, turnRows, type FeedTurn, type Told } from "@/domain/history-turns";
+import { feedTurns, turnEnd, turnRail, type FeedTurn, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -594,30 +594,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [openWork]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
-   * A turn on the rail, newest first: each record, what was passed on of your words right above them, and its work, hung
-   * under the report or question it produced or, until one comes, standing on the rail where it stands. Each says whether
-   * what is right under it handed it what it says (its line stops short there) and whether it handed on what it says to
-   * what is right above it (its line runs up to that with a head). While the card of the work going on holds a turn's work
-   * (`carded`, CardHolds), the turn has none of its own: neither on the rail nor hung, nor its verdicts under its record.
+   * A turn's records and work in their places on the rail (turnRail). While the card of the work going on holds a turn's
+   * work (`carded`, CardHolds), the turn has none of its own: neither on the rail nor hung, nor its verdicts under its record.
    */
   const railOf = (turn: FeedTurn, carded: boolean) => {
-    const end = turn.head && turnEnd(turn), lead = turn.above[leadAt(turn)];
     const work = turn.head && turn.head.seats > 0 && !carded ? workOf(turn) : null;
-    const items: ({ row: HistoryRow; passed: boolean } | null)[] = [];
-    if (!turn.above.length && work && !end) items.push(null);
-    for (const row of turnRows(turn)) {
-      for (const each of [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at))) items.push({ row: each, passed: true });
-      items.push({ row, passed: false });
-      if (row === lead && work && !end) items.push(null);
-    }
-    const flows = items.map(each => each?.row.flow ?? selfFlow);
-    return items.map((each, at) => {
-      const hands = at > 0 && handedUp(flows[at]!, flows[at - 1]!), fed = at + 1 < items.length && handedUp(flows[at + 1]!, flows[at]!);
-      if (!each) return <TurnPlace key={`work:${turn.key}`} hands={hands} fed={fed} {...work!} />;
-      const { row, passed } = each;
-      return item(row, { hands, fed, passed, workTurn: passed && turn.head ? turn.key : null, work: row === end ? work : null,
-        verdicts: end && work && row === lead ? turn : null, confirmedAbove: items[at - 1]?.row.report.kind === "confirm" });
-    });
+    return turnRail(turn, selfFlow, !!work).map(place => !place.row ? <StandingWork key={`work:${turn.key}`} hands={place.hands} fed={place.fed} {...work!} />
+      : item(place.row, { hands: place.hands, fed: place.fed, passed: place.passed, workTurn: place.passed && turn.head ? turn.key : null,
+        work: place.work ? work : null, verdicts: place.verdicts ? turn : null, confirmedAbove: place.confirmedAbove }));
   };
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -651,9 +635,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
 });
 
 const NO_ROWS: readonly HistoryRow[] = [];
-
-/** The record a turn's verdicts stand under: the one that waits on you, else what the turn ended with. */
-const leadAt = (turn: FeedTurn) => Math.max(0, turn.above.findIndex(row => row.report.currentWait));
 
 /**
  * Each party's colour on the rail, as its tags and the work's lines have it: you and the Coordinator their own, the
@@ -689,7 +670,7 @@ function CardHolds({ children }: { children: (carded: boolean) => ReactNode }) {
 }
 
 /** A turn's work standing on the rail until its report or question comes: the owner's, with its mark at its head line. */
-function TurnPlace({ hands, fed, ...turn }: TurnWorkProps & { hands: boolean; fed: boolean }) {
+function StandingWork({ hands, fed, ...turn }: TurnWorkProps & { hands: boolean; fed: boolean }) {
   return <li data-motion-key={`work:${turn.turnKey}`} className={`relative ${TINT.self} [--dot:--spacing(7)]`}><RailLine hands={hands} fed={fed} />
     <TimelineMark kind="said" tone="plain" className={`${ON_RAIL} top-(--dot) -translate-y-1/2`} /><TurnWork {...turn} /></li>;
 }
@@ -719,14 +700,14 @@ function Since({ from }: { from: string }) {
 }
 
 /** How the rail is read, once where it starts: newest on top, a head where one handed on to the next, and whose colour is whose. */
-function RailLegend() {
+const RailLegend = memo(function RailLegend() {
   const { reader: t } = useFeedWords();
   return <p data-rail-legend className="m-0 ml-2 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 pl-4.25 text-xs text-soft">
     <span>{t("reportFeed.legend")}</span>
     {(["you", "coordinator", "self"] as const).map(party => <span key={party} className={`inline-flex items-center gap-1.5 ${TINT[party]}`}>
       <span aria-hidden className="size-1.75 flex-none rounded-full bg-(--tint)" />{t(`reportFeed.row.party.${party}`)}</span>)}
   </p>;
-}
+});
 
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
@@ -832,12 +813,8 @@ function RecordRow({ row, line, open, onToggle, task, gallery, onFollow, onWork,
   </>;
   const received = report.consumedBy?.length ? t("reportFeed.received") : null;
   const context = { task, gallery, onFollow };
-  // Open, an instruction leads on: to the work it asked for, and to the Task it went to when that is another.
   const elsewhere = passed && home !== task.id ? home : null;
-  const ways = passed && (workTurn || elsewhere) ? <div className="flex flex-wrap gap-x-4 text-xs">
-    {workTurn && <button type="button" data-instruction-work onClick={() => onWork(workTurn)} className={WAY}>{t("turns.slip.work")}<Icon name="right" className="size-3" /></button>}
-    {elsewhere && <button type="button" data-instruction-task onClick={event => followReference(event.currentTarget, elsewhere, () => onFollow(elsewhere))} className={WAY}>
-      {t("reportFeed.row.openTask", { task: elsewhere })}<Icon name="right" className="size-3" /></button>}</div> : received;
+  const ways = passed && (workTurn || elsewhere) ? <InstructionWays workTurn={workTurn} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} /> : received;
   return <article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {line}
     <div className="relative flex items-baseline gap-2">
@@ -921,6 +898,15 @@ function RowFold({ label, holds, children }: { label: string; holds?: string[]; 
       {label}<DisclosureChevron open={open} /></button>
     <DisclosureBody open={open}>{children}</DisclosureBody>
   </div>;
+}
+
+/** Open, an instruction leads on: to the work it asked for, and to the Task it went to when that is another. */
+function InstructionWays({ workTurn, elsewhere, onWork, onFollow }: { workTurn: string | null; elsewhere: string | null; onWork: (turn: string) => void; onFollow: (id: string) => void }) {
+  const { reader: t } = useFeedWords();
+  return <div className="flex flex-wrap gap-x-4 text-xs">
+    {workTurn && <button type="button" data-instruction-work onClick={() => onWork(workTurn)} className={WAY}>{t("turns.instructionWork")}<Icon name="right" className="size-3" /></button>}
+    {elsewhere && <button type="button" data-instruction-task onClick={event => followReference(event.currentTarget, elsewhere, () => onFollow(elsewhere))} className={WAY}>
+      {t("reportFeed.row.openTask", { task: elsewhere })}<Icon name="right" className="size-3" /></button>}</div>;
 }
 
 /** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
