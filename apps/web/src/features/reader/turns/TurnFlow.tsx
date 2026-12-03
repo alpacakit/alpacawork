@@ -63,7 +63,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const { tracks, unmet } = useMemo(() => {
     const at = new Map(columns.map((seat, index) => [seat.key, index]));
     const { acts, bands } = workThreads(rows, key => key ? at.get(key) ?? -1 : -1);
-    const lanes = acts.map((act, index) => ({ ...act, ink: seatInk(bySeat.get(rows[index]!.seat ?? "")) }));
+    // Work asked for again after a send-back runs in the sent-back colour, from the request to what came of it.
+    const lanes = acts.map((act, index) => {
+      const row = rows[index]!;
+      return { ...act, ink: row.kind === "request" && row.request.again ? "redo" as const : seatInk(bySeat.get(row.seat ?? "")) };
+    });
     // Where the lines cannot show who received a hand-over, its row names them: the sender or the receiver has no lane
     // here, or no later row here took it up, so its line ends on an empty stretch of the receiver's lane.
     const unmet = acts.map((act, index) => {
