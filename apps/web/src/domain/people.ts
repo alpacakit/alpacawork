@@ -1,6 +1,7 @@
 import type { ProjectedIndexDTO, ControlRunDTO, PlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
 import { runFailureResolution } from "@alpacawork/contract/run";
 import type { TimelineLog, TimelineRun } from "./history";
+import { sameValue } from "./history-rows";
 
 /**
  * People on tasks, read from the index. The
@@ -119,11 +120,37 @@ const runsAwaitingDecision = (people: PeopleIndex) => {
   return known;
 };
 /**
- * All a Task's feed reads of the people: this Task's crew and Runs, and which Runs (a child's too) await a decision. An
- * update elsewhere changes neither, so it draws none of the feed's rows.
+ * A Run or placement as it stands apart from its agent's work going on: a Run's activity and usage, a placement's last
+ * output and tool. These change many times a second while it works; the working card reads them itself.
  */
-export const sameForFeed = (a: PeopleIndex, b: PeopleIndex, taskId: string) => a === b || a.crews.get(taskId) === b.crews.get(taskId)
-  && a.runsByTask.get(taskId) === b.runsByTask.get(taskId) && runsAwaitingDecision(a) === runsAwaitingDecision(b);
+const apartFromWork = (item: ControlRunDTO | PlacementDTO) => "runtime" in item
+  ? { ...item, runtime: { ...item.runtime, lastOutputAt: null, activityKind: null, toolName: null } }
+  : { ...item, activity: null, usage: null };
+const sameItemApartFromWork = (a: ControlRunDTO | PlacementDTO | undefined, b: ControlRunDTO | PlacementDTO | undefined) =>
+  a === b || !!a && !!b && sameValue(apartFromWork(a), apartFromWork(b));
+const sameApartFromWork = <T extends ControlRunDTO | PlacementDTO>(a: readonly T[], b: readonly T[]) =>
+  a === b || a.length === b.length && a.every((item, at) => sameItemApartFromWork(item, b[at]));
+/**
+ * Whether two indexes say the same apart from their agents' work going on: the same Tasks, and the same placements and
+ * Runs as they stand. A reader that draws no one's work in progress keeps the index it has while only that moves.
+ */
+export function samePeopleApartFromWork(a: PeopleIndex, b: PeopleIndex): boolean {
+  if (a === b) return true;
+  if (a.tasks.size !== b.tasks.size || a.placements.size !== b.placements.size || a.runs.size !== b.runs.size) return false;
+  for (const [id, task] of a.tasks) if (b.tasks.get(id) !== task) return false;
+  for (const [id, placement] of a.placements) if (!sameItemApartFromWork(placement, b.placements.get(id))) return false;
+  for (const [id, run] of a.runs) if (!sameItemApartFromWork(run, b.runs.get(id))) return false;
+  return true;
+}
+const crewList = (crew: Crew | undefined) => crew ? [...crew.responsible ? [crew.responsible] : [], ...crew.members] : [];
+/**
+ * All a Task's feed reads of the people: this Task's crew and Runs apart from their work going on, and which Runs (a
+ * child's too) await a decision. An update elsewhere, or its agents' work going on, changes none of them, so it draws
+ * none of the feed's rows.
+ */
+export const sameForFeed = (a: PeopleIndex, b: PeopleIndex, taskId: string) => a === b
+  || sameApartFromWork(crewList(a.crews.get(taskId)), crewList(b.crews.get(taskId))) && !!a.crews.get(taskId)?.responsible === !!b.crews.get(taskId)?.responsible
+  && sameApartFromWork(a.runsByTask.get(taskId) ?? [], b.runsByTask.get(taskId) ?? []) && runsAwaitingDecision(a) === runsAwaitingDecision(b);
 
 export const crewOf = (taskId: string, people: PeopleIndex): Crew => people.crews.get(taskId) ?? emptyCrew;
 

@@ -16,7 +16,8 @@ const heading = "mt-type-section mb-type-close text-md font-semibold";
 
 export function DiagnosticsDialog() {
   const { t, i18n } = useTranslation("panels");
-  const info = useWorkspaceInfo();
+  // Every fact, the Runs with them: drawn again with each update while the dialog is open.
+  const info = useWorkspaceInfo(info => info);
   const lastReceivedAt = useConnection((state) => state.lastReceivedAt);
   const tasks = useTasks();
   const shelved = useShelved();

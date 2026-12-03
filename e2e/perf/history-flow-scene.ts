@@ -6,7 +6,7 @@
  */
 import { closeSync, constants, openSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { coordinatorRunRecordSchema, RUN_FILES } from '@alpacawork/contract/run';
+import { coordinatorRunRecordSchema, RUN_FILES, type RunActivity } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { openControlDatabase, taskHash } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
@@ -99,7 +99,8 @@ export function hold(root: string, runs: string[]) {
     return fd;
   });
   /** The Run's latest output, as its agent would write it: what it is doing now. */
-  const output = (id: string, text: string) => writeFileSync(join(folders.get(id)!, RUN_FILES.activity), JSON.stringify({ at: new Date().toISOString(), kind: 'output',
-    toolName: null, doing: null, note: { at: new Date().toISOString(), text }, context: null, steps: [] }));
-  return { output, release: () => { for (const fd of fds) { unlock(fd); closeSync(fd); } } };
+  const write = (id: string, activity: RunActivity) => writeFileSync(join(folders.get(id)!, RUN_FILES.activity), JSON.stringify(activity));
+  const output = (id: string, text: string) => write(id, { at: new Date().toISOString(), kind: 'output',
+    toolName: null, doing: null, note: { at: new Date().toISOString(), text }, context: null, steps: [] });
+  return { output, write, release: () => { for (const fd of fds) { unlock(fd); closeSync(fd); } } };
 }

@@ -423,7 +423,7 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
   const { t } = useTranslation("reader");
   // A text may name a task outside the project in view; opening it widens the list to every project.
   const index = useEveryTaskIndex();
-  const { root } = useWorkspaceInfo();
+  const root = useWorkspaceInfo(info => info.root);
   const view = useSurfaceDocument().defaultView ?? window;
   // The places the task's words may name code files in (its projects' code locations and their worktrees): a path in
   // one opens in the viewer; the server judges the file again where it really is.

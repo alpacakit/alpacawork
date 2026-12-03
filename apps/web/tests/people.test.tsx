@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { controlTreeSchema } from "@alpacawork/contract/control";
-import { crewOf, indexPeople as indexRows } from "../src/domain/people";
+import { crewOf, indexPeople as indexRows, sameForFeed, samePeopleApartFromWork } from "../src/domain/people";
 import { stateSince } from "../src/domain/tasks";
 import type { ControlTreeDTO } from "@alpacawork/contract/control";
 import { indexOf, rowOf } from "./fixtures";
@@ -26,6 +26,23 @@ test("a run-only index update keeps untouched task crews and child rows", () => 
   const changed = indexRows({ ...source, placements: source.placements.map((placement, i) =>
     i === 0 ? { ...placement } : placement) }, next);
   if (source.placements[0]) expect(changed.crews.get(source.placements[0].taskId)).not.toBe(first.crews.get(source.placements[0].taskId));
+});
+
+test("an agent's work going on leaves the people the same apart from it; a Run's state does not", () => {
+  const source = indexOf(tree), run = source.runs[0]!;
+  const first = indexRows(source);
+  const at = "2026-09-24T09:00:05Z";
+  // What moves many times a second while it works: the Run's activity and usage, its placement's last output and tool.
+  const worked = indexRows({ ...source, rev: source.rev + 1,
+    runs: source.runs.map(each => each === run ? { ...each, usage: null, activity: { at, kind: "tool_start" as const, toolName: "Bash", doing: null,
+      note: { at, text: "Reading the notes" }, context: null, steps: [], stepEvents: 1, stepsStarted: 1 } } : each),
+    placements: source.placements.map(each => each.id === run.placementId
+      ? { ...each, runtime: { ...each.runtime, lastOutputAt: at, activityKind: "tool_start" as const, toolName: "Bash" } } : each) }, first);
+  expect(samePeopleApartFromWork(first, worked)).toBe(true);
+  expect(sameForFeed(first, worked, run.taskId)).toBe(true);
+  const ended = indexRows({ ...source, runs: source.runs.map(each => each === run ? { ...each, state: "failed" as const } : each) }, first);
+  expect(samePeopleApartFromWork(first, ended)).toBe(false);
+  expect(sameForFeed(first, ended, run.taskId)).toBe(false);
 });
 
 test("the reader uses the backend's headRunId even when a newer Run is in the index", () => {
