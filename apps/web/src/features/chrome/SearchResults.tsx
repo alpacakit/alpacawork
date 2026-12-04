@@ -8,7 +8,7 @@ import { TaskIcon } from "@/components/ui/state-label";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { useFinishWords } from "@/features/people/labels";
 import { cn } from "@/lib/utils";
-import { usePeopleFor, useReadIds, useReadIdsFor, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { usePeopleFor, useReadIds, useIsTaskRead, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
 import { useMarkShownRead } from "@/features/shell/actions";
@@ -116,7 +116,7 @@ const ResultRow = memo(function ResultRow({ task, current, hit, needle, place }:
   const root = useWorkspaceInfo((info) => info.root);
   const prefetch = usePrefetch(task.id);
   const people = usePeopleFor(task.id);
-  const unread = !useReadIdsFor(task.id).has(task.id);
+  const unread = !useIsTaskRead(task.id);
   const { word, tone, stated } = useTaskLook(task);
   // End words are made from its state and records, so they stand in its word's place only while it is said by its
   // state's word; a Task said as waiting, as an error over its state or as a question is said as everywhere else.

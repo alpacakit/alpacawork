@@ -56,18 +56,25 @@ function keepLists<K, T>(lists: Map<K, T[]>, prior: ReadonlyMap<K, T[]> | undefi
   }
 }
 
-export function indexPeople(tree: Pick<ProjectedIndexDTO, "tasks" | "placements" | "runs"> | ProjectedIndexDTO, previous?: PeopleIndex): PeopleIndex {
+type PeopleRows = Pick<ProjectedIndexDTO, "tasks" | "placements" | "runs">;
+const inputs = new WeakMap<PeopleIndex, PeopleRows>();
+
+function indexTasks(rows: PeopleRows["tasks"], previous?: PeopleIndex) {
   const tasks = new Map<string, TaskRowDTO>();
   const children = new Map<string | null, TaskRowDTO[]>();
-  for (const task of tree.tasks) {
+  for (const task of rows) {
     tasks.set(task.id, task);
     const siblings = children.get(task.parentId);
     if (siblings) siblings.push(task); else children.set(task.parentId, [task]);
   }
   keepLists(children, previous?.children);
+  return { tasks, children };
+}
+
+function indexPlacements(rows: PeopleRows["placements"], previous?: PeopleIndex) {
   const placements = new Map<string, PlacementDTO>();
   const crews = new Map<string, Crew>();
-  for (const placement of tree.placements) {
+  for (const placement of rows) {
     placements.set(placement.id, placement);
     let crew = crews.get(placement.taskId);
     // Even an inactive placement establishes the task's crew and its input order.
@@ -86,11 +93,15 @@ export function indexPeople(tree: Pick<ProjectedIndexDTO, "tasks" | "placements"
       crews.set(taskId, prior);
     }
   }
+  return { placements, crews };
+}
+
+function indexRuns(rows: PeopleRows["runs"], previous?: PeopleIndex) {
   const runs = new Map<string, ControlRunDTO>();
   const runsByPlacement = new Map<string, ControlRunDTO[]>();
   const runsByTask = new Map<string, ControlRunDTO[]>();
   // All three indexes read the same Runs; retain input order until the placement lists are sorted below.
-  for (const run of tree.runs) {
+  for (const run of rows) {
     runs.set(run.id, run);
     const placementRuns = runsByPlacement.get(run.placementId);
     if (placementRuns) placementRuns.push(run); else runsByPlacement.set(run.placementId, [run]);
@@ -100,12 +111,33 @@ export function indexPeople(tree: Pick<ProjectedIndexDTO, "tasks" | "placements"
   keepLists(runsByTask, previous?.runsByTask);
   for (const list of runsByPlacement.values()) list.sort(byRequest);
   keepLists(runsByPlacement, previous?.runsByPlacement);
-  return {
-    tasks, children, crews, runsByPlacement, runsByTask,
-    failuresByTask: groupBy(runFailureResolution(tree.runs), (failure) => failure.run.taskId),
-    placements,
-    runs,
+  return { runs, runsByTask, runsByPlacement };
+}
+
+const runFailures = new WeakMap<PeopleRows["runs"], PeopleIndex["failuresByTask"]>();
+
+export function indexPeople(tree: PeopleRows, previous?: PeopleIndex): PeopleIndex {
+  const before = previous && inputs.get(previous);
+  const tasks = previous && before?.tasks === tree.tasks ? previous : indexTasks(tree.tasks, previous);
+  const placements = previous && before?.placements === tree.placements ? previous : indexPlacements(tree.placements, previous);
+  const runs = previous && before?.runs === tree.runs ? previous : indexRuns(tree.runs, previous);
+  const runRows = tree.runs;
+  const people: PeopleIndex = {
+    tasks: tasks.tasks, children: tasks.children,
+    placements: placements.placements, crews: placements.crews,
+    runs: runs.runs, runsByTask: runs.runsByTask, runsByPlacement: runs.runsByPlacement,
+    get failuresByTask() {
+      // Only a lead reading a failure needs the resolution chains.
+      let failures = runFailures.get(runRows);
+      if (!failures) {
+        failures = groupBy(runFailureResolution(runRows), failure => failure.run.taskId);
+        runFailures.set(runRows, failures);
+      }
+      return failures;
+    },
   };
+  inputs.set(people, { tasks: tree.tasks, placements: tree.placements, runs: runRows });
+  return people;
 }
 
 const awaitingDecision = new WeakMap<PeopleIndex, string>();
@@ -146,9 +178,9 @@ export const sameCrewApartFromWork = (a: Crew | undefined, b: Crew | undefined) 
 export function samePeopleApartFromWork(a: PeopleIndex, b: PeopleIndex): boolean {
   if (a === b) return true;
   if (a.tasks.size !== b.tasks.size || a.placements.size !== b.placements.size || a.runs.size !== b.runs.size) return false;
-  for (const [id, task] of a.tasks) if (b.tasks.get(id) !== task) return false;
-  for (const [id, placement] of a.placements) if (!sameItemApartFromWork(placement, b.placements.get(id))) return false;
-  for (const [id, run] of a.runs) if (!sameItemApartFromWork(run, b.runs.get(id))) return false;
+  if (a.tasks !== b.tasks) for (const [id, task] of a.tasks) if (b.tasks.get(id) !== task) return false;
+  if (a.placements !== b.placements) for (const [id, placement] of a.placements) if (!sameItemApartFromWork(placement, b.placements.get(id))) return false;
+  if (a.runs !== b.runs) for (const [id, run] of a.runs) if (!sameItemApartFromWork(run, b.runs.get(id))) return false;
   return true;
 }
 /**

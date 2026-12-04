@@ -1,4 +1,4 @@
-import { readQuery, readIndex, serverReadFacts, getReadProof, subscribeReads } from './read-model';
+import { readQuery, readIndex, serverReadFacts, hasServerReadIndex, getReadProof, subscribeReads } from './read-model';
 import { readWriteBasis } from './connection';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { TaskRowDTO } from '@alpacawork/contract/control';
@@ -56,7 +56,7 @@ export function createNoticeStore() {
   };
   type PendingRead = { source: Pick<ProjectedIndexDTO, 'root' | 'generation'>; tasks: TaskRowDTO[] };
   type Control = Omit<NoticeStore, 'checkpoint' | 'reads' | 'revision' | 'fresh'> & { pendingReads?: PendingRead[] };
-  const controls = createStore<Control>((set) => {
+  const controls = createStore<Control>((set, getControl) => {
     // Persistence and conflict recovery always use confirmed Query data, never the optimistic projection.
     const get = () => snapshot(false);
     const accept = () => {
@@ -217,8 +217,11 @@ export function createNoticeStore() {
       status: 'idle', serverRevision: null, firstSeen: new Map(), tasks: [], pendingReads: [], bind,
       receive: (root, tasks, revision) => {
         bind(root);
-        set({ tasks, serverRevision: revision });
-        updateSeen();
+        const previous = getControl();
+        if (previous.tasks !== tasks || previous.serverRevision !== revision) {
+          set({ tasks, serverRevision: revision });
+          updateSeen();
+        }
         if (needsInitialization() && get().fresh) void refresh(false);
       },
       reload: () => refresh(),
@@ -249,7 +252,7 @@ export function createNoticeStore() {
     }
     const view: NoticeStore = { ...display, revision: data?.revision ?? null, checkpoint: data?.state?.checkpoint ?? (data?.initialBaselines && query ? { at: new Date(getReadProof(query)?.acquiredAt ?? 0).toISOString(), tasks: data.initialBaselines } : undefined),
       reads, status: read.status === 'idle' && control.status !== 'ready' ? control.status : read.status,
-      fresh: !!serverReadFacts(queryClient) && read.assessment.project && canSendWrites() };
+      fresh: read.assessment.project && canSendWrites() && hasServerReadIndex(queryClient) };
     // An initial checkpoint is derived anew; share it only with the same time and actual baselines.
     if (previous && data?.state == null && data?.initialBaselines
       && view.checkpoint?.at === previous.view.checkpoint?.at && view.checkpoint?.tasks === previous.view.checkpoint?.tasks)
@@ -258,12 +261,29 @@ export function createNoticeStore() {
       && (Object.keys(view) as (keyof NoticeStore)[]).every(key => Object.is(view[key], previous!.view[key])) ? previous.view : view;
     snapshots[slot] = { control, queryState: query?.state, indexState, connection, view: kept }; return kept;
   }
+  // Receipts update the store once regardless of how many parts of the screen read it.
+  let observers = 0;
+  let stopReceipts: (() => void) | undefined;
   // This is a UI projection over QueryCache. No setter can replace the checkpoint or reads independently.
   return { getState: () => snapshot(), getInitialState: controls.getInitialState, setState: controls.setState,
     subscribe: (changed: () => void) => {
-      const one = controls.subscribe(changed), two = queryClient.getQueryCache().subscribe(event => {
-        if (event.type === 'updated' && ['success', 'setState'].includes(event.action.type) && event.query.queryKey[0] === 'person-notices' && event.query.queryKey[1] === controls.getState().root) syncSeen();
-      }), coalesced = subscribeReads(queryClient, changed), three = useConnection.subscribe(changed);
-      return () => { one(); two(); coalesced(); three(); };
+      if (observers++ === 0) stopReceipts = queryClient.getQueryCache().subscribe(event => {
+        if (event.type !== 'updated' || event.action.type !== 'success' && event.action.type !== 'setState') return;
+        const [kind, root] = event.query.queryKey;
+        if (kind === 'person-notices' && root === controls.getState().root) syncSeen();
+      });
+      let stopControls: (() => void) | undefined = controls.subscribe(changed);
+      const stopReads = subscribeReads(queryClient, changed), stopConnection = useConnection.subscribe(changed);
+      return () => {
+        if (!stopControls) return;
+        stopControls();
+        stopControls = undefined;
+        stopReads();
+        stopConnection();
+        if (--observers === 0) {
+          stopReceipts?.();
+          stopReceipts = undefined;
+        }
+      };
     } };
 }

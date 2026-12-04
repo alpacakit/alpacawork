@@ -208,12 +208,15 @@ export function readCheckpointIndex(data: unknown): ProjectedIndexDTO | undefine
   return proof.checkpoint.data;
 }
 /**
- * Data made here from parts already read through their codec (an index and a delta, feed.ts) has the structure the codec
- * would prove: reading all of it again for each update held a phone's main thread. Its parts are still frozen.
+ * A decoded publication or one assembled from parts already read through their codec has the structure the codec
+ * would prove. Freeze the stored instance so drawing and checkpoint selection can reuse this proof.
  */
-export function recordReadStructure(key: QueryKey, data: object) {
-  if (!freezeReadJson(data) || shapes.has(data)) return;
-  shapes.set(data, { keys: [{ key: Object.freeze([...key]), pending: { data }, pendingParser: readCodec(key)?.safeParse }], queries: new WeakMap<Query, QueryKey>() });
+export function recordIndexStructure(index: ProjectedIndexDTO) {
+  if (!freezeReadJson(index) || shapes.has(index)) return;
+  shapes.set(index, {
+    keys: [{ key: indexReadKey, checkpoint: { data: index, parse: projectedIndexSchema.safeParse } }],
+    queries: new WeakMap<Query, QueryKey>(),
+  });
 }
 /** The reads whose answer the transport checks with the very schema their codec holds (resources' requests). */
 const checkedKinds = new Set(['task', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline']);
@@ -872,10 +875,18 @@ export function viewRow(view: TaskProjectedViewDTO, listed: TaskRowDTO | undefin
 }
 const serverFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: ProjectedIndexDTO }>();
 const displayFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: ProjectedIndexDTO }>();
-function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO | undefined {
+function qualifiedIndex(client: QueryClient, use: 'display' | 'project'): ProjectedIndexDTO | undefined {
   readScope(client);
-  const indexQuery = indexRead(client), index = indexQuery?.state.data as ProjectedIndexDTO | undefined;
-  if (!index || !evaluateRead(index, readEntry(indexQuery!))[display ? 'display' : 'project']) return;
+  const query = indexRead(client), index = query?.state.data as ProjectedIndexDTO | undefined;
+  if (query && index && evaluateRead(index, readEntry(query))[use]) return index;
+}
+
+/** Readiness needs the index's own evidence, without projecting every row, placement and run. */
+export const hasServerReadIndex = (client: QueryClient) => qualifiedIndex(client, 'project') !== undefined;
+
+function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO | undefined {
+  const index = qualifiedIndex(client, display ? 'display' : 'project');
+  if (!index) return;
   const reads = client.getQueryCache().getAll().filter(query => query.queryKey[0] === 'task' || holdsRowPages(query.queryKey));
   const refused = new Set(reads.filter(query => readRefused(query) && query.queryKey[0] === 'task' && query.queryKey[1] === index.root).map(query => String(query.queryKey[2])));
   const values = reads.filter(query => {

@@ -8,7 +8,7 @@ import { NOTICE_VERSION, taskBaseline, taskEvents, type NoticeSaved } from "../s
 import { createNoticeStore } from "../src/data/notice-store";
 import { queryClient } from "../src/data/query-client";
 import { receiveFullIndex, indexKey, resources, startRequiredReadSession } from "../src/data/resources";
-import { markRead, useReadStore } from "../src/state/read-store";
+import { markRead, receiveServerFacts, useReadStore } from "../src/state/read-store";
 import { mapWorkspace } from "../src/data/map";
 
 import { baselines, dto, indexOf, logEntry, rowOf, taskFixture, tree, userBall, PROJECT_TASK } from "./fixtures";
@@ -146,6 +146,25 @@ test('concurrent reads merge after revision conflict, while stale undo cannot er
   expect((saved as unknown as NoticeSaved).reads["T5"]?.body).toBe(taskBaseline(row({ values: { notes: 'changed' } })).body);
   expect(await a.getState().undoAllRead()).toBe(false);
   expect((saved as unknown as NoticeSaved).reads["T5"]).toBeDefined();
+});
+
+test('the first notice checkpoint leaves retained unreadable tasks out of its baseline', async () => {
+  const current = dto({ id: 'T6', path: 'tasks/T6' });
+  const index = { ...indexOf(tree({ root: '/one', tasks: [doc, current] })), staleIds: [doc.id] };
+  receiveFullIndex(queryClient, index);
+  const saves: NoticeSaved[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/notices')) return new Response(JSON.stringify({ state: null, revision: null }));
+    const { state } = JSON.parse(String(init?.body));
+    saves.push(state);
+    return new Response(JSON.stringify({ state, revision: 'r1' }));
+  });
+
+  observeRequired();
+  receiveServerFacts(index);
+  await vi.waitFor(() => expect(saves).toHaveLength(1));
+  expect(saves[0]?.checkpoint.tasks[current.id]).toBeDefined();
+  expect(saves[0]?.checkpoint.tasks[doc.id]).toBeUndefined();
 });
 
 test('an initializing checkpoint does not admit an opening read during its first revision change', async () => {

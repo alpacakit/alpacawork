@@ -119,7 +119,6 @@ test.each([false, true])("a Waiting row takes the pause look and the section's w
   try {
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }), dto({ id: "T2", parentId: "T1", state: "todo" })],
       home: homeFixture([{ taskId: "T1", section: "awaited", summary: { done: 0, total: 1 } }]) }));
-    data.info.counts.home.root!.awaited = 1;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
     const row = container.querySelector('[data-row="T1"]')!;
@@ -142,7 +141,6 @@ test.each([false, true])("a Waiting row says what under it waits on you, the fir
       dto({ id: "T13", parentId: "T1", state: "doing" }), asked("T131", "T13"),
       dto({ id: "T2", state: "doing", userRequested: true }), dto({ id: "T21", parentId: "T2", state: "held" })],
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T2", section: "awaited" }]) }));
-    data.info.counts.home.root!.awaited = 2;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
     const badge = (id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] [data-row-awaited]`)!;
@@ -162,7 +160,6 @@ test("a Waiting row says a review of yours before one not yours, and counts only
     dto({ id: "T31", parentId: "T3", state: "waiting" }),
     taskFixture({ id: "T32", parentId: "T3", state: "waiting", ball: userBall("review", "L32", at, { aboutRunId: "R32" }) })],
   home: homeFixture([{ taskId: "T3", section: "awaited" }]) }));
-  data.info.counts.home.root!.awaited = 1;
   const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
   const badge = container.querySelector<HTMLElement>('[data-row="T3"] [data-row-awaited]')!;
@@ -182,7 +179,6 @@ test("a Waiting row whose first reason is an error says it in the badge's grey, 
   const data = screenData(tree({ tasks: [dto({ id: "T4", state: "doing", userRequested: true }),
     taskFixture({ id: "T41", parentId: "T4", state: "doing", ball: userBall("limit", "K41", at, { count: 2 }) })],
   home: homeFixture([{ taskId: "T4", section: "awaited" }]) }));
-  data.info.counts.home.root!.awaited = 1;
   const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
   const badge = container.querySelector<HTMLElement>('[data-row="T4"] [data-row-awaited]')!;
@@ -198,7 +194,6 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
       taskFixture({ id: "T11", parentId: "T1", state: "doing", ball: userBall("limit", "K1", at, { count: 2 }) })],
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
-    data.info.counts.home.root!.error = 1;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     const icon = container.querySelector('[data-row="T11"] [data-icon="error"]');
     expect(icon?.getAttribute("class")).toContain("text-error");

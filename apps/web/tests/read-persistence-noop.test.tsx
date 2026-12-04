@@ -5,6 +5,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { getReadProof, readAcquisition, readIndex, readQuery, recordReadProof, READ_TASK_AGE, READ_MAX_BYTES } from '../src/data/read-model';
 import { applyReadEvidence, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
+import * as retention from '../src/data/read-retention';
 import { checkpointFixture } from './checkpoint-fixture';
 import { dto, indexOf, timelineAnswer, tree, viewsOf } from './fixtures';
 
@@ -75,6 +76,18 @@ test('repeated checkpoints reuse the immutable normalized index instead of cloni
   for (let n = 0; n < 3; n++) { h.advance(); await flush(h); }
   expect(parse).not.toHaveBeenCalled();
   expect(readIndex(h.value)).toBe(data);
+});
+
+test('a live index revision sizes only the newly published slot', async () => {
+  const h = await fixture(), disk = h.storage.read();
+  h.advance(); receiveFullIndex(h.value, { ...h.index, rev: h.index.rev + 1 });
+  const size = vi.spyOn(retention, 'readDataSize');
+  writes(h, await flush(h), 1);
+  const saved = h.storage.read();
+  expect(slot(saved, 'index').query.state.data.rev).toBe(h.index.rev + 1);
+  expect(slot(saved)).toEqual(slot(disk));
+  expect(size).toHaveBeenCalledTimes(1);
+  expect(size.mock.calls[0]![0]).toBe(readIndex(h.value));
 });
 
 test('an active timeless index keeps its exact slot on unrelated flushes', async () => {

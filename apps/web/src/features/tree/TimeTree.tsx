@@ -21,7 +21,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { SentArc } from "./SentArc";
-import { useClosedCounts, useListPlace, useHomeList, usePeople, useReadIdsFor, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useClosedCounts, useListPlace, useHomeList, usePeople, useIsTaskRead, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
@@ -733,7 +733,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
   const displayLook = look;
   // A dot for what changed since it was read. It hangs left of the row's first line, centred on the
   // list's mark line as a heading's square is, so the state icons start on one vertical line whether a row is read or not.
-  const readHere = useReadIdsFor(task.id).has(task.id);
+  const readHere = useIsTaskRead(task.id);
   const unreadTask = !node.dated && !readHere;
   const unread = unreadTask && <i aria-hidden="true" data-unread
     className={cn("size-1.5 -translate-x-1/2 rounded-full bg-changed", narrow ? "block" : "absolute top-1/2 left-list-mark -translate-y-1/2")} />;

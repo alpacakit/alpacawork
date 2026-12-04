@@ -518,8 +518,6 @@ test("a task has the same mark in the list as in the task tree: idle work waits,
   const data = () => screenData(tree({ tasks, balls: { T3: userBall("limit", "Llimit", at, { count: 1 }) },
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T3", section: "error" }]) }));
   const listData = data();
-  listData.info.counts.home.root!.awaited = 1;
-  listData.info.counts.home.root!.error = 1;
   const list = render(<TestWorkspace data={listData}><TimeTree /></TestWorkspace>);
   fireEvent.click(list.container.querySelector('[data-section="awaited"] button')!);
   const listed = (id: string) => document.querySelector(`[data-row="${id}"] [data-row-label] [data-icon]`)?.getAttribute("data-icon");
