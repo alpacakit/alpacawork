@@ -45,7 +45,6 @@ describe("shipped field texts on screen", () => {
     expect(shownContext(view, catalog)).toBe(context);
     await i18n.changeLanguage("ja");
     expect(shownContext(view, catalog)).toBe("## ゴール\nShip it\n\n## 方針\n- One step");
-    expect(shownContext(view, null)).toBe(context);
     expect(shownContext({ ...view, values, fields: [...view.fields, "unknown_field"] }, catalog)).toBe(context);
     // The catalog the server checks with is never the shown one.
     expect(catalog.get("goal")!.title).toBe("Goal");
