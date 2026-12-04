@@ -116,6 +116,20 @@ impl LocalSetup {
     }
 
     pub fn discover(&self) -> Option<Url> {
+        let resume = self
+            .pending_backend()
+            .ok()
+            .flatten()
+            .is_some_and(|backend| matches!(backend.status(&self.home), Ok(SetupState::Resume)));
+        if resume {
+            // A listener can be up before the first installation commits.
+            // Leave the setup form available until its journal is complete.
+            return None;
+        }
+        self.find_running()
+    }
+
+    fn find_running(&self) -> Option<Url> {
         self.installation()
             .ok()
             .flatten()
@@ -125,9 +139,6 @@ impl LocalSetup {
     }
 
     pub fn connect(&self, language: &str) -> Result<Url, &'static str> {
-        if let Some(url) = self.discover() {
-            return Ok(url);
-        }
         let Some(platform) = node_platform() else {
             return Err("localUnavailable");
         };
@@ -138,29 +149,17 @@ impl LocalSetup {
                 TryLockError::Error(error) => fault("lock desktop setup", &error, "setupInstall"),
             });
         }
-        // Recheck after taking the lock. A terminal setup may also be running.
-        if let Some(url) = self.discover() {
-            return Ok(url);
-        }
-        let installation = self
-            .installation()
-            .map_err(|error| fault("inspect local installation", &error, "setupStart"))?;
         let pending = self.state.join("pending");
-        let backend = if pending.is_dir() {
-            Backend {
-                node: pending.join("node").canonicalize().map_err(|error| {
-                    fault("find the saved setup Node.js", &error, "setupInstall")
-                })?,
-                entry: pending
-                    .join("prefix/lib/node_modules/alpacawork")
-                    .join(BACKEND),
-            }
-        } else if let Some(installation) = installation {
-            return installation
-                .backend()
-                .ok_or("setupStart")?
-                .start(&self.home);
+        let (backend, status) = if let Some(backend) = self.pending_backend()? {
+            let status = backend.status(&self.home)?;
+            (backend, status)
         } else {
+            if let Some(url) = self.find_running() {
+                return Ok(url);
+            }
+            if let Some(installation) = self.read_launch()? {
+                return installation.start(&self.home);
+            }
             let resources = self.resources.as_deref().ok_or("setupUnavailable")?;
             let server = resources.join(SERVER_ARCHIVE);
             let node_archive = resources.join(NODE_ARCHIVE);
@@ -169,40 +168,47 @@ impl LocalSetup {
             }
             let node = self.node(&node_archive, platform)?;
             self.stage_server(&server, &node, &pending)?;
-            Backend {
-                node,
-                entry: pending
-                    .join("prefix/lib/node_modules/alpacawork")
-                    .join(BACKEND),
-            }
+            let backend = self.pending_backend()?.ok_or("setupInstall")?;
+            let status = backend.status(&self.home)?;
+            (backend, status)
         };
-        let status =
-            backend.read::<SetupStatus>(&self.home, &["desktop", "status"], "setupInstall")?;
-        let url = match status.status {
-            SetupState::New | SetupState::Resume => {
-                let result = backend.read::<SetupResult>(
-                    &self.home,
-                    &["desktop", "setup", "--lang", language],
-                    "setupInstall",
-                )?;
-                result
-                    .url
-                    .as_deref()
-                    .filter(|_| result.installed)
-                    .and_then(connection::loopback_origin)
-                    .ok_or("setupInstall")?
-            }
-            SetupState::Installed => self
-                .installation()
-                .map_err(|error| fault("inspect local installation", &error, "setupStart"))?
-                .and_then(InstallationLaunch::backend)
-                .ok_or("setupStart")?
-                .start(&self.home)?,
+        let url = match status {
+            SetupState::New => match self.find_running() {
+                Some(url) => url,
+                None => backend.install(&self.home, language)?,
+            },
+            SetupState::Resume => backend.install(&self.home, language)?,
+            SetupState::Installed => match self.find_running() {
+                Some(url) => url,
+                None => self.read_launch()?.ok_or("setupStart")?.start(&self.home)?,
+            },
         };
         if let Err(error) = fs::remove_dir_all(&pending) {
             report_error("clear completed desktop setup staging", &error);
         }
         Ok(url)
+    }
+
+    fn read_launch(&self) -> Result<Option<Backend>, &'static str> {
+        self.installation()
+            .map_err(|error| fault("inspect local installation", &error, "setupStart"))?
+            .map(|launch| launch.backend().ok_or("setupStart"))
+            .transpose()
+    }
+
+    fn pending_backend(&self) -> Result<Option<Backend>, &'static str> {
+        let pending = self.state.join("pending");
+        if !pending.is_dir() {
+            return Ok(None);
+        }
+        let node = pending
+            .join("node")
+            .canonicalize()
+            .map_err(|error| fault("find the saved setup Node.js", &error, "setupInstall"))?;
+        let entry = pending
+            .join("prefix/lib/node_modules/alpacawork")
+            .join(BACKEND);
+        Ok(Some(Backend { node, entry }))
     }
 
     fn lock(&self) -> Result<File, &'static str> {
@@ -261,6 +267,11 @@ impl LocalSetup {
             .map_err(|error| fault("prepare server staging", &error, "setupInstall"))?;
         let node_dir = node.parent().and_then(Path::parent).ok_or("setupInstall")?;
         let npm = node_dir.join("lib/node_modules/npm/bin/npm-cli.js");
+        let user_config = stage.path().join("user.npmrc");
+        let global_config = stage.path().join("global.npmrc");
+        File::create(&user_config)
+            .and_then(|_| File::create(&global_config))
+            .map_err(|error| fault("isolate npm configuration", &error, "setupInstall"))?;
         let mut npm_install = node_command(node);
         npm_install.env_clear().env("HOME", &self.home);
         guard_command(
@@ -273,10 +284,12 @@ impl LocalSetup {
                     "--ignore-scripts",
                     "--no-audit",
                     "--no-fund",
-                    "--userconfig=/dev/null",
-                    "--globalconfig=/dev/null",
-                    "--prefix",
+                    "--userconfig",
                 ])
+                .arg(user_config)
+                .arg("--globalconfig")
+                .arg(global_config)
+                .arg("--prefix")
                 .arg(stage.path().join("prefix"))
                 .arg("--cache")
                 .arg(stage.path().join("cache"))
@@ -351,15 +364,38 @@ impl Backend {
         }
     }
 
-    fn read<T: serde::de::DeserializeOwned>(
-        &self,
-        home: &Path,
-        args: &[&str],
-        issue: &'static str,
-    ) -> Result<T, &'static str> {
-        let result = guard_command(self.command(home).args(args), "prepare local server", issue)?;
-        serde_json::from_slice(&result.stdout)
-            .map_err(|error| fault("read local setup result", &error, issue))
+    fn status(&self, home: &Path) -> Result<SetupState, &'static str> {
+        let result = guard_command(
+            self.command(home).args(["desktop", "status"]),
+            "read local setup state",
+            "setupInstall",
+        )?;
+        serde_json::from_slice::<SetupStatus>(&result.stdout)
+            .map(|result| result.status)
+            .map_err(|error| fault("read local setup state", &error, "setupInstall"))
+    }
+
+    fn install(&self, home: &Path, language: &str) -> Result<Url, &'static str> {
+        let result = self
+            .command(home)
+            .args(["desktop", "setup", "--lang", language])
+            .stdin(Stdio::null())
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|error| fault("run local setup", &error, "setupInstall"))?;
+        let payload: SetupResult = serde_json::from_slice(&result.stdout)
+            .map_err(|error| fault("read local setup result", &error, "setupInstall"))?;
+        if !result.status.success() || !payload.installed {
+            return Err(match payload.reason.as_deref() {
+                Some("existing_skills") => "setupSkills",
+                _ => "setupInstall",
+            });
+        }
+        payload
+            .url
+            .as_deref()
+            .and_then(connection::loopback_origin)
+            .ok_or("setupInstall")
     }
 }
 
@@ -380,6 +416,7 @@ struct SetupStatus {
 struct SetupResult {
     installed: bool,
     url: Option<String>,
+    reason: Option<String>,
 }
 
 fn guard_command(

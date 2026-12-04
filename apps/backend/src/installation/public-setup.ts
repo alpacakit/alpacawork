@@ -264,19 +264,26 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
   const receipt = statSync(root, { throwIfNoEntry: false }) ? new InstalledSkillsStore(root).read()?.receipt : null;
   const alreadyComplete = receipt?.state === 'complete' && receipt.operationId === writeRequest.operationId;
   const language = uiLocaleFromEnvironment(request.env), t = serverText(language);
+  const overwrite = alreadyComplete ? [] : overwriteLines(writeRequest, root, t);
+  if (mode === 'initial' && !prior && overwrite.length) {
+    for (const line of overwrite) say(line);
+    return { installed: false, reason: 'existing_skills' };
+  }
   const notes = serviceMcp(service.definition) && !plan.installation?.service
     ? await mcpSetupNotes(servicePort(service.definition), request, t) : [];
   const approval = await confirmSetup(plan, { notes, service: service.description, agents: agents.map(setupAgentName), links: inspectAgentSkillLinks(root, writeRequest.intent.place, agents),
     skills: [
       { name: 'alpacawork', destination: join(root, 'alpacawork'), action: alreadyComplete ? 'keep' : statSync(join(root, 'alpacawork'), { throwIfNoEntry: false }) ? 'replace' : 'install' },
       ...(receipt?.state === 'complete' ? receipt.skills : []).filter(s => s.name !== 'alpacawork').map(s => ({ name: s.name, destination: join(root, s.name), action: 'keep' as const })),
-    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
+    ], overwrite, resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
   if (!approval.approved) return { installed: false, reason: approval.reason };
   if (!plan.existing) applyEnvironmentFile(agentEnvironment.env);
   const prepared = await prepareSetup(request, plan, say, agentEnvironment, current => {
     if (mode === 'initial' && initialSetupState(current) === 'installed')
       throw new Problem(PROBLEM_CODE.conflict, 'A server installation already exists. Use the existing installation.');
     if (!equal(readSetupSkills(current.releases), prior)) throw new Error('Setup journal changed after confirmation. Run setup again.');
+    if (mode === 'initial' && !prior && overwriteLines(writeRequest, root, t).length)
+      throw new Problem(PROBLEM_CODE.conflict, 'Managed skills appeared during setup. Inspect them in a terminal.');
   });
   let starting = false;
   try {

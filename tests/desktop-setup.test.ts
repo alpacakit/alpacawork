@@ -52,6 +52,14 @@ test('packaged desktop setup resumes its initial server without changing a compl
     assert.equal(existsSync(workspace), false);
   } finally { unlock(); }
 
+  const skill = join(f.home, '.agents/skills/alpacawork/SKILL.md');
+  mkdirSync(join(f.home, '.agents/skills/alpacawork'), { recursive: true });
+  writeFileSync(skill, 'Manually installed skill');
+  assert.deepEqual(setup(2).payload, { installed: false, reason: 'existing_skills' });
+  assert.equal(readFileSync(skill, 'utf8'), 'Manually installed skill');
+  assert.equal(existsSync(workspace), false);
+  rmSync(join(f.home, '.agents/skills/alpacawork'), { recursive: true });
+
   const browserOpened = join(f.home, 'browser-opened');
   writeFileSync(join(f.bin, 'xdg-open'), '#!/bin/sh\ntouch "$HOME/browser-opened"\n', { mode: 0o700 });
   const failStart = join(f.home, 'fail-start');
