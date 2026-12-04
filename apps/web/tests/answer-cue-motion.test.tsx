@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endOf, lengthFor, resting, retarget, sampleAt, shapeStyle, transition, type Leg } from '../src/features/reader/answer-cue-motion';
+import { endOf, frameClock, lengthFor, resting, retarget, sampleAt, shapeStyle, transition, type Leg } from '../src/features/reader/answer-cue-motion';
 
 const card = { x: 100, y: 100, width: 240, height: 44 };
 const chip = { x: 600, y: 700, width: 80, height: 24 };
@@ -121,5 +121,21 @@ describe('the answer shape', () => {
     expect(transition(1, 1, true)).toBe('retarget');
     expect(lengthFor(320, card, chip)).toBeGreaterThan(550);
     expect(lengthFor(320, card, { x: 2000, y: 2000 })).toBeCloseTo(704);
+  });
+
+  it('steps evenly through WebKit frame stamps that wobble around the display beat, without drifting from them', () => {
+    const beat = 1000 / 60;
+    // A 60 Hz display as WebKit stamps it: each frame's rendering update, rounded to the millisecond, early or late.
+    const stamps = Array.from({ length: 40 }, (_, i) => Math.round(i * beat + (i % 4 === 1 ? 2.4 : i % 7 === 3 ? -2.8 : 0)));
+    const clock = frameClock(stamps[0]!), times = stamps.map(stamp => clock(stamp));
+    const steps = times.slice(1).map((time, i) => time - times[i]!);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1.2);
+    expect(Math.abs(times.at(-1)! - stamps.at(-1)!)).toBeLessThan(3);
+    // A missed frame moves two beats at once, and a long hold-up no more; even stamps of a faster display pass as they are.
+    const held = frameClock(0), before = [17, 33, 50, 67].map(stamp => held(stamp)).at(-1)!;
+    expect(held(100) - before).toBeCloseTo(2 * beat, 0);
+    expect(held(170) - held(100)).toBeLessThan(2 * beat + 4);
+    const fast = frameClock(0);
+    expect([1, 2, 3].map(i => fast(i * 1000 / 120))).toEqual([1, 2, 3].map(i => i * 1000 / 120));
   });
 });
