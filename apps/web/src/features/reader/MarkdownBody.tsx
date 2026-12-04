@@ -20,7 +20,7 @@ import { FileLinkAnchor } from "./FileLinkAnchor";
 import { isMedia, mediaKind, showable } from "@/domain/task-files";
 import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
-import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading } from "@/domain/file-references";
+import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
 import { openScreenLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
@@ -55,21 +55,17 @@ const MarkdownGallery = createContext<{
   open: (from: HTMLElement | null, id: string) => void;
 } | null>(null);
 
-/** Where a written address is a file: a managed Task URL or a local reference, the same file owner either way. */
-const fileTarget = (href: string, task: MarkdownTask | null, root: string | null, sourceFile: string | undefined) =>
-  writtenTarget(href, { task, root, sourceFile, origin: location.origin });
+type EmbedScope = ReferenceScope & { report: boolean; files?: MarkdownFile[] };
 
 /** A press that is the page's to take: a modified or other-button press stays the browser's. */
 const plainPress = (event: React.MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
-function imageTarget(href: string, task: MarkdownTask | null, root: string | null, sourceFile: string | undefined,
-  report: boolean, files: MarkdownFile[] | undefined): MarkdownFile | LocalTarget | null {
-  const published = files?.find(file => file.path === href);
-  if (published) return published;
-  const local = fileTarget(href, task, root, sourceFile);
-  if (local) return local;
-  const embed = report && task ? reportEmbed(href) : null;
-  return embed && task ? { kind: "task", id: task.id, path: embed.path } : null;
+function imageTarget(href: string, scope: EmbedScope): MarkdownFile | LocalTarget | null {
+  const { task, report, files } = scope;
+  const target = files?.find(file => file.path === href) ?? writtenTarget(href, scope);
+  if (target || !report || !task) return target;
+  const embed = reportEmbed(href);
+  return embed ? { kind: "task", id: task.id, path: embed.path } : null;
 }
 
 /**
@@ -77,12 +73,12 @@ function imageTarget(href: string, task: MarkdownTask | null, root: string | nul
  * ownParagraph: a diff card), in a report, a body or a note alike. A Task file the Task does not hold is still its
  * source, so the piece says it is missing where it would be.
  */
-function ownParagraphSource(text: string, task: MarkdownTask | null, root: string | null, sourceFile: string | undefined,
-  report: boolean, files: MarkdownFile[] | undefined): { kind: keyof typeof FILE_PARTS; source: DiffSource } | null {
+function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof typeof FILE_PARTS; source: DiffSource } | null {
+  const { task } = scope;
   const href = /^!\[[^\]]*\]\(([^)]+)\)$/.exec(text)?.[1];
   const kind = href ? fileKind(href) : null;
   if (!href || !kind || !FILE_PARTS[kind].ownParagraph) return null;
-  const target = imageTarget(href, task, root, sourceFile, report, files);
+  const target = imageTarget(href, scope);
   if (target && "kind" in target) return target.kind === "task" ? { kind, source: { owner: target.id, path: target.path, known: target.id === task?.id,
     file: target.file ?? (target.id === task?.id ? task.files.find(file => file.name === target.path) : undefined) } } : null;
   const embed = !target && task ? reportEmbed(href) : null;
@@ -193,6 +189,8 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
   const key = galleryReportKey ?? "body";
+  const origin = location.origin;
+  const scope = useMemo(() => ({ task, root, sourceFile, origin, report, files }), [task, root, sourceFile, origin, report, files]);
   const bodyImages = useMemo(() => {
     if (gallery) return [];
     const slides: SliderImage[] = [];
@@ -202,7 +200,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
         slides.push({ id, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
       }
-      const target = imageTarget(medium.path, task, root, sourceFile, report, files);
+      const target = imageTarget(medium.path, scope);
       if (!target || ("kind" in target && target.kind === "outside")) continue;
       const file = "kind" in target ? target.file : target;
       const name = file?.name ?? target.path;
@@ -213,7 +211,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
       slides.push({ id, path: name, src, alt: medium.alt, showable: file ? showable(file, maxBytes) : true });
     }
     return slides;
-  }, [gallery, document, key, task, root, sourceFile, report, files, maxBytes, t]);
+  }, [gallery, document, key, scope, maxBytes, t]);
   const open = (from: HTMLElement | null, id: string) => {
     const images = gallery?.() ?? bodyImages;
     const active = images.findIndex(image => image.id === id);
@@ -222,7 +220,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     if (gallery && from?.closest("[data-report-feed]")) openUrl(from, id);
     else openViewer(from, images, active);
   };
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} task={task} onFollow={onFollow} sourceFile={sourceFile} report={report} variant={variant} files={files} mediaBlockSpace={mediaBlockSpace} />;
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -248,7 +246,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     seen.set(base, count + 1);
     anchors.set(i, count ? `${base}-${count}` : base);
   });
-  const paragraphs = shown.map(block => block.type === "p" ? ownParagraphSource(block.text.text, task, root, sourceFile, report, files) : null);
+  const paragraphs = shown.map(block => block.type === "p" ? ownParagraphSource(block.text.text, scope) : null);
   const spaceOf = (i: number) => {
     const underHeading = shown[i - 1]?.type === "heading";
     return shown[i]!.type === "heading" ? (underHeading ? flow.block : flow.headingSpace) : underHeading ? flow.afterHeading : flow.block;
@@ -418,21 +416,19 @@ const TASK_ID = new RegExp(
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, report, variant, galleryReportKey, files, mediaBlockSpace, mediaKey }: {
+function InlineMarkdown({ content, html: block, scope, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
-  content: InlineContent; html?: { inners: Inners }; task: MarkdownTask | null; onFollow: (id: string) => void; sourceFile: string | undefined; report: boolean; variant: "note" | undefined; galleryReportKey: string | undefined; files: MarkdownFile[] | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
 }) {
   const { t } = useTranslation("reader");
   // A text may name a task outside the project in view; opening it widens the list to every project.
   const index = useEveryTaskIndex();
-  const root = useWorkspaceInfo(info => info.root);
+  const { task, root, files, origin } = scope;
   const view = useSurfaceDocument().defaultView ?? window;
   // The places the task's words may name code files in (its projects' code locations and their worktrees): a path in
   // one opens in the viewer; the server judges the file again where it really is.
   const absolute = /(?:^|[\s(\[`"'])(?:\/|file:\/\/)[^\s/]/.test(content.text);
   const codeRoots = useQuery({ ...resources.codeRoots(root, task?.id ?? ""), enabled: !!task && absolute }).data?.roots ?? [];
-  // The screen's own window: the coordinator's window shows the same screen's words.
-  const origin = location.origin;
   const reference = (id: string, label: ReactNode = id) => {
     const target = resolveReference(id, index);
     return target ? <TaskReference id={target.id} label={label} onFollow={onFollow} /> : label;
@@ -442,7 +438,7 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
   const web = (href: string, label: ReactNode): ReactNode => {
     const target = webTarget(href, origin);
     if (target.kind === "away") return <a href={href} target="_blank" rel="noreferrer noopener">{label ?? href}</a>;
-    const managed = addressTarget(href, { task, root, origin });
+    const managed = addressTarget(href, scope);
     if (managed) return place(managed, label);
     const found = target.task && taskAtAddress(target.task.address, index);
     if (found) return <TaskReference id={found.id} label={label ?? found.id} onFollow={onFollow} />;
@@ -503,7 +499,7 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
       const name = headingAnchor(safeDecode(href.slice(1)));
       event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
     }}>{label || href}</a>;
-    const target = fileTarget(href, task, root, sourceFile);
+    const target = writtenTarget(href, scope);
     if (target) return place(target, label || null);
     // Only HTTP(S) and mail addresses open outside.
     if (/^https?:\/\//i.test(href)) return web(href, label || null);
@@ -513,13 +509,13 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
   /** An HTML image's address, found as Markdown's image is: a Task's or a published file. A web image is not fetched
    * (no request leaves the screen for what a text names), so its words show instead. */
   const imageSrc = (src: string): string | null => {
-    const target = imageTarget(src, task, root, sourceFile, report, files);
+    const target = imageTarget(src, scope);
     if (target && "kind" in target) return target.kind === "task"
       ? taskFileUrl(target.id, target.path, target.file && "revision" in target.file ? target.file.revision : undefined) : null;
     return target?.src ?? null;
   };
   const paths = (value: string) => split(value, BARE_PATH, (path) => {
-    const target = pathTarget(path, { task, root, origin });
+    const target = pathTarget(path, scope);
     return target ? place(target, null) : path;
   }, references);
   const urls = (value: string) => split(value, bareUrls, (href) => web(href, null), paths);
@@ -529,7 +525,7 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
     const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);
     if (image) {
-      const target = imageTarget(href, task, root, sourceFile, report, files);
+      const target = imageTarget(href, scope);
       if (!target) return <span>{node.label}</span>;
       if (!("kind" in target) && target.removed) return <Removed name={node.label || target.name} path={href} />;
       return "kind" in target ? place(target, node.label, true, mediaId)
@@ -539,7 +535,7 @@ function InlineMarkdown({ content, html: block, task, onFollow, sourceFile, repo
     return linkTo(href, label);
   };
   const code = (inner: string) => {
-    const target = codeTarget(inner, { task, root, sourceFile, origin });
+    const target = codeTarget(inner, scope);
     return target ? place(target, null) : <code className="font-[monospace] text-sm">{inner}</code>;
   };
   /**
