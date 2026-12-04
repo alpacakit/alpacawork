@@ -783,16 +783,16 @@
         "self": "Autoverificação",
         "test": "Teste"
       },
-      "howHere": "Como este projeto verifica: ",
-      "howLabel": "Como se verifica: ",
+      "howHere": "Como este projeto verifica",
+      "howLabel": "Como se verifica",
+      "log": "Registro",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
-      "of": "{{ok}}/{{total}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
-      "own": "Só esta tarefa",
+      "own": "Para esta tarefa",
       "pass": "Condição para passar",
-      "reason": "Excluída porque: {{reason}}",
+      "reasonLabel": "Por que está excluída",
       "status": {
         "excluded": "Excluída",
         "ng": "Reprovada",
@@ -808,7 +808,7 @@
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Autodeclarado via API",
-        "migration": "Das condições de conclusão",
+        "migration": "Trazida das condições de conclusão",
         "result": "Autodeclarado",
         "test": "Executou o teste"
       }

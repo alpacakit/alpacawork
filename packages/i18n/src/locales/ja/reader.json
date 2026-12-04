@@ -686,20 +686,20 @@
       "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} に従う",
       "how": {
-        "review": "別の AI",
-        "self": "作業した AI",
+        "review": "別の AI の点検",
+        "self": "作業する AI 自身",
         "test": "試験"
       },
-      "howHere": "このプロジェクトでの確かめ方: ",
-      "howLabel": "確かめ方: ",
+      "howHere": "このプロジェクトでの確かめ方",
+      "howLabel": "確かめ方",
+      "log": "これまでの記録",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
-      "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
-      "own": "このタスクだけ",
+      "own": "このタスク用",
       "pass": "合格の条件",
-      "reason": "対象外の理由: {{reason}}",
+      "reasonLabel": "対象外の理由",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -715,7 +715,7 @@
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "申告（API）",
-        "migration": "完了条件から移行",
+        "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
       }

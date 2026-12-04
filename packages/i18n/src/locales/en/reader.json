@@ -736,16 +736,16 @@
         "self": "Self-check",
         "test": "Test"
       },
-      "howHere": "How this project checks it: ",
-      "howLabel": "How it's checked: ",
+      "howHere": "How this project checks it",
+      "howLabel": "How it's checked",
+      "log": "Log",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
-      "of": "{{ok}}/{{total}}",
       "ok": "Passed {{ok}}/{{total}}",
-      "own": "This task only",
+      "own": "For this task",
       "pass": "Pass condition",
-      "reason": "Excluded because: {{reason}}",
+      "reasonLabel": "Why it's excluded",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -761,7 +761,7 @@
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Self-reported via API",
-        "migration": "From done conditions",
+        "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
       }
