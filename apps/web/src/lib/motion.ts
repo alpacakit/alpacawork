@@ -940,7 +940,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // read: a long list would read every item on every change. Its next change starts afresh, as a first draw does.
     if (!reflow.current(root)) { spots.current = null; painted.current = null; return; }
     let { items, offsets: drawnNow, underWay: goingNow, now, base } = measure(root, true);
-    // One frame is one time on the page's timeline: it moves on only as a frame is drawn.
+    // A frame is told by the page's timeline time, which moves on as each frame starts (before its animation callbacks)
+    // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
+    // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
     if (painted.current?.frame !== frame)
       painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn };
