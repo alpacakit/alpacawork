@@ -36,6 +36,7 @@ import { RowLines } from "./RowLines";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
+import { formatCalendarDate } from "@/domain/time";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
 import { advanceNow, useNow } from "@/state/clock";
@@ -865,12 +866,19 @@ const Strip = memo(function Strip({ node, narrow, height, title, enter, history,
   const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
   const edge = history && seen ? edgeOf(task, history, line.hands, marks, seen, now, scale, turn) : null;
-  // The turn's note keeps clear of now's rule: on a strip too narrow for "From …" it writes the time alone, or only its
-  // icon. The room is judged by a long time ("yesterday 13:56"), not the row's own, so every row writes the same form.
+  // A note at the strip's left edge keeps clear of now's rule: on a strip too narrow for "From …" it writes the time
+  // alone, or only its icon. The room is judged by the longest time a row commonly writes ("yesterday 13:56", or a date
+  // this year as "12/28 23:59"), not the row's own, so the rows write the same form; a row whose own time is longer
+  // still (a date with its year) writes less rather than reach past now.
+  const form = (at: number): EdgeForm => {
+    const room = seen ? scale.x(Math.min(now, seen.to)) - scale.x(seen.from) - 40 : 0, k = textScale();
+    const date = pt("clock.date", { date: formatCalendarDate(new Date(new Date(now).getFullYear(), 11, 28).getTime(), now, i18n.language), clock: "23:59" });
+    const long = [dayClock(now - 26 * HOUR, now, pt, i18n.language), date, clock(at)].reduce((one, other) => wordsW(other, k) > wordsW(one, k) ? other : one);
+    return wordsW(t("timeView.edge.since", { time: long }), k) <= room ? "since" : wordsW(capitalized(long), k) <= room ? "time" : "icon";
+  };
   const turnNote = (at: number) => {
-    const room = seen ? scale.x(Math.min(now, seen.to)) - scale.x(seen.from) - 40 : 0, k = textScale(), long = dayClock(now - 26 * HOUR, now, pt, i18n.language);
-    return wordsW(t("timeView.edge.since", { time: long }), k) <= room ? t("timeView.edge.since", { time: clock(at) })
-      : wordsW(long, k) <= room ? capitalized(clock(at)) : "";
+    const written = form(at);
+    return written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   };
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
     onClick={(event) => { const hit = reportAt(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
@@ -884,10 +892,13 @@ const Strip = memo(function Strip({ node, narrow, height, title, enter, history,
       onPick={() => { probe.mark.hide(); open(edge.turn.key); }} probe={probe.mark} words={turnNote(edge.turn.at)}
       heard={t("timeView.edge.turn", { kind: edge.turn.why === "question" ? t("ui:turn.question") : t("ui:state.waitingReview"), time: clock(edge.turn.at) })} />
       : <EdgeNote edge={edge} x={edge.side === "left" ? scale.x(seen.from) + 6 : scale.x(seen.to) - 6} y={height / 2} clock={clock}
+        form={edge.side === "left" ? form(edge.at) : "since"}
         onGo={() => show(edge.go[0], edge.go[1])} />)}
   </svg>;
 });
 
+/** How much a left edge's note writes: "From …", the time alone, or only its icon. */
+type EdgeForm = "since" | "time" | "icon";
 type Edge = { side: "left" | "right"; kind: "done" | "stopped" | "todo" | "quiet" | "starts"; at: number; go: [number, number] }
   | { side: "left"; kind: "turn"; turn: RowTurn };
 const overlaps = (segment: { from: number; to: number }, seen: { from: number; to: number }) => segment.to >= seen.from && segment.from <= seen.to;
@@ -923,7 +934,8 @@ export function edgeOf(task: Task, own: TaskHistory, hands: Segment[], marks: Ma
  * The edge's note, with the state icon the title column uses, on the row's ground so the line under it does not run through.
  * The icon says the state, so the row writes only its time; the state's word stays in what is heard and pointed at.
  */
-function EdgeNote({ edge, x, y, clock, onGo }: { edge: Exclude<Edge, { kind: "turn" }>; x: number; y: number; clock: (at: number) => string; onGo: () => void }) {
+function EdgeNote({ edge, x, y, clock, form, onGo }: { edge: Exclude<Edge, { kind: "turn" }>; x: number; y: number; clock: (at: number) => string;
+  form: EdgeForm; onGo: () => void }) {
   const { t } = useTranslation("tree");
   const state = edge.kind === "done" || edge.kind === "stopped" || edge.kind === "todo" ? edge.kind : null;
   const left = edge.side === "left";
@@ -936,10 +948,10 @@ function EdgeNote({ edge, x, y, clock, onGo }: { edge: Exclude<Edge, { kind: "tu
     : edge.kind === "todo" ? t("timeView.edge.todo", { time })
     : edge.kind === "quiet" ? label
     : since;
-  const words = edge.kind === "todo" ? since : state ? label : heard;
-  const text = left ? (state ? words : `‹ ${words}`) : `${words} ›`;
+  const words = form === "icon" ? "" : edge.kind === "todo" && form === "since" ? since : state || form === "time" ? label : heard;
+  const text = left ? (state ? words : `‹ ${words}`.trimEnd()) : `${words} ›`;
   const textX = left && state ? x + 15 : x;
-  const textW = wordsW(text, textScale());
+  const textW = text ? wordsW(text, textScale()) : -4;
   return <EdgeLayer><StripPress onPress={onGo} attributes={{ "data-edge": edge.kind }} className="group/edge">
     <title>{t("timeView.edge.go", { note: heard })}</title>
     <EdgeGround from={left ? x - 8 : textX - textW - 4} to={left ? textX + textW + 4 : x + 8} y={y} />

@@ -12,6 +12,7 @@ import { useTaskIndex } from "../src/data/queries";
 import { useUrlBootstrap } from "../src/state/bootstrap";
 import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
+import { i18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { TestWorkspace, dto, historyFixture, homeFixture, logEntry, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
@@ -131,10 +132,10 @@ test("a chosen period keeps folding only what is quiet: work that came after the
 });
 
 /** A sheet as wide as a computer's; at 30 minutes a screen the strip is longer than it and can be read back in time. */
-function wideSheet() {
+function wideSheet(width = 1200) {
   const was = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!;
   Object.defineProperty(Element.prototype, "clientWidth", { configurable: true,
-    get(this: Element) { return this.hasAttribute("data-time-tree") ? 1200 : was.get!.call(this); } });
+    get(this: Element) { return this.hasAttribute("data-time-tree") ? width : was.get!.call(this); } });
   onTestFinished(() => { Object.defineProperty(Element.prototype, "clientWidth", was); });
 }
 
@@ -192,13 +193,13 @@ test("the whole of it, chosen at the strip's left end, follows new work", () => 
 });
 
 /** The sheet's scroll width as a browser lays it out: the title column and the strip (the test DOM lays nothing out). */
-function laidOutSheet() {
+function laidOutSheet(width = 1200) {
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
   const strip = () => Number(document.querySelector("[data-time-clock]")!.getAttribute("width"));
-  const { title, lane } = listColumns(1200);
+  const { title, lane } = listColumns(width);
   Object.defineProperty(sheet, "scrollWidth", { configurable: true, get: () => title + lane + strip() });
   const nowOnScreen = () => Number(document.querySelector("[data-time-clock] line.stroke-ink")!.getAttribute("x1")) - sheet.scrollLeft;
-  return { sheet, end: () => sheet.scrollWidth - 1200, nowOnScreen };
+  return { sheet, end: () => sheet.scrollWidth - width, nowOnScreen };
 }
 
 test("a press on the strip let go off it does not keep the axis held", () => {
@@ -297,6 +298,46 @@ test("a row past the screen's left edge writes its state's icon and time; the st
     expect(said, row).toContain(word);
     expect(said, row).toContain(time);
   }
+});
+
+test("on a strip with little room before now, a left edge note writes less rather than reach past now's rule", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  vi.setSystemTime(now);
+  const day = 24 * 60 * minute;
+  const data = served(tree({ tasks: [dto({ id: "T2", title: "Running", state: "doing", log: [created(now - 90 * minute)] }),
+    // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56".
+    dto({ id: "T3", title: "Still not started", state: "todo", log: [created(now - 8 * day)] }),
+    dto({ id: "T4", title: "Not started since yesterday", state: "todo", log: [created(now - day)] })],
+  placements: [{ ...canonical.placements[0]!, id: "P2", taskId: "T2" }],
+  runs: [run("R2", { taskId: "T2", placementId: "P2", state: "running", createdAt: iso(now - 90 * minute), startedAt: iso(now - 90 * minute), endedAt: null })],
+  home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T3", section: "todo" }, { taskId: "T4", section: "todo" }]) }));
+  // The forms the two rows write on sheets of these widths, which leave this much of the past on screen before now's rule.
+  const forms = (widths: number[]) => widths.map((width) => {
+    wideSheet(width);
+    useTimeView.setState({ viewMs: 30 * minute });
+    const view = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+    const { sheet, end } = laidOutSheet(width);
+    sheet.scrollLeft = end();
+    fireEvent.scroll(sheet);
+    act(() => { vi.advanceTimersByTime(50); });
+    const nowX = Number(document.querySelector('[data-row="T3"] line.stroke-ink, [data-time-clock] line.stroke-ink')!.getAttribute("x1"));
+    const notes = ["T3", "T4"].map((row) => {
+      const edge = document.querySelector<SVGGElement>(`[data-row="${row}"] [data-edge="todo"]`)!;
+      const ground = edge.querySelector("rect")!;
+      // Its ground, the row's own colour, ends before now's rule rather than lie over the future band.
+      expect(Number(ground.getAttribute("x")) + Number(ground.getAttribute("width")), `${width} ${row}`).toBeLessThan(nowX);
+      expect(edge.querySelector('[data-icon="todo"]'), `${width} ${row}`).toBeTruthy();
+      const note = edge.querySelector("text")!.textContent!;
+      return /^From | から$/.test(note) ? "since" : note ? "time" : "icon";
+    });
+    view.unmount();
+    return notes;
+  });
+  // The rows write the same form at each width. In English "yesterday" is the longer time, in Japanese the date.
+  expect(forms([1200, 640, 560])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+  await act(async () => { await i18n.changeLanguage("ja"); });
+  onTestFinished(async () => { await i18n.changeLanguage("en"); });
+  expect(forms([1200, 560, 540])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
 });
 
 test("an edge note rides with the strip while it scrolls or is held, and stands at the edge once it rests", () => {
