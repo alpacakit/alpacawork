@@ -43,8 +43,3 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
   return { slips: [...handed, ...refused] };
 }
-
-/** Handed somewhere and nothing left turned down: what the history plays down once it is no longer the latest exchange. */
-export const settled = (handoff: Handoff) => !!handoff && handoff.slips.length > 0 && handoff.slips.every(slip => slip.handed);
-/** Reached no Task, or turned down and not sent again since: what the history keeps at full strength. */
-export const unsent = (handoff: Handoff) => !!handoff && (!handoff.slips.length || handoff.slips.some(slip => !slip.handed && !slip.resent));

@@ -71,8 +71,8 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Pointed at, the row is one ground: the box gives up its own for the row's.
-  expect(work.closest("[data-turn-work]")?.className).toContain("group-hover/row:bg-transparent");
+  // Pointed at, the box keeps a ground of its own, a step past the row's, so it never melts into it.
+  expect(work.closest("[data-turn-work]")?.className).not.toContain("bg-transparent");
   // Opened, it does not say them again either: each seat's stand in the list under its head.
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));

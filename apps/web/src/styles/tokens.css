@@ -132,6 +132,9 @@
   --work-box: var(--bg);
   --work-frame: var(--bg);
   --card-hover: color-mix(in oklab, var(--ink) 5%, transparent);
+  /* A ground set in a row that is lit (a slip, a box of work): a step past the lit ground, toward the ink, as it is a
+     step past the row's own ground at rest, so it never melts into the row. */
+  --on-hover: color-mix(in oklab, var(--ink) 6%, var(--hover));
   --row-picked: color-mix(in srgb, oklch(45% 0.09 262) 8%, transparent);
   --row-picked-solid: color-mix(in srgb, oklch(45% 0.09 262) 8%, var(--bg));
   --row-hover: color-mix(in srgb, oklch(45% 0.09 262) 5%, transparent);
@@ -232,6 +235,7 @@
   --work-box: var(--hover);
   --work-frame: color-mix(in oklab, var(--hover) 70%, var(--lit));
   --card-hover: color-mix(in oklab, var(--ink) 6%, transparent);
+  --on-hover: color-mix(in oklab, var(--ink) 6%, var(--hover));
   --row-picked: color-mix(in srgb, var(--ink) 10%, transparent);
   --row-picked-solid: color-mix(in srgb, var(--ink) 10%, var(--bg));
   --row-hover: color-mix(in srgb, var(--ink) 5%, transparent);
