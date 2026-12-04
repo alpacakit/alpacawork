@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { recordNotes } from "./time-history-fixture";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
-import { TimeTree, edgeOf } from "../src/features/tree/TimeTree";
+import { TimeTree, edgeForm, edgeOf } from "../src/features/tree/TimeTree";
 import { Lane, laneMarks, lineOf, lineReports, rowTurn, stretchReport, TurnEdge, useProbe } from "../src/features/tree/time-line";
 import { timelineNoteOf } from "@alpacawork/contract/control";
 import { eventKey, logKey } from "../src/domain/history";
@@ -322,7 +322,9 @@ test("on a strip with little room before now, a left edge note writes less rathe
     act(() => { vi.advanceTimersByTime(50); });
     const nowX = Number(document.querySelector('[data-row="T3"] line.stroke-ink, [data-time-clock] line.stroke-ink')!.getAttribute("x1"));
     const notes = ["T3", "T4"].map((row) => {
-      const edge = document.querySelector<SVGGElement>(`[data-row="${row}"] [data-edge="todo"]`)!;
+      const edge = document.querySelector<SVGGElement>(`[data-row="${row}"] [data-edge="todo"]`);
+      // With now's rule at the strip's left edge there is no note to draw.
+      if (!edge) return "none";
       const ground = edge.querySelector("rect")!;
       // Its ground, the row's own colour, ends before now's rule rather than lie over the future band.
       expect(Number(ground.getAttribute("x")) + Number(ground.getAttribute("width")), `${width} ${row}`).toBeLessThan(nowX);
@@ -334,10 +336,20 @@ test("on a strip with little room before now, a left edge note writes less rathe
     return notes;
   });
   // The rows write the same form at each width. In English "yesterday" is the longer time, in Japanese the date.
-  expect(forms([1200, 640, 560])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+  expect(forms([1200, 640, 600])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
   await act(async () => { await i18n.changeLanguage("ja"); });
   onTestFinished(async () => { await i18n.changeLanguage("en"); });
-  expect(forms([1200, 560, 540])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+  expect(forms([1200, 540, 480])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+});
+
+test("a left edge note writes as much as ends before now's rule, and nothing where the rule is at the edge", () => {
+  const since = (time: string) => `${time} から`, both = ["昨日 13:56", "11/26 02:32"];
+  // The date is the longer time: "○ 11/26 02:32" ends 106px from the edge, "11/26 02:32 から" 137px (with the gap before the rule).
+  expect([137, 136, 106, 105, 29, 28].map((room) => edgeForm(room, "todo", both, since, 1))).toEqual(["since", "time", "time", "icon", "icon", "none"]);
+  // A turn's note, today's time beside yesterday's: its time alone needs no more than yesterday's.
+  expect([98, 97, 32, 31].map((room) => edgeForm(room, "turn", ["昨日 13:56", "12:44"], since, 1))).toEqual(["time", "icon", "icon", "none"]);
+  // At a larger text the same room holds less.
+  expect(edgeForm(106, "todo", both, since, 1.25)).toBe("icon");
 });
 
 test("an edge note rides with the strip while it scrolls or is held, and stands at the edge once it rests", () => {
