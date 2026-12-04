@@ -127,7 +127,9 @@ impl LocalSetup {
             .pending_backend()
             .ok()
             .flatten()
-            .is_some_and(|backend| matches!(backend.status(&self.home), Ok(SetupState::Resume)));
+            .is_some_and(|backend| {
+                matches!(backend.read_status(&self.home), Ok(SetupState::Resume))
+            });
         if resume {
             // A listener can be up before the first installation commits.
             // Leave the setup form available until its journal is complete.
@@ -405,11 +407,14 @@ impl Backend {
     }
 
     fn start(&self, home: &Path) -> Result<Url, &'static str> {
-        self.checked(
-            self.command(home).arg("start"),
-            "Start the existing server",
-            "setupStart",
-        )?;
+        checked_output(self.command(home).arg("start")).map_err(|detail| {
+            write_failure(
+                &self.error_log,
+                "Start the existing server",
+                detail.as_bytes(),
+                "setupStart",
+            )
+        })?;
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(url) = self.discover(home) {
@@ -427,14 +432,21 @@ impl Backend {
     }
 
     fn status(&self, home: &Path) -> Result<SetupState, &'static str> {
-        let result = self.checked(
-            self.command(home).args(["desktop", "status"]),
-            "Read the desktop setup state",
-            "setupInstall",
-        )?;
+        self.read_status(home).map_err(|detail| {
+            write_failure(
+                &self.error_log,
+                "Read the desktop setup state",
+                detail.as_bytes(),
+                "setupInstall",
+            )
+        })
+    }
+
+    fn read_status(&self, home: &Path) -> Result<SetupState, String> {
+        let result = checked_output(self.command(home).args(["desktop", "status"]))?;
         serde_json::from_slice::<SetupStatus>(&result.stdout)
             .map(|result| result.status)
-            .map_err(|error| fault("read local setup state", &error, "setupInstall"))
+            .map_err(|error| error.to_string())
     }
 
     fn install(&self, home: &Path, language: &str) -> Result<Url, &'static str> {
@@ -470,32 +482,22 @@ impl Backend {
             .and_then(connection::loopback_origin)
             .ok_or("setupInstall")
     }
+}
 
-    fn checked(
-        &self,
-        command: &mut Command,
-        action: &str,
-        issue: &'static str,
-    ) -> Result<Output, &'static str> {
-        let result = command.stdin(Stdio::null()).output().map_err(|error| {
-            write_failure(&self.error_log, action, error.to_string().as_bytes(), issue)
-        })?;
-        if result.status.success() {
-            Ok(result)
-        } else {
-            let detail = format!(
-                "{}\n{}\n{}",
-                result.status,
-                String::from_utf8_lossy(&result.stderr).trim(),
-                String::from_utf8_lossy(&result.stdout).trim()
-            );
-            Err(write_failure(
-                &self.error_log,
-                action,
-                detail.as_bytes(),
-                issue,
-            ))
-        }
+fn checked_output(command: &mut Command) -> Result<Output, String> {
+    let result = command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    if result.status.success() {
+        Ok(result)
+    } else {
+        Err(format!(
+            "{}\n{}\n{}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr).trim(),
+            String::from_utf8_lossy(&result.stdout).trim()
+        ))
     }
 }
 
