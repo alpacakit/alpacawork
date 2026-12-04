@@ -108,7 +108,7 @@ const WORK = "turn:", WORK_PART = "\n";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
 /** Allow a yielded first render without leaving the feed pending under continuous live updates. */
-const FIRST_DRAW_GRACE_MS = 240;
+const FIRST_DRAW_GRACE_MS = 80;
 /** The first paint includes a screen of rail places, even if one turn contains all of them. */
 const FIRST_SCREEN_PLACES = 18;
 
@@ -264,23 +264,26 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     && people.runs.get(event.id)?.state === "needs_review").map(event => event.id).join(" "), [events, people.runs]);
   // Who stood at each end, as the rows say it: the placements and their Runs' agents, not their activity.
   const crewPeople = useAgentFacts(people);
+  const { id, state, ball, rowFacts, userQuestions, userReviews } = task;
+  const { position, kind } = rowFacts;
+  const turn = turnRecord(task), finished = finishedBy(task)?.id;
   const reports = useMemo(() => {
     const waiting = new Set(reviewRuns.split(" "));
-    const finished = finishedBy(task);
-    const finish = finished && logKey(task.id, finished.id);
+    const recordTask = { id, state, ball, rowFacts: { position, kind }, userQuestions, userReviews };
+    const finish = finished && logKey(id, finished);
     const ordered = [...events.values()].sort(compareHistoryEvents);
     const ranks = new Map<string, number>();
     for (let at = 0; at < ordered.length; at++) ranks.set(eventKey(ordered[at]!), at);
     return reviewReports(questionReports(ordered.filter(event => !toldByWork(event)).map(event => {
-      const said = reportEvent(event, id => id === task.id ? turnRecord(task) : null);
+      const said = reportEvent(event, taskId => taskId === id ? turn : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
       const report = words ? { ...said, ...words } : said;
       // A failed Run that still waits for a decision on it can be closed from its row.
       return report.key === finish ? { ...report, finish: true }
         : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;
-    }), task), task).map(report => isCurrentWait(task, report) ? { ...report, currentWait: true } : report).sort((a, b) => b.at.localeCompare(a.at) || (ranks.get(a.key) ?? Infinity) - (ranks.get(b.key) ?? Infinity) || b.key.localeCompare(a.key));
-  }, [events, task, reviewRuns, everyName, named, t]);
+    }), recordTask), recordTask).map(report => isCurrentWait(recordTask, report) ? { ...report, currentWait: true } : report).sort((a, b) => b.at.localeCompare(a.at) || (ranks.get(a.key) ?? Infinity) - (ranks.get(b.key) ?? Infinity) || b.key.localeCompare(a.key));
+  }, [events, id, state, ball, position, kind, userQuestions, userReviews, turn, finished, reviewRuns, everyName, named, t]);
   // Who each Task a row names is: the page says, finished Tasks too, and the live index is there for a page that does not.
   // Who stood at each end, when its record does not say: the placements and their Runs, the live ones and those each
   // page brings of the Tasks it names (end-agent).

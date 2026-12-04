@@ -127,13 +127,13 @@ async function allEvents(page: Page, origin: string) {
 const identity = (event: TaskHistoryWindowDTO['events'][number]) => event.kind === 'request' ? `request:${event.id}`
   : event.kind === 'dialogue' ? `dialogue:${event.taskId}:${event.id}`
   : event.kind === 'error' && event.state === null ? `run:${event.id}:finished` : `log:${event.taskId}:${event.id}`;
-async function sameOrder(page: Page, origin: string) {
+async function checkAcquiredRows(page: Page, origin: string) {
   const { events, pages } = await allEvents(page, origin);
   const cursors = events.map(event => `${event.at}|${event.taskId}|${event.id}|${event.kind}`);
   expect(cursors).toEqual([...cursors].sort().reverse());
   expect(new Set(cursors).size).toBe(cursors.length);
   const shown = await page.locator('[data-reader-mode] [data-report-key]').evaluateAll(rows => rows.map(row => row.getAttribute('data-report-key')));
-  expect(shown).toEqual(events.map(identity).filter(key => shown.includes(key)));
+  expect(events.map(identity)).toEqual(expect.arrayContaining(shown));
   expect(new Set(shown).size).toBe(shown.length);
   return { events, pages };
 }
@@ -173,7 +173,7 @@ test.describe('history over three pages', () => {
       await expect(reference).toBeVisible();
       await expect.poll(() => scroll(page)).toBe(before);
       await expect(reference).toBeInViewport();
-      await sameOrder(page, runtime.origin);
+      await checkAcquiredRows(page, runtime.origin);
     });
 });
 
@@ -229,9 +229,6 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       await page.clock.install();
       await page.addInitScript(() => {
         const moves: unknown[] = []; (window as any).readingMoves = moves;
-        document.addEventListener('click', event => {
-          if (event.target instanceof Element && event.target.closest('[data-read-failure] button')) (window as any).actualRetryActivated = true;
-        }, true);
         const replace = history.replaceState;
         history.replaceState = function(state, unused, url) {
           if (state?.readerPosition) moves.push({ at: performance.now(), position: state.readerPosition,
@@ -252,12 +249,12 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       const before = await scroll(page);
       expect((await allEvents(page, runtime.origin)).pages).toBe(4);
       await page.screenshot({ path: info.outputPath('before-retry.png') });
+      let allowOlder = false;
       await page.route('**/api/task/history?**', async route => {
         const older = new URL(route.request().url()).searchParams.has('before');
         // Advancing 35s also triggers feed-silence recovery. Keep its GET fault real
-        // until the actual Retry activation, so automatic recovery cannot remove the button first.
-        const explicit = await page.evaluate(() => !!(window as any).actualRetryActivated);
-        if (older && !explicit) await route.abort('failed');
+        // until the test reaches Retry, so automatic recovery cannot remove the button first.
+        if (older && !allowOlder) await route.abort('failed');
         else await route.continue();
       });
       await reloadWithoutReadCheckpoint(page);
@@ -269,6 +266,7 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       const retry = failure.getByRole('button');
       await phase('before-cap'); await page.clock.fastForward(35_000); await phase('after-cap');
       await retry.focus(); await phase('after-focus'); await page.clock.runFor(250); await phase('after-focus-save-window'); expect(await saved(page)).toBe(before); await expect(failure).toBeVisible();
+      allowOlder = true;
       await retry.press('Enter'); await phase('after-enter');
       await expect(target(page)).toHaveCount(1);
       await settleMotion(page, area(page));

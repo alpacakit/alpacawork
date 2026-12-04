@@ -37,6 +37,26 @@ beforeEach(() => {
 });
 afterEach(() => { cleanups.splice(0).reverse().forEach(stop => stop()); queryClient.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+test('a held History reads a burst of live changes once, through its final version', async () => {
+  vi.useFakeTimers();
+  const index = indexOf(tree({ tasks: [dto({ id: 'T9' })] }));
+  receiveFullIndex(queryClient, index);
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({ ...historyWindowAnswer(), sourcePv: readIndex(queryClient)!.sourcePv }));
+  const options = resources.history(index.root, 'T9');
+  await queryClient.fetchQuery(options);
+  const stop = new QueryObserver(queryClient, options).subscribe(() => {});
+  cleanups.push(stop);
+  for (let write = 0; write < 4; write++) {
+    receivePatch(queryClient, serverPatch(readIndex(queryClient)!, [], { history: ['T9'] }));
+    await vi.advanceTimersByTimeAsync(50);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const read = queryClient.getQueryCache().find({ queryKey: options.queryKey, exact: true })!;
+  expect(assessRead(queryClient, read).project).toBe(true);
+});
+
 test('K1 hydrate → ordinary load → new live marker → recover → forced load installs the actual new settings once', async () => {
   const index = indexOf(tree()); index.person.settings = 'old'; receiveFullIndex(queryClient, index);
   const key = resources.personalSettings(index.root).queryKey;
