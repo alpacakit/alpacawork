@@ -715,6 +715,14 @@
         "unchecked": "未確認"
       },
       "title": "チェック",
+      "turn": {
+        "kept": "前の依頼で OK のまま {{n}}件",
+        "label": "この依頼のチェック",
+        "ngLabel": "NG のチェック {{n}}件",
+        "none": "この依頼で確かめたチェックはありません",
+        "ok": "OK {{n}}",
+        "unchanged": "確かめ直しなし"
+      },
       "unchecked": "未確認 {{n}}",
       "uncounted": {
         "earlier": "反映なし（前の回の確認への結果）",
