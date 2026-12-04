@@ -3,7 +3,10 @@ import { messages } from './messages.js';
 const { invoke } = window.__TAURI__.core;
 const form = document.getElementById('connection-form');
 const address = document.getElementById('address');
-const error = document.getElementById('error');
+const notice = document.getElementById('notice');
+const localHint = document.getElementById('local-hint');
+const localMessage = document.getElementById('local-message');
+const addressMessage = document.getElementById('address-message');
 const local = document.getElementById('local');
 const save = document.getElementById('save');
 const cancel = document.getElementById('cancel');
@@ -11,7 +14,8 @@ const params = new URLSearchParams(location.search);
 const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
 const language = Object.hasOwn(messages, requested) ? requested : 'en';
 const text = messages[language];
-address.placeholder = text.automatic;
+// The locale names the desktop side uses for the server it sets up.
+const setupLanguage = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' }[language];
 
 document.documentElement.lang = language;
 const theme = params.get('theme');
@@ -20,14 +24,24 @@ for (const id of ['title', 'address-label', 'local', 'cancel', 'save']) {
   document.getElementById(id).textContent = text[id];
 }
 
-function showIssue(issue) {
-  const invalid = issue === 'invalid';
-  address.setAttribute('aria-invalid', String(invalid));
-  error.textContent = Object.hasOwn(text, issue) ? text[issue] : '';
+// Setting up this computer is only offered where the desktop side can do it;
+// elsewhere the button only reconnects to a local server that is already running.
+let localSetup = false;
+let busy = false;
+
+function say(element, key, tone = 'error') {
+  element.textContent = key && Object.hasOwn(text, key) ? text[key] : '';
+  element.dataset.tone = tone;
+}
+
+function showIssue(issue, target = 'address') {
+  address.setAttribute('aria-invalid', String(issue === 'invalid'));
+  say(localMessage, target === 'local' ? issue : '');
+  say(addressMessage, target === 'address' ? issue : '');
 }
 
 function setEditable(enabled) {
-  address.disabled = local.disabled = save.disabled = !enabled;
+  address.disabled = local.disabled = save.disabled = cancel.disabled = !enabled;
 }
 
 async function close() {
@@ -44,35 +58,62 @@ document.addEventListener('keydown', event => {
 });
 
 try {
-  const { current, readFailed } = await invoke('read_server_url');
+  const { current, readFailed, localSetupSupported } = await invoke('read_server_url');
+  localSetup = localSetupSupported === true;
+  local.textContent = text[localSetup ? 'setupLocal' : 'local'];
+  localHint.textContent = localSetup ? text.setupHint : '';
+  localHint.hidden = !localSetup;
   address.value = current ?? '';
   setEditable(true);
-  showIssue(readFailed ? 'read' : params.get('issue') ?? '');
-  address.focus();
-  address.select();
+  const issue = readFailed ? 'read' : params.get('issue') ?? '';
+  // On first launch no server is a starting point, not a failure.
+  if (issue === 'localUnavailable') {
+    say(notice, localSetup ? 'firstRun' : 'localUnavailable', 'info');
+    local.focus();
+  } else {
+    showIssue(issue);
+    address.focus();
+    address.select();
+  }
 } catch {
   showIssue('read');
 }
 
-async function connect(url) {
-  if (save.disabled) return;
+/** Runs one connection change at a time; on failure the form stays open with the saved connection unchanged. */
+async function connect(target, request) {
+  if (busy) return;
+  busy = true;
   setEditable(false);
-  cancel.disabled = true;
+  say(notice, '');
   showIssue('');
+  if (target === 'local' && localSetup) say(localMessage, 'preparing', 'info');
   try {
-    await invoke('save_server_url', { url });
+    await request();
     await close();
   } catch (issue) {
-    showIssue(issue === 'save' || !Object.hasOwn(text, issue) ? 'saveFailed' : issue);
+    showIssue(failure(target, issue), target);
   } finally {
-    cancel.disabled = false;
+    busy = false;
     setEditable(true);
-    address.focus();
+    (target === 'local' ? local : address).focus();
   }
 }
 
-local.addEventListener('click', () => void connect(null));
+// What the desktop side may reject with; anything else, such as an IPC fault, gets the general message.
+const failures = new Set([
+  'invalid', 'localUnavailable', 'open', 'navigate',
+  'setupRuntime', 'setupUnavailable', 'setupInstall', 'setupStart', 'setupBusy',
+]);
+
+function failure(target, issue) {
+  if (failures.has(issue)) return issue;
+  return target === 'local' && localSetup && issue !== 'save' ? 'setupInstall' : 'saveFailed';
+}
+
+local.addEventListener('click', () => void connect('local', () => (localSetup
+  ? invoke('use_local_server', { language: setupLanguage })
+  : invoke('save_server_url', { url: null }))));
 form.addEventListener('submit', event => {
   event.preventDefault();
-  void connect(address.value);
+  void connect('address', () => invoke('save_server_url', { url: address.value }));
 });

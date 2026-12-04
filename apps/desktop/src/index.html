@@ -10,13 +10,19 @@
   <body>
     <main>
       <h1 id="title">Connection settings</h1>
+      <p id="notice" role="status"></p>
+      <section id="local-section">
+        <p id="local-hint" hidden></p>
+        <button id="local" type="button" aria-describedby="local-hint local-message" disabled>Use local server</button>
+        <p id="local-message" class="message" role="status"></p>
+      </section>
       <form id="connection-form">
         <label for="address" id="address-label">Server URL</label>
         <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
-          spellcheck="false" aria-describedby="error" autofocus disabled />
-        <p id="error" role="alert"></p>
+          spellcheck="false" placeholder="http://192.168.1.20:5499" aria-describedby="address-message"
+          autofocus disabled />
+        <p id="address-message" class="message" role="alert"></p>
         <div class="actions">
-          <button id="local" type="button" disabled>Use local server</button>
           <button id="cancel" type="button">Cancel</button>
           <button id="save" type="submit" disabled>Save and connect</button>
         </div>

@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "connection-settings",
-  "description": "Only the bundled connection form can read and write the saved server address.",
+  "description": "Only the bundled connection form can change the server address or set up a local server.",
   "local": true,
   "webviews": ["connection"],
-  "permissions": ["allow-read-server-url", "allow-save-server-url", "allow-close-connection-settings"]
+  "permissions": ["allow-read-server-url", "allow-save-server-url", "allow-use-local-server", "allow-close-connection-settings"]
 }

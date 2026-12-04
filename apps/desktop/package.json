@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:preview": "node scripts/build-preview.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0"

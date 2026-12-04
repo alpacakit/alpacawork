@@ -10,6 +10,7 @@ fn main() {
             "set_window_theme",
             "read_server_url",
             "save_server_url",
+            "use_local_server",
             "close_connection_settings",
         ]),
     ))

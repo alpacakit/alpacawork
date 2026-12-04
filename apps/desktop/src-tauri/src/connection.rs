@@ -54,6 +54,17 @@ impl Connection {
 /// The backend owns workspace selection and verifies the listener against the
 /// record it wrote when the process bound its actual port.
 pub fn discover_local() -> Option<Url> {
+    let output = local_cli()
+        .args(["backend", "workspace", "url"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    local_url(&output.stdout)
+}
+
+pub fn local_path() -> Option<std::ffi::OsString> {
     let inherited = env::var_os("PATH").unwrap_or_default();
     // Desktop launchers can omit the user's bin directory from PATH. Ignore
     // relative entries so opening the app in a workspace cannot select its code.
@@ -63,15 +74,20 @@ pub fn discover_local() -> Option<Url> {
     if let Some(home) = env::home_dir() {
         paths.push(home.join(".local/bin"));
     }
-    let output = Command::new("alpacawork")
-        .args(["backend", "workspace", "url"])
-        .env("PATH", env::join_paths(paths).ok()?)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
+    #[cfg(target_os = "macos")]
+    paths.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    env::join_paths(paths).ok()
+}
+
+fn local_cli() -> Command {
+    let mut command = Command::new("alpacawork");
+    if let Some(path) = local_path() {
+        command.env("PATH", path);
+    } else {
+        // A malformed PATH must not restore relative entries.
+        command.env("PATH", "");
     }
-    local_url(&output.stdout)
+    command
 }
 
 #[derive(Deserialize)]
@@ -81,12 +97,16 @@ struct WorkspaceUrl {
     local_url: Option<String>,
 }
 
-fn local_url(output: &[u8]) -> Option<Url> {
+pub fn local_url(output: &[u8]) -> Option<Url> {
     let result: WorkspaceUrl = serde_json::from_slice(output).ok()?;
     if result.status != "serving" {
         return None;
     }
-    let url = address::parse(&result.local_url?).ok()?;
+    loopback_origin(&result.local_url?)
+}
+
+pub fn loopback_origin(input: &str) -> Option<Url> {
+    let url = address::parse(input).ok()?;
     (url.scheme() == "http"
         && url.host_str() == Some("127.0.0.1")
         && url.path() == "/"

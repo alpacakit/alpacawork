@@ -2,9 +2,12 @@
 
 mod address;
 mod connection;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod local_setup;
 
 use std::error::Error;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use connection::Connection;
 use serde::{Deserialize, Serialize};
@@ -36,6 +39,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             set_window_theme,
             read_server_url,
             save_server_url,
+            use_local_server,
             close_connection_settings
         ])
         .menu(connection_menu)
@@ -50,6 +54,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             }
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<ConnectionChange>().0.load(Ordering::Acquire)
+            {
+                api.prevent_close();
+                return;
+            }
             if window.label() == MAIN_WINDOW
                 && matches!(event, WindowEvent::Destroyed)
                 && let Some(settings) = window.app_handle().get_webview_window(CONNECTION_WINDOW)
@@ -60,10 +70,15 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         })
         .setup(|app| {
             let connection = Connection::new(&app.path().app_config_dir()?);
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            app.manage(local_setup::LocalSetup::new(
+                app.path().resource_dir().ok().as_deref(),
+            ));
             let args = address::from_args(std::env::args_os().skip(1));
-            let (start, issue) = start_address(&connection, args);
+            let (start, issue) = start_address(app.handle(), &connection, args);
             app.manage(connection);
             app.manage(Mutex::new(()));
+            app.manage(ConnectionChange::default());
             let page = WebviewUrl::External(match start {
                 Some(url) => url,
                 None => Url::parse("about:blank")?,
@@ -102,6 +117,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 }
 
 fn start_address(
+    app: &AppHandle,
     connection: &Connection,
     args: Result<Option<Url>, address::AddressError>,
 ) -> (Option<Url>, &'static str) {
@@ -117,13 +133,23 @@ fn start_address(
             (None, "read")
         }
     };
-    let url = url.or_else(connection::discover_local);
+    let url = url.or_else(|| discover_local(app));
     let issue = if url.is_none() && issue.is_empty() {
         "localUnavailable"
     } else {
         issue
     };
     (url, issue)
+}
+
+fn discover_local(app: &AppHandle) -> Option<Url> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(setup) = app.state::<Option<local_setup::LocalSetup>>().inner() {
+        return setup.discover();
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = app;
+    connection::discover_local()
 }
 
 fn connection_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -233,8 +259,8 @@ fn show_connection_settings(
         .title("alpacawork")
         .parent(&parent)?
         .center()
-        .inner_size(540.0, 280.0)
-        .min_inner_size(480.0, 250.0)
+        .inner_size(540.0, 480.0)
+        .min_inner_size(480.0, 480.0)
         .background_color(color)
         // The settings document never navigates or opens other pages.
         .on_navigation(|url| {
@@ -332,6 +358,7 @@ fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Resul
 struct ServerUrl {
     current: Option<String>,
     read_failed: bool,
+    local_setup_supported: bool,
 }
 
 #[tauri::command]
@@ -339,14 +366,46 @@ struct ServerUrl {
     clippy::needless_pass_by_value,
     reason = "Tauri injects the settings state"
 )]
-fn read_server_url(connection: State<'_, Connection>) -> ServerUrl {
+fn read_server_url(app: AppHandle, connection: State<'_, Connection>) -> ServerUrl {
     let current = connection.load();
     if let Err(error) = &current {
         report_error("read saved server URL", error);
     }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let local_setup_supported = app
+        .state::<Option<local_setup::LocalSetup>>()
+        .inner()
+        .as_ref()
+        .is_some_and(local_setup::LocalSetup::supported);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let local_setup_supported = {
+        let _ = app;
+        false
+    };
     ServerUrl {
         read_failed: current.is_err(),
         current: current.ok().flatten().map(String::from),
+        local_setup_supported,
+    }
+}
+
+#[derive(Default)]
+struct ConnectionChange(AtomicBool);
+
+impl ConnectionChange {
+    fn begin(&self) -> Result<ConnectionChangeGuard<'_>, &'static str> {
+        self.0
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| ConnectionChangeGuard(&self.0))
+            .map_err(|_| "setupBusy")
+    }
+}
+
+struct ConnectionChangeGuard<'a>(&'a AtomicBool);
+
+impl Drop for ConnectionChangeGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -356,10 +415,8 @@ async fn save_server_url(
     connection: State<'_, Connection>,
     url: Option<String>,
 ) -> Result<(), &'static str> {
-    let main = window
-        .app_handle()
-        .get_webview_window(MAIN_WINDOW)
-        .ok_or("open")?;
+    let change = window.state::<ConnectionChange>();
+    let _guard = change.begin()?;
     let preference = url
         .as_deref()
         .map(address::parse)
@@ -368,13 +425,57 @@ async fn save_server_url(
     let url = if let Some(url) = &preference {
         url.clone()
     } else {
-        tauri::async_runtime::spawn_blocking(connection::discover_local)
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn_blocking(move || discover_local(&app))
             .await
             .ok()
             .flatten()
             .ok_or("localUnavailable")?
     };
-    connection.save(preference.as_ref()).map_err(|error| {
+    set_server(window.app_handle(), &connection, preference.as_ref(), url)
+}
+
+#[tauri::command]
+async fn use_local_server(
+    app: AppHandle,
+    connection: State<'_, Connection>,
+    language: String,
+) -> Result<(), &'static str> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        let change = app.state::<ConnectionChange>();
+        let _guard = change.begin()?;
+        let setup = app
+            .state::<Option<local_setup::LocalSetup>>()
+            .inner()
+            .clone()
+            .ok_or("localUnavailable")?;
+        let url = tauri::async_runtime::spawn_blocking(move || {
+            let language = match language.as_str() {
+                "ja" | "es" | "pt-BR" | "zh-CN" => &language,
+                _ => "en",
+            };
+            setup.connect(language)
+        })
+        .await
+        .map_err(|_| "setupInstall")??;
+        set_server(&app, &connection, None, url)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (app, connection, language);
+        Err("localUnavailable")
+    }
+}
+
+fn set_server(
+    app: &AppHandle,
+    connection: &Connection,
+    preference: Option<&Url>,
+    url: Url,
+) -> Result<(), &'static str> {
+    let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
+    connection.save(preference).map_err(|error| {
         report_error("save server URL", &error);
         "save"
     })?;
