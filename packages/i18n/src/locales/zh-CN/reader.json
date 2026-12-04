@@ -686,20 +686,28 @@
       "exit": "退出码 {{code}}",
       "follows": "遵循全局检查 {{check}}",
       "how": {
-        "review": "另一个 AI",
-        "self": "负责执行的 AI",
+        "review": "另一个 AI 审查",
+        "self": "执行的 AI 自身",
         "test": "测试"
       },
-      "howHere": "本项目的检查方式：",
-      "howLabel": "检查方式：",
+      "howHere": "本项目的检查方式",
+      "howLabel": "检查方式",
+      "log": "记录",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
-      "of": "{{ok}}/{{total}}",
       "ok": "通过 {{ok}}/{{total}}",
-      "own": "仅此任务",
+      "made": "在本任务中创建",
       "pass": "通过条件",
-      "reason": "不适用的原因：{{reason}}",
+      "reasonLabel": "不适用的原因",
+      "source": {
+        "catalog": "可复用的检查项 {{check}}",
+        "global": "全局可复用的检查项 {{check}}",
+        "migration": "在本任务中创建，由之前的完成条件转来",
+        "instruction": "在本任务中根据你的指示创建",
+        "policy": "在本任务中根据项目方针创建"
+      },
+      "sourceLabel": "来源",
       "status": {
         "excluded": "不适用",
         "ng": "未通过",
@@ -715,7 +723,7 @@
       "unread": "无法加载检查清单",
       "via": {
         "api": "通过 API 申报",
-        "migration": "从完成条件迁移",
+        "migration": "沿用之前的完成条件",
         "result": "申报",
         "test": "运行了测试"
       }
