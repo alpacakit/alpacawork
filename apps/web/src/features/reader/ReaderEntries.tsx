@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BetaMark } from "@/components/ui/beta-mark";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -14,13 +14,6 @@ import { useReaderIndex } from "@/data/queries";
 /** How far, in pixels, an edge of the row with more beyond it fades. */
 const FADE = 32;
 
-function markOverflow(box: HTMLElement) {
-  const left = box.scrollLeft;
-  const end = left + box.clientWidth < box.scrollWidth - 1;
-  box.toggleAttribute("data-overflow-start", left > 1);
-  box.toggleAttribute("data-overflow-end", end);
-}
-
 /**
  * The task's one row of tabs, under its title on every pane, so the title and the way between panes never leave.
  * Drawn as every row of tabs (tabs.tsx). Left, the reader's panes: History (the reports), Context, Files, numbered by
@@ -35,40 +28,47 @@ function markOverflow(box: HTMLElement) {
 export function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
   const { t } = useTranslation("reader");
   const row = useRef<HTMLDivElement>(null);
+  const [beyond, setBeyond] = useState({ start: false, end: false });
+  const measure = () => {
+    const box = row.current;
+    if (!box) return;
+    const start = box.scrollLeft > 1, end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setBeyond(was => was.start === start && was.end === end ? was : { start, end });
+  };
+  // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
+  const bringShown = () => {
+    const box = row.current, shown = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !shown) return;
+    const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
+    if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
+    else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+  };
+  // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
+  // then: a row scrolled by hand stays where it was left.
+  const fitted = useRef("");
   useLayoutEffect(() => {
     const box = row.current;
     if (!box) return;
-    let fittedWidth = 0, fittedContent = 0;
-    const sizes = new ResizeObserver(() => {
-      const width = box.clientWidth, content = box.scrollWidth;
-      if (width === fittedWidth && content === fittedContent) return;
-      fittedWidth = width;
-      fittedContent = content;
-      // ResizeObserver runs after layout. Its first notification fits a new task or pane; later
-      // notifications fit only real size changes, so the row can be scrolled by hand in between.
-      const shown = box.querySelector<HTMLElement>("[aria-current=page]");
-      if (shown && content > width) {
-        const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
-        if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
-        else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+    const observer = new ResizeObserver(() => {
+      const size = `${box.clientWidth}/${box.scrollWidth}`;
+      if (fitted.current !== size) {
+        fitted.current = size;
+        bringShown();
       }
-      markOverflow(box);
+      measure();
     });
-    const watch = () => {
-      sizes.disconnect();
-      sizes.observe(box);
-      // The absolutely positioned marker follows the tabs; its animation never changes their fit.
-      for (const child of box.children) if (!child.hasAttribute("data-tab-marker")) sizes.observe(child);
-    };
-    const children = new MutationObserver(watch);
-    children.observe(box, { childList: true });
-    watch();
-    return () => { children.disconnect(); sizes.disconnect(); };
-  }, [pane, task.id]);
+    observer.observe(box);
+    for (const child of box.children) observer.observe(child);
+    return () => observer.disconnect();
+  });
   // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
   const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
-  return <div ref={row} data-reader-entries onScroll={event => markOverflow(event.currentTarget)}
-    style={{ "--reader-entry-fade": `${FADE}px` } as CSSProperties} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
+  useLayoutEffect(() => {
+    bringShown();
+    measure();
+  }, [pane, task.id]);
+  const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
+  return <div ref={row} data-reader-entries onScroll={measure} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
