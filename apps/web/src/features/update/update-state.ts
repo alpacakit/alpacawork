@@ -193,15 +193,12 @@ async function send(work: () => Promise<unknown>, about: string, failed: () => s
   followUntil = Date.now() + AFTER_PRESS_MS;
   try { await work(); }
   catch (error) {
-    // A lost answer is resolved by rereading status. A saved switch refusal can name the pending update and the next step.
+    // Not known whether it was taken (no answer within the write's time, the serve restarting in a switch): nothing is
+    // said, the status line says what became of it. Otherwise the one sentence for the person; why the release refused
+    // stays in the record (and its logs), not on screen.
     if (error instanceof ApiError && error.retry === "check") recordFailure(error, about);
-    else {
-      const pending = error instanceof ApiError && error.reason?.kind === "update_refused" &&
-        (error.reason.reason === "pending_operations" || error.reason.reason === "operation_busy") &&
-        error.detail && typeof error.detail === "object" && "pending" in error.detail;
-      const detail = pending && error instanceof ApiError ? error.message : error instanceof Error && movedErrors.has(error) ? i18n.t("panels:update.changed") : "";
-      notify.failure(error, { about, text: failed(), detail });
-    }
+    // The screen's own word that the status moved on (look at the line now) is said; a refusal's reason is not.
+    else notify.failure(error, { about, text: failed(), detail: error instanceof Error && movedErrors.has(error) ? i18n.t("panels:update.changed") : "" });
   }
   finally {
     useUpdateLocal.setState({ sending: false });

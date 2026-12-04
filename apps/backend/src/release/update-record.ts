@@ -3,7 +3,7 @@ import { atomicJson } from './atomic-json.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { hasCode, platform, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
+import { hasCode, platform } from '@alpacawork/core';
 import { loadJournal, terminal, recovering, type SwitchJournal } from './journal.js';
 import { candidateSchema, packageFactsSchema, idSchema, reject, stable, type NpmCandidate } from './npm-records.js';
 import { namesSchema, pathSchema } from '../installation/skill-write-contract.js';
@@ -114,28 +114,16 @@ export function admitUpdate(releases: string, state: UpdateRecord, journal: Swit
   return pending ? { kind: 'replace', old: pending } : { kind: 'new', lastResult: compacted.lastResult };
 }
 
-export function refuseUpdate(reason: string, detail?: object, cause?: unknown, message = `Update refused: ${reason}`): never {
-  throw new Problem(reason === 'not_found' ? PROBLEM_CODE.notFound : PROBLEM_CODE.conflict,
-    message, { reason, ...detail },
-    { cause, reason: { kind: 'update_refused', reason, ...(cause === undefined ? {} : { cause: faultReason(cause) }) } });
-}
-
-/** The decision is durable. Only the human-facing refusal needs to observe the controller. */
 export class UpdateAdmissionRefusal extends Error {
   constructor(readonly reason: 'pending_operations' | 'operation_busy', readonly journal: SwitchJournal | null,
     readonly op?: UpdateOperation) { super(reason); }
 
-  refuse(releases: string): never {
-    const { reason, journal, op } = this;
-    if (!op || !journal || op.opId !== journal.opId || terminal(journal)) refuseUpdate(reason);
-    const stage = journal.phase;
+  pendingUpdate(releases: string) {
+    const { journal, op } = this;
+    if (!op || !journal || op.opId !== journal.opId || terminal(journal)) return null;
     // The caller holds the decision lock. It is not evidence of another live executor.
     const running = observeUpdate(releases, op, journal, { decisionLockHeld: true }) === executionStage(journal);
-    const pending = { opId: op.opId, version: op.candidate.exactVersion, stage, running };
-    const next = running ? 'Wait for it to finish.'
-      : recovering(journal) ? 'Resume the same recovery (alpacawork-backend release recover with its backup).'
-      : 'Run the same alpacawork deploy for that version again or continue the update on the screen.';
-    refuseUpdate(reason, { pending }, undefined, `Update to ${pending.version} is pending at ${stage}. ${next}`);
+    return { opId: op.opId, version: op.candidate.exactVersion, stage: journal.phase, running };
   }
 }
 

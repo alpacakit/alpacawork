@@ -147,7 +147,7 @@ test('confirm reads current under its lock and reads scope, runtime and receipt 
     target:f.release,replaced:[],failure:join(f.releases,'recovery-evidence','synthetic')}};
   writeFileSync(journalPath,JSON.stringify(recovery));
   const waiting=readFileSync(journalPath);
-  await assert.rejects(f.operation.cancelUpdate(f.workspace,input.opId),/Resume the same recovery/);
+  await assert.rejects(f.operation.cancelUpdate(f.workspace,input.opId),/pending \(recovering\).*Resume the same recovery/);
   assert.deepEqual(readFileSync(journalPath),waiting);
   assert.deepEqual(readFileSync(join(f.releases,'.updates/state.json')),before);
  }

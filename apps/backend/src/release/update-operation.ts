@@ -9,15 +9,31 @@ import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/in
 import { resolveUpdateRuntime } from './update-runtime.js';
 import { assertJournalUpdateHandoff } from './update-capabilities.js';
 import { launchUpdateController } from './update-controller.js';
-import { loadJournal, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
+import { loadJournal, recovering, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
 import { holdReleases, readFormat, validateRelease } from './layout.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
 import { thisRelease } from './location.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
 import { readUpdateRecord, readManagedSwitch, checkedManagedSwitch, type UpdateRecord, saveUpdateRecord, compactUpdateRecord, completedUpdate,
-  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal, refuseUpdate as refused,
+  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal,
   type PreparedCandidate, type UpdateOperation } from './update-record.js';
+function refused(reason: string, detail?: object, cause?: unknown, message = `Update refused: ${reason}`): never {
+  throw new Problem(reason === 'not_found' ? PROBLEM_CODE.notFound : PROBLEM_CODE.conflict,
+    message, { reason, ...detail },
+    { cause, reason: { kind: 'update_refused', reason, ...(cause === undefined ? {} : { cause: faultReason(cause) }) } });
+}
+function refuseAdmission(releases: string, refusal: UpdateAdmissionRefusal): never {
+  const pending = refusal.pendingUpdate(releases);
+  if (!pending) refused(refusal.reason);
+  const recovery = refusal.journal !== null && recovering(refusal.journal);
+  const stage = recovery || pending.stage === 'restoring_old' ? 'recovering'
+    : pending.stage === 'prepared' || pending.stage === 'waiting_runs' ? 'before switching' : 'during the switch';
+  const next = pending.running ? 'Wait for it to finish.'
+    : recovery ? 'Resume the same recovery (alpacawork-backend release recover with its backup).'
+    : 'Run the same alpacawork deploy for that version again or continue the update on the screen.';
+  refused(refusal.reason, { pending }, undefined, `Update to ${pending.version} is pending (${stage}). ${next}`);
+}
 export function currentRelease(releases: string): string | null {
   try { return resolve(releases, readlinkSync(join(releases, 'current'))); }
   catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
@@ -105,7 +121,7 @@ export async function reviewUpdate(workspace: string, candidateId?: string) {
 function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
   try { return admitUpdate(...input); }
   catch (error) {
-    if (error instanceof UpdateAdmissionRefusal) error.refuse(input[0]);
+    if (error instanceof UpdateAdmissionRefusal) refuseAdmission(input[0], error);
     throw error;
   }
 }
@@ -178,7 +194,7 @@ export async function cancelUpdate(workspace: string, opId: string) {
     }
     if (!replaceableUpdate(scope.releases, op, current.journal)) {
       // Cancellation does not change the switch journal, including a recovery waiting for Runs.
-      new UpdateAdmissionRefusal('operation_busy', current.journal, op).refuse(scope.releases);
+      refuseAdmission(scope.releases, new UpdateAdmissionRefusal('operation_busy', current.journal, op));
     }
     setAsideUpdate(state, op);
     // A new offer identity is essential even when cancellation did not change current.
