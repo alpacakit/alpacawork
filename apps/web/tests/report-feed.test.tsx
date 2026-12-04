@@ -283,11 +283,12 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   expect(said(row)).toBe("Owner: · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
   // Folded, a press anywhere on the work's row opens it, so pointed at it takes the ground a closed record takes, on
-  // itself: no part of its own for it, no layer. Its box gives its own ground up to it then.
+  // itself: no part of its own for it, no layer. Its box keeps a ground a step past it, so it never melts into the row.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
   expect(workRecord.dataset.opens).toBe("true");
   expect(workRecord.className).toContain("data-opens:hover:bg-hover");
-  expect(box()!.className).toContain("data-turn-work-folded:group-hover/row:bg-transparent");
+  expect(workRecord.className).toContain("data-opens:hover:[--work-frame:var(--on-hover)]");
+  expect(box()!.className).not.toContain("bg-transparent");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
   expect(document.querySelector("[data-row-ground]")).toBeNull();
   // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { CoordinatorTurn } from "../src/data/coordinator";
-import { handoffs, settled, unsent } from "../src/features/coordinator/handoff";
+import { handoffs } from "../src/features/coordinator/handoff";
 
 type Result = NonNullable<CoordinatorTurn["result"]>;
 const turn = (id: string, result: Result | null, status: CoordinatorTurn["status"] = "succeeded") =>
@@ -17,9 +17,6 @@ test("a message is handed to each Task it wrote on, with what each was told; one
   ], NONE);
   expect(read.get("made")).toEqual({ slips: [{ task: "T5", handed: true, words: "Review the settings words." }] });
   expect(read.get("asked")).toEqual({ slips: [] });
-  expect(settled(read.get("made")!)).toBe(true);
-  expect(settled(read.get("asked")!)).toBe(false);
-  expect([unsent(read.get("made")!), unsent(read.get("asked")!)]).toEqual([false, true]);
 });
 
 test("a refusal stays to be sent again until a later message reaches that Task", () => {
@@ -27,12 +24,10 @@ test("a refusal stays to be sent again until a later message reaches that Task",
   expect(before.get("tried")).toEqual({ slips: [{ task: "T4", handed: false, resent: false }] });
   const after = handoffs([turn("tried", { writes: [], refused: [refusal("T4")] }), turn("again", { writes: [write("T4", "request_accepted", "Accept it.")], refused: [] })], NONE);
   expect(after.get("tried")).toEqual({ slips: [{ task: "T4", handed: false, resent: true }] });
-  expect([unsent(before.get("tried")!), unsent(after.get("tried")!)]).toEqual([true, false]);
-  // A Task written on in the same message is handed, not refused; a turned-down write elsewhere keeps it unsettled.
+  // A Task written on in the same message is handed, not refused; a turned-down write elsewhere stays to be sent again.
   const mixed = handoffs([turn("both", { writes: [write("T1", "answered", "1-A")], refused: [refusal("T1"), refusal("T2")] })], NONE).get("both")!;
   // What was written is an answer: its slip says so, as the Task's History does.
   expect(mixed).toEqual({ slips: [{ task: "T1", handed: true, words: "1-A", answer: true }, { task: "T2", handed: false, resent: false }] });
-  expect(settled(mixed)).toBe(false);
 });
 
 test("what a message sent into another while it worked reached is that row's", () => {

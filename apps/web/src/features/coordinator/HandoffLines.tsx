@@ -11,12 +11,12 @@ import type { Handoff, HandoffSlip } from "./handoff";
 /*
  * Hallmark · component: where an answered message's words went, under its answer (folded: under its first line) · states:
  * handed (History's box, filled, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
- * quiet once a later message reached that Task) · none (said at full strength, so it stands out among the quiet handed
- * ones). Every state is a slip, so none of them reads as one more line of the answer: a handed one is filled, one that
- * reached no Task is only outlined, in a line of the screen's own (no see-through). Its words sit midway in it by their
- * capitals and baseline, and its mark stays level with their first line when they wrap. A pressed slip keeps its face on a
- * phone and only its reach grows to a finger's height. Beside a handed slip, apart from it, a plain "open the Task" in ink
- * (hover · focus ring · pressed); in a quiet row it steps back with the slip. Its spoken name holds its words and the Task.
+ * quiet once a later message reached that Task) · none. Every state is a slip, so none of them reads as one more line of
+ * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
+ * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
+ * when they wrap. A pressed slip keeps its face on a phone and only its reach grows to a finger's height. Beside a handed
+ * slip, apart from it, a plain "open the Task" in ink (hover · focus ring · pressed). Its spoken name holds its words and
+ * the Task.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
@@ -34,12 +34,12 @@ const Outlined = ({ mark, children }: { mark: ReactNode; children: ReactNode }) 
 /** `apart`: under a whole answer, the slips are a block of it, as a paragraph is: they stand off its words by the room
  * between blocks, and the answer's signature stands off them by the same (ANSWER_FOOT), so a slip sits midway between
  * the two rather than on the signature. */
-export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Handoff; quiet: boolean; apart?: boolean }) {
+export function HandoffLines({ handoff, apart = false }: { handoff: Handoff; apart?: boolean }) {
   const { t } = useTranslation("ui");
   if (!handoff) return null;
   return <div data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", "flex flex-col items-start gap-1.5 narrow:gap-3")}>
     {handoff.slips.length
-      ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} quiet={quiet} />
+      ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} />
         : <span key={slip.task} data-handoff="refused" className={cn(OUTLINED, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
           <Outlined mark={<Icon name="caution" className={MARK} />}>
             {t("coordinatorCard.handoff.refused", { task: slip.task })}{!slip.resent && <> · {t("coordinatorCard.handoff.resend")}</>}</Outlined></span>)
@@ -64,22 +64,21 @@ const SlipWords = ({ task, answer, own = false }: { task: string; answer?: boole
 };
 /** `bare`: in a History row, its words and mark alone, with no ground of its own: the row's ground is its ground, so
  * pointing at the row neither hides it nor lights a box in the box. */
-export const TaskSlip = ({ task, answer, own, quiet = false, bare = false }: { task: string; answer?: boolean; own?: boolean; quiet?: boolean; bare?: boolean }) =>
-  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
+export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
+  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
-function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true }>; quiet: boolean }) {
+function HandedSlip({ slip }: { slip: Extract<HandoffSlip, { handed: true }> }) {
   const [open, setOpen] = useState(false);
   const words = <SlipWords task={slip.task} answer={slip.answer} />;
-  const tone = quiet ? "text-soft" : "text-muted";
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
     <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
       {slip.words
         ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className={cn(SLIP, tone, REACH, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
+          className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
           {words}<DisclosureChevron open={open} /></button>
-        : <TaskSlip task={slip.task} answer={slip.answer} quiet={quiet} />}
-      <OpenTask task={slip.task} quiet={quiet} />
+        : <TaskSlip task={slip.task} answer={slip.answer} />}
+      <OpenTask task={slip.task} />
     </div>
     {slip.words && <DisclosureBody open={open} className="w-full">
       <div className="mt-1 rounded-md bg-well px-3 py-2 text-sm text-ink">
@@ -104,7 +103,7 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
           className={cn(SLIP, "text-muted", REACH, "hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
           <SlipWords task={task} answer={answer} own={own} /><DisclosureChevron open={open} /></button>
         : <TaskSlip task={task} answer={answer} own={own} />}
-      {onOpen && <OpenTask task={task} quiet={false} onOpen={onOpen} />}
+      {onOpen && <OpenTask task={task} onOpen={onOpen} />}
     </div>
     {children && <DisclosureBody open={open} className="w-full">
       <div className="mt-1 rounded-md bg-well px-3 py-2 text-sm text-ink">{children}</div>
@@ -113,11 +112,10 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
 }
 
 /** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
-function OpenTask({ task, quiet, onOpen }: { task: string; quiet: boolean; onOpen?: () => void }) {
+function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
   const { t } = useTranslation("ui");
   const name = t("coordinatorCard.handoff.openTaskNamed", { task });
   return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={name} title={name}
-    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink",
-      quiet ? "text-soft" : "text-ink")}>
+    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink text-ink")}>
     {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
 }

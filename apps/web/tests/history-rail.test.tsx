@@ -71,8 +71,8 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Pointed at, the row is one ground: the box gives up its own for the row's.
-  expect(work.closest("[data-turn-work]")?.className).toContain("group-hover/row:bg-transparent");
+  // Pointed at, the box keeps a ground of its own, a step past the row's, so it never melts into it.
+  expect(work.closest("[data-turn-work]")?.className).not.toContain("bg-transparent");
   // Opened, it does not say them again either: each seat's stand in the list under its head.
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
@@ -218,6 +218,8 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect([ground(at("D2")).dataset.yours, ground(at("D1")).dataset.yours]).toEqual(["true", "true"]);
   expect(ground(at("D2")).className).toContain("bg-you-ground");
   expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
+  // Jumped to, it goes a step deeper too, and stays yours.
+  expect(ground(at("D2")).className).toContain("[&[data-lit]:not(:hover)]:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
   // What the Coordinator passed on is told on its reply's slips, one for each Task, in the conversation's words; to the

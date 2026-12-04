@@ -103,10 +103,10 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
   // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at. Its
-  // ground is the well's colour laid on the page's, not see-through. Folded, it is part of what its row opens, so pointed
-  // at, it gives its ground up to the row's and the row is one ground as any other row is (WorkRow). Open, it keeps it.
+  // ground is the well's colour laid on the page's, not see-through. Folded and pointed at with its row, it takes a step
+  // past the row's lit ground (ReportFeed's NESTED_ON_LIT), so the box stays told from the row.
   // What can be pressed in it is lit with the ink laid over its ground (--card-hover), as in the working card.
-  const frame = "mt-2 overflow-clip rounded-md bg-work-frame text-xs data-turn-work-folded:group-hover/row:bg-transparent";
+  const frame = "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>

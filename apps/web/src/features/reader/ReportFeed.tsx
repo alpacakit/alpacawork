@@ -733,11 +733,11 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   const model = agent && !shown ? agent : undefined;
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record): pointed at anywhere on it, its head words go ink. Folded, a press
-        anywhere on it opens it, so it takes the ground a closed record takes (RECORD), its work's box giving up its own
-        (TurnWork): one ground ending where the box ends. Open, it keeps its ground. The row keeps the room every row has
+        anywhere on it opens it, so it takes the ground a closed record takes (RECORD), its work's box a step past it
+        (NESTED_ON_HOVER). Open, it keeps its ground. The row keeps the room every row has
         after it (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className="group/row relative rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover">
+      className={`group/row relative rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
@@ -1096,19 +1096,22 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * A record's box, and its ground. Pointed at anywhere, all its words go ink, whether or not it opens. Closed with more to open (data-opens), a
  * press opens it, so it takes the app's hover ground too, from one edge of the column to the other, where the work's
  * box, the working card end too; open, or with nothing to open, it keeps its ground, so what it says and the cards in it
- * read as they are. Jumped to, or its mark pointed at on the list's line, it takes that ground whatever it is (LIT). Its words stand in from that
+ * read as they are. Jumped to, or its mark pointed at on the list's line, it takes that ground whatever it is. Its words stand in from that
  * edge as the work's box's do (INSET), so a ground never sits tight on them; its mark still stands on the rail
  * (--gutter, RailTime).
  */
 const RECORD_BOX = `group/row relative rounded-md ${INSET} ${GUTTER}`;
-/** Lit from elsewhere (a jump, its mark on the list's line): a row lit only because the pointer is on it is just pointed at. */
-const LIT = "[&[data-lit]:not(:hover)]:";
-const RECORD = `${RECORD_BOX} data-opens:hover:bg-hover ${LIT}bg-hover`;
+/* Lit from elsewhere (a jump, its mark on the list's line) is [&[data-lit]:not(:hover)]: a row lit only because the pointer
+ * is on it is just pointed at. Each class is written out whole, as Tailwind makes only the classes it finds in the source. */
+/** Lit, the grounds set in a row (a slip, its box of work) take a step past its lit ground, so none melts into it. */
+const NESTED_ON_HOVER = "data-opens:hover:[--well:var(--on-hover)] data-opens:hover:[--work-frame:var(--on-hover)]";
+const NESTED_ON_LIT = `${NESTED_ON_HOVER} [&[data-lit]:not(:hover)]:[--well:var(--on-hover)] [&[data-lit]:not(:hover)]:[--work-frame:var(--on-hover)]`;
+const RECORD = `${RECORD_BOX} data-opens:hover:bg-hover [&[data-lit]:not(:hover)]:bg-hover ${NESTED_ON_LIT}`;
 /**
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} bg-you-ground data-opens:hover:bg-you-hover ${LIT}bg-you-hover`;
+const YOUR_RECORD = `${RECORD_BOX} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
