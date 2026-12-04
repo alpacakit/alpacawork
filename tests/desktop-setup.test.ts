@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
+import { assertServeAdmission } from '../apps/backend/test-dist/release/journal.js';
+import { applyDeployArtifact } from '../apps/backend/test-dist/installation/deploy.js';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
 import type { InstallationResult } from '../apps/backend/test-dist/installation/public-setup.js';
 import { publicSetupSuite } from './helpers/public-setup-fixture.ts';
@@ -14,8 +16,9 @@ test('packaged desktop setup resumes its initial server without changing a compl
 }, async t => {
   const f = suite.publicFixture(t);
   const workspace = join(f.home, 'alpacawork');
+  let portPreload: string | undefined;
   const run = (args: string[], extraEnv?: NodeJS.ProcessEnv) => {
-    const out = spawnSync(process.execPath, [join(suite.image, 'bin/backend.mjs'), ...args], {
+    const out = spawnSync(process.execPath, [...(portPreload ? ['--import', portPreload] : []), join(suite.image, 'bin/backend.mjs'), ...args], {
       cwd: f.root, env: { ...f.env, ALPACAWORK_WORKSPACE: workspace, ...extraEnv },
       encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -42,6 +45,8 @@ test('packaged desktop setup resumes its initial server without changing a compl
   assert.match(forbidden.transcript, /not from an agent Run/);
   assert.deepEqual(readdirSync(f.home), []);
 
+  await f.reserveServicePort();
+  portPreload = join(f.root, 'service-port.mjs');
   mkdirSync(f.releases, { recursive: true });
   const unlock = holdReleases(f.releases);
   try {
@@ -62,6 +67,64 @@ test('packaged desktop setup resumes its initial server without changing a compl
 
   const browserOpened = join(f.home, 'browser-opened');
   writeFileSync(join(f.bin, 'xdg-open'), '#!/bin/sh\ntouch "$HOME/browser-opened"\n', { mode: 0o700 });
+  const pending = join(f.releases, 'setup-skills.json');
+  const switchPath = join(f.releases, 'switch.json');
+  const locator = join(workspace, '.alpacawork/release-location.json');
+  const current = join(f.releases, 'current');
+  const interrupt = join(f.root, 'interrupt-first-switch.mjs');
+  writeFileSync(interrupt, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const rename = fs.renameSync;
+fs.renameSync = (source, dest) => {
+  if (dest === ${JSON.stringify(switchPath)}) throw new Error('Interrupted first switch journal publication');
+  return rename(source, dest);
+};
+syncBuiltinESMExports();
+`);
+  assert.equal(setup(2, { NODE_OPTIONS: '--import=' + interrupt }).payload.installed, false);
+  const setupLog = join(f.home, '.local/state/alpacawork/setup.log');
+  assert.match(readFileSync(setupLog, 'utf8'), /Interrupted first switch journal publication/);
+  const location = readFileSync(locator, 'utf8');
+  assert.equal(JSON.parse(location).releases, f.releases);
+  assert.equal(existsSync(switchPath), false);
+  assert.equal(existsSync(current), false);
+  assert.throws(() => assertServeAdmission(workspace), /Located switch journal is missing/);
+  status('resume');
+
+  const saved = f.journal();
+  const receipt = f.receipt();
+  assert.equal(saved.request.operationId, receipt.operationId);
+  const refused = (reason: RegExp) => {
+    const result = setup(2);
+    assert.equal(result.payload.installed, false);
+    assert.match(result.transcript, reason);
+    assert.equal(f.receipt().operationId, receipt.operationId);
+  };
+  const otherRelease = { facts: { name: 'alpacawork', version: '99.0.0', edition: 'production' as const,
+    source: 'a'.repeat(40), targets: ['linux-x64-glibc'] }, publish: async () => { throw new Error('Preview must not publish'); } };
+  const request = { cwd: f.root, env: f.env };
+  await assert.rejects(applyDeployArtifact({ ...request, yes: true }, otherRelease, () => {}),
+    /Saved setup belongs to another selection\/package/);
+  assert.deepEqual(f.journal(), saved);
+  // These records are insufficient evidence of the original first switch.
+  writeFileSync(locator, JSON.stringify({ releases: join(f.root, 'foreign-releases') }));
+  refused(/no matching switch journal/);
+  assert.equal(JSON.parse(readFileSync(locator, 'utf8')).releases, join(f.root, 'foreign-releases'));
+  writeFileSync(locator, location);
+  writeFileSync(pending, JSON.stringify({ ...saved, request: { ...saved.request, release: join(f.releases, 'different-release') } }));
+  refused(/no matching switch journal/);
+  assert.equal(f.journal().request.release, join(f.releases, 'different-release'));
+  writeFileSync(pending, JSON.stringify(saved));
+  writeFileSync(switchPath, '{corrupt');
+  refused(/Unexpected token|Expected property name/);
+  assert.equal(readFileSync(switchPath, 'utf8'), '{corrupt');
+  rmSync(switchPath);
+  symlinkSync(basename(saved.request.release), current);
+  refused(/no matching switch journal/);
+  assert.equal(readlinkSync(current), basename(saved.request.release));
+  assert.equal(existsSync(switchPath), false);
+  rmSync(current);
+
   const failStart = join(f.home, 'fail-start');
   writeFileSync(failStart, 'synthetic service startup failure');
   const failed = setup(2);
@@ -70,7 +133,8 @@ test('packaged desktop setup resumes its initial server without changing a compl
   assert.match(readFileSync(join(f.home, '.local/state/alpacawork/setup.log'), 'utf8'), /Initial target did not become ready/);
   status('resume');
   const prior = f.journal();
-  assert(prior);
+  assert.deepEqual(prior, saved);
+  assert.equal(JSON.parse(readFileSync(switchPath, 'utf8')).opId, saved.request.operationId);
   rmSync(failStart);
 
   const completed = setup(0, { DISPLAY: ':fixture', SSH_CONNECTION: undefined, SSH_CLIENT: undefined, SSH_TTY: undefined });
@@ -100,8 +164,6 @@ test('packaged desktop setup resumes its initial server without changing a compl
   });
   assert.equal(cli.status, 0, cli.stderr + cli.stdout);
   assert.doesNotThrow(() => JSON.parse(cli.stdout));
-  const pending = join(f.releases, 'setup-skills.json');
-  const switchPath = join(f.releases, 'switch.json');
   const recordedSwitch = JSON.parse(readFileSync(switchPath, 'utf8'));
   // Restore the checkpoint immediately before commit, with the originally ready service now stopped.
   assert.equal((await f.native('stop', 'alpacawork.service')).status, 0);
@@ -113,20 +175,30 @@ test('packaged desktop setup resumes its initial server without changing a compl
 
   // A setup request file may still be present when the initial switch already committed.
   writeFileSync(pending, JSON.stringify(prior));
-  const protectedFiles = [pending, switchPath, join(f.home, '.config/alpacawork/installation.json'),
+  const protectedFiles = [locator, switchPath, join(f.home, '.config/alpacawork/installation.json'),
     join(f.home, '.config/systemd/user/alpacawork.service'), join(f.home, '.agents/skills/.alpacawork/installed.json'),
     join(f.home, 'fake-manager/pid.json')];
-  const snapshot = () => protectedFiles.map(path => readFileSync(path));
+  const snapshot = () => ({ files: protectedFiles.map(path => readFileSync(path)), current: readlinkSync(current) });
   const before = snapshot();
   status('installed');
-  assert.deepEqual(setup(2, { PATH: `/different/bin:${f.env.PATH}` }).payload, { installed: false, reason: 'already_installed' });
+  assert.deepEqual(f.journal(), prior, 'reading desktop status does not write');
+  const preview = await applyDeployArtifact(request, otherRelease, () => {});
+  assert.equal(preview.installed, false);
+  assert.equal(preview.reason, 'confirmation_required');
+  assert.equal(f.journal(), null);
   assert.deepEqual(snapshot(), before);
   assert.equal((await f.native('status', 'alpacawork.service')).status, 0);
 
   assert.equal((await f.native('stop', 'alpacawork.service')).status, 0);
-  status('installed');
+  const stopped = snapshot();
+  writeFileSync(pending, JSON.stringify({ ...prior, request: { ...prior.request, operationId: 'af75eeef-d7c5-4325-a350-0341e2fcefee' } }));
   assert.deepEqual(setup(2).payload, { installed: false, reason: 'already_installed' });
-  assert.deepEqual(snapshot(), before);
+  assert.notEqual(f.journal().request.operationId, prior.request.operationId);
+  writeFileSync(pending, JSON.stringify(prior));
+  status('installed');
+  assert.deepEqual(setup(2, { PATH: `/different/bin:${f.env.PATH}` }).payload, { installed: false, reason: 'already_installed' });
+  assert.equal(f.journal(), null);
+  assert.deepEqual(snapshot(), stopped);
   assert.equal((await f.native('status', 'alpacawork.service')).status, 3);
   const started = run(['start']);
   assert.equal(started.status, 0, started.stderr + started.stdout);

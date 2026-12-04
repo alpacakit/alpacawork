@@ -1,6 +1,6 @@
 import type { Caller } from '../control/authorize.js';
 /** The switch journal alone decides whether serve may open databases and start work. */
-import { existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { hasCode, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -53,7 +53,10 @@ export function loadJournal(place: { releases: string; workspace?: string }): Sw
   const path = join(place.releases, 'switch.json');
   let text: string;
   try {  text = readFileSync(path, 'utf8'); }
-  catch (cause) { if (hasCode(cause, 'ENOENT')) return null; throw new JournalReadFault(cause); }
+  catch (cause) {
+    if (hasCode(cause, 'ENOENT') && !lstatSync(path, { throwIfNoEntry: false })) return null;
+    throw new JournalReadFault(cause);
+  }
   return decodeJournal(place,text);
 }
 export class JournalUnsupportedVersion extends Error {constructor(readonly version:unknown){super('Unsupported switch journal version');}}
@@ -72,13 +75,13 @@ export function saveJournal(place: { releases: string; workspace: string }, jour
   atomicJson(join(place.releases, 'switch.json'), journal);
   if(readFileSync(join(place.releases,'switch.json'),'utf8')!==JSON.stringify(journal))throw new Error('Switch journal readback differs');
 }
-function workspaceLocation(root: string): { releases: string } | null {
+export function workspaceReleaseLocation(root: string): { releases: string } | null {
   const path = join(root, '.alpacawork/release-location.json');
   try { return z.object({ releases: z.string() }).strict().parse(JSON.parse(readFileSync(path, 'utf8'))); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+  catch (error) { if (hasCode(error, 'ENOENT') && !lstatSync(path, { throwIfNoEntry: false })) return null; throw error; }
 }
 export function workspaceJournal(root: string): SwitchJournal | null {
-  const location = workspaceLocation(root);
+  const location = workspaceReleaseLocation(root);
   if (!location) return null;
   statSync(location.releases);
   const journal = loadJournal({ releases: location.releases, workspace: resolve(root) });
@@ -87,7 +90,7 @@ export function workspaceJournal(root: string): SwitchJournal | null {
 }
 /** Read-only admission for removal; a locator without its journal remains a maintenance fault. */
 export function assertFinishedJournalRemoval(place: { releases: string; workspace: string }): void {
-  const location = workspaceLocation(place.workspace);
+  const location = workspaceReleaseLocation(place.workspace);
   if (location && realpathSync(location.releases) !== realpathSync(place.releases))
     throw new Problem(PROBLEM_CODE.conflict, 'Workspace switch journal belongs to another installation');
   const journal = loadJournal({ releases: place.releases });

@@ -97,7 +97,10 @@ export const desktopNode = defineEntryNode({ name: 'desktop', description: 'Loca
   defineEntryNode({ name: 'setup', description: 'Set up a new local server or resume its first installation after approval', endpoints: [desktopSetupEndpoint] }),
   defineEntryNode({ name: 'status', description: 'Read the local desktop installation state', endpoints: [defineEntryEndpoint(desktopStatus, {
     channels: [bindCliOptions(desktopStatus.parameters)],
-    handler: (_input: unknown, context: Context) => ({ status: initialSetupState(inspectSetup(desktopContext(context))) }),
+    handler: (_input: unknown, context: Context) => {
+      const request = desktopContext(context);
+      return { status: initialSetupState(inspectSetup(request), request.env).status };
+    },
   })] }),
 ] });
 export const desktopSetupPolicy = [desktopSetupEndpoint.handler, {

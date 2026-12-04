@@ -24,7 +24,7 @@ import { distributionCommand } from './distribution-driver.js';
 import { parseTargets, readManifest } from './package-closure.js';
 import { runMaintenance } from './maintenance-process.js';
 
-import { loadJournal as load, saveJournal as save, terminal, recovering, RECOVERY_PROTOCOL, publishRestoreIdentity, canRestorePreviousApplication, type SwitchJournal, type RecoveryGrant, workspaceJournal, releaseAdmission, newJournalVersion } from './journal.js';
+import { loadJournal as load, saveJournal as save, terminal, recovering, RECOVERY_PROTOCOL, publishRestoreIdentity, canRestorePreviousApplication, type SwitchJournal, type RecoveryGrant, workspaceJournal, workspaceReleaseLocation, releaseAdmission, newJournalVersion } from './journal.js';
 import { readUpdateRecord, controllerAlive } from './update-record.js';
 const updateFor = (releases: string, opId: string) => { const op=readUpdateRecord(releases).operation; return op?.opId===opId?op:null; };
 import { DATABASES, readGroup, readGroupReceipt, restoreGroupMember, restoreGroupFiles, applyRecoveryFloor, type inspectRecoveryFiles } from './recovery-data.js';
@@ -278,7 +278,7 @@ export async function replaceService(place: SwitchPlace, replaces: ServiceDefini
     (platform.service.observe(definition).state !== 'matching' || platform.service.unregister(definition)));
 }
 type SwitchTarget = string | { link: 'previous' } | { release: string; prepare: () => Promise<string> };
-type SwitchOptions = { opId?: string; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
+type SwitchOptions = { opId?: string; resumeInitialLocator?: true; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
 export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requested?: ReleaseKind, options: SwitchOptions = {}): Promise<Serving> {
   const { releases, service, say } = place;
   const prior = load(place);
@@ -334,7 +334,11 @@ export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requ
     // Live preflight is target-workspace-only. It includes unimported completion and uncertain input.
     let state: Inspection;
     if (initial) {
-      if (prior || workspaceJournal(place.workspace) || linkTarget(releases, 'previous') !== null || observed?.running) throw new Error('Initial switch is not stopped and unselected');
+      // Setup can prove ownership of a locator left by the first journal write while holding the release lock.
+      const unexpectedLocation = options.resumeInitialLocator
+        ? workspaceReleaseLocation(place.workspace)?.releases !== releases : workspaceJournal(place.workspace) !== null;
+      if (prior || unexpectedLocation || linkTarget(releases, 'previous') !== null || observed?.running)
+        throw new Error('Initial switch is not stopped and unselected');
       // The workspace writer and version-matched reader certify stopped DB state, independently of HTTP.
       await assertWorkspaceStopped(place.workspace);
       state = await inspect(place, target);
