@@ -5,6 +5,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
@@ -70,14 +71,23 @@ function openFirst(groups: readonly Group[]): Group[] {
   return sorted.sort((a, b) => open(a) - open(b));
 }
 
+/**
+ * One count of a state in a line of counts, after the mark its checks carry in the list, a size down to stand with
+ * the count's words; the words keep the colour the line gives them.
+ */
+export function CountOf({ status, className, children }: { status: CheckStatus; className: string; children: ReactNode }) {
+  return <span className={`inline-flex items-baseline gap-0.5 whitespace-nowrap ${className}`}>
+    <TextMark><Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} /></TextMark>{children}</span>;
+}
+
 /** "OK 4/6 · NG 1 · Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
 function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
   const parts = [
-    <span key="ok" className="whitespace-nowrap text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>,
-    summary.ng > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>,
-    summary.unchecked > 0 && <span key="unchecked" className="whitespace-nowrap text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
-    summary.excluded > 0 && <span key="excluded" className="whitespace-nowrap text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
+    <CountOf key="ok" status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>,
+    summary.ng > 0 && <CountOf key="ng" status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>,
+    summary.unchecked > 0 && <CountOf key="unchecked" status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>,
+    summary.excluded > 0 && <CountOf key="excluded" status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>,
   ].filter(Boolean);
   // Each count stays whole and the line wraps between them where a language's words do not fit the width.
   return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
@@ -89,7 +99,7 @@ function Folder({ group, alone, senders, tagged }: { group: Group; alone: boolea
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {!alone && <span className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}</div>
+      {!alone && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
 }
 
