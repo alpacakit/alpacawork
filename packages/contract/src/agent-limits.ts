@@ -52,9 +52,16 @@ export const limitWindowKind = (minutes: number | null): LimitWindow['kind'] => 
 
 export const isLimitSpent = (usedPercent: number): boolean => usedPercent >= 100;
 
+/** The exact reset instant, when known and still ahead. */
+export function futureLimitResetAt(resetsAt: string | null, now: number): number | null {
+  if (resetsAt === null) return null;
+  const at = Date.parse(resetsAt);
+  return at > now ? at : null;
+}
+
 /** A reading stays current until its known reset time. */
 export const isLimitWindowCurrent = ({ resetsAt }: Pick<LimitWindow, 'resetsAt'>, now: number): boolean =>
-  resetsAt === null || Date.parse(resetsAt) > now;
+  resetsAt === null || futureLimitResetAt(resetsAt, now) !== null;
 
 export const isLimitWindowHolding = (window: LimitWindow, now: number): boolean =>
   isLimitSpent(window.usedPercent) && isLimitWindowCurrent(window, now);

@@ -27,6 +27,7 @@ type Waiter = { command: string; resolve(value: Record<string, unknown>): void; 
 const RESPONSE_MS = 10_000, COMPACTION_MS = 15 * 60_000;
 const THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--approve | --no-approve]';
+const INPUT_UNCONFIRMED = 'Pi input processing is unconfirmed';
 const sessionId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(value);
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
@@ -329,7 +330,8 @@ export class PiRuntime implements Runtime {
       return { state: 'transferred' };
     } catch (error) {
       record.disposition = 'failed'; record.ambiguous = true;
-      record.failure = diagnosticMessage('Pi input processing is unconfirmed: ' + (error instanceof Error ? error.message : String(error)))!;
+      const detail = error instanceof Error ? error.message : String(error);
+      record.failure = diagnosticMessage(`${INPUT_UNCONFIRMED}: ${detail}`) ?? INPUT_UNCONFIRMED;
       // Failed preflight has no promised settled event (handled extensions may return immediately).
       // End this bridge through the common failure/receipt/cleanup owner instead of waiting indefinitely.
       this.io.emit({ type: 'turn.failed', error: { message: record.failure } });
@@ -361,14 +363,14 @@ export class PiRuntime implements Runtime {
     }
     failure ??= turn.inputs.find(input => input.failure)?.failure ?? null;
     if (!failure && (!turn.executions.length || turn.inputs.some(input => !input.taken || input.ambiguous)))
-      failure = 'Pi input processing is unconfirmed';
+      failure = INPUT_UNCONFIRMED;
     let usage = null;
     if (!failure) {
       this.checkState(await this.request('get_state'), false);
       usage = await this.readSessionStats();
     }
     this.turnCount++; this.lastFailed = failure !== null;
-    if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticMessage(failure)! } });
+    if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticMessage(failure) ?? 'Pi turn failed' } });
     else {
       const text = replies.join('\n\n');
       if (this.options.output) writeFileSync(this.options.output, text);

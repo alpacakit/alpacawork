@@ -41,7 +41,8 @@ export type BridgeEvent =
   | { type: 'input.uncertain'; id: string; message: string }
   | { type: 'turn.started' }
   | { type: 'turn.completed'; usage: AgentUsage | null }
-  /** The bridge translates the agent's machine-readable failure details. */
+  /** The bridge translates the agent's machine-readable failure details.
+   * Include any known usage-limit cause and reset time on this event, which owns the turn's failure. */
   | { type: 'turn.failed'; error: RunFailure }
   /** How full the main conversation is, as the agent last said (contextUpdateSchema). */
   | { type: 'context.updated'; context: ContextUpdate }

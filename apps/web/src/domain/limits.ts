@@ -1,5 +1,5 @@
 /** How the bar and its menu say an agent's plan limits (contract: agent-limits). */
-import { isLimitSpent, isLimitWindowCurrent, isLimitWindowHolding, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
+import { futureLimitResetAt, isLimitSpent, isLimitWindowCurrent, isLimitWindowHolding, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 
 /** From here a window is close to its limit, and at 100 it is spent. */
 const LIMIT_NEAR = 80;
@@ -93,29 +93,35 @@ export function windowLabel(window: LimitWindow, t: T, scoped = false): string {
     : scoped ? t("chrome:limits.window.allModels", { period }) : period;
 }
 
-/** A reset as every place says it: providers stamp one a moment before the hour ("…14:59:59.9Z"), read as that hour. */
-export const resetMinute = (resetsAt: string): number => Math.round(Date.parse(resetsAt) / 60_000) * 60_000;
+const MINUTE_MS = 60_000;
+const roundResetMinute = (at: number): number => Math.ceil(at / MINUTE_MS) * MINUTE_MS;
+
+/** A future reset rounded up for clock labels, which must never promise an earlier reset. */
+export function resetDisplayMinute(resetsAt: string | null, now: number): number | null {
+  const at = futureLimitResetAt(resetsAt, now);
+  return at === null ? null : roundResetMinute(at);
+}
 
 /** Within a day, how long until it resets; further off, the day and time it does. */
 export function resetWords(resetsAt: string | null, now: number, locale: string, t: T): string | null {
-  if (!resetsAt) return null;
-  const at = resetMinute(resetsAt), left = at - now;
-  if (!Number.isFinite(at) || left <= 0) return null;
+  const at = futureLimitResetAt(resetsAt, now);
+  if (at === null) return null;
+  const left = at - now;
   if (left < 86_400_000) {
-    const minutes = Math.max(1, Math.ceil(left / 60_000));
+    const minutes = Math.ceil(left / MINUTE_MS);
     const hours = Math.floor(minutes / 60);
     return minutes < 60 ? t("chrome:limits.reset.inMinutes", { count: minutes })
       : minutes % 60 === 0 ? t("chrome:limits.reset.inWholeHours", { hours }) : t("chrome:limits.reset.inHours", { hours, minutes: minutes % 60 });
   }
-  const when = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at);
+  const when = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(roundResetMinute(at));
   return t("chrome:limits.reset.at", { when });
 }
 
 /** Until when a spent agent stops: "Stopped until Sun 11/29 20:00"; `short` (a narrow bar) the time alone when it is back
  *  later today on this device's clock, "Until 17:13", and otherwise the day alone, "Until 11/29". */
 export function stoppedWords(window: LimitWindow, now: number, locale: string, t: T, short = false): string {
-  if (!window.resetsAt) return t("chrome:limits.stopped");
-  const at = resetMinute(window.resetsAt);
+  const at = resetDisplayMinute(window.resetsAt, now);
+  if (at === null) return t("chrome:limits.stopped");
   if (!short) return t("chrome:limits.stoppedUntil", { when: new Intl.DateTimeFormat(locale,
     { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at) });
   const today = new Date(at).toDateString() === new Date(now).toDateString();
