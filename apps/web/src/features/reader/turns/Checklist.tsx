@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
+import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -52,7 +53,7 @@ export const TaskChecklist = memo(function TaskChecklist({ taskId, projectId, la
       <h3 className="m-0 flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-md font-semibold">{t("turns.checklist.title")}{list && <span className="text-xs font-normal text-soft"><Tally summary={list.summary} /></span>}</h3>
       <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
         onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-        className="-my-[calc((--spacing(8)-1lh)/2)] -me-1.5 inline-flex size-8 flex-none items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:size-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        className={`${HEAD_MARK} -my-[calc((--spacing(8)-1lh)/2)] -me-1.5 inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
         <Icon name="book" className="size-4" /></button></div>
     {list ? <>{behind && failure}
       <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} alone={list.groups.length === 1} senders={list.senders} tagged={madeMarked(list)} />)}</ul></>
