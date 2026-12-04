@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react';
-import { duration, easing, reducedMotion } from '@/lib/motion';
+import { duration, easing, frameClock, reducedMotion } from '@/lib/motion';
 import { answerFace, chipKey, chipSelector, desktopAnswers, slideChips, stopAnswerChips } from '@/features/coordinator/editor/answer-chips';
 import { clamp, endOf, lengthFor, resting, retarget, sampleAt, transition, type Leg, type Sample } from './answer-cue-motion';
 import { become, boxOf, draw, lookOf, shapeOf, stillOf, type Look, type Shape } from './answer-cue-view';
@@ -9,7 +9,7 @@ type Frame = { sample: Sample; at: number };
 type Session = {
   source: symbol; press: Press; frameId: number; waiting: number; view: Shape | null; leaving: HTMLElement | null;
   leavingFade: { at: number; opacity: number } | null; hidden: HTMLStyleElement | null; chip: { box: ReturnType<typeof boxOf>; look: Look } | null;
-  leg: Leg | null; start: number; last: Frame | null; previous: Frame | null; answer: string | null;
+  leg: Leg | null; start: number; last: Frame | null; previous: Frame | null; answer: string | null; clock: ((stamp: number) => number) | null;
 };
 
 /** One shape per question across the reader and time notes. Each press changes only its destination and source. */
@@ -76,7 +76,7 @@ class AnswerCues {
     const face = answerFace(press.task, press.question, press.n);
     const session: Session = { source, press, frameId: 0, waiting: 0, view: null, leaving: null, leavingFade: null, hidden: null,
       chip: face ? { box: boxOf(face), look: lookOf(face) } : null,
-      leg: null, start: 0, last: null, previous: null, answer: null };
+      leg: null, start: 0, last: null, previous: null, answer: null, clock: null };
     this.sessions.set(key, session);
     this.watch();
     if (!reducedMotion()) {
@@ -97,7 +97,7 @@ class AnswerCues {
     session.hidden = style;
   }
 
-  private step(key: string, session: Session, now: number) {
+  private step(key: string, session: Session, stamp: number) {
     const { press } = session;
     if (!press.button.isConnected) { this.finish(key, session); return; }
     const face = answerFace(press.task, press.question, press.n, press.answer);
@@ -117,7 +117,8 @@ class AnswerCues {
       }
       this.finish(key, session); return;
     }
-    const toward = press.adds ? 1 : 0;
+    const now = session.clock?.(stamp) ?? stamp, toward = press.adds ? 1 : 0;
+    session.clock ??= frameClock(stamp);
     const to = press.adds ? destination! : boxOf(press.button);
     // Read the old chip before creating or drawing the flight, which changes layout.
     const leavingSize = session.leaving && !session.leavingFade
@@ -128,6 +129,8 @@ class AnswerCues {
       const chip = press.adds ? lookOf(face!) : session.chip?.look;
       if (!from || !chip) { this.finish(key, session); return; }
       session.view = shapeOf(key, lookOf(press.button), chip);
+      // The shape already holds this answer's chip: it is not read again below.
+      if (press.adds) session.answer = press.answer;
       session.leg = { from: resting(from, press.adds ? 0 : 1), toward, velocity: null, correction: null, length: lengthFor(duration('slow'), from, to) };
       session.start = now;
     } else if (action === 'turn' || action === 'retarget') {

@@ -1,4 +1,4 @@
-import { reducedMotion } from "@/lib/motion";
+import { frameClock, reducedMotion } from "@/lib/motion";
 
 /** How fast a moved goal is caught up with (per second): a critically damped approach, soft and never overshooting. */
 const CATCH = 20;
@@ -64,7 +64,7 @@ export function scrollReport(target: HTMLElement, block: "start" | "center", lan
   const area = target.closest<HTMLElement>("[data-reader-content]");
   if (!area) { landed?.(); return; }
   pending.get(area)?.();
-  let path: ReturnType<typeof glide> | null = null, written = area.scrollTop, stood = Number.NaN, frame = 0, over = false, clock = Number.NEGATIVE_INFINITY, began = 0;
+  let path: ReturnType<typeof glide> | null = null, written = area.scrollTop, stood = Number.NaN, frame = 0, over = false, clock: ((stamp: number) => number) | null = null, began = 0;
   const stop = () => {
     if (over) return;
     over = true;
@@ -75,8 +75,9 @@ export function scrollReport(target: HTMLElement, block: "start" | "center", lan
   };
   const step = (time: number) => {
     if (!target.isConnected) { stop(); return; }
-    // Each frame is a frame later, even where frames are called with no time between them.
-    const now = clock = time > clock ? time : clock + 1000 / 60;
+    // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
+    const now = clock?.(time) ?? time;
+    clock ??= frameClock(time);
     const goal = landing(area, target, block);
     // It stood on the goal last frame, and the goal stayed there: the jump is over.
     if (Math.abs(goal - stood) < 0.5 && Math.abs(area.scrollTop - goal) < 1) { stop(); return; }
