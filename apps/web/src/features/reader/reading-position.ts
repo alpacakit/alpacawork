@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { layoutTop } from "@/lib/reading-scroll";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
@@ -36,12 +37,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         padding ??= getComputedStyle(area).paddingBottom;
         area.style.paddingBottom = `calc(${padding} + ${lent}px)`;
       } else area.style.removeProperty("padding-bottom");
-    };
-    // Layout offsets ignore the report list's transition transforms.
-    const layoutTop = (element: HTMLElement) => {
-      let top = 0;
-      for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
-      return top;
     };
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     const remember = (scrollTop: number) => {

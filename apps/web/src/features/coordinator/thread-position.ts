@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { onReadingMove } from '@/features/reader/reading-move';
 import { glideReading, reducedMotion } from '@/lib/motion';
+import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
 
@@ -11,12 +12,6 @@ const OVER_MESSAGE = 8;
 const IN_HAND_AFTER = 400;
 // A turn's work line and its open steps are read too: a reader there is kept there as the words above it change.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
-/** Layout coordinates ignore the entrance animations on the card and its messages. */
-function layoutTop(element: HTMLElement): number {
-  let top = 0;
-  for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
-  return top;
-}
 type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: () => void; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
 const positions = new WeakMap<HTMLElement, Position>();
 const positionOf = (thread: HTMLElement) => {
