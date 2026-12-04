@@ -481,7 +481,7 @@
       "timeZone": "Fuso horário",
       "updateConfirm": "Confirmar antes de atualizar",
       "howItWorks": "Botão Como funciona",
-      "howItWorksHelp": "Mostra no topo da tela um botão que explica quem faz o quê."
+      "howItWorksHelp": "Mostra no topo da tela um botão que explica quem faz o quê. Vale só para este navegador."
     },
     "scope": {
       "server": "Vale para todos que usam este servidor."

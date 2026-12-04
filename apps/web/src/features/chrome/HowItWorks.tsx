@@ -26,10 +26,12 @@ export function HowItWorksButton() {
   const trigger = useRef<HTMLButtonElement>(null);
   if (!shown) return null;
   return <>
+    {/* In a narrow bar only the icon, so the project's name keeps its room; the name stays in the label and tooltip. */}
     <Button ref={trigger} variant="ghost" data-how-it-works aria-haspopup="dialog" aria-expanded={open}
+      aria-label={t("howItWorks.button")} title={t("howItWorks.button")}
       onClick={() => setOpen(value => !value)} className="flex-none gap-1.5 px-2 text-muted">
       <Icon name="info" className="size-4" />
-      <span className="text-sm">{t("howItWorks.button")}</span>
+      <span className="hidden text-sm @min-[48rem]:inline">{t("howItWorks.button")}</span>
     </Button>
     {open && <HowItWorksPopup anchorRef={trigger} onClose={() => setOpen(false)} />}
   </>;

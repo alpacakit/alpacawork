@@ -467,7 +467,7 @@
       "timeZone": "时区",
       "updateConfirm": "更新前确认",
       "howItWorks": "工作方式按钮",
-      "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。"
+      "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。仅对此浏览器生效。"
     },
     "scope": {
       "server": "适用于使用此服务器的所有人。"
