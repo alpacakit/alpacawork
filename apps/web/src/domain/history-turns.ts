@@ -231,8 +231,7 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
 
 /**
  * A place on a turn's rail, newest first. Each says whether it handed what it says on to what is right above it
- * (`hands`: its line runs up to that with a head) and whether what is right under it handed it what it says (`fed`:
- * its line stops short there, for that head).
+ * (`hands`): then that row says who took it up, and it need not say again who it went to.
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which ones
  * (`answering`, questionKey: one message can answer several), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
@@ -240,7 +239,7 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * Coordinator's row right above your words. The turn's work (`work`) is the owner's row of its own, from `at`: under
  * the report or question it produced, or, until one comes, above the record it is of.
  */
-export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 
 /** A question by its Task and its ID: what an answer names (its `answers`). */
@@ -284,11 +283,10 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
   const hands = items.map((each, at) => { const above = items[at - 1];
     return at > 0 && handedUp(flows[at]!, flows[at - 1]!) || each.part === "reply" && above?.part === "record" && above.passed; });
   return items.map((each, at): RailPlace => {
-    const joins = { hands: hands[at]!, fed: !!hands[at + 1] };
     // The work starts when what is right under it handed it on, else when the turn did.
-    if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
-    if (each.part === "reply") return { part: each.part, row: each.row, ...joins };
-    return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, ...joins,
+    if (each.part === "work") return { part: each.part, row: each.row, hands: hands[at]!, at: hands[at + 1] && items[at + 1]?.row?.report.at || turn.head?.from || "" };
+    if (each.part === "reply") return { part: each.part, row: each.row, hands: hands[at]! };
+    return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, hands: hands[at]!,
       endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };
   });
 }
@@ -301,12 +299,11 @@ export function endsAbove(row: HistoryRow, over: { row: HistoryRow | null; answe
   return ended === "confirmed" ? over?.row?.report.kind === "confirm" : ended === "answered" && answeredAbove(row, over);
 }
 /**
- * Where a turn meets the one above it in its day: whether its first place is a question whose answer is the foot of
- * that turn (`foot`), so it hands up to it with no room between; and so, how its first place stands (`first`: handing
- * up, and not saying again who answered it).
+ * A turn's rail under the turn above it in its day: when its first place is a question whose answer is the foot of that
+ * turn (`foot`), that answer took it up, so it does not say again who it went to (`hands`) nor how it ended (`endAbove`).
  */
-export function meetAbove(rail: readonly RailPlace[], foot: RailPlace | undefined): { crosses: boolean; first: RailPlace | undefined } {
-  const first = rail[0];
-  if (first?.part !== "record" || foot?.part !== "record" || !answeredAbove(first.row, foot)) return { crosses: false, first };
-  return { crosses: true, first: { ...first, hands: true, endAbove: endsAbove(first.row, foot) } };
+export function meetAbove(rail: readonly RailPlace[], foot: RailPlace | undefined): readonly RailPlace[] {
+  const [first, ...rest] = rail;
+  if (first?.part !== "record" || foot?.part !== "record" || !answeredAbove(first.row, foot)) return rail;
+  return [{ ...first, hands: true, endAbove: endsAbove(first.row, foot) }, ...rest];
 }

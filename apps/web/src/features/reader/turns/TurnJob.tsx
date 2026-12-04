@@ -134,7 +134,8 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
     {text && !(shown && replacesPreview) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm text-row-words ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
-  return <li className="turn-row relative min-w-0 rounded-sm pl-(--turn-words) hover:bg-hover"
+  // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
+  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
@@ -189,7 +190,7 @@ function Whole({ job, part, home, reading, close, say }: {
       const row = event.currentTarget.closest("li"), body = event.currentTarget.closest("[data-disclosure-body]");
       close();
       onArrival(body, () => row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }));
-    }} className="mt-2 min-h-8 rounded-sm px-1 text-xs text-soft hover:bg-hover hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}
+    }} className="mt-2 min-h-8 rounded-sm px-1 text-xs text-soft hover:bg-(--card-hover) hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}
   </DetailBody>;
 }
 

@@ -46,22 +46,20 @@ function FeedLine({ row }: { row: number }) {
 }
 
 /**
- * A turn's work as it stands (TurnWork): its heading over its columns, a line for its owner, then two for each of its other agents
- * (`rows` in all; `folded`: the head of the next under them). Its heights are TurnWork's own, and turnWorkRoom's sum.
+ * A turn's work as it stands (TurnWork): its heading over its columns, a line for each of its agents (`rows`), then the
+ * first line of the work under them. Its heights are TurnWork's own, and turnWorkRoom's sum.
  */
-function TurnWorkFace({ rows = 2, folded = false }: { rows?: number; folded?: boolean }) {
+function TurnWorkFace({ rows = 2 }: { rows?: number }) {
   return <div className="flex flex-col">
     <div className="flex h-14.5 items-end gap-3 px-4 pb-3 narrow:px-3 @xl:h-10"><div className="flex flex-1 flex-col items-start gap-2 @xl:flex-row @xl:items-center @xl:gap-3"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
-    {Array.from({ length: rows + (folded ? 1 : 0) }, (_, row) => <div key={row} className={cn("flex flex-col gap-2.5 overflow-clip border-t border-rule px-4 pt-3.5 narrow:px-3",
-      row === 0 ? "h-9.75 narrow:h-11.25" : row < rows ? "h-15.75" : "h-9 opacity-50")}>
-      <div className="flex items-center gap-2"><Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>
-      {row > 0 && row < rows && <Bar className={cn("ml-4.5 h-3", length(row + 1))} />}</div>)}
+    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex h-9.25 items-center gap-2 border-t border-rule px-4 narrow:px-3">
+      <Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>)}
     <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
   </div>;
 }
 /** The same room with nothing drawn in it, inside an @container as wide. */
-export const turnWorkRoom = (rows: number, folded: boolean) => ({ className: "h-[calc(var(--room)+137px)] @xl:h-[calc(var(--room)+119px)] narrow:h-[calc(var(--room)+147px)]",
-  style: { "--room": `${(rows - 1) * 63 + (folded ? 36 : 0)}px` } as CSSProperties });
+export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
+  style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = () => <div className="flex h-10 items-center px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
@@ -167,7 +165,7 @@ const SHAPES = {
     <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
-  turnWork: (rows = 2, folded = false) => <TurnWorkFace rows={rows} folded={folded} />,
+  turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
   // The Task's figures at the head of its History.
   figures: () => <div className="flex h-10.75 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
@@ -221,12 +219,12 @@ export function useWaitFrom() {
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, folded, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
+export function RegionSkeleton({ shape, rows, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; className?: string; waitFrom?: number }) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows, folded) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
   </div>;
 }

@@ -466,8 +466,6 @@
     },
     "and": ", ",
     "anew": "Started a new conversation",
-    "anewTimes_one": "{{count}} new conversation",
-    "anewTimes_other": "{{count}} new conversations",
     "asked": {
       "none": "Asked"
     },
@@ -495,8 +493,6 @@
       "agent": " (by the agent)",
       "asked": " (on request)"
     },
-    "compactedTimes_one": "Compacted {{count}} time",
-    "compactedTimes_other": "Compacted {{count}} times",
     "end": {
       "adopted": "Adopted",
       "dropped": "Set aside",
@@ -506,8 +502,6 @@
       "sentBack": "Sent back again",
       "working": "Being fixed"
     },
-    "everyone": "See everyone's work together",
-    "everyoneOne": "See the work together",
     "field": {
       "conditions": "the done conditions",
       "forbidden": "what is forbidden",
@@ -574,8 +568,6 @@
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },
-    "moreRequests_one": " (and {{count}} more request)",
-    "moreRequests_other": " (and {{count}} more requests)",
     "moreSeats_one": "Show {{count}} more agent",
     "moreSeats_other": "Show {{count}} more agents",
     "noted": ": {{note}}",

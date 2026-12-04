@@ -448,7 +448,6 @@
     },
     "and": "、",
     "anew": "以新对话开始",
-    "anewTimes_other": "以新对话开始 {{count}} 次",
     "asked": {
       "none": "请求"
     },
@@ -476,7 +475,6 @@
       "agent": "（由 AI 自动）",
       "asked": "（按请求）"
     },
-    "compactedTimes_other": "对话压缩 {{count}} 次",
     "end": {
       "adopted": "采用",
       "dropped": "不采用",
@@ -486,8 +484,6 @@
       "sentBack": "再次退回",
       "working": "正在修改"
     },
-    "everyone": "一起查看所有人的工作",
-    "everyoneOne": "一起查看工作",
     "field": {
       "conditions": "完成条件",
       "forbidden": "禁止事项",
@@ -541,7 +537,6 @@
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },
-    "moreRequests_other": "（另有 {{count}} 项请求）",
     "moreSeats_other": "显示其他负责者（{{count}}）",
     "noted": "：{{note}}",
     "nothing": "没有工作记录",
