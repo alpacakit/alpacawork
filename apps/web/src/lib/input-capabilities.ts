@@ -29,4 +29,3 @@ export const subscribeInstalledApp = (onChange: () => void) => {
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 };
-export const useInstalledApp = () => useSyncExternalStore(subscribeInstalledApp, isInstalledApp);

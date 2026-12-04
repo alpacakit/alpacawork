@@ -8,7 +8,7 @@ import { useCloseOnBack } from "@/lib/close-on-back";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
 import { leaveSheet, sheetLanding, sheetMotion } from "@/lib/sheet-motion";
-import { listenSheetPress, pullsFrom, type SheetPress } from "@/lib/sheet-press";
+import { listenSheetGrip, type SheetPress } from "@/lib/sheet-press";
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
@@ -223,7 +223,7 @@ function Sheet({
  * Let go, it closes (`away`, leaving at the finger's speed) where sheetLanding sends a sheet away, else goes back up.
  */
 function listenToHand(surface: HTMLElement, away: () => void) {
-  const motion = sheetMotion(surface, { most: () => surface.getBoundingClientRect().height, bottom: () => innerHeight, stand: () => innerHeight });
+  const motion = sheetMotion(surface, { most: () => surface.getBoundingClientRect().height });
   const unpin = () => { surface.style.height = ""; };
   const press = (pull: boolean): SheetPress => ({
     pull,
@@ -242,9 +242,6 @@ function listenToHand(surface: HTMLElement, away: () => void) {
       };
     },
   });
-  const stop = listenSheetPress(surface, (event, target) => {
-    if (target.closest("[data-task-sheet-grab]")) return target.closest("input, textarea, [contenteditable=true]") ? null : { press: press(false), capture: surface };
-    return pullsFrom(event, target, surface) ? { press: press(true), capture: surface } : null;
-  });
+  const stop = listenSheetGrip(surface, press);
   return () => { stop(); unpin(); };
 }

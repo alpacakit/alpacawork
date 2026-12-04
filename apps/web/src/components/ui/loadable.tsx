@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfflineShown } from "@/data/reach";
-import { cn } from "@/lib/utils";
 import { Message, type MessageSize } from "./message";
 import { describeProblem, issueText, problemText } from "@/features/forms/problem-text";
 import { ApiError } from "@/data/client";

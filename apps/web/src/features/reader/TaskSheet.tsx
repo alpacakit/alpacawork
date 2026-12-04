@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { duration, easing, reducedMotion } from "@/lib/motion";
-import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
+import { listenSheetGrip } from "@/lib/sheet-press";
 import { leaveSheet, sheetHand, sheetMotion } from "@/lib/sheet-motion";
 import { fingerMark, offerWhileFree, playSteps, sheetShowWay, SHOW_STEPS } from "@/lib/show-how";
 import { setSheetShare, SHARE_RANGE, sheetShare, useSheetCover } from "@/state/sheets";
@@ -79,7 +79,7 @@ export function useSheetMotion({ whole, onWhole, onAway, rising, on = true }: {
 
   const stand = () => latest.current.whole ? innerHeight : sheetShare.get() * innerHeight;
   const motion = useRef<ReturnType<typeof sheetMotion> | null>(null);
-  const moving = () => motion.current ??= sheetMotion(frame.current!, { most: () => innerHeight, bottom: () => innerHeight, stand });
+  const moving = () => motion.current ??= sheetMotion(frame.current!, { stand });
   const settle = (height: number, then: () => void, fit: () => number = () => height, speed?: number) => moving().settle(height, then, fit, speed);
   const toWhole = (speed?: number) => settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed);
   const toShare = (height: number, remember = true, speed?: number) => {
@@ -92,7 +92,7 @@ export function useSheetMotion({ whole, onWhole, onAway, rising, on = true }: {
   const away = (speed?: number) => { sent.current = speed; latest.current.onAway(); };
 
   /** Every marked grip sizes the sheet, and so does a finger going down from the top of what it shows (`pull`). */
-  const press = (pull = false) => sheetHand(moving(), { pull, stand, rests: () => [innerHeight * SHARE_RANGE[0], innerHeight * SHARE_RANGE[1]],
+  const press = (pull: boolean) => sheetHand(moving(), { pull, stand, rests: () => [innerHeight * SHARE_RANGE[0], innerHeight * SHARE_RANGE[1]],
     land: (landing, speed) => landing.to === "whole" ? toWhole(speed) : landing.to === "away" ? away(speed) : toShare(landing.height, true, speed) });
 
   // Every press on the sheet comes here, the one place it is listened to (what a portal draws over it is not the
@@ -101,13 +101,7 @@ export function useSheetMotion({ whole, onWhole, onAway, rising, on = true }: {
   useEffect(() => {
     const el = frame.current;
     if (!el || !on) return;
-    const stop = listenSheetPress(el, (event, target) => {
-      const grab = target.closest<HTMLElement>("[data-task-sheet-grab]");
-      // Held, the press is the sheet's alone: captured by the sheet, what it shows (the card's swipe) hears no more of it.
-      if (grab) return target.closest("input, textarea, [contenteditable=true]") ? null : { press: press(), capture: el };
-      // From what it shows, a finger going down from its top is the grip's hand too, once it goes down (pull).
-      return pullsFrom(event, target, el) ? { press: press(true), capture: el } : null;
-    });
+    const stop = listenSheetGrip(el, press);
     return () => { stop(); motion.current?.stop(); };
   }, [on]);
 

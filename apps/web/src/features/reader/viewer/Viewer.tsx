@@ -210,12 +210,12 @@ function useSlideAway() {
   const surface = inside?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null;
   useLayoutEffect(() => {
     if (!surface) return;
-    const motion = sheetMotion(surface, { most: () => innerHeight, bottom: () => innerHeight, stand: () => innerHeight });
+    const motion = sheetMotion(surface);
     // Back at rest it takes the screen's height again as it changes (h-dvh), not the height it was let go at.
     const whole = () => { surface.style.height = ""; };
     const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
       land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
-    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? { press: hand, capture: surface } : null);
+    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? hand : null);
     return () => {
       // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
       if (!useViewStore.getState().view && matchMedia(NARROW_QUERY).matches) leaveSheet(surface, sent.current);
