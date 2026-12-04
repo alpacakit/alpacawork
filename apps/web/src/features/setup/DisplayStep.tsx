@@ -93,9 +93,9 @@ function ThemeChoice() {
 
 /** A page in miniature, in the theme's own ground, panel and text; the system theme shows light and dark side by side. */
 function ThemePicture({ theme }: { theme: string }) {
-  const page = (dark: boolean) => <span className={cn("flex flex-1 items-end p-1.5", dark ? "bg-[#07090c]" : "bg-[#f4f6f9]")}>
-    <span className={cn("flex h-3/4 w-full flex-col gap-1 rounded-t-sm p-1.5", dark ? "bg-[oklch(24.5%_0.007_260)]" : "bg-[oklch(99.7%_0.005_260)]")}>
-      <span className={cn("block h-1 w-3/5 rounded-full", dark ? "bg-[oklch(95%_0.005_260)]" : "bg-[oklch(21%_0.006_260)]")} />
+  const page = (dark: boolean) => <span className={cn("flex flex-1 items-end p-1.5", dark ? "bg-[#07090c]" : "bg-[#ebeff7]")}>
+    <span className={cn("flex h-3/4 w-full flex-col gap-1 rounded-t-sm p-1.5", dark ? "bg-[oklch(24.5%_0.007_260)]" : "bg-[oklch(100%_0_0)]")}>
+      <span className={cn("block h-1 w-3/5 rounded-full", dark ? "bg-[oklch(95%_0.005_260)]" : "bg-[oklch(18%_0.015_265)]")} />
       <span className={cn("block h-1 w-4/5 rounded-full", dark ? "bg-[oklch(50%_0.006_260)]" : "bg-[oklch(80%_0.006_260)]")} />
     </span>
   </span>;
