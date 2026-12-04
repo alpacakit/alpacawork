@@ -44,22 +44,24 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   // The switches start from config.yaml's `enabled` once the check has answered.
   const [on, setOn] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
-  const firstSeen = useRef<Record<string, StartAgent["status"]>>({});
+  // What the last check that answered said of each row: a switch changes only on its way from unusable to usable.
+  const lastSeen = useRef<Record<string, StartAgent["status"]>>({});
   useEffect(() => {
     if (!drafts || status.isPending) return;
+    const seenBefore = { ...lastSeen.current };
+    for (const row of rows) if (row.status !== "checking") lastSeen.current[row.name] = row.status;
     // A row the latest check no longer lists keeps its switch, so it comes back as the person left it.
     setOn(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
       if (row.status === "checking") return [row.name, before[row.name] ?? false];
-      const was = firstSeen.current[row.name];
-      firstSeen.current[row.name] ??= row.status;
+      const was = seenBefore[row.name];
       if (!canWork(row)) return [row.name, false];
       // At first, config.yaml's choice; a kind it does not list starts on only when it is signed in.
       if (was === undefined) return [row.name, row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready"];
-      // One that became usable after the first look (signed in, or installed, then checked again) is switched on.
-      return [row.name, canWork({ status: was }) ? before[row.name] ?? true : before[row.name] || was === "signedOut" || was === "missing"];
+      // One that has just become usable (signed in, or installed, then checked again) is switched on; otherwise the person's choice stays.
+      return [row.name, canWork({ status: was }) ? before[row.name] ?? true : true];
     })) }));
   }, [drafts, rows]);
-  const initialized = rows.every(row => row.status !== "checking" && firstSeen.current[row.name] !== undefined);
+  const initialized = rows.every(row => row.status !== "checking" && lastSeen.current[row.name] !== undefined);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
   const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
   const usable = usableAgents(rows, on);

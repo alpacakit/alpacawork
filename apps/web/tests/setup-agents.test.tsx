@@ -121,3 +121,29 @@ describe('leaving the agents step', () => {
     expect(parse(given.saved[0]!.agents).agents.codex.enabled).toBe(false);
   });
 });
+
+describe('checking the agents again', () => {
+  it('keeps an agent switched off after it became usable, however often the list is checked again', async () => {
+    // Grok is installed while the step is open; Claude Code's CLI is still missing, so the step keeps offering a check.
+    given.settings = { data: { hash: 'b'.repeat(64), agentsText: 'agents:\n  codex: {}\n  grok: {}\n  claude: {}\n', agents: {}, catalog: [],
+      limits: { ...DEFAULT_LIMITS } } };
+    const check = (grok: AgentAvailability['status'], isFetching = false) =>
+      ({ data: { availability: { codex: seen('ready'), grok: seen(grok), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
+    given.status = check('not_found');
+    const step = () => <QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></QueryClientProvider>;
+    const view = render(step());
+    await waitFor(() => expect(view.container.querySelector('[data-setup-agent="grok"]')?.getAttribute('data-setup-agent-status')).toBe('missing'));
+    const recheck = (grok: AgentAvailability['status']) => {
+      given.status = check(grok, true); view.rerender(step());
+      given.status = check(grok); view.rerender(step());
+    };
+    const grokSwitch = () => view.container.querySelector<HTMLButtonElement>('[data-setup-agent="grok"] [role="switch"]')!;
+    recheck('ready');
+    await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(grokSwitch());
+    await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe('false'));
+    recheck('ready');
+    await waitFor(() => expect(view.container.querySelector('[data-setup-recheck]')).not.toBeNull());
+    expect(grokSwitch().getAttribute('aria-checked')).toBe('false');
+  });
+});
