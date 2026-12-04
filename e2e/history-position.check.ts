@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import type { TaskHistoryDTO } from '@alpacawork/contract/control';
+import { HISTORY_WINDOW_SIZE, taskHistoryWindowSchema, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 import { startServer } from './fixture/server.ts';
 import { test as base, expect, openReference, settleMotion } from './fixtures.ts';
 import { historyReferenceId, seedHistoryRequest } from './fixture/history-request.ts';
@@ -85,7 +85,7 @@ test('F5: the same instruction URL reloads the acquired row and read position at
   await page.goto(url(runtime.origin));
   const before = await readTarget(page);
   await page.screenshot({ path: info.outputPath('before-reload.png') });
-  const first = await (await page.request.get(`${runtime.origin}/api/task/history?task=T9001&limit=80`)).json() as TaskHistoryDTO;
+  const first = await readWindow(page, runtime.origin);
   expect(first.events.some(event => event.id === id)).toBe(false);
   const countBefore = requests.length;
   await reloadWithoutReadCheckpoint(page);
@@ -103,21 +103,28 @@ test('F5: the same instruction URL reloads the acquired row and read position at
   await info.attach('history-requests', { body: JSON.stringify(requests), contentType: 'application/json' });
 });
 
-async function allEvents(page: Page, origin: string, after?: string) {
-  const events: TaskHistoryDTO['events'] = [];
+async function readWindow(page: Page, origin: string, before?: string) {
+  const address = new URL('/api/task/history?task=T9001', origin);
+  if (before) {
+    address.searchParams.set('mode', 'older');
+    address.searchParams.set('before', before);
+    address.searchParams.set('limit', String(HISTORY_WINDOW_SIZE));
+  } else address.searchParams.set('mode', 'latest');
+  const response = await page.request.get(address.href);
+  expect(response.ok()).toBe(true);
+  return taskHistoryWindowSchema.parse(await response.json());
+}
+
+async function allEvents(page: Page, origin: string) {
+  const events: TaskHistoryWindowDTO['events'] = [];
   let before: string | null = null, pages = 0;
   do {
-    const address = new URL('/api/task/history?task=T9001&children=1&limit=80', origin);
-    if (before) address.searchParams.set('before', before);
-    if (after) address.searchParams.set('after', after);
-    const response = await page.request.get(address.href);
-    expect(response.ok()).toBe(true);
-    const result = await response.json() as TaskHistoryDTO;
-    events.push(...result.events); before = result.nextBefore; pages++;
+    const result = await readWindow(page, origin, before ?? undefined);
+    events.push(...result.events); before = result.hasOlder ? result.oldestKey : null; pages++;
   } while (before);
   return { events, pages };
 }
-const identity = (event: TaskHistoryDTO['events'][number]) => event.kind === 'request' ? `request:${event.id}`
+const identity = (event: TaskHistoryWindowDTO['events'][number]) => event.kind === 'request' ? `request:${event.id}`
   : event.kind === 'dialogue' ? `dialogue:${event.taskId}:${event.id}`
   : event.kind === 'error' && event.state === null ? `run:${event.id}:finished` : `log:${event.taskId}:${event.id}`;
 async function sameOrder(page: Page, origin: string) {
