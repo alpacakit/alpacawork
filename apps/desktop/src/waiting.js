@@ -76,7 +76,6 @@ async function attempt() {
 }
 
 function retryNow() {
-  announceNext = true;
   if (trying) {
     retryRequested = true;
   } else {
@@ -84,8 +83,13 @@ function retryNow() {
   }
 }
 
-retry.addEventListener('click', retryNow);
-window.addEventListener('alpacawork:retry-connection', retryNow);
+function retryFromUser() {
+  announceNext = true;
+  retryNow();
+}
+
+retry.addEventListener('click', retryFromUser);
+window.addEventListener('alpacawork:retry-connection', retryFromUser);
 window.addEventListener('online', retryNow);
 
 settings.addEventListener('click', async () => {
