@@ -503,11 +503,9 @@
       "only": "仅显示 {{who}}"
     },
     "head": {
-      "asked": "<v>{{at}}</v> 的请求",
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
-      "toReport": "从请求到报告 {{time}}",
-      "working": "工作中"
+      "toReport": "从请求到报告 {{time}}"
     },
     "instructionWork": "查看之后的工作",
     "list": {

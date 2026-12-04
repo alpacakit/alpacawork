@@ -716,7 +716,7 @@ test("the working row keeps a selection of its words, opens on Space, and lists 
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
-test("the work going on stands in its turn, under the turn's divider, as the owner's row the instruction hands up to", async () => {
+test("the work going on stands at the top of its turn, as the owner's row the instruction hands up to", async () => {
   await inEnglish();
   const turn = (part: "ask" | "covered") => ({ key: "D1", part });
   const events = historyFixture([
@@ -728,7 +728,7 @@ test("the work going on stands in its turn, under the turn's divider, as the own
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
-  // Nothing of it stands over the turns: it is the top of its turn, right under the divider, and the instruction under it hands up to it.
+  // Nothing of it stands over the turns: it is the top of its turn, and the instruction under it hands up to it.
   expect(document.querySelectorAll("[data-working-row]")).toHaveLength(1);
   expect(card.parentElement!.firstElementChild).toBe(card);
   expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
@@ -742,9 +742,8 @@ test("the work going on stands in its turn, under the turn's divider, as the own
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
-  // The divider says when it was asked; that it is at work and for how long, the card says once.
-  const divider = card.closest("li[data-turn]")!.querySelector<HTMLElement>("[data-turn-head]")!;
-  expect(divider.textContent).not.toContain("Working");
+  // That it is at work and for how long, the card says; nothing over the turn says it again.
+  expect(card.closest("li[data-turn]")!.querySelector("[data-turn-head]")).toBeNull();
   expect(card.querySelector("[data-working-person]")).not.toBeNull();
   // Its way to the whole work is the work's details, not the words the rows under it already say.
   await waitFor(() => expect(card.querySelector("[data-live-flow]")?.textContent ?? "").not.toContain("Snippets are not saved"));

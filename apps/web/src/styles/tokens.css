@@ -114,6 +114,10 @@
      and Tasks in grey, told apart by their mark. */
   --party-you: oklch(50% 0.09 195);
   --party-coordinator: oklch(52% 0.13 320);
+  /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
+     Soft words keep 4.5:1 on both. */
+  --you-ground: oklch(95.5% 0.018 195);
+  --you-hover: oklch(93% 0.025 195);
   /* How much of its party's colour a line of History's lanes has over its ground (LaneTrack): enough to be followed
      from its dot to its head, and under the dots, which have it full. A little less on the dark ground, where it stands
      out sooner. `--lane-guide`: the faint line of a lane nothing runs on, always weaker than a line that carries. */
@@ -191,6 +195,9 @@
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
   --party-coordinator: oklch(78% 0.11 320);
+  /* Bluer and a step lighter than the work's box (--hover), so the two never read as one. */
+  --you-ground: oklch(31.5% 0.038 200);
+  --you-hover: oklch(34% 0.045 200);
   --lane-strength: 70%;
   --lane-guide: color-mix(in oklab, var(--ink) 13%, transparent);
   --scrim: #000;
@@ -229,6 +236,8 @@
   --color-lit-line: var(--lit-line);
   --color-rule: var(--rule);
   --color-hover: var(--hover);
+  --color-you-ground: var(--you-ground);
+  --color-you-hover: var(--you-hover);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);

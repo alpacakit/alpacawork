@@ -544,11 +544,9 @@
       "only": "Mostrar solo {{who}}"
     },
     "head": {
-      "asked": "Solicitud de las <v>{{at}}</v>",
       "since": "Desde la solicitud: {{time}}",
       "toQuestion": "De la solicitud a la pregunta: {{time}}",
-      "toReport": "De la solicitud al informe: {{time}}",
-      "working": "Trabajando"
+      "toReport": "De la solicitud al informe: {{time}}"
     },
     "instructionWork": "Ver el trabajo que siguió",
     "list": {

@@ -47,19 +47,12 @@ async function twoTurns({ live = false } = {}) {
   return { row, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
 }
 
-test("a turn's divider says only when it was asked; how long the turn took and its tokens stand under the record it ended with", async () => {
+test("no line stands between turns; how long a turn took and its tokens stand under the record it ended with", async () => {
   const { row, turn } = await twoTurns();
-  const head = turn("D1").querySelector<HTMLElement>(":scope > [data-turn-head]")!;
-  // One line: the rule first (it takes the room left and gives way first), then when it was asked, set to the right.
-  const line = head.querySelector<HTMLElement>(":scope > p")!;
-  expect(head.querySelectorAll(":scope > p")).toHaveLength(1);
-  expect([...line.children].map(part => part.hasAttribute("data-turn-rule") ? "rule" : "words")).toEqual(["rule", "words"]);
-  expect(line.querySelector("[data-turn-rule]")?.className).toContain("min-w-0 flex-1");
-  expect(line.querySelector("[data-turn-line]")?.className).toContain("justify-end");
-  expect(line.querySelector("[data-turn-line]")?.textContent).toMatch(/^Request at /);
-  expect(head.querySelector("[data-turn-took], [data-turn-tokens]")).toBeNull();
-  // Nothing in it stands out: the time takes neither the ink nor a size or weight of its own.
-  expect(head.querySelector(".text-ink, .text-sm, [class*='font-']")).toBeNull();
+  // The older turn starts as a new exchange does, a little lower, with nothing drawn across the room but the rail.
+  expect(document.querySelector("[data-turn-head], [data-turn-rule], [data-turn-line]")).toBeNull();
+  expect(turn("D0").className).toMatch(/(^| )mt-3( |$)/);
+  expect(turn("D1").className).not.toMatch(/(^| )mt-3( |$)/);
   // The report the turn ended with says them under its words; what each is in whole is said to a screen reader.
   const figures = await waitFor(() => {
     const found = row("E1").querySelector<HTMLElement>("[data-row-foot] [data-turn-figures]");
@@ -80,13 +73,13 @@ test("while a turn is still at work, the record it ended with says no time or to
   expect(row("E1").querySelector("[data-turn-figures]")).toBeNull();
 });
 
-test("the rail runs unbroken from mark to mark, across a turn's divider, and breaks only for a hand-over's head", async () => {
+test("the rail runs unbroken from mark to mark, across the room between turns, and breaks only for a hand-over's head", async () => {
   const { row, turn } = await twoTurns();
-  // The divider of the older turn carries on the line the newer one ends in (your words to the Coordinator: yours; its
-  // reply stands on its own row above them).
-  const join = turn("D0").querySelector<HTMLElement>(":scope > [data-turn-head] > [data-rail-join]")!;
+  // The room over the older turn carries on the line the newer one ends in (your words to the Coordinator: yours; its
+  // reply stands on its own row above them), from the foot of the turn above to the top of this one.
+  const join = turn("D0").querySelector<HTMLElement>(":scope > [data-rail-join]")!;
   expect(join.style.getPropertyValue("--above")).toBe("var(--party-you)");
-  expect(join.className).toContain("-top-1 bottom-0");
+  expect(join.className).toContain("-top-[17px] h-[17px]");
   // The first row under it carries the same line on down to its mark, and its own line runs from there to its foot.
   const first = row("E0");
   expect(first.querySelector<HTMLElement>(":scope > [data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
@@ -127,10 +120,10 @@ test("rows keep room after what they say, and a row that starts a new exchange i
   expect(row("R0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // Rows a hand-over joins stand close; none of this turn's rows starts a new exchange.
   expect(turn("D0").querySelector("li.mt-3")).toBeNull();
-  // The divider is a line of its own between two turns and takes no room but its line: the turn above ends 4px under
-  // its last row (18px under that row's words), and the first row under it keeps its own 10px.
+  // A turn stands as far under the one above as a new exchange does under its row: the turn above ends 4px under its
+  // last row, and the 12px over the turn (APART) follow.
   expect(turn("D1").className).toMatch(/(^| )pb-1( |$)/);
-  expect(turn("D0").querySelector(":scope > [data-turn-head]")?.className).not.toMatch(/(^| )p[tby]-/);
+  expect(turn("D0").className).toMatch(/(^| )mt-3( |$)/);
 });
 
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
@@ -227,26 +220,26 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect(kinds).toMatchObject({ D2: "Answer", A2: "Answer", R2: "Answer" });
   // Words that answer nothing, and what was passed on of them: a request. The question and the Coordinator's reply keep their words.
   expect(kinds).toMatchObject({ D1: "Request", R1: "Request", Q1: "Question" });
-  // The words that answered stand right over their question, in the question's turn, the two in one frame; the turn
-  // those words started keeps the Coordinator's reply and what it passed on of them, in a frame of their own.
+  // The words that answered stand where they were said, at the foot of the turn they started, under the Coordinator's
+  // reply and what it passed on of them. The question right under them hands up to them, with no room between.
   const at = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  const framed = (turn: Element) => [...turn.querySelectorAll<HTMLElement>("li[data-report-key], li[data-reply-of]")].map(row =>
-    `${row.dataset.replyOf ? "reply " : ""}${(row.dataset.reportKey ?? row.dataset.replyOf!).replace(/^.*:/, "")} ${row.querySelector<HTMLElement>(":scope > [data-exchange-frame]")?.dataset.exchangeFrame ?? "-"}`);
-  const asked = at("Q1").closest("[data-turn]")!, answered = at("R2").closest("[data-turn]")!;
-  expect(framed(answered)).toEqual(["R2 first", "A2 middle", "reply D2 last"]);
-  expect(framed(asked)).toEqual(["D2 first", "Q1 last", "R1 first", "reply D1 middle", "D1 last"]);
-  // A frame lies under its record and is as wide as it: the record's own ground covers it when the row is pointed at.
-  expect(at("Q1").querySelector(":scope > [data-exchange-frame] + article")).not.toBeNull();
-  expect(at("Q1").querySelector(":scope > [data-exchange-frame]")?.className).toContain("left-(--gutter)");
-  // The question hands up to its answer; the answer hands up across the divider to the turn that took it up: the line
-  // over it is its own, with a head, and the turn above stops short for that head.
+  const rows = (turn: Element) => [...turn.querySelectorAll<HTMLElement>("li[data-report-key], li[data-reply-of]")].map(row =>
+    `${row.dataset.replyOf ? "reply " : ""}${(row.dataset.reportKey ?? row.dataset.replyOf!).replace(/^.*:/, "")}`);
+  const asked = at("Q1").closest("[data-turn]")!, answered = at("D2").closest("[data-turn]")!;
+  expect(rows(answered)).toEqual(["R2", "A2", "reply D2", "D2"]);
+  expect(rows(asked)).toEqual(["Q1", "R1", "reply D1", "D1"]);
   expect(at("Q1").querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  const divider = asked.querySelector<HTMLElement>(":scope > [data-turn-head]")!;
-  expect(divider.querySelector<HTMLElement>("[data-rail-join]")?.style.getPropertyValue("--above")).toBe("var(--party-you)");
-  expect(divider.querySelector("[data-rail-hand]")).not.toBeNull();
-  expect(answered.querySelector('li[data-reply-of$=":D2"] > [data-rail-line]')?.className).toContain("bottom-2");
-  // The address of the words still finds their row, where it stands now.
-  expect(asked.contains(at("D2"))).toBe(true);
+  expect(at("D2").querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  expect(asked.className).not.toMatch(/(^| )mt-3( |$)/);
+  expect(asked.querySelector(":scope > [data-rail-join]")).toBeNull();
+  // No frame is drawn round an exchange. Your own rows stand on your ground, the reply to them does not.
+  expect(document.querySelector("[data-exchange-frame]")).toBeNull();
+  const ground = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > article > [data-record]")!;
+  expect([ground(at("D2")).dataset.yours, ground(at("D1")).dataset.yours]).toEqual(["true", "true"]);
+  expect(ground(at("D2")).className).toContain("bg-you-ground");
+  expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
+  expect([ground(at("Q1")).dataset.yours, ground(at("R2")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined, undefined]);
+  expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
   // What the Coordinator passed on says first where it went, in the conversation's slip, with the row's own word; it
   // stands in the head on a line of its own, so the words under it keep their two lines, closed and open alike.
   const slip = (id: string) => document.querySelector(`[data-report-key$=":${id}"] [data-row-slip] [data-task-slip]`)?.textContent ?? null;
@@ -261,8 +254,8 @@ test("one word for one act: your words and what the Coordinator passes on are a 
 });
 
 /**
- * Turns that each end in a question (`asked`: the turn's key, when, and the question) and turns your words answering
- * one of those questions started (`answered`: the turn's key, when, and the question answered), as the server sends them.
+ * Turns that each end in a question (`question`) and turns your words answering one of those questions started
+ * (`answers`), as the server sends them, newest first.
  */
 async function answeredTurns(turns: readonly { key: string; day: string; question: string; answers?: true }[]) {
   await inEnglish();
@@ -283,46 +276,29 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
   const turn = (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)!;
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   return {
-    /** A turn's rows, top first, each with its part of a frame. */
-    framed: (key: string) => [...turn(key).querySelectorAll<HTMLElement>("li[data-report-key], li[data-reply-of]")].map(row =>
-      `${row.dataset.replyOf ? "reply " : ""}${(row.dataset.reportKey ?? row.dataset.replyOf!).replace(/^.*:/, "")} ${row.querySelector<HTMLElement>(":scope > [data-exchange-frame]")?.dataset.exchangeFrame ?? "-"}`),
-    /** A turn's divider: the colour of the line across it (null with no line) and whether that line ends in a head. */
-    divider: (key: string) => { const head = turn(key).querySelector<HTMLElement>(":scope > [data-turn-head]")!;
-      return [head.querySelector<HTMLElement>("[data-rail-join]")?.style.getPropertyValue("--above") ?? null, !!head.querySelector("[data-rail-hand]")]; },
-    /** Whether a turn's foot, the Coordinator's reply to the words that left it, stops short for a head from under it. */
-    short: (key: string) => !!turn(key).querySelector(`li[data-reply-of$=":${key}"] > [data-rail-line]`)?.className.includes("bottom-2"),
+    /** How a question's turn meets the turn above: whether the question hands up, and whether room is left between. */
+    meets: (key: string, question: string) => [!!row(question).querySelector(":scope > [data-rail-hand]"), /(^| )mt-3( |$)/.test(turn(key).className)],
+    /** Whether the foot of an answer's turn, your words, stops short for a head from under it. */
+    short: (key: string) => !!row(key).querySelector(":scope > [data-rail-line]")?.className.includes("bottom-2"),
   };
 }
 
-test("an answer over its question hands up across the divider only to the turn right above that took it up", async () => {
-  // Two questions answered in the other order than they were asked: the turn right above the newer question took up
-  // the answer to the older one.
-  const { framed, divider, short } = await answeredTurns([
-    { key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q1", answers: true },
+test("a question hands up to its answer only when the answer is the foot of the turn right above", async () => {
+  // Answered in the order asked: the newer question stands right under its answer and hands up to it.
+  const ordered = await answeredTurns([{ key: "D3", day: "2026-09-24T07", question: "Q2", answers: true },
     { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
-  // Each answer stands over its own question, the two in one frame, and each turn it left keeps its own frame.
-  expect(framed("D2").slice(0, 2)).toEqual(["D4 first", "Q2 last"]);
-  expect(framed("D1").slice(0, 2)).toEqual(["D3 first", "Q1 last"]);
-  expect([framed("D4"), framed("D3")]).toEqual([["RD4 first", "AD4 middle", "reply D4 last"], ["RD3 first", "AD3 middle", "reply D3 last"]]);
-  // No head points at a turn that did not take the answer up, and no foot stops short for a head that does not come:
-  // the rail runs on across those dividers in the colour it ends in above, as it does over any other row.
-  const coordinator = divider("D3")[0];
-  expect(coordinator).not.toBe("var(--party-you)");
-  expect([divider("D3"), divider("D2"), divider("D1")]).toEqual([[coordinator, false], [coordinator, false], [expect.any(String), false]]);
-  expect([short("D4"), short("D3")]).toEqual([false, false]);
-});
-
-test("an answer taken up in another day, or with a turn between, stands over its question with no head and no room left for one", async () => {
-  const day = await answeredTurns([{ key: "D2", day: "2026-09-25T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
-  expect(day.framed("D1").slice(0, 2)).toEqual(["D2 first", "Q1 last"]);
-  // The question's turn is the first of its day: nothing stands above it to carry a line on from.
-  expect([day.divider("D1"), day.short("D2")]).toEqual([[null, false], false]);
+  expect([ordered.meets("D2", "Q2"), ordered.short("D3")]).toEqual([[true, false], true]);
+  // The older one has another turn's words over it: it stands apart and hands up to nothing.
+  expect(ordered.meets("D1", "Q1")).toEqual([false, true]);
   cleanup();
-  const between = await answeredTurns([{ key: "D3", day: "2026-09-24T07", question: "Q1", answers: true }, { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
-  expect(between.framed("D1").slice(0, 2)).toEqual(["D3 first", "Q1 last"]);
-  // The open question of the turn between was said to nothing above it. The answer under that turn carries on the
-  // rail of that turn's foot, your own request, as any other row would: a line with no head.
-  expect([between.divider("D2"), between.short("D3")]).toEqual([[null, false], false]);
-  expect(between.divider("D1")).toEqual(["var(--party-you)", false]);
+  // Answered in the other order: the answer right above each question answers the other one.
+  const crossed = await answeredTurns([{ key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q1", answers: true },
+    { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  expect([crossed.meets("D2", "Q2"), crossed.meets("D1", "Q1"), crossed.short("D3"), crossed.short("D4")]).toEqual([[false, true], [false, true], false, false]);
+  cleanup();
+  // Answered on another day: the question's turn is the first of its day, and no line reaches across the day's head.
+  const later = await answeredTurns([{ key: "D2", day: "2026-09-25T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  expect([later.meets("D1", "Q1"), later.short("D2")]).toEqual([[false, false], false]);
 });

@@ -523,11 +523,9 @@
       "only": "Show only {{who}}"
     },
     "head": {
-      "asked": "Request at <v>{{at}}</v>",
       "since": "Since the request: {{time}}",
       "toQuestion": "Request to question: {{time}}",
-      "toReport": "Request to report: {{time}}",
-      "working": "Working"
+      "toReport": "Request to report: {{time}}"
     },
     "instructionWork": "See the work that followed",
     "list": {
