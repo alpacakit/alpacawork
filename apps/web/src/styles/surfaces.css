@@ -50,10 +50,13 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-cont
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }
-/* Only the scroll containers consume these reservations. Stop their changing inherited values at
-   content boundaries so moving the coordinator does not restyle every report and task row. */
+/* The workbench and its scroll containers consume these reservations. Stop their changing inherited values
+   at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row. */
 [data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
   --coordinator-dock: initial;
+  --window-fit: initial;
+  --window-reserve: initial;
+  --strip-hidden: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */

@@ -58,6 +58,16 @@
   container-type: scroll-state;
   pointer-events: none;
 }
+/* The column's rule (the timeline's left border) runs on beside the divider, over the ground that covers the rail beside
+ * it: stuck or not, and in engines with no scroll-state queries (WebKit, so the desktop app), where that ground is always
+ * drawn. It is laid on the column's ground, so over the border itself it is the same colour, not a darker one. */
+.day-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto -1px -1px;
+  width: 1px;
+  background: linear-gradient(var(--color-rule), var(--color-rule)) var(--color-lit);
+}
 .day-words {
   position: relative;
   height: 100%;
