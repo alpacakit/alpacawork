@@ -35,7 +35,7 @@ export function useMoveOn() {
 /**
  * Kept once, by the reader: what it reads ahead, told to the one read scheduler (read-scheduler). A task opened in it,
  * whichever way (a row, a link, Back), is read as it is opened, before the screen draws the opening; the next displayed
- * row and the next two cards an answer can bring forward are read after it. The reader's own Queries join these reads.
+ * row and the next two cards an answer can bring forward are read after the opening settles. The reader's own Queries join these reads.
  */
 export function useReaderReads() {
   const client = useQueryClient();
@@ -55,7 +55,12 @@ export function useReaderReads() {
   const targets = open && selected ? [listNeighbours(list.ids, selected).next,
     ...(inTurn ? upNext(order, waiting.map(task => task.id), selected).slice(0, 2) : [])] : [];
   const key = [...new Set(targets.filter((id): id is string => !!id))].join(" ");
-  useEffect(() => { if (key) readScheduler(client)?.next(key.split(" ")); }, [key, client]);
+  useEffect(() => {
+    const scheduler = readScheduler(client);
+    if (!scheduler || !key) return;
+    scheduler.next(key.split(" "));
+    return () => scheduler.next([]);
+  }, [key, selected, client]);
 }
 
 /**

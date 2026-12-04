@@ -304,14 +304,14 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const index = useEveryTaskIndex();
   // Projects, in their menu's order. With one, every task is its: its row is drawn only once what is typed names it.
   const projects = useProjects();
-  // The task the detail panel shows.
-  const viewing = useViewStore(shownInReader);
+  const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
+  // The task suggestions follow the detail panel only while their menu is being read.
+  const viewing = useViewStore(state => menu?.kind === 'task' ? shownInReader(state) : null);
   // Read once the person turns to the coordinator, as its skills are, not with the page.
   const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
   const example = useSnippetExample();
-  const latest = useRef({ saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
-  latest.current = { saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
-  const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
+  const latest = useRef({ saved, example, projects, index, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
+  latest.current = { saved, example, projects, index, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
   const show = (m: Menu | null) => { menuRef.current = m; setMenu(m); };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
@@ -323,8 +323,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         label: <><ProjectTile name={project.title} color={project.color} size={16} /><span dir="auto" className="max-w-[9em] truncate">{project.title}</span></> }));
   };
   const taskItems = (query: string): Item[] => {
-    const foldedQuery = fold(query);
-    return [...projectItems(query), ...[...latest.current.index.byId.values()].filter(task => task.kind !== 'project' && fold(`${task.id} ${task.title}`).includes(foldedQuery)).sort((a, b) => Number(b.id === latest.current.viewing) - Number(a.id === latest.current.viewing) || Number(!!userTurn(b.ball)) - Number(!!userTurn(a.ball)) || Number(b.id.slice(1)) - Number(a.id.slice(1))).slice(0, 12).map(task => {
+    const foldedQuery = fold(query), selected = shownInReader(useViewStore.getState());
+    return [...projectItems(query), ...[...latest.current.index.byId.values()].filter(task => task.kind !== 'project' && fold(`${task.id} ${task.title}`).includes(foldedQuery)).sort((a, b) => Number(b.id === selected) - Number(a.id === selected) || Number(!!userTurn(b.ball)) - Number(!!userTurn(a.ball)) || Number(b.id.slice(1)) - Number(a.id.slice(1))).slice(0, 12).map(task => {
       return { id: task.id, apply: insert('taskLabel', { id: task.id, title: task.title }), label: <><TaskIcon task={task} className="size-4" /><span className="flex-none text-muted">{task.id}</span><span className="min-w-0 flex-1 truncate">{task.title}</span></> };
     })];
   };

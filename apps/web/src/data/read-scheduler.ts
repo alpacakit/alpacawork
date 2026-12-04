@@ -13,6 +13,8 @@ type Query = QueryRecord<any, any, any, any>;
 type Intent = 'pointed' | 'next' | 'required' | 'turn';
 const RANK: Record<Intent, number> = { pointed: 0, next: 1, required: 2, turn: 3 };
 type Wanted = { key: QueryKey; intent: Intent };
+// Leave time for the opened card to draw before fetching cards the user might open next.
+const NEXT_CARD_PAUSE_MS = 650;
 
 export type ReadScheduler = {
   /** A Task was opened in the reader: its view, and its History on the reports pane, are read now, before anything ahead. */
@@ -39,6 +41,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   const wanted = new Map<string, Wanted>();
   const markers = new WeakMap<Query, string | null>();
   let opening: Promise<unknown> | undefined, running = false, stopped = false;
+  let nextTimer: number | undefined;
   const hash = (key: QueryKey) => JSON.stringify(key);
   const root = () => readIndex(client)?.root;
   const viewKey = (id: string) => resources.taskView(root() ?? '', id).queryKey;
@@ -85,15 +88,20 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       const mine = opening = reads.finally(() => { if (opening === mine) opening = undefined; void pump(); });
     },
     next(ids) {
-      for (const id of ids) { want(viewKey(id), 'next'); want(historyKey(id), 'next'); }
-      void pump();
+      host.clearTimeout(nextTimer);
+      for (const [key, queued] of wanted) if (queued.intent === 'next') wanted.delete(key);
+      if (stopped || !ids.length) return;
+      nextTimer = host.setTimeout(() => {
+        for (const id of ids) { want(viewKey(id), 'next'); want(historyKey(id), 'next'); }
+        void pump();
+      }, NEXT_CARD_PAUSE_MS);
     },
     pointed(id) {
       // The pointer has moved on: what it rested on before and is still unread is no longer what is opened next.
       for (const [at, queued] of wanted) if (queued.intent === 'pointed') wanted.delete(at);
       want(viewKey(id), 'pointed'); want(historyKey(id), 'pointed'); void pump();
     },
-    stop() { stopped = true; wanted.clear(); },
+    stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
   };
   // The home list can suggest reads only after navigation has chosen to show it. Reads requested by the
   // reader, a pointed link, or a raised version have their own lifetime.
@@ -118,7 +126,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   });
   // A held read whose required version rose, and that no reader shows now, is read again ahead of its reader.
   const stopLive = onReadEvent(client, event => {
-    if (event.kind === 'clear') { wanted.clear(); return; }
+    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); return; }
     if (event.kind !== 'live') return;
     const index = readIndex(client);
     if (!index) return;

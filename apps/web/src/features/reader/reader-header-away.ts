@@ -6,7 +6,7 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
   const tracking = useRef<ReturnType<typeof watchScrollAway> | null>(null);
   useLayoutEffect(() => {
     const layer = header.current, area = content.current;
-    if (!layer || !area) return;
+    if (!enabled || !layer || !area) return;
     // The measured layer owns the room in the text.
     const room = area.parentElement!.style, kept = Number.parseFloat(room.getPropertyValue("--reader-header-h"));
     let height = Number.isFinite(kept) ? kept : 0;
@@ -19,11 +19,11 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
       layer.inert = hidden;
     };
     setHidden(false);
-    tracking.current = enabled ? watchScrollAway({
+    tracking.current = watchScrollAway({
       source: area, accepts: element => element === area && placing.current === null,
       height: () => height, hidden: () => layer.dataset.readerHeader === "hidden", setHidden,
       controls: () => layer,
-    }) : null;
+    });
     return () => { tracking.current?.stop(); tracking.current = null; unwatch(); setHidden(false); };
   }, [header, content, enabled, place, placing]);
   const reset = useCallback(() => {

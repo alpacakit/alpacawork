@@ -165,12 +165,12 @@ const useRowTime = () => {
 
 /** The list with its time strips. */
 /** `entering`: drawn in place of the analysis just now, so its lines come in (useListEntrance). */
-export function TimeTree({ entering = false }: { entering?: boolean }) {
+export const TimeTree = memo(function TimeTree({ entering = false }: { entering?: boolean }) {
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore((state) => state.project);
   // Each list has its own reading position and holds only its own chronology.
   return <TimeTreeList key={JSON.stringify([root, project])} entering={entering} project={project} />;
-}
+});
 
 function TimeTreeList({ entering, project }: { entering: boolean; project: string | null }) {
   const { t, i18n } = useTranslation("tree");

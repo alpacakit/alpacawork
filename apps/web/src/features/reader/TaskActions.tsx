@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { countUse } from '@/features/telemetry/count';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -27,7 +27,7 @@ import { taskInDraft } from '@/features/coordinator/editor/draft';
  * stand while the task is not finished, Done only while it waits for the person's review or answer. While the task waits
  * on the person, auto-swipe stands first, so Change state and Done keep their place. A finished task has Continue in
  * their place: more words to it carry on its work. On hover each says what it does and names the task it acts on.
- * The state form itself always stands in the same place, unseen at the reader's foot (R opens it), so what is typed in it
+ * Once opened, the state form stands in the same place at the reader's foot (R opens it), so what is typed in it
  * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
  * own window when it has gone into one).
  * On a phone, the row folded over the input also holds what closes the sheet (SheetClose), finished task or not.
@@ -36,6 +36,9 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
   const page = useTaskActionSlot(state => state.page);
   const opener = useRef<HTMLButtonElement>(null);
+  const reportOpen = useOpenInput('report', task.id) !== null;
+  const [usedReport, setUsedReport] = useState(reportOpen);
+  if (reportOpen && !usedReport) setUsedReport(true);
   const finished = isFinished(task.state), shown = !finished;
   const complete = shown && canComplete(task);
   const asks = shown && !!answeringTurn(task);
@@ -45,9 +48,9 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   const look = phone || !labels ? 'mark' : 'tool';
   const folded = !useTaskActionSlot(state => state.inThread);
   return <>
-    <SurfaceDocument value={page !== document ? page : null}>
+    {usedReport && <SurfaceDocument value={page !== document ? page : null}>
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
-    </SurfaceDocument>
+    </SurfaceDocument>}
     {slot && createPortal(<>{shown && <>{asks && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={look} />}</>}
       {finished && <ContinueTask task={task} look={look} />}
       {phone && folded && <SheetClose />}</>, slot)}

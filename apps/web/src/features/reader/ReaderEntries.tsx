@@ -29,46 +29,57 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
   const { t } = useTranslation("reader");
   const row = useRef<HTMLDivElement>(null);
   const [beyond, setBeyond] = useState({ start: false, end: false });
-  const measure = () => {
-    const box = row.current;
-    if (!box) return;
+  const measure = (box: HTMLDivElement) => {
     const start = box.scrollLeft > 1, end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
     setBeyond(was => was.start === start && was.end === end ? was : { start, end });
   };
   // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
-  const bringShown = () => {
-    const box = row.current, shown = box?.querySelector<HTMLElement>("[aria-current]");
-    if (!box || !shown) return;
+  const bringShown = (box: HTMLDivElement) => {
+    const shown = box.querySelector<HTMLElement>("[aria-current]");
+    if (!shown) return;
     const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
     if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
     else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
   };
   // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
   // then: a row scrolled by hand stays where it was left.
-  const fitted = useRef("");
   useLayoutEffect(() => {
     const box = row.current;
     if (!box) return;
+    let fitted = "";
     const observer = new ResizeObserver(() => {
       const size = `${box.clientWidth}/${box.scrollWidth}`;
-      if (fitted.current !== size) {
-        fitted.current = size;
-        bringShown();
+      if (fitted !== size) {
+        fitted = size;
+        bringShown(box);
       }
-      measure();
+      measure(box);
     });
     observer.observe(box);
     for (const child of box.children) observer.observe(child);
-    return () => observer.disconnect();
-  });
+    const entries = new MutationObserver(records => {
+      for (const { addedNodes, removedNodes } of records) {
+        for (const node of removedNodes) if (node instanceof Element) observer.unobserve(node);
+        for (const node of addedNodes) if (node instanceof Element) observer.observe(node);
+      }
+    });
+    entries.observe(box, { childList: true });
+    return () => { entries.disconnect(); observer.disconnect(); };
+  }, []);
   // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
   const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
+  const previous = useRef<{ pane: ReaderPane; taskId: string } | null>(null);
   useLayoutEffect(() => {
-    bringShown();
-    measure();
+    const before = previous.current;
+    previous.current = { pane, taskId: task.id };
+    const box = row.current;
+    // ResizeObserver places the first selection before paint; a later selection can change without resizing.
+    if (!box || !before) return;
+    bringShown(box);
+    measure(box);
   }, [pane, task.id]);
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
-  return <div ref={row} data-reader-entries onScroll={measure} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
+  return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,

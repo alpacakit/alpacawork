@@ -119,7 +119,7 @@ test("arrow keys on the video's seek stay with playback instead of moving the sl
   const gallery = files.map((file, index) => ({ id: JSON.stringify(["report", index]), reportKey: "report", path: file.name,
     alt: file.name, src: `/api/tasks/T1/file?path=${encodeURIComponent(file.name)}` }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![one.webm](one.webm)" report
-    gallery={gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
+    gallery={() => gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
   const dialog = screen.getByRole("dialog", { name: "one.webm" });
   const seek = dialog.querySelector<HTMLInputElement>("[data-video-seek]")!;
@@ -269,7 +269,7 @@ test("report carousel keeps a caption below the image and moves by buttons, arro
   const gallery = files.map((file, index) => ({ id: JSON.stringify([`report-${index}`, 0]), reportKey: `report-${index}`, path: file.name,
     alt: ["Landscape", "Portrait", "Small image"][index]!, src: `/api/task/file?task=T1&path=${file.name}` }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![Portrait](tall.png)" report
-    gallery={gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
+    gallery={() => gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Portrait" }));
   const dialog = screen.getByRole("dialog", { name: "Portrait" });
   expect(dialog.querySelector("[data-image-slider-current] [data-image-slider-large]")?.nextElementSibling?.hasAttribute("data-image-slider-details")).toBe(true);
@@ -302,7 +302,7 @@ test("an open gallery keeps the image selected when a new report arrives", () =>
   const first = { id: '["old",0]', reportKey: "old", path: "first.png", alt: "First", src: "/first.png" };
   const second = { id: '["current",0]', reportKey: "current", path: "second.png", alt: "Shown", src: "/second.png" };
   const body = (gallery: typeof first[]) => <TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
-    text="![Shown](second.png)" report gallery={gallery} galleryReportKey="current" onFollow={() => {}} /></TestWorkspace>;
+    text="![Shown](second.png)" report gallery={() => gallery} galleryReportKey="current" onFollow={() => {}} /></TestWorkspace>;
   const view = render(body([first, second]));
   fireEvent.click(screen.getByRole("button", { name: "Shown" }));
   expect(screen.getByText("2 of 2")).toBeTruthy();
@@ -329,7 +329,7 @@ test("the second use of the same image opens at its own gallery position", () =>
   const data = screenData(tree({ tasks: [dto({ files: [{ name: "same.png", size: 1, revision: "rev1", at: "2026-10-10T10:00:00Z" }] })] }));
   const gallery = [0, 1].map(index => ({ id: JSON.stringify(["R1", index]), reportKey: "R1", path: "same.png", alt: "Same image", src: "/same.png" }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
-    text="![Same image](same.png) ![Same image](same.png)" report gallery={gallery} galleryReportKey="R1" onFollow={() => {}} /></TestWorkspace>);
+    text="![Same image](same.png) ![Same image](same.png)" report gallery={() => gallery} galleryReportKey="R1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getAllByRole("button", { name: "Same image" })[1]!);
   expect(screen.getByText("2 of 2")).toBeTruthy();
 });
