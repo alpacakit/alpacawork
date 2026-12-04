@@ -19,7 +19,8 @@ test('open portal actions stop editing when the parent disables the form', () =>
     const onChange = vi.fn();
     const view = render(<AgentSettings draft={draft} onChange={onChange} />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'Expand codex' }));
-    fireEvent.click(screen.getByRole('button', { name: surface === 'add' ? '+ Add agent' : 'Restore defaults' }));
+    // Adding is offered beside the heading and after the list, as one control; the first opens it.
+    fireEvent.click(screen.getAllByRole('button', { name: surface === 'add' ? '+ Add agent' : 'Restore defaults' })[0]!);
     view.rerender(<AgentSettings draft={draft} onChange={onChange} disabled />);
     const action = screen.getByRole('button', { name: surface === 'add' ? 'Add' : 'Restore defaults' });
     expect(action.matches(':disabled')).toBe(true);

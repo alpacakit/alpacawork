@@ -12,6 +12,7 @@ import { useTaskIndex } from "../src/data/queries";
 import { useUrlBootstrap } from "../src/state/bootstrap";
 import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
+import { advanceNow } from "../src/state/clock";
 import { i18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
@@ -63,7 +64,7 @@ test("the period control writes the same zoom used by the keys", () => {
   expect(useTimeView.getState().viewMs).toBeLessThan(30 * minute);
 });
 
-test("a phone's period options follow the current clock when Time is shown again", () => {
+test("a phone's period options follow the current clock when Time is shown again", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(new Date(now));
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
@@ -92,8 +93,11 @@ test("a phone's period options follow the current clock when Time is shown again
   } finally { phone.restore(); }
 });
 
+/** The frame a browser draws after a scroll, in which the list looks at where the strip now is. */
+const frame = () => act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+
 /** A list that finished hours ago, and the same list once work started 40 minutes before now. */
-function laterWork() {
+async function laterWork() {
   const before = [dto({ id: "T1", title: "Finished earlier", state: "done",
     log: [created(now - 7 * 60 * minute), report("L2", now - 6 * 60 * minute - 35 * minute, "done")] })];
   const done = { placements: [{ ...canonical.placements[0]!, id: "P1", taskId: "T1" }],
@@ -110,24 +114,32 @@ function laterWork() {
     return `${svg.getAttribute("width")} ${svg.querySelector("line.stroke-ink")!.getAttribute("x1")}`; };
   // The finished work is drawn on its Done row, read from the top level's finished page once Done is opened.
   const show = (data: typeof later) => { const view = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>); openGroup("finished"); return view; };
-  const fresh = show(later);
   // As a list opened now with Done open: on now, the axis takes in the finished work Done brought.
-  const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
-  sheet.scrollLeft = 5000;
-  fireEvent.scroll(sheet);
-  fresh.rerender(<TestWorkspace data={{ ...later }}><TimeTree /></TestWorkspace>);
-  const opened = clock(), openedAxis = axis();
-  fresh.unmount();
-  return { before: served(tree({ tasks: before, ...done, home: homeFixture([{ taskId: "T1", section: "done" }]) })), later, clock, opened, axis, openedAxis, show };
+  const openNow = async () => {
+    const fresh = show(later);
+    const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
+    sheet.scrollLeft = 5000;
+    fireEvent.scroll(sheet);
+    await frame();
+    const drawn = { clock: clock(), axis: axis() };
+    fresh.unmount();
+    return drawn;
+  };
+  const { clock: opened, axis: openedAxis } = await openNow();
+  return { before: served(tree({ tasks: before, ...done, home: homeFixture([{ taskId: "T1", section: "done" }]) })), later, clock, opened, axis, openedAxis, show, openNow };
 }
 
-test("a chosen period keeps folding only what is quiet: work that came after the list opened stays on the axis", () => {
+test("a chosen period keeps folding only what is quiet: work that came after the list opened stays on the axis", async () => {
   // The period is kept in the settings, so a list opened hours ago is drawn at it from the start. Work since then is not
   // a quiet stretch: the axis at now is the one a list opened now would draw.
   useTimeView.setState({ viewMs: 60 * minute });
-  const { before, later, clock, opened, show } = laterWork();
+  const { before, later, clock, opened, show } = await laterWork();
   const view = show(before);
   view.rerender(<TestWorkspace data={later}><TimeTree /></TestWorkspace>);
+  const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
+  sheet.scrollLeft = 5000;
+  fireEvent.scroll(sheet);
+  await frame();
   expect(clock()).toBe(opened);
 });
 
@@ -139,10 +151,10 @@ function wideSheet(width = 1200) {
   onTestFinished(() => { Object.defineProperty(Element.prototype, "clientWidth", was); });
 }
 
-test("read back in time, the axis stays as it was until now is on screen again", () => {
+test("read back in time, the axis stays as it was until now is on screen again", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, clock, opened, show } = laterWork();
+  const { before, later, clock, opened, show } = await laterWork();
   const view = show(before);
   const kept = clock();
   expect(kept).not.toBe(opened);
@@ -153,14 +165,14 @@ test("read back in time, the axis stays as it was until now is on screen again",
   expect(clock()).toBe(kept);
   sheet.scrollLeft = 5000;
   fireEvent.scroll(sheet);
-  view.rerender(<TestWorkspace data={{ ...later }}><TimeTree /></TestWorkspace>);
+  await frame();
   expect(clock()).toBe(opened);
 });
 
-test("under a pinch the axis stays as it was, even with now on screen; let go, it follows", () => {
+test("under a pinch the axis stays as it was, even with now on screen; let go, it follows", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, clock, opened, show } = laterWork();
+  const { before, later, clock, show, openNow } = await laterWork();
   const view = show(before);
   const kept = clock();
   // On now (the test's sheet has no scroll width of its own, so the strip is put there by hand).
@@ -173,14 +185,18 @@ test("under a pinch the axis stays as it was, even with now on screen; let go, i
   view.rerender(<TestWorkspace data={later}><TimeTree /></TestWorkspace>);
   expect(clock()).toBe(kept);
   fireEvent.touchEnd(strip, { touches: [] });
-  view.rerender(<TestWorkspace data={{ ...later }}><TimeTree /></TestWorkspace>);
-  expect(clock()).toBe(opened);
+  // Letting go draws nothing by itself; the list's next drawing (at the latest the clock's tick) takes the new work in.
+  act(() => { vi.setSystemTime(now + 30_000); advanceNow(); });
+  const followed = clock();
+  view.unmount();
+  expect(followed).not.toBe(kept);
+  expect(followed).toBe((await openNow()).clock);
 });
 
-test("the whole of it, chosen at the strip's left end, follows new work", () => {
+test("the whole of it, chosen at the strip's left end, follows new work", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, clock, show } = laterWork();
+  const { before, later, clock, show } = await laterWork();
   const view = show(before);
   const sheet = document.querySelector<HTMLElement>("[data-time-tree]")!;
   sheet.scrollLeft = 0;
@@ -202,10 +218,10 @@ function laidOutSheet(width = 1200) {
   return { sheet, end: () => sheet.scrollWidth - width, nowOnScreen };
 }
 
-test("a press on the strip let go off it does not keep the axis held", () => {
+test("a press on the strip let go off it does not keep the axis held", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, axis, openedAxis, show } = laterWork();
+  const { before, later, axis, openedAxis, show } = await laterWork();
   const view = show(before);
   const { sheet, end } = laidOutSheet();
   sheet.scrollLeft = end();
@@ -217,10 +233,10 @@ test("a press on the strip let go off it does not keep the axis held", () => {
   expect(axis()).toBe(openedAxis);
 });
 
-test("just short of the strip's end, new work keeps now where it was on screen", () => {
+test("just short of the strip's end, new work keeps now where it was on screen", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, show } = laterWork();
+  const { before, later, show } = await laterWork();
   const view = show(before);
   const { sheet, end, nowOnScreen } = laidOutSheet();
   sheet.scrollLeft = end() - 20;
@@ -233,10 +249,10 @@ test("just short of the strip's end, new work keeps now where it was on screen",
   expect(nowOnScreen()).toBeCloseTo(was, 0);
 });
 
-test("on the way to now, new work coming in still brings the strip to its end", () => {
+test("on the way to now, new work coming in still brings the strip to its end", async () => {
   wideSheet();
   useTimeView.setState({ viewMs: 30 * minute });
-  const { before, later, axis, openedAxis, show } = laterWork();
+  const { before, later, axis, openedAxis, show } = await laterWork();
   const view = show(before);
   const { sheet, end } = laidOutSheet();
   sheet.scrollLeft = 0;
@@ -246,7 +262,7 @@ test("on the way to now, new work coming in still brings the strip to its end", 
   // The smooth scroll is part of the way there, with now already on screen, when the axis takes the new work in.
   sheet.scrollLeft = end() - 40;
   fireEvent.scroll(sheet);
-  view.rerender(<TestWorkspace data={{ ...later }}><TimeTree /></TestWorkspace>);
+  await frame();
   expect(axis()).toBe(openedAxis);
   expect(sheet.scrollLeft).toBe(sheet.scrollWidth);
 });
