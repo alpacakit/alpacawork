@@ -4,6 +4,8 @@ mod address;
 mod connection;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod local_setup;
+#[cfg(target_os = "macos")]
+mod pinch_zoom;
 
 use std::error::Error;
 use std::sync::Mutex;
@@ -105,7 +107,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 style_native_menu(&main)?;
                 color_resize_surface(&main, INITIAL_BACKGROUND)?;
             }
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "macos")]
+            pinch_zoom::allow(&main)?;
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             let _ = main;
             if !issue.is_empty() {
                 show_connection_settings(app.handle(), "", "", issue)?;
