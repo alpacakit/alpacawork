@@ -1,10 +1,10 @@
 # Coordinator: working from an outside conversation
 
-Part of the [coordinator reference](coordinator.md). Read it when a row of that file's table names its moment.
+Part of the [coordinator reference](../coordinator.md). Read it when a row of that file's table names its moment.
 
 ## Working from an outside conversation
 
-- How to connect from an outside conversation (where to send, and use from another PC) is in ["Connect" in Setup](setup.md#connect).
+- How to connect from an outside conversation (where to send, and use from another PC) is in ["Connect" in Setup](../setup.md#connect).
 - Attach the user's words to an action as a record with `--quote`. For what to ask before acting, follow this skill and the project policy.
 - The full text of what is said in an outside conversation, and its final answer, are not saved automatically. The record of an action carrying a quote stays in the task's History. The agent leaves any result that is needed in the task's values, reports and result files.
 

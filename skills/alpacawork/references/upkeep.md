@@ -1,16 +1,16 @@
 # Upkeep
 
-Clear away accumulated information and keep the tree easy to read. An owner does "Tidying accumulated information" when a "scale signal" appears (["Reports" in Owner](owner-records.md#reports)), at the breakpoint of a merge into main, and before reporting the end. The coordinator does "Tending the tree" when a top task ends and when putting the tree in order.
+Clear away accumulated information and keep the tree easy to read. An owner does "Tidying accumulated information" when a "scale signal" appears (["Reports" in Owner](owner/records.md#reports)), at the breakpoint of a merge into main, and before reporting the end. The coordinator does "Tending the tree" when a top task ends and when putting the tree in order.
 
 ## Tidying accumulated information
 
-- Field values: do not append; rewrite them into the conclusions and remaining work that are in effect now (["Reports" in Owner](owner-records.md#reports)).
+- Field values: do not append; rewrite them into the conclusions and remaining work that are in effect now (["Reports" in Owner](owner/records.md#reports)).
 - Work locations: once a worktree, working branch or temporary copy has been merged into main, the agent that created it deletes it at that breakpoint. Do not delete things used in the current or the next work, unmerged changes that have no other copy, or uncommitted changes.
-- Test output, logs and copies: keep them where ["Reports" in Owner](owner-records.md#reports) says, and delete the ones whose purpose is over. Do not move them into the task folder as a way of tidying up.
-- Things that belong to members and children: the next time you ask that agent for something, ask it to delete them as well (do not wake it only to tidy up). When there is no one to ask (the agent was released or has finished), the owner deletes the things at the locations given in that agent's reply whose purpose is over, judged by the criteria in ["Reports" in Owner](owner-records.md#reports) (the same criteria say what not to delete). Do not search by name for things whose location is not in the reply and delete them.
+- Test output, logs and copies: keep them where ["Reports" in Owner](owner/records.md#reports) says, and delete the ones whose purpose is over. Do not move them into the task folder as a way of tidying up.
+- Things that belong to members and children: the next time you ask that agent for something, ask it to delete them as well (do not wake it only to tidy up). When there is no one to ask (the agent was released or has finished), the owner deletes the things at the locations given in that agent's reply whose purpose is over, judged by the criteria in ["Reports" in Owner](owner/records.md#reports) (the same criteria say what not to delete). Do not search by name for things whose location is not in the reply and delete them.
 - Records: record tidying as a milestone only when it amounts to a change a person needs to know about, such as resolving a shortage of storage space. Do not make a list of each thing deleted or a record of cross-checks.
 - Long-running things: stop them as ["Guardrails" in the main skill](../SKILL.md#guardrails) says. Do not stop permanent ones (things kept running as a result).
-- Task folder: the task's owner also deletes things that have already piled up there once their purpose is over, by the same criteria in ["Reports" in Owner](owner-records.md#reports).
+- Task folder: the task's owner also deletes things that have already piled up there once their purpose is over, by the same criteria in ["Reports" in Owner](owner/records.md#reports).
 
 ## Tending the tree
 

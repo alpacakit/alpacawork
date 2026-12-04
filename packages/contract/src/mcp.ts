@@ -12,10 +12,10 @@ export const mcpFlagGuide = 'CLI flags become input keys: --foo-bar is fooBar, -
   'For --x-file pass x as contents (JSON for values or plan). Send restoreId with writes and opId with saves. Check a save with operation get, input.opId.';
 
 export const mcpGuideName = z.enum([
-  'SKILL.md', 'references/records.md', 'references/coordinator.md', 'references/coordinator-tasks.md',
-  'references/coordinator-answers.md', 'references/coordinator-snippets.md', 'references/coordinator-outside.md',
-  'references/coordinator-maintenance.md', 'references/owner.md', 'references/owner-delegating.md',
-  'references/owner-questions.md', 'references/owner-records.md', 'references/member.md', 'references/checklist.md', 'references/upkeep.md',
+  'SKILL.md', 'references/records.md', 'references/coordinator.md', 'references/coordinator/tasks.md',
+  'references/coordinator/answers.md', 'references/coordinator/snippets.md', 'references/coordinator/outside.md',
+  'references/coordinator/maintenance.md', 'references/owner.md', 'references/owner/delegating.md',
+  'references/owner/questions.md', 'references/owner/records.md', 'references/member.md', 'references/checklist.md', 'references/upkeep.md',
   'references/config.md', 'references/setup.md', 'references/request.md', 'references/lifecycle.md', 'references/troubleshoot.md',
 ]);
 export const mcpFileReadOptions = z.object({

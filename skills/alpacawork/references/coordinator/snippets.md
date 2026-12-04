@@ -1,6 +1,6 @@
 # Coordinator: snippets
 
-Part of the [coordinator reference](coordinator.md). Read it when a row of that file's table names its moment.
+Part of the [coordinator reference](../coordinator.md). Read it when a row of that file's table names its moment.
 
 ## Snippets
 
