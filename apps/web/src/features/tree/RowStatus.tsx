@@ -12,14 +12,13 @@ import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
 import { useNarrow } from "@/state/view-store";
 import { useConnection } from "@/data/connection";
-import { useEveryTaskIndex, usePeopleFor, useTaskIndexFor } from "@/data/queries";
+import { useEveryTaskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
 import { asNamedItem } from "@/domain/start-order";
 import { TaskIcon } from "@/components/ui/state-label";
 import { useTaskLook } from "@/components/ui/tone";
 import { capitalized, dayClock } from "@/domain/day-clock";
 import { finishWords } from "@/domain/finish-words";
-import type { PeopleIndex } from "@/domain/people";
 import { representedWork, runningRunsSaid, saysRuns, saysStatus, shortLength, workLength } from "@/domain/row-status";
 import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
@@ -115,7 +114,7 @@ export function RunningRuns({ task }: { task: Task }) {
 function WorkTime({ task, at }: { task: Task; at?: number | null }) {
   const { t } = useTranslation("tree");
   const index = useTaskIndexFor(task.id);
-  const people = usePeopleFor(task.id, true);
+  const people = usePeopleStatusFor(task.id);
   const times = useMemo(() => taskWorkTime(task.id, index, people.runsByTask), [task.id, index, people]);
   const ticking = useNow(), now = at ?? ticking, still = at !== undefined;
   const data = { "data-row-status": "running" } as const;
@@ -209,12 +208,13 @@ export function StatusNotes({ task, className }: { task: Task; className?: strin
  * Its press says it in the reader's words. The facts are the reader's and the band's (finishFactsFor), so a past estimate is
  * never said as ahead.
  */
-export function ReportTime({ task, people, className }: { task: Task; people: PeopleIndex; className?: string }) {
-  return saysRuns(task) ? <ReportWords task={task} people={people} className={className} /> : null;
+export function ReportTime({ task, className }: { task: Task; className?: string }) {
+  return saysRuns(task) ? <ReportWords task={task} className={className} /> : null;
 }
 
 /** Its own component, so only a row that may say a time follows the clock and walks the tasks under it. */
-function ReportWords({ task, people, className }: { task: Task; people: PeopleIndex; className?: string }) {
+function ReportWords({ task, className }: { task: Task; className?: string }) {
+  const people = usePeopleStatusFor(task.id);
   const { t } = useTranslation("tree");
   const { t: pt, i18n } = useTranslation("people");
   const index = useTaskIndexFor(task.id);
@@ -335,7 +335,7 @@ export function RowKindWord({ task }: { task: Task }) {
 }
 
 function StoppedAgent({ task }: { task: Task }) {
-  const people = usePeopleFor(task.id, true);
+  const people = usePeopleStatusFor(task.id);
   const owner = crewOf(task.id, people).responsible;
   return owner ? <CapCentred className="mr-[-0.1em]"><AgentMark name={owner.profileKey} label className="size-[1em]" /></CapCentred> : null;
 }

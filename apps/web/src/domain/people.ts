@@ -130,6 +130,15 @@ const sameItemApartFromWork = (a: ControlRunDTO | PlacementDTO | undefined, b: C
   a === b || !!a && !!b && sameValue(apartFromWork(a), apartFromWork(b));
 const sameApartFromWork = <T extends ControlRunDTO | PlacementDTO>(a: readonly T[], b: readonly T[]) =>
   a === b || a.length === b.length && a.every((item, at) => sameItemApartFromWork(item, b[at]));
+
+export const sameRunsApartFromWork = (a: readonly ControlRunDTO[] | undefined, b: readonly ControlRunDTO[] | undefined) =>
+  a === b || !!a && !!b && sameApartFromWork(a, b);
+
+export const sameCrewApartFromWork = (a: Crew | undefined, b: Crew | undefined) => {
+  const before = a ?? emptyCrew, after = b ?? emptyCrew;
+  return before === after || sameItemApartFromWork(before.responsible ?? undefined, after.responsible ?? undefined)
+    && sameApartFromWork(before.members, after.members);
+};
 /**
  * Whether two indexes say the same apart from their agents' work going on: the same Tasks, and the same placements and
  * Runs as they stand. A reader that draws no one's work in progress keeps the index it has while only that moves.
@@ -142,15 +151,14 @@ export function samePeopleApartFromWork(a: PeopleIndex, b: PeopleIndex): boolean
   for (const [id, run] of a.runs) if (!sameItemApartFromWork(run, b.runs.get(id))) return false;
   return true;
 }
-const crewList = (crew: Crew | undefined) => crew ? [...crew.responsible ? [crew.responsible] : [], ...crew.members] : [];
 /**
  * All a Task's feed reads of the people: this Task's crew and Runs apart from their work going on, and which Runs (a
  * child's too) await a decision. An update elsewhere, or its agents' work going on, changes none of them, so it draws
  * none of the feed's rows.
  */
 export const sameForFeed = (a: PeopleIndex, b: PeopleIndex, taskId: string) => a === b
-  || sameApartFromWork(crewList(a.crews.get(taskId)), crewList(b.crews.get(taskId))) && !!a.crews.get(taskId)?.responsible === !!b.crews.get(taskId)?.responsible
-  && sameApartFromWork(a.runsByTask.get(taskId) ?? [], b.runsByTask.get(taskId) ?? []) && runsAwaitingDecision(a) === runsAwaitingDecision(b);
+  || sameCrewApartFromWork(a.crews.get(taskId), b.crews.get(taskId))
+  && sameRunsApartFromWork(a.runsByTask.get(taskId), b.runsByTask.get(taskId)) && runsAwaitingDecision(a) === runsAwaitingDecision(b);
 
 export const crewOf = (taskId: string, people: PeopleIndex): Crew => people.crews.get(taskId) ?? emptyCrew;
 

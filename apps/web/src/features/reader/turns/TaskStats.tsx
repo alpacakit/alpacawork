@@ -7,7 +7,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Rising } from "@/components/ui/rising";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { usePeopleFor, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
+import { usePeopleStatusFor, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
 import { taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
@@ -67,7 +67,7 @@ const Tokens = ({ value }: { value: number }) => <Rising value={value} say={toke
 /** A Task's work time as its row in the list says it, from the same facts: the Runs that ended, and the time still passing of those that go on. `ended` stands in for a Task the list does not hold. */
 function Worked({ taskId, ended, below = false }: { taskId: string; ended: number; below?: boolean }) {
   const { t } = useTranslation("tree");
-  const index = useTaskIndexFor(taskId), people = usePeopleFor(taskId, true), ticking = useNow();
+  const index = useTaskIndexFor(taskId), people = usePeopleStatusFor(taskId), ticking = useNow();
   // Out of reach it stands at what was last received, as the row's does.
   const offline = useOfflineShown(), receivedAt = useConnection(state => offline ? state.lastReceivedAt : null);
   const now = offline ? receivedAt ?? 0 : ticking;

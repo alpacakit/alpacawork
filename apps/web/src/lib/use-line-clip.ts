@@ -1,5 +1,3 @@
-import { useLayoutEffect, useRef } from 'react';
-
 /**
  * How tall the box's rendered content is on its first whole lines (two), including its own spacing: what a clip of it
  * shows. Measured on the text as laid out, so it is the same whether the box is clipped now or not.
@@ -33,22 +31,4 @@ export function wholeLinesHeight(box: HTMLElement) {
   const visible = lines.slice(0, 2).filter(line => line.bottom + line.leading - top <= lineHeight * 2.5 + 1);
   const last = visible.at(-1);
   return last ? Math.ceil(last.bottom + last.leading - top) : lineHeight * 2;
-}
-
-/** Clip rendered content on whole lines, including its own spacing, without changing its typography. */
-export function useLineClip(open: boolean, text: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const box = ref.current;
-    if (!box) return;
-    if (open) { box.style.maxHeight = ''; return; }
-    const content = box.firstElementChild;
-    if (!content) return;
-    const measure = () => { box.style.maxHeight = `${wholeLinesHeight(box)}px`; };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(content);
-    return () => observer?.disconnect();
-  }, [open, text]);
-  return ref;
 }

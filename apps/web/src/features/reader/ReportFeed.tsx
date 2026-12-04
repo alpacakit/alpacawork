@@ -1,4 +1,4 @@
-import { useLineClip, wholeLinesHeight } from "@/lib/use-line-clip";
+import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { readQuery } from '@/data/read-model';
@@ -12,7 +12,7 @@ import { errorText } from "@/data/client";
  */
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
-import { usePeopleFor, useTaskHistory } from "@/data/queries";
+import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
@@ -47,7 +47,7 @@ import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
 import { StepList, WorkLine, stepCount, useRunSteps } from "@/features/people/RunSteps";
-import { tookSteps } from "@alpacawork/contract/run";
+import { tookSteps, type RunActivity } from "@alpacawork/contract/run";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
@@ -71,7 +71,7 @@ import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
-import { TaskPeople, WorkingView } from "./working-context";
+import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
@@ -695,8 +695,7 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
  * taken as handed up to it, and does not say again who answered it (meetAbove).
  */
 function FeedDays({ days, placed, self, firstScreen, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; firstScreen: boolean; children: (layout: FeedLayout) => ReactNode }) {
-  const { runs, work } = useContext(WorkingView)!;
-  const active = runs.length > 0 || work.length > 0 ? placed : undefined;
+  const active = useContext(HasWorkingRows) ? placed : undefined;
   const plan = useMemo((): FeedLayout => days.map(({ key, at, rows }) => {
     const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded) }; });
     return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => ({ turn, carded, places: meetAbove(places, rails[turnAt - 1]?.places.at(-1)) })) };
@@ -1267,6 +1266,7 @@ const unfoldedBelow = new Set<string>();
 function FeedAgents({ taskId, historyNames, children }: { taskId: string; historyNames: readonly ModelName[]; children: ReactNode }) {
   const { t } = useTranslation("reader");
   const people = usePeopleFor(taskId, true);
+  const status = usePeopleStatusFor(taskId);
   const [unfolded, setUnfolded] = useState(() => unfoldedBelow.has(taskId));
   const unfold = (next: boolean) => { if (next) unfoldedBelow.add(taskId); else unfoldedBelow.delete(taskId); setUnfolded(next); };
   const runs = working(taskId, people);
@@ -1278,9 +1278,11 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
   const view = { runs, work, unfolded, unfold };
-  return <TaskPeople.Provider value={people}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
-    {children}
-  </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>;
+  return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
+    <TaskPeople.Provider value={status}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
+      {children}
+    </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>
+  </HasWorkingRows.Provider>;
 }
 /**
  * The card of the work going on, here or below, and the turn it is for: one place for the same work. It stands at the top
@@ -1294,8 +1296,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
  */
 function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
-  const { runs, work } = useContext(WorkingView)!;
-  return runs.length || work.length ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
+  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
 }
 
 /**
@@ -1343,7 +1344,7 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
 
 /** How a person at work is named in the card: which of the Task's people, their model, how long, and how full their conversation is. */
 function personParts(run: ControlRunDTO) {
-  return { name: <PersonName run={run} />, time: <PersonTime run={run} />,
+  return { name: <PersonName run={run} />, time: <PersonTime since={run.startedAt} />,
     context: run.activity?.context ? <CapCentred className="h-4.5 text-xs"><ContextMeter context={run.activity.context} press={false} /></CapCentred> : null };
 }
 function PersonName({ run }: { run: ControlRunDTO }) {
@@ -1351,7 +1352,7 @@ function PersonName({ run }: { run: ControlRunDTO }) {
   const member = useTaskPeople()?.placements.get(run.placementId)?.responsible === false;
   return <><span className="whitespace-nowrap font-semibold text-ink">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span><AgentLabel data-working-model label={modelLabel(runAgentLabel(run), useContext(AgentNames))} mark={false} /></>;
 }
-function PersonTime({ run }: { run: ControlRunDTO }) { return <>{useDuration()(run.startedAt)}</>; }
+const PersonTime = memo(function PersonTime({ since }: { since: string | null }) { return useDuration()(since); });
 
 /** A person's words whole and their steps, opened under their line. */
 function PersonDetail({ run, task, onFollow }: { run: ControlRunDTO; task: TaskDetail; onFollow: (id: string) => void }) {
@@ -1377,8 +1378,7 @@ function TookOver({ run }: { run: ControlRunDTO }) {
  * everywhere its steps are offered; it is brought up to date whenever any of its steps starts or ends.
  */
 function PersonSteps({ run }: { run: ControlRunDTO }) {
-  const { t: ui } = useTranslation("ui"), { t: say } = useTranslation("people");
-  const step = useActivityText();
+  const { t: say } = useTranslation("people");
   const worked = tookSteps(run.activity);
   // A person's steps open on their own work line, apart from the words: one press, one thing opened.
   const [listed, setListed] = useState(false);
@@ -1386,13 +1386,19 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
   const full = useRunSteps(run.id, reading, run.activity?.stepEvents ?? 0);
   const count = stepCount(full), latest = run.activity?.steps?.at(-1);
   // Before it has run anything, the line says so in the words a Run's last sign of life has.
-  const idle = step(run.activity) || ui("coordinatorCard.thinking");
+  const idle = latest ? undefined : <IdleWorkWords activity={run.activity} />;
   return <>{worked ? <button type="button" data-working-steps aria-expanded={listed} onClick={event => { keepPressedRow(event.currentTarget); setListed(!listed); }}
       className="group/steps mt-1 flex min-h-5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-xs focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:z-1 narrow:-mt-1.5 narrow:-mb-3 narrow:min-h-11">
       <WorkLine step={latest} idle={idle} label={listed && count !== undefined ? say("now.step.count", { count }) : undefined} className="min-w-0 flex-1 group-hover/steps:text-ink" />
       <DisclosureChevron open={listed} /></button>
       : <WorkLine step={latest} idle={idle} className="mt-1 min-h-5 text-xs narrow:mt-1.5" />}
     {worked && <StepList steps={full} open={reading} className="mt-1" />}</>;
+}
+
+function IdleWorkWords({ activity }: { activity: RunActivity | null }) {
+  const { t } = useTranslation("ui");
+  const words = useActivityText()(activity);
+  return words || t("coordinatorCard.thinking");
 }
 
 /**
@@ -1403,7 +1409,6 @@ function PersonSteps({ run }: { run: ControlRunDTO }) {
 function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void; /** The card stands in its turn, on the rail. */ onRail: boolean }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const key = personKey(run.placementId), open = live.people.has(key);
-  const duration = useDuration();
   const people = useTaskPeople();
   const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
   const words = run.activity?.note?.text ?? "";
@@ -1424,7 +1429,7 @@ function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
         {/* The time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */}
         <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime mark={onRail ? undefined : WORKING_MARK} live>
-          <span className="text-sm font-semibold text-ink">{ui("state.doing")} · {duration(run.startedAt)}</span>
+          <span className="text-sm font-semibold text-ink">{ui("state.doing")} · <PersonTime since={run.startedAt} /></span>
         </RailTime></span>
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 text-xs text-soft">
           <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
@@ -1449,13 +1454,13 @@ const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inh
 
 /**
  * The lead's words, one copy open or folded: folded, its DisclosureBody keeps their first whole lines shown (up to
- * two, as useLineClip draws them), and opening unfolds the rest under them on the same curve as every History
+ * two), and opening unfolds the rest under them on the same curve as every History
  * disclosure, so no line is drawn twice on the way. The "…" goes as it opens and comes back once it has folded.
  */
 function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void; /** Told whether the words are more than the lines shown folded. */ cut: (more: boolean) => void }) {
   const [shut, setShut] = useState(!open);
   if (open && shut) setShut(false);
-  const clip = useLineClip(!shut, words);
+  const clip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open || shut) return;
     return onArrival(clip.current?.parentElement, () => setShut(true));
@@ -1466,14 +1471,19 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   useLayoutEffect(() => {
     const box = clip.current, content = box?.firstElementChild;
     if (!box || !content) return;
-    const measure = () => { const lines = wholeLinesHeight(box); setLeast(lines); cut(content.getBoundingClientRect().height > lines + 1); };
+    const measure = () => {
+      const lines = wholeLinesHeight(box);
+      const more = content.getBoundingClientRect().height > lines + 1;
+      setLeast(lines);
+      cut(more);
+    };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(content);
     return () => observer?.disconnect();
-  }, [clip, words, cut]);
+  }, [words, cut]);
   return <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
-    <div ref={clip} data-working-note dir="auto" className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
+    <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
       <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
   </DisclosureBody>;
 }
@@ -1486,14 +1496,13 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
  */
 function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork; mark: boolean; onRail?: boolean; live: LiveTurn; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
-  const duration = useDuration();
   const run = item.runs[0]!, names = useContext(AgentNames);
   const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
   const others = item.runs.length - 1;
   const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = `@task:${item.id}`, open = live.people.has(key);
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
     className={`${RECORD_HEAD} group/row w-full items-baseline !py-1.5 focus-visible:outline-2 focus-visible:outline-ink`}>
-    <RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live>{duration(run.startedAt)}</RailTime>
+    <RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live><PersonTime since={run.startedAt} /></RailTime>
     <span className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-2 text-xs text-soft group-hover/row:text-ink">
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
       <span data-row-end="child" className="party-tag inline-flex items-baseline gap-1 font-medium">
@@ -1620,8 +1629,8 @@ const headEnd = (open: boolean, least: string) => open ? "pb-3 narrow:min-h-11" 
  */
 function EmptyHistoryNote({ task, owned }: { task: TaskDetail; owned: boolean }) {
   const { t } = useTranslation("reader");
-  const { runs, work } = useContext(WorkingView)!;
-  if (beforeWork(task, owned) !== "unassigned" || runs.length || work.length) return null;
+  const hasWork = useContext(HasWorkingRows);
+  if (beforeWork(task, owned) !== "unassigned" || hasWork) return null;
   return <Message data-empty-history="unassigned" tone="empty" icon="history" live
     title={t("reportFeed.empty.unassigned.title")} description={t("reportFeed.empty.unassigned.next")} />;
 }
@@ -1632,18 +1641,20 @@ function EmptyHistoryNote({ task, owned }: { task: TaskDetail; owned: boolean })
  * Work going on below is the working row's to say; a task waiting for others to finish first says so in its own row.
  */
 function AssignedRow({ task }: { task: TaskDetail }) {
+  return useContext(HasWorkingRows) ? null : <AssignedOwner task={task} />;
+}
+
+function AssignedOwner({ task }: { task: TaskDetail }) {
   const { t } = useTranslation("reader");
-  const { runs, work } = useContext(WorkingView)!;
   const people = useTaskPeople();
   const names = useContext(AgentNames);
-  const duration = useDuration();
   const owner = people ? crewOf(task.id, people).responsible : null;
-  if (!people || !owner || runs.length || work.length || beforeWork(task, true) !== "assigned") return null;
+  if (!people || !owner || beforeWork(task, true) !== "assigned") return null;
   // Before its first Run the owner has no effort yet: it is named alone, not "not started" beside "at work".
   const model = modelLabel(people.runsByPlacement.get(owner.id)?.length ? placementAgentLabel(owner, people) : owner.profileKey, names);
   return <li data-assigned-row data-motion-key="working" className="relative pl-(--gutter)"><div className="border-b border-rule py-1">
     <div className={`${RECORD_HEAD} items-baseline !py-1.5`}>
-      <RailTime mark={WORKING_MARK} live>{duration(owner.startedAt)}</RailTime>
+      <RailTime mark={WORKING_MARK} live><PersonTime since={owner.startedAt} /></RailTime>
       <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
         <span className="font-medium">{t("reportFeed.row.party.self")}</span>
         <AgentLabel label={model} mark={false} /><span>{t("reportFeed.row.working")}</span></span>

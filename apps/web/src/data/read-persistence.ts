@@ -37,9 +37,11 @@ const slotSchema = z.object({ key: z.array(z.unknown()), hash: z.string(), slotI
 const rawSlotSchema = slotSchema.extend({ payload: z.string(), query: serializableQuery.extend({ state: serializableQuery.shape.state.omit({ data: true }) }) }).strict();
 type Control = z.infer<typeof controlSchema>;
 type Slot = z.infer<typeof slotSchema>;
+// For the index, unchanged fields and their rows share their JSON across publications.
+const shareDepth = (slot: Slot) => slot.key[0] === 'index' ? 2 : undefined;
 function encodeSlot(slot: Slot): z.infer<typeof rawSlotSchema> {
   const { data, ...metadata } = slot.query.state;
-  return { ...slot, payload: readPayload(data).text, query: { ...slot.query, state: metadata } };
+  return { ...slot, payload: readPayload(data, shareDepth(slot)).text, query: { ...slot.query, state: metadata } };
 }
 type Checkpoint = { control: Control; slots: Slot[] };
 /** This session's last commit, as stored rows. Data is weak: a collected row parses its payload again. */
@@ -132,7 +134,7 @@ function transact<T>(db: IDBDatabase, change: (held: { control: unknown; slots: 
 }
 const slotRecord = (slot: Slot, data: unknown) => ({ ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } });
 // Size the index fields and their entries separately so unchanged rows share their size between updates.
-const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data), slot.key[0] === 'index' ? 2 : undefined);
+const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data), shareDepth(slot));
 /** Compare every metadata field independent of property order; proven shared payloads need no serialization. */
 const sameSlot = (before: Slot | undefined, after: Slot) => before === after || !!before
   && hashKey([slotRecord(before, null)]) === hashKey([slotRecord(after, null)])

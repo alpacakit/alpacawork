@@ -4,7 +4,6 @@ import type { Task } from "@/data/types";
 import { Icon } from "@/components/ui/icon";
 import { CapStrut } from "@/components/ui/text-mark";
 import { TONE, useTaskLook } from "@/components/ui/tone";
-import type { PeopleIndex } from "@/domain/people";
 import { AwaitedNote, ReportTime, RowKindWord, RunningRuns, StatusNotes, StatusTime, TimeSlot, WaitedNote } from "./RowStatus";
 import { RowProjectTile } from "./RowProjectTile";
 import { SentArc, SentWord } from "./SentArc";
@@ -16,8 +15,8 @@ import { cn } from "@/lib/utils";
  * which takes the whole lower line; a screen reader hears the state's word, the title, then that line. The group's
  * heading says the state, so no row repeats it, and no row says the work's words: they are read in the task.
  */
-export function RowLines({ task, people, lifted, counts, title, unread }: {
-  task: Task; people: PeopleIndex;
+export function RowLines({ task, lifted, counts, title, unread }: {
+  task: Task;
   /** The id of the parent of a row lifted away from it, said before its own id (quiet: only its own id takes its colour). */
   lifted: string | null;
   /** The children's progress; null when it has none. */
@@ -74,7 +73,7 @@ export function RowLines({ task, people, lifted, counts, title, unread }: {
       <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>
       {/* The expected report, then the row's one time: each a short time whose press says what it is, in the line's
           one size; the working time alone takes a colour. */}
-      <ReportTime task={task} people={people} />
+      <ReportTime task={task} />
       <RunningRuns task={task} />
       <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>
     </span>

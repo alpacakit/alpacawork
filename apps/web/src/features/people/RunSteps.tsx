@@ -80,7 +80,7 @@ const LineWords = memo(function LineWords({ line }: { line: Line }) {
  * words for an agent that has run nothing yet). `label` takes the step's place where the steps are listed under it (how
  * many there are). `end` closes the line (seconds, a chevron).
  */
-export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStep | undefined; idle?: string; label?: string; end?: ReactNode; className?: string;
+export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStep | undefined; idle?: ReactNode; label?: string; end?: ReactNode; className?: string;
   [data: `data-${string}`]: true | undefined }) {
   if (!step && !idle && !label) return null;
   // Centred, not on one baseline: words and a command's monospace sit on different baselines, which would make a line

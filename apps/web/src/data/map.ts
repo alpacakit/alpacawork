@@ -22,12 +22,14 @@ function changeDetail(event: NoticeEvent): ChangeDetail {
   }
 }
 
+type TaskRows = Pick<ProjectedIndexDTO, "tasks" | "staleIds">;
+
 /**
  * The sole index-to-screen projection. Reads never change checkpoint differences.
  * The tree shows active tasks; archived and deleted ones are listed apart
  * (`shelved`), keeping their place in the logical tree.
  */
-export function mapWorkspace(index: ProjectedIndexDTO, baselines: ReadBaselines, server: ProjectedIndexDTO | undefined = index, held?: { events: NoticeEvent[]; readIds: Set<string> }) {
+export function mapWorkspace(index: TaskRows, baselines: ReadBaselines, server: Pick<TaskRows, "tasks"> | undefined = index, held?: { events: NoticeEvent[]; readIds: Set<string> }) {
   const { checkpoint, reads, firstSeen } = baselines;
   const stale = new Set(index.staleIds);
   const current = (server?.tasks ?? []).filter((task) => !stale.has(task.id));

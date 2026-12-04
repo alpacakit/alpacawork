@@ -51,22 +51,28 @@ export function Workspace({ children }: { children: ReactNode }) {
   useEffect(() => { if (root) useConversation.setState({ root, wanted: false }); }, [root]);
   useEffect(() => { if (root) useConversation.getState().follow(); }, [root, feed.data?.generation, coordinator?.id, coordinator?.revision]);
   const previousPeople = useRef<ReturnType<typeof indexPeople> | null>(null);
+  const rows = index?.tasks, placements = index?.placements, runs = index?.runs;
   const people = useMemo(() => {
-    if (!index) return null;
-    return previousPeople.current = indexPeople(index, previousPeople.current ?? undefined);
-  }, [index]);
+    if (!rows || !placements || !runs) return null;
+    return previousPeople.current = indexPeople({ tasks: rows, placements, runs }, previousPeople.current ?? undefined);
+  }, [rows, placements, runs]);
   const news = useRef<Pick<WorkspaceData, 'events' | 'readIds'> | null>(null);
+  const staleIds = index?.staleIds, indexRoot = index?.root, serverRows = server?.tasks;
+  const { checkpoint, reads, firstSeen } = baseline;
+  const mapped = useMemo(() => {
+    if (!rows || !staleIds || !checkpoint || baseline.root !== indexRoot || personStatus !== "ready") return null;
+    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads, firstSeen }, serverRows && { tasks: serverRows }, news.current ?? undefined);
+    if (serverRows || !news.current) news.current = { events: mapped.events, readIds: mapped.readIds };
+    return { ...mapped, ...news.current };
+  }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, firstSeen, personStatus]);
   const data = useMemo(() => {
-    if (!index || !people || !baseline.checkpoint || baseline.root !== index.root
-      || personStatus !== "ready") return null;
-    const mapped = mapWorkspace(index, { checkpoint: baseline.checkpoint, reads: baseline.reads, firstSeen: baseline.firstSeen }, server, news.current ?? undefined);
-    if (server || !news.current) news.current = { events: mapped.events, readIds: mapped.readIds };
-    return { ...mapped, ...news.current,
+    if (!index || !people || !mapped || !checkpoint) return null;
+    return { ...mapped,
       people, drawing: { root: index.root, restoredAt },
       info: { root: index.root, rev: index.rev, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
         projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
-        counts: index.counts, home: index.home, checkpointAt: baseline.checkpoint.at } };
-  }, [index, restoredAt, server, baseline, people, personStatus]);
+        counts: index.counts, home: index.home, checkpointAt: checkpoint.at } };
+  }, [index, restoredAt, mapped, checkpoint, people]);
   // What the screen cannot be drawn without, not read at first: the whole screen says so.
   // An update whose switch has not ended holds the workspace: nothing else is read until it goes on, so its line (and
   // the one press it offers) is shown here, the only place left; with no update under way the line is empty.
