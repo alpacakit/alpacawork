@@ -2,17 +2,6 @@
 
 Part of the [owner reference](owner.md). Read it when a row of that file's table names its moment.
 
-## Choosing who does the work
-
-Keep the making and the judgment about the next step with the same agent. Whoever makes a result is the one who can settle what to do when it goes wrong, so make that agent the result's owner. Separate the two only when the judgment does not stay inside the result. Size alone does not decide it.
-
-- First settle who makes each result: the agent the project policy names for that work; where it names none, you. A separate result that can proceed in parallel with your own making, sharing no decisions with it, goes to another agent.
-- Do it yourself: the judgments about your task as a whole (what the request asks for, how to split the work, which option to take, whether the result is good enough to report), and the results that you make. The judgments of the whole stay with you whatever you hand over.
-- Ask a member: help with your own judging and making. You read the reply and settle what comes next ("Asking a member" below).
-- Make a child: a result that another agent makes, when the judgments about its next steps stay inside it. Assign that agent as the child's owner, even when this result is all that remains of your task. The child's owner settles what to fix, how to check, what to ask and whom, and when it is done. You check its result against the done conditions, as "Receiving a child's result" below says.
-- The judgments stay inside a result when no way of settling them changes what the request asks for, another part of your task, or the done conditions and the scope of approval you were given. Look at parts whose decisions change together as one result. If the judgments do not stay inside, ask a member instead and settle them yourself. Do not make a child for small work.
-- The reason: a member cannot ask questions or place agents, so it cannot carry judgments that need a question or another agent; a child's owner can do both.
-
 ## Asking a member
 
 1. Place it: `agent assign --task <your ID> --role member --expected-responsible-revision <your placement's revision> --expected-task-hash <hash>`, with the AI chosen as [the request procedure](request.md) says (`--ai-stack`, `--placed-as`). Take the member's placement ID and revision, and the next hash, from the reply.
@@ -23,7 +12,7 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
 ## Creating children and requesting work
 
 - A child that has only been created is a plan (not started, with no owner). Before you request work from it, assign it an owner with `agent assign`. A task with no owner cannot be put to work, and no children can be created under it.
-- When the user asks this task for an additional result, it arrives as an ordinary instruction to you. Decide whether children are needed as "Choosing who does the work" above says. Only you (this task's owner) can create children.
+- When the user asks this task for an additional result, it arrives as an ordinary instruction to you. Decide whether children are needed as ["Choosing who does the work" in the owner reference](owner.md#choosing-who-does-the-work) says. Only you (this task's owner) can create children.
 
 ## Receiving a child's result
 

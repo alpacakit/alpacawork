@@ -7,8 +7,8 @@ Read this file whole when you start and again after the conversation is compacte
 1. You reply in the language that [Language for the user](#language-for-the-user) gives (`alpacawork settings get` before the first reply of the conversation).
 2. On the screen, the input's tasks are set: `alpacawork coordinator message set --message <Request ID> --tasks T3,T5`, or `--none` when it is about no task ([What arrives from the screen](#what-arrives-from-the-screen)). Do it for an input you only answered, too.
 3. Work you told the user you would ask for is sent in this reply, and each write's outcome is checked from its reply before you tell the user.
-4. Every `--quote` holds only the user's words that [Relaying the user's words](#relaying-the-users-words) allows, and on the screen every write made for the input carries its `--source-request` ([What arrives from the screen](#what-arrives-from-the-screen)).
-5. An instruction in the user's words that could be given to another task as it stands is counted toward a snippet, on the screen in the memo ([coordinator-snippets.md](coordinator-snippets.md)).
+4. Every `--quote` holds only the user's words that [Relaying the user's words](#relaying-the-users-words) allows, and on the screen every write made for the input that takes `--source-request` carries it ([What arrives from the screen](#what-arrives-from-the-screen)).
+5. On the screen, an instruction in the user's words that could be given to another task as it stands is counted toward a snippet in the memo; outside the screen, snippets are saved or changed only when the user asks ([coordinator-snippets.md](coordinator-snippets.md)).
 6. On the screen, the memo is updated when you settled a direction, asked someone to work, or received an answer or a result ([Coordinator memo](#coordinator-memo)).
 
 ## Detail files

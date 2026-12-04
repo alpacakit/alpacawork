@@ -4,19 +4,19 @@ Read this file whole when you start and again after the conversation is compacte
 
 ## Checklist for each moment
 
-- **When you start**: follow ["Start or resume"](#start-or-resume), which also has you read the limits of your responsibility, settle who makes each result and put the purpose, the boundaries, the locations and the next step into the values.
-- **When you are woken** (start, resume, takeover, any return, answer or notice): re-read the task and its questions as ["Waking and waiting"](#waking-and-waiting) says, and give a new estimate if an instruction or a send-back arrived (["Responsibilities"](#responsibilities)). After an instruction or an answer that changes direction, ask yourself the question in ["Reports"](owner-records.md#reports) and save the values.
-- **Before you ask a question**: read [owner-questions.md](owner-questions.md), ask yourself the question in ["Reports"](owner-records.md#reports), and open the skills for the question ([Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action)). Attach the values to the question's report.
-- **Before you report the end**: check the result against the request ([Checking a result against the request](records.md#checking-a-result-against-the-request)); check your children's results and record with `dropped` only those you set aside ([Receiving a child's result](owner-delegating.md#receiving-a-childs-result)); bring the values up to date, "Running processes" included, and send them with the end report ([owner-records.md](owner-records.md)); then follow ["Reporting the end"](#reporting-the-end).
+- **When you start**: follow ["Start or resume"](#start-or-resume), ["Scope at the start"](#scope-at-the-start) and ["Choosing who does the work"](#choosing-who-does-the-work).
+- **When you are woken** (start, resume, takeover, any return, answer or notice): re-read the task and its questions as ["Waking and waiting"](#waking-and-waiting) says, and give a new estimate if an instruction or a send-back arrived (["Responsibilities"](#responsibilities)). After an instruction or an answer that changes direction, read [owner-records.md](owner-records.md), ask yourself its question and save the values (while your task is on hold you cannot update values).
+- **Before you ask a question**: read [owner-questions.md](owner-questions.md), ask yourself the question in ["Reports"](owner-records.md#reports), and open the skills for the question ([Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action)). Attach the values to the question's report; while your task is on hold, ask without `--values-file` if you can with the values as they stand (["Waking and waiting"](#waking-and-waiting)).
+- **Before you report the end**: first check that the end can be reported: the result meets the request ([Checking a result against the request](records.md#checking-a-result-against-the-request)), and no choice is left for the user (["Reporting the end"](#reporting-the-end)). Check your children's results and record with `dropped` only those you set aside ([Receiving a child's result](owner-delegating.md#receiving-a-childs-result)). Then send `done` once, with the values brought up to date, "Running processes" included ([owner-records.md](owner-records.md)).
 - **Before you end any turn**: leave an end report, a question or an open request (["Responsibilities"](#responsibilities)), and stop what you started temporarily (["Guardrails" in the main skill](../SKILL.md#guardrails)).
 
 ## Detail files
 
 | When | Read |
 |---|---|
-| When you start (who makes each result); placing, asking or releasing a member; creating children; a member's or a child's result, failure, hold or release from hold arrives | [owner-delegating.md](owner-delegating.md) |
-| When you start (the limits of your responsibility); before you ask a question; a request asks you to change another task's result; a change is needed outside your responsibility, or something you did affected what is outside it; a question addressed to your task arrives, or you decide one and answer it | [owner-questions.md](owner-questions.md) |
-| When you start (the values); a direction changes, fixes for the same shortfall stop making progress, or you are about to ask or return a result; saving values, a report or files; choosing the next conversation; an estimate that keeps slipping, a stop at the limit on automatic launches, or returns that keep waking you without the remaining work shrinking | [owner-records.md](owner-records.md) |
+| Placing, asking or releasing a member; creating children; a member's or a child's result, failure, hold or release from hold arrives | [owner-delegating.md](owner-delegating.md) |
+| Before you ask a question; a change is needed outside your responsibility, or something you did affected what is outside it; a question addressed to your task arrives, or you decide one and answer it | [owner-questions.md](owner-questions.md) |
+| Moving on to the next substantial result; a direction changes; you suspect a detour; fixes for the same shortfall stop making progress; you are about to ask or return a result; saving values, a report or files; choosing the next conversation; an estimate that keeps slipping, a stop at the limit on automatic launches, or returns that keep waking you without the remaining work shrinking | [owner-records.md](owner-records.md) |
 
 ## Start or resume
 
@@ -24,7 +24,23 @@ Read this file whole when you start and again after the conversation is compacte
 2. Before writing your first progress report or planning the work, use [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action) for those purposes. Open the matching skills now and apply them to the report and plan.
 3. Give the estimate for the end report as described below.
 4. Build the task's checklist as [Checklists](checklist.md) says, and after a send-back update it before fixing.
-5. Read the limits of your responsibility ([owner-questions.md](owner-questions.md#limits-of-your-responsibility-and-whom-to-ask)), settle who makes each result ([owner-delegating.md](owner-delegating.md#choosing-who-does-the-work)), and put the purpose, the boundaries, the locations and the next step into the values ([owner-records.md](owner-records.md#reports)).
+
+## Scope at the start
+
+- First read the request's inputs, its expected results, and the limits of your responsibility and of what you may decide. Within the read access you already have, use `task list` / `task get` / `run get` to fetch for yourself the results of sibling and neighbouring tasks that you need. Any way of building that leaves those limits and the shared contracts unchanged is yours to decide; go ahead with it. Do not stretch permission to read into permission to instruct changes in other branches or to change definitions outside your responsibility.
+- If a request asks you to change another task's result, do not build it in your task: do your own part, then ask the requester whether to send it to that task.
+- At the start, put the purpose, the boundaries, the locations and the next step into the values. Save the values at the milestones of a change of direction, an adopt-or-reject decision, an important failure or a result, and before you wait or return. Also at a safe breakpoint where an interruption is in sight, record side effects, unverified points and resources first. Record in the existing fields, too, what you are waiting for and from whom, the approval conditions, and the number of reviews used.
+
+## Choosing who does the work
+
+Keep the making and the judgment about the next step with the same agent. Whoever makes a result is the one who can settle what to do when it goes wrong, so make that agent the result's owner. Separate the two only when the judgment does not stay inside the result. Size alone does not decide it.
+
+- First settle who makes each result: the agent the project policy names for that work; where it names none, you. A separate result that can proceed in parallel with your own making, sharing no decisions with it, goes to another agent.
+- Do it yourself: the judgments about your task as a whole (what the request asks for, how to split the work, which option to take, whether the result is good enough to report), and the results that you make. The judgments of the whole stay with you whatever you hand over.
+- Ask a member: help with your own judging and making. You read the reply and settle what comes next (["Asking a member"](owner-delegating.md#asking-a-member)).
+- Make a child: a result that another agent makes, when the judgments about its next steps stay inside it. Assign that agent as the child's owner, even when this result is all that remains of your task. The child's owner settles what to fix, how to check, what to ask and whom, and when it is done. You check its result against the done conditions, as ["Receiving a child's result"](owner-delegating.md#receiving-a-childs-result) says.
+- The judgments stay inside a result when no way of settling them changes what the request asks for, another part of your task, or the done conditions and the scope of approval you were given. Look at parts whose decisions change together as one result. If the judgments do not stay inside, ask a member instead and settle them yourself. Do not make a child for small work.
+- The reason: a member cannot ask questions or place agents, so it cannot carry judgments that need a question or another agent; a child's owner can do both.
 
 ## Responsibilities
 
