@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -240,8 +240,23 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
   </span>;
 }
 
-/** The time's slot after it on In progress rows: a fixed width so the squares line up whatever the time says. */
-export const TIME_SLOT = "inline-block min-w-[3.75em] text-right narrow:min-w-[3.5em]";
+/**
+ * The time column of In progress rows and their heading: as wide as the widest working time it says in the reader's
+ * language and font (hours of three figures, minutes of two; it never turns into days), so the agents and the speed
+ * before it stand in one column whatever each row's time says. The time stands at its end; `start` puts what the
+ * heading holds there (the speed's help) at its start; with nothing in it, it only keeps the room.
+ */
+export function TimeRoom({ align = "end", className, children, ...rest }: { align?: "end" | "start"; className?: string; children?: ReactNode }
+  & Pick<HTMLAttributes<HTMLSpanElement>, "id"> & Record<`data-${string}`, string | boolean>) {
+  const { t } = useTranslation("tree");
+  // The widest times hold the room as the slot's own ::before and ::after, so they are no words of the row's.
+  return <span {...rest} data-room-hours={t("status.length.hours", { count: 999 })} data-room-minutes={t("status.length.minutes", { count: 59 })}
+    className={cn("inline-grid whitespace-nowrap tabular-nums", align === "end" ? "justify-items-end" : "justify-items-start",
+      "before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-room-hours)]",
+      "after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-room-minutes)]", className)}>
+    {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
+  </span>;
+}
 /** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
 const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
 
@@ -293,8 +308,7 @@ export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task
   return <span data-heading-agents className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
     <AgentCounts tasks={tops} />
     {narrow && <NarrowTotal tops={tops} />}
-    {narrow ? <span className={cn(TIME_SLOT, "text-left")}><SpeedHelp bars={false} /></span>
-      : !timeApart && <span aria-hidden="true" className={cn(TIME_SLOT, "invisible")}>0</span>}
+    {narrow ? <TimeRoom align="start"><SpeedHelp bars={false} /></TimeRoom> : !timeApart && <TimeRoom />}
   </span>;
 }
 
