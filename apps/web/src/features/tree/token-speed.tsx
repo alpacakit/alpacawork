@@ -249,9 +249,10 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
 export function TimeRoom({ align = "end", className, children, ...rest }: { align?: "end" | "start"; className?: string; children?: ReactNode }
   & Pick<HTMLAttributes<HTMLSpanElement>, "id"> & Record<`data-${string}`, string | boolean>) {
   const { t } = useTranslation("tree");
-  // The widest times hold the room as the slot's own ::before and ::after, so they are no words of the row's.
+  // The widest times hold the room as the slot's own ::before and ::after, so they are no words of the row's; in the
+  // rows' weight, so the heading's bold line measures them as the rows do.
   return <span {...rest} data-room-hours={t("status.length.hours", { count: 999 })} data-room-minutes={t("status.length.minutes", { count: 59 })}
-    className={cn("inline-grid whitespace-nowrap tabular-nums", align === "end" ? "justify-items-end" : "justify-items-start",
+    className={cn("inline-grid whitespace-nowrap font-normal tabular-nums", align === "end" ? "justify-items-end" : "justify-items-start",
       "before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-room-hours)]",
       "after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-room-minutes)]", className)}>
     {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
