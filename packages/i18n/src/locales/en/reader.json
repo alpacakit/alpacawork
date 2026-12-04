@@ -726,7 +726,7 @@
       "dot": " · ",
       "event": {
         "added": "Added",
-        "dropped": "Excluded",
+        "excluded": "Excluded",
         "reopened": "Reopened"
       },
       "excluded": "Excluded {{n}}",
