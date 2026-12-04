@@ -112,6 +112,38 @@ for (const screen of [
 
 });
 
+// WebKit (the desktop app) once clamped a folded message inside its first label: the ID was cut and the labels clipped.
+test.describe('folded message labels', () => {
+  test.use({ isolated: true, viewport: { width: 1280, height: 800 } });
+  test('a folded message shows its labels whole and fits a long choice to its width', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    const send = async (text: string) => {
+      const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+      expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: conversation.id, id: crypto.randomUUID(), text, attachments: [] } })).ok()).toBe(true);
+      await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,
+        { timeout: 20_000 }).toBe('succeeded');
+    };
+    await send(`T11 1-Yes 2-${'AVeryLongChoiceNameThatRunsPastTheLine'.repeat(4)} markdown-answer`);
+    await send('markdown-answer second');
+    await open(page, runtime, '?agent=1');
+    await openCoordinator(page);
+    await revealReplies(page);
+    const folded = panel(page).locator('[data-exchange=folded]').filter({ has: page.locator('[data-label=task]') });
+    const message = folded.locator('[data-sent-message]');
+    await expect(message.locator('[data-label=answer]')).toHaveCount(2);
+    const drawn = await message.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const inside = (label: Element) => { const at = label.getBoundingClientRect(); return at.top >= box.top - 0.5 && at.bottom <= box.bottom + 0.5 && at.right <= box.right + 0.5; };
+      const id = element.querySelector('[data-label=task]')!.firstElementChild as HTMLElement;
+      const long = element.querySelectorAll('[data-label=answer]')[1]!.lastElementChild as HTMLElement;
+      return { id: id.scrollWidth <= id.clientWidth && id.textContent, inside: [...element.querySelectorAll('[data-label]')].every(inside), longCut: long.scrollWidth > long.clientWidth };
+    });
+    expect(drawn).toEqual({ id: 'T11', inside: true, longCut: true });
+    await folded.locator('[data-exchange-outcome]').click();
+    await expect(panel(page).locator('[data-exchange=open]').filter({ has: page.locator('[data-label=task]') })).toHaveCount(1);
+  });
+});
+
 test.describe('conversation in its own window', () => {
   test.use({ isolated: true, viewport: { width: 1440, height: 900 } });
   test('hover uses that window for the card and pointer corridor', async ({ page, runtime, context }) => {
