@@ -536,7 +536,7 @@ describe('serve', () => {
     assert.equal(dark.background_color, colors.dark);
     // A reload starts in the saved theme, so the page and the window's bar do not show the OS's theme first.
     const reloaded = await (await fetch(base + '/')).text();
-    assert.match(reloaded, /<html lang="en" data-theme="dark">/);
+    assert.match(reloaded, /<html lang="en" data-theme="dark" data-theme-choice="dark">/);
     assert.equal([...reloaded.matchAll(/name="theme-color"[^>]* content="([^"]+)"/g)].map(match => match[1]).join(), `${colors.dark},${colors.dark}`);
     // An old page's per-visit address no longer picks the colour.
     const stale = await (await fetch(base + '/manifest.webmanifest?theme=light')).json() as Record<string, unknown>;
@@ -552,7 +552,7 @@ describe('serve', () => {
     writeFileSync(join(root, '.alpacawork', 'personal-settings.json'), '{broken');
     const unreadable = await fetch(base + '/');
     assert.equal(unreadable.status, 200);
-    assert.match(await unreadable.text(), /<html lang="en" data-theme="system">/);
+    assert.match(await unreadable.text(), /<html lang="en" data-theme="system" data-theme-choice="system">/);
   });
 
   test('subscriptions: key, register, list, refuse unknown endpoints, remove', async () => {

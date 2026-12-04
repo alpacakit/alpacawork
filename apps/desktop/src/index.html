@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>alpacawork</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1 id="title" tabindex="-1">Connection settings</h1>
+      <p id="notice" role="status"></p>
+      <section id="local-section">
+        <p id="local-hint" hidden></p>
+        <button id="local" type="button" aria-describedby="local-hint local-message" disabled>Use local server</button>
+        <p id="local-message" class="message" role="status"></p>
+      </section>
+      <form id="connection-form">
+        <label for="address" id="address-label">Server URL</label>
+        <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
+          spellcheck="false" placeholder="http://192.168.1.20:5499" aria-describedby="address-message"
+          disabled />
+        <p id="address-message" class="message" role="alert"></p>
+        <div class="actions">
+          <button id="cancel" type="button">Cancel</button>
+          <button id="save" type="submit" disabled>Save and connect</button>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

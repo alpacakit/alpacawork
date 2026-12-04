@@ -90,6 +90,10 @@ Para abrir a tela no navegador, peça assim no Claude Code ou no Codex (`$alpaca
 
 No terminal, `alpacawork open` também abre a tela.
 
+### App para desktop (protótipo)
+
+Há um protótipo de app para desktop que abre a tela do alpacawork numa janela própria. Ainda não há instaladores: você mesmo compila a partir do código-fonte deste repositório, e ele só foi verificado no Linux. O normal continua sendo abrir a tela no navegador. Os passos estão em [App para desktop (protótipo)](docs/pt-BR/desktop.md).
+
 ## Vale saber
 
 - **É gratuito (licença MIT).** O uso de IA é cobrado de acordo com o plano que você já tem do Claude Code, do Codex ou de outro agente.

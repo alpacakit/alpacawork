@@ -90,6 +90,10 @@ alpacawork setup
 
 在终端中，也可以用 `alpacawork open` 打开。
 
+### 桌面版（原型）
+
+有一个处于原型阶段的桌面应用，可在独立的窗口中打开 alpacawork 的界面。目前还没有安装程序，需要从本仓库的源代码自行构建。只在 Linux 上确认过。平时请在浏览器中打开界面。步骤见 [桌面版（原型）](docs/zh-CN/desktop.md)。
+
 ## 须知
 
 - **免费（MIT License）。** AI 的使用按你现有的 Claude Code、Codex 等套餐计费。

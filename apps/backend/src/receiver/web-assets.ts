@@ -131,7 +131,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
         const buildMeta = version ? `<meta name="${WEB_BUILD_META}" content="${version}">` : '';
         const voiceMeta = voice ? '<meta name="alpacawork-voice" content="enabled">' : '';
         const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
-          .replace("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
+          .replaceAll("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
           .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark).replaceAll("__PWA_NAME__", htmlEscape(name)));
         asset = { bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
       } else {

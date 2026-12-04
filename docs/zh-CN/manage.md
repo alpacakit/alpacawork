@@ -4,6 +4,8 @@
 
 界面的 URL（形如 `http://127.0.0.1:43127/`）在关闭浏览器或重启电脑后都不会变。请把它加入书签，或把它安装为应用：Chrome 或 Edge 用“设置（齿轮）→ 应用和手机”中的“安装”，Mac 上的 Safari 用菜单中的“文件 → 添加到程序坞”（macOS Sonoma 或更高版本）。
 
+[桌面版（原型）](desktop.md)启动后会打开上次连接的服务器。
+
 忘记 URL 时，在终端执行 `alpacawork open`，浏览器就会打开界面。在通过 SSH 连接的电脑这类无法打开浏览器的地方，会显示 URL 和打开的方法。
 
 ## 在 Windows 上使用
@@ -49,6 +51,8 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 - 没有进展时，按设置上方显示的消息里的按钮（“重试”“继续”等）。仍然没有进展的话，找 AI 商量。
 
 不用界面时，执行 `alpacawork deploy npm:alpacawork`。只执行 `npm install -g alpacawork`，正在运行的 alpacawork 不会变成新版本。
+
+这样不会更新[桌面版（原型）](desktop.md#开始使用之后)应用本身。
 
 ## 卸载
 

@@ -14,8 +14,9 @@ import { readUpdateRecord } from './update-record.js';
 import { loadJournal } from './journal.js';
 export type UpdateRuntime = { place: SwitchPlace; registry: NpmMetadataRequest; environment: CandidateEnvironment;
   writer: { root: string } };
+type ResolvedUpdateRuntime = UpdateRuntime & { port: number };
 /** Null means an unmanaged source installation, never a damaged managed installation. Read-only. */
-export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): UpdateRuntime | null {
+export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): ResolvedUpdateRuntime | null {
  const running=thisRelease();
  const record=new InstallationStore(installationPath(env)).read();
  // Installation facts, not the location of a global launcher or target continuation, own the destination.
@@ -29,10 +30,10 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  try{selected=readInstallationService({workspace,releases:dirname(release),env});}
  catch(cause){if(cause instanceof Problem)throw cause;const io=!!cause&&typeof cause==='object'&&'code'in cause,reason=io?'installation_service_unavailable':'installation_service_mismatch';
   throw new Problem(io?PROBLEM_CODE.unavailable:PROBLEM_CODE.conflict,'The installation record cannot be verified. Leave the records as they are and follow the guidance of setup.',{reason},{cause,reason:{kind:'update_refused',reason}});}
- const {installation,definition}=selected;
+ const {installation,definition,port}=selected;
  return {place:{workspace:installation.workspace,releases:installation.releases,service:definition.name,say:line=>console.error(line)},
   get registry() { return npmAcquisitionRuntime(env, readManifest(release).name); },
-  environment:candidateEnvironment(releaseKind(release)),writer:{root:installationSkillsRoot(env)}};
+  environment:candidateEnvironment(releaseKind(release)),writer:{root:installationSkillsRoot(env)},port};
 }
 /** npm is needed only by the npm producer, never by repository deployment. */
 export function candidateEnvironment(edition: import('./edition.js').ReleaseKind): CandidateEnvironment {
@@ -53,7 +54,7 @@ export function npmAcquisitionRuntime(env: NodeJS.ProcessEnv, packageName: strin
   homeDirectory:home,environment:{...env,HOME:home,PATH:[dirname(nodeExecutable),env.PATH??'/usr/bin:/bin'].join(':')}};
 }
 /** Explicit update commands require management; ordinary startup/discovery/status may have none. */
-export function resolveUpdateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): UpdateRuntime {
+export function resolveUpdateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): ResolvedUpdateRuntime {
  const runtime=updateRuntime(workspace,env);
  if(!runtime)throw new Problem(PROBLEM_CODE.conflict,'There is no installation record. Install from a terminal with alpacawork deploy <from>.',
   {reason:'not_managed'},{reason:{kind:'update_refused',reason:'not_managed'}});

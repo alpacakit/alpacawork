@@ -4,6 +4,8 @@
 
 La URL de la pantalla (con la forma `http://127.0.0.1:43127/`) no cambia aunque cierres el navegador o reinicies el PC. Guárdala en marcadores o instálala como app: en Chrome o Edge con “Instalar” en “Configuración (el engranaje) → App y teléfono”; en Safari en un Mac con “Archivo → Añadir al Dock” en el menú (macOS Sonoma o posterior).
 
+La [app de escritorio (prototipo)](desktop.md) abre, al iniciarse, el servidor al que se conectó la última vez.
+
 Si olvidaste la URL, ejecuta `alpacawork open` en una terminal y la pantalla se abrirá en el navegador. Donde no se puede abrir un navegador, como en un PC al que te conectas por SSH, el comando muestra la URL y cómo abrirla.
 
 ## Usarlo en Windows
@@ -49,6 +51,8 @@ Cuando sale una versión nueva, aparece una marca en la configuración (el engra
 - Si no avanza, pulsa el botón del texto que aparece encima de la configuración (“Reintentar”, “Continuar”, etc.). Si aun así no avanza, consúltale a la IA.
 
 Si no usas la pantalla, ejecuta `alpacawork deploy npm:alpacawork`. Con solo `npm install -g alpacawork`, el alpacawork que está en marcha no se actualiza.
+
+Esto no actualiza la [app de escritorio (prototipo)](desktop.md#después-de-empezar-a-usarla) en sí.
 
 ## Desinstalar
 

@@ -361,7 +361,8 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
+    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "unsupportedDesktop": "このデスクトップアプリではプッシュ通知を受け取れません。"
   },
   "settings": {
     "apps": {
@@ -406,6 +407,13 @@
       "vpnLink": "Tailscaleを入れる（例）",
       "vpnTitle": "PCとスマホにVPNアプリを入れる",
       "vpnWindows": "Windowsでは、Ubuntu（WSL）の中ではなくWindows側に入れます。"
+    },
+    "desktopConnection": {
+      "change": "サーバー URL を変更",
+      "label": "接続先",
+      "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。",
+      "serverUpdate": "サーバーのアップデート",
+      "serverVersion": "サーバー {{version}}"
     },
     "discard": "変更を破棄",
     "down": "下へ",

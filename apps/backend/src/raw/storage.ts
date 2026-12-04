@@ -1,7 +1,11 @@
 import { syncFile } from '@alpacawork/db';
 /** The RAW write Owner: OS lock, request comparison and atomic file publication. */
-import { openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync, constants, type Stats, type BigIntStats, mkdirSync, readdirSync, statSync, linkSync, unlinkSync, renameSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  accessSync, chmodSync, chownSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync,
+  mkdirSync, mkdtempSync, openSync, readdirSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeSync,
+  type BigIntStats, type Stats,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -83,6 +87,41 @@ export class FileWriter {
     mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });
     syncFile(absolute);
     return new FileWriter(absolute);
+  }
+  /** Publish a complete fresh workspace with one rename. Death before publication leaves the destination untouched. */
+  static async publishFresh<T>(root: string, build: (stage: string, destination: string) => Promise<T>): Promise<T> {
+    const destination = resolvedRoot(root);
+    const parent = dirname(destination);
+    const emptyDestination = () => {
+      const info = lstatSync(destination, { throwIfNoEntry: false });
+      if (info && (!info.isDirectory() || info.uid !== process.getuid!() || readdirSync(destination).length !== 0))
+        throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory owned by this user; existing bytes are preserved', undefined,
+          { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
+      if (info) accessSync(destination, constants.W_OK);
+      return info;
+    };
+    const before = emptyDestination();
+    mkdirSync(parent, { recursive: true, mode: 0o700 });
+    const stage = mkdtempSync(join(parent, '.alpacawork-init-'));
+    let published = false;
+    try {
+      const result = await build(stage, destination);
+      const after = emptyDestination();
+      if (before?.dev !== after?.dev || before?.ino !== after?.ino || before?.mode !== after?.mode || before?.gid !== after?.gid)
+        throw new Problem(PROBLEM_CODE.conflict, 'Workspace destination changed during initialization; retry after inspecting it');
+      if (after) {
+        if (statSync(stage).gid !== after.gid) chownSync(stage, after.uid, after.gid);
+        chmodSync(stage, after.mode & 0o7777);
+      }
+      syncFile(stage);
+      // The filesystem refuses to replace a nonempty directory even if it changed after the final check.
+      renameSync(stage, destination);
+      published = true;
+      syncFile(parent);
+      return result;
+    } finally {
+      if (!published) rmSync(stage, { recursive: true, force: true });
+    }
   }
   close() { if (this.lockFd >= 0) { closeSync(this.lockFd); this.lockFd = -1; } }
   regular(fd: number, info: Stats | BigIntStats = fstatSync(fd)) {

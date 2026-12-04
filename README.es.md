@@ -90,6 +90,10 @@ Para abrir la pantalla en el navegador, pídelo así en Claude Code o Codex (`$a
 
 En una terminal, también se abre con `alpacawork open`.
 
+### App de escritorio (prototipo)
+
+Hay un prototipo de app de escritorio que abre la pantalla de alpacawork en su propia ventana. Aún no hay instaladores: la compilas tú desde el código fuente de este repositorio, y solo se ha comprobado en Linux. Lo habitual sigue siendo abrir la pantalla en el navegador. Los pasos están en [App de escritorio (prototipo)](docs/es/desktop.md).
+
 ## Ten en cuenta
 
 - **Es gratis (licencia MIT).** El uso de IA se factura según el plan que ya tienes con Claude Code, Codex u otro agente.

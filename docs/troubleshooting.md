@@ -42,7 +42,7 @@ If you see "This site can't be reached", alpacawork isn't running. Start it, the
 - Run `alpacawork start` in a terminal.
 - Windows: Opening Ubuntu from the Start menu starts alpacawork too. Leave that window open. If the screen still doesn't open, run `alpacawork start` in that window.
 
-If you forgot the URL, see [Open the screen again](manage.md#open-the-screen-again).
+If you forgot the URL, see [Open the screen again](manage.md#open-the-screen-again). If the [desktop app (prototype)](desktop.md) shows nothing, see [If it doesn't connect](desktop.md#if-it-doesnt-connect).
 
 `http://127.0.0.1:...` can't be opened from other devices. Use the `https://` URL from [Use it from your phone](remote.md#use-it-from-your-phone) or from [On a PC you connect to over SSH](manage.md#on-a-pc-you-connect-to-over-ssh).
 

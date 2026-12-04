@@ -4,6 +4,8 @@
 
 A URL da tela (no formato `http://127.0.0.1:43127/`) não muda, mesmo que você feche o navegador ou reinicie o PC. Salve-a nos favoritos ou instale-a como app: no Chrome ou no Edge, pelo “Instalar” em “Configurações (engrenagem) → App e celular”; no Safari do Mac, por “Arquivo → Adicionar ao Dock” no menu (macOS Sonoma ou posterior).
 
+O [app para desktop (protótipo)](desktop.md), ao iniciar, abre o servidor ao qual se conectou da última vez.
+
 Se esqueceu a URL, execute `alpacawork open` no terminal, e a tela abre no navegador. Onde não é possível abrir um navegador, como em um PC acessado por SSH, aparecem a URL e o jeito de abri-la.
 
 ## No Windows
@@ -49,6 +51,8 @@ Quando sai uma nova versão, aparece uma marca em Configurações (a engrenagem)
 - Se não avançar, pressione o botão do aviso que aparece no alto das configurações (“Tentar novamente”, “Continuar” e outros). Se mesmo assim não avançar, peça ajuda à IA.
 
 Sem usar a tela, execute `alpacawork deploy npm:alpacawork`. Só `npm install -g alpacawork` não atualiza o alpacawork que está rodando.
+
+Isso não atualiza o [app para desktop (protótipo)](desktop.md#depois-de-começar-a-usar) em si.
 
 ## Desinstalar
 

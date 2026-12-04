@@ -10,6 +10,7 @@ If you are new, start with "Getting started" below. In about 15 minutes, you'll 
 - [How to use it](guide.md) — make requests, answer questions, check reports, put on hold or stop
 - [Fit it to your work](projects.md) — existing repositories, the policy, which AIs and models to use
 - [Phone and notifications](remote.md)
+- [Desktop app (prototype)](desktop.md) — build it from source and connect it to your server
 - [Troubleshooting](troubleshooting.md) — a task stopped, the screen doesn't open
 - [Reopen, stop and update](manage.md) — the URL, updating, uninstalling, where your data is
 - [Use it from Claude Code or Codex](chat.md) — request and check tasks, and ask for updates or restarts, from a conversation

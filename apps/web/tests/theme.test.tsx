@@ -46,3 +46,33 @@ test("before the settings are read, the saved theme the server started the page 
   expect(document.documentElement.dataset.theme).toBe("dark");
   expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content).toBe("#0e0f12");
 });
+
+test("the desktop title bar is told only a chosen theme, so following the OS hands it back on a dark OS", async () => {
+  // The desktop app forces its bar from data-theme-choice, and forcing it also flips the page's prefers-color-scheme.
+  let dark = true;
+  const listeners = new Set<() => void>();
+  const original = window.matchMedia;
+  window.matchMedia = ((media: string) => ({ get matches() { return dark; }, media,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener) })) as unknown as typeof window.matchMedia;
+  const appearance = (next: boolean) => act(() => { dark = next; listeners.forEach(listener => listener()); });
+  try {
+    vi.resetModules();
+    const { seedPersonal: seed } = await import("./read-fixtures");
+    const { useApplyTheme: apply } = await import("../src/state/theme");
+    function Desktop() { apply(); return null; }
+    seed({ values: { theme: "dark" } });
+    render(<Desktop />);
+    const root = document.documentElement.dataset;
+    act(() => seed({ values: { theme: "light" }, revision: "r2" }));
+    appearance(false);
+    expect([root.themeChoice, root.theme]).toEqual(["light", "light"]);
+    act(() => seed({ values: { theme: "system" }, revision: "r3" }));
+    expect(root.themeChoice).toBe("system");
+    appearance(true);
+    expect([root.themeChoice, root.theme]).toEqual(["system", "dark"]);
+  } finally {
+    window.matchMedia = original;
+    delete document.documentElement.dataset.themeChoice;
+  }
+});

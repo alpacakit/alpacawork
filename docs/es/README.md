@@ -10,6 +10,7 @@ Si es tu primera vez, empieza por “Primeros pasos”, más abajo. En unos 15 m
 - [Cómo usarlo](guide.md) — pedir, responder preguntas, revisar informes, pausar o detener
 - [Adaptarlo a tu trabajo](projects.md) — repositorios existentes, la política, las IA y los modelos que usas
 - [Teléfono y notificaciones](remote.md)
+- [App de escritorio (prototipo)](desktop.md) — compílala desde el código fuente y conéctala a tu servidor
 - [Solución de problemas](troubleshooting.md) — una tarea se detuvo, la pantalla no se abre
 - [Volver a abrir, detener y actualizar](manage.md) — la URL, actualizar, desinstalar, dónde están los datos
 - [Usarlo desde Claude Code o Codex](chat.md) — pedir y revisar tareas, y pedir actualizaciones o reinicios, desde una conversación

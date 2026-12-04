@@ -42,7 +42,7 @@
 - 在终端执行 `alpacawork start`。
 - Windows：从开始菜单打开 Ubuntu，alpacawork 也会随之启动。请让这个窗口保持打开。如果仍然打不开，就在这个窗口里执行 `alpacawork start`。
 
-忘记 URL 时，请看[重新打开界面](manage.md#重新打开界面)。
+忘记 URL 时，请看[重新打开界面](manage.md#重新打开界面)。[桌面版（原型）](desktop.md)不显示界面时，请看[无法连接时](desktop.md#无法连接时)。
 
 从其他设备无法打开 `http://127.0.0.1:...`。请使用[在手机上使用](remote.md#在手机上使用)或[通过 SSH 连接的电脑](manage.md#安装在通过-ssh-连接的电脑上时)中的 `https://` URL。
 

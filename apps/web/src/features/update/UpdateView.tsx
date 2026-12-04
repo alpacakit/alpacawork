@@ -16,6 +16,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { APP_VERSION } from "@/lib/app-version";
+import { desktopShell } from "@/lib/desktop-shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
@@ -141,7 +142,9 @@ export function HeldPage() {
 
 /** Settings' foot: the version this page runs, small and muted, the same on every tab. */
 export function VersionLine() {
-  return <p data-version-line className="mt-8 mb-0 text-xs text-muted">alpacawork {APP_VERSION}</p>;
+  const { t } = useTranslation("panels");
+  const version = desktopShell() ? t("settings.desktopConnection.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
+  return <p data-version-line className="mt-8 mb-0 text-xs text-muted">{version}</p>;
 }
 
 /** Whether the gear's mark asks for the person: the settings then open on Update, where it is read and pressed. */

@@ -36,6 +36,8 @@ ignoredOptionalDependencies:
   - "@swc/core-linux-arm64-gnu"
   - "@tailwindcss/oxide-darwin-x64"
   - "@tailwindcss/oxide-linux-arm64-gnu"
+  - "@tauri-apps/cli-darwin-x64"
+  - "@tauri-apps/cli-linux-arm64-gnu"
   - lightningcss-darwin-x64
   - lightningcss-linux-arm64-gnu
 

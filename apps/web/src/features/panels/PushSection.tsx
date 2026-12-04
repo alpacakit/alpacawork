@@ -8,6 +8,7 @@ import { SETTING_ROW } from "@/components/settings/SettingRow";
 import { cn } from "@/lib/utils";
 import { currentSubscription, pushSupported, usePushDevices, useSubscribePush, useUnsubscribePush } from "@/data/push";
 import { formatNoticeTime } from "@/domain/time";
+import { desktopShell } from "@/lib/desktop-shell";
 import { recordFailure } from "@/lib/notify";
 
 type Permission = "default" | "granted" | "denied";
@@ -58,7 +59,8 @@ export function PushSection({ focusHeading = false }: { focusHeading?: boolean }
           ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)} className="row-span-2 narrow:row-span-1">{t("push.unsubscribe")}</Button>
           : <Button disabled={busy} onClick={start} className="row-span-2 narrow:row-span-1">{t("push.subscribe")}</Button>)}
         <FieldHint className="col-start-1 narrow:col-span-2">
-          {!supported ? t("push.unsupported") : permission === "denied" ? t("push.denied") : ownDevice ? t("push.subscribed") : t("push.hint", { events: t("settings.personal.pushEvents") })}
+          {!supported ? (desktopShell() ? t("push.unsupportedDesktop") : t("push.unsupported"))
+            : permission === "denied" ? t("push.denied") : ownDevice ? t("push.subscribed") : t("push.hint", { events: t("settings.personal.pushEvents") })}
         </FieldHint>
       </div>
       {supported && devices.data && (

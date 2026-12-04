@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "connection-waiting",
+  "description": "The bundled start page can check the selected server and open Connection Settings.",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": ["allow-try-server-connection", "allow-open-waiting-connection-settings"]
+}

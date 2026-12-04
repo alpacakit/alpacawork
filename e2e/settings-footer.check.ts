@@ -6,6 +6,37 @@ import { test, expect, open } from './fixtures.ts';
 // Saves and refusals go through config/set, so each case has a server of its own.
 test.use({ isolated: true });
 
+test('desktop reload asks before discarding edits', async ({ page, runtime }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'alpacaworkDesktop', { value: { openConnectionSettings: async () => {} } });
+  });
+  await open(page, runtime);
+  await openAdvancedOptions(page);
+  const attachment = page.locator('#limit-attachment_mib');
+  const before = await attachment.inputValue();
+  const edited = before === '60' ? '61' : '60';
+  await attachment.fill(edited);
+  await expect(foot(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+
+  const requestReload = () => page.evaluate(() => {
+    setTimeout(() => window.dispatchEvent(new Event('alpacawork:reload', { cancelable: true })), 0);
+  });
+  const first = page.waitForEvent('dialog');
+  await requestReload();
+  const canceled = await first;
+  expect(canceled.type()).toBe('confirm');
+  await canceled.dismiss();
+  await expect(attachment).toHaveValue(edited);
+
+  const second = page.waitForEvent('dialog');
+  await requestReload();
+  const navigation = page.waitForEvent('framenavigated');
+  await (await second).accept();
+  await navigation;
+  await openAdvancedOptions(page);
+  await expect(attachment).toHaveValue(before);
+});
+
 async function openAdvancedOptions(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'General', exact: true }).click();

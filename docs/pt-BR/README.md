@@ -10,6 +10,7 @@ Se é a primeira vez, comece por “Primeiros passos”, abaixo. Em uns 15 minut
 - [Como usar](guide.md) — pedir, responder a perguntas, revisar relatórios, adiar e parar
 - [Adaptar ao seu trabalho](projects.md) — repositórios existentes, política do projeto, IAs e modelos
 - [Celular e notificações](remote.md)
+- [App para desktop (protótipo)](desktop.md) — compile a partir do código-fonte e conecte ao seu servidor
 - [Solução de problemas](troubleshooting.md) — uma tarefa parou, a tela não abre
 - [Abrir de novo, parar e atualizar](manage.md) — URL, atualização, desinstalação, onde ficam os dados
 - [Usar pelo Claude Code ou Codex](chat.md) — pedir e conferir tarefas e pedir atualizações ou reinícios numa conversa

@@ -173,7 +173,7 @@ Server.prototype.listen = function(options, ...rest) {
     }
     const journal = () => existsSync(join(f.releases, 'setup-skills.json')) ? JSON.parse(readFileSync(join(f.releases, 'setup-skills.json'), 'utf8')) : null;
     const receipt = () => completeSkillsReceiptSchema.parse(JSON.parse(readFileSync(join(f.home, '.agents/skills/.alpacawork/installed.json'), 'utf8')));
-    const ready = async (out: Awaited<ReturnType<typeof run>>, workspace = join(f.home, 'alpacawork')) => {
+    const ready = async (out: Pick<Awaited<ReturnType<typeof run>>, 'status' | 'transcript' | 'payload'>, workspace = join(f.home, 'alpacawork')) => {
       assert.equal(out.status, 0, out.transcript); const payload = out.payload; assert(payload, out.transcript);
       assert.equal(payload.installed, true, out.transcript);
       const expectedVersion = JSON.parse(readFileSync(join(image, 'package.json'), 'utf8')).version;

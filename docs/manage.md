@@ -4,6 +4,8 @@
 
 The screen's URL (in the form `http://127.0.0.1:43127/`) stays the same after you close the browser or restart the PC. Bookmark it, or install it as an app: in Chrome or Edge with "Install" in "Settings (the gear) → App & phone", in Safari on a Mac with "File → Add to Dock" in the menu (macOS Sonoma or later).
 
+The [desktop app (prototype)](desktop.md) opens the server it connected to last time when you start it.
+
 If you forgot the URL, run `alpacawork open` in a terminal and the screen opens in your browser. Where a browser can't be opened, such as on a PC you connect to over SSH, it prints the URL and how to open it.
 
 ## On Windows
@@ -49,6 +51,8 @@ When a new version is out, a mark appears on Settings (the gear). Open Settings,
 - If the update gets stuck, press the button in the message shown at the top of Settings ("Try again", "Continue" and so on). If it is still stuck, ask an AI for help.
 
 Without the screen, run `alpacawork deploy npm:alpacawork`. `npm install -g alpacawork` alone doesn't update the alpacawork that is running.
+
+This doesn't update the [desktop app (prototype)](desktop.md#after-you-start-using-it) itself.
 
 ## Uninstall
 
