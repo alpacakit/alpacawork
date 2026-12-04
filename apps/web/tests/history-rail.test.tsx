@@ -218,6 +218,8 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect([ground(at("D2")).dataset.yours, ground(at("D1")).dataset.yours]).toEqual(["true", "true"]);
   expect(ground(at("D2")).className).toContain("bg-you-ground");
   expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
+  // Jumped to, it goes a step deeper too, and stays yours.
+  expect(ground(at("D2")).className).toContain("[&[data-lit]:not(:hover)]:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
   // What the Coordinator passed on is told on its reply's slips, one for each Task, in the conversation's words; to the
