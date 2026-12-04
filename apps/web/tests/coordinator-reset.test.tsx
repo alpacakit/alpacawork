@@ -358,7 +358,7 @@ test("reading back stops at the limit and says so; the snapshot moving on keeps 
   fireEvent.click(entrance()!.querySelector("[data-earlier-help]")!);
   await waitFor(() => expect(document.querySelector("[data-earlier-note]")).not.toBeNull());
   // A finger moving on the thread (a scroll, which never sends the click Radix closes on) closes it too.
-  fireEvent.touchMove(thread());
+  fireEvent.touchMove(thread(), { touches: [{ clientX: 100, clientY: 300 }], changedTouches: [{ clientX: 100, clientY: 300 }] });
   await waitFor(() => expect(document.querySelector("[data-earlier-note]")).toBeNull());
   expect(entrance()).not.toBeNull();
   expect(history.pages()).toHaveLength(0);

@@ -11,13 +11,18 @@ type TipContent = Omit<ComponentProps<typeof PopoverContent>, "children" | "ref"
  * every surface open for a moment), a turn of the wheel and a swipe outside it. `children` is the press itself (an HTML
  * button or an SVG glyph), which the box stands against; the rest is the box's own (its place, its size, its marks).
  */
-export function Tip({ heading, body, children, align = "end", side = "bottom", className, ...content }: {
+export function Tip({ heading, body, children, onOpenChange, align = "end", side = "bottom", className, ...content }: {
   /** What it is ("Elapsed", "Expected report"), over its words; none for a word that says itself. */
   heading?: string | null;
   body: ReactNode | ((close: () => void) => ReactNode);
   children: ReactElement;
+  /** Told as it opens and closes (to read what it shows as it opens). */
+  onOpenChange?: (open: boolean) => void;
 } & TipContent) {
-  const [open, setOpen] = useState(false);
+  const [open, setShown] = useState(false);
+  const told = useRef(onOpenChange);
+  told.current = onOpenChange;
+  const setOpen = (next: boolean) => { setShown(next); told.current?.(next); };
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
