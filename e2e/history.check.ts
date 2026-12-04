@@ -314,24 +314,25 @@ test.describe('qualified History refusal', () => {
     await expect(reader.locator("[data-report-feed]")).toHaveAttribute("data-history-ready", "true");
     const initialHistory = await (await page.request.get(runtime.origin + `/api/task/history?task=${id}&mode=latest`)).json();
     expect(initialHistory.events.some((event: { open?: boolean }) => event.open)).toBe(false);
-    const requests: { url: string; status: number }[] = [];
+    const requests: { url: string; status: number; cursorRead: boolean }[] = [];
     await page.route('**/api/task/history?**', async route => {
       const url = new URL(route.request().url());
       if (url.searchParams.get('task') !== id) return route.continue();
-      requests.push({ url: url.href, status });
-      if (url.searchParams.has('after')) return route.fulfill({ status, json: { error: { code: status === 403 ? 'forbidden' : 'not_found', message: 'History refused', retry: 'fix' } } });
+      const cursorRead = url.searchParams.has('since');
+      requests.push({ url: url.href, status, cursorRead });
+      if (cursorRead) return route.fulfill({ status, json: { error: { code: status === 403 ? 'forbidden' : 'not_found', message: 'History refused', retry: 'fix' } } });
       return route.continue();
     });
     patchTask(runtime.root, id, { logs: [{ id: crypto.randomUUID(), kind: 'reported', at: new Date().toISOString(),
       actor: { kind: 'human' }, fromState: null, toState: null, title: 'N6 append', description: 'Actual append reaches the cursor transport' }] });
-    await expect.poll(() => requests.filter(r => new URL(r.url).searchParams.has('after')).length).toBe(1);
+    await expect.poll(() => requests.filter(r => r.cursorRead).length).toBe(1);
     await expect(reader.locator('[data-report-feed] [data-read-failure]')).toBeVisible();
     await reader.locator('[data-reader-entry="about"]').click();
     await expect(own).toContainText(body);
     await expect(own).toBeVisible();
     await page.waitForTimeout(500);
-    expect(requests.filter(r => !new URL(r.url).searchParams.has('after'))).toHaveLength(0);
-    await info.attach('N6-actual-after-refusal-body-and-HTTP', { body: JSON.stringify({ requests, body, DOM: await reader.innerText() }), contentType: 'application/json' });
+    expect(requests.filter(r => !r.cursorRead)).toHaveLength(0);
+    await info.attach('N6-cursor-refusal-body-and-HTTP', { body: JSON.stringify({ requests, body, DOM: await reader.innerText() }), contentType: 'application/json' });
   });
 });
 

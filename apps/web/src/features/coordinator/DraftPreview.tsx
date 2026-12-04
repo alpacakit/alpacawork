@@ -1,8 +1,9 @@
 import { ReplyLabelText } from './ReplyLabel';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Icon } from '@/components/ui/icon';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { TaskIcon } from '@/components/ui/state-label';
-import { useEveryTaskIndex } from '@/data/queries';
+import { taskIndex } from '@/data/queries';
+import { useWorkspaceSelector } from '@/data/workspace-store';
 import { cn } from '@/lib/utils';
 import type { Document, Inline } from './editor/document';
 import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from './LabelFace';
@@ -34,29 +35,31 @@ export function fittingLabels(width: number, minimums: number[], counter: number
 }
 
 /** The preview is inside the capsule's open button, so none of its label faces contains controls or takes focus. */
-export function DraftPreview({ doc, preview }: { doc: Document; preview: { readonly labels: readonly Label[]; readonly text: string } }) {
+export const DraftPreview = memo(function DraftPreview({ preview }: { preview: { readonly labels: readonly Label[]; readonly text: string } }) {
   const { labels, text } = preview;
-  const index = useEveryTaskIndex();
+  const tasks = useWorkspaceSelector(useShallow(data => {
+    const index = taskIndex(data.tasks, data.info.counts.children);
+    return labels.map(label => label.type === 'taskLabel' ? index.byId.get(label.attrs.id) : undefined);
+  }));
   const marks = useProjectMarks();
   const area = useRef<HTMLSpanElement>(null), ruler = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState<{ count: number; minimums: number[] }>({ count: labels.length, minimums: [] });
-  const face = (label: Label) => {
+  const faces = labels.map((label, index) => {
     if (label.type === 'replyLabel') return <LabelFace kind="reply"><ReplyLabelText answeredAt={label.attrs.answeredAt} /></LabelFace>;
     if (label.type === 'taskLabel') {
       const mark = marks.get(label.attrs.id);
       if (mark) return <LabelFace kind="project" style={projectFace(mark)}><ProjectLabelText mark={mark} /></LabelFace>;
-      const task = index.byId.get(label.attrs.id);
+      const task = tasks[index];
       return <LabelFace kind="task"><TaskLabelText id={label.attrs.id} title={task?.title ?? label.attrs.title}
         mark={task && <TaskIcon task={task} className="size-3 flex-none" />} project={task?.projectId} /></LabelFace>;
     }
     // No × follows it here, so its right side takes the left's room.
     if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2"><AnswerLabelText n={label.attrs.n} name={label.attrs.name} /></LabelFace>;
     return <LabelFace kind="skill"><SkillMark />{label.attrs.name}</LabelFace>;
-  };
-  const faces = labels.map(face);
+  });
   useLayoutEffect(() => {
     const root = area.current, measure = ruler.current;
-    if (!root || !measure) return;
+    if (!root || !measure || !labels.length) return;
     const place = () => {
       const samples = [...measure.querySelectorAll<HTMLElement>('[data-preview-measure]')];
       const minimums = samples.map(sample => sample.getBoundingClientRect().width - (sample.querySelector('[data-label-title]')?.getBoundingClientRect().width ?? 0));
@@ -65,11 +68,11 @@ export function DraftPreview({ doc, preview }: { doc: Document; preview: { reado
       const count = fittingLabels(root.getBoundingClientRect().width - (text ? gap : 0), minimums, counter, gap);
       setFit(was => was.count === count && was.minimums.length === minimums.length && was.minimums.every((n, i) => n === minimums[i]) ? was : { count, minimums });
     };
-    place();
+    // The initial observation reads the new labels after layout, alongside later size changes.
     const observer = new ResizeObserver(place);
     observer.observe(root); observer.observe(measure);
     return () => observer.disconnect();
-  }, [doc, index]);
+  }, [preview, tasks, marks]);
   const count = Math.min(fit.count, labels.length);
   return <span ref={area} data-capsule-draft aria-hidden="true" className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
     {labels.slice(0, count).map((label, i) => <span key={i} data-capsule-label={label.type} className={cn('flex', label.type === 'taskLabel' ? 'min-w-0 shrink' : 'flex-none')}
@@ -82,4 +85,4 @@ export function DraftPreview({ doc, preview }: { doc: Document; preview: { reado
       <span data-preview-counter className="flex-none text-sm">+{labels.length}</span>
     </span>
   </span>;
-}
+});

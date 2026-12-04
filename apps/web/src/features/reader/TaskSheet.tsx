@@ -8,7 +8,7 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 import { leaveSheet, sheetHand, sheetMotion } from "@/lib/sheet-motion";
 import { fingerMark, offerWhileFree, playSteps, sheetShowWay, SHOW_STEPS } from "@/lib/show-how";
-import { setSheetShare, SHARE_RANGE, sheetShare } from "@/state/sheets";
+import { setSheetShare, SHARE_RANGE, sheetShare, useSheetCover } from "@/state/sheets";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { useNarrow } from "@/state/view-store";
@@ -73,8 +73,8 @@ export function useSheetMotion({ whole, onWhole, onAway, rising, on = true }: {
   }, [rest, on]);
   useEffect(() => {
     if (!on) return;
-    document.documentElement.style.setProperty("--sheet-cover", `${rest}px`);
-    return () => { document.documentElement.style.removeProperty("--sheet-cover"); };
+    useSheetCover.setState({ height: rest });
+    return () => { useSheetCover.setState({ height: 0 }); };
   }, [rest, on]);
 
   const stand = () => latest.current.whole ? innerHeight : sheetShare.get() * innerHeight;

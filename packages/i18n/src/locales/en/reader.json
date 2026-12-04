@@ -466,8 +466,6 @@
     },
     "and": ", ",
     "anew": "Started a new conversation",
-    "anewTimes_one": "{{count}} new conversation",
-    "anewTimes_other": "{{count}} new conversations",
     "asked": {
       "none": "Asked"
     },
@@ -495,8 +493,6 @@
       "agent": " (by the agent)",
       "asked": " (on request)"
     },
-    "compactedTimes_one": "Compacted {{count}} time",
-    "compactedTimes_other": "Compacted {{count}} times",
     "end": {
       "adopted": "Adopted",
       "dropped": "Set aside",
@@ -506,8 +502,6 @@
       "sentBack": "Sent back again",
       "working": "Being fixed"
     },
-    "everyone": "See everyone's work together",
-    "everyoneOne": "See the work together",
     "field": {
       "conditions": "the done conditions",
       "forbidden": "what is forbidden",
@@ -574,8 +568,6 @@
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },
-    "moreRequests_one": " (and {{count}} more request)",
-    "moreRequests_other": " (and {{count}} more requests)",
     "moreSeats_one": "Show {{count}} more agent",
     "moreSeats_other": "Show {{count}} more agents",
     "noted": ": {{note}}",
@@ -736,16 +728,24 @@
         "self": "Self-check",
         "test": "Test"
       },
-      "howHere": "How this project checks it: ",
-      "howLabel": "How it's checked: ",
+      "howHere": "How this project checks it",
+      "howLabel": "How it's checked",
+      "log": "Log",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
-      "of": "{{ok}}/{{total}}",
       "ok": "Passed {{ok}}/{{total}}",
-      "own": "This task only",
+      "made": "Made in this task",
       "pass": "Pass condition",
-      "reason": "Excluded because: {{reason}}",
+      "reasonLabel": "Why it's excluded",
+      "source": {
+        "catalog": "Reusable check {{check}}",
+        "global": "Global reusable check {{check}}",
+        "migration": "Made in this task, moved from its earlier done conditions",
+        "instruction": "Made in this task from your instructions",
+        "policy": "Made in this task from the project policy"
+      },
+      "sourceLabel": "Comes from",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -753,6 +753,14 @@
         "unchecked": "Not checked yet"
       },
       "title": "Checks",
+      "turn": {
+        "kept": "{{n}} still passed from earlier requests",
+        "label": "Checks in this request",
+        "ngLabel": "Failed checks: {{n}}",
+        "none": "Nothing was checked in this request",
+        "ok": "Passed {{n}}",
+        "unchanged": "no rechecks"
+      },
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
         "earlier": "Not counted (for an earlier round)",
@@ -761,7 +769,7 @@
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Self-reported via API",
-        "migration": "From done conditions",
+        "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
       }

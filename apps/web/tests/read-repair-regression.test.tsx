@@ -37,6 +37,26 @@ beforeEach(() => {
 });
 afterEach(() => { cleanups.splice(0).reverse().forEach(stop => stop()); queryClient.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+test('a held History reads a burst of live changes once, through its final version', async () => {
+  vi.useFakeTimers();
+  const index = indexOf(tree({ tasks: [dto({ id: 'T9' })] }));
+  receiveFullIndex(queryClient, index);
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({ ...historyWindowAnswer(), sourcePv: readIndex(queryClient)!.sourcePv }));
+  const options = resources.history(index.root, 'T9');
+  await queryClient.fetchQuery(options);
+  const stop = new QueryObserver(queryClient, options).subscribe(() => {});
+  cleanups.push(stop);
+  for (let write = 0; write < 4; write++) {
+    receivePatch(queryClient, serverPatch(readIndex(queryClient)!, [], { history: ['T9'] }));
+    await vi.advanceTimersByTimeAsync(50);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const read = queryClient.getQueryCache().find({ queryKey: options.queryKey, exact: true })!;
+  expect(assessRead(queryClient, read).project).toBe(true);
+});
+
 test('K1 hydrate → ordinary load → new live marker → recover → forced load installs the actual new settings once', async () => {
   const index = indexOf(tree()); index.person.settings = 'old'; receiveFullIndex(queryClient, index);
   const key = resources.personalSettings(index.root).queryKey;
@@ -98,6 +118,34 @@ test('M1 same Task hint/detail consumers share one actual GET', async () => {
   release(response(viewsOf(value).find(view => view.task.id === 'T9')!));
   const [hint, detail] = await Promise.all([first, second]); expect(hint).toEqual(detail);
   expect(queryClient.getQueryCache().findAll({ queryKey: resources.taskView(index.root, 'T9').queryKey, exact: true })).toHaveLength(1);
+});
+
+test('History Retry joins a recovery already reading the same live window', async () => {
+  const index = indexOf(tree());
+  receiveFullIndex(queryClient, index);
+  const history = resources.history(index.root, 'T1');
+  let release!: (value: Response) => void;
+  const fetcher = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response(historyWindowAnswer()))
+    .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockImplementation(async () => response(historyWindowAnswer()));
+  const observer = new QueryObserver(queryClient, history);
+  cleanups.push(observer.subscribe(() => {}), () => observer.destroy());
+  await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+  await queryClient.fetchQuery({ ...history, staleTime: 0 }).catch(() => {});
+  expect(observer.getCurrentResult().isError).toBe(true);
+
+  const reconnect = recoverReads(queryClient);
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+  const retry = recoverReads(queryClient, [history.queryKey]);
+  await Promise.resolve();
+  release(response(historyWindowAnswer()));
+  await Promise.all([reconnect, retry]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(observer.getCurrentResult().isSuccess).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
 test('M1 a GET begun after the row POST but before publication cannot certify a version below that receipt', async () => {

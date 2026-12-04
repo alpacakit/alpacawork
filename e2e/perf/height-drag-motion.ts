@@ -78,7 +78,7 @@ const center = async (page: Page, selector: string) => {
 const state = (page: Page, selector: string) => page.locator(selector).first().evaluate(el => ({
   height: Math.round(el.getBoundingClientRect().height), top: Math.round(el.getBoundingClientRect().top),
   dock: getComputedStyle(document.documentElement).getPropertyValue('--coordinator-dock').trim(),
-  cover: getComputedStyle(document.documentElement).getPropertyValue('--sheet-cover').trim() }));
+  cover: getComputedStyle(document.querySelector('[data-list-scroll]') ?? document.documentElement).getPropertyValue('--sheet-cover').trim() }));
 
 const results: unknown[] = [];
 const browser = await chromium.launch(args.headed ? { headless: false, channel: 'chrome', args: ['--window-position=0,0', '--window-size=1460,1040', '--lang=en-US'], env: { ...process.env, LANG: 'en_US.UTF-8', LANGUAGE: 'en_US' } } : {});

@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { CapStrut } from "@/components/ui/text-mark";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import type { PeopleIndex } from "@/domain/people";
-import { ReportTime, RowKindWord, RunningRuns, StatusNotes, StatusTime, TimeSlot, WaitedNote } from "./RowStatus";
+import { AwaitedNote, ReportTime, RowKindWord, RunningRuns, StatusNotes, StatusTime, TimeSlot, WaitedNote } from "./RowStatus";
 import { RowProjectTile } from "./RowProjectTile";
 import { SentArc, SentWord } from "./SentArc";
 import { cn } from "@/lib/utils";
@@ -59,6 +59,7 @@ export function RowLines({ task, people, lifted, counts, title, unread }: {
         {lifted && `${lifted} › `}<span data-row-own-id>{task.id}</span>
       </span>
       <RowKindWord task={task} />
+      <AwaitedNote task={task} />
       {/* What is under it gives way before the id and the times, which are never cut: a count that does not fit drops
           whole onto a hidden second line, last first, never cut to "Work". */}
       {counts && <span data-row-counts className="flex h-lh min-w-0 shrink-[100] flex-wrap gap-x-2 overflow-hidden whitespace-nowrap">

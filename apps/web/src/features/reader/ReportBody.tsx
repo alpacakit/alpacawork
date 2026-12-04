@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { ReadFailure } from "@/components/ui/loadable";
 import { filesOfRead, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { MarkdownBody, type GalleryImage, type MarkdownFile, type MarkdownTask } from "./MarkdownBody";
+import { MarkdownBody, type ReadGallery, type MarkdownFile, type MarkdownTask } from "./MarkdownBody";
 
 /** The same complete report body is read in the column and in a time note. */
 export function ReportBody({ text, sourceTaskId, parentTask, gallery, galleryReportKey, onFollow, variant, files }: {
-  text: string; sourceTaskId: string; parentTask?: MarkdownTask; gallery?: GalleryImage[]; galleryReportKey?: string; onFollow: (id: string) => void; variant?: "note";
+  text: string; sourceTaskId: string; parentTask?: MarkdownTask; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void; variant?: "note";
   /** Published copies of the local files the text links to (a coordinator answer's), drawn in their place. */
   files?: MarkdownFile[];
 }) {

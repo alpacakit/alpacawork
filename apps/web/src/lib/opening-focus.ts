@@ -33,6 +33,7 @@ export function useOpeningFocus(request: unknown, resolve: (previous: unknown) =
     if (!request) return;
     const advance = resolveOpeningTarget(previous);
     if (!advance) return;
+    const opener = document.activeElement;
     let frame: number | null = null;
     let chosen: Element | null = null;
     const choose = (event: FocusEvent) => { if (event.target instanceof Element) chosen = event.target; };
@@ -53,6 +54,8 @@ export function useOpeningFocus(request: unknown, resolve: (previous: unknown) =
           if (!chosen || (!chosen.isConnected && document.activeElement === document.body)) {
             chosen = null;
             step.focus();
+            // A pending target leaves Tab at the opener. Once ready, focus moves directly to its destination.
+            if (!step.complete && document.activeElement === opener && opener instanceof HTMLElement) opener.blur();
           }
           if (step.complete) finish();
           else document.addEventListener("focusin", choose, true);
@@ -60,8 +63,6 @@ export function useOpeningFocus(request: unknown, resolve: (previous: unknown) =
       });
     } };
     pending.current = owner;
-    // Blur retains the browser's sequential Tab starting position; focusing the heading here would change it.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     document.addEventListener("focusin", choose, true);
     owner.schedule();
     return finish;

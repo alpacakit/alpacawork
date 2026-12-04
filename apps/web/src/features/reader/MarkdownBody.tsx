@@ -43,6 +43,7 @@ import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider
 export type MarkdownTask = Pick<TaskDetail, "id" | "title" | "files">;
 
 export type GalleryImage = SliderImage & { reportKey: string };
+export type ReadGallery = () => GalleryImage[];
 
 /** A managed file's display contract, independent of the Task or conversation that owns it. */
 /** `src` is a managed file's address (a Task's or the coordinator's), `href` where its name leads on this screen. */
@@ -183,7 +184,7 @@ const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true
 export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
   text: string; task: MarkdownTask | null; onFollow: (id: string) => void;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
-  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: GalleryImage[]; galleryReportKey?: string; files?: MarkdownFile[];
+  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; files?: MarkdownFile[];
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -192,8 +193,8 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
   const key = galleryReportKey ?? "body";
-  const images = useMemo(() => {
-    if (gallery) return gallery;
+  const bodyImages = useMemo(() => {
+    if (gallery) return [];
     const slides: SliderImage[] = [];
     for (const medium of document.media) {
       const id = markdownMediumId(key, medium);
@@ -214,6 +215,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     return slides;
   }, [gallery, document, key, task, root, sourceFile, report, files, maxBytes, t]);
   const open = (from: HTMLElement | null, id: string) => {
+    const images = gallery?.() ?? bodyImages;
     const active = images.findIndex(image => image.id === id);
     if (active < 0) return;
     pauseTaskMedia();

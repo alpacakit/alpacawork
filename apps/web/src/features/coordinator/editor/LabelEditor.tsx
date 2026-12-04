@@ -1,6 +1,6 @@
 import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { READER_OPERATION_MARK, afterReaderOperationEdit } from './document';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { LabelPopover, LabelRemove } from '../LabelPopover';
 import { ReplyLabel } from '../ReplyLabel';
 import { slideChips, stopChipMotion } from './answer-chips';
@@ -19,7 +19,8 @@ import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
 import { useTaskCard } from '../TaskCard';
 import { isComposingKey, observeComposition } from '@/components/ui/composing';
-import { useEveryTaskIndex, taskIndex } from '@/data/queries';
+import { taskIndex } from '@/data/queries';
+import { useWorkspaceStore } from '@/data/workspace-store';
 import { useWorkspaceSelector } from '@/data/workspace-store';
 import { shownInReader, useViewStore } from '@/state/view-store';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
@@ -43,10 +44,10 @@ import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
 import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from '../LabelFace';
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
-import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets } from '@/domain/snippets';
-import { SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
+import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
+import { NewMark, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation } from '../coordinator';
-import { useSnippets } from '@/data/snippets';
+import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
 import { beginPlaceholders, snippetPlaceholderKeys } from './snippet-placeholders';
 import { choose, sideways } from './insert-choice';
@@ -301,18 +302,25 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   onLong: (long: boolean) => void; editorRef: React.RefObject<Editor | null>; partial?: { at: number; text: string };
 }) {
   const { t } = useTranslation('ui');
-  const index = useEveryTaskIndex();
+  const workspace = useWorkspaceStore();
+  const readIndex = () => {
+    const { tasks, info } = workspace.getState();
+    return taskIndex(tasks, info.counts.children);
+  };
   // Projects, in their menu's order. With one, every task is its: its row is drawn only once what is typed names it.
   const projects = useProjects();
-  // The task the detail panel shows.
-  const viewing = useViewStore(shownInReader);
+  const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
+  // The task suggestions follow the detail panel only while their menu is being read.
+  const viewing = useViewStore(state => menu?.kind === 'task' ? shownInReader(state) : null);
   // Read once the person turns to the coordinator, as its skills are, not with the page.
   const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
+  const open = useConversation(state => state.open);
   const example = useSnippetExample();
-  const latest = useRef({ saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
-  latest.current = { saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
-  const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
-  const show = (m: Menu | null) => { menuRef.current = m; setMenu(m); };
+  const latest = useRef({ saved, example, projects, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
+  latest.current = { saved, example, projects, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
+  // What the ; list saw is written as it closes, so its dots stay while it is open.
+  const marks = useSnippetMarks();
+  const show = (m: Menu | null) => { if (m?.kind !== 'snippet') marks.close(); menuRef.current = m; setMenu(m); };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
   const projectItems = (query: string): Item[] => {
@@ -323,8 +331,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         label: <><ProjectTile name={project.title} color={project.color} size={16} /><span dir="auto" className="max-w-[9em] truncate">{project.title}</span></> }));
   };
   const taskItems = (query: string): Item[] => {
-    const foldedQuery = fold(query);
-    return [...projectItems(query), ...[...latest.current.index.byId.values()].filter(task => task.kind !== 'project' && fold(`${task.id} ${task.title}`).includes(foldedQuery)).sort((a, b) => Number(b.id === latest.current.viewing) - Number(a.id === latest.current.viewing) || Number(!!userTurn(b.ball)) - Number(!!userTurn(a.ball)) || Number(b.id.slice(1)) - Number(a.id.slice(1))).slice(0, 12).map(task => {
+    const foldedQuery = fold(query), selected = shownInReader(useViewStore.getState());
+    return [...projectItems(query), ...[...readIndex().byId.values()].filter(task => task.kind !== 'project' && fold(`${task.id} ${task.title}`).includes(foldedQuery)).sort((a, b) => Number(b.id === selected) - Number(a.id === selected) || Number(!!userTurn(b.ball)) - Number(!!userTurn(a.ball)) || Number(b.id.slice(1)) - Number(a.id.slice(1))).slice(0, 12).map(task => {
       return { id: task.id, apply: insert('taskLabel', { id: task.id, title: task.title }), label: <><TaskIcon task={task} className="size-4" /><span className="flex-none text-muted">{task.id}</span><span className="min-w-0 flex-1 truncate">{task.title}</span></> };
     })];
   };
@@ -333,13 +341,15 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><SkillMark />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
-    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : saved ?? [], query, !called), named = categoriesOf(all);
+    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inUseOrder(saved ?? []), query, !called), named = categoriesOf(all);
     // Punctuation to whoever has saved nothing, and to a sentence that goes on.
     if (called ? query && !all.length : !saved?.length || !all.length) return null;
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.
     const category = wanted !== null && named.includes(wanted) ? wanted : null;
-    return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet, apply: insertSnippet(snippet),
-      label: <><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
+    return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet,
+      // Counted before it goes in: putting it in closes the list, and that writes what the list saw.
+      apply: (editor, range) => { if (snippet !== example) marks.used(snippet.id); insertSnippet(snippet)(editor, range); },
+      label: <><NewMark snippet={snippet} className="left-1.5" shown={marks.shown} /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
     const found = foundSnippets(menu.query, menu.called, category);
@@ -377,7 +387,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       } })]; } }),
       Mark.create({name:READER_OPERATION_MARK,inclusive:false,parseHTML:()=>[],renderHTML:()=>['span',0]}),
       draftPlaceholder(() => latest.current.placeholder),
-      typedTasks(id => resolveReference(id, latest.current.index)),
+      typedTasks(id => resolveReference(id, readIndex())),
       Extension.create({ name: 'deleteBadge', priority: 1000, addKeyboardShortcuts: () => ({
         Backspace: ({ editor }) => {
           const { selection } = editor.state;
@@ -420,7 +430,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
         if (data.files.length || latest.current.attaching && [...data.getData('text/plain')].length > PASTE_AS_FILE_CHARACTERS) return true;
         const pieces = readPieces(data, view.dom.ownerDocument);
         if (!pieces) return false;
-        const { index, catalog } = latest.current;
+        const { catalog } = latest.current, index = readIndex();
         const blocks = piecesContent(pieces, address => taskAtAddress(address, index) ?? resolveReference(address, index),
           name => catalog.status === 'ready' ? catalog.skills.find(skill => skill.name === name) : undefined, keptAnswer);
         const fragment = Fragment.fromArray(blocks.map(block => view.state.schema.nodeFromJSON(block)));
@@ -456,25 +466,30 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   useLayoutEffect(() => { observeComposition(at); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [at, editor]);
   useEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled); }, [editor, disabled]);
-  useLayoutEffect(() => {
+  const commitDraft = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
-    const commit = () => {
-      const current = useDraftStore.getState().entries[draft.key];
-      if (!current || editor.isDestroyed) return;
-      const doc = editor.state.schema.nodeFromJSON(draftDocument(projectInput(useDraftStore.getState().entries, draft.key, current.values)!));
-      const update = documentUpdate(editor.state, doc);
-      if (update) editor.view.dispatch(update.setMeta('preventUpdate', true));
-    };
-    commit();
-    const release = registerCoordinatorField(editor.view.dom, commit);
-    return release;
-  }, [editor, draft.key, draft.doc, at]);
+    const { entries } = useDraftStore.getState(), current = entries[draft.key];
+    if (!current) return;
+    const doc = editor.state.schema.nodeFromJSON(draftDocument(projectInput(entries, draft.key, current.values)!));
+    const update = documentUpdate(editor.state, doc);
+    if (update) editor.view.dispatch(update.setMeta('preventUpdate', true));
+  }, [editor, draft.key]);
+  // The folded input keeps its editor and caret detached. Its preview draws the draft directly.
+  // Commands that use the detached caret and the focus handoff commit the latest draft through this same registration.
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed) return registerCoordinatorField(editor.view.dom, commitDraft);
+  }, [editor, commitDraft, at]);
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed && editor.view.dom.isConnected) commitDraft();
+  }, [editor, commitDraft, draft.doc, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
   // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
   const manageSnippets = (menu: Menu) => {
+    // The new ones stay new for Settings, where they can be changed or removed.
+    marks.unsee();
     closeMenu();
     const to = editor?.state.selection.from;
     if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
@@ -540,7 +555,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
       <div className={menu.kind === 'snippet' ? 'grid max-h-84 min-h-0 grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto] overflow-y-auto' : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'relative col-span-full grid grid-cols-subgrid' : 'flex', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
       {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-2 pb-1">
         <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories

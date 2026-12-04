@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { deviceValue } from "@/lib/device-storage";
 
 /**
@@ -17,3 +18,6 @@ export const sheetShare = deviceValue("alpacawork.sheetHeight", {
 export function setSheetShare(share: number) {
   sheetShare.set(Math.min(SHARE_RANGE[1], Math.max(SHARE_RANGE[0], share)));
 }
+
+/** How much of the list's scrollport the current task sheet covers. */
+export const useSheetCover = create<{ height: number }>(() => ({ height: 0 }));

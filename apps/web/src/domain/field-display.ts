@@ -29,12 +29,11 @@ export function shownSizeNote(def: FieldDef): string {
 
 /**
  * A Task's values as the context tab shows them: the server's text (what launches carry) rebuilt with the titles as
- * the screen shows them. Until the workspace's definitions are read (null), or when they lack a field the values use,
- * the server's text stands as it is.
+ * the screen shows them. When the catalog lacks a field the values use, the server's text stands as it is.
  */
 export function shownContext(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
-  catalog: FieldCatalog | null): string {
-  if (!catalog || values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return values.context;
+  catalog: FieldCatalog): string {
+  if (values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return values.context;
   try { return renderContext(values.fields, values.values as TaskValues, shownCatalog(catalog)); }
   catch { return values.context; }
 }

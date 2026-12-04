@@ -123,11 +123,10 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const words = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
   const reply = document.querySelector<HTMLElement>('[data-reply-of="dialogue:T1:turn-1"]')!;
-  // The reply is the Coordinator's row right above your words, and your words hand up to it.
+  // The reply is the Coordinator's row right above your words, and took them up.
   expect(reply.nextElementSibling).toBe(words);
   expect(said(reply)).toBe("From Coordinator to You · Reply");
   expect(said(words)).toBe("From You to Coordinator · Request");
-  expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   // Your words go to the Coordinator, its reply to you: neither head names who it went to, and the rail says it.
   expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
   // Each row's line is its own party's, your words' all the way down.
@@ -213,17 +212,20 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   expect(row.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
   expect(said(row)).toBe("Owner: · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
-  // Pointed at anywhere, the work's row takes the ground a record takes, on itself: no part of its own for it, no layer.
+  // Folded, a press anywhere on the work's row opens it, so pointed at it takes the ground a closed record takes, on
+  // itself: no part of its own for it, no layer. Its box gives its own ground up to it then.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
-  expect(workRecord.className).toContain("hover:bg-hover");
+  expect(workRecord.dataset.opens).toBe("true");
+  expect(workRecord.className).toContain("data-opens:hover:bg-hover");
+  expect(box()!.className).toContain("data-turn-work-folded:group-hover/row:bg-transparent");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
   expect(document.querySelector("[data-row-ground]")).toBeNull();
-  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not see-through.
+  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not
+  // see-through (--work-frame, opaque in either theme).
   expect(box()!.className).not.toMatch(/(^| )m[bx]-/);
-  expect(box()!.className).toContain("var(--lit)");
-  // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
+  expect(box()!.className).toContain("bg-work-frame");
+  // The work took up the instruction, and the report the work; the instruction, to this Task's owner, does not name them.
   const instruction = row.nextElementSibling!;
-  for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   // The report, standing open, goes to you as a report does: its head names only the owner, as it does closed.
   const report = row.previousElementSibling!;
@@ -239,6 +241,13 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  // Open, the row keeps its ground when pointed at: what is in it is read, not pressed.
+  expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
+  // A press on the row's head words, not only on the box's head line, opens it.
+  box = show(null);
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("false"));
+  fireEvent.click(box()!.closest("li[data-work-row]")!.querySelector("[data-row-kind]")!);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
 });
 
@@ -728,20 +737,20 @@ test("the work going on stands at the top of its turn, as the owner's row the in
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
-  // Nothing of it stands over the turns: it is the top of its turn, and the instruction under it hands up to it.
+  // Nothing of it stands over the turns: it is the top of its turn, and the instruction under it was taken up by it.
   expect(document.querySelectorAll("[data-working-row]")).toHaveLength(1);
   expect(card.parentElement!.firstElementChild).toBe(card);
   expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
-  expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  // Its line starts at its mark, in the colour of work going on as the mark is, and stops short of the head under it.
+  expect(card.nextElementSibling!.querySelector("[data-row-toward]")).toBeNull();
+  // Its line runs the whole card, in the colour of work going on as the mark is, with the row's room after it.
   expect(card.className).toContain("[--tint:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
   expect(mark.getAttribute("data-icon")).toBe("dot");
   expect(mark.getAttribute("class")).toContain("text-(--tint)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
+  expect(card.className).toMatch(/(^| )pb-1( |$)/);
   // That it is at work and for how long, the card says; nothing over the turn says it again.
   expect(card.closest("li[data-turn]")!.querySelector("[data-turn-head]")).toBeNull();
   expect(card.querySelector("[data-working-person]")).not.toBeNull();
@@ -1463,10 +1472,16 @@ test("a row's head says who sent it and on which model, in the same place closed
     // It is said once, on the head: no line under it says who again.
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
-  // Pointed at anywhere (its head or its body), or jumped to, the record takes the ground on itself: one rule for every
-  // kind, with no part of its own for it and no layer over the rail.
+  // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
+  // the ground on itself: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
+  // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  for (const rule of ["hover:bg-hover", "data-lit:bg-hover", "px-1.5", "[--gutter:--spacing(5.5)]"]) expect(record.className).toContain(rule);
+  // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
+  for (const rule of ["data-opens:hover:bg-hover", "[&[data-lit]:not(:hover)]:bg-hover", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const _ of [0, 1]) {
+    expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
+    fireEvent.click(head(report));
+  }
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-hover|peer\/head|-mx-/);

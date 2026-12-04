@@ -72,6 +72,19 @@ test('what is opened is read first; what is ahead waits for it, then goes one at
   expect(s.asked.slice(3)).toEqual(['history T3', 'view T2', 'history T2']);
 });
 
+test('the next card waits for the opening to settle, and a now irrelevant card is skipped', async () => {
+  const s = screen();
+  s.scheduler.opened('T1', true);
+  s.scheduler.next(['T2']);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'history T1']));
+  // The current read has returned, but the next card must not compete with its rendering.
+  await s.client.getQueryCache().find({ queryKey: resources.history('/fixture', 'T1').queryKey, exact: true })?.promise;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(s.asked).toEqual(['view T1', 'history T1']);
+  s.scheduler.next(['T3']);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'history T1', 'view T3', 'history T3']));
+});
+
 test('a pointer moving on leaves what it rested on before unread, and reads what it rests on now', async () => {
   const s = screen();
   s.hold(true);

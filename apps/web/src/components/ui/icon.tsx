@@ -30,6 +30,21 @@ const paths = {
       <path d="m8 12 3 3 5-6" />
     </>
   ),
+  /* A checklist item's results, drawn as the states beside them: sent back, and set aside. */
+  failed: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  setAside: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M8.5 12h7" />
+    </>
+  ),
+  /* A checklist item made in its own task rather than taken from the reused ones: a four-pointed spark. */
+  madeHere: <path d="M12 4c.6 5.2 2.8 7.4 8 8-5.2.6-7.4 2.8-8 8-.6-5.2-2.8-7.4-8-8 5.2-.6 7.4-2.8 8-8z" />,
   stopped: (
     <>
       <circle cx="12" cy="12" r="8" />

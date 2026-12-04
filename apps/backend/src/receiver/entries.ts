@@ -9,7 +9,7 @@ import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
 import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput, taskTimelineAxisInput, taskTimelineInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
-import { noticeReadSchema } from '@alpacawork/contract';
+import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
@@ -279,6 +279,18 @@ const noticesSave = withAct(withRequestLimit(defineEntryEndpoint(noticesSaveEntr
   }, channels: [bindHttpEntry({ method: 'POST' })],
 }), 1024 * 1024), SCREEN);
 
+const snippetsMarkEntry = defineEntry({ name: 'mark', parameters: [
+  defineParameter({ name: 'used', description: 'Snippet put into the input', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+], project: ({ values }) => values });
+const snippetsMark = withAct(defineEntryEndpoint(snippetsMarkEntry, {
+  handler: async (input: ReturnType<typeof snippetsMarkEntry.project>, context: Context) => {
+    const result = await context.snippets!.mark(parseInput(snippetMarkInput, input));
+    context.personChanged?.('snippets', result.revision);
+    return result;
+  }, channels: [bindHttpEntry({ method: 'POST' })],
+}), SCREEN);
+
 function requireHost(context: Context): HostMonitor {
   if (!context.host) throw new Problem(PROBLEM_CODE.unavailable, 'Host status is not running', undefined, { reason: { kind: 'host_status_not_running' } });
   return context.host;
@@ -336,6 +348,9 @@ const sharedNodes = [updateNode, ...firstRunNodes,
   defineEntryNode({ name: 'person', description: 'Personal state', children: [
     defineEntryNode({ name: 'notices', description: 'Read checkpoints', endpoints: [notices], children: [
       defineEntryNode({ name: 'save', description: 'Save read checkpoints', endpoints: [noticesSave] }),
+    ] }),
+    defineEntryNode({ name: 'snippets', description: 'Snippets', children: [
+      defineEntryNode({ name: 'mark', description: 'Count a snippet used and mark snippets seen', endpoints: [snippetsMark] }),
     ] }),
   ] }),
   defineEntryNode({ name: 'workspace', description: 'Workspace operations', children: [
@@ -440,7 +455,8 @@ const implementations = {
   'snippet/set': {
     act: () => ({ action: { name: 'snippet.set' }, task: null }),
     run: async (_root, { expectedRevision, ...change }, context) => {
-      const result = await context.snippets!.set(change, expectedRevision);
+      // What an AI adds is new to the person; what the person adds, on the screen or in a terminal, is not.
+      const result = await context.snippets!.set(change, expectedRevision, requireCaller(context).kind !== 'human');
       context.personChanged?.('snippets', result.revision);
       return result;
     },

@@ -9,7 +9,7 @@ import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, 
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
-import { pendingReadPage, readDemandPending, readDemandReady, readHasLaterDemand, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
+import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
 import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordReadStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
@@ -642,6 +642,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   observeLaterReadDemand(client);
   observeHistoryClosing(client);
   const before = readIndex(client);
+  const continuing = fromDelta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
   const live = liveRead(client);
   if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
@@ -670,9 +671,15 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
     const previousMarker = before && readMarker(before, read.queryKey);
     const marker = readMarker(index, read.queryKey);
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {
+      // History and timelines can keep showing a held window while several live updates arrive.
+      const background = continuing && read.isActive() && read.state.status === 'success'
+        && (read.queryKey[0] === 'task-history' || read.queryKey[0] === 'task-timeline');
+      if (background) {
+        if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
+      } else clearLiveWindowRead(read);
       // An in-flight read begun with this marker already serves this evidence.
       if (read.state.fetchStatus === 'idle' || readStartedProof(read)?.startedMarker !== marker) requestRead(read);
-      if (read.isActive()) void client.refetchQueries({ queryKey: read.queryKey, exact: true, type: 'active' }, { cancelRefetch: false });
+      if (!background && read.isActive()) void client.refetchQueries({ queryKey: read.queryKey, exact: true, type: 'active' }, { cancelRefetch: false });
     }
   }
   emitReadEvent(client, { kind: 'live', scopeChanged });
@@ -743,7 +750,14 @@ export async function recoverReads(client: QueryClient, keys?: readonly QueryKey
     // and other ordinary Queries retain Query's own freshness and fetch lifecycle.
     const qualified = !!readCodec(query.queryKey);
     const index = readIndex(client);
-    if (qualified && kind !== 'task-history' && query.state.status !== 'error' && query.state.fetchStatus !== 'idle' && index && hasCurrentReadGet(query) && readStartedProof(query)?.startedMarker === readMarker(index, query.queryKey) && !readHasLaterDemand(query)) continue;
+    const canJoin = kind === 'task-history'
+      ? readExecution(query)?.plan.kind === 'full' && !readPageFailed(query)
+      : query.state.status !== 'error';
+    if (qualified && canJoin && query.state.fetchStatus !== 'idle' && index && hasCurrentReadGet(query)
+      && readStartedProof(query)?.startedMarker === readMarker(index, query.queryKey) && !readHasLaterDemand(query)) {
+      if (kind === 'task-history' && query.promise) reads.push(query.promise);
+      continue;
+    }
     const needsRead = qualified ? assessRead(client, query).needsRead || pendingReadPage(query) : query.isStale();
     if (query.state.status === 'error' || query.state.isInvalidated && !readSelfVersioned(query.queryKey) || needsRead) {
       if (qualified) requestReadRecovery(query);
@@ -786,25 +800,49 @@ function observeHistoryClosing(client: QueryClient) {
     if (event.type === 'observerRemoved' && event.query.queryKey[0] === 'task-history') queueMicrotask(() => trimClosedHistory(event.query));
   });
 }
+// A window that has just landed can absorb another burst of live evidence before it reads again.
+const LIVE_WINDOW_READ_GAP_MS = 350;
+const liveWindowReads = new WeakMap<Query, ReturnType<typeof setTimeout> | null>();
+function clearLiveWindowRead(query: Query) {
+  const timer = liveWindowReads.get(query);
+  if (timer != null) clearTimeout(timer);
+  liveWindowReads.delete(query);
+}
 const demandObservers = new WeakSet<QueryClient>();
 function observeLaterReadDemand(client: QueryClient) {
   if (demandObservers.has(client)) return;
   demandObservers.add(client);
   client.getQueryCache().subscribe(event => {
     const query = event.query;
+    if (event.type === 'removed' || event.type === 'observerRemoved' && !query.isActive()) clearLiveWindowRead(query);
     const success = event.type === 'updated' && event.action.type === 'success' && !event.action.manual;
     const laterRecovery = event.type === 'updated' && event.action.type === 'error' && (readRecoveryPending(query) || readDemandReady(query));
     const demanded = event.type === 'updated' && ['invalidate', 'setState'].includes(event.action.type);
     const cancelled = event.type === 'updated' && event.action.type === 'setState' && event.action.state.fetchStatus === 'idle';
     if (!success && !laterRecovery && !cancelled && !demanded && event.type !== 'observerAdded' && event.type !== 'observerOptionsUpdated') return;
-    queueMicrotask(() => queueMicrotask(() => {
-      if (client.getQueryCache().get(query.queryHash) !== query || query.state.fetchStatus !== 'idle' || !query.isActive()
-        || !admitsReadDemand(client, query.queryKey, query)) return;
+    function drain() {
+      if (client.getQueryCache().get(query.queryHash) !== query || !query.isActive()
+        || !admitsReadDemand(client, query.queryKey, query)) { clearLiveWindowRead(query); return; }
+      if (query.state.fetchStatus !== 'idle') return;
       if (pendingReadPage(query) && query.queryKey[0] !== 'task-history' && !query.state.isInvalidated && assessRead(client, query).project) {
         void query.fetch(undefined, { cancelRefetch: false, meta: { fetchMore: { direction: 'forward' } } }).catch(() => {}); return;
       }
-      if (readDemandReady(query) || readRecoveryPending(query)) void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
-    }));
+      const recovery = readRecoveryPending(query);
+      if (!readDemandReady(query) && !recovery) { clearLiveWindowRead(query); return; }
+      if (!recovery && !pendingReadPage(query) && liveWindowReads.has(query)) {
+        const delay = query.state.dataUpdatedAt + LIVE_WINDOW_READ_GAP_MS - Date.now();
+        if (delay > 0) {
+          if (liveWindowReads.get(query) === null) liveWindowReads.set(query, setTimeout(() => {
+            liveWindowReads.set(query, null);
+            drain();
+          }, delay));
+          return;
+        }
+      }
+      clearLiveWindowRead(query);
+      void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
+    }
+    queueMicrotask(() => queueMicrotask(drain));
   });
 }
 function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search', 'task-timeline'].includes(String(key[0])); }

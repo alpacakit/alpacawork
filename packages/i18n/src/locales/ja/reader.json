@@ -448,7 +448,6 @@
     },
     "and": "、",
     "anew": "新しい会話で開始",
-    "anewTimes_other": "新しい会話で開始 {{count}}回",
     "asked": {
       "none": "依頼"
     },
@@ -476,7 +475,6 @@
       "agent": "（自動）",
       "asked": "（依頼で指定）"
     },
-    "compactedTimes_other": "会話の圧縮 {{count}}回",
     "end": {
       "adopted": "採用",
       "dropped": "不採用",
@@ -486,8 +484,6 @@
       "sentBack": "再度差し戻し",
       "working": "手直し中"
     },
-    "everyone": "全員の作業をまとめて見る",
-    "everyoneOne": "作業をまとめて見る",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -541,7 +537,6 @@
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },
-    "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
@@ -686,20 +681,28 @@
       "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} に従う",
       "how": {
-        "review": "別の AI",
-        "self": "作業した AI",
+        "review": "別の AI の点検",
+        "self": "作業する AI 自身",
         "test": "試験"
       },
-      "howHere": "このプロジェクトでの確かめ方: ",
-      "howLabel": "確かめ方: ",
+      "howHere": "このプロジェクトでの確かめ方",
+      "howLabel": "確かめ方",
+      "log": "これまでの記録",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
-      "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
-      "own": "このタスクだけ",
+      "made": "このタスクで作成",
       "pass": "合格の条件",
-      "reason": "対象外の理由: {{reason}}",
+      "reasonLabel": "対象外の理由",
+      "source": {
+        "catalog": "使い回すチェック {{check}}",
+        "global": "グローバルの使い回すチェック {{check}}",
+        "migration": "このタスクで作成（以前の完了条件から移した物）",
+        "instruction": "このタスクで作成（あなたの指示をもとに）",
+        "policy": "このタスクで作成（プロジェクトの方針をもとに）"
+      },
+      "sourceLabel": "出どころ",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -707,6 +710,14 @@
         "unchecked": "未確認"
       },
       "title": "チェック",
+      "turn": {
+        "kept": "前の依頼で OK のまま {{n}}件",
+        "label": "この依頼のチェック",
+        "ngLabel": "NG のチェック {{n}}件",
+        "none": "この依頼で確かめたチェックはありません",
+        "ok": "OK {{n}}",
+        "unchanged": "確かめ直しなし"
+      },
       "unchecked": "未確認 {{n}}",
       "uncounted": {
         "earlier": "反映なし（前の回の確認への結果）",
@@ -715,7 +726,7 @@
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "申告（API）",
-        "migration": "完了条件から移行",
+        "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
       }

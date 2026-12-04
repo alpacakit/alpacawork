@@ -42,7 +42,7 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
 | Every role | When the result of a save is unknown; when you reach a milestone to record in History; before you treat a result as acceptable, ask a question or submit; when you keep records for an installed add-on | [Saving, recording and checking results](references/records.md) |
-| Owner and member | When you start a task, send a check result, are named to review checklist items, or receive a send-back | [Checklists](references/checklist.md) |
+| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back, or get an answer that changes the direction | [Checklists](references/checklist.md) |
 | Every role | When the user asks you to open the screen, or to stop, start or restart alpacawork; when you open the screen yourself to check something | [Opening the screen and starting or stopping alpacawork](references/screen.md) |
 | Every role | When you look for the command for what you want to do | [Commands by purpose](references/commands.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |

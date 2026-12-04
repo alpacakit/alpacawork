@@ -1,4 +1,5 @@
 {
+  "awaitedCount": "{{word}} ({{count}})",
   "guide": {
     "again": {
       "accept": "<b>Llegó un informe.</b> Si está bien, termina la tarea con «{{finish}}».",
