@@ -100,4 +100,15 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await save(page).click();
   await saved(page);
   expect(savedAgent(runtime.root).options).toBeUndefined();
+
+  // Adding is offered beside the section's heading as well as after its list: the same form, picked by the kind's
+  // logo and name, and closed, the focus is back on the button that opened it.
+  const fromHeading = page.getByRole('button', { name: '+ Add agent' }).first();
+  await fromHeading.click();
+  const form = page.getByRole('dialog', { name: '+ Add agent' });
+  await form.getByRole('button', { name: 'Codex', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Name' }).fill('codex-review');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('[data-agent-name="codex-review"]')).toBeVisible();
+  await expect(fromHeading).toBeFocused();
 });

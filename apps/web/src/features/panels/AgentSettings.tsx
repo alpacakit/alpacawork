@@ -171,7 +171,18 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
     return present && !configured.has(name) ? [{ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }] : [];
   });
   const rows = defaultAgentOrder([...draft.agents, ...available], agent => agent.name);
+  const addControl = (side: 'top' | 'bottom', align: 'start' | 'end') => <AddAgentControl side={side} align={align}
+    names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />;
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
+    {/* The agents get their own heading under the stacks, so their cards do not read as more rows of them. Adding is
+        offered beside it, seen before the list, and again after the list; on a phone it goes under the note. */}
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0">
+        <h3 className="text-base font-semibold">{t('agentSettings.aiStack.agentsTitle')}</h3>
+        <p className="mt-1 text-sm text-muted">{t('agentSettings.aiStack.agentsNote')}</p>
+      </div>
+      {addControl('bottom', 'end')}
+    </div>
     <div className="flex flex-col gap-4">
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={agent}
         ref={handle => { if (handle) cards.current.set(agent.id, handle); else cards.current.delete(agent.id); }}
@@ -180,7 +191,7 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
           : change({ ...draft, agents: draft.agents.map(was => was.id === agent.id ? updated : was) })}
         onRemove={available.includes(agent) ? undefined
           : () => change({ ...draft, agents: draft.agents.filter(was => was.id !== agent.id) })} />)}
-      <AddAgentControl names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />
+      {addControl('top', 'start')}
       {issues.filter(issue => !issue.agentId).map((issue, index) => <FieldError key={index} tabIndex={-1}>{agentDraftIssueText(issue, t)}</FieldError>)}
     </div>
   </fieldset></AgentSettingsDisabled>;
