@@ -32,9 +32,9 @@
     },
     "readAgo_other": "{{count}}分前に更新",
     "readNow": "たった今更新",
-    "refresh": "今すぐ読み直す",
-    "refreshFailed": "利用上限を読み直せませんでした",
-    "refreshing": "読み直しています…",
+    "refresh": "今すぐ更新",
+    "refreshFailed": "利用上限を更新できませんでした",
+    "refreshing": "更新中…",
     "reset": {
       "at": "{{when}} にリセット",
       "done": "リセット済み・新しい使用量はまだ読んでいません",

@@ -264,7 +264,7 @@
     "large-output": "大きなツール出力",
     "same-test-same-commit": "同じ作業ツリーでの試験の繰り返し",
     "outputChars": "{{count, number}}文字",
-    "same-result": "同じ結果の読み直し"
+    "same-result": "同じ結果の再読み込み"
   },
   "same": "±0",
   "sep": "・",

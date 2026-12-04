@@ -733,7 +733,7 @@
       "title": "チェック",
       "turn": {
         "ok": "OK {{n}}",
-        "unchanged": "再確認なし"
+        "unchanged": "追加のチェックなし"
       },
       "unchecked": "未確認 {{n}}",
       "uncounted": {
