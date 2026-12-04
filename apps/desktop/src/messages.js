@@ -149,7 +149,7 @@ export const messages = {
 /** Applies the language and theme the opener passed in the page URL, and returns the page's wording. */
 export function pageSettings(params) {
   const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
-  const language = Object.hasOwn(messages, requested) ? requested : 'en';
+  const language = Object.prototype.hasOwnProperty.call(messages, requested) ? requested : 'en';
   document.documentElement.lang = language;
   const theme = params.get('theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;

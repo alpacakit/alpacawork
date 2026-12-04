@@ -23,7 +23,7 @@ let localSetup = false;
 let busy = false;
 
 function say(element, key, tone = 'error') {
-  element.textContent = key && Object.hasOwn(text, key) ? text[key] : '';
+  element.textContent = key && Object.prototype.hasOwnProperty.call(text, key) ? text[key] : '';
   element.dataset.tone = tone;
 }
 
