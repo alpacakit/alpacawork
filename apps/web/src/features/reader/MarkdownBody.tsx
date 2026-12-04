@@ -14,10 +14,10 @@ import { TASK_ID_PATTERN, fenceKind, fileKind, reportEmbed } from "@alpacawork/c
 import type { TaskDetail } from "@/data/types";
 
 import { resolveReference, taskAtAddress } from "@/domain/tasks";
-import { useAttachmentBytes, useEveryTaskIndex, useWorkspaceInfo } from "@/data/queries";
-import { savedFileLink, taskFileUrl, taskFilesLink } from "@/data/task-file-url";
+import { useEveryTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
-import { isMedia, mediaKind, showable } from "@/domain/task-files";
+import { mediaKind } from "@/domain/task-files";
 import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
@@ -37,6 +37,7 @@ import { PROSE_MEASURE } from "@/components/ui/prose";
 import { CapCentred } from "@/components/ui/text-mark";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
+import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
  * is not drawn again when anything else of its Task changes (ReportFeed). */
@@ -66,6 +67,11 @@ function imageTarget(href: string, scope: EmbedScope): MarkdownFile | LocalTarge
   if (target || !report || !task) return target;
   const embed = reportEmbed(href);
   return embed ? { kind: "task", id: task.id, path: embed.path } : null;
+}
+
+function imageSource(target: MarkdownFile | LocalTarget | null): FileMediaSource | null {
+  if (!target || !("kind" in target)) return target;
+  return target.kind === "task" ? taskMediaSource(target.id, target.path, target.file) : null;
 }
 
 /**
@@ -184,7 +190,6 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
-  const maxBytes = useAttachmentBytes();
   const { open: openViewer, viewer } = useImageViewer();
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
@@ -200,18 +205,12 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
         slides.push({ id, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
       }
-      const target = imageTarget(medium.path, scope);
-      if (!target || ("kind" in target && target.kind === "outside")) continue;
-      const file = "kind" in target ? target.file : target;
-      const name = file?.name ?? target.path;
-      if (!isMedia(name)) continue;
-      const revision = file && "revision" in file ? file.revision : undefined;
-      const src = "kind" in target ? taskFileUrl(target.id, target.path, revision) : target.src;
-      if (!src) continue;
-      slides.push({ id, path: name, src, alt: medium.alt, showable: file ? showable(file, maxBytes) : true });
+      const source = imageSource(imageTarget(medium.path, scope));
+      const slide = source && fileMediaSlide(id, medium.alt, source);
+      if (slide) slides.push(slide);
     }
     return slides;
-  }, [gallery, document, key, scope, maxBytes, t]);
+  }, [gallery, document, key, scope, t]);
   const open = (from: HTMLElement | null, id: string) => {
     const images = gallery?.() ?? bodyImages;
     const active = images.findIndex(image => image.id === id);
@@ -353,17 +352,16 @@ function nest(pieces: { closes: number; opens: number; draw: (inners?: Inners) =
 }
 
 function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, galleryReportKey }: {
-  file: MarkdownFile; alt: string; inline?: boolean; variant?: "note"; space?: string; mediaId?: string; galleryReportKey?: string;
+  file: FileMediaSource & Pick<MarkdownFile, "path" | "href">; alt: string; inline?: boolean; variant?: "note"; space?: string; mediaId?: string; galleryReportKey?: string;
 }) {
   const { t } = useTranslation("reader");
   const [broken, setBroken] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const gallery = useContext(MarkdownGallery);
-  const maxBytes = useAttachmentBytes();
   const flow = FLOW[variant ?? "page"];
   const { path, src, href } = file;
   const kind = mediaKind(file.name);
-  if (!src || !kind || !showable(file, maxBytes) || broken) {
+  if (!src || !kind || file.readable === false || broken) {
     // A file this browser could not show or play leads to its own bytes; a missing or unreadable one to its folder.
     const content = <>{mediaUnavailable(t, kind, alt || path)}{" "}
       {broken && src ? <FileLinkAnchor link={savedFileLink(src)} /> : href && <a href={href}>{t("image.openFile")}</a>}</>;
@@ -401,9 +399,8 @@ function TaskMarkdownMedia({ owner, path, knownFile, known, ...props }: {
   const root = useWorkspaceInfo(info => info.root);
   const query = useQuery({ ...resources.taskView(root, owner), enabled: !known });
   const file = known ? knownFile : query.data?.task.files?.find(file => file.name === path);
-  return <MarkdownMedia key={file?.revision ?? "unavailable"} {...props} file={{ path, name: file?.name ?? path, size: file?.size ?? 0,
-    readable: file?.readable, src: file ? taskFileUrl(owner, path, file.revision) : null,
-    href: taskFilesLink(owner, file ? path : "") }} />;
+  const source = file ? taskMediaSource(owner, path, file) : { name: path, src: null };
+  return <MarkdownMedia key={file?.revision ?? "unavailable"} {...props} file={{ ...source, path, href: taskFilesLink(owner, file ? path : "") }} />;
 }
 
 // Exactly two slash-separated IDs are two references; a longer route is a path.
@@ -508,12 +505,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   };
   /** An HTML image's address, found as Markdown's image is: a Task's or a published file. A web image is not fetched
    * (no request leaves the screen for what a text names), so its words show instead. */
-  const imageSrc = (src: string): string | null => {
-    const target = imageTarget(src, scope);
-    if (target && "kind" in target) return target.kind === "task"
-      ? taskFileUrl(target.id, target.path, target.file && "revision" in target.file ? target.file.revision : undefined) : null;
-    return target?.src ?? null;
-  };
+  const imageSrc = (src: string) => imageSource(imageTarget(src, scope))?.src ?? null;
   const paths = (value: string) => split(value, BARE_PATH, (path) => {
     const target = pathTarget(path, scope);
     return target ? place(target, null) : path;
