@@ -142,6 +142,33 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
   expect(row?.querySelector("[data-coordinator-failure-message]")).toBeNull();
 });
 
+test("folded, an answer stands a step behind your words, a failure keeps its colour, and files alone stand where words would", async () => {
+  await i18n.changeLanguage("en");
+  const answered = new Date().toISOString();
+  const said: FixtureTurn = { ...turn, id: "said", status: "succeeded", waiting: false, answer: "Done. More.", answeredAt: answered, seen: true };
+  const files: FixtureTurn = { ...said, id: "files", ask: "", attachments: ["shot.png", "notes.txt"] };
+  const failed: FixtureTurn = { ...turn, id: "failed", status: "failed", waiting: false, error: "exit", answeredAt: answered, seen: true };
+  stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
+  setConversationState({ conversation: { ...empty, turns: [said, files, failed] }, open: true, expanded: true, read: true });
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  await screen.findByRole("alert");
+  fireEvent.click(container.querySelector<HTMLElement>('[data-earlier="folded"] button')!);
+  await waitFor(() => expect(container.querySelector('[data-coordinator-message="said"]')).not.toBeNull());
+  for (const id of ["said", "files", "failed"]) {
+    const toggle = container.querySelector<HTMLElement>(`[data-coordinator-message="${id}"][data-exchange="open"] [data-exchange-toggle]`);
+    if (toggle) fireEvent.click(toggle);
+  }
+  const folded = (id: string) => container.querySelector(`[data-coordinator-message="${id}"][data-exchange="folded"]`)!;
+  const outcome = (id: string) => folded(id).querySelector("[data-exchange-outcome]")!;
+  expect(folded("said").querySelector("[data-sent-message]")?.className).toContain("text-ink");
+  expect(outcome("said").className).toContain("text-sm");
+  expect(outcome("said").querySelector("span")?.className).toContain("text-muted");
+  expect(outcome("failed").querySelector("span")?.className).toContain("text-error");
+  expect(folded("files").querySelector("[data-sent-message]")).toBeNull();
+  expect(folded("files").querySelector("[data-sent-files]")?.textContent).toBe("shot.png, notes.txt");
+  expect(folded("said").querySelector("[data-sent-files]")).toBeNull();
+});
+
 test("a busy turn can be sent again from the card", async () => {
   await i18n.changeLanguage("en");
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: new Date().toISOString(), seen: true };

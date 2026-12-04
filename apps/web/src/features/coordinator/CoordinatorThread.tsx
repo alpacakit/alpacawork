@@ -133,12 +133,22 @@ function FoldedMessage({ turn, skills }: { turn: SentTurn; skills: readonly { na
   return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>;
 }
 
-/** What one exchange came to, for its folded line: its answer's first sentence, or that it is at work, failed or stopped. */
+/** A folded exchange sent with files and no words: their names stand where the words would, so its answer is not read as yours. */
+function FoldedFiles({ names }: { names: readonly string[] }) {
+  return <p data-sent-files className="m-0 flex min-h-lh min-w-0 items-center gap-1.5 text-ink">
+    <Icon name="file" className="size-3.5 flex-none text-muted" /><span className="min-w-0 cap-truncate">{names.join(", ")}</span></p>;
+}
+
+/**
+ * What one exchange came to, for its folded line: its answer's first sentence, or that it is at work, failed or stopped.
+ * The answer stands a step behind the message, smaller and muted, so the folded rows read as your words; a failure keeps
+ * its error colour.
+ */
 function Outcome({ turn }: { turn: CoordinatorTurn }) {
   const { t } = useTranslation("ui");
   if (turn.status === "queued") return <span role="status" className="cap-box text-muted motion-safe:animate-pulse">{t("coordinatorCard.posting")}</span>;
   if (turn.status === "running") return <Thinking turn={turn} />;
-  const [text, tone] = turn.status === "succeeded" ? [turn.answer ? firstSentence(turn.answer) : "", "text-ink"]
+  const [text, tone] = turn.status === "succeeded" ? [turn.answer ? firstSentence(turn.answer) : "", "text-muted"]
     : [t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) }), "text-error"];
   return <span className={cn("min-w-0 flex-1 cap-truncate", tone)}>{text}</span>;
 }
@@ -262,8 +272,8 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
           {!!turn.attachments.length && <span>· {t("coordinatorCard.filesCount", { count: turn.attachments.length })}</span>}
           {button}
         </>} />
-        {turn.ask && <FoldedMessage turn={turn} skills={skills} />}
-        <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center gap-1.5">
+        {turn.ask ? <FoldedMessage turn={turn} skills={skills} /> : !!turn.attachments.length && <FoldedFiles names={turn.attachments} />}
+        <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center gap-1.5 text-sm">
           <Icon name="right" className="size-3 flex-none text-muted" /><Outcome turn={turn} />
         </div>
         <HandoffLines handoff={handoff} />
