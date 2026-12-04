@@ -4,7 +4,7 @@ import { useViewStore } from "@/state/view-store";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { TimeTipPopover } from "./time-tip";
+import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { AgentCounts, NarrowTokenSpeed, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -165,7 +165,7 @@ function workShort(ms: number, t: T) {
 
 /**
  * A row's time said short ("6m", a flag and "14:30"); a press, Enter or Space opens what it means in words, as the reader
- * says it (TimeTipPopover). It is its own press, over the title's cover on a phone (z-1), and the row's press leaves buttons to
+ * says it (Tip). It is its own press, over the title's cover on a phone (z-1), and the row's press leaves buttons to
  * themselves (pressOutsideControls), so it never opens the task too; its hit area
  * reaches past its words (before:), up to the row's top and 1px under them, never into the title's line, so a press on
  * the title, even at its top edge, opens the task (e2e/row-time-tip.check.ts).
@@ -182,14 +182,14 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 }) {
   // A word its long words only repeat ("Queued") has nothing to open.
   if (!heading && long === shown) return <span {...data} className={cn("flex-none whitespace-nowrap tabular-nums", className)}>{shown}</span>;
-  return <TimeTipPopover heading={heading} body={body ?? <p>{long}</p>}>
+  return <Tip data-time-tip heading={heading} body={body ?? <p>{long}</p>}>
     <button type="button" {...data} aria-label={heading ? `${heading}: ${long}` : long}
       className={cn("relative z-1 flex-none cursor-pointer rounded-sm whitespace-nowrap tabular-nums decoration-dotted underline-offset-3 outline-none",
         "before:absolute before:-inset-x-1 before:-top-2 before:-bottom-px before:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ink/40 data-[state=open]:underline",
         className)}>
       {mark}{shown}
     </button>
-  </TimeTipPopover>;
+  </Tip>;
 }
 
 /** A warning beside the time, in ink, unless the status already says it. Cut before the title. */

@@ -2,6 +2,14 @@
 type ReadingWay = "down" | "up" | "top";
 /** A finger's tremble does not change the reading direction. */
 export const READING_THRESHOLD = 16;
+
+/** The vertical layout offset, ignoring scroll and entrance transforms. */
+export function layoutTop(element: HTMLElement): number {
+  let top = 0;
+  for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
+  return top;
+}
+
 /** `size`: the scroller's own observed dimensions; `room`: space reserved by a separate overlaid layer. */
 type ReadingLayout = { size: readonly number[]; room?: readonly number[] };
 

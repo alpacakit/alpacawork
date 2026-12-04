@@ -6,7 +6,6 @@ import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { TextMark } from "@/components/ui/text-mark";
@@ -16,6 +15,22 @@ import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import type { Bucket } from "./contract";
 import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
+
+/** Measure the content before paint and after a resize, observing only the mounted element. */
+export function useClientWidth(present = true) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!present || !element) return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [present]);
+  return [box, width] as const;
+}
 
 /**
  * How the analysis is drawn, kept while the page stands (not in the URL: Back does not undo them): the step of time

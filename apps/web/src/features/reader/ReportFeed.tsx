@@ -88,6 +88,7 @@ import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { keepPressedRow } from "./reading-position";
+import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
 
@@ -357,8 +358,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // with every report that arrives, and would draw every row again. Answering reads the whole Task (FeedTask).
   const rowTask: RowTask = useMemo(() => ({ id: task.id, title: task.title, files: task.files, questions: task.questions }),
     [task.id, task.title, task.files, task.questions]);
-  // An in-flight head is not an exhausted History. Both navigation entrances wait for the same adapter state.
-  const historySearch = catchingUp || history.isPending || history.isFetching || history.isFetchingNextPage ? "reading"
+  const acquiringHistory = catchingUp || history.isPending || history.isFetching;
+  const historyReady = !!pages && !acquiringHistory;
+  // Held rows can restore a reading position after a failed refresh. The failed read leaves the target lookup open.
+  const historySearch = acquiringHistory ? "reading"
     : history.isError ? "failed" : history.hasNextPage ? "older" : "end";
   const activeImage = activeGallery?.find(item => item.id === imageId);
   const client = useQueryClient();
@@ -409,12 +412,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // A dialogue's reply stands open on its own row, over your words (turnRail).
   const standing = firstReport || !history.data && !historyUnavailable || !standingCandidate ? null
     : standingCandidate.kind === "dialogue" && standingCandidate.description ? replyKey(standingCandidate.key) : standingCandidate.key;
-  // The URL's event opens its row.
+  const eventRow = event ? targets.get(event) : undefined;
   useEffect(() => {
-    const row = event ? rows.find(each => each.key === targets.get(event)) : undefined;
-    if (!row) return;
-    setChosen(now => opened(now, row));
-  }, [rows, targets, event, setChosen]);
+    if (eventRow) setChosen(now => opened(now, eventRow));
+  }, [event, eventRow]);
   /** Which of a turn's work stands open is kept with the rows, so a step shown again lays it out as it was read. */
   const workOpen = useMemo(() => {
     const open = new Map<string, WorkOpen>();
@@ -428,14 +429,18 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }), [setChosen]);
   // A record of the work between, named by the URL or a jump, stands open in its turn's work.
   const address = picked ?? event;
+  const addressedRow = picked ? targets.get(picked) : eventRow;
+  const addressedTurn = useMemo(() => address ? everyTurn.find(turn => turn.told.includes(address)
+    || turn.work.some(row => row.key === addressedRow?.key)) : undefined, [address, addressedRow, everyTurn]);
   // Once for each address: closed again, it stays closed whatever comes after.
   const addressed = useRef<string | null>(null);
   useEffect(() => {
     if (addressed.current === address) return;
-    const turn = address ? everyTurn.find(each => each.told.includes(address) || each.work.some(row => row.key === targets.get(address))) : undefined;
-    if (turn || !address) addressed.current = address;
-    if (turn) setChosen(now => [...now].some(([key, on]) => on && key === `${WORK}${turn.key}${WORK_PART}${EVERYONE}`) ? now : new Map(now).set(`${WORK}${turn.key}${WORK_PART}${EVERYONE}`, true));
-  }, [address, everyTurn, targets, setChosen]);
+    if (addressedTurn || !address) addressed.current = address;
+    if (!addressedTurn) return;
+    const key = `${WORK}${addressedTurn.key}${WORK_PART}${EVERYONE}`;
+    setChosen(now => now.get(key) ? now : new Map(now).set(key, true));
+  }, [address, addressedTurn]);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
     // Each row is its own address; a dialogue's reply is the dialogue's, whose address opens your words.
@@ -461,9 +466,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // there. It is used up once it lands, or once History has no page left, so a later redraw does not jump again.
   useEffect(() => {
     // The URL's row must be acquired even when Back/reload restores a saved scroll instead of jumping to it.
-    const target = picked ?? event;
-    if (!target) return;
-    const found = reports.find(report => report.key === target);
+    const address = picked ?? event;
+    if (!address) return;
+    const found = reports.find(report => report.key === address);
     // userQuestions can already draw an old question before History reaches its position. Acquire all records
     // above that position first, so a page arriving during the jump cannot insert rows above the destination.
     const oldest = pages?.at(-1)?.events.at(-1);
@@ -472,14 +477,12 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       { at: found.at, taskId: found.taskId, id: found.id, kind: found.kind }) >= 0));
     // A deferred update still on its way can move the rows after the jump has landed; `historySearch` runs this again when it is down.
     if (picked && catchingUp) return;
-    const place = told.find(each => each.key === target);
+    const place = told.find(each => each.key === address);
     if (place || found && acquired) {
       if (!picked) return;
       useViewStore.getState().setEvent(picked);
-      const card = targets.get(picked);
-      const held = card ? rows.find(row => row.key === card) : undefined;
-      if (held) setChosen(now => opened(now, held));
-      const jump = ++jumps.current, lit = card ?? picked;
+      if (addressedRow) setChosen(now => opened(now, addressedRow));
+      const jump = ++jumps.current, lit = addressedRow?.key ?? picked;
       setFlash({ key: lit, jump, landed: false });
       const landed = () => setFlash(now => now?.jump === jump ? { ...now, landed: true } : now);
       let scrollTimer: number | undefined;
@@ -487,13 +490,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         // The row named opens as it is reached. Find the destination after its disclosure settles, so its heading stays in view.
         scrollTimer = window.setTimeout(() => {
           const area = feedList.current?.closest("[data-reader-content]") ?? document;
-          const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`) ?? area.querySelector<HTMLElement>(`[data-slip-records~="${CSS.escape(picked)}"]`);
-          const row = area.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(card ?? picked)}"]`);
-          const work = everyTurn.find(each => each.told.includes(picked) || each.work.some(inside => inside.key === (card ?? picked)));
-          const box = work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`);
+          const box = addressedTurn && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(addressedTurn.key)}"]`);
           if (box) {
             // Its row is there once the turn's work is read and open; until then, and where it is none of its rows, the work itself.
-            const inside = () => box.querySelector<HTMLElement>(place ? place.request ? `[data-turn-job="${CSS.escape(place.request)}"]` : `[data-turn-run="${CSS.escape(place.run ?? "")}"]` : `[data-turn-record="${CSS.escape(card ?? picked)}"]`);
+            const inside = () => box.querySelector<HTMLElement>(place ? place.request ? `[data-turn-job="${CSS.escape(place.request)}"]` : `[data-turn-run="${CSS.escape(place.run ?? "")}"]` : `[data-turn-record="${CSS.escape(lit)}"]`);
             const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useTimeView.getState().pick(task.id, null); };
             const began = performance.now();
             const look = () => {
@@ -505,9 +505,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
             look();
             return;
           }
-          const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row;
+          const record = readerEventElement(area, picked, lit);
+          const destination = record?.matches("li[data-report-key]")
+            ? record.querySelector<HTMLElement>("button[aria-expanded]") ?? record : record;
           // A reply's slip has no row of its own to light: it lights itself.
-          const slip = folded?.closest<HTMLElement>("[data-slip-records]");
+          const slip = record?.closest<HTMLElement>("[data-slip-records]");
           // Its words are read from their start: the slip's head, or the record's own words within it.
           if (destination) scrollReport(destination, questionJump || slip ? "start" : "center", slip ? () => { lightRow(slip); landed(); } : landed);
           else landed();
@@ -519,7 +521,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     // A failed read waits for the column's retry button; the jump stays, so a retry that succeeds still lands it.
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end" && picked) useTimeView.getState().pick(task.id, null);
-  }, [picked, event, reports, told, rows, targets, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage, setChosen]);
+  }, [picked, event, addressedRow, addressedTurn, reports, told, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage]);
   useEffect(() => {
     if (!flash?.landed) return;
     const timer = setTimeout(() => setFlash(now => now === flash ? null : now), duration("tint"));
@@ -558,7 +560,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // centred on the border's centre, from a row's edge or a gutter further from inside its words (RailTime).
   // Placement needs the permitted pages already drawn, even if their refresh failed. A missing target is
   // exhausted only by a successful read; retained pages cannot complete that lookup on their own.
-  const historyReady = !!pages && !catchingUp && !history.isFetching;
   // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start. At the
   // column's top it arrives there in view; read below, the reading position holds the row in view (reading-position),
   // so the new record would come in above the screen and only its end might show: the column goes to its start. The
@@ -607,7 +608,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>)}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
-  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}

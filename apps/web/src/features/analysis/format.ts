@@ -137,14 +137,17 @@ export function delta(kind: Kind, current: number, previous: number): string {
   if (!/[1-9]/.test(written)) return word("same");
   return `${gap > 0 ? "+" : "−"}${written}`;
 }
+const roundedShare = (value: number) => Math.round(value * 100);
 /** A share as a whole percent, its number and its sign apart. */
-export const shareParts = (value: number): Parts => ({ value: String(Math.round(value * 100)), unit: "%", tight: true });
+export const shareParts = (value: number): Parts => ({ value: String(roundedShare(value)), unit: "%", tight: true });
 /** A share: a whole percent; none (—) when the server gives none (fewer than ten accepted). */
-export const share = (value: number | null) => value === null ? "—" : `${shareParts(value).value}${shareParts(value).unit}`;
+export const share = (value: number | null) => value === null ? "—" : `${roundedShare(value)}%`;
+/** The share a part takes of the whole, omitted when the whole is empty. */
+export const shareOf = (part: number, whole: number) => whole ? share(part / whole) : "";
 /** A gap between two shares, in points, when both are given. */
 export function shareDelta(current: number | null, previous: number | null): string | null {
   if (current === null || previous === null) return null;
-  const gap = Math.round(current * 100) - Math.round(previous * 100);
+  const gap = roundedShare(current) - roundedShare(previous);
   return gap === 0 ? word("same") : `${gap > 0 ? "+" : "−"}${Math.abs(gap)}${word("unit.points")}`;
 }
 

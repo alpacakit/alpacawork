@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
-import { format } from "./format";
+import { format, shareOf } from "./format";
 import { useUsageBreakdown } from "./data";
 import { Seg, useChoices, type CallsBy } from "./parts";
 import { nameParts, type NamePart } from "./series";
@@ -33,7 +33,6 @@ export function useCalls(bins: Bin[], face: Head, span: Span, bucket: Bucket, li
   const { parts, partOf, binParts } = nameParts(answer?.groups ?? []);
   const partName = (part: NamePart, names: number) => part.key === null ? t("usage.otherNames", { count: names }) : part.label;
   const onBin = (at: number) => series?.[at] ? binParts(series[at]!.counts) : [];
-  const share = (value: number, all: number) => all ? `${Math.round(value / all * 100)}%` : "";
   const spanSums = parts.map(() => 0), spanNames = parts.map(() => 0);
   for (const row of answer?.rows ?? []) {
     const part = partOf(row.key);
@@ -52,7 +51,7 @@ export function useCalls(bins: Bin[], face: Head, span: Span, bucket: Bucket, li
     /** The span's parts on the left, each opening the tasks that used that name; the grey rest opens nothing. */
     spanParts: (open: Open): PartItem[] => parts.flatMap((part, at) => spanSums[at]! > 0 ? [{
       color: part.color, name: partName(part, spanNames[at]!),
-      value: <b className="font-semibold tabular-nums">{format("times", spanSums[at]!)}</b>, share: share(spanSums[at]!, total),
+      value: <b className="font-semibold tabular-nums">{format("times", spanSums[at]!)}</b>, share: shareOf(spanSums[at]!, total),
       onOpen: part.key === null ? undefined : () => open({ set: "used", value: "calls", group: shownBy, member: part.key }),
     }] : []),
     partName,
@@ -62,12 +61,11 @@ export type Calls = ReturnType<typeof useCalls>;
 
 /** What the calls row says of a bin: its count (or that it was not counted yet), and its names by colour. */
 export function callsSay(calls: Calls, notCounted: string): RowSay {
-  const share = (value: number, all: number) => all ? `${Math.round(value / all * 100)}%` : "";
   return {
     name: calls.name,
     total: at => calls.series?.[at] ? format("times", calls.series[at]!.calls ?? 0) : calls.series ? notCounted : "—",
     parts: at => calls.parts(at).map(({ part, value, names }) => ({
-      color: part.color, name: calls.partName(part, names), value: format("times", value), share: share(value, calls.series![at]!.calls ?? 0),
+      color: part.color, name: calls.partName(part, names), value: format("times", value), share: shareOf(value, calls.series![at]!.calls ?? 0),
       list: part.key === null ? undefined : (bin: Bin) => ({ set: "used" as const, value: "calls" as const, group: calls.by, member: part.key, from: bin.from, to: bin.to }),
     })),
     // A bin before counting began has no tasks to open.

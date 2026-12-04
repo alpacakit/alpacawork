@@ -282,13 +282,13 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const stopPull = listenSheetPress(sheet, (event, target) => {
       if (drag || !latest.current.expanded || target.closest("[data-card-grab]") || !pullsFrom(event, target, sheet)) return null;
       const id = event.pointerId, x = event.clientX, y = event.clientY, at = event.timeStamp;
-      return { capture: sheet, press: { pull: true, take: () => {
+      return { pull: true, take: () => {
         begin(id, x, y, at, true);
         return {
           follow: (rise, when) => { if (drag?.id === id) follow(y - rise, when); },
           release: (speed) => { if (speed === undefined && drag?.id === id) { drag = null; setHeld(null); } },
         };
-      } } };
+      } };
     });
     sheet.addEventListener("pointerdown", down); sheet.addEventListener("pointermove", move);
     sheet.addEventListener("pointerup", up); sheet.addEventListener("pointercancel", up);

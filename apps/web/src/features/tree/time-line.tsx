@@ -11,7 +11,7 @@ import { MarkShape, type MarkKind, type MarkTone } from "@/components/ui/timelin
 import { TONE } from "@/components/ui/tone";
 import { FINISH_MARK, STOP_MARK } from "@/domain/report-events";
 import { useTimeView } from "@/state/time-view";
-import { TimeTipPopover } from "./time-tip";
+import { Tip } from "@/components/ui/tip";
 import type { FinishWords } from "@/domain/finish-words";
 import { isHand, type Segment, type TaskHistory, type TimeEvent } from "@/domain/time-history";
 import { formatCalendarDate, formatClock, sameCalendarDay } from "@/domain/time";
@@ -19,8 +19,7 @@ import { arrive, distance, duration, easing, justHappened, reducedMotion, scroll
 import { continuesDrawing, liveDrawing, sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 
 /**
- * A task's time as one line, the one part both the list's time view and the reader's History
- * band draw with. The line's height says how many Runs work on the task and under it, as the row's running count does; on the base its colour says whose turn it
+ * A task's time as one line on the list. The line's height says how many Runs work on the task and under it, as the row's running count does; on the base its colour says whose turn it
  * is; the future band names a running estimate with a dashed way on to it, and past its estimate the line is inked; marks sit
  * where the turn changed. The axis folds stretches in which nothing happened into a narrow cut. The clock says only clock
  * times, the line is evened to the zoom (shapeOf), and pointing at a line shows its clock time (useStripProbe).
@@ -617,8 +616,6 @@ export function compactMark({ source }: TimeEvent): { kind: MarkKind; tone: Mark
  * into it, so a merged stretch can say so in its note.
  */
 type Stretch = { from: number; to: number; count: number; wait: Wait | null; peak: number; merged: number };
-/** A run, with the task it belongs to. */
-export type Hand = Segment & { task: string };
 /** A stretch narrower than this on screen is merged into a neighbour: under it a step reads as a crumb, not as a step. */
 const GRAIN = 6;
 
@@ -724,12 +721,12 @@ export function shapeOf(start: number, end: number, hands: Segment[], waits: Seg
 
 /** A row's own runs and waits. */
 export function lineOf(own: TaskHistory | null, now: number, scale: Scale) {
-  const hands: Hand[] = [];
+  const hands: Segment[] = [];
   const waits: (Segment & { kind: Wait })[] = [];
   if (!own) return { stretches: [] as Stretch[], hands, waits, drops: false };
   for (const segment of own.segments) {
     if (isWait(segment)) waits.push(segment);
-    else hands.push({ ...segment, task: own.taskId });
+    else hands.push(segment);
   }
   const end = own.end ?? now;
   return { stretches: shapeOf(own.start, end, hands, waits, scale, own.end == null),
@@ -794,64 +791,36 @@ function Wave({ stretches, scale, level, drops, turnFrom, late }: { stretches: S
   return <g strokeLinecap="round" strokeLinejoin="round">{out}</g>;
 }
 
-export type MarkAt = { id?: string; event: TimeEvent; display?: "pin" | "mark" };
+export type MarkAt = { event: TimeEvent; shape: NonNullable<ReturnType<typeof compactMark>>; display: "pin" | "mark" };
 
 /** A task's own marks. */
-export const laneMarks = (history: TaskHistory | null): MarkAt[] => {
+export function laneMarks(history: TaskHistory | null): MarkAt[] {
   const marks: MarkAt[] = [];
-  history?.events.forEach(event => {
-    if (compactMark(event) !== null) marks.push({ id: history.taskId, event, display: event.source.yours ? "pin" : "mark" });
-  });
+  for (const event of history?.events ?? []) {
+    const shape = compactMark(event);
+    if (shape) marks.push({ event, shape, display: event.source.yours ? "pin" : "mark" });
+  }
   return marks;
-};
+}
 
 /** What a press on the line can open: what was reported, by the same display rule as the task's History. */
-export const lineReports = (history: TaskHistory | null): MarkAt[] => {
-  const reports: MarkAt[] = [];
-  history?.events.forEach(event => {
-    if (event.source.log && event.source.note?.mark?.kind === "report" && event.source.note.displayed !== false)
-      reports.push({ id: history.taskId, event });
-  });
-  return reports;
-};
-
-function latest(items: MarkAt[], eligible: (item: MarkAt) => boolean): MarkAt | undefined {
-  let best: MarkAt | undefined;
-  for (const item of items) {
-    if (!eligible(item)) continue;
-    if (!best || (best.event.at - item.event.at || best.event.key.localeCompare(item.event.key)) < 0) best = item;
-  }
-  return best;
-}
+export const lineReports = (history: TaskHistory | null): TimeEvent[] => history?.events.filter(({ source }) =>
+  source.log && source.note?.mark?.kind === "report" && source.note.displayed !== false) ?? [];
 
 /**
  * The report opened by a press on the pointed stretch: the task's last report inside it. A stretch in which only the work
  * under the task went on has none, and opens the task as a quiet stretch does, not at a report hours before.
  */
-export function stretchReport(stretches: Stretch[], reports: MarkAt[], pointed: number, now: number): MarkAt | undefined {
+export function stretchReport(stretches: Stretch[], reports: TimeEvent[], pointed: number, now: number): TimeEvent | undefined {
   const stretch = stretches.find(each => pointed >= each.from && pointed <= each.to);
   if (!stretch || !stretch.count && stretch.wait !== "review") return undefined;
   const end = Math.min(stretch.to, now);
-  return latest(reports, mark => mark.event.at >= stretch.from && mark.event.at <= end);
-}
-
-/** The marks on a line. A task stands on few records (standingRecord), so each has room for its own. */
-function Marks({ marks, scale, y, onPick, probe }: {
-  marks: MarkAt[]; scale: Scale; y: number; onPick: (key: string, id?: string) => void; probe?: MarkProbe;
-}) {
-  const shown: ReactNode[] = [];
-  marks.forEach(({ id, event, display }) => {
-    if (event.at >= scale.from && event.at <= scale.to) shown.push(
-      <Mark key={`${id ?? ""}:${event.key}`} event={event} shape={compactMark(event)!} pin={display === "pin"} x={scale.x(event.at)} y={y}
-        onPick={() => onPick(event.key, id)} probe={probe} />);
-  });
-  return <>{shown}</>;
-}
-
-/** A mark names what it stands for, as History does; generated record details stay out of its note and label. */
-function useMarkWords() {
-  const { t } = useTranslation("reader");
-  return (kind: MarkKind) => kind === "error" ? t("history.runError") : t("history.approved");
+  let latest: TimeEvent | undefined;
+  for (const report of reports) {
+    if (!(report.at >= stretch.from && report.at <= end)) continue;
+    if (!latest || (latest.at - report.at || latest.key.localeCompare(report.key)) < 0) latest = report;
+  }
+  return latest;
 }
 
 /** An edge note's ground around its text: wide enough to meet across the gaps between its characters, so the line stops at the note. */
@@ -894,7 +863,8 @@ export function StripPress({ onPress, point, probe, ring, glyph, style, classNam
 /** The shared mark (components/ui/timeline-mark), made pickable: it opens History at that event. Pointing at it or focusing it shows its clock time. */
 function Mark({ event, shape: { kind, tone }, pin, x, y, onPick, probe }: { event: TimeEvent; shape: { kind: MarkKind; tone: MarkTone }; pin: boolean; x: number; y: number; onPick: () => void; probe?: MarkProbe }) {
   const { t } = useTranslation("tree");
-  const words = useMarkWords()(kind);
+  const { t: reader } = useTranslation("reader");
+  const words = kind === "error" ? reader("history.runError") : reader("history.approved");
   const icon = event.source.note?.kind === "question" ? "question" : "review";
   const label = pin ? t("timeView.yourTurn") : words;
   // A report that lands while the screen is open grows from its point on the line, once.
@@ -964,7 +934,7 @@ export function Lane({ line, marks, scale, level, now, finish, turnFrom, onPick,
   line: ReturnType<typeof lineOf>; marks: MarkAt[]; scale: Scale; level: Level; now: number;
   finish: FinishWords | null;
   /** When the reader's turn on this row began (the row's ball), or null when it is not theirs. */
-  turnFrom: number | null; onPick: (key: string, id?: string) => void; probe?: MarkProbe;
+  turnFrom: number | null; onPick: (key: string) => void; probe?: MarkProbe;
 }) {
   const { x } = scale;
   // The future band owns the estimate's visible words and the way on to them; the past shows only the work past the
@@ -983,14 +953,16 @@ export function Lane({ line, marks, scale, level, now, finish, turnFrom, onPick,
       <clipPath id={overId}><rect x={overFrom} y={0} width={Math.max(0, overTo - overFrom)} height={level.base + 4} /></clipPath>
       <g clipPath={`url(#${overId})`}><Wave stretches={line.stretches} scale={scale} level={level} drops={line.drops} turnFrom={null} late /></g>
     </g>}
-    <Marks marks={marks} scale={scale} y={level.height / 2} onPick={onPick} probe={probe} />
+    {marks.filter(({ event }) => event.at >= scale.from && event.at <= scale.to).map(({ event, shape, display }) =>
+      <Mark key={event.key} event={event} shape={shape} pin={display === "pin"} x={x(event.at)} y={level.height / 2}
+        onPick={() => onPick(event.key)} probe={probe} />)}
     {label && <FutureLabel words={label} long={finish!.long} x={labelX} y={level.height / 2} height={level.height} over={passed !== null} />}
   </g>;
 }
 
 /**
  * The band's words for one row, pressed (a click, Enter or Space) to open what they mean in the reader's words, as the
- * row's other times are (TimeTipPopover); never the strip's own press under it. Its hit area is the row's height over
+ * row's other times are (Tip); never the strip's own press under it. Its hit area is the row's height over
  * its words, so a press need not land on a glyph, and its focus ring stays inside a phone's short strip. It keeps the
  * page's pointer rule: while another tip is open, a press on it only closes that tip, as on the row's other times.
  */
@@ -998,8 +970,8 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
   const { t } = useTranslation("tree");
   const heading = t("status.tip.report");
   const k = textScale();
-  const width = wordsW(words.text, k) + (words.days === 0 ? 0 : dayMarkW(words.days, k));
-  return <TimeTipPopover heading={heading} body={<p>{long}</p>}>
+  const width = futureLabelWidth(words, k);
+  return <Tip data-time-tip heading={heading} body={<p>{long}</p>}>
     <g data-future-tip role="button" tabIndex={0} aria-label={`${heading}: ${long}`}
       className="group/future cursor-pointer outline-none"
       onClick={(event) => event.stopPropagation()}
@@ -1015,7 +987,7 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
           over ? "fill-ink font-medium" : "fill-muted")}>
         <FutureText words={words} /></text>
     </g>
-  </TimeTipPopover>;
+  </Tip>;
 }
 
 /** The visible words and width of the shared future band; only drawn rows contribute to its width. */
@@ -1037,12 +1009,13 @@ function FutureText({ words }: { words: FutureWords }) {
 /** A day other than today, as the small mark after a band's clock: "+1", "+3", "-1". It reads the same in every language. */
 const dayMark = (days: number) => `${days > 0 ? "+" : "−"}${Math.abs(days)}`;
 /** The small mark's width: about 6px a figure at text-micro, and 1px of air. */
-const dayMarkW = (days: number, k: number) => (1 + 6 * dayMark(days).length) * k;
+const futureLabelWidth = ({ text, days }: FutureWords, k: number) =>
+  wordsW(text, k) + (days === 0 ? 0 : (1 + 6 * dayMark(days).length) * k);
 /** The band is as wide as its widest words, a day mark included, and never narrower than a clock. */
 export function futureBandWidth(labels: readonly FutureWords[]): number {
   const k = textScale();
   let width = wordsW("00:00", k);
-  for (const label of labels) width = Math.max(width, wordsW(label.text, k) + (label.days === 0 ? 0 : dayMarkW(label.days, k)));
+  for (const label of labels) width = Math.max(width, futureLabelWidth(label, k));
   return FUTURE_LABEL_PAD + width + FUTURE_END_PAD;
 }
 
@@ -1180,9 +1153,9 @@ function Cut({ piece, k }: { piece: Piece; k: number }) {
 }
 
 /** A clock time as the clock says it: "14:12" on the day of `today`, "10/3 14:12" on another. */
-function clockText(at: number, today: number, locale: string) {
+function clockText(at: number, today: number, locale: string, base = today) {
   const clock = formatClock(new Date(at).toISOString());
-  return sameCalendarDay(at, today) ? clock : `${formatCalendarDate(at, today, locale)} ${clock}`;
+  return sameCalendarDay(at, base) ? clock : `${formatCalendarDate(at, today, locale)} ${clock}`;
 }
 
 /**
@@ -1420,8 +1393,7 @@ export function clockLabels(pieces: Piece[], width: number, now: number, keep: [
     placed.sort((a, b) => a.x - b.x);
     // Candidates belong to this call; only the previous label's time is read while rewriting their text.
     placed.forEach((label, i) => {
-      const changes = !sameCalendarDay(label.at, i === 0 ? now : placed[i - 1]!.at);
-      label.text = label.day ? label.text : changes ? `${formatCalendarDate(label.at, now, locale)} ${formatClock(new Date(label.at).toISOString())}` : formatClock(new Date(label.at).toISOString());
+      if (!label.day) label.text = clockText(label.at, now, locale, placed[i - 1]?.at);
     });
     const kept: ClockLabel[] = [];
     for (const label of [...placed].sort((a, b) => Number(a.anchor === "middle") - Number(b.anchor === "middle"))) if (fits(kept, label)) kept.push(label);

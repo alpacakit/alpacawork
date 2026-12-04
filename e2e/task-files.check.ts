@@ -2,7 +2,7 @@ import { projectRows } from './fixture/list-rows.ts';
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Response } from "@playwright/test";
-import { taskViewSchema } from "@alpacawork/contract/control";
+import { taskProjectedViewSchema } from "@alpacawork/contract/control";
 import { test, expect, open } from "./fixtures.ts";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
 
@@ -22,11 +22,11 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await page.setViewportSize(viewport);
     const initial = page.waitForResponse(isTaskView);
     await open(page, runtime, `?task=${id}`);
-    expect(taskViewSchema.parse(await (await initial).json()).task.files).toEqual([]);
+    expect(taskProjectedViewSchema.parse(await (await initial).json()).task.files).toEqual([]);
     // Keep the real screen subscribed before the external write. Observe its
     // refetch after the filesystem watch makes SSE publish the files.
     const observed = page.waitForResponse(async response => isTaskView(response) &&
-      taskViewSchema.parse(await response.json()).task.files?.length === 7, { timeout: 10_000 });
+      taskProjectedViewSchema.parse(await response.json()).task.files?.length === 7, { timeout: 10_000 });
     void observed.catch(() => {});
     const folder = taskFolder(runtime.root, id);
     mkdirSync(join(folder, "images"));
@@ -41,7 +41,7 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     writeFileSync(join(folder, "images", "screen-desktop-dark.png"), image);
     mkdirSync(join(folder, "work"));
     writeFileSync(join(folder, "work", "log.txt"), "Work log");
-    const before = taskViewSchema.parse(await (await observed).json());
+    const before = taskProjectedViewSchema.parse(await (await observed).json());
     expect(before.task.files?.map(file => file.name)).toEqual(
       ["files/old.txt", "images/chart.png", "images/screen-desktop-dark.png", "images/screen-desktop-light.png",
         "notes/plan.md", "report.md", "work/log.txt"]);
