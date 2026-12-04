@@ -95,6 +95,7 @@
       "modelCapacity": "Modelo sobrecarregado",
       "modelLimit": "Limite do modelo",
       "sessionLimit": "Limite de 5 h",
+      "usageLimit": "Limite de uso",
       "weeklyLimit": "Limite semanal"
     },
     "causeUntil": "até {{when}}",

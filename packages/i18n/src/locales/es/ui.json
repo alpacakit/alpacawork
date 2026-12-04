@@ -386,6 +386,7 @@
       "modelCapacity": "El modelo estaba al límite de su capacidad, así que la ejecución falló. Sigue con la misma IA más tarde, sigue con otra IA, o detén la tarea",
       "modelLimit": "El agente alcanzó el límite de uso de su modelo, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "sessionLimit": "El agente alcanzó su límite de uso de 5 horas, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
+      "usageLimit": "El agente alcanzó su límite de uso, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "weeklyLimit": "El agente alcanzó su límite de uso semanal, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea"
     },
     "causeReason": {
@@ -393,6 +394,7 @@
       "modelCapacity": "El modelo está al límite de su capacidad",
       "modelLimit": "Se alcanzó el límite de uso del modelo",
       "sessionLimit": "Se alcanzó el límite de uso de 5 horas",
+      "usageLimit": "Se alcanzó el límite de uso",
       "weeklyLimit": "Se alcanzó el límite de uso semanal"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
@@ -401,6 +403,7 @@
       "modelCapacity": "la capacidad del modelo",
       "modelLimit": "el límite de uso del modelo",
       "sessionLimit": "el límite de uso de 5 horas",
+      "usageLimit": "el límite de uso",
       "weeklyLimit": "el límite de uso semanal"
     }
   },

@@ -164,7 +164,7 @@ function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
   if (run.state !== 'failed') return null;
   if (run.reason === 'timeout' || run.reason === 'launch') return { kind: run.reason };
   const cause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause)?.cause;
-  if (cause === 'weekly_limit' || cause === 'session_limit' || cause === 'model_limit') return { kind: 'limit', cause };
+  if (cause === 'weekly_limit' || cause === 'session_limit' || cause === 'model_limit' || cause === 'usage_limit') return { kind: 'limit', cause };
   if (cause === 'model_capacity' || cause === 'agent_unavailable') return { kind: 'unavailable', cause };
   return { kind: 'failed', cause: cause ?? null, reason: run.reason ?? run.state };
 }

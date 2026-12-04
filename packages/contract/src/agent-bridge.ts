@@ -41,11 +41,11 @@ export type BridgeEvent =
   | { type: 'input.uncertain'; id: string; message: string }
   | { type: 'turn.started' }
   | { type: 'turn.completed'; usage: AgentUsage | null }
-  /** `cause`: the bridge recognized the agent's own report that its plan or the model ran out (see RunFailure). */
-  | { type: 'turn.failed'; error: { message: string; cause?: RunFailure['cause'] } }
+  /** The bridge translates the agent's machine-readable failure details. */
+  | { type: 'turn.failed'; error: RunFailure }
   /** How full the main conversation is, as the agent last said (contextUpdateSchema). */
   | { type: 'context.updated'; context: ContextUpdate }
-  | { type: 'error'; message: string }
+  | ({ type: 'error' } & RunFailure)
   /** How the compaction an instruction asked for ended, before that instruction's turn; neither is a turn. */
   | { type: 'compaction.completed' }
   | { type: 'compaction.failed'; message: string }

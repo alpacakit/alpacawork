@@ -27,7 +27,7 @@ const failedRun = (id: string, overrides: Partial<ControlRunDTO> = {}) =>
   run(id, { state: "failed", reason: "exit", endedAt: "2026-09-24T09:04:00Z", ...overrides });
 
 test("a diagnosed failure shows its cause with both ways to continue and the option to stop", () => {
-  for (const [cause, key] of [["model_capacity", "ui:run.cause.modelCapacity"], ["weekly_limit", "ui:run.cause.weeklyLimit"], ["model_limit", "ui:run.cause.modelLimit"]] as const) {
+  for (const [cause, key] of [["model_capacity", "ui:run.cause.modelCapacity"], ["weekly_limit", "ui:run.cause.weeklyLimit"], ["model_limit", "ui:run.cause.modelLimit"], ["usage_limit", "ui:run.cause.usageLimit"]] as const) {
     const { data, task } = failedTask([failedRun("R2", { errorCause: { cause } })]);
     expect(failureCause(task, data.people)).toEqual({ cause });
     const head = render(<TestWorkspace data={data}><TurnReason turn={reasonedTurn(task.ball)!} task={task} cause={failureCause(task, data.people)} /></TestWorkspace>);

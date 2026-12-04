@@ -3,7 +3,7 @@ import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-br
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
-import type { RunFailure } from '@alpacawork/contract/run-failure';
+import type { RunAvailability, RunFailure } from '@alpacawork/contract/run-failure';
 import { claudeActivity, ToolResults } from './activity.js';
 import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
 import { object, scanOutput } from './output.js';
@@ -197,6 +197,28 @@ function claudeModelOutputReader() {
   };
 }
 
+export function claudeLimit(apiError: unknown, info: Record<string, unknown>, rejected: Record<string, unknown>): RunAvailability | undefined {
+  if (apiError === 'model_requires_usage_credits') {
+    const resetsAt = resetTime(info.resetsAt);
+    return { cause: 'model_limit', ...resetsAt ? { resetsAt } : {} };
+  }
+  if (apiError !== 'usage_limit_reached') return;
+  const type = info.rateLimitType ?? rejected.rateLimitType;
+  let cause: RunAvailability['cause'];
+  switch (type) {
+    case 'five_hour': cause = 'session_limit'; break;
+    case 'seven_day': cause = 'weekly_limit'; break;
+    case 'seven_day_opus':
+    case 'seven_day_sonnet':
+    case 'seven_day_overage_included': cause = 'model_limit'; break;
+    default: cause = 'usage_limit';
+  }
+  const resetsAt = resetTime(info.resetsAt ?? (info.rateLimitType == null ? rejected.resetsAt : undefined));
+  return { cause, ...resetsAt ? { resetsAt } : {} };
+}
+
+const claudeRateLimitInfo = (row: Record<string, unknown>) => object(object(row.api_error_params).rate_limit_info);
+
 export const claudeAdapter: AgentAdapter = {
   input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
@@ -205,10 +227,7 @@ export const claudeAdapter: AgentAdapter = {
   read(invocation, folder, exit, collect) {
     let completion: { result: string; is_error: boolean } | null = null;
     let usage: AgentUsage | null = null, failure: RunFailure | undefined;
-    // When the limit that refused the turn lifts: its own event comes just before the error words.
-    let resetsAt: string | undefined;
-    // The API error said in the turn now open; a turn's result ends it.
-    let said: RunFailure | undefined;
+    let rejected: Record<string, unknown> = {}, assistantError: Record<string, unknown> | undefined;
     const tools = new ToolResults(), compaction = new ClaudeCompaction(invocation.compaction);
     const calls = collect && invocation.session ? new ClaudeUsageObservations(invocation.session, collect) : null;
     const { rejection, outcomeRejection } = scanOutput(folder, value => {
@@ -217,29 +236,42 @@ export const claudeAdapter: AgentAdapter = {
       compaction.observe(row, invocation.session);
       if (row.type === 'command_lifecycle' && row.state === 'started' && row.parent_tool_use_id == null &&
         (row.session_id == null || row.session_id === invocation.session)) {
-        completion = null; usage = null; failure = undefined; resetsAt = undefined; said = undefined;
+        completion = null; usage = null; failure = undefined; rejected = {}; assistantError = undefined;
       }
       if (invocation.session !== null && (row.session_id == null || row.session_id === invocation.session))
         tools.observe(claudeActivity(row, ''));
       if (!ownSession(row, invocation.session)) return;
-      if (row.type === 'system' && row.subtype === 'init') { completion = null; usage = null; failure = undefined; resetsAt = undefined; said = undefined; }
-      if (row.type === 'rate_limit_event' && object(row.rate_limit_info).status === 'rejected') resetsAt = resetTime(object(row.rate_limit_info).resetsAt) ?? undefined;
+      if (row.type === 'system' && row.subtype === 'init') { completion = null; usage = null; failure = undefined; rejected = {}; assistantError = undefined; }
+      if (row.type === 'rate_limit_event') {
+        const info = object(row.rate_limit_info);
+        if (info.status === 'rejected') rejected = info;
+      }
       if (row.type === 'assistant' && row.is_api_error_message === true) {
         completion = null;
+        assistantError = row;
         const content = object(row.message).content;
-        failure = said = diagnosticFailure(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
-          .map(part => object(part).text).join('\n') : undefined, resetsAt);
+        const read = diagnosticFailure(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
+          .map(part => object(part).text).join('\n') : undefined);
+        const limit = claudeLimit(row.api_error, claudeRateLimitInfo(row), rejected);
+        failure = limit ? { ...limit, message: read?.message ?? 'Claude usage limit reached' } : read;
       }
       if (row.type !== 'result') return;
       usage = claudeUsage(row.modelUsage);
-      if (typeof row.result === 'string' && typeof row.is_error === 'boolean') {
-        completion = { result: row.result, is_error: row.is_error };
-        // A general terminal ("Request failed.") does not hide the recognized error its own turn already said.
-        const read = row.is_error ? diagnosticFailure(row.result, resetsAt) ?? failure : undefined;
-        failure = read && !read.cause && said?.cause ? said : read;
-        said = undefined;
-        return true;
+      if (typeof row.is_error !== 'boolean') return;
+      completion = typeof row.result === 'string' ? { result: row.result, is_error: row.is_error } : null;
+      if (!row.is_error) failure = undefined;
+      else {
+        const earlier = assistantError && assistantError.api_error === row.api_error ? claudeRateLimitInfo(assistantError) : {};
+        const limit = claudeLimit(row.api_error, { ...earlier, ...claudeRateLimitInfo(row) }, rejected);
+        const read = diagnosticFailure(row.result);
+        const prior = assistantError ? failure : undefined;
+        // A general terminal can follow the typed API error for the same turn.
+        failure = limit ? { ...limit, message: read?.message ?? prior?.message ?? 'Claude usage limit reached' }
+          : prior?.cause ? prior : read ?? prior;
       }
+      rejected = {};
+      assistantError = undefined;
+      return completion !== null;
     }, skipClaudeOutputLine);
     const usageScan = calls ? scanOutput(folder, value => calls.observe(value), skipClaudeActivityLine) : null;
     const usageEvidence = calls?.finish(usageScan?.rejection ?? null);

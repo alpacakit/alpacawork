@@ -3,4 +3,4 @@
 {"type":"turn.started"}
 {"type":"input.taken","id":"synthetic-input-01"}
 {"type":"error","message":"Selected model is at capacity. Please try a different model."}
-{"type":"turn.failed","error":{"message":"Selected model is at capacity. Please try a different model."}}
+{"type":"turn.failed","error":{"cause":"model_capacity","message":"Selected model is at capacity. Please try a different model."}}

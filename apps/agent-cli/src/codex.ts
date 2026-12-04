@@ -15,10 +15,9 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 import { unknownOption, withUsage } from './options.js';
 import { defaultCodexHome, originalCodexThread, prepareCodexHome } from './codex-home.js';
 
-/** Codex's own error kinds that mean its plan or the model ran out. */
-const CODEX_CAUSES: Record<string, NonNullable<RunFailure['cause']>> = { usageLimitExceeded: 'session_limit', serverOverloaded: 'model_capacity' };
 const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, version: '0.1.11' },
   capabilities: { experimentalApi: false, requestAttestation: false } };
+const DEFAULT_LIMIT_ID = 'codex';
 
 type Options = { model: string | null; config: string[]; features: string[]; sandbox: string | null;
   output: string | null; resume: string | null };
@@ -81,6 +80,7 @@ export class CodexRuntime implements Runtime {
   private endedTurns = new Set<string>();
   private lastMessage = '';
   private usage: AgentUsage | null = null;
+  private defaultRateLimits: unknown;
   private previousOutput: number | null;
   private readonly usageObservations: CodexUsageObservations;
   private readonly output = new ModelOutput();
@@ -230,6 +230,11 @@ export class CodexRuntime implements Runtime {
   }
   private notify(message: Message): void {
     const params = message.params ?? {};
+    if (message.method === 'account/rateLimits/updated') {
+      const limits = usageRecord(params.rateLimits);
+      if (limits.limitId === DEFAULT_LIMIT_ID) this.defaultRateLimits = limits;
+      return;
+    }
     // Capture the notification's time before the Run's output is read, including observations excluded from its cost.
     if (message.method === 'thread/tokenUsage/updated' && typeof params.threadId === 'string') {
       const scope = params.threadId !== this.threadId ? 'child_thread'
@@ -286,12 +291,14 @@ export class CodexRuntime implements Runtime {
         this.io.emit({ type: 'turn.completed', usage: this.usage });
       } else {
         this.lastFailed = true;
-        const cause = CODEX_CAUSES[turn.error?.codexErrorInfo];
-        this.io.emit({ type: 'turn.failed', error: { message: turn.error?.message ?? `turn ${turn.status}`, ...cause ? { cause } : {} } });
+        this.io.emit({ type: 'turn.failed', error: codexFailure(turn.error, this.defaultRateLimits, `turn ${turn.status}`) });
       }
       this.io.idle();
     } else if (message.method === 'error') {
-      this.io.emit({ type: 'error', message: params.error?.message ?? params.message ?? 'error' });
+      if (this.endedTurns.has(params.turnId) || (this.turnId !== null && params.turnId !== this.turnId)) return;
+      const fallback = typeof params.message === 'string' ? params.message : 'error';
+      const error = codexFailure(params.error, this.defaultRateLimits, fallback);
+      this.io.emit(params.willRetry === true ? { type: 'error', message: error.message } : { type: 'error', ...error });
     }
   }
 
@@ -387,11 +394,32 @@ export async function codexLimits(command: string): Promise<LimitsReport> {
 
 /** Primary and secondary are positions, not lengths: each window says its own length. */
 export function codexLimitWindows(value: unknown): LimitWindow[] {
-  const limits = usageRecord(usageRecord(value).rateLimits);
-  return [limits.primary, limits.secondary].flatMap(entry => {
-    if (entry == null) return [];
-    const window = usageRecord(entry);
-    const read = limitWindow({ minutes: window.windowDurationMins as number, usedPercent: window.usedPercent, resetsAt: window.resetsAt });
-    return read ? [read] : [];
-  });
+  return codexWindows(usageRecord(value).rateLimits).map(codexWindow).filter(window => window !== null);
+}
+
+function codexWindows(value: unknown) {
+  const { primary, secondary } = usageRecord(value);
+  return [usageRecord(primary), usageRecord(secondary)];
+}
+
+function codexWindow(window: Record<string, unknown>) {
+  return limitWindow({ minutes: typeof window.windowDurationMins === 'number' ? window.windowDurationMins : null,
+    usedPercent: window.usedPercent, resetsAt: window.resetsAt });
+}
+
+export function codexFailure(value: unknown, rateLimits: unknown, fallback: string, now = Date.now()): RunFailure {
+  const error = usageRecord(value);
+  const message = typeof error.message === 'string' ? error.message : fallback;
+  if (error.codexErrorInfo === 'serverOverloaded') return { message, cause: 'model_capacity' };
+  if (error.codexErrorInfo !== 'usageLimitExceeded') return { message };
+
+  const { rateLimitReachedType } = usageRecord(rateLimits);
+  if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, cause: 'usage_limit' };
+  // The error proves exhaustion. Use the window only when a single current window accounts for it.
+  const windows = codexWindows(rateLimits).filter(window => typeof window.usedPercent === 'number' && window.usedPercent >= 100)
+    .map(codexWindow).filter(window => window !== null && (!window.resetsAt || Date.parse(window.resetsAt) > now));
+  const window = windows.length === 1 ? windows[0] : undefined;
+  if (window?.kind === 'session' || window?.kind === 'weekly') return { message,
+    cause: window.kind === 'session' ? 'session_limit' : 'weekly_limit', ...window.resetsAt ? { resetsAt: window.resetsAt } : {} };
+  return { message, cause: 'usage_limit' };
 }

@@ -11,6 +11,7 @@ export const runCauseKey = {
   weekly_limit: "weeklyLimit",
   session_limit: "sessionLimit",
   model_limit: "modelLimit",
+  usage_limit: "usageLimit",
   agent_unavailable: "agentUnavailable",
 } as const satisfies Record<CauseKind, string>;
 /**

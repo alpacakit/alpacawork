@@ -13,7 +13,9 @@ import { MAX_LINE } from '@alpacawork/backend/test-dist/runs/readers/jsonl.js';
 import { RUN_FILES, RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
-import { codexUsage } from '../apps/agent-cli/test-dist/codex.js';
+import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
+import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';
+import { codexFailure, codexUsage } from '../apps/agent-cli/test-dist/codex.js';
 import { tokenUsage } from '../apps/agent-cli/test-dist/usage.js';
 
 const start = { mode: 'start', session: null } as const;
@@ -143,14 +145,53 @@ test('missing, oversized, invalid UTF-8 and non-file replies fail at the actual 
 test('diagnostics require the selected session and structured failure, reset after success, and redact credentials', t => {
   const f = fixture(t), capacity = 'Selected model is at capacity. Please try a different model.';
   f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'item.completed', item: { type: 'agent_message', text: capacity } },
-    { type: 'turn.failed', error: { message: capacity } });
+    { type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } });
   assert.equal(adapters.codex.read(resume, f.folder, { code: 1, signal: null }).failure?.cause, 'model_capacity');
   f.append({ type: 'turn.completed', usage: null }); f.reply('done');
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined);
-  f.stream({ type: 'result', session_id: 'other', is_error: true, result: capacity });
+  f.stream({ type: 'result', session_id: 'other', is_error: true, result: capacity, api_error: 'usage_limit_reached' });
   assert.equal(adapters.claude.read(resume, f.folder, exit).failure, undefined);
   f.stream({ type: 'result', session_id: 'session', is_error: true, result: 'Authorization: Bearer synthetic-secret-value' });
   assert.doesNotMatch(adapters.claude.read(resume, f.folder, exit).failure?.message ?? '', /synthetic-secret-value/);
+});
+
+test('Claude distinguishes usage windows from other API errors using the provider fields', () => {
+  const resetsAt = '2001-02-04T00:00:00.000Z';
+  const rejected = { rateLimitType: 'seven_day', resetsAt: 981244800 };
+  for (const [rateLimitType, cause] of [
+    ['five_hour', 'session_limit'], ['seven_day', 'weekly_limit'], ['seven_day_opus', 'model_limit'],
+    ['seven_day_sonnet', 'model_limit'], ['seven_day_overage_included', 'model_limit'], ['other', 'usage_limit'],
+  ]) assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType, resetsAt: rejected.resetsAt }, rejected), { cause, resetsAt });
+  assert.deepEqual(claudeLimit('usage_limit_reached', {}, rejected), { cause: 'weekly_limit', resetsAt });
+  assert.deepEqual(claudeLimit('usage_limit_reached', {}, {}), { cause: 'usage_limit' });
+  assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType: 'five_hour', resetsAt: 1e300 }, rejected), { cause: 'session_limit' });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', rejected, {}), { cause: 'model_limit', resetsAt });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', {}, {}), { cause: 'model_limit' });
+  assert.equal(claudeLimit('rate_limit', {}, rejected), undefined);
+});
+
+test('Codex classifies an exhausted window only after a usageLimitExceeded error', () => {
+  const quota = { message: 'Rejected', codexErrorInfo: 'usageLimitExceeded' };
+  const now = 981244799000, resetsAt = '2001-02-04T00:00:00.000Z';
+  const session = { usedPercent: 100, windowDurationMins: 300, resetsAt: 981244800 };
+  const weekly = { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 981244800 };
+  const read = (error: unknown, windows: unknown) => codexFailure(error, windows, 'Unknown', now);
+  assert.deepEqual(read(quota, { secondary: session }), { message: quota.message, cause: 'session_limit', resetsAt });
+  assert.deepEqual(read(quota, { primary: weekly }), { message: quota.message, cause: 'weekly_limit', resetsAt });
+  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.99 } },
+    { primary: { ...session, resetsAt: 981244799 } }, { primary: session, rateLimitReachedType: 'workspace_member_credits_depleted' }])
+    assert.deepEqual(read(quota, windows), { message: quota.message, cause: 'usage_limit' });
+  const capacity = 'Selected model is at capacity. Please try a different model.';
+  assert.deepEqual(read({ message: capacity }, { primary: session }), { message: capacity });
+  assert.equal(read({ ...quota, codexErrorInfo: 'rateLimitExceeded' }, { primary: weekly }).cause, undefined);
+  assert.equal(read({ ...quota, codexErrorInfo: 'serverOverloaded' }, {}).cause, 'model_capacity');
+});
+
+test('Copilot distinguishes quota and weekly limits from general rate limits', () => {
+  const message = 'Request refused';
+  assert.deepEqual(copilotFailure({ message, errorType: 'quota', errorCode: 'additional_spend_limit_reached' }), { message, cause: 'usage_limit' });
+  assert.deepEqual(copilotFailure({ message, errorType: 'rate_limit', errorCode: 'user_weekly_rate_limited' }), { message, cause: 'weekly_limit' });
+  assert.deepEqual(copilotFailure({ message, errorType: 'rate_limit', errorCode: 'user_model_rate_limited' }), { message });
 });
 
 test('provider usage preserves cumulative versus turn counts and never fills missing cache counts with zero', () => {
@@ -210,12 +251,12 @@ test('only a verified later completion supersedes a damaged JSONL line for outco
   assert.equal(adapters.codex.read(resume, f.folder, exit).outcome.state, 'failed', 'a foreign completion cannot repair the selected session');
   writeFileSync(stdout, nativeEnd + '{broken\n' + json({ type: 'result', session_id: 'other', is_error: false, result: 'child' }));
   assert.equal(adapters.claude.read(resume, f.folder, exit).outcome.state, 'failed', 'a foreign native result cannot repair the selected session');
-  writeFileSync(stdout, bridgeStart + '{broken\n' + json({ type: 'turn.failed', error: { message: capacity } }));
+  writeFileSync(stdout, bridgeStart + '{broken\n' + json({ type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } }));
   assert.equal(adapters.codex.read(resume, f.folder, exit).outcome.state, 'failed');
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined, 'damaged output cannot prove a diagnostic');
-  writeFileSync(stdout, bridgeStart + '{broken\n' + bridgeEnd + json({ type: 'turn.started' }) + json({ type: 'turn.failed', error: { message: capacity } }));
+  writeFileSync(stdout, bridgeStart + '{broken\n' + bridgeEnd + json({ type: 'turn.started' }) + json({ type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } }));
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined, 'a later failure cannot recover damaged diagnostic evidence');
-  writeFileSync(stdout, '{broken\n' + json({ type: 'result', session_id: 'session', is_error: true, result: capacity }));
+  writeFileSync(stdout, '{broken\n' + json({ type: 'result', session_id: 'session', is_error: true, result: capacity, api_error: 'usage_limit_reached' }));
   assert.equal(adapters.claude.read(resume, f.folder, exit).outcome.state, 'failed');
   assert.equal(adapters.claude.read(resume, f.folder, exit).failure, undefined);
 });

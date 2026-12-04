@@ -6,4 +6,4 @@ These JSON and JSONL inputs are fictional protocol examples. All session, thread
 - `codex-events.json`: a compact-task error and failed turn without a thread witness. Tests add a synthetic thread/turn prefix to test attribution; without that witness the cause must remain unclassified.
 - `claude-stdout.jsonl`: an API-error assistant and an `is_error: true` result. Its `subtype: success` deliberately conflicts with the error flag.
 
-The capacity wording and weekly-limit prefix are provider protocol signatures required by the classifier. The negative and lifecycle variants in `run-error-cause.test.ts` exercise control projections and HTTP task views without launching agents.
+The bridge supplies the capacity cause. Claude supplies an API error kind and a rejected rate-limit event. The negative and lifecycle variants in `run-error-cause.test.ts` exercise control projections and HTTP task views without launching agents.
