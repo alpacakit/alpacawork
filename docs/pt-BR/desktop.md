@@ -19,7 +19,7 @@ Esta página é para quem compila e usa o app para desktop. Como o app é feito 
 
 - Ainda não há instaladores. Você mesmo compila o app a partir do código-fonte do repositório.
 - A inicialização e a conexão do app só de conexão só foram verificadas no Linux (x64). O uso no macOS e no Windows e a conexão a um servidor em outro PC não foram verificados.
-- A compilação do app com servidor incluído e a preparação do servidor com “Usar este computador” ainda não foram verificadas em nenhum sistema operacional.
+- O pacote Debian para Linux x64 foi compilado e o app foi testado com um gerenciador de serviços de teste. A compilação e a execução do .app no macOS ainda precisam ser verificadas.
 - Nenhum dos dois protótipos inclui Windows, downloads assinados ou atualização automática do app.
 - Com o `alpacawork` publicado (0.1.11 e anteriores), o app não consegue se conectar sozinho ao servidor local. Digite a URL do servidor (veja “Conectar” abaixo).
 
@@ -55,7 +55,7 @@ Depois que ele iniciar, siga para “Conectar” abaixo.
 
 ## Compilar e instalar o app com servidor incluído
 
-Execute isto na raiz do repositório. A compilação baixa dependências e o Node.js, então precisa de conexão com a rede.
+Selecione o commit que contém este protótipo e execute isto na raiz do repositório. A compilação baixa dependências e o Node.js, então precisa de conexão com a rede.
 
 ```sh
 pnpm --filter @alpacawork/desktop build:preview
@@ -118,7 +118,8 @@ A tela é usada como no navegador. As diferenças são estas:
 - Você pode abrir “Configurações de conexão” a qualquer momento pelo menu do app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - “Nenhum servidor local do alpacawork está ativo”: com o `alpacawork` publicado (0.1.11 e anteriores), aparece mesmo com o servidor rodando; digite a URL como em “Conectar”. Com uma versão que se conecta sozinha, inicie o servidor com `alpacawork start` e selecione “Usar servidor local”.
 - A janela fica cinza e vazia: o app não alcança o servidor da URL salva. Abra “Configurações de conexão” pelo menu e digite a URL correta (para o servidor deste PC, a de `localUrl`). Com uma versão que se conecta sozinha, “Usar servidor local” também leva de volta ao servidor deste PC. No app com servidor incluído, esse botão se chama “Usar este computador”.
-- “Não foi possível baixar o Node.js ou o servidor”, “Não foi possível preparar o servidor neste computador” ou “Não foi possível iniciar o servidor deste computador” (app com servidor incluído): selecione “Usar este computador” de novo. Se continuar falhando, digite uma URL para se conectar a outro servidor ou veja [Solução de problemas](troubleshooting.md).
+- Se o Node.js incluído não puder ser preparado, recompile o app ou insira a URL de um servidor.
+- Se a preparação continuar falhando, consulte `~/.local/state/alpacawork/setup.log` (ou `$XDG_STATE_HOME/alpacawork/setup.log` quando definido). Se já existir uma skill do alpacawork, revise a configuração no terminal ou insira a URL de um servidor.
 - “Outra preparação ainda está em andamento” (app com servidor incluído): aguarde a outra preparação terminar e tente novamente.
 - “A conexão foi salva. Reinicie o aplicativo para conectar.”: feche o app e inicie-o de novo.
 - Se ainda não abrir, abra a tela no navegador. Para problemas do servidor, veja [Solução de problemas](troubleshooting.md).

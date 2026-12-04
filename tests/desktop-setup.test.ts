@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
 import type { InstallationResult } from '../apps/backend/test-dist/installation/public-setup.js';
@@ -84,6 +84,15 @@ test('packaged desktop setup resumes its initial server without changing a compl
   const url = run(['workspace', 'url']);
   assert.equal(url.status, 0, url.stderr);
   assert.equal(JSON.parse(url.stdout).localUrl, completed.payload.url);
+  // An installed server must be usable by agents without a global npm prefix.
+  const cli = spawnSync('alpacawork', ['task', 'list'], {
+    cwd: f.root, env: { ...f.env, ALPACAWORK_WORKSPACE: workspace,
+      PATH: `${join(f.releases, 'current/bin')}:${dirname(process.execPath)}:${f.env.PATH}` },
+    encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(cli.status, 0, cli.stderr + cli.stdout);
+  assert.doesNotThrow(() => JSON.parse(cli.stdout));
+
 
   const pending = join(f.releases, 'setup-skills.json');
   const switchPath = join(f.releases, 'switch.json');

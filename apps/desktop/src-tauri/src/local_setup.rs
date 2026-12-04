@@ -284,6 +284,7 @@ impl LocalSetup {
                     "--ignore-scripts",
                     "--no-audit",
                     "--no-fund",
+                    "--no-update-notifier",
                     "--userconfig",
                 ])
                 .arg(user_config)

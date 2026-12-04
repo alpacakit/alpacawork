@@ -7,7 +7,7 @@ It comes in two builds from the same source:
 - **Connect-only** (`tauri dev` / `tauri build`): connects to a server installed separately with `npm install -g alpacawork` and `alpacawork setup`.
 - **Preview with a bundled server** (`build:preview`): also offers **Use this computer**, which sets up the local server from files inside the app. See [Preview build](#preview-build).
 
-The connect-only build has been run on Linux (x64) only. The macOS steps, the preview build and the installers below have not been tried, and no installers are published. Windows, signing, distribution and automatic updates are out of scope.
+Both builds have run on Linux x64; the bundled setup was exercised with a test user service manager. No installers are published. The macOS build and its service integration remain unverified. Windows, signing, distribution and automatic updates are out of scope.
 
 ## Prerequisites
 
@@ -51,6 +51,8 @@ Drop `--no-bundle` to also make installers under `target/release/bundle/`.
 
 ### Preview build
 
+Start from a clean commit containing this prototype. From the repository root:
+
 ```sh
 pnpm --filter @alpacawork/desktop build:preview
 ```
@@ -60,7 +62,7 @@ This makes, in Tauri's usual output directory, a Debian package on Linux x64 (gl
 - the alpacawork server built from the same commit as the app, and
 - the official Node.js 24 archive, checked against a pinned hash.
 
-The build needs network access to fetch dependencies and the Node.js archive. The machine that runs the result needs neither Node.js nor npm. None of this has been run yet.
+The build needs network access to fetch dependencies and the Node.js archive. On the machine running the app, setup uses the archives inside the app and needs a user service manager (systemd on Linux or launchd on macOS). It does not require an existing installation of Node.js or npm.
 
 In connection settings, **Use this computer** replaces **Use local server**. It goes through the server's own setup, so the data location and the service are the same as with `alpacawork setup`:
 
@@ -68,7 +70,7 @@ In connection settings, **Use this computer** replaces **Use local server**. It 
 2. A recorded server that is stopped is started.
 3. Otherwise the bundled Node.js, the server and the managed skills are installed for the current user, and the server is started as a user service. It keeps running after the app closes.
 
-On the server side, `alpacawork backend desktop status` prints the local installation state (`new`, `installed` or `resume`), and `alpacawork backend desktop setup [--lang <tag>]` performs or resumes a first installation only: on a PC that already has an installation it changes nothing and reports `already_installed`. Neither takes `--workspace`, and setup refuses to run from an agent Run. After a failure, choosing the button again resumes. The app does not install or sign in to AI agents, does not update the server, and does not switch an existing server.
+On the server side, `alpacawork backend desktop status` prints the local installation state (`new`, `installed` or `resume`), and `alpacawork backend desktop setup [--lang <tag>]` performs or resumes a first installation only: on a PC that already has an installation it changes nothing and reports `already_installed`. Neither takes `--workspace`, and setup refuses to run from an agent Run. After a failure, choosing the button again resumes. Setup leaves an existing alpacawork skill in place and directs the user to the terminal if it needs to be reviewed. The server writes setup diagnostics to `~/.local/state/alpacawork/setup.log` (under `$XDG_STATE_HOME` when set). The app does not install or sign in to AI agents, does not update the server, and does not switch an existing server.
 
 ### macOS app bundle
 

@@ -19,7 +19,7 @@ This page is for people who build and use the desktop app. How the app is made a
 
 - There are no installers yet. You build the app from the repository's source yourself.
 - Starting and connecting with the connect-only app have been checked on Linux (x64) only. Using it on macOS or Windows, and connecting to a server on another PC, have not been checked.
-- Building the app with a bundled server, and setting up a server with "Use this computer", have not been checked on any OS yet.
+- The Linux x64 Debian bundle was built and the app ran with a test user service manager. The macOS app bundle has yet to be built and run.
 - Neither prototype covers Windows, signed downloads, or updating the app automatically.
 - With the published `alpacawork` (0.1.11 and earlier), the app can't connect to the local server by itself. Enter the server's URL instead (see "Connect" below).
 
@@ -55,7 +55,7 @@ Once it starts, go on to "Connect" below.
 
 ## Build and install the app with a bundled server
 
-Run this at the repository root. The build downloads dependencies and Node.js, so it needs a network connection.
+Check out the commit with this prototype, then run this at the repository root. The build downloads dependencies and Node.js, so it needs a network connection.
 
 ```sh
 pnpm --filter @alpacawork/desktop build:preview
@@ -118,7 +118,8 @@ You use the screen as in a browser. These are the differences:
 - You can open "Connection settings" at any time from the app's menu, "alpacawork → Connection Settings…" (`Ctrl+,`).
 - "No running local alpacawork server was found": with the published `alpacawork` (0.1.11 and earlier), this appears even when the server is running; enter the URL as in "Connect" above. With a version that connects by itself, start the server with `alpacawork start` and choose "Use local server".
 - The window stays gray with nothing in it: the app can't reach the server at the saved URL. Open "Connection settings" from the menu and enter the right URL (for the server on this PC, the one in `localUrl`). With a version that connects by itself, "Use local server" also takes you back to the server on this PC. In the app with a bundled server, this button is called "Use this computer".
-- "Node.js or the server couldn't be downloaded", "The server couldn't be set up on this computer" or "The server on this computer couldn't be started" (app with a bundled server): choose "Use this computer" again. If it keeps failing, enter a URL to connect to another server, or see [Troubleshooting](troubleshooting.md).
+- If the app can’t prepare the bundled Node.js, rebuild it or enter a server URL.
+- If setup keeps failing, see `~/.local/state/alpacawork/setup.log` (or `$XDG_STATE_HOME/alpacawork/setup.log` if set). If the app finds an existing alpacawork skill during a new setup, review the setup in a terminal or enter a server URL.
 - "Another setup is still in progress" (app with a bundled server): wait for the other setup to finish, then try again.
 - "The connection was saved. Restart the app to connect.": close the app and start it again.
 - If it still doesn't open, open the screen in your browser. For problems with the server, see [Troubleshooting](troubleshooting.md).
