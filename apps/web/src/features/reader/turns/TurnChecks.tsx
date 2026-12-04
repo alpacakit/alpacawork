@@ -66,8 +66,9 @@ export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const list = useContext(ChecklistOf);
   const [open, setOpen] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
-  // It stands a little further from what the record says than from its title above; on a phone, past where its press reaches.
-  if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-3 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
+  // It stands a little further from what the record says than from its title above; on a phone, past where its press
+  // reaches. One with nothing to open keeps the same room, so the words under it stand where they will whatever it says.
+  if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-3 narrow:mb-5 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
   return <div data-turn-check-fold className="mb-3 narrow:mb-5">
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
