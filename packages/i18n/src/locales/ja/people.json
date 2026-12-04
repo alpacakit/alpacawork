@@ -32,8 +32,8 @@
     "because": {
       "another_ai": "別の AI へ",
       "asked": "依頼で指定",
-      "handoff": "責任者の区切り",
-      "unresumable": "再開不可"
+      "handoff": "作業の区切り",
+      "unresumable": "前の会話が再開不可"
     },
     "change": {
       "compacted": "圧縮",
@@ -94,7 +94,7 @@
       "hours_other": "約{{count}}時間",
       "minutes_other": "約{{count}}分"
     },
-    "pending": "見込みの出し直し待ち",
+    "pending": "見込みの更新待ち",
     "reported": "$t(ui:state.waitingReview)・{{time}}に報告",
     "review": "$t(ui:state.waitingReview)",
     "stopped": "$t(people:dot.attention)",

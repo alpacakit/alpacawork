@@ -546,11 +546,11 @@
       "updating": "更新中",
       "upToDate": "最新",
       "versions": {
-        "checking": "最新を確かめています…",
+        "checking": "最新版を確認中…",
         "day": "{{date}} 更新",
         "installed": "入っている版 {{version}}",
         "latest": "最新 {{version}}",
-        "unchecked": "最新を確かめられませんでした",
+        "unchecked": "最新版を確認できませんでした",
         "unknown": "不明"
       },
       "withApp": "alpacawork と一緒に更新"
@@ -751,7 +751,7 @@
     "failedHint": "少し待ってから、再試行してください。",
     "reloadHint": "今開いているページを開き直します。",
     "reloadDiscard": "再読み込みすると、保存していない作業が失われることがあります。再読み込みしますか？",
-    "reloading": "開き直しています…",
+    "reloading": "再読み込み中…",
     "unreachable": "alpacawork の応答を待っています。",
     "unreachableWait": "応答があると、自動で元の画面に戻ります。",
     "updated": "画面の更新があります。"

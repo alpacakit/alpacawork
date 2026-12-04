@@ -110,7 +110,7 @@
     "replyLabel": "{{time}} の返答",
     "replySource": "コーディネーターの返答",
     "replyUnavailable": "返信先を取得できません",
-    "resend": "送り直す",
+    "resend": "再送信",
     "reset": {
       "about": "会話は残り、AI は要点のメモから始め直します",
       "action": "リセット",
@@ -139,7 +139,7 @@
     "resizeHeight": "ドラッグで会話の高さを変える",
     "resizeWidth": "ドラッグで幅を変える",
     "restore": "会話を元の大きさに戻す",
-    "retry": "送り直す",
+    "retry": "再送信",
     "returnFromReply": "{{time}} の発言へ戻る",
     "toLatest": "最新へ",
     "seconds_other": "{{count}}秒",
