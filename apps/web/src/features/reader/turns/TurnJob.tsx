@@ -53,7 +53,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   if (row.kind === "note") {
     const ending = row.note.of === "ending" ? row.note.job.ending : null;
     return <li data-turn-note data-turn-run={ending?.run} data-turn-piece={row.note.of === "ending" ? row.note.job.id : undefined}
-      className="turn-row relative min-w-0 pl-(--turn-words)">{lines}<DetailNote at={row.at} note={row.note} /></li>;
+      className="turn-row relative min-w-0 pl-(--turn-words)">{lines}<DetailNote at={row.at} note={row.note} seat={row.note.of === "used" ? sender : undefined} /></li>;
   }
 
   if (row.kind === "record") return <RecordRow {...{ row: row.row, at: row.at, sender, receiver, named, namedSeats, reading, verdict, jump, lines, used: row.used }} />;
@@ -103,7 +103,7 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
   expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
   const { t, clock } = useTurnWords();
-  const name = useSeatName(), own = useContext(SeatNames);
+  const own = useContext(SeatNames);
   const [open, setOpen] = useState(false), [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
   const button = useRef<HTMLButtonElement>(null);
   const canOpen = !!more || cut;
@@ -122,21 +122,18 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>
       <span className="flex-none" style={{ color: tone }}>{kind}</span>
-      {sender && <span className="flex flex-none items-center gap-1">
-        <SeatMark role={sender.role} /><span className="font-semibold" title={apart ? seatModel(sender) || undefined : undefined} style={{ color: seatInk(sender) !== "task" ? LANE_TINT[seatInk(sender)] : "var(--ink)" }}>{name(sender)}</span>
-      </span>}
+      {sender && <SeatLabel seat={sender} title={apart ? seatModel(sender) || undefined : undefined} />}
       {!sender && from && <span className="flex-none font-semibold text-ink">{from}</span>}
       {model && <span className="min-w-0 truncate text-muted" title={model}>{model}</span>}
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
-      {canOpen && <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
+      {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
     {text && !(shown && replacesPreview) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm text-row-words ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
-  // Its words keep a little room from the ground's edge when pointed at, which stands out past the band's edge by as much,
-  // so its ∨ stands under the work's head's.
-  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative -mr-1.5 min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
+  // Its ∨ stands out past the words' room by as much as that room, under the work's head's ∨.
+  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
@@ -256,7 +253,16 @@ function JudgmentRow({ verdict, at, sender, home, jump, lines }: {
     action={<VerdictCompletion verdict={verdict} />} tone={detail.ink} verdict={verdict.code} />;
 }
 
-function DetailNote({ at, note }: { at: string; note: WorkNote }) {
+/** A seat's mark and name, in its lane's ink. */
+function SeatLabel({ seat, title }: { seat: TurnSeat; title?: string }) {
+  const name = useSeatName();
+  return <span className="flex flex-none items-center gap-1">
+    <SeatMark role={seat.role} /><span className="font-semibold" title={title} style={{ color: seatInk(seat) !== "task" ? LANE_TINT[seatInk(seat)] : "var(--ink)" }}>{name(seat)}</span>
+  </span>;
+}
+
+/** `seat`: whose the note is, said before its words where nothing else on its row says so. */
+function DetailNote({ at, note, seat }: { at: string; note: WorkNote; seat?: TurnSeat }) {
   const { t, clock } = useTurnWords();
   const endingWords = useEndingWords();
   const ended = note.of === "ending" ? note.job.ending : null;
@@ -279,6 +285,7 @@ function DetailNote({ at, note }: { at: string; note: WorkNote }) {
   if (ended) words = <span className={meantEnding(ended.outcome) ? "" : "text-error"}>{endingWords(ended.outcome)}</span>;
   return <div className="flex min-w-0 items-center gap-1.5 py-1 text-xs text-soft">
     {at && <time dateTime={at} className="flex-none tabular-nums">{clock(at)}</time>}
+    {seat && <SeatLabel seat={seat} />}
     <span className="min-w-0 truncate">{words}</span>
   </div>;
 }
