@@ -633,7 +633,7 @@
       "more_other": "另有 {{count}} 项",
       "none": "还没有已结束的运行。",
       "output": "输出",
-      "outputOf": "输出 {{tokens}}",
+      "outputOf": "输出令牌 {{tokens}}",
       "parts": "令牌构成",
       "roleRuns_other": "{{role}}・运行 {{count}} 次",
       "runsTimes_other": "运行 {{count}} 次",

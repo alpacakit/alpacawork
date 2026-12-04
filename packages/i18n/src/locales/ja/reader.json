@@ -633,7 +633,7 @@
       "more_other": "ほか{{count}}件",
       "none": "終わった実行はまだありません。",
       "output": "出力",
-      "outputOf": "出力 {{tokens}}",
+      "outputOf": "出力トークン {{tokens}}",
       "parts": "トークンの内訳",
       "roleRuns_other": "{{role}}・実行{{count}}回",
       "runsTimes_other": "実行{{count}}回",
