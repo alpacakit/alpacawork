@@ -56,7 +56,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
       className="turn-row relative min-w-0 pl-(--turn-words)">{lines}<DetailNote at={row.at} note={row.note} /></li>;
   }
 
-  if (row.kind === "record") return <RecordRow {...{ row: row.row, at: row.at, sender, receiver, named, namedSeats, reading, verdict, jump, lines }} />;
+  if (row.kind === "record") return <RecordRow {...{ row: row.row, at: row.at, sender, receiver, named, namedSeats, reading, verdict, jump, lines, used: row.used }} />;
   if (row.kind === "verdict") return <JudgmentRow {...{ verdict: row.verdict, at: row.at, sender, home: reading.taskId, jump, lines }} />;
   const request = row.kind === "request" ? row.request : null, report = row.kind === "report" ? row.job.report : null;
   const failed = report?.failure;
@@ -85,7 +85,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
 function sameContent(a: WorkRow, b: WorkRow) {
   if (a.kind === "request" && b.kind === "request") return a.job === b.job && a.request === b.request;
   if (a.kind === "report" && b.kind === "report") return a.job === b.job;
-  if (a.kind === "record" && b.kind === "record") return a.row === b.row && a.verdict === b.verdict;
+  if (a.kind === "record" && b.kind === "record") return a.row === b.row && a.verdict === b.verdict && a.used === b.used;
   if (a.kind === "verdict" && b.kind === "verdict") return a.verdict === b.verdict;
   if (a.kind !== "note" || b.kind !== "note") return false;
   if (a.note.of === "note" && b.note.of === "note") return a.note.note === b.note.note;
@@ -134,7 +134,9 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
-  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
+  // Its words keep a little room from the ground's edge when pointed at, which stands out past the band's edge by as much,
+  // so its ∨ stands under the work's head's.
+  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative -mr-1.5 min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
@@ -145,7 +147,9 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
         : <div className={trigger}>{lead}</div>}
       {hasTail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-soft">
         {outcome}
-        {toShown && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1">→ {receiver && <SeatMark role={receiver.role} />}<span className="min-w-0 truncate">{recipient}</span></span>}
+        {toShown && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1">
+          {/* History's arrow, drawn: the glyph → stands below the words' middle. */}
+          <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" /><span className="sr-only">→ </span>{receiver && <SeatMark role={receiver.role} />}<span className="min-w-0 truncate">{recipient}</span></span>}
       </div>}
       {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {recipient}</span>}
       {action}
@@ -199,9 +203,9 @@ const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => (p
   return left.trimStart().startsWith(label) ? left.trimStart().slice(label.length).replace(/^[。、，．.,]?\s*/, "") : left;
 }, words);
 
-function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verdict, jump, lines }: {
+function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verdict, jump, lines, used }: {
   row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading;
-  verdict: TurnVerdict | null; jump?: (id: string) => void; lines: ReactNode;
+  verdict: TurnVerdict | null; jump?: (id: string) => void; lines: ReactNode; used: TurnJob | null;
 }) {
   const { t, clock } = useTurnWords();
   const name = useSeatName();
@@ -230,7 +234,7 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verd
   const completion = verdict && <VerdictCompletion verdict={verdict} />;
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
   return <DetailRow at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} from={from} receiver={receiver} receiverVisible={namedSeats}
-    recipient={recipient} lines={lines} text={text} outcome={tail && <span className="block truncate">{tail}</span>}
+    recipient={recipient} lines={lines} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
     named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))}
     verdict={verdict?.code} addressed={{ record: row.key }}
     expanded={more || extra ? () => <DetailBody>{renderText(more ? body! : original)}
@@ -290,8 +294,9 @@ function Usage({ job }: { job: TurnJob }) {
   const { t } = useTurnWords();
   const skills = job.skills.join(t("turns.and"));
   const mcp = job.mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"));
-  return <span className="block truncate" title={[skills, mcp].filter(Boolean).join(" · ")}>
-    {skills && <><UseMark kind="skill" />{t("turns.skills")} {skills}</>}
-    {skills && mcp && " · "}{mcp && <><UseMark kind="mcp" />MCP {mcp}</>}
+  // Each mark stands centred on its words' line, a small gap before them, as every other mark beside words here.
+  return <span data-turn-used className="flex max-w-full min-w-0 items-center gap-1" title={[skills, mcp].filter(Boolean).join(" · ")}>
+    {skills && <><UseMark kind="skill" /><span className="min-w-0 cap-truncate">{t("turns.skills")} {skills}</span></>}
+    {mcp && <><UseMark kind="mcp" className={skills ? "ml-1.5" : ""} /><span className="min-w-0 cap-truncate">MCP {mcp}</span></>}
   </span>;
 }

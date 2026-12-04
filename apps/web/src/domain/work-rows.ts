@@ -22,8 +22,9 @@ export type WorkRow = {
   | { kind: "request"; job: TurnJob; request: Request }
   | { kind: "report"; job: TurnJob }
   | { kind: "verdict"; job: TurnJob; verdict: TurnVerdict }
-  /** A record of the Task between. `verdict`: the answer it is says how a result was taken, so that is said here and on no row of its own. */
-  | { kind: "record"; row: HistoryRow; verdict: TurnVerdict | null; job: TurnJob | null }
+  /** A record of the Task between. `verdict`: the answer it is says how a result was taken, so that is said here and on no row of its own.
+   * `used`: work of no request or result whose Run wrote this record, so what it used is said under it, not on a row of its own. */
+  | { kind: "record"; row: HistoryRow; verdict: TurnVerdict | null; job: TurnJob | null; used: TurnJob | null }
   | { kind: "note"; note: WorkNote });
 
 /**
@@ -40,6 +41,8 @@ export const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork): s
   return judges.length === 1 ? judges[0]!.key : null;
 };
 
+/** Work with no request, result or end: its Runs only used something. */
+const onlyUsed = (job: TurnJob) => !job.report && !job.ending && !job.requests.length;
 const jobTime = (job: TurnJob) => job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "";
 const byTime = (a: WorkRow, b: WorkRow) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0;
 
@@ -57,6 +60,19 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     if (said) answered.set(item.key, said);
   }
   const told = new Set([...answered.values()].map(({ verdict }) => verdict));
+  // Work that only used something is said under the first record one of its Runs wrote here.
+  const firstOfRun = new Map<string, string>();
+  for (const item of items) {
+    const run = item.kind === "record" ? item.row.report.wroteIn : undefined;
+    if (run && !firstOfRun.has(run)) firstOfRun.set(run, item.key);
+  }
+  const usedUnder = new Map<string, TurnJob>();
+  for (const item of items) {
+    if (item.kind !== "job" || !onlyUsed(item.job)) continue;
+    const under = item.job.runs.map(run => firstOfRun.get(run)).find(key => key !== undefined && !usedUnder.has(key));
+    if (under) usedUnder.set(under, item.job);
+  }
+  const housed = new Set(usedUnder.values());
   const rows: WorkRow[] = [];
   for (const item of items) {
     if (item.kind === "note") {
@@ -65,7 +81,8 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     }
     if (item.kind === "record") {
       const said = answered.get(item.key);
-      rows.push({ key: `record:${item.key}`, at: item.at, seat: item.seat, to: item.to, kind: "record", row: item.row, verdict: said?.verdict ?? null, job: said?.job ?? null });
+      rows.push({ key: `record:${item.key}`, at: item.at, seat: item.seat, to: item.to, kind: "record", row: item.row, verdict: said?.verdict ?? null, job: said?.job ?? null,
+        used: usedUnder.get(item.key) ?? null });
       continue;
     }
     const { job } = item, { report, ending, requests } = job, note = (of: "ending" | "used" | "placed", at: string) =>
@@ -76,7 +93,7 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     if (report) rows.push({ key: `report:${job.id}`, at: report.at, seat: job.seat, to: job.asker, kind: "report", job });
     if (ending) note("ending", ending.at);
     // Work with none of these: its Runs used something, and said nothing of it here.
-    if (!report && !ending && !requests.length) note("used", job.at ?? "");
+    if (onlyUsed(job) && !housed.has(job)) note("used", job.at ?? "");
     verdictsOf(job).forEach((verdict, at) => {
       if (!told.has(verdict)) rows.push({ key: `verdict:${job.id}:${verdict.source ?? at}`, at: verdict.at ?? jobTime(job),
         seat: judgeSeat(job, verdict, work), to: null, kind: "verdict", job, verdict });

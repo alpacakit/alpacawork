@@ -134,8 +134,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
         className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
         {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
       </button>}
-      {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={event => close(event.currentTarget)} className="inline-flex size-8 flex-none items-center justify-center rounded-sm text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button>
-        : filters && <Narrowing aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
+      {/* The last control's ground stands out past the band's edge, so its mark stands under the work's head's ∨. */}
+      {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={event => close(event.currentTarget)} className="-mr-2 inline-flex size-8 flex-none items-center justify-center rounded-sm text-soft hover:text-ink narrow:-mr-3.5 narrow:size-11"><Icon name="close" className="size-4" /></button>
+        : filters && <Narrowing className="-mr-2" aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
           <option value="">{t("turns.filter.all")}</option>{(choices.jobs || filter === "@jobs") && <option value="@jobs">{t("turns.filter.jobs")}</option>}
           {work.seats.filter(seat => choices.seats.includes(seat) || seat.key === filter).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key) ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
         </Narrowing>}

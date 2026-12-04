@@ -91,7 +91,7 @@ export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly
   return <>{skills.length > 0 && <Use kind="skill" word={t("turns.skills")} names={skills.join(t("turns.and"))} />}
     {mcp.length > 0 && <Use kind="mcp" word="MCP" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
 }
-export const UseMark = ({ kind }: { kind: "skill" | "mcp" }) => <span className="inline-flex h-4.5 flex-none items-center text-option-param"><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
+export const UseMark = ({ kind, className = "" }: { kind: "skill" | "mcp"; className?: string }) => <span className={`inline-flex h-4.5 flex-none items-center text-option-param ${className}`}><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
 const Use = ({ kind, word, names }: { kind: "skill" | "mcp"; word: string; names: string }) => <span className="inline-flex min-w-0 items-start gap-1 text-soft"><UseMark kind={kind} /><span className="min-w-0">{word} <span className="text-row-words">{names}</span></span></span>;
 
 /** How a Run ended without a result, as its record says: who stopped it, or what went wrong. */
