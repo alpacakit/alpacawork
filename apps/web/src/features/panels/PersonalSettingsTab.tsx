@@ -7,6 +7,7 @@ import { FieldHint } from '@/components/ui/field';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
+import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { PushSection } from './PushSection';
@@ -24,8 +25,8 @@ import { useGuideScreen } from '@/features/guide/use-guide';
 /**
  * What one row says and allows while its values are saved, a row of three as a row of one. A change made elsewhere or a
  * save not known is put right here, and a refused save is a toast (data/personal-settings.ts). While one value is saving
- * or not known, the row waits; settings are sent only where the shared predicate admits them for the read they were made
- * on.
+ * or not known, the row waits (`locked`); `held` leaves out the saving, for a row whose choice shows at once. Settings are
+ * sent only where the shared predicate admits them for the read they were made on.
  */
 function useSettingRow(keys: readonly string[]) {
   const { t } = useTranslation('panels');
@@ -36,14 +37,19 @@ function useSettingRow(keys: readonly string[]) {
   const issue = statuses.find(status => status === 'unconfirmed') ?? statuses.find(status => status === 'conflict');
   const saving = statuses.includes('pending');
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
-  return { state, locked: denied || state.status !== 'ready' || saving || issue === 'unconfirmed',
+  const held = denied || state.status !== 'ready' || issue === 'unconfirmed';
+  return { state, held, locked: held || saving,
     status: saving ? t('settings.personal.saving') : undefined,
     error: unproven ? t('forms:writeFailure.unproven') : !saving && issue ? t(`settings.personal.issue.${issue}`) : undefined,
     retry: !unproven && issue === 'unconfirmed' && state.root && <Button variant="quiet"
       onClick={() => void state.load(state.root!, true)}>{t('settings.personal.retry')}</Button> };
 }
 
-function PersonalSettingRow({ definition }: { definition: SettingDefinition }) {
+/** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */
+const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =>
+  definition.key === 'theme' ? <ThemeRow definition={definition} /> : <ControlRow definition={definition} />;
+
+function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
   const { state, locked, status, error, retry } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
@@ -64,6 +70,28 @@ function PersonalSettingRow({ definition }: { definition: SettingDefinition }) {
         optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
     </div>
   </SettingRow>;
+}
+
+/**
+ * The theme, chosen from pictures of the page as in setup and usable while it saves as there: the page shows the pick at
+ * once, so no saving line moves the pictures. Beside the name where the row has room, under it where it has not and on
+ * a phone.
+ */
+function ThemeRow({ definition }: { definition: SettingDefinition }) {
+  const { t } = useTranslation('panels');
+  const { state, held, error, retry } = useSettingRow([definition.key]);
+  const id = 'setting-theme';
+  const label = t(definition.labelKey);
+  const hint = definition.helpKey ? t(definition.helpKey) : undefined;
+  return <div className="@container/theme-row">
+    <SettingRow id={id} label={label} hint={hint} error={error} className="items-start @max-[34rem]/theme-row:grid-cols-1 narrow:grid-cols-1">
+      <div className="flex items-start gap-2 @max-[34rem]/theme-row:mt-3 @max-[34rem]/theme-row:flex-col-reverse @max-[34rem]/theme-row:items-stretch narrow:mt-3 narrow:flex-col-reverse narrow:items-stretch">
+        {retry}
+        <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
+          disabled={held} onPick={next => void state.save(definition.key, next)} className="w-88 @max-[34rem]/theme-row:w-full narrow:w-full" />
+      </div>
+    </SettingRow>
+  </div>;
 }
 
 const QUIET_KEYS = ['push.quiet', 'push.quietFrom', 'push.quietTo'];

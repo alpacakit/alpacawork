@@ -127,10 +127,5 @@
     "skills": "Skills"
   },
   "theme": "Tema",
-  "themeOption": {
-    "dark": "Oscuro",
-    "light": "Claro",
-    "system": "Sistema"
-  },
   "title": "Configuración inicial"
 }
