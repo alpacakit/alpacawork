@@ -106,6 +106,14 @@ test("a still-NG record with nothing else counted shows the way to the whole lis
   expect(fold.querySelector("[data-all-checks]")).not.toBeNull();
 });
 
+test("a still-NG record's checks that come while it stands open come closed, so its words stay where they are", () => {
+  const items = [passed, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} ngFirst={false} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("false");
+});
+
 test("a record whose request checked nothing again says so, with nothing to open", () => {
   const list = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
   const checks = turnChecks(list, from, to)!;

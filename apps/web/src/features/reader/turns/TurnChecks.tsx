@@ -63,14 +63,19 @@ export function HeldCheckCount() {
 }
 /** The rows at the well's foot: the list's row height, the words where the rows' words start. */
 const WELL_END = "flex w-full items-center gap-1 py-[calc((--spacing(8)-1lh)/2)] pl-6 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:py-[calc((--spacing(11)-1lh)/2)]";
+/** Their mark after the words: lit only with its own row, not with the record the pointer is on. */
+function WellEndMark({ name }: { name: "down" | "right" }) {
+  return <Icon name={name} className="size-3 flex-none text-muted group-hover/all:text-ink" />;
+}
 const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-5 narrow:after:content-['']";
-export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
+export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; ngFirst?: boolean }) {
   const { t } = useTurnWords();
   const list = useContext(ChecklistOf);
   const rows = useRef<HTMLUListElement>(null);
   // A record whose checks are still NG now opens to those alone, the rest behind a row that shows them; one whose NG
-  // was fixed or set aside since stays closed to its count. Opened by its count, it shows all it counts.
-  const [open, setOpen] = useState(() => checks.ng.some(each => each.item.status === "ng"));
+  // was fixed or set aside since stays closed to its count. Opened by its count, it shows all it counts. Not when the
+  // checklist came while the record stood open (ngFirst false): opening then would push its words down under the reader.
+  const [open, setOpen] = useState(() => ngFirst && checks.ng.some(each => each.item.status === "ng"));
   const [rest, setRest] = useState(!open);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
   const others = checks.unchecked.length + checks.ok.length;
@@ -89,8 +94,8 @@ export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
     <DisclosureBody open={open}><ul ref={rows} className="m-0 mt-1 list-none rounded-md bg-well px-3 pt-1 narrow:mt-4">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {/* The rest, folded, as one row of the rows' own height, its words where theirs start. */}
-      {!rest && others > 0 && <li className="border-t border-rule"><button type="button" data-more-checks onClick={showRest} className={`group/row ${WELL_END}`}>
-        {t("turns.checklist.more", { n: others })}<DisclosureChevron open={false} /></button></li>}
+      {!rest && others > 0 && <li className="border-t border-rule"><button type="button" data-more-checks onClick={showRest} className={`group/all ${WELL_END}`}>
+        {t("turns.checklist.more", { n: others })}<WellEndMark name="down" /></button></li>}
       {rest && checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
       {rest && checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {/* What it counts is this request's part: the whole list is on the Context page. It closes the well with no padding
@@ -98,6 +103,6 @@ export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
           words, said as the lines above say when, its words where theirs start. Under the folded rest it would be a
           second way out of the same few rows, so it comes with them. */}
       {(rest || others === 0) && <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className={`group/all ${WELL_END}`}>
-        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3 flex-none text-muted group-hover/all:text-ink" /></button></li>}</ul></DisclosureBody>
+        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<WellEndMark name="right" /></button></li>}</ul></DisclosureBody>
   </div>;
 }
