@@ -12,7 +12,7 @@ import { errorText } from "@/data/client";
  */
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
-import { usePeopleFor, useTaskHistory } from "@/data/queries";
+import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
@@ -1252,6 +1252,7 @@ const unfoldedBelow = new Set<string>();
 function FeedAgents({ taskId, historyNames, children }: { taskId: string; historyNames: readonly ModelName[]; children: ReactNode }) {
   const { t } = useTranslation("reader");
   const people = usePeopleFor(taskId, true);
+  const status = usePeopleStatusFor(taskId);
   const [unfolded, setUnfolded] = useState(() => unfoldedBelow.has(taskId));
   const unfold = (next: boolean) => { if (next) unfoldedBelow.add(taskId); else unfoldedBelow.delete(taskId); setUnfolded(next); };
   const runs = working(taskId, people);
@@ -1264,7 +1265,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   const agentNames = useMemo(() => names, [namesKey, t]);
   const view = { runs, work, unfolded, unfold };
   return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
-    <TaskPeople.Provider value={people}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
+    <TaskPeople.Provider value={status}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
       {children}
     </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>
   </HasWorkingRows.Provider>;

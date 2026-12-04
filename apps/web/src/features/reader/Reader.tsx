@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
-import { ReaderPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useReadState, useTaskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useReadState, useTaskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -68,11 +68,10 @@ export type ReaderMode = "overlay" | "docked" | "sheet";
  * open stands in the reader's one column, but an HTML page (COLUMN, looksWide: reading-column.ts).
  */
 /**
- * The live people of the Task in the reader, for what inside draws its agents' work (usePeopleFor): only those are drawn
- * again as it moves, not the reader around them, which reads the people held apart from it (useReaderPeople).
+ * History's work cards read live activity (usePeopleFor). The other panes use the reader's steady status.
  */
-function LiveReaderPeople({ id, children }: { id: string | null; children: ReactNode }) {
-  return <ReaderPeopleContext value={useLiveReaderPeople(id)}>{children}</ReaderPeopleContext>;
+function LiveReaderPeople({ id, children }: { id: string; children: ReactNode }) {
+  return <LiveReaderPeopleContext value={useLiveReaderPeople(id)}>{children}</LiveReaderPeopleContext>;
 }
 
 export function Reader({ mode, overlapping = false, canDock = mode === "docked" }: { mode: ReaderMode; overlapping?: boolean; canDock?: boolean }) {
@@ -203,7 +202,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   if (!open || !task) return <>
     {awaited && <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={null}>
-    <LiveReaderPeople id={selected}><ReaderFrame sheet={mode === "sheet"} whole={reader.whole === true}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></LiveReaderPeople>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={reader.whole === true}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     </ReadRetryContext>}{family}{sitting}</>;
 
@@ -270,7 +269,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} />}
+            : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
         </div>
       </div>
@@ -292,7 +291,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   return <>
     <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={card}>
-    <LiveReaderPeople id={selected}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></LiveReaderPeople>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     </ReadRetryContext>
     {family}

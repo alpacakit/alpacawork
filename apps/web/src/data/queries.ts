@@ -43,7 +43,8 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
   return useWorkspaceSelector((data) => selector(data.info));
 }
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
-export const ReaderPeopleContext = createContext<PeopleIndex | null>(null);
+export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
+export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
 /** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
 export function usePeople(): PeopleIndex {
   const select = useMemo(() => {
@@ -311,17 +312,19 @@ export function useTaskIndexFor(id: string): TaskIndex {
 
 /** Placement changes elsewhere do not redraw a card or its descendant marks. */
 export function usePeopleFor(id: string, includeDescendants = false): PeopleIndex {
-  return useScopedPeople(id, includeDescendants, Object.is, Object.is);
+  const readerPeople = useContext(LiveReaderPeopleContext);
+  return useScopedPeople(id, includeDescendants, readerPeople, Object.is, Object.is);
 }
 
 /** Estimates and elapsed time depend on changes to the Tasks, placements and Run lifetimes. */
 export function usePeopleStatusFor(id: string) {
-  return useScopedPeople(id, true, sameCrewApartFromWork, sameRunsApartFromWork);
+  const readerPeople = useContext(ReaderStatusPeopleContext);
+  return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
 }
 
 function useScopedPeople(id: string, includeDescendants: boolean,
+  readerPeople: PeopleIndex | null,
   sameCrew: typeof sameCrewApartFromWork, sameRuns: typeof sameRunsApartFromWork) {
-  const readerPeople = useContext(ReaderPeopleContext);
   const select = useMemo(() => {
     let prior: { ids: string[]; people: PeopleIndex } | undefined;
     let tasks: Task[] | undefined;

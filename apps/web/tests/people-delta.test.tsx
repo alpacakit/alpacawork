@@ -4,11 +4,11 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { startI18n } from '@alpacawork/i18n';
 import type { IndexPatchDTO } from '@alpacawork/contract/control';
-import { usePeopleFor, usePeopleStatusFor } from '../src/data/queries';
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, usePeopleFor, usePeopleStatusFor } from '../src/data/queries';
 import { applyIndexPatch } from '../src/data/resources';
 import { serverPatch } from './receipt-fixture';
 import { mapWorkspace } from '../src/data/map';
-import { createWorkspaceStore, publishWorkspace, WorkspaceContext } from '../src/data/workspace-store';
+import { createWorkspaceStore, publishWorkspace, useWorkspaceSelector, WorkspaceContext } from '../src/data/workspace-store';
 import { queryClient } from '../src/data/query-client';
 import { indexPeople, sameForFeed } from '../src/domain/people';
 import { useViewStore } from '../src/state/view-store';
@@ -34,10 +34,16 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   const taskIds = ['T1', 'T11', 'T2'] as const;
   const calls: Record<typeof taskIds[number], number> = { T1: 0, T11: 0, T2: 0 };
   let statusDraws = 0;
-  function StatusProbe() {
+  const StatusProbe = memo(function StatusProbe() {
     const people = usePeopleStatusFor('T1');
     statusDraws++;
     return <output data-testid="child-status">{people.runsByTask.get('T11')?.at(-1)?.state}</output>;
+  });
+  function ReaderScope() {
+    const live = useWorkspaceSelector(data => data.people), status = usePeopleStatusFor('T1');
+    return <ReaderStatusPeopleContext value={status}><LiveReaderPeopleContext value={live}>
+      <StatusProbe />
+    </LiveReaderPeopleContext></ReaderStatusPeopleContext>;
   }
   const Probe = memo(function Probe({ id }: { id: typeof taskIds[number] }) {
     const selected = usePeopleFor(id, true);
@@ -50,7 +56,7 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   function Forest() {
     return <>{taskIds.map(id => <Probe key={id} id={id} />)}</>;
   }
-  const view = render(<QueryClientProvider client={queryClient}><WorkspaceContext value={store}><Forest /><StatusProbe /></WorkspaceContext></QueryClientProvider>);
+  const view = render(<QueryClientProvider client={queryClient}><WorkspaceContext value={store}><Forest /><ReaderScope /></WorkspaceContext></QueryClientProvider>);
   const probe = (id: string) => JSON.parse(screen.getByTestId(`runs-${id}`).textContent!);
   const counts: { step: string; subscribers: number[] }[] = [];
   const delta = (step: string, change: Partial<IndexPatchDTO>) => {
