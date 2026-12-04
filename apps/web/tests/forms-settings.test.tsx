@@ -3,7 +3,7 @@ import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { indexOf } from './fixtures';
 import { test, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
 import { adapterCatalog, checkAgentsText, DEFAULT_LIMITS } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
@@ -41,7 +41,7 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     const next = <T,>(list: T[]) => (list.length > 1 ? list.shift() : list[0]) as T;
     // The agents' checks read config/get too; only the settings' own reads take from the list.
     if (String(url).includes("/api/commands/config/inspect")) return answer(serverSettings());
-    if (String(url).includes("/api/commands/config/get")) { const read = next(reads); return read instanceof Response ? read.clone() : answer(read); }
+    if (String(url).includes("/api/commands/config/get")) { const read = await next(reads); return read instanceof Response ? read.clone() : answer(read); }
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     // Settings read the update status; it is no save.
     if (String(url).includes("/api/update/status")) return answer({ kind: "none" });
@@ -171,6 +171,29 @@ test("a server 409 saves nothing, blocks the save, and loading the latest shows 
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(LATEST);
+});
+
+test("loading server settings again leaves changes typed while the read was pending", async () => {
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>(finish => { resolve = finish; });
+  const latest = answer({ ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } });
+  serverFetch([refusal(409)], [serverSettings(), pending, latest]);
+  await openServer();
+  showTab("General");
+  openAdvanced();
+  fireEvent.change(parallel(), { target: { value: "3" } });
+  fireEvent.click(save());
+  const reread = await shown().findByRole("button", { name: "Load the latest" }) as HTMLButtonElement;
+  fireEvent.click(reread);
+  await waitFor(() => expect(reread.disabled).toBe(true));
+  expect(parallel().matches(":disabled")).toBe(false);
+  fireEvent.change(parallel(), { target: { value: "4" } });
+  await act(async () => resolve(latest));
+  await waitFor(() => expect(reread.disabled).toBe(false));
+  expect(parallel().value).toBe("4");
+  expect(save().disabled).toBe(true);
+  fireEvent.click(reread);
+  await waitFor(() => expect(parallel().value).toBe("6"));
 });
 
 test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and cannot resend until reopened", async (status) => {

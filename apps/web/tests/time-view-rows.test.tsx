@@ -68,7 +68,7 @@ test("time line uses History's recorded keys and shared mark meanings", () => {
   expect(line.events.every(event => recorded.has(event.key))).toBe(true);
   // The report T1's review waits on is the mark itself, in your turn's colour: no mark is made up for the wait.
   expect(compactMark(line.events.find((event) => event.key === "log:T1:L2")!)).toEqual({ kind: "report", tone: "turn" });
-  expect(laneMarks(line).map(mark => compactMark(mark.event))).toEqual([{ kind: "report", tone: "turn" }]);
+  expect(laneMarks(line).map(mark => mark.shape)).toEqual([{ kind: "report", tone: "turn" }]);
   expect(line.segments).toContainEqual(expect.objectContaining({ from: now - 30 * minute, to: now, kind: "review" }));
   expect(timeHistory(data.tasks.find((item) => item.id === "T2")!, data.people, now)!.segments)
     .toContainEqual(expect.objectContaining({ from: now - 20 * minute, to: now, kind: "work" }));
@@ -81,7 +81,7 @@ test("a question asked of you is its record's mark, pinned in your turn's colour
   const data = served(tree({ tasks: [task], home: homeFixture([{ taskId: "T1", section: "review" }]) }));
   const line = timeHistory(data.tasks[0]!, data.people, now)!;
   expect(compactMark(line.events.find((event) => event.key === "log:T1:L2")!)).toEqual({ kind: "report", tone: "turn" });
-  expect(laneMarks(line).map(mark => [compactMark(mark.event), mark.display])).toEqual([[{ kind: "report", tone: "turn" }, "pin"]]);
+  expect(laneMarks(line).map(mark => [mark.shape, mark.display])).toEqual([[{ kind: "report", tone: "turn" }, "pin"]]);
   expect(line.segments.filter((segment) => segment.kind !== "work" && segment.kind !== "member")).toEqual([]);
   render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   expect(document.querySelector(`[data-row="T1"] [data-pin] g.${TONE.turn}`)).toBeTruthy();
@@ -117,7 +117,7 @@ test.each([
     balls: state === "waiting" ? { T1: userBall("review", "L2", log.at, { aboutRunId: "R1" }) } : {} }));
   const history = timeHistory(data.tasks[0]!, data.people, now)!;
   expect(compactMark(history.events.find(event => event.key === "log:T1:L2")!)).toEqual(mark);
-  expect(laneMarks(history).map(each => compactMark(each.event))).toEqual(mark ? [mark] : []);
+  expect(laneMarks(history).map(each => each.shape)).toEqual(mark ? [mark] : []);
 });
 
 const errorLog = (id: string, at: number) => logEntry({ id: `LEND${id}`, kind: "linked", at: iso(at),
@@ -216,21 +216,22 @@ test("a mark cannot shift the future estimate away from the no-mark column", () 
     runs: [run("R1", { taskId: "T2", placementId: "P1", state: "running", startedAt: iso(now - 20 * minute), endedAt: null })] }));
   const history = projectTimeHistory(timeHistoryBase(data.tasks.find((each) => each.id === "T2")!, data.people, recordNotes(data.people, (data.tasks.find((each) => each.id === "T2")!).id)), now)!;
   const reportEvent = history.events.find((event) => event.source.log?.kind === "reported")!;
-  const mark = { event: { ...reportEvent, at: now - minute, source: { ...reportEvent.source, finished: true } } };
+  const event = { ...reportEvent, at: now - minute, source: { ...reportEvent.source, finished: true } };
+  const marks = (pin: boolean) => laneMarks({ ...history, events: [{ ...event, source: { ...event.source, yours: pin } }] });
   const finish = { short: "Expected report 12:30", long: "Expected report 12:30", tone: "quiet" as const, at: now + 30 * minute, ends: true, brief: "12:30", briefDays: 0 };
   const scale = { x: (at: number) => 200 + (at - now) / minute * 3, from: now - 60 * minute, to: now + 30 * minute, width: 324 };
-  const draw = (marks: typeof mark[]) => render(<svg><Lane turnFrom={null} line={{ stretches: [], hands: [], waits: [], drops: false }}
+  const draw = (marks: ReturnType<typeof laneMarks>) => render(<svg><Lane turnFrom={null} line={{ stretches: [], hands: [], waits: [], drops: false }}
     marks={marks} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }} now={now} finish={finish} onPick={() => {}} /></svg>).container;
   const without = draw([]);
   const x = without.querySelector("text")?.getAttribute("x");
   cleanup();
-  const withMark = draw([mark]);
+  const withMark = draw(marks(false));
   expect(withMark.querySelector("text")?.getAttribute("x")).toBe(x);
   expect(Number(x)).toBeGreaterThan(scale.x(now));
   cleanup();
   const dated = { ...finish, at: Date.parse("2027-10-13T12:30:00+09:00") };
   const withPin = render(<svg><Lane turnFrom={null} line={{ stretches: [], hands: [], waits: [], drops: false }}
-    marks={[{ ...mark, display: "pin" }]} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }} now={now}
+    marks={marks(true)} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }} now={now}
     finish={dated} onPick={() => {}} /></svg>).container;
   const pin = withPin.querySelector('[data-pin="true"] rect')!;
   const words = withPin.querySelector("[data-future-label]")!;
@@ -292,11 +293,11 @@ test("a mark keeps its event time even beside the now line", () => {
   const data = fixture();
   const history = projectTimeHistory(timeHistoryBase(data.tasks.find((task) => task.id === "T2")!, data.people, recordNotes(data.people, (data.tasks.find((task) => task.id === "T2")!).id)), now)!;
   const event = history.events.find((each) => each.source.log?.kind === "reported")!;
-  const mark = { event: { ...event, at: now + 2 * minute, source: { ...event.source, finished: true,
-    log: { ...event.source.log!, estimateMinutes: undefined } } } };
+  const marked = { ...event, at: now + 2 * minute, source: { ...event.source, finished: true,
+    log: { ...event.source.log!, estimateMinutes: undefined } } };
   const scale = { x: (at: number) => 200 + (at - now) / minute * 3, from: now - 60 * minute, to: now + 30 * minute, width: 324 };
   const draw = (pin: boolean) => render(<svg><Lane turnFrom={null} line={{ stretches: [], hands: [], waits: [], drops: false }}
-    marks={[pin ? { ...mark, display: "pin" } : mark]} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }}
+    marks={laneMarks({ ...history, events: [{ ...marked, source: { ...marked.source, yours: pin } }] })} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }}
     now={now} finish={{ short: "Expected report 12:30", long: "Expected report 12:30", tone: "quiet", at: now + 30 * minute, ends: true, brief: "12:30", briefDays: 0 }}
     onPick={() => {}} /></svg>).container;
   const ordinary = draw(false).querySelector("[data-mark] g circle")!;

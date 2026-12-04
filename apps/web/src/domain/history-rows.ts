@@ -207,10 +207,10 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 
 /** Which row opens for each address: its own row, and the row of the repeat a record is part of. */
 export const rowTargets = (rows: readonly HistoryRow[]) => {
-  const targets = new Map<string, string>();
+  const targets = new Map<string, HistoryRow>();
   for (const row of rows) {
-    targets.set(row.key, row.key);
-    for (const report of row.older) targets.set(report.key, row.key);
+    targets.set(row.key, row);
+    for (const report of row.older) targets.set(report.key, row);
   }
   return targets;
 };

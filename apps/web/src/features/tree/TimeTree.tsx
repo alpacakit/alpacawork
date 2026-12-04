@@ -5,11 +5,10 @@ import { rowTask } from '@/data/map';
 import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
-import { errorText } from "@/data/client";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { TodayMarks } from "@/features/analysis/FaceSwitch";
 import { useTranslation } from "react-i18next";
-import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
 import { HOME_SECTIONS, homeRowAt, userTurn } from "@alpacawork/contract";
 import { turnKind } from "@/features/guide/guide-definition";
@@ -25,8 +24,8 @@ import { useClosedCounts, useListPlace, useHomeList, usePeople, useReadIdsFor, u
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
-import { isHand, type BelowRun, type Segment, type TaskHistory } from "@/domain/time-history";
-import type { PeopleIndex, TimePeopleIndex } from "@/domain/people";
+import type { BelowRun, TaskHistory } from "@/domain/time-history";
+import type { TimePeopleIndex } from "@/domain/people";
 import { belowOf, chronologyKey, newTimeProjectionHeld, projectTimePeople, timeHistories, timeHistoryBases, type HeldBase, type HeldHistory } from "./time-people";
 import { pageRow } from "@/data/read-model";
 import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
@@ -119,7 +118,7 @@ type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
   dated?: boolean };
 type Shared = {
   drawing: DrawingSource;
-  index: TaskIndex; people: PeopleIndex; timePeople: TimePeopleIndex | null; narrow: boolean; screen: number; lead: number;
+  index: TaskIndex; timePeople: TimePeopleIndex | null; narrow: boolean; screen: number; lead: number;
   /** The speed column's width at the title column's end, within `lead`; 0 when there is none. Only In progress rows
    *  and their heading draw it: every other row's title runs on over its width. */
   lane: number;
@@ -136,10 +135,10 @@ const partNodes = (section: Section) => [...section.nodes, ...section.folds.flat
 const LEAST_STRIP = 120;
 /** A wide row's height, its strip's too: a 14px title with room above and below. */
 const WIDE_ROW = 32;
-const NONE: ReadonlySet<string> = new Set();
 const NO_SECTIONS: ReadonlySet<HomeSection> = new Set();
 const NO_FOLDS: ReadonlySet<string> = new Set();
 const without = <T,>(set: ReadonlySet<T>, item: T): ReadonlySet<T> => { const next = new Set(set); next.delete(item); return next; };
+const rowIsVisible = (id: string, rows: ReadonlySet<string> | null) => rows?.has(id) ?? true;
 const sameVisibleRows = (a: ReadonlySet<string> | null, b: ReadonlySet<string>) => {
   if (a === null || a.size !== b.size) return false;
   for (const id of a) if (!b.has(id)) return false;
@@ -312,7 +311,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const visibleIds = useMemo(() => {
     const ids = new Set<string>();
     for (const node of rowNodes) {
-      if (visibleRows === null || visibleRows.has(node.task.id)) ids.add(node.task.id);
+      if (rowIsVisible(node.task.id, visibleRows)) ids.add(node.task.id);
     }
     return [...ids];
   }, [rowNodes, visibleRows]);
@@ -410,9 +409,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   useListEntrance(box, entering, rowNodes.length > 0 && (!strips || axisReady && visibleIds.length > 0), lead);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => stripKeys(event, strip, showAll,
     (box.current?.getBoundingClientRect().left ?? 0) + lead + strip.screen / 2);
-  const shared = useMemo<Shared>(() => ({ drawing, index, people, timePeople, narrow,
+  const shared = useMemo<Shared>(() => ({ drawing, index, timePeople, narrow,
     screen: strip.screen, lead, lane, strips: strips && axisReady }),
-    [drawing, index, people, timePeople, narrow, strip.screen, lead, lane, strips, axisReady]);
+    [drawing, index, timePeople, narrow, strip.screen, lead, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
@@ -527,7 +526,7 @@ function RevealReaderRow({ index, listed, daysBySection, opened, setOpened, setM
 
 const Rows = memo(function Rows({ nodes, shared, visibleRows }: { nodes: Node[]; shared: Shared; visibleRows: ReadonlySet<string> | null }) {
   return <ol className="relative m-0 list-none p-0">
-    {nodes.map((node) => <TaskRow key={node.task.id} node={node} shared={shared} visibleRows={visibleRows} />)}
+    {nodes.map((node) => <TaskRow key={node.task.id} node={node} shared={shared} visible={rowIsVisible(node.task.id, visibleRows)} />)}
   </ol>;
 });
 
@@ -575,6 +574,8 @@ const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "
 function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
   const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
+  const tops = section.section === "doing" ? sectionTops(section) : null;
+  const compact = shared.lane < SPEED_LANE;
   return <div data-section={section.section} data-motion-key={`section:${section.section}`} className="flex border-b border-rule">
     <div style={frozen(shared)} className={cn("sticky left-0 flex h-8 bg-bg pl-list-text items-baseline-last pb-1.5 text-base font-semibold text-ink narrow:h-11 narrow:items-center narrow:pb-0",
       !first && "h-12 pt-4 narrow:h-13 narrow:pt-2", columnEdge(shared))}>
@@ -593,10 +594,12 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
           </span>
         </button>
         {section.section === "done" && <TodayMarks />}
-        {section.section === "doing" && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={sectionTops(section)} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
+        {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
       </h2>
-      {shared.lane > 0 && section.section === "doing" && <SpeedLane width={shared.lane} className={cn(shared.lane < SPEED_LANE && "pr-3")}><HeadingTokenSpeed tops={sectionTops(section)} compact={shared.lane < SPEED_LANE} /></SpeedLane>}
-      {shared.lane > 0 && section.section === "doing" && <RowTimeRoom>{shared.lane < SPEED_LANE && <HeadingSpeedUnit tops={sectionTops(section)} />}</RowTimeRoom>}
+      {tops && shared.lane > 0 && <>
+        <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
+        <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
+      </>}
     </div>
   </div>;
 }
@@ -672,7 +675,7 @@ const columnEdge = (shared: Shared) => !shared.narrow && "border-r border-rule";
 /** What stays at the left while the strip scrolls: as wide as the title column, or the screen on a narrow one. */
 const frozen = (shared: Shared) => ({ width: shared.narrow ? shared.screen : shared.lead });
 
-type TaskRowProps = { node: Node; shared: Shared; visibleRows: ReadonlySet<string> | null };
+type TaskRowProps = { node: Node; shared: Shared; visible: boolean };
 const sameRowItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, at) => item === b[at]);
 const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
   const id = a.node.task.id;
@@ -680,7 +683,7 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
     a.node.lifted !== b.node.lifted || a.node.day !== b.node.day || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
   const x = a.shared, y = b.shared;
   if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.screen !== y.screen || x.lead !== y.lead || x.lane !== y.lane || x.strips !== y.strips ||
-    (a.visibleRows?.has(id) ?? true) !== (b.visibleRows?.has(id) ?? true)) return false;
+    a.visible !== b.visible) return false;
   // Node props and viewport membership live outside Shared and must be checked first.
   if (x.index === y.index && x.timePeople === y.timePeople) return true;
   // A home row's own subtree supplies its progress and rolled-up marks. A change
@@ -703,7 +706,7 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
   return true;
 };
 
-const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProps) {
+const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
   const { t: pt } = useTranslation("people");
   const { index, narrow } = shared;
   const { path } = node;
@@ -717,9 +720,8 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
   const timeApart = shared.lane > 0 && node.row?.section === "doing";
   const enter = useRef<(() => void) | null>(null);
   const look = useTaskLook(task);
-  const stateWord = look.word;
   // The title column and strip have the same height; a wide row is always WIDE_ROW.
-  const h = narrow ? NARROW_STRIP_LEVEL.height : WIDE_STRIP_LEVEL.height;
+  const level = narrow ? NARROW_STRIP_LEVEL : WIDE_STRIP_LEVEL;
   // A home row's summary is the server's: its children finished of all. A row without a home summary uses the index's child
   // counts.
   const summary = node.row?.summary ?? null;
@@ -730,7 +732,6 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
   const selected = useViewStore(state => state.reader.open && state.selected === task.id);
   const picked = !narrow && selected;
   const ground = picked ? "bg-row-picked-solid" : narrow ? "bg-bg" : "bg-bg group-hover:bg-row-hover-solid";
-  const displayLook = look;
   // A dot for what changed since it was read. It hangs left of the row's first line, centred on the
   // list's mark line as a heading's square is, so the state icons start on one vertical line whether a row is read or not.
   const readHere = useReadIdsFor(task.id).has(task.id);
@@ -758,19 +759,19 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
           // The title takes the focus, as a press on it does, so the row's keys go on from it.
           if (pressOutsideControls(event)) { title.current?.focus({ preventScroll: true }); openDetail(task.id); }
         }}
-          style={narrow ? frozen(shared) : { ...frozen(shared), height: h }}
+          style={narrow ? frozen(shared) : { ...frozen(shared), height: level.height }}
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
           columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
-          {narrow ? <RowLines task={task} unread={unread}
+          {narrow ? <RowLines task={task} look={look} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}
             counts={progress && <span data-row-progress className="flex-none">{pt("line.children", { done: progress.done, total: progress.total })}</span>}
             // On a phone the whole row is the title's press (44px and more), under the fold box.
             title={(content, layout, describedBy) => press(content, cn(layout, "narrow:after:absolute narrow:after:inset-0 narrow:after:content-['']"), describedBy)} />
           : <div className="relative flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-2 pl-list-lead">
             {unread}
-            <span title={stateWord} className="relative flex flex-none">
-              <Icon name={displayLook.icon} className={cn("size-list-icon", TONE[displayLook.tone])} aria-label={stateWord} />
+            <span title={look.word} className="relative flex flex-none">
+              <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />
               <SentArc task={task} />
             </span>
             {press(<>
@@ -784,14 +785,14 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
             <RowEnd id={endId} task={task} childCount={progress ? `${progress.done}/${progress.total}` : null}
               timeApart={timeApart} />
           </div>}
-          {shared.lane > 0 && node.row?.section === "doing" && <>
+          {timeApart && <>
             <SpeedLane width={shared.lane} className={cn("items-center", shared.lane < SPEED_LANE && "pr-3")}><RowTokenSpeed task={task} compact={shared.lane < SPEED_LANE} /></SpeedLane>
             <RowTime id={timeId} task={task} />
           </>}
         </div>
-        {shared.strips && (visibleRows === null || visibleRows.has(task.id)
-          ? <RowStrip node={node} shared={shared} height={h} title={title} enter={enter} />
-          : <EmptyStrip height={h} />)}
+        {shared.strips && (visible
+          ? <RowStrip node={node} narrow={narrow} level={level} title={title} enter={enter} />
+          : <EmptyStrip height={level.height} />)}
       </div>
     </li>
   );
@@ -834,10 +835,10 @@ const listedTask = (node: Node): Task => node.row ? { ...node.task, homeRow: nod
 const stripFinish = (node: Node, finish: FinishWords | null) => saysRuns(listedTask(node)) ? finish : null;
 
 /** The clock and moving scale reach only the strip; the row's controls keep their identity. */
-function RowStrip({ node, shared, height, title, enter }: { node: Node; shared: Shared; height: number;
+function RowStrip({ node, narrow, level, title, enter }: { node: Node; narrow: boolean; level: Level;
   title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null> }) {
   const { histories, scale, pieces, now, seen, show } = useRowTime();
-  return <Strip node={node} narrow={shared.narrow} height={height} title={title} enter={enter} history={histories?.get(node.task.id) ?? null}
+  return <Strip node={node} narrow={narrow} level={level} title={title} enter={enter} history={histories?.get(node.task.id) ?? null}
     scale={scale} pieces={pieces} now={now} seen={seen} show={show} />;
 }
 
@@ -848,7 +849,7 @@ const WIDE_STRIP_LEVEL: Readonly<Level> = { height: WIDE_ROW, base: 21, unit: 10
 export const STRIP_LEVELS = { narrow: NARROW_STRIP_LEVEL, wide: WIDE_STRIP_LEVEL };
 
 /** One row's line, drawn again only when its own history or the shared clock and scale change. */
-const Strip = memo(function Strip({ node, narrow, height, title, enter, history, scale, pieces, now, seen, show }: { node: Node; narrow: boolean; height: number;
+const Strip = memo(function Strip({ node, narrow, level, title, enter, history, scale, pieces, now, seen, show }: { node: Node; narrow: boolean; level: Level;
   title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null>; history: TaskHistory | null } & Omit<RowTime, "histories">) {
   const { t } = useTranslation("tree");
   const { t: pt, i18n } = useTranslation("people");
@@ -865,11 +866,11 @@ const Strip = memo(function Strip({ node, narrow, height, title, enter, history,
     enter.current = history ? () => { if (strip.current) probe.enter(strip.current); } : null;
     return () => { enter.current = null; };
   }, [enter, history, probe.enter]);
-  const level = narrow ? NARROW_STRIP_LEVEL : WIDE_STRIP_LEVEL;
+  const { height } = level;
   // Under its day's heading the row says the clock alone.
   const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
-  const edge = history && seen ? edgeOf(task, history, line.hands, marks, seen, now, scale, turn) : null;
+  const edge = history && seen ? edgeOf(task, history, line, marks, seen, now, scale, turn) : null;
   // The room is judged by the longest time a row of the list commonly writes, yesterday's ("yesterday 13:56") or a date
   // this year's ("12/28 23:59"), so the rows write the same form; or by the row's own if longer still (a date with its year).
   const written = edge?.side === "left" && seen ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
@@ -879,7 +880,7 @@ const Strip = memo(function Strip({ node, narrow, height, title, enter, history,
     written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
     onClick={(event) => { const hit = reportAt(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
-      open(hit?.event.key); }} {...probe.strip}
+      open(hit?.key); }} {...probe.strip}
     role="img" aria-label={[task.title, finish?.long].filter(Boolean).join(", ")}>
     <rect x={0} y={0} width={scale.width} height={height} fill="transparent" />
     {narrow && <StripGround pieces={pieces} width={scale.width} height={height} now={now} />}
@@ -927,11 +928,11 @@ const overlaps = (segment: { from: number; to: number }, seen: { from: number; t
  * What a row writes at the strip's edge, or null when its line says it on screen: work, a mark, or a wait (for you,
  * a stop, children) inside what is shown.
  */
-export function edgeOf(task: Task, own: TaskHistory, hands: Segment[], marks: MarkAt[], seen: { from: number; to: number }, now: number, scale: Pick<Scale, "x" | "from" | "to">, turn: RowTurn | null): Edge | null {
+export function edgeOf(task: Task, own: TaskHistory, { hands, waits }: ReturnType<typeof lineOf>, marks: MarkAt[], seen: { from: number; to: number }, now: number, scale: Pick<Scale, "x" | "from" | "to">, turn: RowTurn | null): Edge | null {
   const start = own.start;
   let last = start;
   for (const event of own.events) last = Math.max(last, event.at);
-  for (const segment of own.segments) if (isHand(segment)) last = Math.max(last, segment.to);
+  for (const hand of hands) last = Math.max(last, hand.to);
   if (isFinished(task.state)) {
     const end = own.end ?? last;
     return end < seen.from ? { side: "left", kind: task.state === "done" ? "done" : "stopped", at: end, go: [start, end] } : start > seen.to ? { side: "right", kind: "starts", at: start, go: [start, end] } : null;
@@ -941,7 +942,7 @@ export function edgeOf(task: Task, own: TaskHistory, hands: Segment[], marks: Ma
   // What the turn waits on: its edge note takes over only when the whole glyph has left the view.
   if (turn && scale.x(turn.at) + 9 <= scale.x(seen.from)) return { side: "left", kind: "turn", turn };
   const shown = hands.some((hand) => overlaps(hand, seen)) || marks.some(({ event }) => event.at >= seen.from && event.at <= seen.to)
-    || own.segments.some((segment) => !isHand(segment) && overlaps(segment, seen));
+    || waits.some((wait) => overlaps(wait, seen));
   if (shown) return null;
   if (last >= seen.from) return null;
   // A turn's mark that a fold holds at the screen's edge is still the row's note, not its last movement.

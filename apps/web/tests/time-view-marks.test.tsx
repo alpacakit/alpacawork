@@ -574,9 +574,9 @@ test("a current turn before the visible time stands at the left edge, as the row
   const turn = rowTurn(task)!;
   expect(turn).toEqual({ at: now - 30 * minute, why: "review", key: logKey("T1", "L2") });
   const scale = { x: (at: number) => (at - turn.at) / minute * 10, from: history.start, to: now };
-  expect(edgeOf(task, history, line.hands, marks, { from: turn.at + minute, to: now }, now, scale, turn)).toEqual({ side: "left", kind: "turn", turn });
-  expect(edgeOf(task, history, line.hands, marks, { from: turn.at + minute / 2, to: now }, now, scale, turn)).toBeNull();
-  expect(edgeOf(task, history, line.hands, marks, { from: turn.at, to: now }, now, scale, turn)).toBeNull();
+  expect(edgeOf(task, history, line, marks, { from: turn.at + minute, to: now }, now, scale, turn)).toEqual({ side: "left", kind: "turn", turn });
+  expect(edgeOf(task, history, line, marks, { from: turn.at + minute / 2, to: now }, now, scale, turn)).toBeNull();
+  expect(edgeOf(task, history, line, marks, { from: turn.at, to: now }, now, scale, turn)).toBeNull();
 
   const picked = vi.fn(), shown = vi.fn();
   const { container } = render(<svg><TurnEdge turn={turn} x={14} y={15} onPick={picked} probe={{ show: shown, hide: vi.fn() }}
@@ -612,8 +612,7 @@ test("a turn tag sits on the time it was reported, even just before now, and may
   const scale = { x: (at: number) => 200 + (at - now) / minute * 3, from: now - 60 * minute, to: now + 30 * minute, width: 324 };
   const tagAt = (at: number) => {
     const container = render(<svg><Lane turnFrom={null} line={{ stretches: [], hands: [], waits: [], drops: false }}
-      marks={[{ event: { ...event, at, source: { ...event.source, yours: true } },
-        display: "pin" }]} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }} now={now}
+      marks={laneMarks({ ...history, events: [{ ...event, at, source: { ...event.source, yours: true } }] })} scale={scale} level={{ height: 40, base: 20, unit: 8, rise: 14 }} now={now}
       finish={null} onPick={() => {}} /></svg>).container;
     const rect = container.querySelector("[data-pin] rect")!;
     cleanup();
@@ -646,7 +645,7 @@ test("a press on a stretch opens its last authored report, though no report is m
   const pointed = now - 14.5 * minute;
   // Neither report has a mark on the line; a press on the line still reads the last one.
   expect(laneMarks(history)).toEqual([]);
-  expect(stretchReport(line.stretches, lineReports(history), pointed, now)?.event.key).toBe("log:T1:L3");
+  expect(stretchReport(line.stretches, lineReports(history), pointed, now)?.key).toBe("log:T1:L3");
 });
 
 test("a press where only the work under the task went on opens no report from before it", () => {

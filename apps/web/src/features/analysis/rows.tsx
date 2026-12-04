@@ -7,7 +7,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, unitOf, spanLabel, ticks, weekday } from "./format";
 import { axisLabels } from "./charts";
-import { OpenMark, tipAround } from "./parts";
+import { OpenMark, tipAround, useClientWidth } from "./parts";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
@@ -751,17 +751,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   partial?: (at: number) => boolean; grow?: boolean;
 }) {
   const group = useGroup();
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const self = box.current;
-    if (!self) return;
-    const measure = () => setWidth(self.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(self);
-    return () => watch.disconnect();
-  }, []);
+  const [box, width] = useClientWidth();
   const line = overlay ? lineDots(overlay.values, overlay.top, overlay.faint) : null;
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
   const points = width / Math.max(1, group.bins.length) >= 12;
@@ -878,17 +868,7 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
   const group = useGroup();
   const { bins, bucket } = group;
   const wide = bucket !== "day";
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const self = box.current;
-    if (!self) return;
-    const measure = () => setWidth(self.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(self);
-    return () => watch.disconnect();
-  }, []);
+  const [box, width] = useClientWidth();
   const room = width || bins.length * 68;
   const named = new Set(axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at));
   const name = (bin: Bin, at: number) => at === strong?.at ? dayLabel(strong.day) : bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);

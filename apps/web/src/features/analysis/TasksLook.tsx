@@ -1,12 +1,10 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { RegionSkeleton } from "@/components/ui/skeleton";
-import { i18n } from "@alpacawork/i18n";
-import { daysBetween, decimalText, delta, format, inUnit, parts, share, shareDelta, previousName, unitOf, type Kind } from "./format";
+import { daysBetween, decimalText, delta, format, inUnit, share, shareDelta, shareOf, previousName, unitOf, type Kind } from "./format";
 import { Grass } from "./charts";
-import { BreakdownTable, type Cell } from "./BreakdownTable";
+import { BreakdownSection, BreakdownTable, cell, head } from "./BreakdownTable";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
-import { ReadPart, useReadSet, ChartHead, Compare, gapTone, Num, OPEN, OpenMark, Rule, RuleCard, Rules, rowName, Section, Seg, Value, tip, useChoices, type TaskGroup } from "./parts";
+import { ChartHead, Compare, gapTone, Num, OPEN, OpenMark, Rule, RuleCard, Rules, rowName, Value, tip, useChoices } from "./parts";
 import { analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import type { ListSet, ListValue, TasksView } from "./contract";
 import type { ListPlace, Span } from "./place";
@@ -32,8 +30,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   /** False for the face's stand-in (FaceSkeleton): it reads nothing of its own. */
   live?: boolean }) {
   const { t } = useTranslation("analysis");
-  const { bucket, taskGroup } = useChoices();
-  const choose = useChoices(state => state.choose);
+  const bucket = useChoices(state => state.bucket);
   const length = daysBetween(days.from, days.to);
   const now = view.counts.value, before = view.counts.previous;
   const accepted = view.accepted.value, acceptedBefore = view.accepted.previous;
@@ -108,7 +105,6 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const acceptedBase = (i: number) => t("window.accepted", { count: at(i).counts.accepted });
   const ratio = (value: number | null, kind: Kind) => value === null ? "—" : kind === "plain" ? share(value) : format(kind, value);
   const perText = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), unitOf(kind));
-  const share_ = (part: number, whole: number) => whole ? share(part / whole) : "";
   const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
   const say: RowSay[] = [
     { name: t("tasks.finished"), total: i => format("tasks", at(i).counts.finished), list: onBin("finished", null),
@@ -121,9 +117,9 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
     { name: t("time.total"), total: i => format("hours", total_(i)), list: onBin("accepted", "lead"),
       parts: i => { const [y, a, o] = spent(i), all = total_(i);
         const day = (value: "you" | "ai" | "other", amount: number) => amount ? onBin("accepted", value) : undefined;
-        return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: share_(y, all), list: day("you", y) },
-          { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: share_(a, all), list: day("ai", a) },
-          { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: share_(o, all), list: day("other", o) }]; },
+        return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: shareOf(y, all), list: day("you", y) },
+          { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: shareOf(a, all), list: day("ai", a) },
+          { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: shareOf(o, all), list: day("other", o) }]; },
       line: { name: t("line.median"), value: i => ratio(lines.median[i]!, "hours"), base: acceptedBase } },
     { name: t("until.submits"), total: i => format("times", at(i).accepted.submits), list: onBin("accepted", "submits"),
       line: { name: t("line.perTask"), value: i => perText(lines.submits[i]!, "times"), base: acceptedBase } },
@@ -166,9 +162,9 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <Num className="" label={t("time.total")} kind="hours" value={total} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null}
           length={length} onOpen={() => open({ set: "accepted", value: "lead" })} />
         <Parts items={[
-          { color: "bg-turn", name: t("time.you"), ...part("hours", you, { set: "accepted", value: "you" }), share: share_(you, total) },
-          { color: "bg-working", name: t("time.ai"), ...part("hours", time.ai, { set: "accepted", value: "ai" }), share: share_(time.ai, total) },
-          { color: "bg-rest", name: t("time.other"), ...part("hours", time.other, { set: "accepted", value: "other" }), share: share_(time.other, total) }]}
+          { color: "bg-turn", name: t("time.you"), ...part("hours", you, { set: "accepted", value: "you" }), share: shareOf(you, total) },
+          { color: "bg-working", name: t("time.ai"), ...part("hours", time.ai, { set: "accepted", value: "ai" }), share: shareOf(time.ai, total) },
+          { color: "bg-rest", name: t("time.other"), ...part("hours", time.other, { set: "accepted", value: "other" }), share: shareOf(time.other, total) }]}
           line={{ name: t("line.median"), value: <Value small kind="hours" value={accepted.leadMedianMs} onOpen={() => open({ set: "accepted", value: "lead" })} />,
             gap: gap(accepted.leadMedianMs, acceptedBefore?.leadMedianMs ?? null, "hours") }} />
         {/* Your turn, by where you were while it waited. */}
@@ -235,33 +231,30 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
 function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | null; open: Open }) {
   const { t } = useTranslation("analysis");
   const { bucket, taskGroup } = useChoices();
-  const choose = useChoices(state => state.choose);
   const project = useViewStore(state => state.project);
   const [near, wanted] = useNear(root);
-  const breakdownRead = useTasksBreakdown(project, span, bucket, taskGroup, wanted);
-  const breakdownSet = useReadSet("tasks-breakdown", [breakdownRead]);
-  const read = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, breakdownRows = read?.rows ?? [];
-  const groupOf = (key: string) => ({ group: read?.by ?? taskGroup, member: key });
-  return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={taskGroup} onChange={next => choose({ taskGroup: next as TaskGroup, all: false })}
-    items={[["model", t("tasks.by.model")], ["agent", t("tasks.by.agent")], ["project", t("tasks.by.project")]]} />}>
-    <ReadPart set={breakdownSet} skeleton={<RegionSkeleton shape="analysisRows" />}>{() => <>
+  const read = useTasksBreakdown(project, span, bucket, taskGroup, wanted);
+  return <BreakdownSection near={near} group={taskGroup} read={read}
+    items={[["model", t("tasks.by.model")], ["agent", t("tasks.by.agent")], ["project", t("tasks.by.project")]]}
+    choose={taskGroup => useChoices.getState().choose({ taskGroup, all: false })}>
+    {({ breakdown }) =>
       <BreakdownTable tone="done" id={`tasks-${taskGroup}`} head={t(`tasks.by.${taskGroup}`)}
         columns={[head(t("tasks.cols.finished"), "tasks"), head(t("tasks.cols.accepted"), "tasks"), head(t("tasks.cols.passed"), "tasks"), t("chart.share"),
           head(t("tasks.cols.lead"), "hours"), t("tasks.cols.submits")]}
-        rows={breakdownRows.map(row => ({ key: row.key,
-          name: rowName(row, t("tasks.noAgent"), taskGroup === "agent"), bar: row.finished, cells: [
-          cell("tasks", row.finished, () => open({ set: "finished", value: null, ...groupOf(row.key) })),
-          cell("tasks", row.accepted, () => open({ set: "accepted", value: null, ...groupOf(row.key) })),
-          cell("tasks", row.passed, () => open({ set: "passed", value: "lead", ...groupOf(row.key) })),
-          { text: share(row.share), tip: row.accepted && row.share === null ? t("tasks.few") : undefined,
-            split: row.share !== null ? [row.passed, row.accepted - row.passed] : undefined,
-            open: row.accepted ? () => open({ set: "accepted", value: null, ...groupOf(row.key) }) : undefined },
-          row.leadMedianMs === null ? { text: "—" } : cell("hours", row.leadMedianMs, () => open({ set: "accepted", value: "lead", ...groupOf(row.key) })),
-          row.submitsPerAccepted === null ? { text: "—" } : { text: decimalText(row.submitsPerAccepted, 2),
-            open: () => open({ set: "accepted", value: "submits", ...groupOf(row.key) }) },
-        ] }))} />
-    </>}</ReadPart>
-  </Section></div>;
+        rows={breakdown.rows.map(row => {
+          const show = (set: ListSet, value: ListValue | null) => () => open({ set, value, group: breakdown.by, member: row.key });
+          return { key: row.key, name: rowName(row, t("tasks.noAgent"), taskGroup === "agent"), bar: row.finished, cells: [
+            cell("tasks", row.finished, show("finished", null)),
+            cell("tasks", row.accepted, show("accepted", null)),
+            cell("tasks", row.passed, show("passed", "lead")),
+            { text: share(row.share), tip: row.accepted && row.share === null ? t("tasks.few") : undefined,
+              split: row.share !== null ? [row.passed, row.accepted - row.passed] : undefined,
+              open: row.accepted ? show("accepted", null) : undefined },
+            row.leadMedianMs === null ? { text: "—" } : cell("hours", row.leadMedianMs, show("accepted", "lead")),
+            row.submitsPerAccepted === null ? { text: "—" } : { text: decimalText(row.submitsPerAccepted, 2), open: show("accepted", "submits") },
+          ] };
+        })} />}
+  </BreakdownSection>;
 }
 
 /** The changes of what Runs ran under, by their local days and in words, as the charts' marks (`analysis changes`). */
@@ -280,18 +273,6 @@ function changeWords(change: ChangesView["changes"][number]["changes"][number], 
   if (change.what === "skill" || change.what === "instruction-file")
     return t(change.from === null ? "change.added" : change.to === null ? "change.removed" : "change.updated", { what, name: change.name ?? "" });
   return t("change.fromTo", { what, from: change.from ?? "—", to: change.to ?? "—" });
-}
-
-/** A table's column heading with its unit once (none in a language that writes no count word). */
-export const head = (name: string, kind: Parameters<typeof unitOf>[0]) => { const unit = unitOf(kind);
-  return unit ? i18n.t("analysis:table.head", { name, unit }) : name; };
-
-/**
- * A table cell of a count or hours: the number alone (its unit is in the column's heading), opening the tasks behind
- * it when there are any. (A token column is written by its own step, `tokenColumn`.)
- */
-export function cell(kind: Exclude<Kind, "tokens">, value: number, open: () => void): Cell {
-  return { text: parts(kind, value).value, open: value ? open : undefined };
 }
 
 /** The parts of a day's finished tasks, as its window says them under the total, in the colours they are drawn in. */

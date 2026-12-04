@@ -609,6 +609,22 @@ test('published answer files use the reports media renderer while ordinary links
   expect(container.querySelectorAll('[title="/tmp/preview.png"]')).toHaveLength(0);
 });
 
+test("a missing relative image stays out of the gallery while an unreadable file keeps its slide", () => {
+  const at = "2026-09-24T09:00:00Z";
+  const data = screenData(tree({ tasks: [dto({ files: [
+    { name: "images/first.png", size: 8, revision: "r1", at },
+    { name: "images/unreadable.png", size: 0, revision: "r2", at, readable: false },
+  ] })] }));
+  render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} sourceFile="notes/review.md" onFollow={() => {}}
+    text={"![First](../images/first.png)\n\n![Missing](../images/missing.png)\n\n![Unreadable](../images/unreadable.png)"} /></TestWorkspace>);
+  fireEvent.click(screen.getByRole("img", { name: "First" }));
+  expect(screen.getByText("1 of 2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next image" }));
+  const slide = screen.getByRole("dialog", { name: "Unreadable" });
+  expect(slide.querySelector("[data-image-slider-large]")).toBeNull();
+  expect(slide.querySelector("a[download]")?.getAttribute("href")).toMatch(/path=images%2Funreadable\.png&v=r2&download=1$/);
+});
+
 test('a replaced Task file gets a fresh media lifetime after its prior revision failed', () => {
   const make = (revision: string) => screenData(tree({ tasks: [dto({ files: [{ name: 'fig.png', size: 8, revision, at: '2026-09-24T09:00:00Z' }] })] }));
   const first = make('rev1');

@@ -8,7 +8,7 @@ describe('a held sheet', () => {
   it('moves by whole screen pixels, so its top edge stays one pixel row while a finger drags it', () => {
     vi.stubGlobal('devicePixelRatio', 2.625);
     const el = document.createElement('div');
-    const motion = sheetMotion(el, { most: () => 860, bottom: () => 860, stand: () => 400 });
+    const motion = sheetMotion(el, { most: () => 860 });
     for (const height of [400, 412.37, 433.9, 501.05]) {
       motion.hold(height);
       const y = Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1]);
