@@ -90,36 +90,40 @@
   --ink: oklch(18% 0.015 265);
   --muted: oklch(36% 0.018 265);
   /* A step under muted, still 7:1 on bg and on hover: soft words (a History row's kind, a placeholder) read at a glance. */
-  --soft: oklch(41% 0.016 265);
+  --soft: oklch(40% 0.016 265);
   /* What a line says under its title (a list row's id, words and time): a step under ink in either theme, so the title
      leads. On a light ground muted is already far from ink; on a dark one it sits close, so the softer grey. */
   --aside: var(--muted);
   --line: oklch(89% 0.012 262);
   --lit-line: oklch(84% 0.014 262);
-  --hover: oklch(93% 0.016 262);
-  --turn: oklch(52% 0.155 52);
-  --working: oklch(50% 0.125 245);
-  --done: oklch(50% 0.115 158);
+  --hover: oklch(92% 0.009 262);
+  --turn: oklch(49.5% 0.155 52);
+  --working: oklch(48% 0.125 245);
+  --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
   --stamp-stop: oklch(50% 0.13 25);
-  --error: oklch(53% 0.19 27);
-  --todo: oklch(50% 0.025 260);
+  --error: oklch(50.5% 0.19 27);
+  --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
      value, so a held task's grey turn does not take it. */
-  --sent-back: oklch(52% 0.155 52);
+  --sent-back: oklch(49.5% 0.155 52);
   --changed: oklch(50% 0.2 290);
   --new: var(--changed);
   --option-param: oklch(48% 0.19 265);
-  --conversation: oklch(50% 0.1 100);
+  --conversation: oklch(48% 0.1 100);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
      and Tasks in grey, told apart by their mark. */
-  --party-you: oklch(50% 0.085 200);
+  --party-you: oklch(47% 0.085 200);
   --party-coordinator: oklch(50% 0.17 320);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
   --you-ground: oklch(94.5% 0.035 195);
   --you-hover: oklch(92% 0.045 195);
+  /* How much ink a History row's words at rest (row-words) and the words along the time line (trail) take. The light
+     greys sit near the ink, so these sit nearer still: the words stay over the time and the party beside them. */
+  --row-words-share: 85%;
+  --trail-share: 88%;
   /* How much of its party's colour a line of History's lanes has over its ground (LaneTrack): enough to be followed
      from its dot to its head, and under the dots, which have it full. A little less on the dark ground, where it stands
      out sooner. `--lane-guide`: the faint line of a lane nothing runs on, always weaker than a line that carries. */
@@ -200,6 +204,8 @@
   /* Bluer and a step lighter than the work's box (--hover), so the two never read as one. */
   --you-ground: oklch(31.5% 0.038 200);
   --you-hover: oklch(34% 0.045 200);
+  --row-words-share: 70%;
+  --trail-share: 75%;
   --lane-strength: 70%;
   --lane-guide: color-mix(in oklab, var(--ink) 13%, transparent);
   --scrim: #000;
@@ -303,11 +309,11 @@
   --color-grass-2: color-mix(in oklab, var(--done) 52%, var(--bg));
   --color-grass-3: color-mix(in oklab, var(--done) 76%, var(--bg));
   --color-placeholder: color-mix(in oklab, var(--line) 60%, transparent);
-  --color-trail: color-mix(in oklab, var(--ink) 75%, transparent);
+  --color-trail: color-mix(in oklab, var(--ink) var(--trail-share), transparent);
   /* A History row's words at rest, the work going on now with them: one colour for every row not opened, a step
      under the ink a row opened or pointed at takes, so that row is the one that stands out, and still over its time and
-     who it was between, so a closed row is read by its words first in either theme. 70% keeps 6.5:1 on every ground. */
-  --color-row-words: color-mix(in oklab, var(--ink) 70%, transparent);
+     who it was between, so a closed row is read by its words first in either theme (its share: --row-words-share). */
+  --color-row-words: color-mix(in oklab, var(--ink) var(--row-words-share), transparent);
   --color-clock-rule: color-mix(in oklab, var(--ink) 35%, transparent);
   --color-future: color-mix(in oklab, var(--line) 45%, transparent);
   /* Where the axis folds away time in which nothing happened (the gap between two stretches drawn on the list): one
