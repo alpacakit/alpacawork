@@ -685,7 +685,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
-      "all": "すべてのチェック（{{n}} 件）",
+      "others": "ほかのチェック（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -733,7 +733,7 @@
       "title": "チェック",
       "turn": {
         "ok": "OK {{n}}",
-        "unchanged": "追加なし"
+        "none": "追加のチェックはありません"
       },
       "unchecked": "未確認 {{n}}",
       "uncounted": {
