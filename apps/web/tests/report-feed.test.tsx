@@ -166,8 +166,8 @@ test("what the Coordinator asked for your words is a row above them that reads i
   const reply = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D1"]')!);
   // No row of its own: the reply to your words tells each request on a slip, the newest first, as the conversation does.
   expect(document.querySelector('[data-report-key$=":R1"], [data-report-key$=":R2"]')).toBeNull();
-  const slip = (id: string) => reply.querySelector<HTMLElement>(`[data-row-slips] [data-folded-report$=":${id}"]`)!;
-  expect([...reply.querySelectorAll("[data-row-slips] [data-folded-report]")].map(each => each.getAttribute("data-folded-report")!.split(":").at(-1))).toEqual(["R2", "R1"]);
+  const slip = (id: string) => reply.querySelector<HTMLElement>(`[data-row-slips] [data-slip-records$=":${id}"]`)!;
+  expect([...reply.querySelectorAll("[data-row-slips] [data-slip-records]")].map(each => each.getAttribute("data-slip-records")!.split(":").at(-1))).toEqual(["R2", "R1"]);
   expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T1");
   expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T2");
   // The slip stands with the reply closed, and opens under itself all that was asked; the reply stays as it was.
@@ -193,20 +193,49 @@ test("an address naming what the Coordinator passed on lands on its reply's slip
     { id: "R9", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D9", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-folded-report$=":R9"]')!);
+  const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-slip-records$=":R9"]')!);
   expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
-  act(() => useViewStore.getState().setEvent(slip.getAttribute("data-folded-report")));
+  const address = slip.getAttribute("data-slip-records");
+  // Closed, it is no place of its own; the address of what it tells lands on it all the same.
+  expect(slip.getAttribute("data-folded-report")).toBeNull();
+  act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
-  expect(slip.getAttribute("data-history-keep")).toBe(slip.getAttribute("data-folded-report"));
+  expect([slip.getAttribute("data-history-keep"), slip.getAttribute("data-folded-report")]).toEqual([address, address]);
   // What was told can be copied, as its row could be.
   expect(slip.querySelector("[data-disclosure-body] button[aria-label]")).not.toBeNull();
   // Closed by hand, the same address named again opens it again.
-  const address = slip.getAttribute("data-folded-report");
   fireEvent.click(slip.querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
-  act(() => useViewStore.getState().setEvent(null));
+  expect(useViewStore.getState().event).toBeNull();
   act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+});
+
+test("the same request passed on of two of your messages is told on each reply; a repeat's address opens its slip, and closing it leaves the address", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const turn = (key: string, part: "ask" | "covered") => ({ key, part });
+  const ask = { title: "Show nothing for an empty search", summary: "Show nothing for an empty search." };
+  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "R7", kind: "request", at: "2026-09-24T16:00:30Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
+    { id: "R6", kind: "request", at: "2026-09-24T16:00:20Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
+    { id: "D7", kind: "dialogue", at: "2026-09-24T16:00:00Z", title: "Still everything", summary: "I asked again.", turn: turn("D7", "ask") },
+    { id: "R5", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D5", turn: turn("D5", "covered"), ...ask },
+    { id: "D5", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("D5", "ask") }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const slip = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"] [data-slip-records]`);
+  await waitFor(() => expect(slip("D5")).not.toBeNull());
+  // Each reply tells what it passed on; a repeat within one message is told on the same slip.
+  const records = (id: string) => slip(id)!.dataset.slipRecords!.split(" ").map(key => key.replace(/^.*:/, ""));
+  expect(records("D5")).toEqual(["R5"]);
+  expect(records("D7")).toEqual(["R7", "R6"]);
+  const press = () => slip("D7")!.querySelector<HTMLElement>("button[aria-expanded]")!;
+  const address = slip("D7")!.dataset.slipRecords!.split(" ")[1]!;
+  act(() => useViewStore.getState().setEvent(address));
+  await waitFor(() => expect(press().getAttribute("aria-expanded")).toBe("true"));
+  fireEvent.click(press());
+  await waitFor(() => expect(press().getAttribute("aria-expanded")).toBe("false"));
+  expect(useViewStore.getState().event).toBeNull();
 });
 
 test("a turn's work is the owner's row under its report, folded; it opens for an address into it", async () => {

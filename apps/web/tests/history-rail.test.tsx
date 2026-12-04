@@ -258,7 +258,7 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect(both.querySelector("[data-disclosure-body]")?.textContent).toContain("The second one.");
   expect(slips("D1")).toEqual(["Request passed to T1"]);
   expect(document.querySelector('[data-report-key] [data-row-slips], [data-row-slip]')).toBeNull();
-  const told = document.querySelector<HTMLElement>('li[data-reply-of$=":D1"] [data-row-slips] [data-folded-report$=":R1"]')!;
+  const told = document.querySelector<HTMLElement>('li[data-reply-of$=":D1"] [data-row-slips] [data-slip-records$=":R1"]')!;
   const press = told.querySelector<HTMLElement>("button[aria-expanded]")!;
   expect(press.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(press);
