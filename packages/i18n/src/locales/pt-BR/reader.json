@@ -797,6 +797,7 @@
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
       "log": "Histórico",
+      "more": "mais {{n}}",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",

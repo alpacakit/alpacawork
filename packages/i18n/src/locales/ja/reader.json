@@ -708,6 +708,7 @@
       "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
       "log": "履歴",
+      "more": "ほか {{n}} 件",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",

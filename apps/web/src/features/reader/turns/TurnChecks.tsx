@@ -1,4 +1,5 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
@@ -60,27 +61,43 @@ export function HeldCheckFold() {
 export function HeldCheckCount() {
   return <span data-turn-check-held className="flex-none"><HeldWords words={useHeldCount()} /></span>;
 }
+/** The rows at the well's foot: the list's row height, the words where the rows' words start. */
+const WELL_END = "flex w-full items-center gap-1 py-[calc((--spacing(8)-1lh)/2)] pl-6 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:py-[calc((--spacing(11)-1lh)/2)]";
 const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-5 narrow:after:content-['']";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
   const list = useContext(ChecklistOf);
-  const [open, setOpen] = useState(false);
+  const rows = useRef<HTMLUListElement>(null);
+  // A record whose checks are still NG now opens to those alone, the rest behind a row that shows them; one whose NG
+  // was fixed or set aside since stays closed to its count. Opened by its count, it shows all it counts.
+  const [open, setOpen] = useState(() => checks.ng.some(each => each.item.status === "ng"));
+  const [rest, setRest] = useState(!open);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
+  const others = checks.unchecked.length + checks.ok.length;
   // It stands a little further from what the record says than from its title above; on a phone, past where its press
   // reaches. One with nothing to open keeps the same room, so the words under it stand where they will whatever it says.
   if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-3 narrow:mb-5 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
+  // The row that showed the rest goes; the first of the rows it showed takes its place, and the keyboard's place with it.
+  const showRest = () => {
+    flushSync(() => setRest(true));
+    rows.current?.querySelectorAll<HTMLElement>(":scope > li > button")[checks.ng.length]?.focus({ preventScroll: true });
+  };
   return <div data-turn-check-fold className="mb-3 narrow:mb-5">
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (!open) setRest(true); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 pt-1 narrow:mt-4">
+    <DisclosureBody open={open}><ul ref={rows} className="m-0 mt-1 list-none rounded-md bg-well px-3 pt-1 narrow:mt-4">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
-      {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
-      {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
+      {/* The rest, folded, as one row of the rows' own height, its words where theirs start. */}
+      {!rest && others > 0 && <li className="border-t border-rule"><button type="button" data-more-checks onClick={showRest} className={`group/row ${WELL_END}`}>
+        {t("turns.checklist.more", { n: others })}<DisclosureChevron open={false} /></button></li>}
+      {rest && checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
+      {rest && checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {/* What it counts is this request's part: the whole list is on the Context page. It closes the well with no padding
           below it, so its words stand midway between its rule and the well's edge. A row of the list's own height and
-          words, said as the lines above say when, its words where theirs start. */}
-      <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className="group/all flex w-full items-center gap-1 py-[calc((--spacing(8)-1lh)/2)] pl-6 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:py-[calc((--spacing(11)-1lh)/2)]">
-        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3 flex-none text-muted group-hover/all:text-ink" /></button></li></ul></DisclosureBody>
+          words, said as the lines above say when, its words where theirs start. Under the folded rest it would be a
+          second way out of the same few rows, so it comes with them. */}
+      {(rest || others === 0) && <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className={`group/all ${WELL_END}`}>
+        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3 flex-none text-muted group-hover/all:text-ink" /></button></li>}</ul></DisclosureBody>
   </div>;
 }
