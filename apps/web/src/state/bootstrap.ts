@@ -11,7 +11,7 @@ import { resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { NARROW_QUERY, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane, type Scene } from "./view-store";
+import { NARROW_QUERY, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
 import { leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -42,13 +42,9 @@ export function openScreenLink(href: string) {
  * before (a link opened afresh), the tab is kept and the reader shows the task pane if it is empty.
  */
 function validPane(value: string | null, task: string | null): ReaderPane {
-  return task && (value === "files" || value === "about" || value === "analysis") ? value : "task";
-}
-
-/** A scene the URL names: an instant that reads as one, and a finding's ID as the analysis writes it. */
-function validScene(at: string | null, finding: string | null): Scene | null {
-  const instant = at && !Number.isNaN(Date.parse(at)) ? at : null, named = finding && finding.length <= 512 ? finding : null;
-  return instant || named ? { at: instant, finding: named } : null;
+  // The Stats tab stands where the task's Analysis tab was: a link to that opens it.
+  if (value === "analysis") value = "stats";
+  return task && (value === "files" || value === "about" || value === "stats") ? value : "task";
 }
 
 function validPath(value: string | null, task: string | null, pane: ReaderPane, detail: TaskDetail | undefined, root: string): string | null {
@@ -171,7 +167,6 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
     image: shown ? validImage(image, pane, path, detail, root) : null,
     view: validView(view),
     event: shown && pane === "task" ? validEvent(urlValue("event", url)) : null,
-    scene: shown && pane === "analysis" ? validScene(urlValue("at", url), urlValue("finding", url)) : null,
     query: urlValue("q", url) ?? "", turnSequence, analysis };
 }
 
@@ -205,8 +200,6 @@ function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
-  if (task && navigation.pane === "analysis" && navigation.scene?.at) setUrlValue("at", navigation.scene.at, url);
-  if (task && navigation.pane === "analysis" && navigation.scene?.finding) setUrlValue("finding", navigation.scene.finding, url);
   for (const [key, value] of analysisValues(navigation.analysis)) setUrlValue(key, value, url);
   return url;
 }

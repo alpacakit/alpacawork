@@ -1,5 +1,6 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { TaskAnalysisPane } from "@/features/analysis/TaskAnalysis";
+import { TaskStats } from "./turns/TaskStats";
+import { TurnWordsScope } from "./turns/task-facts";
 import { endTime } from '@/features/telemetry/count';
 import { markRead, useReadReady } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -24,7 +25,7 @@ import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
 import { TaskActions } from "./TaskActions";
 import { FrameButtons, ReaderHeader, readerHeadBox, ReaderTitle } from "./ReaderHeader";
-import { ContextPage, hasFigures, ReportFeed } from "./ReportFeed";
+import { ContextPage, ReportFeed } from "./ReportFeed";
 import { COLUMN, looksWide } from "./reading-column";
 import { FilesTab } from "./files/FilesTab";
 import { MarkdownBody } from "./MarkdownBody";
@@ -260,14 +261,14 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={() => void retryRead()} /> : <RegionSkeleton shape="reports" />}
         </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" figures={pane === "task" && hasFigures(task)} waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
+        : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
         {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={() => void retryRead()} /> : null}
         {pane === "files" ? <FilesTab task={ready}
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
-          : pane === "analysis" ? <TaskAnalysisPane task={ready.id} />
+          : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
             : <ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} />}
         </>}</Loadable>}
         </div>

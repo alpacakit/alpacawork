@@ -46,7 +46,6 @@ test('the analysis read once is kept for offline and drawn again at the next sta
     if (path === '/api/person/notices') return Response.json({ state: null, revision: index.person.notices });
     if (path === '/api/commands/analysis/tasks') return Response.json(view);
     if (path === '/api/commands/analysis/list') return Response.json(listed_);
-    if (path === '/api/commands/analysis/task') return Response.json(unit);
     throw new Error('Unexpected HTTP ' + url);
   });
   vi.stubGlobal('fetch', (url: string) => asked(String(url)));
@@ -55,11 +54,11 @@ test('the analysis read once is kept for offline and drawn again at the next sta
   // The person's own reads come first, as at every start.
   await first.fetchQuery(resources.personalSettings(index.root)); await first.fetchQuery(resources.notices(index.root));
   await first.fetchQuery(options());
-  // A list and one task's values opened once are kept as well.
-  await first.fetchInfiniteQuery(listOptions()); await first.fetchQuery(resources.analysisTask(index.root, 'T2'));
+  // A list opened once is kept as well.
+  await first.fetchInfiniteQuery(listOptions());
   const stop = startReadPersistence(first, listener => onReadEvent(first, listener)); cleanup.push(stop);
   await waitFor(() => expect(storage.read().slots.filter((slot: any) => slot.key[0] === 'analysis-view').map((slot: any) => slot.key[2]).sort())
-    .toEqual(['list', 'task', 'tasks']));
+    .toEqual(['list', 'tasks']));
   stop();
 
   // The next start, with the network cut: what was read stands, and asking again keeps it.
@@ -68,12 +67,11 @@ test('the analysis read once is kept for offline and drawn again at the next sta
   await restoreReadPersistence(next);
   expect(next.getQueryData(options().queryKey)).toEqual(view);
   expect(next.getQueryData(listOptions().queryKey)).toMatchObject({ pages: [listed_] });
-  expect(next.getQueryData(resources.analysisTask(index.root, 'T2').queryKey)).toEqual(unit);
   const observer = new QueryObserver(next, options());
   cleanup.push(observer.subscribe(() => {}));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(observer.getCurrentResult().data).toEqual(view);
-  expect(asked.mock.calls.filter(([url]) => url.includes('analysis/')).length).toBe(3);
+  expect(asked.mock.calls.filter(([url]) => url.includes('analysis/')).length).toBe(2);
   // Once the workspace has moved on it is still shown, and wants reading again.
   receiveFullIndex(next, { ...index, rev: index.rev + 1 });
   expect(assessRead(next, readQuery(next, options().queryKey)!)).toMatchObject({ display: true, needsRead: true });

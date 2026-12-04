@@ -5,7 +5,6 @@
     "undo": "元に戻す"
   },
   "beta": "ベータ",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "入力欄で話す AI: {{ai}}。",

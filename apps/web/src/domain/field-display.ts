@@ -33,7 +33,19 @@ export function shownSizeNote(def: FieldDef): string {
  */
 export function shownContext(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
   catalog: FieldCatalog): string {
-  if (values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return values.context;
-  try { return renderContext(values.fields, values.values as TaskValues, shownCatalog(catalog)); }
-  catch { return values.context; }
+  return shownContextParts(values, catalog).filter(Boolean).join("\n\n");
+}
+
+/**
+ * The same text in two parts: up to the goal, and after it, so what judges the goal met (the checklist) can stand right
+ * under it. Where the server's text stands as it is, it is all the first part.
+ */
+export function shownContextParts(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
+  catalog: FieldCatalog): [string, string] {
+  if (values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return [values.context, ""];
+  const cut = values.fields.indexOf("goal") + 1;
+  try {
+    const shown = shownCatalog(catalog), render = (ids: readonly string[]) => renderContext(ids, values.values as TaskValues, shown);
+    return [render(values.fields.slice(0, cut)), render(values.fields.slice(cut))];
+  } catch { return [values.context, ""]; }
 }

@@ -9,9 +9,8 @@ import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, ty
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
   type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
-import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
-  analysisUsageViewSchema, analysisTraceViewSchema, analysisFindingsViewSchema, analysisAtViewSchema,
-  analysisChangesViewSchema } from '@alpacawork/contract/analysis';
+import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
+  analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -100,8 +99,7 @@ const historyPages = pages(taskHistorySchema).refine(value => value.pages.length
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
 /** The analysis's reads kept as the list's are, by the command each reads. */
 const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]), usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
-  list: pages(analysisUnitListSchema), task: analysisUnitValuesSchema,
-  trace: analysisTraceViewSchema, findings: analysisFindingsViewSchema, at: analysisAtViewSchema, changes: analysisChangesViewSchema };
+  list: pages(analysisUnitListSchema), changes: analysisChangesViewSchema };
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();

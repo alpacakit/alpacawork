@@ -60,12 +60,12 @@
   },
   "entries": {
     "after": "等待",
-    "analysis": "分析",
     "context": "上下文",
     "count_other": "{{count}}",
     "dependencies": "依赖",
     "files": "文件",
     "history": "历史",
+    "stats": "统计",
     "waiters": "后续"
   },
   "family": {
@@ -615,6 +615,7 @@
       "input": "输入",
       "models": "使用的模型",
       "more_other": "另有 {{count}} 项",
+      "none": "还没有已结束的运行。",
       "output": "输出",
       "outputOf": "输出 {{tokens}}",
       "parts": "令牌构成",
@@ -712,10 +713,6 @@
       },
       "title": "检查",
       "turn": {
-        "kept": "{{n}} 项沿用之前请求的通过",
-        "label": "此请求的检查",
-        "ngLabel": "未通过的检查项 {{n}} 项",
-        "none": "此次请求没有重新确认任何检查",
         "ok": "通过 {{n}}",
         "unchanged": "无重新确认"
       },

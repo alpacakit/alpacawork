@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isDefaultField } from "@alpacawork/contract";
 import type { Task, TaskDetail } from "@/data/types";
@@ -6,7 +7,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { dayClock } from "@/domain/day-clock";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
-import { shownContext } from "@/domain/field-display";
+import { shownContextParts } from "@/domain/field-display";
 import { MarkdownBody } from "./MarkdownBody";
 
 /**
@@ -15,20 +16,20 @@ import { MarkdownBody } from "./MarkdownBody";
  * Markdown on the reader's Context page, opened from the entry under the title. They stand nowhere beside the
  * reports. Its agents write the values (CLI); the page only reads them.
  */
-export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
+export function TaskAbout({ task, onFollow, checklist }: { task: TaskDetail; onFollow: (id: string) => void; /** Under the goal: what judges it met. */ checklist?: ReactNode }) {
   const { t } = useTranslation("reader");
   // The shipped definitions already contain everything their values need for display.
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
   const { catalog, query } = useFieldCatalog(needsCatalog);
   const pending = needsCatalog && query.isLoading;
-  const context = pending ? "" : shownContext(task.values, catalog);
+  const [goal, rest] = pending ? ["", ""] : shownContextParts(task.values, catalog);
   return <div data-task-about className="pb-6" dir="auto">
     <TaskDates task={task} />
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
     <div data-task-context aria-busy={pending}>
       {pending ? <PendingRegion pending shape="reportLines" />
-        : context ? <MarkdownBody text={context} task={task} onFollow={onFollow} />
-        : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}
+        : goal || rest ? <>{goal && <MarkdownBody text={goal} task={task} onFollow={onFollow} />}{checklist}{rest && <div className="not-first:mt-type-section"><MarkdownBody text={rest} task={task} onFollow={onFollow} /></div>}</>
+        : <><Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />{checklist}</>}
     </div>
   </div>;
 }

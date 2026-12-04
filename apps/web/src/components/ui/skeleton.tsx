@@ -111,12 +111,6 @@ const SHAPES = {
   </div>,
   // More rows of such a list coming (its next page).
   analysisRows: () => <div>{[0, 1].map(row => <AnalysisListRow key={row} row={row} />)}</div>,
-  // One task's values: its title, its time drawn as a band, then its values in lines.
-  analysisTask: () => <div className="mt-1 space-y-2.5">
-    <Bar className="h-5.5 w-11/12" /><Bar className="h-5.5 w-1/2" />
-    <Bar className="mt-5 h-3 w-full rounded-xs" />
-    <div className="space-y-3 pt-4">{[0, 1, 2, 3, 4, 5].map(row => <div key={row} className="flex items-center justify-between"><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3.5 w-12" /></div>)}</div>
-  </div>,
   // The share card: its date, lead number and smaller values, within the preview's aspect ratio.
   analysisCard: () => <div className="flex h-full flex-col justify-between p-1">
     <Bar className="h-2.5 w-2/5" />
@@ -149,9 +143,9 @@ const SHAPES = {
     </div>
     <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
   </>,
-  // A task's reports along their rail, under its figures' line: the latest report open (its mark on the rail, when, its title, its
-  // body), then folded reports.
-  reports: (figures = true) => <>{figures && <div className="mb-3 -mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
+  // A task's reports along their rail: the latest report open (its mark on the rail, when, its title, its body), then
+  // folded reports.
+  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <li className="relative border-b border-rule pt-3 pb-5 pl-4">
       <Bar className="absolute top-4.5 -left-1.5 size-2.5 rounded-xs" />
       <div className="flex gap-2"><Bar className="mt-1.5 h-2.5 w-7.5 flex-none" /><div className="flex-1 space-y-2"><Bar className="h-4.5 w-11/12" /><Bar className="h-4.5 w-2/5" /></div></div>
@@ -159,7 +153,7 @@ const SHAPES = {
     </li>
     <li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li>
     {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
-  </ol></>,
+  </ol>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
     <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
@@ -167,8 +161,12 @@ const SHAPES = {
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
-  // The Task's figures at the head of its History.
-  figures: () => <div className="flex h-10.75 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
+  // The Task's figures on its Stats page: the choice of what they count, then their table by model.
+  stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
+    <div className="mt-6 flex h-6 items-center"><Bar className="h-3 w-16" /><Bar className="ms-auto h-3 w-24" /></div>
+    {[0, 1, 2].map(row => <div key={row} className="flex h-14 items-center gap-3 border-t border-rule"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-16 flex-none" /></div>)}</div>,
+  // The Task's checklist on its Context page: a line for each check, its mark then its words.
+  checklist: () => <div className="space-y-3 border-y border-rule py-3">{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-2"><Bar className="size-4 flex-none rounded-full" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
@@ -219,12 +217,12 @@ export function useWaitFrom() {
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; className?: string; waitFrom?: number }) {
+export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number }) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
   </div>;
 }

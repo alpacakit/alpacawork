@@ -201,10 +201,6 @@
   "lead": {
     "ever": "All time {{value}}"
   },
-  "legend": {
-    "failedRun": "Failed or stopped run",
-    "state": "Task state (thin line)"
-  },
   "line": {
     "median": "Median per task",
     "perFinished": "Per finished task",
@@ -228,20 +224,6 @@
     "label": "View",
     "tasks": "Tasks",
     "usage": "AI usage"
-  },
-  "mark": {
-    "answer": "Answer",
-    "assigned": "Assigned",
-    "change": "Conditions changed",
-    "command-stopped": "Command stopped at the limit",
-    "compacted": "Conversation compacted",
-    "test": "Test command",
-    "produced": "Commit, pull request or linked deliverable",
-    "instruction": "Instruction",
-    "moved": "Moved",
-    "question-withdrawn": "Question withdrawn",
-    "report": "Report",
-    "values-changed": "Values changed"
   },
   "outcome": {
     "none": "Working",
@@ -298,15 +280,6 @@
   },
   "same": "±0",
   "sep": " · ",
-  "span": {
-    "acceptQuestion": "Question asking to take the result",
-    "question": "Question",
-    "queued": "Waiting to start",
-    "run": "Run",
-    "step": "Step",
-    "task-state": "{{state}}",
-    "thinking": "Thinking"
-  },
   "state": {
     "doing": "In progress",
     "done": "Done",
@@ -318,29 +291,6 @@
   },
   "table": {
     "head": "{{name}} ({{unit}})"
-  },
-  "task": {
-    "accepted": "{{times}}, then accepted",
-    "causesNote": "Places worth a look, longest first, and the fixes you asked for. Press one to see that moment on the timeline.",
-    "done": "{{times}}, done without acceptance",
-    "findings": "Places worth a look",
-    "fixes_one": "Fixes you asked for: {{count}}, by kind",
-    "fixes_other": "Fixes you asked for: {{count}}, by kind",
-    "laterShare": "{{share}} in rounds after the first",
-    "noFindings": "Nothing stood out.",
-    "noWords": "(no words recorded)",
-    "ofRequest": "Counted for the whole request {{id}}",
-    "open": "{{times}} so far",
-    "otherFindings_one": "{{count}} more",
-    "otherFindings_other": "{{count}} more",
-    "question": "A question of {{task}}",
-    "reviews": "Reviews",
-    "round": "Round {{n}}",
-    "rounds": "Each review round",
-    "roundsNote": "A round is the work up to one review and the wait for your answer. Round 1 is the first work; later rounds are the fixes.",
-    "stopped": "{{times}}, then stopped",
-    "time": "Time taken",
-    "tokens": "Tokens"
   },
   "tasks": {
     "accepted": "Accepted",
@@ -376,41 +326,6 @@
     "review": "Awaiting your review",
     "total": "Total time taken",
     "you": "Your turn"
-  },
-  "timeline": {
-    "failed": "Could not read this moment.",
-    "history": "History up to then",
-    "next": "Next event",
-    "nextFinding": "Next place",
-    "noQuestions": "No question was open.",
-    "noRuns": "No AI was running.",
-    "noSteps": "Its steps were not recorded.",
-    "now": "now",
-    "openCount_one": "{{count}} question open",
-    "openCount_other": "{{count}} questions open",
-    "openSince": "open since {{at}}",
-    "partial": "Only part of this window is shown. Zoom in to see the rest.",
-    "parts": "Where the time went ({{time}} in all)",
-    "pick": "Choose a place above, or press the lanes",
-    "previous": "Previous event",
-    "previousFinding": "Previous place",
-    "questions_one": "Open question: {{count}}",
-    "questions_other": "Open questions: {{count}}",
-    "reading": "Reading this moment…",
-    "runningCount_one": "{{count}} AI running",
-    "runningCount_other": "{{count}} AIs running",
-    "runs": "AI running",
-    "seek": "Moment shown",
-    "since": "{{time}} after the start",
-    "situation": "At that moment",
-    "situationNote": "Put together from the records",
-    "stepsHidden": "Zoom in to 4 hours or less to see each step.",
-    "tasks": "Tasks",
-    "title": "Timeline",
-    "toUser": "To you",
-    "whole": "Whole",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out"
   },
   "unit": {
     "conversations_one": "conversation",

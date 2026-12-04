@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
 import { Rising } from "@/components/ui/rising";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { usePeopleFor, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
@@ -19,21 +20,22 @@ import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
 import { Seg } from "@/features/analysis/parts";
 import { Icon } from "@/components/ui/icon";
-import { shortModel, UseMark, useTurnWords } from "./turn-words";
+import { useTaskMarks } from "./task-facts";
+import { UseMark, useTurnWords } from "./turn-words";
 
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 
-/** The line stands in the middle between the tabs' rule and its own: it takes the room the column keeps over its first row. */
-const HEAD = "min-h-11 border-b border-rule";
 /**
- * The Task's figures at the head of its History: one line, read after the messages in the room kept for it, and opened,
- * by model, by skill and by MCP. The Tasks under it are read only when asked for.
+ * The Task's Stats page: its figures over its ended Runs, by model, by kind of token, by skill and by MCP, for the Task
+ * alone or with the Tasks under it, each read again for the version History says they are of. The Tasks under it are
+ * read only when asked for.
  */
-export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: drawn }: { taskId: string; /** The versions History says they are of. */ self: string | undefined; subtree: string | undefined; ready: boolean }) {
+export function TaskStats({ taskId }: { taskId: string }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
-  const [open, setOpen] = useState(false), [below, setBelow] = useState(false);
-  const ready = drawn && self !== undefined, opened = ready && open && below;
+  const { self, subtree } = useTaskMarks(taskId);
+  const [below, setBelow] = useState(false);
+  const ready = self !== undefined, opened = below && subtree !== undefined;
   const own = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: ready });
   const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", subtree ?? ""), enabled: opened });
   useKeptUp(own, own.data?.of, self, ready);
@@ -41,23 +43,21 @@ export const RunStats = memo(function RunStats({ taskId, self, subtree, ready: d
   const offline = useOfflineShown(), box = useRef<HTMLDivElement>(null);
   useFadeIn(box, !own.data);
   // Asked again it stays, its press turning: what is under it does not move.
-  if (own.errorUpdateCount && !own.data) return <div className={`${HEAD} flex items-center py-1.5`}><ReadFailure className="flex-1" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} /></div>;
+  if (own.errorUpdateCount && !own.data) return <ReadFailure error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} />;
   const line = own.data?.stats;
-  if (!line || !line.runs) return line ? null : <div ref={box} className={HEAD}>{offline ? <ReadNote kind="absent" /> : ready && <RegionSkeleton shape="figures" />}</div>;
-  // The other choice's figures stand, faded, until its own are read: the box keeps its height.
-  const owner = line.models.find(model => model.role === "owner"), waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
-  return <div ref={box} data-run-stats>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-rule text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-      <span className="cap-box flex-none font-semibold text-ink">{t("turns.stats.title")}</span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Worked taskId={taskId} ended={line.ms} /></span><span className="cap-box whitespace-nowrap tabular-nums text-ink"><Rising value={sum(line.tokens)} say={value => t("turns.stats.tokens", { tokens: tokenText(value) })} /></span>
-      <span className="cap-truncate min-w-0">{owner && `${t("reportFeed.row.party.self")} ${shortModel(owner.modelId ?? owner.agent)}`}</span>
-      <span className="ml-auto flex flex-none items-center gap-2"><span className="flex items-center gap-1"><UseMark kind="skill" /><span className="cap-box narrow:hidden">{t("turns.skills")}</span><span className="cap-box tabular-nums text-ink"><Rising value={calls(line.skills)} /></span></span>
-        <span className="flex items-center gap-1"><UseMark kind="mcp" /><span className="cap-box narrow:hidden">MCP</span><span className="cap-box tabular-nums text-ink"><Rising value={calls(line.mcp)} /></span></span>
-        <DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open} swap={`${waiting ? "wait" : below ? "subtree" : "self"} ${rowsIn(shown)}`}><div className="border-b border-rule py-3 text-xs">
-      <Seg className="[&_button]:text-sm" label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} />
-      {waiting && all.isError ? <ReadFailure className="mt-3" error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} /> : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}><Figures key={String(below && !waiting)} stats={shown} taskId={taskId} below={below && !waiting} /></div>}
-    </div></DisclosureBody></div>;
-});
+  // History holds no turn of the Task: no Run of it has ended.
+  if (!line) return !ready ? <Message tone="empty" size="line" title={t("turns.stats.none")} />
+    : offline ? <ReadNote kind="absent" /> : <RegionSkeleton shape="stats" />;
+  // The other choice's figures stand, faded, until its own are read.
+  const waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
+  return <div ref={box} data-run-stats className="pb-6 text-sm">
+    <Seg label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} />
+    {waiting && all.isError ? <ReadFailure className="mt-3" error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} />
+      : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}>
+        {shown.runs ? <Figures key={String(below && !waiting)} stats={shown} taskId={taskId} below={below && !waiting} />
+          : <Message tone="empty" size="line" className="mt-4" title={t("turns.stats.none")} />}</div>}
+  </div>;
+}
 
 /** Which rows the opened figures have: the box grows or shrinks to them as they change. */
 const modelKey = (model: TaskRunStats["models"][number]) => `${model.role}${model.agent}${model.modelId}${model.effort}`;
@@ -99,7 +99,7 @@ function Said({ of }: { of: "time" | "tokens" }) {
   const { t } = useTurnWords();
   return <span className="sr-only">{t(`turns.columns.${of}`)} </span>;
 }
-const TITLE = "m-0 min-w-0 text-xs font-semibold text-ink";
+const TITLE = "m-0 min-w-0 font-semibold text-ink";
 /** A share of the most, as the bars beside names say it. */
 const Share = ({ of, most }: { of: number; most: number }) => <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-rule"><i className="block h-full rounded-full bg-option-param opacity-60" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%` }} /></span>;
 
@@ -139,7 +139,7 @@ function UseList({ kind, list }: { kind: "skill" | "mcp"; list: TaskRunStats["sk
   if (!list.length) return null;
   const most = Math.max(1, ...list.map(each => each.calls)), rest = list.length > SHOWN + 1 ? list.length - SHOWN : 0;
   const row = (each: TaskRunStats["skills"][number]) => <li key={each.name} className="grid w-full grid-cols-[minmax(0,1fr)_72px_2.5rem] items-center gap-2 border-t border-rule py-1.5"><span className="min-w-0 break-words text-ink">{each.name}</span><Share of={each.calls} most={most} /><span className="text-right tabular-nums"><Rising value={each.calls} /></span></li>;
-  return <section><h3 className="m-0 mb-1.5 flex items-center gap-1 text-xs font-semibold text-ink"><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-1 font-normal tabular-nums text-soft">{t("turns.stats.times", { count: calls(list) })}</span></h3>
+  return <section><h3 className="m-0 mb-1.5 flex items-center gap-1 font-semibold text-ink"><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-1 font-normal tabular-nums text-soft">{t("turns.stats.times", { count: calls(list) })}</span></h3>
     <ul className="m-0 list-none p-0">{(rest ? list.slice(0, SHOWN) : list).map(row)}</ul>
     {rest > 0 && <><DisclosureBody open={whole}><ul className="m-0 list-none p-0">{list.slice(SHOWN).map(row)}</ul></DisclosureBody>
       <button type="button" aria-expanded={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }} className="group/row flex min-h-8 w-full items-center justify-between border-t border-rule text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">{whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })}<DisclosureChevron open={whole} /></button></>}</section>;

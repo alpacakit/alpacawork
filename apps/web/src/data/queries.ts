@@ -451,6 +451,19 @@ export function useReadState(key: QueryKey): ReadView {
     return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
 }
+/**
+ * What the History held for a Task says of its checklist and figures on its newest page: the versions they are read
+ * again for (`held`: such a page is held and may be shown). Only what is held: it starts no read of History.
+ */
+export function useHeldHistoryMarks(root: string, id: string) {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    const key = resources.history(root, id).queryKey;
+    const data = readState(client, key).assessment.display ? readQuery(client, key)?.state.data as { pages?: { checklist?: string; figures?: { self: string; subtree: string } }[] } | undefined : undefined;
+    const first = data?.pages?.[0];
+    return { held: !!first, checklist: first?.checklist, self: first?.figures?.self, subtree: first?.figures?.subtree };
+  }, (a, b) => a.held === b.held && a.checklist === b.checklist && a.self === b.self && a.subtree === b.subtree, [root, id]);
+}
 /** One Task's reads as one group (resources.taskReadState): its view, and its History when the reports are shown. */
 export function useTaskReadState(root: string, id: string, reports: boolean) {
   const client = useQueryClient();

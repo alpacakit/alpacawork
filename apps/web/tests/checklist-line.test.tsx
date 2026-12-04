@@ -9,7 +9,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { ChecklistLine, shellCommand } from "@/features/reader/turns/ChecklistLine";
+import { TaskChecklist, shellCommand } from "@/features/reader/turns/Checklist";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 
 afterEach(() => { cleanup(); read.checklist.mockReset(); });
@@ -20,7 +20,7 @@ const list = (ok: number): TaskChecklistView => ({ summary: { unchecked: 0, ok, 
 test("a list History moved past that could not be read again says so, rather than standing as the latest", async () => {
   const queries = new QueryClient();
   const ui = (last: string) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader: t, ui: t, people: t, locale: "en" }}>
-    <Today.Provider value={0}><ChecklistLine taskId="T1" last={last} /></Today.Provider></FeedWords.Provider></QueryClientProvider>;
+    <Today.Provider value={0}><TaskChecklist taskId="T1" last={last} /></Today.Provider></FeedWords.Provider></QueryClientProvider>;
   read.checklist.mockResolvedValueOnce(list(1));
   const { container, rerender } = render(ui("1:0"));
   await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
@@ -50,9 +50,7 @@ test("an item that follows a global check names it and this project's way of che
   const summary = { unchecked: 3, ok: 0, ng: 0, excluded: 0 };
   read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own, commandOnly] }] });
   const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={0}><ChecklistLine taskId="T1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
-  await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
-  (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
+    <Today.Provider value={0}><TaskChecklist taskId="T1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(3));
   const [first, second, third] = [...container.querySelectorAll("li li")] as HTMLElement[];
   expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));
@@ -66,7 +64,7 @@ test("an item that follows a global check names it and this project's way of che
 });
 
 test("a check taken straight from the global list is the global check it follows; other sources follow none", async () => {
-  const { globalCheck } = await import("@/features/reader/turns/ChecklistLine");
+  const { globalCheck } = await import("@/features/reader/turns/Checklist");
   expect(globalCheck({ kind: "catalog", check: "K50", project: null, revision: 1, catalogRevision: 1 })).toBe("K50");
   expect(globalCheck({ kind: "catalog", check: "K12", project: "P1", revision: 1, catalogRevision: 1 })).toBeUndefined();
   expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
