@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TimeTipPopover } from "./time-tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, NarrowTokenSpeed, TIME_SLOT } from "./token-speed";
+import { AgentCounts, NarrowTokenSpeed, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
@@ -306,18 +306,15 @@ export function RowEnd({ task, childCount, id, timeApart, className }: { task: T
  * right padding), so the times of all sections stand in one column, the working ones in the working colour.
  */
 export function RowTime({ id, task }: { id?: string; task: Task }) {
-  return <span id={id} data-row-time className={cn(ROW_TIME_SLOT, "flex-none self-center pr-2 text-xs")}><StatusTime task={task} /></span>;
+  return <TimeRoom id={id} data-row-time className="flex-none self-center pr-2 text-xs"><StatusTime task={task} /></TimeRoom>;
 }
-/** The row end's time's slot: as wide as a time of two figures ("12時間"), so the speed column stands still. */
-const ROW_TIME_SLOT = "inline-block min-w-[3.25em] text-right";
 
 /**
  * The heading's room over the rows' times (RowTime): the heading has no time of its own, and beside a narrow list it
  * holds the speed's unit and help there (`children`).
  */
 export function RowTimeRoom({ children }: { children?: ReactNode }) {
-  return children ? <span className={cn(ROW_TIME_SLOT, "flex flex-none items-baseline gap-0.5 pr-2 text-left text-xs")}>{children}</span>
-    : <span aria-hidden="true" className={cn(ROW_TIME_SLOT, "invisible flex-none pr-2 text-xs")}>0</span>;
+  return <TimeRoom align="start" className="flex-none pr-2 text-xs">{children}</TimeRoom>;
 }
 
 function RowChildren({ childCount, word }: { childCount: string; word: boolean }) {
@@ -395,7 +392,7 @@ function warningWord(warning: Task['rowFacts']['warning'], t: T): string {
   return warning === null || warning === 'unknown' ? t('tree:status.unclear') : failureWord(warning, t);
 }
 
-/** An In progress row's time in a fixed slot, so the squares before it line up down the section. */
+/** An In progress row's time in the time column (TimeRoom), so the agents before it line up down the section. */
 export function TimeSlot({ task, children }: { task: Task; children: ReactNode }) {
-  return runningRunsSaid(task) ? <span className={TIME_SLOT}>{children}</span> : <>{children}</>;
+  return runningRunsSaid(task) ? <TimeRoom>{children}</TimeRoom> : <>{children}</>;
 }
