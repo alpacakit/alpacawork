@@ -10,7 +10,7 @@ import { readerPlace, screenNavigation, shownInReader, useViewStore, type Reader
  */
 let readerScroll: ReaderPosition | null = null;
 /** The task reference being followed, for the one step its intent takes (`followReference`, `takeFollowedReference`). */
-let pendingReference: { task: string; referenceId: string; occurrence: number } | null = null;
+let pendingReference: { task: string; referenceId: string; occurrence: number } | { task: string; referenceId?: undefined } | null = null;
 let keepTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * The History rows opened or closed by hand on the Task whose reports are shown (ReportFeed tells it as they change):
@@ -104,6 +104,18 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
     follow();
   });
 }
+/**
+ * A way to another Task from the reader that is no reference in what is read (a reply's slip in History opens its
+ * Task as the conversation's does): the step it leaves keeps where the reader was, and marks no reference on Back, not
+ * even one followed from there before.
+ */
+export function followAway(follow: () => void) {
+  const task = useViewStore.getState().selected;
+  navigate(() => {
+    if (task && shownInReader(useViewStore.getState()) === task) pendingReference = { task };
+    follow();
+  });
+}
 /** A reference followed belongs to one intent's step alone, whether it takes one or not. */
 export function takeFollowedReference() {
   const followed = pendingReference;
@@ -132,7 +144,7 @@ function keepPlaceLeft(prior: HistoryEntry, leaving: ReaderPlace, followed: Retu
   const reference = followed?.task === leaving.task ? followed : null;
   const kept = prior.readerPosition && samePlace(prior.readerPosition, leaving) ? prior.readerPosition : null;
   const read = readerScroll && samePlace(readerScroll, leaving) ? readerScroll : null;
-  const from = reference ? { referenceId: reference.referenceId, occurrence: reference.occurrence }
+  const from = reference ? reference.referenceId === undefined ? {} : { referenceId: reference.referenceId, occurrence: reference.occurrence }
     : read?.referenceId !== undefined ? { referenceId: read.referenceId, occurrence: read.occurrence }
     // Read nothing new, only rows opened or closed: the step's own reference stands with its pixel.
     : !read && kept?.referenceId !== undefined ? { referenceId: kept.referenceId, occurrence: kept.occurrence } : {};

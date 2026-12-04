@@ -115,10 +115,11 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * The one rule for when a record may stand in another's row: everything a row says of it is the same, beyond its words
  * and who it is between: the note on it, whom it asks and how that ended, the state it set as its colour says it
  * (reportTone: a stop under a done's words is not a second done), whether it was taken in, what it was written
- * after, and the result it came back with. The fold guard compares its body first. Only its time differs, and the folded row says that.
+ * after, for a request or an answer the words of yours it was passed on of (a reply tells those on its slips), and the
+ * result it came back with. The fold guard compares its body first. Only its time differs, and the folded row says that.
  */
 const details = ({ report }: Said) => ([report.note ?? null, report.askedTo ?? null, report.released ?? null,
-  report.userQuestion ?? false, report.changed ?? null, reportTone(report), report.by ?? null, report.answers ?? null, report.quote ?? null, report.answerText ?? null,
+  report.userQuestion ?? false, report.changed ?? null, reportTone(report), report.by ?? null, report.answers ?? null, report.kind === 'request' || report.kind === 'answer' ? report.message ?? null : null, report.quote ?? null, report.answerText ?? null,
   !!report.consumedBy?.length, report.causes?.map(cause => [cause.taskId, cause.id]) ?? null]);
 /** A wait keeps its own row, as does a member's Run end that can be shown by its job. */
 const settled = (report: ReportEvent) => !report.pinned && !report.question && !report.runId && !report.finish &&
@@ -240,8 +241,8 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
  * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
  *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
- *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, the work an instruction passed
- *   on asked for, another Task it names);
+ *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, another Task it
+ *   names);
  * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
  *   carried on), the open row is the same words under the same head: nothing more;
  * - with a body (a report's, an instruction's, an answer's, the Coordinator's reply, your words to it), only when the
