@@ -86,10 +86,12 @@ impl Connecting {
     }
 
     pub async fn responds(&self, url: &Url) -> bool {
-        // A redirect or login response is an available server. The webview
-        // follows redirects and owns authentication, cookies, and rendering.
+        // Probe with the same method as a page navigation. Some servers serve
+        // GET requests even when a proxy or route rejects HEAD.
+        // Only the response headers matter here. The webview owns redirects,
+        // authentication, cookies, and rendering.
         self.http
-            .head(url.clone())
+            .get(url.clone())
             .send()
             .await
             .is_ok_and(|response| !response.status().is_server_error())
@@ -179,6 +181,41 @@ pub fn loopback_origin(input: &str) -> Option<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    #[test]
+    fn opens_a_server_that_serves_the_page_but_rejects_head()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let url = Url::parse(&format!("http://{}/workspace", listener.local_addr()?))?;
+        let server = std::thread::spawn(move || -> io::Result<()> {
+            let (mut socket, _) = listener.accept()?;
+            socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut lines = BufReader::new(&mut socket).lines();
+            let request = lines.next().transpose()?.unwrap_or_default();
+            for line in lines {
+                if line?.is_empty() {
+                    break;
+                }
+            }
+            let status = if request.starts_with("GET /workspace ") {
+                "200 OK"
+            } else {
+                "503 Service Unavailable"
+            };
+            write!(
+                socket,
+                "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+        });
+
+        let connection = Connecting::new(Target::Address(url.clone()))?;
+        let responds = tauri::async_runtime::block_on(connection.responds(&url));
+        assert!(responds, "the server responds to a page request");
+        server.join().expect("test server thread")?;
+        Ok(())
+    }
 
     #[test]
     fn clearing_a_saved_address_restores_automatic_discovery() -> io::Result<()> {
