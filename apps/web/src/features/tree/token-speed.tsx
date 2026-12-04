@@ -14,7 +14,7 @@ import { useServerSettings } from "@/data/queries";
 import { agentKind } from "@/domain/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
@@ -192,16 +192,11 @@ const totalKey = (tops: readonly Task[]) => (data: WorkspaceData, now: number) =
 function SpeedHelp({ bars }: { bars: boolean }) {
   const { t } = useTranslation("tree");
   // Centred on the capitals of the words before it (CapCentred), in a row that lines its words up on their baseline.
-  return <CapCentred><Popover>
-    <PopoverTrigger data-speed-help aria-label={t("speed.help")} onClick={event => event.stopPropagation()}
-      className={cn("relative inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40")}>
-      <Icon name="help" className="size-3.5" /></PopoverTrigger>
-    <PopoverContent align="end" className="w-64 p-3 text-xs font-normal" onClick={event => event.stopPropagation()}>
-      <p className="m-0">{t("speed.helpSpeed")}</p>
-      {bars && <p className="m-0 mt-1">{t("speed.helpBars")}</p>}
-      <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
-    </PopoverContent>
-  </Popover></CapCentred>;
+  return <CapCentred><HelpTip label={t("speed.help")} trigger={{ "data-speed-help": true }}>
+    <p className="m-0">{t("speed.helpSpeed")}</p>
+    {bars && <p className="m-0 mt-1">{t("speed.helpBars")}</p>}
+    <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
+  </HelpTip></CapCentred>;
 }
 
 /**

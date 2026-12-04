@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { contextPercent, type ContextView } from "@alpacawork/contract/agent-context";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HelpTip } from "@/components/ui/tip";
 import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 import { compactionCut } from "@alpacawork/contract/run";
 import { contextFigure, type TaskConversations } from "@/domain/context";
@@ -110,11 +111,7 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
   return <div data-conversation-list className="mt-2 border-t border-rule pt-2 text-xs">
     <div className="flex items-center gap-1">
       <p className="m-0 font-medium text-muted">{t("context.conversations")}</p>
-      <Popover>
-        <PopoverTrigger aria-label={t("context.help")} onClick={event => event.stopPropagation()}
-          className="relative inline-flex size-5 cursor-pointer before:absolute before:-inset-3 before:content-[''] items-center justify-center rounded-full text-muted outline-none pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
-          <Icon name="help" className="size-4" /></PopoverTrigger>
-        <PopoverContent side="top" className="w-64 p-3 text-xs" onClick={event => event.stopPropagation()}>
+      <HelpTip label={t("context.help")} side="top">
           {/* Each term with the mark it has in the list and History, then what the list's figures are. */}
           <dl data-conversation-help className="m-0 grid gap-2">
             <div><dt className="flex items-center gap-1 font-medium"><Icon name="reload" className="size-3.5 text-conversation" />{t("context.change.compacted")}</dt>
@@ -123,8 +120,8 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
               <dd className="m-0 mt-0.5">{t("context.helpNew")}{" "}
                 <a href={LOST_IN_CONVERSATION} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">{t("context.source")}</a></dd></div>
           </dl>
-          <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("context.helpFigures")}</p></PopoverContent>
-      </Popover>
+          <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("context.helpFigures")}</p>
+      </HelpTip>
     </div>
     {/* What the compactions took out, the one figure that says what they were worth, read first. */}
     {total !== null && <div data-conversation-cut className="mt-2">
