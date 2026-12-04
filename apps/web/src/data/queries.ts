@@ -465,6 +465,17 @@ export function useTaskReadState(root: string, id: string, reports: boolean) {
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.fetching === b.fetching && a.refreshing === b.refreshing && a.view === b.view
     && a.viewSettled === b.viewSettled, [root, id, reports]);
 }
+/** The active Reader owns the view acquisition; sending only reads its qualified question. */
+export function useReaderUserQuestion(root: string, id: string | undefined, questionId: string | null | undefined) {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id || !questionId) return;
+    const { assessment, view } = taskReadState(client, root, id);
+    if (!assessment.project || !view) return;
+    const document = isWrittenRead(view) ? view.earlier : view;
+    return document?.questions.find(each => each.id === questionId && each.destination.kind === 'user');
+  }, Object.is, [root, id, questionId]);
+}
 /** One empty list for every Task without files, so a reader of them sees the same list from read to read. */
 const NO_FILES: TaskDetail["files"] = [];
 /** A Task's files as a read holds them: a written document's own, else those of the view it was written over. */

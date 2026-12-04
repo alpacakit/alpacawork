@@ -2,7 +2,7 @@ import type { CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { mutateInput } from './editor/draft';
 import { useSendGrace } from '@/data/send-grace';
 import { useQueryClient } from '@tanstack/react-query';
-import { useServerTasks, serverTasksFor, useReaderPeople, readerPeopleFor } from '@/data/queries';
+import { useServerTasks, serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
 import { coordinatorWriteBasis } from '@/data/coordinator';
 import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
@@ -19,7 +19,7 @@ import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, 
 import { userTurn } from '@alpacawork/contract';
 import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
-import { useTaskDetail, useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
+import { useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { CoordinatorStatus } from './CoordinatorStatus';
 import { attachmentsOf } from '@/domain/attachments';
@@ -69,9 +69,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const workspace = useWorkspaceStore();
   const client = useQueryClient();
   const serverTasks = useServerTasks();
-  const operation = editableIntent(draft.entry.values, draft.doc);
-  const retryMeaning = operation.kind === 'intent' ? operation.intent : null;
-  const retryPeople = useReaderPeople(retryMeaning?.task ?? null);
   // Selected, not read once: the input is memoized and must be drawn again for another workspace.
   const root = useWorkspaceSelector(data => data.info.root);
   // What each request sent from here may retire in the reader, captured at its press; a recovered one has none.
@@ -196,16 +193,19 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     if (!current?.values.requestId || pendingInput(entries, root, draft.key) || !canSend || !conversation || !hasContent(doc, attached)) return "rejected";
     const operation = editableIntent(current.values, doc);
     if (operation.kind === 'invalid') { sendError(t('forms:reportForm.chooseAgain')); return 'rejected'; }
-    const source = operation.kind === 'intent' ? (serverTasksFor(client) ?? []).find(task => task.id === operation.intent.task) : null;
-    const sourcePeople = source ? readerPeopleFor(client, root, source.id, retryPeople) : retryPeople;
-    // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
-    if (operation.kind === 'intent' && (!source || !canSendWrites(coordinatorWriteBasis({ intent: operation.intent })) || !explicitRetry && (source.hash !== operation.intent.expectedTaskHash
-      || !sameTurn(readerTurn(source), operation.turn)
-      || operation.intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision))) {
-      sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
+    let retryIntent: SentIntent | null = null;
+    if (operation.kind === 'intent') {
+      const { intent, turn } = operation;
+      const source = serverTasksFor(client)?.find(task => task.id === intent.task);
+      const sourcePeople = source && readerPeopleFor(client, root, source.id);
+      // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
+      if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
+        source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
+        || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) {
+        sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
+      }
+      retryIntent = explicitRetry ? retryReaderIntent(intent, source, sourcePeople) : intent;
     }
-    const retryIntent = operation.kind === 'intent' && source
-      ? explicitRetry ? retryReaderIntent(operation.intent, source, sourcePeople) : operation.intent : null;
     // Staying, the card answered is kept out of the submission's departure: it is neither stamped nor left.
     const card = useSitting.getState().card, stays = way === 'input' && !swipesOnSend();
     // Its choices retain their original question and shown versions for the coordinator to interpret.
@@ -270,10 +270,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, [canPost]);
   const revision = useReaderSend(state => state.revision);
   // The card's open question as read, fixed when asked.
-  const { detail: cardDetail, assessment: cardAssessment } = useTaskDetail(cardTask);
-  const cardPeople = useReaderPeople(cardTask?.id ?? null);
   const cardQuestion = cardTask && userTurn(cardTask.ball)?.questionId;
-  const cardAsked = cardQuestion && cardAssessment.project ? cardDetail?.questions.find(each => each.id === cardQuestion && each.destination.kind === 'user')?.decide : undefined;
+  const cardAsked = useReaderUserQuestion(root, cardTask?.id, cardQuestion)?.decide;
   const readiness = canSend && activeCard ? readerSendReadiness(draft.doc, serverTasksFor(client) ?? [], cardAsked === undefined ? null : decideOf(cardAsked)) : null;
   const answerTasks = readiness?.ready ? activeCard!.taskId : '';
   const missing = readiness?.missing ?? null;
