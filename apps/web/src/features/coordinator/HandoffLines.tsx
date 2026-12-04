@@ -53,14 +53,19 @@ export function HandoffLines({ handoff, quiet, apart = false }: { handoff: Hando
  * Coordinator's answer in the conversation and at the head of what it passed on in the Task's History, so the one act
  * reads the same in both; it says the word the History row says (a request, or an answer to a question).
  */
-const SlipWords = ({ task, answer }: { task: string; answer?: boolean }) => {
+/**
+ * What a slip says. `own`: it went to the Task being read, in whose History its owner is named by role, as the rows
+ * name it, not by a number to be matched against the Task open; elsewhere it names the Task.
+ */
+const SlipWords = ({ task, answer, own = false }: { task: string; answer?: boolean; own?: boolean }) => {
   const { t } = useTranslation("reader");
-  return <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t(answer ? "turns.slip.answer" : "turns.slip.to", { task })}</span></>;
+  const key = own ? answer ? "turns.slip.ownAnswer" : "turns.slip.ownTo" : answer ? "turns.slip.answer" : "turns.slip.to";
+  return <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t(key, { task })}</span></>;
 };
 /** `bare`: in a History row, its words and mark alone, with no ground of its own: the row's ground is its ground, so
  * pointing at the row neither hides it nor lights a box in the box. */
-export const TaskSlip = ({ task, answer, quiet = false, bare = false }: { task: string; answer?: boolean; quiet?: boolean; bare?: boolean }) =>
-  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} /></span>;
+export const TaskSlip = ({ task, answer, own, quiet = false, bare = false }: { task: string; answer?: boolean; own?: boolean; quiet?: boolean; bare?: boolean }) =>
+  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true }>; quiet: boolean }) {
@@ -87,17 +92,18 @@ function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true
 /**
  * History's slip under the Coordinator's reply: what it passed on of your words to one Task, pressed to read under itself
  * what the Task was told (`children`), as the conversation's slip is. With nothing told kept, it is a slip that does not
- * open. History keeps whether it is `open`, as it does a row's. `onOpen`: the way to the Task it went to, when that is
- * not the Task being read.
+ * open. History keeps whether it is `open`, as it does a row's. `own`: it went to the Task being read, which it names
+ * by its owner and has no way to; else `onOpen` is the way to the Task it went to.
  */
-export function ReplySlip({ task, answer, open, onToggle, onOpen, children }: { task: string; answer?: boolean; open: boolean; onToggle: () => void; onOpen?: () => void; children?: ReactNode }) {
+export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children }: { task: string; answer?: boolean; open: boolean; onToggle: () => void; children?: ReactNode }
+  & ({ own: true; onOpen?: undefined } | { own: false; onOpen: () => void })) {
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
     <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
       {children
         ? <button type="button" aria-expanded={open} onClick={onToggle}
           className={cn(SLIP, "text-muted", REACH, "hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
-          <SlipWords task={task} answer={answer} /><DisclosureChevron open={open} /></button>
-        : <TaskSlip task={task} answer={answer} />}
+          <SlipWords task={task} answer={answer} own={own} /><DisclosureChevron open={open} /></button>
+        : <TaskSlip task={task} answer={answer} own={own} />}
       {onOpen && <OpenTask task={task} quiet={false} onOpen={onOpen} />}
     </div>
     {children && <DisclosureBody open={open} className="w-full">
