@@ -685,7 +685,7 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
-      "all": "全部检查（{{n}} 项）",
+      "others": "其他检查（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
@@ -708,7 +708,7 @@
       "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
       "log": "历史",
-      "more": "另有 {{n}} 项",
+      "more": "还有 {{n}} 项",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
@@ -733,7 +733,7 @@
       "title": "检查",
       "turn": {
         "ok": "通过 {{n}}",
-        "unchanged": "无新增"
+        "none": "没有新增检查"
       },
       "unchecked": "未检查 {{n}}",
       "uncounted": {
