@@ -116,6 +116,7 @@
       "cannot_manage_runs_from_inside_sandbox": "サンドボックス内からRunを管理できません",
       "cannot_read_repair_file_before_editing": "{{name}}を読み取れません。編集する前にファイルを修復してください",
       "cannot_start_new_conversation_while_run_unfinished": "終了していないRunがある間は新しい会話を開始できません",
+      "checklist_unsettled": "{{task}}はまだ完了にできません。チェックの {{items}} が未確認か NG です。確かめてください。直せない・確かめられない項目は、進め方を利用者に尋ねてください",
       "checkpoint_has_queued_instruction": "次回を新規にする前に、届いている指示を処理してください。",
       "checkpoint_requires_owner_report": "会話の引き継ぎを保存できるのは責任者の報告だけです。",
       "checkpoint_requires_running_responsible": "引き継ぎは、実行中の現在の責任者が保存してください。",

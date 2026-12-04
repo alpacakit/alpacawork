@@ -1,4 +1,4 @@
-import { checklistSubmission } from './checklist-events.js';
+import { assertChecklistSettled, checklistSubmission } from './checklist-events.js';
 import { currentReview } from '@alpacawork/contract';
 import { sourceDecision } from './result-decisions.js';
 import { directionReason } from './action-reasons.js';
@@ -125,6 +125,8 @@ export class TaskReportService {
     }
     // Finishing needs every required field: checked on the values the report itself leaves, never on a partial write.
     if (intent.code === 'report_done' && !replayed) assertRequiredValues(tx.store.connection, path, task.id, written ?? task.values);
+    // Only a Run reports done, and only with its checklist settled; a person ends a Task by confirming or stopping it.
+    if (intent.code === 'report_done' && !replayed) assertChecklistSettled(tx.store.connection, task.id);
     reportState(tx, { ...report, runId: caller.kind === 'run' ? caller.runId : null, state, intent: intent.code,
       title: input.title, description: input.description, estimateMinutes: input.estimateMinutes,
       urgentReason: input.urgent, values: input.values, written, reason, reasonInput,
