@@ -50,7 +50,7 @@ export function TaskStats({ taskId }: { taskId: string }) {
     : offline ? <ReadNote kind="absent" /> : <RegionSkeleton shape="stats" />;
   // The other choice's figures stand, faded, until its own are read.
   const waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
-  return <div ref={box} data-run-stats className="pb-6 text-sm">
+  return <div ref={box} data-run-stats className="pb-6">
     <Seg label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} />
     {waiting && all.isError ? <ReadFailure className="mt-3" error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} />
       : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}>
@@ -84,9 +84,10 @@ const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRun
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
   return <div className="mt-3 flex flex-col gap-5">
     <section className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3"><h3 className={`${TITLE} pb-1.5`}>{t("turns.stats.models")}</h3><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.time")}</span><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.tokens")}</span><span />
-      <ul className={`${ROW} m-0 list-none p-0`}>{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}
-        <li data-stats-total className={`${ROW} items-baseline border-t border-line py-2 font-semibold text-ink`}><span className="min-w-0">{t("turns.stats.total")}<span className="pl-2 font-normal text-soft tabular-nums"><Rising value={stats.runs} say={count => t("turns.stats.runsTimes", { count })} /></span></span>
-          <span className={NUMBER}><Said of="time" /><Worked taskId={taskId} ended={stats.ms} below={below} /></span><span className={NUMBER}><Said of="tokens" /><Tokens value={sum(stats.tokens)} /></span></li></ul></section>
+      {/* The whole first, read before what it is made of. */}
+      <ul className={`${ROW} m-0 list-none p-0`}><li data-stats-total className={`${ROW} items-baseline border-t border-line py-2 font-semibold text-ink`}><span className="min-w-0">{t("turns.stats.total")}<span className="pl-2 font-normal text-soft tabular-nums"><Rising value={stats.runs} say={count => t("turns.stats.runsTimes", { count })} /></span></span>
+          <span className={NUMBER}><Said of="time" /><Worked taskId={taskId} ended={stats.ms} below={below} /></span><span className={NUMBER}><Said of="tokens" /><Tokens value={sum(stats.tokens)} /></span></li>
+        {models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
     <TokenParts tokens={stats.tokens} />
     {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className={`grid gap-x-6 gap-y-5 narrow:grid-cols-1 ${stats.skills.length && stats.mcp.length ? "grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
     <p className="m-0 text-micro text-soft">{[t("turns.stats.ended"), ...notes].join(" ")}</p></div>;
@@ -99,7 +100,7 @@ function Said({ of }: { of: "time" | "tokens" }) {
   const { t } = useTurnWords();
   return <span className="sr-only">{t(`turns.columns.${of}`)} </span>;
 }
-const TITLE = "m-0 min-w-0 font-semibold text-ink";
+const TITLE = "m-0 min-w-0 text-md font-semibold text-ink";
 /** A share of the most, as the bars beside names say it. */
 const Share = ({ of, most }: { of: number; most: number }) => <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-rule"><i className="block h-full rounded-full bg-option-param opacity-60" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%` }} /></span>;
 
@@ -139,7 +140,7 @@ function UseList({ kind, list }: { kind: "skill" | "mcp"; list: TaskRunStats["sk
   if (!list.length) return null;
   const most = Math.max(1, ...list.map(each => each.calls)), rest = list.length > SHOWN + 1 ? list.length - SHOWN : 0;
   const row = (each: TaskRunStats["skills"][number]) => <li key={each.name} className="grid w-full grid-cols-[minmax(0,1fr)_72px_2.5rem] items-center gap-2 border-t border-rule py-1.5"><span className="min-w-0 break-words text-ink">{each.name}</span><Share of={each.calls} most={most} /><span className="text-right tabular-nums"><Rising value={each.calls} /></span></li>;
-  return <section><h3 className="m-0 mb-1.5 flex items-center gap-1 font-semibold text-ink"><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-1 font-normal tabular-nums text-soft">{t("turns.stats.times", { count: calls(list) })}</span></h3>
+  return <section><h3 className="m-0 mb-1.5 flex items-center gap-1 text-md font-semibold text-ink"><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-1 font-normal tabular-nums text-soft">{t("turns.stats.times", { count: calls(list) })}</span></h3>
     <ul className="m-0 list-none p-0">{(rest ? list.slice(0, SHOWN) : list).map(row)}</ul>
     {rest > 0 && <><DisclosureBody open={whole}><ul className="m-0 list-none p-0">{list.slice(SHOWN).map(row)}</ul></DisclosureBody>
       <button type="button" aria-expanded={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }} className="group/row flex min-h-8 w-full items-center justify-between border-t border-rule text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">{whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })}<DisclosureChevron open={whole} /></button></>}</section>;

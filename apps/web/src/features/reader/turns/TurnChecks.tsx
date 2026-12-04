@@ -35,21 +35,18 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
  * counts, each drawn and opened as the checklist draws it: what it left NG, then still to check, then what passed in it
  * with when and what was said. What stayed passed from an earlier request is not counted, nor listed.
  */
-/**
- * The count's line, a little into the room over it (the opening body clips what goes past its top): its words stand
- * close under the title. On a phone its press reaches down into the room under it as well.
- */
-const FOLD = "mb-2 -mt-1 min-h-7 text-xs";
+/** The count's line: a row of the checklist's folders' height, so it is pressed as they are. */
+const FOLD = "flex min-h-9 items-center text-xs narrow:min-h-11";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const list = useContext(ChecklistOf);
   const [open, setOpen] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
-  if (!list || !counted) return <p data-turn-check-fold className={`${FOLD} flex items-center`}><TurnCheckCount checks={checks} /></p>;
+  if (!list || !counted) return <p data-turn-check-fold className={`m-0 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
-  return <div data-turn-check-fold className={FOLD}>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className="group/row relative flex min-h-7 items-center gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:after:absolute narrow:after:inset-x-0 narrow:after:top-0 narrow:after:-bottom-2 narrow:after:content-['']">
+  return <div data-turn-check-fold>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1">
+    <DisclosureBody open={open}><ul className="m-0 mb-2 list-none rounded-md bg-well px-3 py-1">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
       {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}</ul></DisclosureBody>

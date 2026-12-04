@@ -114,7 +114,6 @@ test('analysis trace, findings and at answer one task\'s timeline over HTTP in t
       const step = trace.spans.find(span => span.kind === 'step');
       assert.deepEqual(step && [step.run, step.step, step.from, step.to], [run, 0, instant(10), instant(40)]);
       assert.equal(trace.breakdown.categories.reduce((sum, part) => sum + part.ms, 0), trace.breakdown.wall);
-      assert.equal(trace.url, `/?task=${task}&tab=analysis`);
       // Pages follow one another in time order and together hold every span and mark once.
       const ids: string[] = [];
       let cursor: string | null = null, pages = 0;
@@ -138,7 +137,6 @@ test('analysis trace, findings and at answer one task\'s timeline over HTTP in t
 
       const findings = analysisFindingsViewSchema.parse(await read('findings', { task, threshold: 'queue-wait=0.001' }));
       assert.equal(findings.rules.set, 'experimental');
-      for (const finding of findings.findings) assert.ok(finding.url.includes(`finding=${encodeURIComponent(finding.id)}`));
       await read('findings', { task, threshold: 'rework=1' }, 400);
 
       const at = analysisAtViewSchema.parse(await read('at', { task, at: instant(20) }));

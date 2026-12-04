@@ -42,8 +42,6 @@ export function openScreenLink(href: string) {
  * before (a link opened afresh), the tab is kept and the reader shows the task pane if it is empty.
  */
 function validPane(value: string | null, task: string | null): ReaderPane {
-  // The Stats tab stands where the task's Analysis tab was: a link to that opens it.
-  if (value === "analysis") value = "stats";
   return task && (value === "files" || value === "about" || value === "stats") ? value : "task";
 }
 
@@ -188,7 +186,7 @@ function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them). Only full/partial mode belongs to the URL.
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "width", "tab", "path", "q", "image", "view", "event", "at", "finding", ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "width", "tab", "path", "q", "image", "view", "event", ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   const full = !!task && navigation.full;
   if (navigation.project) setUrlValue("project", navigation.project, url);

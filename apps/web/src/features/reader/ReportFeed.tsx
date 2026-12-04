@@ -73,7 +73,7 @@ import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personK
 import { TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
-import { TurnWordsScope, useTaskMarks } from "./turns/task-facts";
+import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
 import { ChecklistOfTask, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
@@ -179,8 +179,7 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: FeedProps) {
   const { t } = useTranslation("reader");
-  const { t: ui } = useTranslation("ui"), { t: peopleWords, i18n } = useTranslation("people");
-  const words = useMemo(() => ({ reader: t, ui, people: peopleWords, locale: i18n.language }), [t, ui, peopleWords, i18n.language]);
+  const words = useFeedWordSet();
   const root = useWorkspaceInfo(info => info.root);
   const historyOptions = resources.history(root, task.id);
   const history = useTaskHistory(root, task.id);

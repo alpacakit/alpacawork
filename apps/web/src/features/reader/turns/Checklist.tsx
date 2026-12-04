@@ -36,10 +36,11 @@ export const TaskChecklist = memo(function TaskChecklist({ taskId, last }: { tas
   const failure = <ReadFailure className="mt-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   // What is held is older than what History says, and reading it again failed: the counts may no longer hold.
   const behind = read.isError && read.data?.of !== last;
-  return <section data-checklist className="mt-type-section first:mt-0">
-    <h3 className="m-0 flex flex-wrap items-baseline gap-x-3 text-md font-semibold">{t("turns.checklist.title")}{list && <span className="text-xs font-normal text-soft"><Tally summary={list.summary} /></span>}</h3>
+  // The room over it is its heading's, as over the page's other headings: a line of the heading's own height.
+  return <section data-checklist>
+    <h3 className="mt-type-section mb-0 flex flex-wrap items-baseline gap-x-3 text-md font-semibold [section:first-child>&]:mt-0">{t("turns.checklist.title")}{list && <span className="text-xs font-normal text-soft"><Tally summary={list.summary} /></span>}</h3>
     {list ? <>{behind && failure}
-      <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1 text-sm">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} senders={list.senders} tagged={madeMarked(list)} />)}</ul></>
+      <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} alone={list.groups.length === 1} senders={list.senders} tagged={madeMarked(list)} />)}</ul></>
       : read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}
   </section>;
 });
@@ -66,12 +67,13 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
-function Folder({ group, senders, tagged }: { group: Group; senders: Senders; tagged: boolean }) {
+/** `alone`: the only folder, whose count is the heading's already. */
+function Folder({ group, alone, senders, tagged }: { group: Group; alone: boolean; senders: Senders; tagged: boolean }) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      <span className="flex-none font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span></div>
+      {!alone && <span className="flex-none font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
 }
 

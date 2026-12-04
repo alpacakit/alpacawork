@@ -164,9 +164,13 @@ const SHAPES = {
   // The Task's figures on its Stats page: the choice of what they count, then their table by model.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-6 flex h-6 items-center"><Bar className="h-3 w-16" /><Bar className="ms-auto h-3 w-24" /></div>
-    {[0, 1, 2].map(row => <div key={row} className="flex h-14 items-center gap-3 border-t border-rule"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-16 flex-none" /></div>)}</div>,
+    <div className="flex h-9.5 items-center border-t border-line"><Bar className="h-3.5 w-20" /><Bar className="ms-auto h-3.5 w-24" /></div>
+    {[0, 1, 2].map(row => <div key={row} className="border-t border-rule py-2.5"><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-16 flex-none" /></div>
+      <Bar className="mt-1.5 h-1 w-full rounded-full" /><Bar className="mt-3 h-3.5 w-2/3" /></div>)}</div>,
   // The Task's checklist on its Context page: a line for each check, its mark then its words.
-  checklist: () => <div className="space-y-3 border-y border-rule py-3">{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-2"><Bar className="size-4 flex-none rounded-full" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
+  // Its folder's line, then its checks' lines at their own heights.
+  checklist: () => <div className="border-y border-rule py-1"><div className="flex h-9 items-center narrow:h-11"><Bar className="h-3.5 w-28" /></div>
+    {[0, 1, 2].map(row => <div key={row} className="flex h-8 items-center gap-2 pl-3 narrow:h-11"><Bar className="size-4 flex-none rounded-full" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).

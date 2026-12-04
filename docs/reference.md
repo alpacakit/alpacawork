@@ -207,8 +207,7 @@ a record carries its first line. The rules:
 - `idle`: a stretch this long with nothing running, queued, asked or in review in the task or under it; at: its start, durationMs: its length.
 
 An `instruction` mark's `label` is what its sender said it was (`kind`, and `fixes` for a fix), or `null` when it was sent with none.
-`url` in the answers of `analysis trace`, `analysis findings` (and each finding) and `analysis at` is the screen's address
-of the same scene, a path relative to the screen: the Task's Analysis tab at an instant (`at`) or on a finding (`finding`). `analysis changes` takes the scope and days of `analysis tasks`. Its
+`analysis changes` takes the scope and days of `analysis tasks`. Its
 changes need the Runs' condition records and compare each agent's Runs in the order they started; `runs.recorded`
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
