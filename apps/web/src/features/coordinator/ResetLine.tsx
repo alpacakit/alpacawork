@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { ON_DISC, ON_RAIL } from "@/components/ui/timeline-mark";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tip } from "@/components/ui/tip";
 import { readResetMemo, type CoordinatorReset } from "@/data/coordinator";
 import { recordFailure } from "@/lib/notify";
 import { messageTime } from "./message-time";
@@ -32,25 +32,29 @@ export function ResetLine({ reset }: { reset: CoordinatorReset }) {
 
 /** The memo handed over, read once its line asks for it: as it was at the reset, with when it was last written. */
 function MemoLink({ reset }: { reset: CoordinatorReset }) {
-  const { t, i18n } = useTranslation("ui");
+  const { t } = useTranslation("ui");
   const [memo, setMemo] = useState<Memo | null>(null);
   const read = () => {
     if (memo?.state === "reading" || memo?.state === "read") return;
     setMemo({ state: "reading" });
     readResetMemo(reset.id).then(value => setMemo({ state: "read", memo: value }), error => { recordFailure(error, "coordinator reset memo"); setMemo({ state: "failed" }); });
   };
-  return <Popover onOpenChange={open => { if (open) read(); }}>
+  return <Tip data-coordinator-reset-memo-text align="start" collisionPadding={8} className="w-[min(32rem,calc(100vw-1rem))] max-w-none p-3"
+    onOpenChange={open => { if (open) read(); }} body={<MemoText memo={memo} />}>
     {/* Its press reaches 12px past its words, so a finger finds it without the row growing. */}
-    <PopoverTrigger data-coordinator-reset-memo className="relative cursor-pointer whitespace-nowrap rounded-sm text-ink underline decoration-line underline-offset-3 outline-none before:absolute before:-inset-3 before:content-[''] hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ink/40">
+    <button type="button" data-coordinator-reset-memo className="relative cursor-pointer whitespace-nowrap rounded-sm text-ink underline decoration-line underline-offset-3 outline-none before:absolute before:-inset-3 before:content-[''] hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ink/40">
       {t("coordinatorCard.reset.memo")}
-    </PopoverTrigger>
-    <PopoverContent data-coordinator-reset-memo-text side="bottom" align="start" collisionPadding={8} className="w-[min(32rem,calc(100vw-1rem))] p-3 text-sm">
-      {memo?.state === "read" && memo.memo ? <>
-        <p className="m-0 text-xs text-muted">{t("coordinatorCard.reset.memoTitle", { time: messageTime(memo.memo.updatedAt, i18n.language) })}</p>
-        <p className="m-0 mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{memo.memo.text}</p>
-        <p className="m-0 mt-2 text-xs text-muted">{t("coordinatorCard.reset.memoAfter")}</p>
-      </> : <p role="status" className="m-0 text-muted">{memo?.state === "failed" ? t("coordinatorCard.reset.memoFailed")
-        : memo?.state === "read" ? t("coordinatorCard.reset.memoNone") : t("coordinatorCard.reset.memoReading")}</p>}
-    </PopoverContent>
-  </Popover>;
+    </button>
+  </Tip>;
+}
+
+/** The memo's words in its open box, or where reading them stands. */
+function MemoText({ memo }: { memo: Memo | null }) {
+  const { t, i18n } = useTranslation("ui");
+  return memo?.state === "read" && memo.memo ? <>
+    <p className="m-0 text-xs text-muted">{t("coordinatorCard.reset.memoTitle", { time: messageTime(memo.memo.updatedAt, i18n.language) })}</p>
+    <p className="m-0 mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{memo.memo.text}</p>
+    <p className="m-0 mt-2 text-xs text-muted">{t("coordinatorCard.reset.memoAfter")}</p>
+  </> : <p role="status" className="m-0 text-muted">{memo?.state === "failed" ? t("coordinatorCard.reset.memoFailed")
+    : memo?.state === "read" ? t("coordinatorCard.reset.memoNone") : t("coordinatorCard.reset.memoReading")}</p>;
 }

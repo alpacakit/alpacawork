@@ -11,7 +11,7 @@ import { MarkShape, type MarkKind, type MarkTone } from "@/components/ui/timelin
 import { TONE } from "@/components/ui/tone";
 import { FINISH_MARK, STOP_MARK } from "@/domain/report-events";
 import { useTimeView } from "@/state/time-view";
-import { TimeTipPopover } from "./time-tip";
+import { Tip } from "@/components/ui/tip";
 import type { FinishWords } from "@/domain/finish-words";
 import { isHand, type Segment, type TaskHistory, type TimeEvent } from "@/domain/time-history";
 import { formatCalendarDate, formatClock, sameCalendarDay } from "@/domain/time";
@@ -962,7 +962,7 @@ export function Lane({ line, marks, scale, level, now, finish, turnFrom, onPick,
 
 /**
  * The band's words for one row, pressed (a click, Enter or Space) to open what they mean in the reader's words, as the
- * row's other times are (TimeTipPopover); never the strip's own press under it. Its hit area is the row's height over
+ * row's other times are (Tip); never the strip's own press under it. Its hit area is the row's height over
  * its words, so a press need not land on a glyph, and its focus ring stays inside a phone's short strip. It keeps the
  * page's pointer rule: while another tip is open, a press on it only closes that tip, as on the row's other times.
  */
@@ -971,7 +971,7 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
   const heading = t("status.tip.report");
   const k = textScale();
   const width = futureLabelWidth(words, k);
-  return <TimeTipPopover heading={heading} body={<p>{long}</p>}>
+  return <Tip data-time-tip heading={heading} body={<p>{long}</p>}>
     <g data-future-tip role="button" tabIndex={0} aria-label={`${heading}: ${long}`}
       className="group/future cursor-pointer outline-none"
       onClick={(event) => event.stopPropagation()}
@@ -987,7 +987,7 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
           over ? "fill-ink font-medium" : "fill-muted")}>
         <FutureText words={words} /></text>
     </g>
-  </TimeTipPopover>;
+  </Tip>;
 }
 
 /** The visible words and width of the shared future band; only drawn rows contribute to its width. */

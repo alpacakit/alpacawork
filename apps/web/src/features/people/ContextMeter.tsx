@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { contextPercent, type ContextView } from "@alpacawork/contract/agent-context";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HelpTip, Tip } from "@/components/ui/tip";
 import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 import { compactionCut } from "@alpacawork/contract/run";
 import { contextFigure, type TaskConversations } from "@/domain/context";
@@ -63,7 +62,6 @@ function ContextFigures({ words }: { words: ReturnType<typeof useContextWords> }
  */
 export function ContextMeter({ context, press, conversations }: { context: ContextView; press: boolean; conversations?: TaskConversations }) {
   const { t } = useTranslation("people");
-  const [open, setOpen] = useState(false);
   const words = useContextWords(context);
   const { figure, label } = words;
   // Working lines stand their figures in one column: as wide as the widest, set right.
@@ -71,20 +69,20 @@ export function ContextMeter({ context, press, conversations }: { context: Conte
   if (!press) return <span data-context-meter title={label} aria-label={label} className="inline-flex items-center gap-1 text-xs">{face}</span>;
   // The line under it opens and closes on a press: the meter's own press stops there. Its hover and touch room reach
   // past its face (negative margins), so the figure stands where an unpressable meter's would.
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger data-context-meter aria-label={label} title={label} onClick={event => event.stopPropagation()}
-      onKeyDown={event => event.stopPropagation()}
-      className="relative z-1 -mx-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 text-xs outline-none pointer-fine:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:-my-3.5 narrow:min-h-11">
-      {face}
-    </PopoverTrigger>
-    <PopoverContent align="end" className={cn("p-3 text-sm", conversations?.changes.length ? "w-80" : "w-64")} onClick={event => event.stopPropagation()}>
+  return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")} onClick={event => event.stopPropagation()}
+    body={<>
       <p className="m-0 text-xs font-medium text-muted">{t("context.title")}{figure.percent !== null && ` ${percentText(figure.percent)}`}</p>
       <ContextFigures words={words} />
       {figure.waiting && <p className="m-0 mt-2 text-xs text-muted">{t("context.compacted")}</p>}
       {figure.open && <p className="m-0 mt-2 text-xs text-muted">{t("context.setWindow")}</p>}
       {conversations && conversations.changes.length > 0 && <ConversationList conversations={conversations} />}
-    </PopoverContent>
-  </Popover>;
+    </>}>
+    <button type="button" data-context-meter aria-label={label} title={label} onClick={event => event.stopPropagation()}
+      onKeyDown={event => event.stopPropagation()}
+      className="relative z-1 -mx-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 text-xs outline-none pointer-fine:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:-my-3.5 narrow:min-h-11">
+      {face}
+    </button>
+  </Tip>;
 }
 
 /**
@@ -110,11 +108,7 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
   return <div data-conversation-list className="mt-2 border-t border-rule pt-2 text-xs">
     <div className="flex items-center gap-1">
       <p className="m-0 font-medium text-muted">{t("context.conversations")}</p>
-      <Popover>
-        <PopoverTrigger aria-label={t("context.help")} onClick={event => event.stopPropagation()}
-          className="relative inline-flex size-5 cursor-pointer before:absolute before:-inset-3 before:content-[''] items-center justify-center rounded-full text-muted outline-none pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
-          <Icon name="help" className="size-4" /></PopoverTrigger>
-        <PopoverContent side="top" className="w-64 p-3 text-xs" onClick={event => event.stopPropagation()}>
+      <HelpTip label={t("context.help")} side="top">
           {/* Each term with the mark it has in the list and History, then what the list's figures are. */}
           <dl data-conversation-help className="m-0 grid gap-2">
             <div><dt className="flex items-center gap-1 font-medium"><Icon name="reload" className="size-3.5 text-conversation" />{t("context.change.compacted")}</dt>
@@ -123,8 +117,8 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
               <dd className="m-0 mt-0.5">{t("context.helpNew")}{" "}
                 <a href={LOST_IN_CONVERSATION} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">{t("context.source")}</a></dd></div>
           </dl>
-          <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("context.helpFigures")}</p></PopoverContent>
-      </Popover>
+          <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("context.helpFigures")}</p>
+      </HelpTip>
     </div>
     {/* What the compactions took out, the one figure that says what they were worth, read first. */}
     {total !== null && <div data-conversation-cut className="mt-2">
