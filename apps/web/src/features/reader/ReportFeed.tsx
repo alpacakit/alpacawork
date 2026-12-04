@@ -63,8 +63,8 @@ import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } 
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
-import { TaskSlip } from "@/features/coordinator/HandoffLines";
-import { dialogueRows, feedTurns, meetAbove, replyKey, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
+import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -577,21 +577,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
-  const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} onWork={showWork} flash={flash?.key === row.key}
+  const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
-  // What was asked for your words: open, an instruction says where its work is read; this opens that work and brings it into view.
-  const showWork = useCallback((turnKey: string) => {
-    openWork(turnKey, EVERYONE);
-    const work = feedList.current?.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(turnKey)}"]`);
-    if (!work) return;
-    // Focus goes with the eye, so the keys and a screen reader go on from the work, not from the row left behind; the light
-    // below shows where, so no ring stays round the card.
-    if (!work.hasAttribute("tabindex")) work.setAttribute("tabindex", "-1");
-    work.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
-    // Once there, its edge lights for a moment, as a row a jump lands on does (lightRow), keeping its own ground.
-    scrollReport(work, "start", () => work.animate([{ outline: "2px solid color-mix(in oklab, var(--ink) 40%, transparent)" }, { outline: "2px solid transparent" }], { duration: 1800 }));
-  }, [openWork]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
    * A turn's records, replies and work in their places on the rail (FeedDays' plan). While the card of the work going
@@ -604,8 +592,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       const joins = { hands: place.hands, fed: place.fed, apart: at > 0 && !place.hands, above: at === 0 ? above : placeTint(places[at - 1]!, carded) };
       if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} place={joins} />
         : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...joins} {...work!} hang={end} />;
-      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, answers: false, workTurn: null, verdicts: null, endAbove: false, figures: null });
-      return item(place.row, { ...joins, reply: false, passed: place.passed, answers: place.answers, workTurn: place.passed && turn.head ? turn.key : null,
+      if (place.part === "reply") return item(place.row, { ...joins, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
+      return item(place.row, { ...joins, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
         verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0 } : null });
     });
   };
@@ -871,31 +859,33 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, p
     {/* After the record, so it lights them (RAIL_FULL). */}
     <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && a.workTurn === b.workTurn
+}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed)
   && a.verdicts === b.verdicts && a.endAbove === b.endAbove && sameSpan(a.figures, b.figures) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
-  && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle && a.onWork === b.onWork);
+  && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
 type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 /**
  * Where a row stands in its turn. `hands`/`fed`: whether it handed what it says to the row right above it, and whether the
  * row right under it handed it what it says; `apart`: it starts a new exchange under another row of its turn; `above`: the
  * colour the rail ends in right above it (RailLine). `reply`: the Coordinator's reply of a dialogue, on its own row over your words. `passed`: an instruction the Coordinator passed
- * on of your words, with `workTurn` the turn whose work it opens. `verdicts`: the turn whose verdicts stand under it.
+ * on of your words, on a row of its own where no reply tells it; `handed`: on a reply, what was passed on of the words it
+ * answers, each opened from its slip as in the conversation. `verdicts`: the turn whose verdicts stand under it.
  * `endAbove`: what ended it (your confirmation, or your answer to it) stands right above it, so it does not say it
  * again. `figures`: the turn it ended (its key, when it was asked and whether it has work), whose time and tokens it
  * says under its words (TurnFigures).
  */
-type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
-type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void;
-  onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace>;
+type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
+type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, keyof RailPlace>;
 type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gallery, onFollow, onWork, reply, passed, answers, workTurn, verdicts, endAbove, figures }: RecordProps) {
+function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
+  // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
+  const named = useViewStore(state => handed.find(each => each.key === state.event)?.key ?? null);
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
   const { report, sameTitle: same, outcome } = row;
@@ -926,7 +916,6 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   const ends = rowEnds(row), away = ("own" in ends ? [ends.own] : ends.ends).filter(end => end.taskId && end.party !== "self");
   const elsewhere = passed && home !== task.id ? [{ id: home, title: away.find(end => end.taskId === home)?.title }]
     : away.flatMap((end, at) => away.findIndex(each => each.taskId === end.taskId) === at ? [{ id: end.taskId!, title: end.title }] : []);
-  const work = passed ? workTurn : null;
   // A row whose closed words are all its open state would show does not open (closedSaysAll, the one rule). Its words
   // are drawn up to two lines, so the rule holds only while they are not cut there: that is measured on the words
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
@@ -934,7 +923,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
   // Where the checklist stood when the request it ended was over: counted beside its figures, listed when it is opened.
   const checks = useTurnChecks(useContext(ChecklistOf), figures && { from: figures.from, to: report.at });
-  const all = closedSaysAll(row, words, !!(received || work || elsewhere.length || checks));
+  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks));
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
   const [fits, setFits] = useState<boolean | null>(null);
@@ -1006,6 +995,13 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
+    {/* The reply tells what was passed on of your words on its slips, closed or open, as the conversation does: each
+        opens what the Task was told under itself. A jump to that request lands on its slip (readerEventElement). */}
+    {handed.length > 0 && <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{handed.map(each =>
+      <div key={each.key} data-folded-report={each.key} data-history-keep={named === each.key ? each.key : undefined} className="w-full">
+        <ReplySlip task={each.report.taskId} answer={carriesAnswer(each)} named={named === each.key}
+          onOpen={each.report.taskId !== task.id ? () => onFollow(each.report.taskId) : undefined}>
+          <RecordBody report={each.report} {...context} /></ReplySlip></div>)}</div>}
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
@@ -1021,8 +1017,8 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
         </RecordBody>}
       {checks && <TurnCheckList checks={checks} />}
       {/* Where it leads (an instruction's work, its Task) or that it was taken in: a line of its own under what it says. */}
-      {(received || work || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
-        {(work || elsewhere.length > 0) && <RowWays workTurn={work} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} />}</div>}
+      {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
+        {elsewhere.length > 0 && <RowWays elsewhere={elsewhere} onFollow={onFollow} />}</div>}
       {row.older.length > 0 && <RowFold label={t("reportFeed.row.older", { n: row.older.length })} holds={row.older.map(each => each.key)}>
         <ol className="m-0 list-none p-0">{row.older.map(each => {
           const copied = recordCopy(each);
@@ -1109,15 +1105,13 @@ function RowFold({ label, holds, children }: { label: string; holds?: string[]; 
 }
 
 /**
- * Open, a row leads on: an instruction to the work it asked for, and any row to each other Task it names (the one it came
- * from, the one it went to). That Task is followed as any task reference in the row is (followReference: Back reopens this row
+ * Open, a row leads on to each other Task it names (the one it came from, the one it went to). That Task is followed as any task reference in the row is (followReference: Back reopens this row
  * and marks the way taken).
  */
-function RowWays({ workTurn, elsewhere, onWork, onFollow }: { workTurn: string | null; /** Each other Task it names, with its title, said in the way's label. */ elsewhere: readonly { id: string; title?: string }[]; onWork: (turn: string) => void; onFollow: (id: string) => void }) {
+function RowWays({ elsewhere, onFollow }: { /** Each other Task it names, with its title, said in the way's label. */ elsewhere: readonly { id: string; title?: string }[]; onFollow: (id: string) => void }) {
   const { reader: t } = useFeedWords();
   const openWords = (way: { id: string; title?: string }) => way.title ? t("reportFeed.row.openTask", { task: `${way.id} ${way.title}` }) : undefined;
   return <div className="flex flex-wrap gap-x-4 text-xs">
-    {workTurn && <button type="button" data-instruction-work onClick={() => onWork(workTurn)} className={WAY}>{t("turns.instructionWork")}<Icon name="right" className="size-3" /></button>}
     {elsewhere.map(way => <button key={way.id} type="button" data-row-open data-task-reference={way.id} title={openWords(way)} aria-label={openWords(way)} onClick={event => followReference(event.currentTarget, way.id, () => onFollow(way.id))} className={WAY}>
       {t("reportFeed.row.openTask", { task: way.id })}<Icon name="right" className="size-3" /></button>)}</div>;
 }
