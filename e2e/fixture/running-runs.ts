@@ -96,6 +96,8 @@ export async function runningRuns() {
   return {
     root, project, busy: busy.id, single: single.id, queuedOnly: queuedOnly.id, asked: asked.id, crowded: crowded.id,
     busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
+    /** When a Run started, for a page clock set to a working time. */
+    startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
     close: () => { for (const id of [...locks.keys()]) release(id); store.close(); rmSync(root, { recursive: true, force: true }); },
   };
 }

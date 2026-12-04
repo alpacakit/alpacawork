@@ -308,8 +308,11 @@ export function RowEnd({ task, childCount, id, timeApart, className }: { task: T
 export function RowTime({ id, task }: { id?: string; task: Task }) {
   return <span id={id} data-row-time className={cn(ROW_TIME_SLOT, "flex-none self-center pr-2 text-xs")}><StatusTime task={task} /></span>;
 }
-/** The row end's time's slot: as wide as a time of two figures ("12時間"), so the speed column stands still. */
-const ROW_TIME_SLOT = "inline-block min-w-[3.25em] text-right";
+/**
+ * The row end's time's slot: its words as wide as a time of two figures in any language ("12時間", "59 min"), so the speed
+ * column stands still. The width is the words' own (box-content): the right padding beside them is not taken from it.
+ */
+const ROW_TIME_SLOT = "inline-block box-content min-w-[3.25em] text-right";
 
 /**
  * The heading's room over the rows' times (RowTime): the heading has no time of its own, and beside a narrow list it
