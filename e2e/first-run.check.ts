@@ -42,7 +42,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(setup.locator("h1")).toHaveText("Idioma y tema");
     await setup.locator("[data-setup-language]").selectOption("en");
     await expect(setup.locator("h1")).toHaveText("Language and theme");
-    await setup.locator('[data-setup-theme="dark"]').click();
+    await setup.locator('[data-theme-option="dark"]').click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await setup.locator("[data-setup-next]").click();
     await expect(setup.locator('[data-setup-step="agents"]')).toHaveAttribute("aria-current", "step");

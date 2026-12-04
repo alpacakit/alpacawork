@@ -164,6 +164,9 @@
   /* A named row is tinted, not picked: quieter than the hover a row takes, so the open row and the states lead. The
      dark ground is near black, where the same tint all but vanishes, so it keeps its own step below. */
   --mention: color-mix(in oklch, var(--changed) 6%, var(--bg));
+  /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
+  --badge-strength: 6%;
+  --turn-badge-strength: 8%;
   /* What stays pressed (a switch that is on, as the reader's pin): opaque, a step from raised toward ink in either
      theme, so nothing behind shows through it and its ink keeps 4.5:1. A toast's own pressed step is from its paper. */
   --press: color-mix(in oklab, var(--ink) 22%, var(--raised));
@@ -183,6 +186,8 @@
   --soft: oklch(71.5% 0.006 260);
   --aside: var(--soft);
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
+  --badge-strength: 9%;
+  --turn-badge-strength: 14%;
   --line: oklch(35% 0.007 260);
   --lit-line: oklch(45% 0.008 260);
   --hover: oklch(30.5% 0.007 260);
@@ -278,6 +283,16 @@
   /* Over another colour, mixed where it is drawn, so a held row's grey turn (below) reaches them too. */
   --color-dim: color-mix(in oklab, var(--scrim) 20%, transparent);
   --color-dim-dialog: color-mix(in oklab, var(--scrim) 33%, transparent);
+  /* A badge a row wears for what is so under it (a Waiting row's reason): a ground laid thin over the row, so it shows
+     alike on a row at rest, pointed at or picked, deepened under a pointer. What waits on the reader is in the turn's
+     colour, the rest in ink's grey. Its words are a step toward ink, so they keep 4.5:1 on the ground over any of those
+     rows; mixed where drawn, so a held row's grey turn reaches them too. */
+  --color-badge: color-mix(in oklab, var(--ink) var(--badge-strength), transparent);
+  --color-badge-hover: color-mix(in oklab, var(--ink) calc(var(--badge-strength) + 5%), transparent);
+  --color-badge-words: color-mix(in oklab, var(--muted) 85%, var(--ink));
+  --color-turn-badge: color-mix(in oklab, var(--turn) var(--turn-badge-strength), transparent);
+  --color-turn-badge-hover: color-mix(in oklab, var(--turn) calc(var(--turn-badge-strength) + 5%), transparent);
+  --color-turn-badge-words: color-mix(in oklab, var(--turn) 75%, var(--ink));
   --color-picked: color-mix(in oklab, var(--turn) 12%, transparent);
   --color-picked-hover: color-mix(in oklab, var(--turn) 18%, transparent);
   --color-found: color-mix(in oklab, var(--turn) 15%, transparent);

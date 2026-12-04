@@ -20,7 +20,7 @@ export function SettingRow({ id, label, hint, status, error, className, children
       <Label id={`${id}-label`} htmlFor={id} className="font-normal narrow:min-w-0">{label}</Label>
       {/* Across every column the row has: a caller may give a phone's row one column. */}
       {(hint || status || error) && <div className="narrow:col-span-full narrow:row-start-2">
-        {hint && <FieldHint className="mt-type-close">{hint}</FieldHint>}
+        {hint && <FieldHint id={`${id}-hint`} className="mt-type-close">{hint}</FieldHint>}
         {status && <FieldHint role="status" className="mt-type-close">{status}</FieldHint>}
         {error && <FieldError className="mt-type-close">{error}</FieldError>}
       </div>}
