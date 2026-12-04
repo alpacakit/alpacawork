@@ -84,13 +84,13 @@
   },
   "entries": {
     "after": "Waits for",
-    "analysis": "Analysis",
     "context": "Context",
     "count_one": "{{count}}",
     "count_other": "{{count}}",
     "dependencies": "Dependencies",
     "files": "Files",
     "history": "History",
+    "stats": "Figures",
     "waiters": "Followed by"
   },
   "family": {
@@ -666,6 +666,7 @@
       "models": "Models used",
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more",
+      "none": "No Run has ended yet.",
       "output": "Output",
       "outputOf": "output {{tokens}}",
       "parts": "Tokens by kind",
@@ -728,6 +729,7 @@
     "workUnread": "Could not read the work details",
     "you": "you",
     "checklist": {
+      "all": "All checks ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -774,10 +776,6 @@
       },
       "title": "Checks",
       "turn": {
-        "kept": "{{n}} still passed from earlier requests",
-        "label": "Checks in this request",
-        "ngLabel": "Failed checks: {{n}}",
-        "none": "Nothing was checked in this request",
         "ok": "Passed {{n}}",
         "unchanged": "no rechecks"
       },

@@ -398,8 +398,7 @@ export type AnalysisUnitValues = z.infer<typeof analysisUnitValuesSchema>;
 
 /*
  * The timeline of one task (`analysis trace`), the findings read from it (`analysis findings`) and the situation at one
- * instant (`analysis at`). The screen draws its timeline from these same answers, so a person and an AI name the same
- * spans, findings and instants; `url` (a path relative to the screen) opens the same scene there.
+ * instant (`analysis at`).
  */
 const instant = z.iso.datetime({ offset: true });
 const runId = z.string().regex(/^R[1-9]\d*$/);
@@ -558,7 +557,7 @@ export const analysisTraceViewSchema = z.strictObject({
    * `waits` of `analysis task` (an open question counts even while an AI works); for a top-level task, the same numbers.
    */
   time: z.strictObject({ review: count, answer: count }), waits,
-  total: count, cursor: z.string().nullable(), url: z.string(),
+  total: count, cursor: z.string().nullable(),
 });
 const thresholdSchema = z.strictObject({ value: measurement, unit: z.enum(['minutes', 'count', 'chars']) }).nullable();
 export const analysisFindingSchema = z.strictObject({
@@ -567,7 +566,7 @@ export const analysisFindingSchema = z.strictObject({
   evidence: z.array(analysisEvidenceSchema).min(1),
   taken: takenReasonSchema.optional(),
   /** What its first record says in one line: the step's command, the question's title, or the record's first line. */
-  line: z.string().nullable(), url: z.string(),
+  line: z.string().nullable(),
 });
 export const analysisFindingsViewSchema = z.strictObject({
   head: timelineHead.extend({ from: instant, to: instant }),
@@ -577,7 +576,7 @@ export const analysisFindingsViewSchema = z.strictObject({
     /** A rule that reads step times, when no Run of the task has them. */
     skipped: z.array(z.strictObject({ rule: z.enum(analysisFindingRules), reason: z.literal('no-step-times') })),
   }),
-  findings: z.array(analysisFindingSchema), total: count, url: z.string(),
+  findings: z.array(analysisFindingSchema), total: count,
 });
 const stepAt = z.strictObject({ step: count, tool: z.string(), line: z.string(), from: instant.nullable(), to: instant.nullable() });
 export const analysisAtViewSchema = z.strictObject({
@@ -597,7 +596,7 @@ export const analysisAtViewSchema = z.strictObject({
     ...questionKindShape })),
   history: z.array(z.strictObject({ log: z.string(), task: taskIdSchema, kind: z.string(), at: instant, title: z.string().nullable() })),
   /** The task's values as they were at the instant (as `task values --at` reads them); null with the reason when not known then. */
-  values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(), url: z.string(),
+  values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(),
 });
 
 /** `analysis changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */

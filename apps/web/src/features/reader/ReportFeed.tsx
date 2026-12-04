@@ -53,7 +53,6 @@ import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
-import { countsEnded } from "@/domain/usage";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
 import { duration, easing, fadeIn, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
 import { useTimeView } from "@/state/time-view";
@@ -72,10 +71,10 @@ import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { TaskPeople, WorkingView } from "./working-context";
-import { RunStats } from "./turns/RunStats";
-import { ChecklistLine } from "./turns/ChecklistLine";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
-import { ChecklistOfTask, TurnCheckCount, TurnCheckList, TurnNgChecks } from "./turns/TurnChecks";
+import { TaskChecklist } from "./turns/Checklist";
+import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
+import { ChecklistOfTask, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -155,8 +154,6 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
   return images;
 }
 
-/** Whether a Task's row says it has ended Runs to count; one that does not say may. */
-export const hasFigures = (task: Pick<Task, "usage">) => !task.usage || countsEnded(task.usage);
 /**
  * `waitFrom`: when the wait for this feed began (the task or pane opened), so its placeholders keep that wait's time.
  * `first`: nothing of it was held then, so what is drawn takes a placeholder's place.
@@ -176,14 +173,13 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const offline = useConnection(state => state.offline), read = useRef(false);
   if (!history.isPending || offline) read.current = true;
   const ready = read.current;
-  if (!ready) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
+  if (!ready) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: FeedProps) {
   const { t } = useTranslation("reader");
-  const { t: ui } = useTranslation("ui"), { t: peopleWords, i18n } = useTranslation("people");
-  const words = useMemo(() => ({ reader: t, ui, people: peopleWords, locale: i18n.language }), [t, ui, peopleWords, i18n.language]);
+  const words = useFeedWordSet();
   const root = useWorkspaceInfo(info => info.root);
   const historyOptions = resources.history(root, task.id);
   const history = useTaskHistory(root, task.id);
@@ -586,8 +582,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
-  const figures = heads.size > 0 && hasFigures(task);
-  const versions = pages?.[0]?.figures;
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
@@ -624,7 +618,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
-      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{pages && <ChecklistLine taskId={task.id} projectId={task.projectId} last={pages[0]?.checklist} />}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
+      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
       <div data-history-head><QuestionsBar task={task} /></div>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
@@ -870,7 +864,8 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
-  // Where the checklist stood when the request it ended was over: counted beside its figures, listed when it is opened.
+  // Where the checklist stood when the request it ended was over: counted beside its figures, and opened, under its
+  // title, the count opens to the checks it counts.
   const checks = useTurnChecks(useContext(ChecklistOf), figures && { from: figures.from, to: report.at });
   const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks));
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
@@ -929,9 +924,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{checks && <TurnCheckCount checks={checks} />}</span>}
-    {/* Open to be answered, it still says how far its request checked: one short line, so the first choice stays in sight. */}
-    {open && report.question && checks && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 text-xs"><TurnCheckCount checks={checks} /></span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{!open && checks && <TurnCheckCount checks={checks} />}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -945,19 +938,17 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
       {open && copy && <HeadCopy text={copy} />}
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
+      {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
+      {checks && <TurnCheckFold checks={checks} />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
-      {/* What the request left NG comes right after what the record says, before the place to answer: read before deciding. */}
       {report.note?.description
         ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
-          {checks && <TurnNgChecks checks={checks} />}
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
-          {checks && <TurnNgChecks checks={checks} />}
           {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
         </RecordBody>}
-      {checks && <TurnCheckList checks={checks} />}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
       {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
         {elsewhere.length > 0 && <RowWays elsewhere={elsewhere} onFollow={onFollow} />}</div>}
@@ -1507,7 +1498,8 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
  * same text. The entry under the title opens it (`ReaderEntries`); it has no time.
  */
 export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
-  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} />
+  const last = useTaskMarks(task.id).checklist;
+  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} checklist={<TurnWordsScope><TaskChecklist taskId={task.id} projectId={task.projectId} last={last} /></TurnWordsScope>} />
     <BodyCopy text={() => reportCopy(taskCopy(task), task.values.context)} /></div>;
 }
 

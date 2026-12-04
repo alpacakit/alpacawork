@@ -92,14 +92,14 @@
   },
   "entries": {
     "after": "Espera a",
-    "analysis": "Análisis",
     "context": "Contexto",
-    "count_one": "{{count}}",
     "count_many": "{{count}}",
+    "count_one": "{{count}}",
     "count_other": "{{count}}",
     "dependencies": "Dependencias",
     "files": "Archivos",
     "history": "Historial",
+    "stats": "Cifras",
     "waiters": "Le siguen"
   },
   "family": {
@@ -702,6 +702,7 @@
       "more_many": "y {{count}} más",
       "more_one": "y {{count}} más",
       "more_other": "y {{count}} más",
+      "none": "Todavía no ha terminado ninguna ejecución.",
       "output": "Salida",
       "outputOf": "salida {{tokens}}",
       "parts": "Tokens por tipo",
@@ -773,6 +774,7 @@
     "workUnread": "No se pudieron leer los detalles del trabajo",
     "you": "ti",
     "checklist": {
+      "all": "Todas las comprobaciones ({{n}})",
       "clean": "sin cambios sin confirmar",
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
@@ -819,10 +821,6 @@
       },
       "title": "Comprobaciones",
       "turn": {
-        "kept": "{{n}} siguen aprobadas de solicitudes anteriores",
-        "label": "Comprobaciones de esta solicitud",
-        "ngLabel": "Comprobaciones fallidas: {{n}}",
-        "none": "En esta solicitud no se volvió a comprobar nada",
         "ok": "Aprobadas {{n}}",
         "unchanged": "sin nuevas comprobaciones"
       },

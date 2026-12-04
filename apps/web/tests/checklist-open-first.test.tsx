@@ -9,10 +9,11 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { ChecklistLine } from "@/features/reader/turns/ChecklistLine";
-import { TurnCheckList, TurnNgChecks } from "@/features/reader/turns/TurnChecks";
+import { TaskChecklist } from "@/features/reader/turns/Checklist";
+import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
+import { useViewStore } from "@/state/view-store";
 
 afterEach(() => { cleanup(); read.checklist.mockReset(); });
 
@@ -38,9 +39,7 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
   const open = group("Open", [item("openOk", "ok"), item("openOut", "excluded"), item("openUnchecked", "unchecked"), item("openNg", "ng")]);
   const all = [...settled.items, ...open.items];
   read.checklist.mockResolvedValueOnce({ summary: summary(all), senders: {}, groups: [settled, open] });
-  const { container } = render(ui(<ChecklistLine taskId="T1" projectId="P1" last="1:" />));
-  await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
-  (container.querySelector("[data-checklist] button[aria-expanded]") as HTMLButtonElement).click();
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(6));
   expect(rowWords(container)).toEqual(["openNg", "openUnchecked", "openOk", "openOut", "settledOk", "settledOut"]);
 });
@@ -50,27 +49,37 @@ const from = "2026-12-04T10:00:00Z", to = "2026-12-04T11:00:00Z";
 const sentBack = item("sentBack", "ng", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:10:00Z"), sent(2, "ng", "2026-12-04T11:30:00Z")]);
 const passed = item("passed", "ok", [added("2026-12-04T09:00:00Z"), sent(3, "ok", "2026-12-04T10:20:00Z")]);
 
-test("a record shows the checks it left NG as the checklist's rows, with what was said then rather than a count grown since", async () => {
-  const list = { summary: summary([sentBack, passed]), senders: {}, groups: [group("Screen", [sentBack, passed])] };
+const kept = item("kept", "ok", [added("2026-12-04T09:00:00Z"), sent(4, "ok", "2026-12-04T09:30:00Z")]);
+const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "ok", "2026-12-04T11:20:00Z")]);
+
+test("a record's count opens to the checks it counts, as the checklist's rows, with what was said then", async () => {
+  const items = [passed, kept, waiting, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
   const checks = turnChecks(list, from, to)!;
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnNgChecks checks={checks} /><TurnCheckList checks={checks} /></ChecklistOf.Provider>));
-  const ng = container.querySelector("[data-turn-ng]")!;
-  expect(ng.textContent).toContain("turns.checklist.turn.ngLabel 1");
-  const row = ng.querySelector("li > button") as HTMLButtonElement;
-  expect(row.textContent).toContain("ng said at 2026-12-04T10:10:00Z");
-  expect(row.textContent).not.toContain("turns.checklist.ngs");
-  row.click();
-  await waitFor(() => expect(ng.textContent).toContain("ng said at 2026-12-04T11:30:00Z"));
-  // What it left NG is said once, above; the list under it holds the rest.
-  const rest = container.querySelector("[data-turn-check-list]")!;
-  expect(rest.textContent).toContain("passed");
-  expect(rest.textContent).not.toContain("sentBack");
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={checks} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  const count = fold.querySelector(":scope > button") as HTMLButtonElement;
+  expect(count.getAttribute("aria-expanded")).toBe("false");
+  count.click();
+  await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
+  // NG first, then what it left to check, then what passed in it; what passed in an earlier request is not counted.
+  const rows = [...fold.querySelectorAll("ul > li > button:not([data-all-checks])")].map(row => row.textContent!);
+  expect(rows.map(row => row.match(/^\D*?(sentBack|waiting|passed)/)?.[1])).toEqual(["sentBack", "waiting", "passed"]);
+  expect(rows[0]).toContain("ng said at 2026-12-04T10:10:00Z");
+  expect(rows[0]).not.toContain("turns.checklist.ngs");
+  expect(fold.textContent).not.toContain("kept");
+  // Under them, the way to the whole list, with how many it holds.
+  const whole = fold.querySelector("[data-all-checks]") as HTMLButtonElement;
+  expect(whole.textContent).toBe("turns.checklist.all 4");
+  whole.click();
+  expect(useViewStore.getState().reader.pane).toBe("about");
 });
 
-test("a record whose only checks are NG ones lists them once, with no list under them", () => {
-  const list = { summary: summary([sentBack]), senders: {}, groups: [group("Screen", [sentBack])] };
+test("a record whose request checked nothing again says so, with nothing to open", () => {
+  const list = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
   const checks = turnChecks(list, from, to)!;
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnNgChecks checks={checks} /><TurnCheckList checks={checks} /></ChecklistOf.Provider>));
-  expect(container.querySelectorAll("[data-turn-ng] li").length).toBe(1);
-  expect(container.querySelector("[data-turn-check-list]")).toBeNull();
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={checks} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector("button")).toBeNull();
+  expect(fold.textContent).toContain("turns.checklist.turn.unchanged");
 });

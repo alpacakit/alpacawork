@@ -76,12 +76,12 @@
   },
   "entries": {
     "after": "待ち先",
-    "analysis": "分析",
     "context": "コンテキスト",
     "count_other": "{{count}}",
     "dependencies": "依存",
     "files": "ファイル",
     "history": "履歴",
+    "stats": "統計",
     "waiters": "後続"
   },
   "family": {
@@ -631,6 +631,7 @@
       "input": "入力",
       "models": "使用したモデル",
       "more_other": "ほか{{count}}件",
+      "none": "終わった実行はまだありません。",
       "output": "出力",
       "outputOf": "出力 {{tokens}}",
       "parts": "トークンの内訳",
@@ -684,6 +685,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
+      "all": "すべてのチェック（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -730,10 +732,6 @@
       },
       "title": "チェック",
       "turn": {
-        "kept": "前の依頼で OK のまま {{n}}件",
-        "label": "この依頼のチェック",
-        "ngLabel": "NG のチェック {{n}}件",
-        "none": "この依頼で確認したチェックはありません",
         "ok": "OK {{n}}",
         "unchanged": "再確認なし"
       },

@@ -55,7 +55,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
       </div>
       <ul>{rows.map(row => <li key={row.id} className="border-b border-rule">
         <button type="button" data-unit-row={row.id}
-          onClick={event => useViewStore.getState().openTask(row.id, { reader: true, pane: "analysis", returnTo: event.currentTarget })}
+          onClick={event => useViewStore.getState().openTask(row.id, { reader: true, pane: "task", returnTo: event.currentTarget })}
           className={cn("grid h-9.75 w-full items-center gap-x-3 rounded-sm text-start text-base hover:bg-hover", columns)}>
           <span className="text-muted">{row.id}</span>
           <span dir="auto" className="truncate">{row.title}</span>

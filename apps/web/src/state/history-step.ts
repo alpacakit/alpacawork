@@ -140,9 +140,9 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
   // The analysis's layers are the bottom of the stack; the reader's surfaces are counted over them.
   const layers = analysisSurfaces(navigation.analysis).length;
   if (navigation.analysis && depth < layers) return { ...navigation, analysis: belowLayer(navigation.analysis, depth),
-    task: null, taskAddress: null, image: null, view: null, event: null, scene: null, path: null, pane: "task" };
+    task: null, taskAddress: null, image: null, view: null, event: null, path: null, pane: "task" };
   depth -= layers;
-  if (depth <= 0) return { ...navigation, task: null, taskAddress: null, image: null, view: null, event: null, scene: null, path: null, pane: "task" };
+  if (depth <= 0) return { ...navigation, task: null, taskAddress: null, image: null, view: null, event: null, path: null, pane: "task" };
   // The surfaces over the reader the navigation shows, bottom first (`overReader`): those below `depth` stay.
   const shown = new URLSearchParams();
   for (const kind of OVER_READER) if (navigation[kind]) shown.set(kind, navigation[kind]);

@@ -5,7 +5,6 @@
     "undo": "Desfazer"
   },
   "beta": "Beta",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "IA com quem você fala no campo de mensagem: {{ai}}.",

@@ -5,7 +5,6 @@
     "undo": "撤销"
   },
   "beta": "测试版",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "在输入框对话的 AI：{{ai}}。",

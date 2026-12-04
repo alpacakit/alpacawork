@@ -193,10 +193,6 @@
   "lead": {
     "ever": "全部期间 {{value}}"
   },
-  "legend": {
-    "failedRun": "失败或中止的运行",
-    "state": "任务状态（细线）"
-  },
   "line": {
     "median": "每个的中位数",
     "perFinished": "每个结束的任务",
@@ -218,20 +214,6 @@
     "label": "显示",
     "tasks": "任务",
     "usage": "AI 使用量"
-  },
-  "mark": {
-    "answer": "回答",
-    "assigned": "负责人变更",
-    "change": "条件变更",
-    "command-stopped": "命令达上限被中止",
-    "compacted": "对话压缩",
-    "test": "测试命令",
-    "produced": "提交、拉取请求或已关联的交付物",
-    "instruction": "指示",
-    "moved": "移动",
-    "question-withdrawn": "撤回提问",
-    "report": "报告",
-    "values-changed": "值变更"
   },
   "outcome": {
     "none": "进行中",
@@ -286,15 +268,6 @@
   },
   "same": "±0",
   "sep": "・",
-  "span": {
-    "acceptQuestion": "询问是否接受结果",
-    "question": "提问",
-    "queued": "排队等待",
-    "run": "运行",
-    "step": "步骤",
-    "task-state": "{{state}}",
-    "thinking": "思考中"
-  },
   "state": {
     "doing": "进行中",
     "done": "完成",
@@ -306,29 +279,6 @@
   },
   "table": {
     "head": "{{name}}（{{unit}}）"
-  },
-  "task": {
-    "accepted": "{{times}}后接受",
-    "causesNote": "值得一看的地方（按时长排序）和你要求的修改。点按一项即可在时间线上查看那一刻。",
-    "done": "{{times}}，未经接受即完成",
-    "findings": "值得注意的地方",
-    "fixes_one": "你要求的修改 {{count}} 项（按类别）",
-    "fixes_other": "你要求的修改 {{count}} 项（按类别）",
-    "laterShare": "其中修改轮次 {{share}}",
-    "noFindings": "没有值得注意的地方。",
-    "noWords": "（未记录文字）",
-    "ofRequest": "按整个请求 {{id}} 统计",
-    "open": "{{times}}（进行中）",
-    "otherFindings_one": "其他 {{count}} 项",
-    "otherFindings_other": "其他 {{count}} 项",
-    "question": "{{task}} 的提问",
-    "reviews": "审阅",
-    "round": "第 {{n}} 轮",
-    "rounds": "每轮审阅",
-    "roundsNote": "一轮＝提交审阅前的工作加上等待你回答的时间。第 1 轮是首次工作，之后的轮次是修改。",
-    "stopped": "{{times}}后中止",
-    "time": "耗时",
-    "tokens": "Token"
   },
   "tasks": {
     "accepted": "已验收",
@@ -363,41 +313,6 @@
     "review": "等待确认",
     "total": "耗时合计",
     "you": "轮到你"
-  },
-  "timeline": {
-    "failed": "无法读取此时刻。",
-    "history": "截至此时的记录",
-    "next": "下一个事件",
-    "nextFinding": "下一处",
-    "noQuestions": "没有未答的提问。",
-    "noRuns": "没有正在运行的 AI。",
-    "noSteps": "没有记录其步骤。",
-    "now": "现在",
-    "openCount_one": "未答提问 {{count}}",
-    "openCount_other": "未答提问 {{count}}",
-    "openSince": "自 {{at}} 起",
-    "partial": "此范围只显示了一部分。放大可查看其余部分。",
-    "parts": "时间分布（共 {{time}}）",
-    "pick": "请选择上方的项目，或点按泳道",
-    "previous": "上一个事件",
-    "previousFinding": "上一处",
-    "questions_one": "未答提问 {{count}}",
-    "questions_other": "未答提问 {{count}}",
-    "reading": "正在读取此时刻…",
-    "runningCount_one": "运行中的 AI {{count}}",
-    "runningCount_other": "运行中的 AI {{count}}",
-    "runs": "正在运行的 AI",
-    "seek": "显示的时刻",
-    "since": "开始后 {{time}}",
-    "situation": "当时的情况",
-    "situationNote": "根据记录还原",
-    "stepsHidden": "放大到 4 小时以内即可看到每个步骤。",
-    "tasks": "任务",
-    "title": "时间线",
-    "toUser": "给你",
-    "whole": "全部",
-    "zoomIn": "放大",
-    "zoomOut": "缩小"
   },
   "unit": {
     "conversations_other": "个",

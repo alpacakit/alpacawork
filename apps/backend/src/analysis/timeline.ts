@@ -435,15 +435,6 @@ export function marks(records: TraceRecords): AnalysisMark[] {
   return [...result, ...changeMarks(records).filter(mark => mark.kind !== 'change' || shown.has(records.runs.find(run => run.id === mark.run)!.task))];
 }
 
-/** The screen's address of a scene: the task's timeline, at an instant or on a finding. */
-export function sceneUrl(task: string, scope: AnalysisTraceScope, scene: { at?: number | string; finding?: string } = {}) {
-  const params = new URLSearchParams({ task, tab: 'analysis' });
-  if (scope === 'subtree') params.set('scope', 'subtree');
-  if (scene.at !== undefined) params.set('at', typeof scene.at === 'number' ? iso(scene.at) : scene.at);
-  if (scene.finding) params.set('finding', scene.finding);
-  return `/?${params}`;
-}
-
 const HISTORY_LINES = 5;
 type StepAt = AnalysisAtView['runs'][number]['before'];
 const stepAt = (step: TraceStep): NonNullable<StepAt> => ({ step: step.n, tool: step.tool, line: step.line,
