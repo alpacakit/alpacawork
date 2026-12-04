@@ -64,7 +64,7 @@ test('the same words over the same body in a row are one row that holds the olde
   expect(shown[0]!.older.map(each => each.key)).toEqual([middle.key]);
   expect(shown[1]).toMatchObject({ sameTitle: true, older: [] });
   expect(shown[1]!.outcome).toEqual({ kind: 'again', question: false });
-  expect(rowTargets(shown).get(middle.key)).toBe(newest.key);
+  expect(rowTargets(shown).get(middle.key)?.key).toBe(newest.key);
   // Another kind, another Task, or a record still to be acted on is no repeat.
   expect(rows(row({ text: '別' }), row({ text: '別', kind: 'report' })).map(each => each.older.length)).toEqual([0, 0]);
   expect(rows(row({ text: '別', ...child }), row({ text: '別', taskId: 'T4', sourceTaskId: 'T4' })).map(each => each.older.length)).toEqual([0, 0]);
@@ -126,7 +126,7 @@ test('a dialogue is one row: your words to the Coordinator, its reply the body',
   expect(more).toEqual([]);
   expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator' }] });
   expect(words!.report).toMatchObject({ key: said.key, text: '聞きます', description: said.description });
-  expect(rowTargets([words!]).get(said.key)).toBe(said.key);
+  expect(rowTargets([words!]).get(said.key)?.key).toBe(said.key);
 });
 
 // A record that says anything else than the one above it keeps its row.

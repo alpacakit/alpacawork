@@ -115,13 +115,6 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     // The reference followed from here, marked once it is drawn (it is counted inside the row the URL's event names,
     // the one it was read in).
     let marked = place.referenceId === undefined;
-    const mark = () => {
-      if (marked) return;
-      const event = useViewStore.getState().event;
-      const scope = event ? readerEventElement(area, event) : area;
-      const reference = scope?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId!)}"]`)[place.occurrence ?? 0];
-      if (reference) { tint(reference, "turn", true); marked = true; }
-    };
     // It is put back when it stands where it was read, whatever else it found on the way.
     const restore = () => {
       // Only the common move owner ends restoration for a person. Late acquisition must not put them back.
@@ -131,17 +124,17 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       for (const child of area.children) sizes?.observe(child);
       // A pixel is meaningful only after the same reading target and its disclosure have come. ReportFeed owns
       // acquiring that row (also for a saved position); reaching this pixel in an earlier page is not restoration.
-      if (pane === "task") {
-        const feed = area.querySelector("[data-report-feed]");
-        if (!feed || feed.getAttribute("data-history-ready") !== "true") return;
-        const event = useViewStore.getState().event;
-        const target = event ? readerEventElement(area, event) : area;
-        if (event && !target && feed.getAttribute("data-history-exhausted") === "true") {
+      const feed = pane === "task" ? area.querySelector("[data-report-feed]") : null;
+      if (pane === "task" && feed?.getAttribute("data-history-ready") !== "true") return;
+      const event = feed || !marked ? useViewStore.getState().event : null;
+      const target = event ? readerEventElement(area, event) : area;
+      if (feed && event) {
+        if (!target && feed.getAttribute("data-history-exhausted") === "true") {
           // History exhausted this address. An absent target is a completed lookup, not a latent retry intent.
           settle(); return;
         }
-        if (event && (!target || target.closest('[data-disclosure-body][data-open="false"]')
-          || target.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'false')) return;
+        if (!target || target.closest('[data-disclosure-body][data-open="false"]')
+          || target.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'false') return;
       }
       // Acquisition can finish after the person moved. Retire the old request without moving them.
       if (placing.current !== key) {
@@ -150,7 +143,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         request.current = null; stop(); return;
       }
       area.scrollTop = place.scroll;
-      mark();
+      if (!marked) {
+        const reference = target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId!)}"]`)[place.occurrence ?? 0];
+        if (reference) { tint(reference, "turn", true); marked = true; }
+      }
       // Disclosure transitions still change where that pixel falls. Their final transitionend also retries restore.
       const unfolding = [...area.querySelectorAll<HTMLElement>("[data-disclosure-body]")]
         .some(body => body.getAnimations?.().some(animation => animation.playState === "running"));
