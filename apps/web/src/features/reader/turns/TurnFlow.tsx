@@ -24,9 +24,8 @@ const touches = (item: WorkItem, seat: string) => item.seat === seat
 const FEW = 3;
 
 /** The work uses the same rows and hand-overs as History, on the lanes of the people who did it. */
-export const TurnFlow = memo(function TurnFlow({ work: told, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: {
-  work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; jobs?: ReadonlySet<string>;
-  close?: (from: HTMLElement) => void; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow }: {
+  work: TurnWork; records: readonly HistoryRow[]; named: string | null; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
 }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
@@ -46,10 +45,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   // the whole work: neither a filter nor the lanes a width leaves room for changes it.
   const names = useMemo(() => seatNames(work.seats.filter(seat => eligible.has(seat.key)), plain), [work.seats, eligible, t]);
   const seatName = useCallback((seat: TurnSeat) => names.get(seat.key) ?? null, [names]);
-  const pick = only ?? (filter === "@jobs" ? null : filter);
-  const list = useMemo(() => items.filter(item =>
-    (filter !== "@jobs" || only || item.kind === "job") && (jobs && item.kind === "job" ? jobs.has(item.job.id) : !pick || touches(item, pick))),
-  [filter, items, jobs, only, pick]);
+  const pick = filter === "@jobs" ? null : filter;
+  const list = useMemo(() => items.filter(item => (filter !== "@jobs" || item.kind === "job") && (!pick || touches(item, pick))), [filter, items, pick]);
   const rows = useMemo(() => workRows(list, work), [list, work]);
   const bySeat = useMemo(() => new Map(work.seats.map(seat => [seat.key, seat])), [work.seats]);
   const columns = useMemo(() => {
@@ -120,10 +117,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
     const says = items.some(item => item.kind === "job" && (item.job.request !== null || item.job.report !== null));
     return { jobs: says && changes(item => item.kind === "job"), seats: work.seats.filter(seat => seat.role !== "user" && eligible.has(seat.key) && changes(item => touches(item, seat.key))) };
   }, [items, work.seats, eligible]);
-  const filters = close || filter !== "" || choices.jobs || choices.seats.length > 0;
+  const filters = filter !== "" || choices.jobs || choices.seats.length > 0;
   const orders = items.length > FEW;
   const marks = count > 1 && !folded;
-  const namedSeats = only !== null || folded;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${narrow ? PITCH.narrow : PITCH.wide}px`,
     "--lane-count": count,
@@ -137,8 +133,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
         {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
       </button>}
       {/* The last control's ground stands out past the band's edge, and its mark sits at the ground's right, under the ∨ above it. */}
-      {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={event => close(event.currentTarget)} className="-mr-2 inline-flex size-8 flex-none items-center justify-end rounded-sm pr-[5px] text-soft hover:text-ink narrow:-mr-3 narrow:size-11 narrow:pr-[9px]"><Icon name="close" className="size-3.5" /></button>
-        : filters && <Narrowing className="-mr-2" aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
+      {filters && <Narrowing className="-mr-2" aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
           <option value="">{t("turns.filter.all")}</option>{(choices.jobs || filter === "@jobs") && <option value="@jobs">{t("turns.filter.jobs")}</option>}
           {work.seats.filter(seat => choices.seats.includes(seat) || seat.key === filter).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key) ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
         </Narrowing>}
@@ -149,8 +144,8 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
         const next = (row.kind === "verdict" || row.kind === "record") ? row.verdict?.next?.job : null;
         return <WorkDetailRow key={row.key} row={row} track={track} count={count} flow={oldFirst ? "down" : "up"}
           sender={bySeat.get(row.seat ?? "")} receiver={bySeat.get(row.to ?? "")} home={row.kind === "report" ? bySeat.get(row.job.seat)?.task ?? taskId : taskId}
-          named={row.kind === "record" && named === row.row.key} namedSeats={namedSeats || unmet} reading={reading}
-          jump={next && jumpKeys.has(next) && (!jobs || jobs.has(next)) ? jump : undefined} />;
+          named={row.kind === "record" && named === row.row.key} namedSeats={folded || unmet} reading={reading}
+          jump={next && jumpKeys.has(next) ? jump : undefined} />;
       })}
     </ol></SeatNames.Provider> : <p className="m-0 py-2 text-soft">{t("turns.nothing")}</p>}
   </div>;

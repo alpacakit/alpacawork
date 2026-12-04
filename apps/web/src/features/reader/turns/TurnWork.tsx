@@ -19,7 +19,7 @@ import { TurnFlow } from "./TurnFlow";
 import { useTurnWords } from "./turn-words";
 import { TurnVerdicts } from "./TurnVerdict";
 
-/** Whether a turn's work stands open: folded (null), or open with everyone's work in it. The working card opens one seat's too. */
+/** Whether a turn's work stands open: folded (null), or open with everyone's work in it. */
 export type WorkOpen = string | null;
 export const EVERYONE = "@all";
 
@@ -80,8 +80,8 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const work = worked ? read.data?.work ?? undefined : undefined, gone = read.data?.work === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
-  /** Everyone's, or one seat's: in the card, one person's, the jobs named. */
-  const flow = useCallback((seat: string | null, jobs?: ReadonlySet<string>, shut?: (from: HTMLElement) => void) => work && task && onFollow && <TurnFlow work={work} records={records} named={named} only={seat} jobs={jobs} close={seat === null ? undefined : shut} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, task, turnKey, onFollow]);
+  /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */
+  const flow = useCallback(() => work && task && onFollow && <TurnFlow work={work} records={records} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow} />, [work, records, named, task, turnKey, onFollow]);
   return { read, work, gone, worked, near, pickAll, flow };
 }
 const NONE: readonly HistoryRow[] = [];
@@ -144,5 +144,5 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
-    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow(null)}</div></DisclosureBody></div></>;
+    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
 });
