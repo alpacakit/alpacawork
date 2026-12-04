@@ -123,51 +123,70 @@ describe('leaving the agents step', () => {
 });
 
 describe('checking the agents again', () => {
-  it('keeps the person\'s own switch through later checks, and never enables an agent that cannot take work', async () => {
-    // Grok is installed while the step is open; Claude Code's CLI is still missing, so the step keeps offering a check.
-    given.settings = { data: { hash: 'b'.repeat(64), agentsText: 'agents:\n  codex: {}\n  grok: {}\n  claude: {}\n', agents: {}, catalog: [],
-      limits: { ...DEFAULT_LIMITS } } };
+  // The step as it reads config.yaml and the check; Claude Code's CLI stays missing, so the step keeps offering a check.
+  const open = async (agentsText: string, grok: AgentAvailability['status'], shown: string) => {
+    given.settings = { data: { hash: 'b'.repeat(64), agentsText, agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } } };
     given.saved = [];
-    const check = (grok: AgentAvailability['status'], isFetching = false) =>
-      ({ data: { availability: { codex: seen('ready'), grok: seen(grok), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
-    given.status = check('not_found');
+    const check = (status: AgentAvailability['status'], isFetching = false) =>
+      ({ data: { availability: { codex: seen('ready'), grok: seen(status), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
+    given.status = check(grok);
     const step = () => <QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></QueryClientProvider>;
     const view = render(step());
     const grokRow = () => view.container.querySelector('[data-setup-agent="grok"]')!;
-    await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe('missing'));
-    const recheck = async (grok: AgentAvailability['status'], shown: string) => {
-      given.status = check(grok, true); view.rerender(step());
-      given.status = check(grok); view.rerender(step());
-      await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe(shown));
-    };
+    await waitFor(() => expect(grokRow()?.getAttribute('data-setup-agent-status')).toBe(shown));
     const grokSwitch = () => grokRow().querySelector<HTMLButtonElement>('[role="switch"]')!;
-    const toggle = async (to: 'true' | 'false') => {
-      fireEvent.click(grokSwitch());
-      await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe(to));
+    return {
+      grokOn: () => grokSwitch().getAttribute('aria-checked'),
+      recheck: async (status: AgentAvailability['status'], seenAs: string) => {
+        given.status = check(status, true); view.rerender(step());
+        given.status = check(status); view.rerender(step());
+        await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe(seenAs));
+      },
+      toggle: async (to: 'true' | 'false') => {
+        fireEvent.click(grokSwitch());
+        await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe(to));
+      },
+      next: async () => {
+        const count = given.saved.length;
+        fireEvent.click(view.container.querySelector<HTMLButtonElement>('[data-setup-next]')!);
+        await waitFor(() => expect(given.saved).toHaveLength(count + 1));
+        return parse(given.saved.at(-1)!.agents).agents;
+      },
     };
-    const next = async () => {
-      const count = given.saved.length;
-      fireEvent.click(view.container.querySelector<HTMLButtonElement>('[data-setup-next]')!);
-      await waitFor(() => expect(given.saved).toHaveLength(count + 1));
-      return parse(given.saved.at(-1)!.agents).agents;
-    };
+  };
+
+  it('keeps the person\'s own switch through later checks, and never enables an agent that cannot take work', async () => {
+    // Grok is installed while the step is open.
+    const step = await open('agents:\n  codex: {}\n  grok: {}\n  claude: {}\n', 'not_found', 'missing');
     // Not touched yet: switched on once it becomes usable.
-    await recheck('ready', 'ready');
-    expect(grokSwitch().getAttribute('aria-checked')).toBe('true');
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('true');
     // Switched off by the person: stays off through a check, and through a sign-out or an uninstall and back.
-    await toggle('false');
-    await recheck('ready', 'ready');
-    await recheck('not_found', 'missing');
-    await recheck('ready', 'ready');
-    expect(grokSwitch().getAttribute('aria-checked')).toBe('false');
+    await step.toggle('false');
+    await step.recheck('ready', 'ready');
+    await step.recheck('not_found', 'missing');
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('false');
     // Switched on, then signed out: not offered and not saved enabled while it cannot take work, back on once it can.
-    await toggle('true');
-    await recheck('signed_out', 'signedOut');
-    expect((await next()).grok.enabled).toBe(false);
-    await recheck('ready', 'ready');
-    expect(grokSwitch().getAttribute('aria-checked')).toBe('true');
-    await toggle('false');
-    const last = await next();
+    await step.toggle('true');
+    await step.recheck('signed_out', 'signedOut');
+    expect((await step.next()).grok.enabled).toBe(false);
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('true');
+    await step.toggle('false');
+    const last = await step.next();
     expect([last.codex.enabled ?? true, last.grok.enabled]).toEqual([true, false]);
+  });
+
+  it('keeps an agent config.yaml has off, untouched, off after it is briefly missing or signed out', async () => {
+    // Usable from the start and off in config.yaml; reinstalled and signed in again without touching its switch.
+    const step = await open('agents:\n  codex: {}\n  grok:\n    enabled: false\n', 'ready', 'ready');
+    expect(step.grokOn()).toBe('false');
+    await step.recheck('not_found', 'missing');
+    await step.recheck('ready', 'ready');
+    await step.recheck('signed_out', 'signedOut');
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('false');
+    expect((await step.next()).grok.enabled).toBe(false);
   });
 });

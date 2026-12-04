@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -41,34 +41,30 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     return read?.ok ? read.value : null;
   }, [loaded]);
   const rows = useMemo(() => drafts ? startAgents(drafts.agents, status.data, status.isFetching) : [], [drafts, status.data, status.isFetching]);
-  // What the checks decide for a switch the person has not touched: config.yaml's `enabled` once the check has answered,
-  // and on when it becomes usable. A switch the person moved keeps their choice while the agent can take work.
-  const [detected, setDetected] = useState<AgentSwitches>({});
+  // Each row's switch until the person moves it, decided once when the row is first seen usable: config.yaml's choice
+  // (a kind it does not list starts on only when signed in) when the first answered check found it usable, else on, as
+  // it was installed or signed in during the setup. null: first seen unusable, not decided yet.
+  const [defaults, setDefaults] = useState<Record<string, boolean | null>>({});
   const [chosen, setChosen] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
-  // What the last check that answered said of each row: a switch changes only on its way from unusable to usable.
-  const lastSeen = useRef<Record<string, StartAgent["status"]>>({});
   useEffect(() => {
     if (!drafts || status.isPending) return;
-    const seenBefore = { ...lastSeen.current };
-    for (const row of rows) if (row.status !== "checking") lastSeen.current[row.name] = row.status;
-    // A row the latest check no longer lists keeps its switch, so it comes back as the person left it.
-    setDetected(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
-      if (row.status === "checking") return [row.name, before[row.name] ?? false];
-      const was = seenBefore[row.name];
-      if (!canWork(row)) return [row.name, false];
-      // At first, config.yaml's choice; a kind it does not list starts on only when it is signed in.
-      if (was === undefined) return [row.name, row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready"];
-      // One that has just become usable (signed in, or installed, then checked again) is switched on.
-      return [row.name, canWork({ status: was }) ? before[row.name] ?? true : true];
-    })) }));
+    setDefaults(before => {
+      const next = { ...before };
+      for (const row of rows) {
+        if (row.status === "checking" || typeof next[row.name] === "boolean") continue;
+        next[row.name] = !canWork(row) ? null : row.name in next ? true
+          : row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready";
+      }
+      return next;
+    });
   }, [drafts, rows]);
-  const initialized = rows.every(row => row.status !== "checking" && lastSeen.current[row.name] !== undefined);
+  const initialized = rows.every(row => row.status !== "checking" && row.name in defaults);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
   const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
-  // One that cannot take work stays off whatever was chosen, so it is neither offered nor saved enabled.
-  const on = useMemo((): AgentSwitches => ({ ...detected, ...Object.fromEntries(rows.filter(row => canWork(row) && Object.hasOwn(chosen, row.name))
-    .map(row => [row.name, !!chosen[row.name]])) }), [detected, chosen, rows]);
+  // The person's choice over the default; a row that cannot take work now is off, so it is neither offered nor saved enabled.
+  const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
+    [rows, chosen, defaults]);
   const usable = usableAgents(rows, on);
   const first = firstAgentOf(usable, picked, loaded?.aiStack);
   // Asked here until it is answered; a changed consent version is asked again here as well.
