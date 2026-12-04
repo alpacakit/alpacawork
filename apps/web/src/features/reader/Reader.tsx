@@ -117,10 +117,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const waits = first && !waiting.current.waited;
   const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !waits ? rowDetail(task) : undefined),
     [detail, open, pane, task, history.assessment.display, waits]);
-  const { catalog } = useFieldCatalog(open);
-  // A Task its own write answered with, before its view arrives: its values as the context tab would show them.
-  const written = presentation.kind === 'written'
-    ? renderContext(presentation.earlier?.values.fields ?? DEFAULT_SCHEMA, presentation.document.values as TaskValues, shownCatalog(catalog)) : "";
   // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
   const offline = useConnection((state) => state.offline);
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
@@ -261,7 +257,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
         {presentation.kind === 'written' && !detail ? <>
-          <MarkdownBody text={written} task={null} onFollow={follow} />
+          <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={() => void retryRead()} /> : <RegionSkeleton shape="reports" />}
         </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
         : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" figures={pane === "task" && hasFigures(task)} waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
@@ -435,6 +431,14 @@ function useFocusOnOpen(open: boolean, input: OpenInput | null) {
 /** The existing main-focus boundary for reading, shared by the opening and its eventual native focus. */
 function readerFocusOpener(active: Element | null) {
   return active instanceof HTMLElement && active !== document.body && !active.closest("[data-result]");
+}
+
+/** The accepted values drawn while their full view is on its way. */
+function WrittenContext({ fields, values, onFollow }: {
+  fields: readonly string[]; values: TaskValues; onFollow: (id: string) => void;
+}) {
+  const { catalog } = useFieldCatalog();
+  return <MarkdownBody text={renderContext(fields, values, shownCatalog(catalog))} task={null} onFollow={onFollow} />;
 }
 
 /**

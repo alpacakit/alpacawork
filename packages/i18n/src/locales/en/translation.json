@@ -116,6 +116,7 @@
       "cannot_manage_runs_from_inside_sandbox": "Cannot manage runs from inside a sandbox",
       "cannot_read_repair_file_before_editing": "Could not read {{name}}. Repair the file before editing",
       "cannot_start_new_conversation_while_run_unfinished": "Cannot start a new conversation while a run is unfinished",
+      "checklist_unsettled": "{{task}} cannot be finished yet. Checklist items {{items}} are unchecked or NG. Check them, or ask the user how to proceed when one cannot be fixed or checked",
       "checkpoint_has_queued_instruction": "Handle the instruction that has arrived before starting the next run in a new conversation.",
       "checkpoint_requires_owner_report": "Only the owner's report can save the conversation handover.",
       "checkpoint_requires_running_responsible": "The current owner must save the handover while running.",

@@ -808,6 +808,14 @@
         "unchecked": "Sin comprobar"
       },
       "title": "Comprobaciones",
+      "turn": {
+        "kept": "{{n}} siguen aprobadas de solicitudes anteriores",
+        "label": "Comprobaciones de esta solicitud",
+        "ngLabel": "Comprobaciones fallidas: {{n}}",
+        "none": "En esta solicitud no se volvió a comprobar nada",
+        "ok": "Aprobadas {{n}}",
+        "unchanged": "sin nuevas comprobaciones"
+      },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
         "earlier": "No cuenta (de una ronda anterior)",

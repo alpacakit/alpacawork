@@ -6,7 +6,7 @@ import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { errorText } from "@/data/client";
-import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { TodayMarks } from "@/features/analysis/FaceSwitch";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
@@ -119,7 +119,7 @@ type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
   dated?: boolean };
 type Shared = {
   drawing: DrawingSource;
-  index: TaskIndex; people: PeopleIndex; timePeople: TimePeopleIndex | null; narrow: boolean; selected: string | null; screen: number; lead: number;
+  index: TaskIndex; people: PeopleIndex; timePeople: TimePeopleIndex | null; narrow: boolean; screen: number; lead: number;
   /** The speed column's width at the title column's end, within `lead`; 0 when there is none. Only In progress rows
    *  and their heading draw it: every other row's title runs on over its width. */
   lane: number;
@@ -166,12 +166,12 @@ const useRowTime = () => {
 
 /** The list with its time strips. */
 /** `entering`: drawn in place of the analysis just now, so its lines come in (useListEntrance). */
-export function TimeTree({ entering = false }: { entering?: boolean }) {
+export const TimeTree = memo(function TimeTree({ entering = false }: { entering?: boolean }) {
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore((state) => state.project);
   // Each list has its own reading position and holds only its own chronology.
   return <TimeTreeList key={JSON.stringify([root, project])} entering={entering} project={project} />;
-}
+});
 
 function TimeTreeList({ entering, project }: { entering: boolean; project: string | null }) {
   const { t, i18n } = useTranslation("tree");
@@ -188,10 +188,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   const inPreview = preview !== null && preview.preferred === preferred;
   if (preview && !inPreview) setPreview(null);
   const chosen = inPreview ? preview.viewMs : preferred;
-  const selected = useViewStore((state) => state.selected);
-  const readerOpen = useViewStore((state) => state.reader.open);
   const stripsAsked = useTimeView((state) => state.strips);
-  const selectedHere = readerOpen ? selected : null;
   // The home list as the server projects it for the project in view: its rows by section and each section's count.
   const home = useHomeList();
   // The page's opening time ends where its list first shows rows.
@@ -217,9 +214,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     if (finished.data) for (const page of finished.data.pages) for (const row of page.rows) ids.add(row.id);
     return ids;
   }, [finished.data]);
-  // The task open in the detail, in the project in view, is a row of Done when its list row says it is (doneRow): Done
-  // opens for it, and its page brings the row.
-  const openedDone = !!selectedHere && doneRow(index.byId.get(selectedHere));
   const finishedSentinel = useRef<HTMLDivElement>(null);
   const toggle = (fold: Fold, open: boolean) => {
     foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
@@ -279,19 +273,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       [...nodes, ...folds.flatMap(({ days }) => days.flatMap(({ rows }) => rows))].map(({ task }) => task.id)).join();
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
   }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today]);
-  // The row to reveal depends on selection. The list itself changes only if revealing it opens a fold.
-  const selectedAt = useMemo(() => {
-    if (openedDone) return { section: "done" as const, at: 0, fold: null };
-    if (!selectedHere) return null;
-    for (const section of HOME_SECTIONS) {
-      const rows = listed[section];
-      const at = rows.findIndex(({ task }) => task.id === selectedHere);
-      if (at < 0) continue;
-      const fold = daysBySection.get(section)?.find(({ days }) => days.some(day => day.rows.includes(rows[at]!)))?.fold ?? null;
-      return { section, at, fold };
-    }
-    return null;
-  }, [openedDone, selectedHere, listed, daysBySection]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -325,15 +306,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
   useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
-  // Opening a task in the detail opens its section, and its rows past the first few, for this visit; before paint, so its row
-  // is on the list with its ring. Closing the section afterwards is the reader's to do.
-  useLayoutEffect(() => {
-    if (!selectedAt) return;
-    const { section, at, fold } = selectedAt;
-    const shut = [foldOf(section), ...fold ? [fold] : []].filter((each) => !isOpen(each, { stored: foldsOpen.get(), opened }));
-    if (shut.length) setOpened((was) => new Set([...was, ...shut.map(({ key }) => key)]));
-    if (at >= (SECTION_START[section].rows ?? Infinity)) setMore((was) => was.has(section) ? was : new Set(was).add(section));
-  }, [selectedHere, selectedAt?.section, selectedAt?.fold?.key]);
   const strips = !narrow || stripsAsked;
 
   const rowNodes = tree.nodes;
@@ -438,9 +410,9 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   useListEntrance(box, entering, rowNodes.length > 0 && (!strips || axisReady && visibleIds.length > 0), lead);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => stripKeys(event, strip, showAll,
     (box.current?.getBoundingClientRect().left ?? 0) + lead + strip.screen / 2);
-  const shared = useMemo<Shared>(() => ({ drawing, index, people, timePeople, narrow, selected: readerOpen ? selected : null,
+  const shared = useMemo<Shared>(() => ({ drawing, index, people, timePeople, narrow,
     screen: strip.screen, lead, lane, strips: strips && axisReady }),
-    [drawing, index, people, timePeople, narrow, readerOpen, selected, strip.screen, lead, lane, strips, axisReady]);
+    [drawing, index, people, timePeople, narrow, strip.screen, lead, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
@@ -461,6 +433,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   return (
     <ListScroll ref={box} data-time-tree style={{ scrollPaddingTop: `calc(var(--bar-in) + ${head}px)`, ...narrow && { overscrollBehaviorY: "none" } }} tabIndex={0} onKeyDown={strips ? keys : undefined} aria-description={strips ? t("timeView.help") : undefined}
       className="isolate outline-none focus-visible:ring-1 focus-visible:ring-line">
+      <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
       <div className="sticky left-0 w-0"><BarRoom /></div>
       <div ref={sheetRef} style={{ width: lead + strip.width, "--head": `${head}px` } as CSSProperties} className="relative min-w-full">
         {strips && axisReady && !narrow && !empty && <Ground pieces={pieces} width={strip.width} now={now} lead={lead} seen={seen} />}
@@ -517,6 +490,39 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       </div>
     </ListScroll>
   );
+}
+
+/** Only a selection that needs to reveal a row changes the list's folds or how much of a section is shown. */
+function RevealReaderRow({ index, listed, daysBySection, opened, setOpened, setMore }: {
+  index: TaskIndex; listed: Record<HomeSection, Listed[]>; daysBySection: ReadonlyMap<HomeSection, DayFold<Listed>[] | null>;
+  opened: ReadonlySet<string>; setOpened: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  setMore: Dispatch<SetStateAction<ReadonlySet<HomeSection>>>;
+}) {
+  const selectedHere = useViewStore(state => state.reader.open ? state.selected : null);
+  // Done may need to fetch a page before the row is present.
+  const openedDone = !!selectedHere && doneRow(index.byId.get(selectedHere));
+  const selectedAt = useMemo(() => {
+    if (openedDone) return { section: "done" as const, at: 0, fold: null };
+    if (!selectedHere) return null;
+    for (const section of HOME_SECTIONS) {
+      const rows = listed[section];
+      const at = rows.findIndex(({ task }) => task.id === selectedHere);
+      if (at < 0) continue;
+      const fold = daysBySection.get(section)?.find(({ days }) => days.some(day => day.rows.includes(rows[at]!)))?.fold ?? null;
+      return { section, at, fold };
+    }
+    return null;
+  }, [openedDone, selectedHere, listed, daysBySection]);
+  // Opening a task in the detail opens its section, and its rows past the first few, for this visit; before paint, so its row
+  // is on the list with its ring. Closing the section afterwards is the reader's to do.
+  useLayoutEffect(() => {
+    if (!selectedAt) return;
+    const { section, at, fold } = selectedAt;
+    const shut = [foldOf(section), ...fold ? [fold] : []].filter((each) => !isOpen(each, { stored: foldsOpen.get(), opened }));
+    if (shut.length) setOpened((was) => new Set([...was, ...shut.map(({ key }) => key)]));
+    if (at >= (SECTION_START[section].rows ?? Infinity)) setMore((was) => was.has(section) ? was : new Set(was).add(section));
+  }, [selectedHere, selectedAt?.section, selectedAt?.fold?.key]);
+  return null;
 }
 
 const Rows = memo(function Rows({ nodes, shared, visibleRows }: { nodes: Node[]; shared: Shared; visibleRows: ReadonlySet<string> | null }) {
@@ -674,10 +680,8 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
     a.node.lifted !== b.node.lifted || a.node.day !== b.node.day || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
   const x = a.shared, y = b.shared;
   if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.screen !== y.screen || x.lead !== y.lead || x.lane !== y.lane || x.strips !== y.strips ||
-    (x.selected === id) !== (y.selected === id) ||
     (a.visibleRows?.has(id) ?? true) !== (b.visibleRows?.has(id) ?? true)) return false;
   // Node props and viewport membership live outside Shared and must be checked first.
-  // Selection can change the shared props without changing any input to this row's subtree.
   if (x.index === y.index && x.timePeople === y.timePeople) return true;
   // A home row's own subtree supplies its progress and rolled-up marks. A change
   // elsewhere in the index does not change its label or its strip.
@@ -723,7 +727,8 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
     || ((index.childCounts?.[task.id]?.live ?? 0) + (index.childCounts?.[task.id]?.finished ?? 0) > 0);
   const progress = summary ? summary.total > 0 ? summary : null : hasChildren ? childProgress(task.id, index) : null;
   // A computer's row takes one ground under its title and its time: the picked row's, or a thinner one while pointed at.
-  const picked = !narrow && shared.selected === task.id;
+  const selected = useViewStore(state => state.reader.open && state.selected === task.id);
+  const picked = !narrow && selected;
   const ground = picked ? "bg-row-picked-solid" : narrow ? "bg-bg" : "bg-bg group-hover:bg-row-hover-solid";
   const people = usePeopleFor(task.id, true);
   const displayLook = look;
@@ -756,7 +761,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
         }}
           style={narrow ? frozen(shared) : { ...frozen(shared), height: h }}
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
-          columnEdge(shared), narrow && shared.selected === task.id && "ring-1 ring-muted ring-inset")}>
+          columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
           {narrow ? <RowLines task={task} people={people} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}

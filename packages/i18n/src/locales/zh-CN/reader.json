@@ -715,6 +715,14 @@
         "unchecked": "未检查"
       },
       "title": "检查",
+      "turn": {
+        "kept": "{{n}} 项沿用之前请求的通过",
+        "label": "此请求的检查",
+        "ngLabel": "未通过的检查项 {{n}} 项",
+        "none": "此次请求没有重新确认任何检查",
+        "ok": "通过 {{n}}",
+        "unchanged": "无重新确认"
+      },
       "unchecked": "未检查 {{n}}",
       "uncounted": {
         "earlier": "未计入（属于之前一轮）",

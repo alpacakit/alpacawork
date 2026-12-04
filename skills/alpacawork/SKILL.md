@@ -39,7 +39,7 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Owner and member | When you start a task, send a check result, are named to review checklist items, or receive a send-back | [Checklists](references/checklist.md) |
+| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back, or get an answer that changes the direction | [Checklists](references/checklist.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 

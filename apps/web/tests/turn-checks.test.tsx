@@ -1,0 +1,63 @@
+import { expect, test } from "vitest";
+import type { TaskChecklistView } from "@alpacawork/contract";
+import { turnChecks } from "@/features/reader/turns/turn-checks";
+
+type Item = TaskChecklistView["groups"][number]["items"][number];
+const pin = { version: 1, generation: 1 };
+const sent = (kind: "ok" | "ng", at: string, uncounted: "earlier" | null = null) => ({ seq: at.length, item: 1, at, run: null, because: null, uncounted, kind,
+  detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self" as const, via: kind, note: `${kind} at ${at}` } });
+const added = (at: string) => ({ seq: 0, item: 1, at, run: null, because: null, uncounted: null, kind: "added" as const,
+  detail: { pass: "p", how: "self" as const, path: null, text: "t", source: { kind: "none" as const } } });
+const reopened = (at: string) => ({ seq: 0, item: 1, at, run: null, because: null, uncounted: null, kind: "reopened" as const, detail: pin });
+const excluded = (at: string) => ({ seq: 0, item: 1, at, run: null, because: null, uncounted: null, kind: "excluded" as const,
+  detail: { ...pin, reason: "no longer applies", trigger: "instruction" as const } });
+const item = (id: string, events: unknown[]): Item => ({ id, text: id, pass: id, how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+  status: "unchecked", ngs: 0, events } as unknown as Item);
+const list = (items: Item[]): TaskChecklistView => ({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {},
+  groups: [{ path: null, summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, items }] });
+const ids = (found: ReturnType<typeof turnChecks>) => found && { ok: found.ok.map(each => each.item.id), ng: found.ng.map(each => each.item.id),
+  unchecked: found.unchecked.map(each => each.id), kept: found.kept.map(each => each.id) };
+
+// The request was asked at 10:00 and ended with a question at 11:00.
+const from = "2026-12-04T10:00:00Z", to = "2026-12-04T11:00:00Z";
+
+test("each item is counted once, where it stood when the request ended", () => {
+  const found = turnChecks(list([
+    item("passed", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T10:30:00Z")]),
+    item("earlier", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T09:30:00Z")]),
+    item("sentBackThenReopened", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z"), reopened("2026-12-04T10:20:00Z")]),
+    item("stillNg", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z")]),
+    item("fixed", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z"), sent("ok", "2026-12-04T10:50:00Z")]),
+    item("redoneByTheChange", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T09:30:00Z"), reopened("2026-12-04T10:05:00Z")]),
+    item("setAside", [added("2026-12-04T09:00:00Z"), excluded("2026-12-04T10:15:00Z")]),
+    item("addedLater", [added("2026-12-04T11:30:00Z")]),
+    item("checkedLater", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T11:30:00Z")]),
+  ]), from, to);
+  expect(ids(found)).toEqual({ ok: ["passed", "fixed"], ng: ["stillNg"], unchecked: ["sentBackThenReopened", "redoneByTheChange", "checkedLater"], kept: ["earlier"] });
+  expect(found!.ok[1]!.event.detail.note).toBe("ok at 2026-12-04T10:50:00Z");
+});
+
+test("a result that did not count changes nothing, and a result sent with the record's own time belongs to it", () => {
+  const found = turnChecks(list([
+    item("late", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T09:30:00Z"), sent("ng", "2026-12-04T10:30:00Z", "earlier")]),
+    item("atTheEnd", [added("2026-12-04T09:00:00Z"), sent("ok", to)]),
+  ]), from, to);
+  expect(ids(found)).toEqual({ ok: ["atTheEnd"], ng: [], unchecked: [], kept: ["late"] });
+});
+
+test("a request before the checklist had any item says nothing", () => {
+  expect(turnChecks(list([item("later", [added("2026-12-04T12:00:00Z")])]), from, to)).toBeNull();
+});
+
+test("an NG the request left says what was sent with it, not with a later NG", () => {
+  const found = turnChecks(list([item("sentBack", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z"), sent("ng", "2026-12-04T11:30:00Z")])]), from, to);
+  expect(found!.ng.map(each => each.event.detail.note)).toEqual(["ng at 2026-12-04T10:10:00Z"]);
+});
+
+test("times are compared as times, whatever their offset and fraction", () => {
+  const found = turnChecks(list([
+    item("inside", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T19:30:00.492000+09:00")]),
+    item("justBefore", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T10:00:00.492000+00:00")]),
+  ]), "2026-12-04T10:00:00.989Z", to);
+  expect(ids(found)).toEqual({ ok: ["inside"], ng: [], unchecked: [], kept: ["justBefore"] });
+});

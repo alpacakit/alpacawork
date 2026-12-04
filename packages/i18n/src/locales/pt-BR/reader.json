@@ -808,6 +808,14 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "turn": {
+        "kept": "{{n}} continuam aprovadas de solicitações anteriores",
+        "label": "Verificações desta solicitação",
+        "ngLabel": "Verificações reprovadas: {{n}}",
+        "none": "Nenhuma verificação foi refeita neste pedido",
+        "ok": "Aprovadas {{n}}",
+        "unchanged": "sem novas verificações"
+      },
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {
         "earlier": "Não conta (de uma rodada anterior)",
