@@ -66,6 +66,8 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
 });
 export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
+/** The Run starts the work on an item: making it hold, fixing it or checking it. The round's OK or NG ends it. */
+export const checklistStartInput = z.strictObject(item);
 const pinned = { version, generation: revision };
 export const checklistOkInput = z.strictObject({ ...item, because, note: text, ...pinned });
 export const checklistNgInput = checklistOkInput;
@@ -113,13 +115,16 @@ export const checklistDefinitionSchema = z.strictObject({ ...storedDefinition, h
 });
 export const checklistPinSchema = z.strictObject(pinned);
 const status = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
-export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status, reason: text.optional() });
-const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }), run: z.string().nullable(), because: z.string().nullable() };
+const at = z.iso.datetime({ offset: true });
+/** `startedAt`: when the work on the item's current round started, while no OK or NG has ended it. */
+export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status, reason: text.optional(),
+  startedAt: at.optional() });
+const event = { seq: version, item: version, at, run: z.string().nullable(), because: z.string().nullable() };
 /** An event as stored, with `extra` beside it where a reader adds what it made of the event. */
 const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminatedUnion('kind', [
   z.strictObject({ ...event, ...extra, kind: z.literal('added'), detail: checklistDefinitionSchema }),
   z.strictObject({ ...event, ...extra, kind: z.literal('excluded'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
-  z.strictObject({ ...event, ...extra, kind: z.literal('reopened'), detail: checklistPinSchema }),
+  z.strictObject({ ...event, ...extra, kind: z.enum(['reopened', 'started']), detail: checklistPinSchema }),
   z.strictObject({ ...event, ...extra, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
     receivedVersion: version, receivedGeneration: revision, how,
     via: z.enum(['ok', 'ng', 'result', 'test', 'api', 'migration']), note: text.optional(),
@@ -143,8 +148,15 @@ export const checklistSubmissionSchema = z.strictObject({
   tasks: z.array(z.strictObject({ task: taskIdSchema, through: revision })), summary: checklistSummarySchema,
 });
 
+/**
+ * An event as read back: why it did not count (sent after the item was set aside, or for an earlier round of it; it
+ * stays only as history), and for the OK or NG that ended a started round, when that round started and how long it took.
+ */
+export const checklistReadEventSchema = eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable(),
+  took: z.strictObject({ from: at, ms: revision }).optional() });
+export type ChecklistReadEvent = z.output<typeof checklistReadEventSchema>;
 export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
-  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
+  events: z.array(checklistReadEventSchema), review: checklistPinSchema.nullable() });
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
   similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional(),
@@ -154,14 +166,13 @@ export const checklistAddResultSchema = checklistListSchema.extend({
 });
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
 /**
- * The screen's checklist of a Task: each item with every event sent to it, why one did not count (sent after the item
- * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
- * sent each, by its Run.
+ * The screen's checklist of a Task: each item with every event sent to it as read back, how many counted NGs it has,
+ * and the time its ended rounds took; and who sent each, by its Run.
  */
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
-  items: z.array(checklistItemSchema.extend({ ngs: revision,
-    events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
+  items: z.array(checklistItemSchema.extend({ ngs: revision, tookMs: revision.optional(),
+    events: z.array(checklistReadEventSchema) })),
 })), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
