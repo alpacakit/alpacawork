@@ -1,20 +1,34 @@
 # App de escritorio (prototipo)
 
-La app de escritorio abre la pantalla de alpacawork en su propia ventana. Tus tareas y datos siguen en el servidor de alpacawork, como hasta ahora; la app solo se conecta a ese servidor.
+La app de escritorio abre la pantalla de alpacawork en su propia ventana. Tus tareas y datos siguen en el servidor de alpacawork, como hasta ahora; la app se conecta a ese servidor.
 
 Lo habitual es abrir la pantalla en el navegador ([Abrir la pantalla](../../README.es.md#abrir-la-pantalla)). La pantalla del navegador también se puede instalar como app, con “Instalar” en Chrome o Edge o con “Añadir al Dock” en Safari ([Volver a abrir la pantalla](manage.md#volver-a-abrir-la-pantalla)). La app de escritorio de esta página es otra app distinta.
 
+Esta página es para quien compila y usa la app de escritorio. Cómo está hecha la app y cómo desarrollarla se explica en el [README para desarrolladores de la app de escritorio](../../apps/desktop/README.md) (en inglés).
+
+## Dos prototipos
+
+| | App solo de conexión | App con servidor incluido |
+|---|---|---|
+| Qué hace | Se conecta a un servidor de alpacawork en marcha | Lo mismo y, además, prepara un servidor en este PC con “Usar este equipo” |
+| Qué necesita el PC donde la usas | Un servidor preparado con `alpacawork setup` (o la URL de un servidor de otro PC) | Nada (ni Node.js ni npm) |
+| Dónde se puede compilar | Linux (x64), macOS | Linux (x64, glibc), macOS (Apple silicon) |
+| Qué genera la compilación | Un ejecutable o una .app de macOS | Un paquete Debian (.deb) en Linux y una .app en macOS |
+
 ## Estado actual
 
-- Aún no hay instaladores. Compilas la app desde el código fuente del repositorio y la inicias tú.
-- El inicio y la conexión solo se han comprobado en Linux (x64). No se ha comprobado su uso en macOS ni en Windows, ni la conexión a un servidor de otro PC.
+- Aún no hay instaladores. Compilas la app desde el código fuente del repositorio tú mismo.
+- El inicio y la conexión de la app solo de conexión solo se han comprobado en Linux (x64). No se ha comprobado su uso en macOS ni en Windows, ni la conexión a un servidor de otro PC.
+- Aún no se ha comprobado en ningún sistema operativo la compilación de la app con servidor incluido ni la preparación del servidor con “Usar este equipo”.
+- Ninguno de los dos prototipos incluye Windows, descargas firmadas ni actualización automática de la app.
 - Con el `alpacawork` publicado (0.1.11 y anteriores), la app no puede conectarse sola al servidor local. Introduce la URL del servidor (ver “Conectar” más abajo).
 
 ## Preparar
 
-1. Instala el servidor. Instala alpacawork como en [Instalar](../../README.es.md#instalar), hasta `alpacawork setup`.
-2. Instala las herramientas de compilación: Node.js 24.16 o posterior, pnpm, [rustup](https://rustup.rs/) y las bibliotecas del sistema que usa Tauri. Los paquetes que hay que instalar en Ubuntu o Debian están en el [README para desarrolladores de la app de escritorio](../../apps/desktop/README.md#prerequisites) (en inglés).
-3. Obtén el repositorio e instala sus dependencias en la raíz.
+Instala lo siguiente en el PC donde compilas. Aunque vayas a usar la app con servidor incluido en otro PC, se compila en este.
+
+1. Instala las herramientas de compilación: Node.js 24.16 o posterior, pnpm, [rustup](https://rustup.rs/) y las bibliotecas del sistema que usa Tauri. Los paquetes que hay que instalar en Ubuntu o Debian están en el [README para desarrolladores de la app de escritorio](../../apps/desktop/README.md#prerequisites) (en inglés).
+2. Obtén el repositorio e instala sus dependencias en la raíz.
 
    ```sh
    git clone https://github.com/alpacakit/alpacawork.git
@@ -22,7 +36,9 @@ Lo habitual es abrir la pantalla en el navegador ([Abrir la pantalla](../../READ
    pnpm install
    ```
 
-## Iniciar
+3. Para la app solo de conexión, instala el servidor en el PC donde la usas: instala alpacawork como en [Instalar](../../README.es.md#instalar), hasta `alpacawork setup`. La app con servidor incluido no lo necesita.
+
+## Iniciar la app solo de conexión
 
 En Linux, compila la app en la raíz del repositorio y ejecútala. La primera compilación tarda unos minutos.
 
@@ -34,6 +50,44 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 Después, basta con `./target/release/alpacawork-desktop` para iniciarla.
 
 En macOS, sigue las [instrucciones del paquete de la app](../../apps/desktop/README.md#macos-app-bundle) (en inglés).
+
+Cuando se inicie, sigue con “Conectar” más abajo.
+
+## Compilar e instalar la app con servidor incluido
+
+Ejecuta esto en la raíz del repositorio. La compilación descarga dependencias y Node.js, así que necesita conexión a la red.
+
+```sh
+pnpm --filter @alpacawork/desktop build:preview
+```
+
+El resultado queda aquí:
+
+- Linux: un .deb en `target/release/bundle/deb/`. En el PC donde la usas, instálalo con `sudo apt install ./<nombre del archivo>.deb` e inicia la app desde tu lista de aplicaciones.
+- macOS: `target/release/bundle/macos/alpacawork.app`. Muévela a la carpeta Aplicaciones y ábrela.
+
+La app incluye el servidor de alpacawork del mismo commit que el código fuente y Node.js 24 oficial.
+
+## Usar este equipo (app con servidor incluido)
+
+Si no hay ninguna conexión guardada y no hay ningún servidor en marcha en este PC, al iniciarse la app se abre “Configuración de conexión”. Elige “Usar este equipo” y la app prepara el servidor de este PC y se conecta a él:
+
+- Si hay un servidor en marcha, lo usa tal cual.
+- Si un servidor instalado antes está detenido, lo inicia.
+- Si todavía no hay ninguno, instala para tu usuario su Node.js, el servidor y las skills gestionadas, e inicia el servidor como servicio del usuario. La primera vez puede tardar unos minutos.
+
+El servidor que instala es el mismo que se instala con `alpacawork setup` en [Instalar](../../README.es.md#instalar). Dónde se guardan los datos ([Dónde se guardan los datos y qué se envía fuera](manage.md#dónde-se-guardan-los-datos-y-qué-se-envía-fuera)) y cómo se inicia el servidor tampoco cambian. El servidor sigue en marcha después de cerrar la app.
+
+Si la preparación falla, lee el mensaje de la pantalla y vuelve a elegir “Usar este equipo”; continúa desde donde se detuvo. Para conectarte a un servidor de otro PC, introduce su URL en la misma ventana (ver “Conectar” más abajo).
+
+La app no hace lo siguiente:
+
+- Instalar agentes de IA ni iniciar sesión en ellos. Instala Claude Code, Codex u otro agente e inicia sesión por tu cuenta ([Antes de empezar](getting-started.md#antes-de-empezar)).
+- Actualizar el servidor automáticamente ni sustituir un servidor que ya existe.
+
+## Usarla en otro PC
+
+Para instalar el servidor en otro PC, siguen sirviendo los pasos con npm de [Instalar](../../README.es.md#instalar). Conéctate al servidor de ese PC introduciendo su URL como en “Conectar” más abajo.
 
 ## Conectar
 
@@ -57,12 +111,14 @@ La pantalla se usa igual que en el navegador. Estas son las diferencias:
 
 - Notificaciones: no llegan notificaciones push. Mientras la app está abierta, las tareas que esperan por ti aparecen en “Por revisar” en la pantalla. Para enterarte cuando no estás, configura [Recibir notificaciones](remote.md#recibir-notificaciones) en el navegador o en el teléfono.
 - Configurar el teléfono: abre “Configuración (el engranaje) → App y teléfono” en la pantalla del navegador.
-- Actualizaciones: actualiza alpacawork como en [Actualizar](manage.md#actualizar). Eso no actualiza la app en sí; para actualizarla, actualiza el repositorio y vuelve a compilar como en “Iniciar”.
+- Actualizaciones: actualiza el alpacawork instalado con npm como en [Actualizar](manage.md#actualizar). Eso no actualiza la app en sí; para actualizarla, actualiza el repositorio y vuelve a compilarla. No se ha comprobado cómo actualizar un servidor instalado por la app con servidor incluido.
 
 ## Si no se conecta
 
 - Puedes abrir “Configuración de conexión” en cualquier momento desde el menú de la app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - “No se encontró un servidor local de alpacawork activo”: con el `alpacawork` publicado (0.1.11 y anteriores), aparece aunque el servidor esté en marcha; introduce la URL como en “Conectar”. Con una versión que se conecta sola, inicia el servidor con `alpacawork start` y elige “Usar servidor local”.
-- La ventana se queda gris y vacía: la app no llega al servidor de la URL guardada. Abre “Configuración de conexión” desde el menú e introduce la URL correcta (para el servidor de este PC, la de `localUrl`). Con una versión que se conecta sola, “Usar servidor local” también te devuelve al servidor de este PC.
-- “Se guardó la URL. Reinicia la aplicación para conectar.”: cierra la app y vuelve a iniciarla.
+- La ventana se queda gris y vacía: la app no llega al servidor de la URL guardada. Abre “Configuración de conexión” desde el menú e introduce la URL correcta (para el servidor de este PC, la de `localUrl`). Con una versión que se conecta sola, “Usar servidor local” también te devuelve al servidor de este PC. En la app con servidor incluido, este botón se llama “Usar este equipo”.
+- “No se pudo descargar Node.js o el servidor”, “No se pudo preparar el servidor en este equipo” o “No se pudo iniciar el servidor de este equipo” (app con servidor incluido): vuelve a elegir “Usar este equipo”. Si sigue fallando, introduce una URL para conectarte a otro servidor o consulta [Solución de problemas](troubleshooting.md).
+- “Otra preparación sigue en curso” (app con servidor incluido): espera a que termine la otra preparación y vuelve a intentarlo.
+- “Se guardó la conexión. Reinicia la aplicación para conectar.”: cierra la app y vuelve a iniciarla.
 - Si aún no se abre, abre la pantalla en el navegador. Para problemas del servidor, consulta [Solución de problemas](troubleshooting.md).
