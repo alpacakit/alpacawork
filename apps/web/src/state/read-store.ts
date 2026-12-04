@@ -7,7 +7,7 @@ import { taskEvents } from "../data/notice-model";
 import { queryClient } from "../data/query-client";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { indexKey } from "../data/resources";
-import { serverReadFacts, subscribeReads } from "../data/read-model";
+import { serverReadFacts, hasServerReadIndex, subscribeReads } from "../data/read-model";
 import { canSendWrites, useConnection } from "../data/connection";
 import { isAgentView } from "../lib/agent-view";
 
@@ -44,8 +44,9 @@ function showReadFailure() {
 }
 /** Retained rows of an unreadable scan are shown, never acknowledged as read: what the checkpoint receives leaves them out. */
 export function receiveServerFacts(server: ProjectedIndexDTO) {
-  const stale = new Set(server.staleIds);
-  store.getState().receive(server.root, server.tasks.filter(row => !stale.has(row.id)), server.person.notices);
+  const stale = server.staleIds.length ? new Set(server.staleIds) : undefined;
+  const tasks = stale ? server.tasks.filter(row => !stale.has(row.id)) : server.tasks;
+  store.getState().receive(server.root, tasks, server.person.notices);
 }
 export function useReadStore<T>(selector: (state: ReturnType<typeof store.getState>) => T): T {
   return useSyncExternalStore(store.subscribe, () => selector(store.getState()));
@@ -58,7 +59,7 @@ useReadStore.getInitialState = store.getInitialState;
 function readReady() {
   const notices = store.getState(), index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
   // The first baseline is not a saved checkpoint until initialization returns its revision.
-  return !!serverReadFacts(queryClient) && canSendWrites() && notices.status === 'ready' && notices.revision !== null && notices.fresh && notices.root === index?.root
+  return hasServerReadIndex(queryClient) && canSendWrites() && notices.status === 'ready' && notices.revision !== null && notices.fresh && notices.root === index?.root
     && notices.serverRevision === index?.person.notices
     && document.visibilityState === 'visible';
 }

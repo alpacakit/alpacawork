@@ -105,7 +105,6 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   const data = served(tree({ tasks: [taskFixture({ id: "T1", state: "doing", ball:userBall("limit","Llimit",iso(now-3*minute),{count:1}) }), dto({ id: "T2", state: "doing" })],
     // T1 is listed for a stop its parent cannot mend while its state is still Working: it says it is not running.
     placements: [placement], home: homeFixture([{ taskId: "T1", section: "error" }, { taskId: "T2", section: "doing" }]) }));
-  data.info.counts.home.root!.error = 1;
   render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   const still = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
   const running = row("T2").querySelector<HTMLElement>("[data-row-status]")!;

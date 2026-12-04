@@ -44,8 +44,8 @@ function encodeSlot(slot: Slot): z.infer<typeof rawSlotSchema> {
   return { ...slot, payload: readPayload(data, shareDepth(slot)).text, query: { ...slot.query, state: metadata } };
 }
 type Checkpoint = { control: Control; slots: Slot[] };
-/** This session's last commit, as stored rows. Data is weak: a collected row parses its payload again. */
-type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown }> };
+/** This session's last commit, as stored rows and their logical sizes. Data is weak: a collected row parses its payload again. */
+type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown; bytes: number }> };
 // Rows this session writes get the schema check a decode would give them, once, when written.
 const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
 // Trust: every writer advances control.revision, so while epoch and revision are still those of our last commit,
@@ -53,7 +53,11 @@ const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
 function remember(control: Control, slots: Slot[], undecodable: ReadonlySet<string>): Written {
   return { epoch: control.epoch, revision: control.revision, rows: new Map(slots.filter(slot => !undecodable.has(slot.hash)).map(slot => {
     const data = slot.query.state.data;
-    return [slot.hash, { slot: slotRecord(slot, null) as Slot, data: data !== null && typeof data === 'object' ? new WeakRef(data) : data }];
+    return [slot.hash, {
+      slot: slotRecord(slot, null),
+      data: data !== null && typeof data === 'object' ? new WeakRef(data) : data,
+      bytes: slotBytes(slot),
+    }];
   })) };
 }
 function recall(written: Written | undefined, control: Control, raw: unknown): Slot | undefined {
@@ -62,8 +66,9 @@ function recall(written: Written | undefined, control: Control, raw: unknown): S
   if (!known || known.slot.slotId !== row.slotId || known.slot.acquisitionId !== row.acquisitionId) return;
   const data = known.data instanceof WeakRef ? known.data.deref() : known.data;
   if (data === undefined) return;
-  const { slot } = known;
-  return { ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } };
+  const slot = slotRecord(known.slot, data);
+  slotSizes.set(slot, known.bytes);
+  return slot;
 }
 type Binding = { slotId?: string; acquisitionId?: string; target?: WeakRef<object>; initialPresent?: boolean; committedRefusalSerial: number };
 const bindings = new WeakMap<Query, Binding>();
@@ -133,8 +138,15 @@ function transact<T>(db: IDBDatabase, change: (held: { control: unknown; slots: 
   });
 }
 const slotRecord = (slot: Slot, data: unknown) => ({ ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } });
-// Size the index fields and their entries separately so unchanged rows share their size between updates.
-const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data), shareDepth(slot));
+// Each Slot is one snapshot. Decode and selection can budget it without encoding its metadata twice.
+const slotSizes = new WeakMap<Slot, number>();
+function slotBytes(slot: Slot): number {
+  const known = slotSizes.get(slot);
+  if (known !== undefined) return known;
+  const bytes = readDataSize(slot.query.state.data, data => slotRecord(slot, data), shareDepth(slot));
+  slotSizes.set(slot, bytes);
+  return bytes;
+}
 /** Compare every metadata field independent of property order; proven shared payloads need no serialization. */
 const sameSlot = (before: Slot | undefined, after: Slot) => before === after || !!before
   && hashKey([slotRecord(before, null)]) === hashKey([slotRecord(after, null)])

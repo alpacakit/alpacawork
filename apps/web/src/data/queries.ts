@@ -355,16 +355,38 @@ function readerPeopleView(client: QueryClient, root: string, id: string | null) 
   const presentation = id ? readerPresentation(client, root, id) : undefined;
   return presentation?.kind === 'view' ? presentation.view : presentation?.kind === 'written' ? presentation.earlier : undefined;
 }
+const noRows: never[] = [];
+function combinePeopleRows<View extends { id: string }, Listed extends { id: string }>(toListed: (row: View) => Listed) {
+  const byServer = new WeakMap<Listed[], WeakMap<View[], Listed[]>>();
+  return (view: View[] = noRows, server: Listed[] = noRows) => {
+    let byView = byServer.get(server);
+    if (!byView) { byView = new WeakMap(); byServer.set(server, byView); }
+    let rows = byView.get(view);
+    if (!rows) {
+      // A view supplies the initial order. The server supplies the value of every row it also holds.
+      const byId = new Map<string, Listed>();
+      for (const row of view) byId.set(row.id, toListed(row));
+      for (const row of server) byId.set(row.id, row);
+      rows = [...byId.values()];
+      byView.set(view, rows);
+    }
+    return rows;
+  };
+}
+const readerPlacements = combinePeopleRows(listedPlacement), readerRuns = combinePeopleRows(listedRun);
+
 /** Every reader of the same facts shares one index: each update otherwise builds it once per hook on the screen. */
 const peopleOf = new WeakMap<ProjectedIndexDTO, Map<TaskProjectedViewDTO | undefined, PeopleIndex>>();
 /** The same synchronous people projection for render and report admission. */
 export function readerPeopleFor(client: QueryClient, root: string, id: string | null, previous?: PeopleIndex): PeopleIndex {
-  const server = serverReadFacts(client), view = readerPeopleView(client, root, id);
+  return projectReaderPeople(serverReadFacts(client), readerPeopleView(client, root, id), previous);
+}
+function projectReaderPeople(server: ProjectedIndexDTO | undefined, view: TaskProjectedViewDTO | undefined, previous?: PeopleIndex) {
   const held = server && peopleOf.get(server), known = held?.get(view);
   if (known) return known;
-  const people = indexPeople({ tasks: server?.tasks ?? [],
-    placements: [...new Map([...(view?.placements ?? []).map(listedPlacement), ...(server?.placements ?? [])].map(each => [each.id, each])).values()],
-    runs: [...new Map([...(view?.runs ?? []).map(listedRun), ...(server?.runs ?? [])].map(each => [each.id, each])).values()] }, previous);
+  const people = indexPeople({ tasks: server?.tasks ?? noRows,
+    placements: readerPlacements(view?.placements, server?.placements),
+    runs: readerRuns(view?.runs, server?.runs) }, previous);
   if (server) { if (held) held.set(view, people); else peopleOf.set(server, new Map([[view, people]])); }
   return people;
 }
@@ -386,26 +408,15 @@ function useReaderPeopleOf(id: string | null, steady: boolean): PeopleIndex {
   const snapshot = () => {
     const server = serverReadFacts(client), view = readerPeopleView(client, root, id);
     if (held.current && held.current.server === server && held.current.view === view) return held.current.people;
-    const next = readerPeopleFor(client, root, id, held.current?.people);
+    const next = projectReaderPeople(server, view, held.current?.people);
     const people = steady && held.current && samePeopleApartFromWork(held.current.people, next) ? held.current.people : next;
     held.current = { server, view, people }; return people;
   };
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), snapshot);
 }
 
-/** Only read markers below this row affect its hidden-unread badge. */
-export function useReadIdsFor(id: string): ReadonlySet<string> {
-  const select = useMemo(() => {
-    let prior: { values: unknown[]; readIds: ReadonlySet<string> } | undefined;
-    return (data: { tasks: Task[]; readIds: ReadonlySet<string> }) => {
-      const values = subtree(id, data.tasks).members.flatMap((task) => [task.id, data.readIds.has(task.id)]);
-      if (prior && sameItems(prior.values, values)) return prior.readIds;
-      prior = { values, readIds: data.readIds };
-      return data.readIds;
-    };
-  }, [id]);
-  return useWorkspaceSelector(select);
-}
+/** A row redraws its unread marker only when that row's read state changes. */
+export const useIsTaskRead = (id: string) => useWorkspaceSelector(data => data.readIds.has(id));
 
 /** Shape adapter only: the normal History Query owns data, status, errors and execution. */
 export function useTaskHistory(root: string, id: string) {
