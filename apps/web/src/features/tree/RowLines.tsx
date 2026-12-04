@@ -3,7 +3,7 @@ import { isFinished } from "@alpacawork/contract/branch";
 import type { Task } from "@/data/types";
 import { Icon } from "@/components/ui/icon";
 import { CapStrut } from "@/components/ui/text-mark";
-import { TONE, useTaskLook } from "@/components/ui/tone";
+import { TONE, type useTaskLook } from "@/components/ui/tone";
 import { AwaitedNote, ReportTime, RowKindWord, RunningRuns, StatusNotes, StatusTime, TimeSlot, WaitedNote } from "./RowStatus";
 import { RowProjectTile } from "./RowProjectTile";
 import { SentArc, SentWord } from "./SentArc";
@@ -15,8 +15,9 @@ import { cn } from "@/lib/utils";
  * which takes the whole lower line; a screen reader hears the state's word, the title, then that line. The group's
  * heading says the state, so no row repeats it, and no row says the work's words: they are read in the task.
  */
-export function RowLines({ task, lifted, counts, title, unread }: {
+export function RowLines({ task, look, lifted, counts, title, unread }: {
   task: Task;
+  look: ReturnType<typeof useTaskLook>;
   /** The id of the parent of a row lifted away from it, said before its own id (quiet: only its own id takes its colour). */
   lifted: string | null;
   /** The children's progress; null when it has none. */
@@ -26,7 +27,6 @@ export function RowLines({ task, lifted, counts, title, unread }: {
   /** The unread dot, drawn in its own place at the line with the id. */
   unread: ReactNode;
 }) {
-  const look = useTaskLook(task);
   // One grid for the row. Its marks (the unread dot, the state icon) share the id's line: they sit on its baseline, centred on
   // its capitals whatever font draws it; the press lays out the marks, the line and the title on the row's columns (subgrid).
   // Its two lines (the id's, the title's) take their steps' heights and fill the phone's 48px row with 2px over and under.
