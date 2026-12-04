@@ -44,7 +44,7 @@
     "earlierFailed": "読めませんでした。",
     "earlierLimit": "これより前は読み込めません（{{limit}}件まで）",
     "earlierLimitHelp": "表示する件数の上限について",
-    "earlierLimitNote": "画面を軽く保つため、表示するのは新しい方から{{limit}}件までです。それより前のメッセージは表示されません。",
+    "earlierLimitNote": "コーディネーターのメッセージは最新の{{limit}}件のみ保持されます。それより前のメッセージは確認できません。",
     "earlierMore": "さらに前を読む",
     "earlierReading": "読み込み中…",
     "error": {

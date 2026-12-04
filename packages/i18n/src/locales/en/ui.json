@@ -45,7 +45,7 @@
     "earlierFailed": "Could not load.",
     "earlierLimit": "Can't load further back ({{limit}} messages max)",
     "earlierLimitHelp": "About the message limit",
-    "earlierLimitNote": "To keep the screen fast, only the latest {{limit}} messages are shown. Older ones are not shown.",
+    "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages can't be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {

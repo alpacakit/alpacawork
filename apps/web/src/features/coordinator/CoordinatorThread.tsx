@@ -147,8 +147,8 @@ function Outcome({ turn }: { turn: CoordinatorTurn }) {
 /* Hallmark · component: one exchange of the conversation (a message, what joined it, and its answer) · states: open (all of
  * it) · folded (the message's first two lines and the answer's first sentence; a press opens it) */
 /**
- * Why the history stops where it does, behind a small mark beside where it says so: the card opens on a press, phones
- * included, and says that the conversation is shown up to its latest COORDINATOR_HISTORY_LIMIT messages.
+ * Where the history stops, behind a small mark beside where it says so: the card opens on a press, phones
+ * included, and says that only the latest COORDINATOR_HISTORY_LIMIT messages are kept and earlier ones cannot be seen.
  */
 function HistoryLimitHelp() {
   const { t } = useTranslation("ui");

@@ -46,7 +46,7 @@
     "earlierFailed": "Não foi possível carregar.",
     "earlierLimit": "Não dá para carregar mais (máx. {{limit}})",
     "earlierLimitHelp": "Sobre o limite de mensagens",
-    "earlierLimitNote": "Para manter a tela leve, só aparecem as {{limit}} mensagens mais recentes. As anteriores não aparecem.",
+    "earlierLimitNote": "Só as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser vistas.",
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
     "error": {
