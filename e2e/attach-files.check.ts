@@ -37,6 +37,15 @@ test('coordinator attachments survive reload, open in its viewer and reach the a
   expect(answer.prompt).toContain('these two'); expect(answer.prompt).toContain('shot.png'); expect(answer.prompt).toContain('notes.txt'); expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('Note') });
 });
 
+test('words scrolled under the attachment cards stop short of them', async ({ page, runtime }) => {
+  await open(page, runtime, '?agent=1&task=T117'); await openCoordinator(page);
+  await upload(page); await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(1);
+  // The words scroll inside their own box, so its top edge is where scrolled words are cut off.
+  const clear = await card(page).evaluate(frame => frame.querySelector('[data-label-editor]')!.getBoundingClientRect().top
+    - frame.querySelector('[data-attachment]')!.getBoundingClientRect().bottom);
+  expect(clear).toBeGreaterThanOrEqual(8);
+});
+
 test('uncertain send reloads with the same ID, words, files and selection; a new share goes to the next draft meanwhile', async ({ page, runtime }) => {
   await begin(page, runtime); await input(page).fill('Fixed words'); await upload(page); await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(1);
   const sent: any[] = [];
