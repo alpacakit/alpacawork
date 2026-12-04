@@ -8,7 +8,7 @@ import { readUpdateRecord } from '../release/update-record.js';
 import { equal } from './skill-write-contract.js';
 import { installationSkillsRoot } from './setup.js';
 import { completeSetup, readSetupSkills, type SetupSkills } from './setup-skills.js';
-import type { SetupPlan } from './public-setup.js';
+import type { Installation } from './store.js';
 
 type InitialSetupState = { status: 'new' } | { status: 'resume'; locatorOnly?: true } |
   { status: 'installed'; completed?: SetupSkills };
@@ -32,8 +32,10 @@ function committedOnPort(journal: SwitchJournal, current: string | null, port: n
 }
 
 /** Read-only projection of setup ownership. Writers repeat it under the release lock. */
-export function initialSetupState(plan: SetupPlan, env: Readonly<NodeJS.ProcessEnv>): InitialSetupState {
-  const { releases, workspace, installation } = plan;
+export function initialSetupState(
+  { releases, workspace, installation }: { releases: string; workspace: string; installation: Installation | null },
+  env: Readonly<NodeJS.ProcessEnv>,
+): InitialSetupState {
   const saved = readSetupSkills(releases);
   if (installation?.service && !saved) return { status: 'installed' };
 
