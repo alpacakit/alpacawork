@@ -30,7 +30,7 @@ For an action received in the conversation, record the user's words with `--quot
 |---|---|---|
 | Save as an answer | Judge by reading the draft and the full text | `task answer --task T --question <question ID> --instruction-file - [--decision <code> …]` (no version) |
 | Done (accepting a Run's result) | — (the screen reports directly) | `task decide --task T --decision adopted --result <result from task get> --expected-task-hash <hash> --expected-placement-revision <revision>` |
-| Done (accepting a result with no Run) | — (the screen reports directly) | `task decide --task T --decision adopted --expected-task-hash <the hash shown>` (do not supply a Run) |
+| Done (accepting a result with no Run) | — (the screen reports directly) | `task decide --task T --decision adopted [--result <the result shown>] --expected-task-hash <the hash shown>` (do not supply a Run) |
 | Put a done result back to awaiting review | — | `task report --task T --state waiting --expected-task-hash <hash>` (only a done task the user requested) |
 | Fix, add or discuss (whether or not the result has a Run) | Read the words received | `task request --task T --instruction-file - [--decision <code> [--cause <code>] [--aspects <codes>] [--note <line>]] --expected-task-hash <latest hash> --expected-placement-revision <latest revision>` (an owner is required; past Run and submission IDs go in the request text as context) |
 | Hold | — (the screen reports directly) | `task report --task T --state held --expected-task-hash <hash>` |

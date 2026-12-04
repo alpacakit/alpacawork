@@ -1,6 +1,6 @@
 # Owner
 
-Read this file whole when you start and again after the conversation is compacted: it holds what applies every time. Read each file in the table below when its moment comes, and keep using what you read until the conversation is compacted rather than reading it again. Read one file per command; if a read comes back cut short (a preview, or a note that the output was saved elsewhere), read the rest before you act on it.
+This file holds what applies every time; read the files in the table below when their moment comes. Read them as the top of [the main skill](../SKILL.md) says (one file per command, the rest of a read that comes back cut short).
 
 ## Checklist for each moment
 

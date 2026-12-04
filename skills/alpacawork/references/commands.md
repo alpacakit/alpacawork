@@ -19,6 +19,7 @@ Part of the [alpacawork skill](../SKILL.md). Read it when you look for the comma
 | Assign, hand over or release an agent | `agent assign`, `agent handover`, `agent release` |
 | List unfinished Runs | `run list` |
 | Read a Run's result or stop a Run | `run get`, `run stop` |
+| Set or correct the tasks an exchange on the screen is shown under (coordinator) | `coordinator message set` |
 | Read or change personal settings (such as the language for the user) | `settings get`, `settings set` |
 | Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
