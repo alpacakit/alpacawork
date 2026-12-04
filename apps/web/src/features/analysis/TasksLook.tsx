@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { i18n } from "@alpacawork/i18n";
-import { daysBetween, decimalText, delta, format, inUnit, parts, share, shareDelta, previousName, unitOf, type Kind } from "./format";
+import { daysBetween, decimalText, delta, format, inUnit, parts, share, shareDelta, shareOf, previousName, unitOf, type Kind } from "./format";
 import { Grass } from "./charts";
 import { BreakdownTable, type Cell } from "./BreakdownTable";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -108,7 +108,6 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const acceptedBase = (i: number) => t("window.accepted", { count: at(i).counts.accepted });
   const ratio = (value: number | null, kind: Kind) => value === null ? "—" : kind === "plain" ? share(value) : format(kind, value);
   const perText = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), unitOf(kind));
-  const share_ = (part: number, whole: number) => whole ? share(part / whole) : "";
   const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
   const say: RowSay[] = [
     { name: t("tasks.finished"), total: i => format("tasks", at(i).counts.finished), list: onBin("finished", null),
@@ -121,9 +120,9 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
     { name: t("time.total"), total: i => format("hours", total_(i)), list: onBin("accepted", "lead"),
       parts: i => { const [y, a, o] = spent(i), all = total_(i);
         const day = (value: "you" | "ai" | "other", amount: number) => amount ? onBin("accepted", value) : undefined;
-        return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: share_(y, all), list: day("you", y) },
-          { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: share_(a, all), list: day("ai", a) },
-          { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: share_(o, all), list: day("other", o) }]; },
+        return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: shareOf(y, all), list: day("you", y) },
+          { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: shareOf(a, all), list: day("ai", a) },
+          { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: shareOf(o, all), list: day("other", o) }]; },
       line: { name: t("line.median"), value: i => ratio(lines.median[i]!, "hours"), base: acceptedBase } },
     { name: t("until.submits"), total: i => format("times", at(i).accepted.submits), list: onBin("accepted", "submits"),
       line: { name: t("line.perTask"), value: i => perText(lines.submits[i]!, "times"), base: acceptedBase } },
@@ -166,9 +165,9 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <Num className="" label={t("time.total")} kind="hours" value={total} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null}
           length={length} onOpen={() => open({ set: "accepted", value: "lead" })} />
         <Parts items={[
-          { color: "bg-turn", name: t("time.you"), ...part("hours", you, { set: "accepted", value: "you" }), share: share_(you, total) },
-          { color: "bg-working", name: t("time.ai"), ...part("hours", time.ai, { set: "accepted", value: "ai" }), share: share_(time.ai, total) },
-          { color: "bg-rest", name: t("time.other"), ...part("hours", time.other, { set: "accepted", value: "other" }), share: share_(time.other, total) }]}
+          { color: "bg-turn", name: t("time.you"), ...part("hours", you, { set: "accepted", value: "you" }), share: shareOf(you, total) },
+          { color: "bg-working", name: t("time.ai"), ...part("hours", time.ai, { set: "accepted", value: "ai" }), share: shareOf(time.ai, total) },
+          { color: "bg-rest", name: t("time.other"), ...part("hours", time.other, { set: "accepted", value: "other" }), share: shareOf(time.other, total) }]}
           line={{ name: t("line.median"), value: <Value small kind="hours" value={accepted.leadMedianMs} onOpen={() => open({ set: "accepted", value: "lead" })} />,
             gap: gap(accepted.leadMedianMs, acceptedBefore?.leadMedianMs ?? null, "hours") }} />
         {/* Your turn, by where you were while it waited. */}

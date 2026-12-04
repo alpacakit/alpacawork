@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
-import { OPEN, OpenMark, tip, useChoices } from "./parts";
+import { OPEN, OpenMark, tip, useChoices, useClientWidth } from "./parts";
 
 /** A cell: its number (its unit is the column's), its small window, its list; `split`: a share drawn as a small strip of its two parts. */
 export type Cell = { text: string; tip?: string; open?: () => void; split?: [number, number] };
@@ -30,17 +30,7 @@ export function BreakdownTable({ id, head, columns, rows, limit = 10, tone = "mu
   const [shown, setShown] = useState<Record<string, number>>({});
   const on = Math.min(shown[id] ?? 0, columns.length - 1);
   const narrow = useNarrow();
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const self = box.current;
-    if (!self) return;
-    const measure = () => setWidth(self.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(self);
-    return () => watch.disconnect();
-  }, [rows.length > 0]);
+  const [box, width] = useClientWidth(rows.length > 0);
   if (!rows.length) return <p className="text-soft">{t("usage.none")}</p>;
   const one = narrow || width > 0 && !holdsAll(width, columns.length);
   const sorted = [...rows].sort((a, b) => b.bar - a.bar);

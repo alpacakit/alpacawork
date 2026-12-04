@@ -17,6 +17,22 @@ import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import type { Bucket } from "./contract";
 import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
 
+/** Measure the content before paint and after a resize, observing only the mounted element. */
+export function useClientWidth(present = true) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!present || !element) return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [present]);
+  return [box, width] as const;
+}
+
 /**
  * How the analysis is drawn, kept while the page stands (not in the URL: Back does not undo them): the step of time
  * on the charts, how each look is broken down, which value the use chart draws, whether a table shows every row and

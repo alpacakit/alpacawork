@@ -3,7 +3,7 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { dayLabel, daysBetween, delta, format, tokenColumn, unitOf as unitWord, type Kind } from "./format";
+import { dayLabel, daysBetween, delta, format, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
 import { BreakdownTable } from "./BreakdownTable";
 import { cell, head, useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -182,7 +182,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
         <LaunchControls launches={launches} />
         <div className={cn("transition-opacity duration-(--motion-base)", !launches.current && "opacity-50")}><Parts items={[...launchesParts(launches, open), ...launches.shownFiltered ? [] : [{ color: "", name: t("usage.newConversations"),
           ...part("times", now.newConversations, { set: "used", value: "newConversations" }),
-          share: now.launches ? `${Math.round(now.newConversations / now.launches * 100)}%` : "" }]]}
+          share: shareOf(now.newConversations, now.launches) }]]}
           line={launches.shownFiltered ? undefined : perEntry("launches")} /></div>
       </>}>
         {/* Each bin's launches stacked by model or effort, the most used at the foot; in one colour where the series does
