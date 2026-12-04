@@ -457,6 +457,8 @@ test("each instruction opens its complete Markdown in the report column without 
   expect(document.querySelector('[data-reply-of="dialogue:T1:D1"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
   expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
+  // Pointed at, your words go ink with the rest of the row, whether or not the row has more to open.
+  expect(dialogue.querySelector("[data-row-words]")?.className).toContain("group-hover/row:text-ink");
   expect(document.querySelector("[data-report-start]")).toBeNull();
   expect(document.querySelector("[data-all-records]")).toBeNull();
 });
