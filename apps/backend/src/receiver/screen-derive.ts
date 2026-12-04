@@ -250,15 +250,14 @@ export const deriveTask: DeriveTask = (records, id) => {
 /**
  * A Task's placements and Runs as its opened view carries them: without what a Run's activity shows (the latest output,
  * its kind and tool, the Run's activity), which only the list's patches carry, so activity alone never makes a view old.
- * It carries the resolved cause for a Run that handed the request off, so the new Run can explain the handoff.
  */
 export function withoutActivity(derived: Pick<TaskDerived, 'placements' | 'runs'>): { placements: TaskViewPlacementDTO[]; runs: TaskViewRunDTO[] } {
   return { placements: derived.placements.map(placement => {
     const { lastOutputAt: _lastOutputAt, activityKind: _activityKind, toolName: _toolName, ...runtime } = placement.runtime;
     return { ...placement, runtime };
   }), runs: derived.runs.map(run => {
-    const { activity: _activity, errorCause, ...durable } = run;
-    return run.supersededBy && errorCause ? { ...durable, errorCause } : durable;
+    const { activity: _activity, errorCause: _errorCause, ...durable } = run;
+    return durable;
   }) };
 }
 

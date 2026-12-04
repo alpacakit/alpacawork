@@ -1326,8 +1326,9 @@ function TookOver({ run }: { run: ControlRunDTO }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const people = useTaskPeople(), names = useContext(AgentNames);
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
+  // The Run contract requires availability on every superseded Run.
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
-    reason: carriedOnReason(before.errorCause?.cause, t, ui) })}</span> : null;
+    reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
 }
 
 /**

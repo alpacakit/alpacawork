@@ -28,14 +28,20 @@ const failureKinds = {
 
 export const runFailureKind = (cause: RunAvailability['cause']) => failureKinds[cause];
 
-/** Classify a confirmed usage rejection from the window the provider identifies. */
-export function usageLimitAvailability(window?: Pick<LimitWindow, 'kind' | 'model' | 'resetsAt'>): RunAvailability {
-  const { kind, model, resetsAt } = window ?? {};
-  const cause = model != null ? 'model_limit' : kind === 'session' ? 'session_limit' : kind === 'weekly' ? 'weekly_limit' : 'usage_limit';
+type UsageLimit = Pick<LimitWindow, 'kind' | 'resetsAt'> & { modelScoped: boolean };
+
+export function usageLimitFromWindow({ kind, model, resetsAt }: LimitWindow): UsageLimit {
+  return { kind, modelScoped: model !== null, resetsAt };
+}
+
+/** Classify a confirmed usage rejection from the scope and window the provider identifies. */
+export function usageLimitAvailability(limit?: UsageLimit): RunAvailability {
+  const { kind, modelScoped, resetsAt } = limit ?? {};
+  const cause = modelScoped ? 'model_limit' : kind === 'session' ? 'session_limit' : kind === 'weekly' ? 'weekly_limit' : 'usage_limit';
   return { cause, ...(resetsAt ? { resetsAt } : {}) };
 }
 
-/** A later failure in the same turn supersedes an earlier one if it carries at least as much diagnostic evidence. */
+/** Prefer a typed diagnostic over a generic report, and carry forward a reset only for the same cause. */
 export function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | undefined): RunFailure | undefined {
   if (!next || !next.cause && previous?.cause) return previous;
   return next.cause && next.cause === previous?.cause && !next.resetsAt && previous.resetsAt

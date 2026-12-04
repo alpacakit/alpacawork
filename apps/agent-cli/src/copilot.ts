@@ -252,7 +252,7 @@ export class CopilotRuntime implements Runtime {
 }
 
 export function copilotFailure({ message, errorType, errorCode }: { message: string; errorType?: string; errorCode?: string }): RunFailure {
-  if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly', model: null, resetsAt: null }) };
+  if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly', modelScoped: false, resetsAt: null }) };
   return errorType === 'quota' ? { message, ...usageLimitAvailability() } : { message };
 }
 

@@ -187,6 +187,22 @@ test('synthetic fixture logs reach the live index while opened views carry durab
   assert.equal(JSON.stringify(body).includes(weekly), false);
 });
 
+test('a later Claude API error replaces an earlier model limit in the same turn', async t => {
+  const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
+  const h = setup(t);
+  const assistantError = (code: string, text: string) => ({
+    type: 'assistant', session_id: session, is_api_error_message: true, api_error: code,
+    message: { content: [{ type: 'text', text }] },
+  });
+  const message = 'Request failed because the service did not respond.';
+  writeFileSync(join(h.folder, RUN_FILES.stdout), jsonl(
+    assistantError('model_requires_usage_credits', 'Model usage credits are exhausted.'),
+    assistantError('server_error', 'The service did not respond.'),
+    { type: 'result', session_id: session, is_error: true, api_error: 'server_error', result: message },
+  ));
+  assert.deepEqual(readRunFailure(h.root, record({ launch: claudeLaunch, session: { provider: null, id: session } })), { message });
+});
+
 test('typed turn diagnostics preserve the cause and redact error text before bounding it', async t => {
   const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
   const h = setup(t);
