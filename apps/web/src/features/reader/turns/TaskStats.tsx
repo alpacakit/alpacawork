@@ -81,42 +81,48 @@ function Worked({ taskId, ended, below = false }: { taskId: string; ended: numbe
 const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRunStats; taskId: string; below: boolean }) {
   const { t } = useTurnWords();
   const models = [...stats.models].sort((a, b) => b.tokens - a.tokens), most = Math.max(1, ...models.map(model => model.tokens));
-  const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(Boolean);
-  return <div className="mt-3">
-    <section className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3"><h3 className={`${TITLE} pb-2`}>{t("turns.stats.models")}</h3><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.time")}</span><span aria-hidden className={`${NUMBER} text-soft`}>{t("turns.columns.tokens")}</span><span />
-      {/* The whole first, read before what it is made of. */}
-      <ul className={`${ROW} m-0 list-none border-b border-rule p-0`}><li data-stats-total className={`${ROW} items-baseline border-t border-line py-2 font-semibold text-ink`}><span className="min-w-0">{t("turns.stats.total")}<span className="pl-2 font-normal text-soft tabular-nums"><Rising value={stats.runs} say={count => t("turns.stats.runsTimes", { count })} /></span></span>
-          <span className={NUMBER}><Said of="time" /><Worked taskId={taskId} ended={stats.ms} below={below} /></span><span className={NUMBER}><Said of="tokens" /><Tokens value={sum(stats.tokens)} /></span></li>
-        {models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
+  const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(note => note !== false);
+  return <div className="mt-4">
+    {/* The whole first and largest: what the task took, read before what it is made of. */}
+    <div data-stats-total><dl className="m-0 grid grid-cols-2 gap-x-4">
+      <div className="min-w-0"><dt className="text-sm text-soft">{t("turns.columns.time")}</dt><dd className={LEAD}><Worked taskId={taskId} ended={stats.ms} below={below} /></dd></div>
+      <div className="min-w-0"><dt className="text-sm text-soft">{t("turns.columns.tokens")}</dt><dd className={LEAD}><Tokens value={sum(stats.tokens)} /></dd></div>
+    </dl>
+    <p className="m-0 mt-1 text-sm text-soft tabular-nums"><Rising value={stats.runs} say={count => t("turns.stats.runsTimes", { count })} /></p></div>
+    <section className="mt-8"><h3 className={`${TITLE} mb-1`}>{t("turns.stats.models")}</h3>
+      <ul className="m-0 list-none p-0">{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
+    {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className={`grid gap-x-8 narrow:grid-cols-1 ${stats.skills.length && stats.mcp.length ? "grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
+    {/* How the tokens divide is for those who look into them: after what was used. */}
     <TokenParts tokens={stats.tokens} />
-    {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className={`grid gap-x-6 narrow:grid-cols-1 ${stats.skills.length && stats.mcp.length ? "grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
-    <p className="m-0 mt-5 text-xs text-soft">{[t("turns.stats.ended"), ...notes].join(" ")}</p></div>;
+    {/* One sentence a line: no language's way of running sentences together is assumed. */}
+    <div className="mt-8 flex flex-col gap-0.5 text-xs text-muted">{[t("turns.stats.ended"), ...notes].map(note => <p key={note} className="m-0">{note}</p>)}</div></div>;
 });
 
-/** The figures' columns are as wide as the widest of them, and one over every row (a row is its part of the table's grid). */
-const ROW = "col-span-full grid grid-cols-subgrid", NUMBER = "text-right whitespace-nowrap tabular-nums";
+const LEAD = "m-0 break-words text-display font-semibold text-ink tabular-nums";
+const NUMBER = "text-right whitespace-nowrap tabular-nums";
 /** What a figure is, for a reader that does not see the column it stands in. */
 function Said({ of }: { of: "time" | "tokens" }) {
   const { t } = useTurnWords();
   return <span className="sr-only">{t(`turns.columns.${of}`)} </span>;
 }
-const TITLE = "m-0 min-w-0 text-md font-semibold text-ink";
+const TITLE = "m-0 min-w-0 text-md font-semibold text-ink", MINOR = "m-0 min-w-0 text-sm font-semibold text-soft";
 /** A share of the most, as the bars beside names say it. */
-const Share = ({ of, most }: { of: number; most: number }) => <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-rule"><i className="block h-full rounded-full bg-option-param opacity-60" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%` }} /></span>;
+const Share = ({ of, most, className = "h-1" }: { of: number; most: number; className?: string }) => <span aria-hidden className={`block overflow-hidden rounded-full bg-rule ${className}`}><i className="block h-full rounded-full bg-option-param opacity-60" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%` }} /></span>;
 
 function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; most: number }) {
   const { t } = useTurnWords(), { t: tree } = useTranslation("tree");
   const [open, setOpen] = useState(false), first = model.words[0];
   const role = t(`reportFeed.row.party.${model.role === "owner" ? "self" : model.role === "child" ? "child" : "member"}`);
-  const inside = <><span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="font-semibold text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span><span className="whitespace-nowrap text-soft">{t("turns.stats.roleRuns", { role, count: model.runs })}</span></span>
-    <span className={`${NUMBER} text-soft`}><Said of="time" />{workTimeWords(model.ms, tree)}</span><span className={`${NUMBER} text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
-    <span className="flex h-lh w-3.5 items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span>
-    <span className="col-span-3 mt-1.5"><Share of={model.tokens} most={most} /></span>
-    {first && !open && <span className="col-span-3 mt-1.5 truncate text-soft">{first}</span>}</>;
-  const row = `${ROW} py-2.5 text-left`;
-  return <li className={`${ROW} border-t border-rule`}>{first ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${row} hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}>{inside}</button> : <div className={row}>{inside}</div>}
-    {first && <div className="col-span-full"><DisclosureBody open={open}><div className="pr-5.5 pb-2.5 text-row-words"><p className="m-0 mb-1 text-soft tabular-nums">{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</p>
-      <ul className="m-0 flex list-disc flex-col gap-1 pl-4 marker:text-soft">{model.words.map((words, at) => <li key={at}>{words}</li>)}</ul></div></DisclosureBody></div>}</li>;
+  const inside = <span className="flex w-full flex-col gap-1">
+    <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate font-medium text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span>
+      <span className={`${NUMBER} font-semibold text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
+      <span className="flex h-lh w-3 flex-none items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span></span>
+    <span className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" />{workTimeWords(model.ms, tree)}</span></span>
+    <span className="mt-1 pr-6"><Share of={model.tokens} most={most} className="h-0.5" /></span></span>;
+  const row = "flex w-full py-3 text-left";
+  return <li className="border-t border-rule first:border-t-0">{first ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${row} hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}>{inside}</button> : <div className={row}>{inside}</div>}
+    {first && <DisclosureBody open={open}><div className="pr-6 pb-3 text-sm text-row-words"><p className="m-0 mb-1 text-soft tabular-nums">{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</p>
+      <ul className="m-0 flex list-disc flex-col gap-1 pl-4 marker:text-soft">{model.words.map((words, at) => <li key={at}>{words}</li>)}</ul></div></DisclosureBody>}</li>;
 }
 
 /** What the tokens are, from the dearest kind to the least, deeper as it is dearer. */
@@ -125,10 +131,10 @@ const partColor = (depth: number) => `color-mix(in oklab, var(--option-param) ${
 function TokenParts({ tokens }: { tokens: TaskRunStats["tokens"] }) {
   const { t } = useTurnWords(), total = sum(tokens);
   if (!total) return null;
-  return <section><h3 className={`${TITLE} mt-type-section mb-2`}>{t("turns.stats.parts")}</h3>
-    <div aria-hidden className="mb-2.5 flex h-2 gap-px overflow-hidden rounded-full">{PARTS.map(([kind, depth]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: partColor(depth) }} />)}</div>
-    <dl className="m-0 flex flex-col gap-1.5">{PARTS.map(([kind, depth]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: partColor(depth) }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
-      <dd className="m-0 grid grid-cols-[4rem_3.25rem] text-right tabular-nums"><span className="text-ink"><Tokens value={tokens[kind]} /></span><span className="text-soft">{percentOf(tokens[kind], total)}</span></dd></div>)}</dl></section>;
+  return <section className="mt-8"><h3 className={`${MINOR} mb-2`}>{t("turns.stats.parts")}</h3>
+    <div aria-hidden className="mb-2.5 flex h-1.5 gap-px overflow-hidden rounded-full">{PARTS.map(([kind, depth]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: partColor(depth) }} />)}</div>
+    <dl className="m-0 flex flex-col gap-1 text-sm">{PARTS.map(([kind, depth]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: partColor(depth) }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
+      <dd className="m-0 grid grid-cols-[4rem_3.25rem] text-right tabular-nums"><span className="text-soft"><Tokens value={tokens[kind]} /></span><span className="text-muted">{percentOf(tokens[kind], total)}</span></dd></div>)}</dl></section>;
 }
 const percentOf = (part: number, total: number) => { const percent = part / total * 100; return part > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`; };
 
@@ -139,9 +145,9 @@ function UseList({ kind, list }: { kind: "skill" | "mcp"; list: TaskRunStats["sk
   const [whole, setWhole] = useState(false);
   if (!list.length) return null;
   const most = Math.max(1, ...list.map(each => each.calls)), rest = list.length > SHOWN + 1 ? list.length - SHOWN : 0;
-  const row = (each: TaskRunStats["skills"][number]) => <li key={each.name} className="grid w-full grid-cols-[minmax(0,1fr)_72px_2.5rem] items-center gap-2 border-t border-rule py-1.5"><span className="min-w-0 break-words text-ink">{each.name}</span><Share of={each.calls} most={most} /><span className="text-right tabular-nums"><Rising value={each.calls} /></span></li>;
-  return <section><h3 className={`${TITLE} mt-type-section mb-2 flex items-center gap-1`}><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-2 text-xs font-normal tabular-nums text-soft">{t("turns.stats.times", { count: calls(list) })}</span></h3>
-    <div className="border-b border-rule"><ul className="m-0 list-none p-0">{(rest ? list.slice(0, SHOWN) : list).map(row)}</ul>
+  const row = (each: TaskRunStats["skills"][number]) => <li key={each.name} className="grid w-full grid-cols-[minmax(0,1fr)_56px_2rem] items-center gap-3 py-1"><span className="min-w-0 break-words text-ink">{each.name}</span><Share of={each.calls} most={most} /><span className="text-right text-soft tabular-nums"><Rising value={each.calls} /></span></li>;
+  return <section className="mt-8 text-sm"><h3 className={`${MINOR} mb-2 flex items-center gap-1`}><UseMark kind={kind} />{kind === "skill" ? t("turns.skills") : "MCP"}<span className="pl-1.5 font-normal tabular-nums text-muted">{t("turns.stats.times", { count: calls(list) })}</span></h3>
+    <div><ul className="m-0 list-none p-0">{(rest ? list.slice(0, SHOWN) : list).map(row)}</ul>
     {rest > 0 && <><DisclosureBody open={whole}><ul className="m-0 list-none p-0">{list.slice(SHOWN).map(row)}</ul></DisclosureBody>
-      <button type="button" aria-expanded={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }} className="group/row flex min-h-8 w-full items-center justify-between border-t border-rule text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">{whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })}<DisclosureChevron open={whole} /></button></>}</div></section>;
+      <button type="button" aria-expanded={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }} className="group/row flex min-h-8 w-full items-center justify-between text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">{whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })}<DisclosureChevron open={whole} /></button></>}</div></section>;
 }

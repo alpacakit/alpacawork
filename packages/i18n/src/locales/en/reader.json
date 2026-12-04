@@ -668,7 +668,7 @@
       "more_other": "and {{count}} more",
       "none": "No Run has ended yet.",
       "output": "Output",
-      "outputOf": "output {{tokens}}",
+      "outputOf": "output tokens {{tokens}}",
       "parts": "Tokens by kind",
       "roleRuns_one": "{{role}} · {{count}} Run",
       "roleRuns_other": "{{role}} · {{count}} Runs",

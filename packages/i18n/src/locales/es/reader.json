@@ -704,7 +704,7 @@
       "more_other": "y {{count}} más",
       "none": "Todavía no ha terminado ninguna ejecución.",
       "output": "Salida",
-      "outputOf": "salida {{tokens}}",
+      "outputOf": "tokens de salida {{tokens}}",
       "parts": "Tokens por tipo",
       "roleRuns_many": "{{role}} · {{count}} ejecuciones",
       "roleRuns_one": "{{role}} · {{count}} ejecución",
