@@ -773,7 +773,8 @@
       "event": {
         "added": "Adicionada",
         "excluded": "Excluída",
-        "reopened": "Reaberta"
+        "reopened": "Reaberta",
+        "started": "Iniciada"
       },
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
@@ -783,16 +784,18 @@
         "self": "Autoverificação",
         "test": "Teste"
       },
-      "howHere": "Como este projeto verifica: ",
-      "howLabel": "Como se verifica: ",
+      "howHere": "Como este projeto verifica",
+      "howLabel": "Como se verifica",
+      "log": "Registro",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
-      "of": "{{ok}}/{{total}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
-      "own": "Só esta tarefa",
+      "own": "Para esta tarefa",
       "pass": "Condição para passar",
-      "reason": "Excluída porque: {{reason}}",
+      "reasonLabel": "Por que está excluída",
+      "startedAt": "Iniciada {{time}}",
+      "startedHint": "Trabalho iniciado; ainda sem OK ou NG",
       "status": {
         "excluded": "Excluída",
         "ng": "Reprovada",
@@ -800,6 +803,8 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "took": "{{length}} desde o início",
+      "tookTotal": "Tempo do início ao resultado, todas as rodadas",
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {
         "earlier": "Não conta (de uma rodada anterior)",
@@ -808,7 +813,7 @@
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Autodeclarado via API",
-        "migration": "Das condições de conclusão",
+        "migration": "Trazida das condições de conclusão",
         "result": "Autodeclarado",
         "test": "Executou o teste"
       }

@@ -773,7 +773,8 @@
       "event": {
         "added": "Añadida",
         "excluded": "Excluida",
-        "reopened": "Reabierta"
+        "reopened": "Reabierta",
+        "started": "Iniciada"
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
@@ -783,16 +784,18 @@
         "self": "Autocomprobación",
         "test": "Prueba"
       },
-      "howHere": "Cómo lo comprueba este proyecto: ",
-      "howLabel": "Se comprueba con: ",
+      "howHere": "Cómo lo comprueba este proyecto",
+      "howLabel": "Cómo se comprueba",
+      "log": "Registro",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",
-      "of": "{{ok}}/{{total}}",
       "ok": "Aprobadas {{ok}}/{{total}}",
-      "own": "Solo esta tarea",
+      "own": "Para esta tarea",
       "pass": "Condición para aprobar",
-      "reason": "Excluida porque: {{reason}}",
+      "reasonLabel": "Por qué está excluida",
+      "startedAt": "Iniciada {{time}}",
+      "startedHint": "Trabajo iniciado; aún sin OK ni NG",
       "status": {
         "excluded": "Excluida",
         "ng": "Fallida",
@@ -800,6 +803,8 @@
         "unchecked": "Sin comprobar"
       },
       "title": "Comprobaciones",
+      "took": "{{length}} desde el inicio",
+      "tookTotal": "Tiempo desde el inicio hasta el resultado, todas las rondas",
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
         "earlier": "No cuenta (de una ronda anterior)",
@@ -808,7 +813,7 @@
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
         "api": "Autodeclarado por API",
-        "migration": "Desde las condiciones de finalización",
+        "migration": "Traída de las condiciones de finalización",
         "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
       }

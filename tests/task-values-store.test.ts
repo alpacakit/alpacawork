@@ -12,12 +12,14 @@ const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, wri
   writeTaskValues, patchedValues, readValuesAt, valuesWriteTime } = storeRuntime as typeof import('../apps/backend/src/control/task-values-store.js');
 
 const at = '2026-11-08T00:00:00Z';
-function database() {
+function database(before?: string) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
-  for (const item of packagedMigrations('control'))
+  for (const item of packagedMigrations('control')) {
+    if (item.name === before) break;
     db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8')
       .replaceAll(/SELECT alpacawork_data_migration\('[^']*'\);/g, ''));
+  }
   db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
     VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,'{"color":"#39659b"}',1,?,?),
           ('t','task',2,'p','p','Synthetic','active','doing',0,NULL,1,?,?)`).run(at, at, at, at);
@@ -177,4 +179,31 @@ test('the retired field migrates recognized status words and preserves every ori
       })) }],
   });
   assert.deepEqual(readTaskValues(db, ['T2']).get('T2') ?? {}, {});
+});
+
+test('the checklist timing migration keeps event history and its integrity constraints', () => {
+  const migration = '20261204034500_checklist_item_timing';
+  const db = database(migration);
+  try {
+    const insert = db.prepare(`INSERT INTO checklist_events(seq,task_id,item,kind,at,run_id,because,detail) VALUES (?,'t',?,?,?,?,?,?)`);
+    const definition = JSON.stringify({ text: 'Tests pass', pass: 'Exit zero', how: 'test', path: null, source: { kind: 'none' } });
+    const trial = JSON.stringify({ version: 1, generation: 0, trial: { id: 'trial-one' } });
+    insert.run(3, 1, 'added', at, 'R1', 'request-one', definition);
+    insert.run(7, 1, 'ok', at, 'R2', null, trial);
+    insert.run(11, 1, 'dropped', at, 'R1', 'answer-one', '{"version":1,"generation":0,"reason":"Out of scope","trigger":"found"}');
+    const before = db.prepare('SELECT * FROM checklist_events ORDER BY seq').all();
+
+    db.exec(readFileSync(`packages/db/drizzle/control/${migration}/migration.sql`, 'utf8'));
+
+    const after = db.prepare('SELECT * FROM checklist_events ORDER BY seq').all();
+    assert.deepEqual(after.map(row => ({ ...row })), before.map(row => ({ ...row, kind: row.kind === 'dropped' ? 'excluded' : row.kind })));
+    assert.throws(() => insert.run(12, 1, 'added', at, null, null, definition), /UNIQUE constraint failed/);
+    assert.throws(() => insert.run(12, 1, 'ok', at, null, null, trial), /UNIQUE constraint failed/);
+    assert.throws(() => db.exec('UPDATE checklist_events SET run_id=NULL WHERE seq=7'), /immutable/);
+    assert.throws(() => db.exec('DELETE FROM checklist_events WHERE seq=7'), /immutable/);
+    insert.run(12, 2, 'added', at, 'R1', null, definition);
+    insert.run(13, 2, 'started', at, 'R1', null, '{"version":1,"generation":0}');
+    assert.equal(readChecklist(db, 'T2', 'C2').item?.startedAt, at);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
 });

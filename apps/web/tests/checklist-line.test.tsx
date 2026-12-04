@@ -71,3 +71,29 @@ test("a check taken straight from the global list is the global check it follows
   expect(globalCheck({ kind: "catalog", check: "K12", project: "P1", revision: 1, catalogRevision: 1 })).toBeUndefined();
   expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
 });
+
+test("an item at work shows when it started, and one whose rounds ended shows how long they took on its line and by its result", async () => {
+  const words = ((key: string, values?: { length?: string; count?: number; time?: string }) =>
+    values?.length ? `${key} ${values.length}` : values?.time ? `${key} ${values.time}` : values?.count !== undefined ? `${key} ${values.count}` : key) as never;
+  const item = { pass: "Passes", how: "self" as const, path: null, version: 1, generation: 0, source: { kind: "none" as const }, ngs: 0 };
+  const working = { ...item, id: "C1", text: "At work", status: "unchecked" as const, startedAt: "2026-12-04T03:00:00.000Z", events: [] };
+  const ended = { ...item, id: "C2", text: "Ended", status: "ok" as const, tookMs: 18 * 60_000, events: [
+    { seq: 1, item: 2, at: "2026-12-04T03:00:00.000Z", run: null, because: null, kind: "started" as const, detail: { version: 1, generation: 0 }, uncounted: null },
+    { seq: 2, item: 2, at: "2026-12-04T03:18:00.000Z", run: null, because: null, kind: "ok" as const, uncounted: null,
+      took: { from: "2026-12-04T03:00:00.000Z", ms: 18 * 60_000 },
+      detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: "self" as const, via: "ok" as const, note: "Checked" } },
+  ] };
+  const summary = { unchecked: 1, ok: 1, ng: 0, excluded: 0 };
+  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [working, ended] }] });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}><ChecklistLine taskId="T1" last="2:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
+  (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
+  await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(2));
+  const [first, second] = [...container.querySelectorAll("li li")] as HTMLElement[];
+  expect(first!.querySelector("button")!.textContent).toMatch(/turns\.checklist\.startedAt \S/);
+  expect(second!.querySelector("button")!.textContent).toContain("duration.minutes 18");
+  second!.querySelector("button")!.click();
+  await waitFor(() => expect(second!.textContent).toContain("turns.checklist.took duration.minutes 18"));
+  expect(second!.textContent).toContain("turns.checklist.event.started");
+});

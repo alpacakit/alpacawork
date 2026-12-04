@@ -393,7 +393,7 @@ function catalogCommand<Name extends CatalogCommandName>(_name: Name, registers:
   };
 }
 
-function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/exclude' | 'task/checklist/reopen' | 'task/checklist/ok'
+function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/exclude' | 'task/checklist/reopen' | 'task/checklist/start' | 'task/checklist/ok'
   | 'task/checklist/ng' | 'task/checklist/test'>(name: Name): ServerCommand<CommandInput<Name>> {
   const kind = name.slice('task/checklist/'.length) as Parameters<typeof writeChecklist>[2]['kind'];
   return {
@@ -436,6 +436,7 @@ export const checklistCommands = {
   'task/checklist/add': checklistCommand('task/checklist/add'),
   'task/checklist/exclude': checklistCommand('task/checklist/exclude'),
   'task/checklist/reopen': checklistCommand('task/checklist/reopen'),
+  'task/checklist/start': checklistCommand('task/checklist/start'),
   'task/checklist/ok': checklistCommand('task/checklist/ok'),
   'task/checklist/ng': checklistCommand('task/checklist/ng'),
   'task/checklist/test': checklistCommand('task/checklist/test'),

@@ -680,26 +680,29 @@
       "event": {
         "added": "追加した",
         "excluded": "対象外にした",
-        "reopened": "再確認に戻した"
+        "reopened": "再確認に戻した",
+        "started": "作業を始めた"
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} に従う",
       "how": {
-        "review": "別の AI",
-        "self": "作業した AI",
+        "review": "別の AI の点検",
+        "self": "作業する AI 自身",
         "test": "試験"
       },
-      "howHere": "このプロジェクトでの確かめ方: ",
-      "howLabel": "確かめ方: ",
+      "howHere": "このプロジェクトでの確かめ方",
+      "howLabel": "確かめ方",
+      "log": "これまでの記録",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
-      "of": "{{ok}}/{{total}}",
       "ok": "OK {{ok}}/{{total}}",
-      "own": "このタスクだけ",
+      "own": "このタスク用",
       "pass": "合格の条件",
-      "reason": "対象外の理由: {{reason}}",
+      "reasonLabel": "対象外の理由",
+      "startedAt": "{{time}} 開始",
+      "startedHint": "作業を始めた時刻（まだ OK・NG が無い）",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -707,6 +710,8 @@
         "unchecked": "未確認"
       },
       "title": "チェック",
+      "took": "開始から{{length}}",
+      "tookTotal": "作業の開始から OK・NG までの時間（回の合計）",
       "unchecked": "未確認 {{n}}",
       "uncounted": {
         "earlier": "反映なし（前の回の確認への結果）",
@@ -715,7 +720,7 @@
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "申告（API）",
-        "migration": "完了条件から移行",
+        "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
       }

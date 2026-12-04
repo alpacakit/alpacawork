@@ -726,7 +726,8 @@
       "event": {
         "added": "Added",
         "excluded": "Excluded",
-        "reopened": "Reopened"
+        "reopened": "Reopened",
+        "started": "Started"
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
@@ -736,16 +737,18 @@
         "self": "Self-check",
         "test": "Test"
       },
-      "howHere": "How this project checks it: ",
-      "howLabel": "How it's checked: ",
+      "howHere": "How this project checks it",
+      "howLabel": "How it's checked",
+      "log": "Log",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
-      "of": "{{ok}}/{{total}}",
       "ok": "Passed {{ok}}/{{total}}",
-      "own": "This task only",
+      "own": "For this task",
       "pass": "Pass condition",
-      "reason": "Excluded because: {{reason}}",
+      "reasonLabel": "Why it's excluded",
+      "startedAt": "Started {{time}}",
+      "startedHint": "Work started; no OK or NG yet",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -753,6 +756,8 @@
         "unchecked": "Not checked yet"
       },
       "title": "Checks",
+      "took": "{{length}} from start",
+      "tookTotal": "Time from start to result, all rounds",
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
         "earlier": "Not counted (for an earlier round)",
@@ -761,7 +766,7 @@
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Self-reported via API",
-        "migration": "From done conditions",
+        "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
       }
