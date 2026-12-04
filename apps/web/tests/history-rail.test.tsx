@@ -222,6 +222,11 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect(ground(at("D2")).className).toContain("[&[data-lit]:not(:hover)]:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
+  // At rest your own words stand in ink, so a glance down the column follows what you said; the others stay lighter.
+  const said = (row: HTMLElement) => ground(row).querySelector<HTMLElement>("[data-row-words]")!.className;
+  expect(said(at("D2"))).toMatch(/(^| )text-ink( |$)/);
+  expect(said(at("D2"))).not.toMatch(/text-soft|text-row-words/);
+  expect(said(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!)).not.toMatch(/(^| )text-ink( |$)/);
   // What the Coordinator passed on is told on its reply's slips, one for each Task, in the conversation's words; to the
   // Task being read, they name its owner, as its rows do. An answer and the request that carried it are one slip. Each opens, under itself, what the Task was told. Rows of anything else have no slip.
   const slips = (id: string) => [...document.querySelectorAll(`li[data-reply-of$=":${id}"] [data-row-slips] [data-handoff="handed"] > div > button`)].map(slip => slip.textContent);

@@ -521,13 +521,13 @@ test("each instruction opens its complete Markdown in the report column without 
     await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
-  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are quiet, up to two lines.
+  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are up to two lines.
   const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1"]')!;
   expect(document.querySelector('[data-reply-of="dialogue:T1:D1"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
   expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
-  // Pointed at, your words go ink with the rest of the row, whether or not the row has more to open.
-  expect(dialogue.querySelector("[data-row-words]")?.className).toContain("group-hover/row:text-ink");
+  // Your words stand in ink at rest already, so a glance down the column follows what you said.
+  expect(dialogue.querySelector("[data-row-words]")?.className).toMatch(/(^| )text-ink( |$)/);
   expect(document.querySelector("[data-report-start]")).toBeNull();
   expect(document.querySelector("[data-all-records]")).toBeNull();
 });
