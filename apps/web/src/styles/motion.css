@@ -20,8 +20,9 @@
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.
-   Curve   ease-out     arrives and settles (every enter and move)
-           ease-move    a panel moving across the screen from one rest to another: eases off, then settles long
+   Curve   ease-out     arrives and settles (every enter, and a fade as a list's item comes or goes)
+           ease-move    moves from one rest to another: eases off, then settles long (a panel across the screen, a
+                        list's items closing up or making room, lib/motion.ts useListMotion)
            ease-in      leaves (a toast going)
            ease-in-out  turns over in place (a switch, a chevron)
            ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,

@@ -20,6 +20,9 @@ const touches = (item: WorkItem, seat: string) => item.seat === seat
   || item.kind === "job" && (item.job.asker === seat || item.job.requests.some(request => request.asker === seat))
   || item.kind === "record" && item.to === seat;
 
+/** As many items as are read at a glance in either order: the order is offered only past them. */
+const FEW = 3;
+
 /** The work uses the same rows and hand-overs as History, on the lanes of the people who did it. */
 export const TurnFlow = memo(function TurnFlow({ work: told, records, named, only, jobs, close, task, taskId, turnKey, onFollow }: {
   work: TurnWork; records: readonly HistoryRow[]; named: string | null; only: string | null; jobs?: ReadonlySet<string>;
@@ -106,32 +109,38 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   }, []);
 
   const heads = columns.map(seat => ({ seat, label: names.get(seat.key) ?? plain(seat) }));
-  // Beside the controls a narrow box has room for two names, one over the other; more get the line under them.
-  const below = !folded && heads.length > 2;
+  // What the band over the work offers is only what changes it. A choice that leaves every row, or none, is not offered;
+  // with nothing left to choose there is no filter, and a few rows are read at a glance in either order. Who each lane is
+  // the list of seats over it and each row's own names say: the band marks the lanes only where there are two or more.
+  // Requests and results are offered only where one is left to show: a job that only used tokens is neither.
+  const choices = useMemo(() => {
+    const changes = (keep: (item: WorkItem) => boolean) => { const kept = items.filter(keep).length; return kept > 0 && kept < items.length; };
+    const says = items.some(item => item.kind === "job" && (item.job.request !== null || item.job.report !== null));
+    return { jobs: says && changes(item => item.kind === "job"), seats: work.seats.filter(seat => seat.role !== "user" && eligible.has(seat.key) && changes(item => touches(item, seat.key))) };
+  }, [items, work.seats, eligible]);
+  const filters = close || filter !== "" || choices.jobs || choices.seats.length > 0;
+  const orders = items.length > FEW;
+  const marks = count > 1 && !folded;
   const namedSeats = only !== null || folded;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${narrow ? PITCH.narrow : PITCH.wide}px`,
     "--lane-count": count,
   } as CSSProperties}>
-    <div data-lane-head className="lane-head -mx-4 flex min-h-9 flex-wrap items-center gap-x-2 border-y border-line bg-(--lane-ground) px-4 text-xs narrow:-mx-3 narrow:min-h-11 narrow:px-3">
-      {count > 0 && !folded && <Heads columns={heads} />}
-      <span data-lane-names className={`flex max-w-full flex-wrap items-center gap-x-2.5 text-soft ${below ? "order-last basis-full pb-2 @3xl:order-none @3xl:basis-0 @3xl:flex-1 @3xl:py-0.5" : "flex-1 py-0.5"}`}>
-        {!folded && heads.map(({ seat, label }) => <span key={seat.key} data-lane-name-of={seat.key} className="inline-flex max-w-full items-center gap-1 whitespace-nowrap">
-          <SeatMark role={seat.role} /><span>{label}</span></span>)}
-      </span>
-      {/* The controls stay together: where the names leave them no room, they take the next line, at its end. */}
+    {marks || orders || filters ? <div data-lane-head className="lane-head -mx-4 flex min-h-9 flex-wrap items-center gap-x-2 border-y border-line bg-(--lane-ground) px-4 text-xs narrow:-mx-3 narrow:min-h-11 narrow:px-3">
+      {marks && <Heads columns={heads} />}
+      {/* The controls stay together, at the band's end. */}
       <span data-lane-controls className="ml-auto flex max-w-full flex-none items-center gap-x-2">
-      <button type="button" onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
+      {orders && <button type="button" onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
         className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
         {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
-      </button>
+      </button>}
       {close ? <button type="button" aria-label={t("turns.closeSeat")} onClick={event => close(event.currentTarget)} className="inline-flex size-8 flex-none items-center justify-center rounded-sm text-soft hover:text-ink narrow:size-11"><Icon name="close" className="size-4" /></button>
-        : <Narrowing aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
-          <option value="">{t("turns.filter.all")}</option><option value="@jobs">{t("turns.filter.jobs")}</option>
-          {work.seats.filter(seat => seat.role !== "user" && eligible.has(seat.key)).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key) ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
+        : filters && <Narrowing aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
+          <option value="">{t("turns.filter.all")}</option>{(choices.jobs || filter === "@jobs") && <option value="@jobs">{t("turns.filter.jobs")}</option>}
+          {work.seats.filter(seat => choices.seats.includes(seat) || seat.key === filter).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key) ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
         </Narrowing>}
       </span>
-    </div>
+    </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length ? <SeatNames.Provider value={seatName}><ol className="m-0 list-none p-0">
       {(oldFirst ? ordered : [...ordered].reverse()).map(({ row, track, unmet }) => {
         const next = (row.kind === "verdict" || row.kind === "record") ? row.verdict?.next?.job : null;

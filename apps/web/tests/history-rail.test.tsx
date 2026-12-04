@@ -64,7 +64,7 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect([...figures.children].map(seen)).toEqual(["Since the request: 9 min", "1.2M tokens"]);
   expect(figures.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
   expect(figures.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
-  // Only the record a turn ended with says them. Its work, folded under it, says only what it is; opened, it says them again.
+  // Only the record a turn ended with says them. Its work under it says only what it is, folded or open.
   expect(reply("D1").querySelector("[data-turn-figures]")).toBeNull();
   const work = await waitFor(() => { const head = document.querySelector<HTMLElement>('[data-turn-work="D1"] [data-turn-work-head]'); expect(head).not.toBeNull(); return head!; });
   expect(work.getAttribute("aria-expanded")).toBe("false");
@@ -73,9 +73,10 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.innerHTML).not.toContain("narrow:basis-full");
   // Pointed at, the row is one ground: the box gives up its own for the row's.
   expect(work.closest("[data-turn-work]")?.className).toContain("group-hover/row:bg-transparent");
+  // Opened, it does not say them again either: each seat's stand in the list under its head.
   fireEvent.click(work);
-  await waitFor(() => expect(work.textContent).toMatch(/9 min/));
-  expect(work.textContent).toMatch(/1\.2M/);
+  await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
+  expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
 });

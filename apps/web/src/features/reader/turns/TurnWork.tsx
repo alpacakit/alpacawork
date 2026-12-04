@@ -117,26 +117,28 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const quiet = head.live && !verdicts.length && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.
   if (quiet && !workItems(work, props.records).length) return <div ref={box} data-turn-work={turnKey} />;
-  const tally = tallyOf(rows);
+  // How the reports were taken, all together: folded only; open, each seat says its own.
+  const tally = shown ? null : tallyOf(rows);
   // How its result was answered goes with that result, above the work: never as a part of it. Hung, the work is under
   // the result and the verdicts stay under the record they were given on (HeldVerdicts).
   const fold = () => setOpen(turnKey, shown ? null : EVERYONE);
   // Its owner alone at work so far: who works and for how long is the working card's to say, so it opens to the work alone.
   const said = shown && !quiet;
-  // Its time and tokens: folded under its result they stand under that record (TurnFigures); with no result they are said here.
-  const told = (shown || !hang) && !quiet;
+  // Its time: under its result it stands under that record (TurnFigures), so it is never said here again; with no result
+  // it is said here, open or folded. Its tokens together: folded with no result, here; open, they end the list of seats.
+  const told = !hang && !quiet, summed = told && !shown;
   const columns = said && <span aria-hidden className={FIGURES}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>;
   const line = <span className={`flex gap-x-3 px-4 pt-3 pb-2.5 narrow:flex-wrap narrow:px-3 ${shown ? "items-end" : "items-center"} ${tally ? "flex-wrap gap-y-0.5" : ""}`}>
-      {/* Folded under its result, it says only what it is: the time and tokens stand under that record (ReportFeed's
-          TurnFigures); opened, it says them again with what each seat took. */}
+      {/* Under its result it says only what it is: the time and tokens stand under that record (ReportFeed's
+          TurnFigures); opened, each seat's stand in the list under it, in the columns named here. */}
       <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 ${told ? "narrow:basis-full" : ""} ${tally ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>
         {told && <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>}
-        {told && total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
-      {tally && <span data-turn-tally className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${shown ? "narrow:basis-full" : ""}`}><Tallies counts={tally} said /></span>}
-      {/* On a phone the columns' names have the last line to themselves and the total, never over the time. */}
-      {told && <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>}
+        {summed && total && <span className="whitespace-nowrap text-soft narrow:hidden">{total}</span>}</span>
+      {tally && <span data-turn-tally className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tally} said /></span>}
+      {/* On a phone, folded, the total has the last line to itself, never over the time. */}
+      {summed && <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>}
       {/* Its ∨ stands where the rows' own do, past the columns' names. */}
-      <span className="flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span></span>;
+      <span className="ml-auto flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span></span>;
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
