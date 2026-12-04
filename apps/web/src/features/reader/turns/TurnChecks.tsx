@@ -3,7 +3,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { useViewStore } from "@/state/view-store";
 import { keepPressedRow } from "../reading-position";
-import { CheckRow, madeMarked } from "./Checklist";
+import { CheckRow, CountOf, madeMarked } from "./Checklist";
 import { ChecklistOf, useChecklistRead, type TurnChecks } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -21,9 +21,9 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
   const { ok, ng, unchecked } = checks;
   const parts = [
-    ok.length > 0 && <span key="ok" className="whitespace-nowrap text-done">{t("turns.checklist.turn.ok", { n: ok.length })}</span>,
-    ng.length > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: ng.length })}</span>,
-    unchecked.length > 0 && <span key="unchecked" className="whitespace-nowrap text-ink">{t("turns.checklist.unchecked", { n: unchecked.length })}</span>,
+    ok.length > 0 && <CountOf key="ok" status="ok" className="text-done">{t("turns.checklist.turn.ok", { n: ok.length })}</CountOf>,
+    ng.length > 0 && <CountOf key="ng" status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: ng.length })}</CountOf>,
+    unchecked.length > 0 && <CountOf key="unchecked" status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: unchecked.length })}</CountOf>,
   ].filter(Boolean);
   // Each count stays whole and the line wraps between them, as the checklist's own line does.
   return <span data-turn-checks className="flex-none tabular-nums">

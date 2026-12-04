@@ -70,14 +70,23 @@ function openFirst(groups: readonly Group[]): Group[] {
   return sorted.sort((a, b) => open(a) - open(b));
 }
 
+/**
+ * One count of a state in a line of counts, after the mark its checks carry in the list, a size down to stand with
+ * the count's words; the words keep the colour the line gives them.
+ */
+export function CountOf({ status, className, children }: { status: CheckStatus; className: string; children: ReactNode }) {
+  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap ${className}`}>
+    <Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} />{children}</span>;
+}
+
 /** "OK 4/6 · NG 1 · Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
 function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
   const parts = [
-    <span key="ok" className="whitespace-nowrap text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>,
-    summary.ng > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>,
-    summary.unchecked > 0 && <span key="unchecked" className="whitespace-nowrap text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>,
-    summary.excluded > 0 && <span key="excluded" className="whitespace-nowrap text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>,
+    <CountOf key="ok" status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>,
+    summary.ng > 0 && <CountOf key="ng" status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>,
+    summary.unchecked > 0 && <CountOf key="unchecked" status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>,
+    summary.excluded > 0 && <CountOf key="excluded" status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>,
   ].filter(Boolean);
   // Each count stays whole and the line wraps between them where a language's words do not fit the width.
   return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
