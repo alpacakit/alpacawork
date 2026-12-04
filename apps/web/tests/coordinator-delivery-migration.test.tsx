@@ -173,19 +173,25 @@ test('version mismatch keeps words and skill labels in the input; updating never
   const before = useDraftStore.getState().entries[key]!.values.doc;
   fireEvent.click(send());
   expect(useDraftStore.getState().entries[key]!.values.doc).toBe(before);
-  await waitFor(() => expect(document.querySelector('[data-toast]')?.textContent).toContain(command));
+  await waitFor(() => {
+    expect(document.querySelector('[data-toast]')?.textContent).toContain(command);
+    expect(rows()).toHaveLength(0);
+  });
   expect(field().textContent).toContain('Keep this instruction');
   expect(useDraftStore.getState().entries[key]!.values.doc).toBe(before);
   expect(Object.keys(useDraftStore.getState().entries)).toEqual([key]);
-  expect(rows()).toHaveLength(0); expect(posts).toBe(1);
+  expect(posts).toBe(1);
   current = true;
   // Refreshing after a local update is read-only and cannot send anything.
   await act(async () => { await useConversation.getState().refresh(); });
   expect(posts).toBe(1); expect(useDraftStore.getState().entries[key]!.values.doc).toBe(before);
   fireEvent.click(send());
   await waitFor(() => expect(server.turns).toHaveLength(1));
-  await waitFor(() => expect(field().textContent).not.toContain('Keep this instruction'));
-  expect(posts).toBe(2); expect(rows()).toHaveLength(0);
+  await waitFor(() => {
+    expect(field().textContent).not.toContain('Keep this instruction');
+    expect(rows()).toHaveLength(0);
+  });
+  expect(posts).toBe(2);
 });
 
 for (const queuedNext of [false, true]) test(`appended input excludes the first accepted message; queue next=${queuedNext}`, async () => {
