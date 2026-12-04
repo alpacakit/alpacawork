@@ -68,9 +68,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     const settle = () => {
       if (placing.current) { anchor = null; pressed = null; return; }
+      // At the top there is no report to hold. The scroll listener chooses one when the column moves.
+      if (rememberedTop === 0 && !anchor && lent === 0) return;
       const top = area.scrollTop;
-      // A fresh feed at its top has no report to hold while its rows arrive.
-      if (top === 0 && rememberedTop === 0 && !anchor && lent === 0) return;
       // An explicit jump can set scrollTop before its scroll event arrives. It has priority over this old anchor.
       if (top !== rememberedTop && !clamped(top)) { remember(top); return; }
       if (!anchor || !area.contains(anchor.row) || top <= 0 && !pressed) { remember(top); return; }
