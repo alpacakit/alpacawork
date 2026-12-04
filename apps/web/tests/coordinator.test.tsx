@@ -97,6 +97,10 @@ test("a known cause from the Run's own error replaces the recorded reason in bot
   expect(coordinatorErrorReason(weekly)).toBe("Weekly usage limit reached");
   expect(coordinatorErrorReason(capacity)).toBe("The model is at capacity");
   expect(coordinatorErrorReason(general)).toBe("The agent exited before finishing");
+  const recorded = { agent: "claude", values: {}, availability: { cause: "session_limit" as const } };
+  expect(coordinatorErrorReason({ ...weekly, attempts: [recorded] })).toBe("5-hour usage limit reached");
+  expect(coordinatorErrorReason({ ...general, attempts: [recorded, { agent: "codex", values: {} }] }))
+    .toBe("The agent exited before finishing");
 });
 
 test("a failed turn says its cause and then the Run's error words in full, and only the words it has", async () => {

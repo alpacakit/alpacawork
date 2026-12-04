@@ -50,6 +50,8 @@ test('structured agent failures reach the control projection as closed display k
   assert.deepEqual(h.project(compact, { reason: 'output' }).errorCause, capacityCause);
   assert.deepEqual(h.project(claude, { launch: claudeLaunch, session: { provider: null, id: session } }).errorCause, weeklyCause,
     'the reset comes from the rejected limit event in the same turn');
+  assert.deepEqual(h.project(claude, { launch: claudeLaunch, session: { provider: null, id: session }, availability: capacityCause }).errorCause,
+    capacityCause, 'a different cause in the output cannot replace or supply a reset for the recorded cause');
   assert.deepEqual(h.project(codex, { agent: 'claude', session: { provider: 'claude', id: thread } }).errorCause, capacityCause,
     'event shape and session identity matter, not the configured provider label');
   assert.equal(JSON.stringify(h.project(codex)).includes(capacity), false);

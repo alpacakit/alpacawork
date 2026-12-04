@@ -11,7 +11,7 @@ import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
-import type { RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
 type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null };
 const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [resume SESSION]';
@@ -252,8 +252,8 @@ export class CopilotRuntime implements Runtime {
 }
 
 export function copilotFailure({ message, errorType, errorCode }: { message: string; errorType?: string; errorCode?: string }): RunFailure {
-  if (errorCode === 'user_weekly_rate_limited') return { message, cause: 'weekly_limit' };
-  return errorType === 'quota' ? { message, cause: 'usage_limit' } : { message };
+  if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly' }) };
+  return errorType === 'quota' ? { message, ...usageLimitAvailability() } : { message };
 }
 
 /** The fill the SDK counts before each model call, against the prompt's limit; a compaction's own figure after it. */

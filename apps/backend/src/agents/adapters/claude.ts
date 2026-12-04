@@ -1,9 +1,9 @@
 import { ClaudeUsageObservations } from './claude-usage-observations.js';
 import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
-import { limitWindow, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
+import { limitWindow, limitWindowKind, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
-import type { RunAvailability, RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 import { claudeActivity, ToolResults } from './activity.js';
 import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
 import { object, scanOutput } from './output.js';
@@ -73,22 +73,31 @@ export function claudeUsage(value: unknown): AgentUsage | null {
   } });
   return parsed.success ? parsed.data : null;
 }
+const CLAUDE_WEEK_MINUTES = 10_080;
+const claudeWindows = new Map<string, { minutes: number; model: string | null }>([
+  ['five_hour', { minutes: 300, model: null }],
+  ['seven_day', { minutes: CLAUDE_WEEK_MINUTES, model: null }],
+  ['seven_day_opus', { minutes: CLAUDE_WEEK_MINUTES, model: 'Opus' }],
+  ['seven_day_sonnet', { minutes: CLAUDE_WEEK_MINUTES, model: 'Sonnet' }],
+]);
+
 /** `/usage`'s windows: the 5-hour session, the week, and a week per model (Fable, Opus…). Utilization is 0-100 here. */
 export function claudeLimitWindows(value: unknown): LimitWindow[] {
   const limits = object(value);
-  const named: [string, number, string | null][] = [['five_hour', 300, null], ['seven_day', 10_080, null],
-    ['seven_day_opus', 10_080, 'Opus'], ['seven_day_sonnet', 10_080, 'Sonnet']];
-  const windows = named.flatMap(([key, minutes, model]) => {
-    const entry = limits[key];
-    return entry == null ? [] : [limitWindow({ minutes, model, usedPercent: object(entry).utilization, resetsAt: object(entry).resets_at })];
+  const windows = [...claudeWindows].flatMap(([key, window]) => {
+    const entry = object(limits[key]);
+    const read = limitWindow({ ...window, usedPercent: entry.utilization, resetsAt: entry.resets_at });
+    return read ? [read] : [];
   });
   const scoped = Array.isArray(limits.model_scoped) ? limits.model_scoped.map(object) : [];
   for (const entry of scoped) {
     const model = typeof entry.display_name === 'string' ? entry.display_name : null;
-    if (model && !windows.some(window => window?.model === model))
-      windows.push(limitWindow({ minutes: 10_080, model, usedPercent: entry.utilization, resetsAt: entry.resets_at }));
+    if (model && !windows.some(window => window.model === model)) {
+      const read = limitWindow({ minutes: CLAUDE_WEEK_MINUTES, model, usedPercent: entry.utilization, resetsAt: entry.resets_at });
+      if (read) windows.push(read);
+    }
   }
-  return windows.filter(window => window !== null);
+  return windows;
 }
 const control = (id: string, subtype: string, fields: object = {}) =>
   `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype, ...fields } })}\n`;
@@ -198,23 +207,13 @@ function claudeModelOutputReader() {
 }
 
 export function claudeLimit(apiError: unknown, info: Record<string, unknown>, rejected: Record<string, unknown>): RunAvailability | undefined {
-  if (apiError === 'model_requires_usage_credits') {
-    const resetsAt = resetTime(info.resetsAt);
-    return { cause: 'model_limit', ...resetsAt ? { resetsAt } : {} };
-  }
+  if (apiError === 'model_requires_usage_credits') return usageLimitAvailability({ modelScoped: true, resetsAt: resetTime(info.resetsAt) });
   if (apiError !== 'usage_limit_reached') return;
   const type = info.rateLimitType ?? rejected.rateLimitType;
-  let cause: RunAvailability['cause'];
-  switch (type) {
-    case 'five_hour': cause = 'session_limit'; break;
-    case 'seven_day': cause = 'weekly_limit'; break;
-    case 'seven_day_opus':
-    case 'seven_day_sonnet':
-    case 'seven_day_overage_included': cause = 'model_limit'; break;
-    default: cause = 'usage_limit';
-  }
+  const window = typeof type === 'string' ? claudeWindows.get(type) : undefined;
   const resetsAt = resetTime(info.resetsAt ?? (info.rateLimitType == null ? rejected.resetsAt : undefined));
-  return { cause, ...resetsAt ? { resetsAt } : {} };
+  return usageLimitAvailability({ kind: limitWindowKind(window?.minutes ?? null),
+    modelScoped: window?.model != null || type === 'seven_day_overage_included', resetsAt });
 }
 
 const claudeRateLimitInfo = (row: Record<string, unknown>) => object(object(row.api_error_params).rate_limit_info);

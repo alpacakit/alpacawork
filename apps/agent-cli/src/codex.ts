@@ -2,9 +2,9 @@ import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 import { CodexUsageObservations } from './codex-usage-observations.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import { boundaryItem, type AgentUsage } from '@alpacawork/contract/agent-bridge';
-import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { isLimitSpent, limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
-import type { RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 /** Codex-specific exec options and app-server protocol. */
 import { type ChildProcessByStdio } from 'node:child_process';
 import { spawn } from 'node:child_process';
@@ -414,12 +414,11 @@ export function codexFailure(value: unknown, rateLimits: unknown, fallback: stri
   if (error.codexErrorInfo !== 'usageLimitExceeded') return { message };
 
   const { rateLimitReachedType } = usageRecord(rateLimits);
-  if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, cause: 'usage_limit' };
+  if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, ...usageLimitAvailability() };
   // The error proves exhaustion. Use the window only when a single current window accounts for it.
-  const windows = codexWindows(rateLimits).filter(window => typeof window.usedPercent === 'number' && window.usedPercent >= 100)
-    .map(codexWindow).filter(window => window !== null && (!window.resetsAt || Date.parse(window.resetsAt) > now));
-  const window = windows.length === 1 ? windows[0] : undefined;
-  if (window?.kind === 'session' || window?.kind === 'weekly') return { message,
-    cause: window.kind === 'session' ? 'session_limit' : 'weekly_limit', ...window.resetsAt ? { resetsAt: window.resetsAt } : {} };
-  return { message, cause: 'usage_limit' };
+  const windows = codexWindows(rateLimits).filter(window => typeof window.usedPercent === 'number' && isLimitSpent(window.usedPercent))
+    .map(codexWindow).filter(window => window !== null).filter(window => !window.resetsAt || Date.parse(window.resetsAt) > now);
+  const limit = usageLimitAvailability(windows.length === 1 ? windows[0] : undefined);
+  // A window of unknown relevance cannot supply the reset for a generic exhaustion error.
+  return limit.cause === 'usage_limit' ? { message, cause: limit.cause } : { message, ...limit };
 }

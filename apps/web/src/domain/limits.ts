@@ -1,10 +1,10 @@
 /** How the bar and its menu say an agent's plan limits (contract: agent-limits). */
-import type { AgentLimits, AgentLimitsResponse, LimitWindow } from "@alpacawork/contract/agent-limits";
+import { isLimitSpent, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 
 /** From here a window is close to its limit, and at 100 it is spent. */
 const LIMIT_NEAR = 80;
 export type LimitTone = "normal" | "near" | "spent";
-export const limitTone = (percent: number): LimitTone => percent >= 100 ? "spent" : percent >= LIMIT_NEAR ? "near" : "normal";
+export const limitTone = (percent: number): LimitTone => isLimitSpent(percent) ? "spent" : percent >= LIMIT_NEAR ? "near" : "normal";
 
 /** The window that stops the agent first: the fullest one. */
 const tightestWindow = (windows: readonly LimitWindow[]): LimitWindow | null =>

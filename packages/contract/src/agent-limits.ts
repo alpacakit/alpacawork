@@ -47,12 +47,16 @@ const MINUTE_KINDS: [number, LimitWindow['kind']][] = [[300, 'session'], [10_080
 /** Calendar months vary from 28 to 31 days. */
 const isMonth = (minutes: number) => minutes >= 28 * 1440 && minutes <= 31 * 1440;
 
+export const limitWindowKind = (minutes: number | null): LimitWindow['kind'] => minutes === null ? 'other'
+  : MINUTE_KINDS.find(([length]) => length === minutes)?.[1] ?? (isMonth(minutes) ? 'monthly' : 'other');
+
+export const isLimitSpent = (usedPercent: number): boolean => usedPercent >= 100;
+
 /** One provider window, from the facts every provider gives in some form; null when they do not make a valid one. */
 export function limitWindow(input: { minutes?: number | null; kind?: LimitWindow['kind']; model?: string | null;
   usedPercent: unknown; resetsAt?: unknown }): LimitWindow | null {
   const minutes = typeof input.minutes === 'number' && Number.isSafeInteger(input.minutes) && input.minutes > 0 ? input.minutes : null;
-  const kind = input.kind ?? (minutes === null ? 'other'
-    : MINUTE_KINDS.find(([length]) => length === minutes)?.[1] ?? (isMonth(minutes) ? 'monthly' : 'other'));
+  const kind = input.kind ?? limitWindowKind(minutes);
   const percent = typeof input.usedPercent === 'number' && Number.isFinite(input.usedPercent)
     ? Math.min(100, Math.max(0, input.usedPercent)) : null;
   if (percent === null) return null;

@@ -11,13 +11,16 @@ import { copilotLimitWindows, copilotUsage } from '../apps/agent-cli/test-dist/c
 const reset = '2026-11-29T15:00:00.000Z';
 
 test('Claude: the week, the 5-hour session, each model\'s own week and the signed-in account, from the control responses alone', () => {
+  const window = (utilization: number) => ({ utilization, resets_at: reset });
   const answer = { type: 'control_response', response: { subtype: 'success', request_id: 'limits', response: { rate_limits_available: true,
-    rate_limits: { five_hour: null, seven_day: { utilization: 63, resets_at: reset }, seven_day_opus: null,
+    rate_limits: { five_hour: window(20), seven_day: window(63), seven_day_opus: window(100), seven_day_sonnet: null,
       model_scoped: [{ display_name: 'Fable', utilization: 77, resets_at: reset }] } } } };
   const account = { type: 'control_response', response: { subtype: 'success', request_id: 'account', response: { account: { email: 'someone@example.com' } } } };
   const stdout = [JSON.stringify({ type: 'system', subtype: 'init' }), JSON.stringify(account), JSON.stringify(answer)].join('\n');
   assert.deepEqual(claudeLimits.read(stdout), { account: 'someone@example.com', windows: [
+    { kind: 'session', minutes: 300, model: null, usedPercent: 20, resetsAt: reset },
     { kind: 'weekly', minutes: 10_080, model: null, usedPercent: 63, resetsAt: reset },
+    { kind: 'weekly', minutes: 10_080, model: 'Opus', usedPercent: 100, resetsAt: reset },
     { kind: 'weekly', minutes: 10_080, model: 'Fable', usedPercent: 77, resetsAt: reset }] });
   // An API key has no plan limits to read, and an answer without the account names no one.
   assert.deepEqual(claudeLimits.read(JSON.stringify({ ...answer, response: { ...answer.response, response: { rate_limits_available: false } } })),

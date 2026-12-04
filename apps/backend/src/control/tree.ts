@@ -9,7 +9,7 @@ import { recordedRun } from '../runs/run-view.js';
 import { readRunActivity } from '../runs/activity.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { readRunFailure } from '../runs/error-cause.js';
-import { failureAvailability, runErrorCause } from '@alpacawork/contract/agent-diagnostics';
+import { failureAvailability, runErrorCause } from '@alpacawork/contract/run-failure';
 import { Problem, PROBLEM_CODE, faultReason, type ProblemReason } from '@alpacawork/core';
 import { agentProfile, attachmentLimitOf, readAgentsSettings } from '../agents-settings.js';
 import { defaultAiStack } from '../ai-stack.js';
