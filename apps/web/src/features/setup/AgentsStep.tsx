@@ -41,8 +41,10 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     return read?.ok ? read.value : null;
   }, [loaded]);
   const rows = useMemo(() => drafts ? startAgents(drafts.agents, status.data, status.isFetching) : [], [drafts, status.data, status.isFetching]);
-  // The switches start from config.yaml's `enabled` once the check has answered.
-  const [on, setOn] = useState<AgentSwitches>({});
+  // What the checks decide for a switch the person has not touched: config.yaml's `enabled` once the check has answered,
+  // and on when it becomes usable. A switch the person moved keeps their choice while the agent can take work.
+  const [detected, setDetected] = useState<AgentSwitches>({});
+  const [chosen, setChosen] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
   // What the last check that answered said of each row: a switch changes only on its way from unusable to usable.
   const lastSeen = useRef<Record<string, StartAgent["status"]>>({});
@@ -51,19 +53,22 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     const seenBefore = { ...lastSeen.current };
     for (const row of rows) if (row.status !== "checking") lastSeen.current[row.name] = row.status;
     // A row the latest check no longer lists keeps its switch, so it comes back as the person left it.
-    setOn(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
+    setDetected(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
       if (row.status === "checking") return [row.name, before[row.name] ?? false];
       const was = seenBefore[row.name];
       if (!canWork(row)) return [row.name, false];
       // At first, config.yaml's choice; a kind it does not list starts on only when it is signed in.
       if (was === undefined) return [row.name, row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready"];
-      // One that has just become usable (signed in, or installed, then checked again) is switched on; otherwise the person's choice stays.
+      // One that has just become usable (signed in, or installed, then checked again) is switched on.
       return [row.name, canWork({ status: was }) ? before[row.name] ?? true : true];
     })) }));
   }, [drafts, rows]);
   const initialized = rows.every(row => row.status !== "checking" && lastSeen.current[row.name] !== undefined);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
   const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
+  // One that cannot take work stays off whatever was chosen, so it is neither offered nor saved enabled.
+  const on = useMemo((): AgentSwitches => ({ ...detected, ...Object.fromEntries(rows.filter(row => canWork(row) && Object.hasOwn(chosen, row.name))
+    .map(row => [row.name, !!chosen[row.name]])) }), [detected, chosen, rows]);
   const usable = usableAgents(rows, on);
   const first = firstAgentOf(usable, picked, loaded?.aiStack);
   // Asked here until it is answered; a changed consent version is asked again here as well.
@@ -117,7 +122,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
     <ul className="m-0 -mt-3 list-none divide-y divide-line p-0">
       {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
-        onChange={value => setOn(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
+        onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
     </ul>
     {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
     {rows.some(row => row.status === "missing" || row.status === "signedOut") && <div className="pt-1">

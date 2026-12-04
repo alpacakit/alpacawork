@@ -123,27 +123,51 @@ describe('leaving the agents step', () => {
 });
 
 describe('checking the agents again', () => {
-  it('keeps an agent switched off after it became usable, however often the list is checked again', async () => {
+  it('keeps the person\'s own switch through later checks, and never enables an agent that cannot take work', async () => {
     // Grok is installed while the step is open; Claude Code's CLI is still missing, so the step keeps offering a check.
     given.settings = { data: { hash: 'b'.repeat(64), agentsText: 'agents:\n  codex: {}\n  grok: {}\n  claude: {}\n', agents: {}, catalog: [],
       limits: { ...DEFAULT_LIMITS } } };
+    given.saved = [];
     const check = (grok: AgentAvailability['status'], isFetching = false) =>
       ({ data: { availability: { codex: seen('ready'), grok: seen(grok), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
     given.status = check('not_found');
     const step = () => <QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></QueryClientProvider>;
     const view = render(step());
-    await waitFor(() => expect(view.container.querySelector('[data-setup-agent="grok"]')?.getAttribute('data-setup-agent-status')).toBe('missing'));
-    const recheck = (grok: AgentAvailability['status']) => {
+    const grokRow = () => view.container.querySelector('[data-setup-agent="grok"]')!;
+    await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe('missing'));
+    const recheck = async (grok: AgentAvailability['status'], shown: string) => {
       given.status = check(grok, true); view.rerender(step());
       given.status = check(grok); view.rerender(step());
+      await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe(shown));
     };
-    const grokSwitch = () => view.container.querySelector<HTMLButtonElement>('[data-setup-agent="grok"] [role="switch"]')!;
-    recheck('ready');
-    await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe('true'));
-    fireEvent.click(grokSwitch());
-    await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe('false'));
-    recheck('ready');
-    await waitFor(() => expect(view.container.querySelector('[data-setup-recheck]')).not.toBeNull());
+    const grokSwitch = () => grokRow().querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const toggle = async (to: 'true' | 'false') => {
+      fireEvent.click(grokSwitch());
+      await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe(to));
+    };
+    const next = async () => {
+      const count = given.saved.length;
+      fireEvent.click(view.container.querySelector<HTMLButtonElement>('[data-setup-next]')!);
+      await waitFor(() => expect(given.saved).toHaveLength(count + 1));
+      return parse(given.saved.at(-1)!.agents).agents;
+    };
+    // Not touched yet: switched on once it becomes usable.
+    await recheck('ready', 'ready');
+    expect(grokSwitch().getAttribute('aria-checked')).toBe('true');
+    // Switched off by the person: stays off through a check, and through a sign-out or an uninstall and back.
+    await toggle('false');
+    await recheck('ready', 'ready');
+    await recheck('not_found', 'missing');
+    await recheck('ready', 'ready');
     expect(grokSwitch().getAttribute('aria-checked')).toBe('false');
+    // Switched on, then signed out: not offered and not saved enabled while it cannot take work, back on once it can.
+    await toggle('true');
+    await recheck('signed_out', 'signedOut');
+    expect((await next()).grok.enabled).toBe(false);
+    await recheck('ready', 'ready');
+    expect(grokSwitch().getAttribute('aria-checked')).toBe('true');
+    await toggle('false');
+    const last = await next();
+    expect([last.codex.enabled ?? true, last.grok.enabled]).toEqual([true, false]);
   });
 });
