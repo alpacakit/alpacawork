@@ -177,21 +177,23 @@ type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string)
  */
 export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const task = useDeferredValue(props.task), people = useDeferredValue(props.people);
+  // Yield to the heading and input while the first rows render. A deadline bounds the wait when live
+  // updates keep interrupting the deferred render.
   const [mounted] = useState(() => performance.now());
   const waitFrom = props.waitFrom ?? mounted;
-  // History holds its first rows until their read settles. They can then render without blocking the heading or input.
+  const deferred = useDeferredValue(true, false);
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (deferred) return;
+    const timer = setTimeout(() => setDue(true), 150);
+    return () => clearTimeout(timer);
+  }, [deferred]);
+  // A History read for the first time is one wait, whatever of it comes first: the working row alone, then the figures'
+  // line over it, then its turns under it moved what was there each time. Read once, it never goes back to the wait.
   const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
   const offline = useConnection(state => state.offline), read = useRef(false);
   if (!history.isPending || offline) read.current = true;
-  const ready = read.current, deferred = useDeferredValue(ready, false);
-  const [due, setDue] = useState(false);
-  useEffect(() => {
-    if (!ready || deferred) return;
-    // Live updates can keep interrupting the deferred render. Bound that wait.
-    const timer = setTimeout(() => setDue(true), 350);
-    return () => clearTimeout(timer);
-  }, [ready, deferred]);
-  const drawn = deferred || due;
+  const drawn = (deferred || due) && read.current;
   if (!drawn) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
