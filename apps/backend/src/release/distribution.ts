@@ -21,7 +21,7 @@ function identity(facts: PackageFacts, expected: DistributionIdentity): void {
 /** Distribution validation checks launcher read/execute access without repairing published files. */
 function validatePermissions(root: string): void {
   for (const [file, required] of [
-    ...['alpacawork', 'alpacawork.mjs', 'backend.mjs', 'agent.mjs'].map(bin => ['bin/' + bin, constants.R_OK | constants.X_OK] as const),
+    ...['alpacawork.mjs', 'backend.mjs', 'agent.mjs'].map(bin => ['bin/' + bin, constants.R_OK | constants.X_OK] as const),
   ]) {
     const path = join(root, file);
     regular(path);
@@ -61,7 +61,7 @@ export function assembleDistribution(builtRoot: string, root: string, expected: 
   const docs = join(builtRoot, 'docs'), images = join(docs, 'images') + sep;
   copyTree(docs, join(root, 'docs'), file => !file.startsWith(images) || !/\.(?:gif|webp)$/.test(file));
   copyTree(join(builtRoot, 'apps/launcher'), join(root, 'bin'));
-  for (const bin of ['alpacawork', 'alpacawork.mjs', 'backend.mjs', 'agent.mjs']) chmodSync(join(root, 'bin', bin), 0o755);
+  for (const bin of ['alpacawork.mjs', 'backend.mjs', 'agent.mjs']) chmodSync(join(root, 'bin', bin), 0o755);
   for (const file of ['LICENSE', 'SECURITY.md']) if (existsSync(join(builtRoot, file))) copyTree(join(builtRoot, file), join(root, file));
   writeThirdPartyNotices(builtRoot, root);
   const bundled = runtimeClosure(builtRoot, root, targets), original = readManifest(builtRoot);

@@ -58,6 +58,7 @@ p {
 
 .message {
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .message:empty {

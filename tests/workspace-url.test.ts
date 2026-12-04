@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { workspaceUrl } from '@alpacawork/backend/test-dist/receiver/workspace-url.js';
 import { root, run, cli, start, stop } from './helpers/platform-http.ts';
 
@@ -34,6 +37,21 @@ test('workspace url reports only the currently identified local serve', async ()
   writeFileSync(next.connection, current);
   assert.equal((await cli('workspace', 'url')).localUrl, next.url);
   await stop(next);
+});
+
+test('desktop discovery for earlier servers requires the live workspace and generation', async () => {
+  const app = await start();
+  const adapter = fileURLToPath(new URL('../apps/desktop/src-tauri/src/legacy-discovery.mjs', import.meta.url));
+  const discover = () => promisify(execFile)(process.execPath, [adapter, root], { timeout: 5000 });
+  const connection = readFileSync(app.connection, 'utf8');
+  try {
+    assert.equal((await discover()).stdout.trim(), app.url);
+    writeFileSync(app.connection, JSON.stringify({ ...JSON.parse(connection), generation: randomUUID() }));
+    await assert.rejects(discover, { code: 1, stdout: '' });
+  } finally {
+    writeFileSync(app.connection, connection);
+    await stop(app);
+  }
 });
 
 test('the local command discovers the actual listener without a client server address', async () => {

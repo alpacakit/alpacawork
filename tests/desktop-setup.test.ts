@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
 import type { InstallationResult } from '../apps/backend/test-dist/installation/public-setup.js';
@@ -84,10 +84,18 @@ test('packaged desktop setup resumes its initial server without changing a compl
   const url = run(['workspace', 'url']);
   assert.equal(url.status, 0, url.stderr);
   assert.equal(JSON.parse(url.stdout).localUrl, completed.payload.url);
-  // An installed server must be usable by agents without a global npm prefix.
-  const cli = spawnSync('alpacawork', ['task', 'list'], {
+  // The bundled Node directory remains on the service PATH across server updates.
+  const runtime = join(f.root, 'bundled-node');
+  mkdirSync(runtime);
+  symlinkSync(process.execPath, join(runtime, 'node'));
+  const launcher = join(runtime, 'alpacawork');
+  copyFileSync(new URL('../apps/desktop/src-tauri/src/run-cli.sh', import.meta.url), launcher);
+  chmodSync(launcher, 0o755);
+  const activeRelease = join(f.releases, 'current');
+  assert.equal(existsSync(join(activeRelease, 'bin/alpacawork')), false);
+  const cli = spawnSync('alpacawork', ['--server', completed.payload.url!, 'task', 'list'], {
     cwd: f.root, env: { ...f.env, ALPACAWORK_WORKSPACE: workspace,
-      PATH: `${join(f.releases, 'current/bin')}:${dirname(process.execPath)}:${f.env.PATH}` },
+      PATH: `${runtime}:/usr/bin:/bin`, ALPACAWORK_RUN_CLI: join(activeRelease, 'apps/cli/dist/cli.js') },
     encoding: 'utf8', timeout: 10_000,
   });
   assert.equal(cli.status, 0, cli.stderr + cli.stdout);

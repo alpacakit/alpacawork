@@ -69,11 +69,15 @@ try {
   // On first launch no server is a starting point, not a failure.
   if (issue === 'localUnavailable') {
     say(notice, localSetup ? 'firstRun' : 'localUnavailable', 'info');
-    local.focus();
+    document.getElementById('title').focus();
   } else {
     showIssue(issue);
-    address.focus();
-    address.select();
+    if (current) {
+      address.focus();
+      address.select();
+    } else {
+      document.getElementById('title').focus();
+    }
   }
 } catch {
   showIssue('read');

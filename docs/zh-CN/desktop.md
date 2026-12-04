@@ -21,7 +21,6 @@
 - 仅连接版只在 Linux（x64）上确认过启动和连接。在 macOS、Windows 上使用，以及连接其他电脑上的服务器，都尚未确认。
 - 已构建 Linux x64 的 Debian 软件包，并用测试服务管理器验证了应用。macOS 的 .app 构建和运行尚未验证。
 - 两种原型都不包括 Windows、签名的发布包和应用的自动更新。
-- 使用已发布的 `alpacawork`（0.1.11 及更早版本）时，应用无法自动连接本地服务器。请输入服务器的 URL 来连接（见下面的“连接”）。
 
 ## 准备
 
@@ -31,8 +30,8 @@
 2. 获取仓库，并在根目录安装依赖。
 
    ```sh
-   git clone https://github.com/alpacakit/alpacawork.git
-   cd alpacawork
+   git clone https://github.com/alpacakit/alpacawork.git alpacawork-source
+   cd alpacawork-source
    pnpm install
    ```
 
@@ -116,10 +115,10 @@ pnpm --filter @alpacawork/desktop build:preview
 ## 无法连接时
 
 - 随时都可以从应用的菜单“alpacawork → Connection Settings…”（`Ctrl+,`）打开“连接设置”。
-- 显示“未找到正在运行的本地 alpacawork 服务器”：使用已发布的 `alpacawork`（0.1.11 及更早版本）时，即使服务器在运行也会显示这句话。请按照上面“连接”的步骤输入 URL。如果版本支持自动连接，请用 `alpacawork start` 启动服务器，然后选择“使用本地服务器”。
+- 如果显示“未找到正在运行的本地 alpacawork 服务器”，请用 `alpacawork start` 启动服务器，然后选择“使用本地服务器”，或输入服务器的 URL。
 - 窗口一直是灰色、什么都不显示：应用连不上已保存 URL 的服务器。从菜单打开“连接设置”，重新输入正确的 URL（这台电脑上的服务器用 `localUrl` 中的 URL）。如果版本支持自动连接，也可以选择“使用本地服务器”回到这台电脑上的服务器。在内置服务器版中，这个按钮名为“在这台电脑上准备服务器”。
 - 如果无法准备随应用提供的 Node.js，请重新构建应用或输入服务器 URL。
-- 如果反复无法完成设置，请查看 `~/.local/state/alpacawork/setup.log`（若设置了 `XDG_STATE_HOME`，请查看 `$XDG_STATE_HOME/alpacawork/setup.log`）。如果已有 alpacawork 技能，请在终端中检查安装内容或输入服务器 URL。
+- 如果设置失败，请在 `~/.local/share/alpacawork/desktop-setup/last-error.log` 中查看本次错误。如果已有 alpacawork 技能，请在终端中检查安装内容，或输入服务器的 URL。
 - 显示“另一个准备操作仍在进行”（内置服务器版）：等另一个准备操作完成后再试。
 - 显示“连接设置已保存。请重新启动应用以连接。”：关闭应用后重新启动。
 - 仍然打不开时，请在浏览器中打开界面。服务器方面的问题请看 [遇到问题时](troubleshooting.md)。

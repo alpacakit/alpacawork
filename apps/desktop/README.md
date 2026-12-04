@@ -5,7 +5,7 @@ A [Tauri 2](https://v2.tauri.app/) prototype that connects to one alpacawork ser
 It comes in two builds from the same source:
 
 - **Connect-only** (`tauri dev` / `tauri build`): connects to a server installed separately with `npm install -g alpacawork` and `alpacawork setup`.
-- **Preview with a bundled server** (`build:preview`): also offers **Use this computer**, which sets up the local server from files inside the app. See [Preview build](#preview-build).
+- **Preview with a bundled server** (`build:preview`): also offers **Prepare a server on this computer**, which sets up the local server from files inside the app. See [Preview build](#preview-build).
 
 Both builds have run on Linux x64; the bundled setup was exercised with a test user service manager. No installers are published. The macOS build and its service integration remain unverified. Windows, signing, distribution and automatic updates are out of scope.
 
@@ -36,7 +36,7 @@ pnpm --filter @alpacawork/desktop tauri dev -- -- http://127.0.0.1:5173/
 
 Under `tauri dev` the connection form does not render yet: its window accepts only the bundled page's release origin, not the dev server (`http://localhost:1430`). Pass the address as an argument, as above, or use the release build below.
 
-Without a saved address, the app asks the installed `alpacawork` CLI for the running local server's address via `alpacawork backend workspace url`. The CLI must be on the app's `PATH` or in `~/.local/bin`. The app opens connection settings if the CLI cannot find a running server. Published `alpacawork` 0.1.11 and earlier lack this command, so with them the app opens connection settings until an address is saved; `alpacawork workspace url` prints the address to enter.
+Without a saved address, the app finds the running server recorded by the local installation. The server's address and identity are verified over loopback. If there is no recorded installation, the app can also ask the installed CLI on its `PATH` via `alpacawork backend workspace url`. When neither finds a running server, connection settings open. `alpacawork workspace url` prints the address to enter manually.
 
 In **Settings → General → Change server URL**, **Save and connect** switches to the entered server and saves that address for later launches. The URL must use HTTP or HTTPS and contain no username or password. **Use local server** finds and connects to the running local server and restores automatic discovery on later launches. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
 
@@ -64,13 +64,13 @@ This makes, in Tauri's usual output directory, a Debian package on Linux x64 (gl
 
 The build needs network access to fetch dependencies and the Node.js archive. On the machine running the app, setup uses the archives inside the app and needs a user service manager (systemd on Linux or launchd on macOS). It does not require an existing installation of Node.js or npm.
 
-In connection settings, **Use this computer** replaces **Use local server**. It goes through the server's own setup, so the data location and the service are the same as with `alpacawork setup`:
+In connection settings, **Prepare a server on this computer** replaces **Use local server**. It goes through the server's own setup, so the data location and the service are the same as with `alpacawork setup`:
 
 1. A running local server is used as it is.
 2. A recorded server that is stopped is started.
 3. Otherwise the bundled Node.js, the server and the managed skills are installed for the current user, and the server is started as a user service. It keeps running after the app closes.
 
-On the server side, `alpacawork backend desktop status` prints the local installation state (`new`, `installed` or `resume`), and `alpacawork backend desktop setup [--lang <tag>]` performs or resumes a first installation only: on a PC that already has an installation it changes nothing and reports `already_installed`. Neither takes `--workspace`, and setup refuses to run from an agent Run. After a failure, choosing the button again resumes. Setup leaves an existing alpacawork skill in place and directs the user to the terminal if it needs to be reviewed. The server writes setup diagnostics to `~/.local/state/alpacawork/setup.log` (under `$XDG_STATE_HOME` when set). The app does not install or sign in to AI agents, does not update the server, and does not switch an existing server.
+On the server side, `alpacawork backend desktop status` prints the local installation state (`new`, `installed` or `resume`), and `alpacawork backend desktop setup [--lang <tag>]` performs or resumes a first installation only: on a PC that already has an installation it changes nothing and reports `already_installed`. Neither takes `--workspace`, and setup refuses to run from an agent Run. After a failure, choosing the button again resumes. Setup leaves an existing alpacawork skill in place and directs the user to the terminal if it needs to be reviewed. The app writes the latest server setup failure to `~/.local/share/alpacawork/desktop-setup/last-error.log`. The server also keeps a setup transcript in its state directory. The app does not install or sign in to AI agents, does not update the server, and does not switch an existing server.
 
 ### macOS app bundle
 

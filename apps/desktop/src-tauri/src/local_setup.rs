@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -19,6 +19,9 @@ use crate::{connection, report_error};
 const SERVER_ARCHIVE: &str = "desktop-server.tgz";
 const NODE_ARCHIVE: &str = "desktop-node.tar.gz";
 const BACKEND: &str = "bin/backend.mjs";
+const LAST_ERROR: &str = "last-error.log";
+const RUN_CLI: &str = include_str!("run-cli.sh");
+const LEGACY_DISCOVERY: &str = include_str!("legacy-discovery.mjs");
 
 #[derive(Deserialize)]
 struct NodeRuntime<'a> {
@@ -56,11 +59,14 @@ pub struct LocalSetup {
 struct InstallationLaunch {
     node_executable: PathBuf,
     releases: Option<PathBuf>,
+    workspace: PathBuf,
 }
 
 struct Backend {
     node: PathBuf,
     entry: PathBuf,
+    workspace: Option<PathBuf>,
+    error_log: PathBuf,
 }
 
 impl LocalSetup {
@@ -102,6 +108,7 @@ impl LocalSetup {
         }
         let launch: InstallationLaunch = serde_json::from_slice(&bytes)?;
         if !launch.node_executable.is_absolute()
+            || !launch.workspace.is_absolute()
             || launch
                 .releases
                 .as_ref()
@@ -133,7 +140,7 @@ impl LocalSetup {
         self.installation()
             .ok()
             .flatten()
-            .and_then(InstallationLaunch::backend)
+            .and_then(|launch| launch.backend(self.state.join(LAST_ERROR)))
             .and_then(|backend| backend.discover(&self.home))
             .or_else(connection::discover_local)
     }
@@ -191,8 +198,22 @@ impl LocalSetup {
 
     fn read_launch(&self) -> Result<Option<Backend>, &'static str> {
         self.installation()
-            .map_err(|error| fault("inspect local installation", &error, "setupStart"))?
-            .map(|launch| launch.backend().ok_or("setupStart"))
+            .map_err(|error| {
+                write_failure(
+                    &self.state.join(LAST_ERROR),
+                    "Read the local installation record",
+                    error.to_string().as_bytes(),
+                    "setupStart",
+                )
+            })?
+            .map(|launch| {
+                let log = self.state.join(LAST_ERROR);
+                launch.backend(log.clone()).ok_or_else(|| write_failure(
+                    &log, "Read the installed server",
+                    b"The installation record does not identify a readable release. Review the installation in a terminal or use a server URL.",
+                    "setupStart",
+                ))
+            })
             .transpose()
     }
 
@@ -208,7 +229,12 @@ impl LocalSetup {
         let entry = pending
             .join("prefix/lib/node_modules/alpacawork")
             .join(BACKEND);
-        Ok(Some(Backend { node, entry }))
+        Ok(Some(Backend {
+            node,
+            entry,
+            workspace: None,
+            error_log: self.state.join(LAST_ERROR),
+        }))
     }
 
     fn lock(&self) -> Result<File, &'static str> {
@@ -252,6 +278,19 @@ impl LocalSetup {
             "extract Node.js",
             "setupRuntime",
         )?;
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o755)
+            .open(unpacked.join("bin/alpacawork"))
+            .and_then(|mut file| file.write_all(RUN_CLI.as_bytes()))
+            .map_err(|error| {
+                fault(
+                    "install CLI beside the bundled Node.js",
+                    &error,
+                    "setupRuntime",
+                )
+            })?;
         fs::rename(&unpacked, &runtime)
             .map_err(|error| fault("publish Node.js runtime", &error, "setupRuntime"))?;
         Ok(node)
@@ -309,11 +348,13 @@ impl LocalSetup {
 }
 
 impl InstallationLaunch {
-    fn backend(self) -> Option<Backend> {
+    fn backend(self, error_log: PathBuf) -> Option<Backend> {
         let entry = self.releases?.join("current").join(BACKEND);
         entry.is_file().then_some(Backend {
             node: self.node_executable,
             entry,
+            workspace: Some(self.workspace),
+            error_log,
         })
     }
 }
@@ -340,17 +381,33 @@ impl Backend {
             .args(["workspace", "url"])
             .output()
             .ok()?;
-        result
+        if result.status.success() {
+            return connection::local_url(&result.stdout);
+        }
+        // The published server already reports its identity over loopback, but
+        // can predate the command that verifies that identity for local callers.
+        let error: serde_json::Value = serde_json::from_slice(&result.stderr).ok()?;
+        if error.pointer("/error/code")?.as_str()? != "unknown_command" {
+            return None;
+        }
+        let workspace = self.workspace.as_ref()?;
+        let output = node_command(&self.node)
+            .current_dir(home)
+            .args(["--input-type=module", "-e", LEGACY_DISCOVERY, "--"])
+            .arg(workspace)
+            .output()
+            .ok()?;
+        output
             .status
             .success()
-            .then(|| connection::local_url(&result.stdout))
+            .then(|| connection::loopback_origin(std::str::from_utf8(&output.stdout).ok()?.trim()))
             .flatten()
     }
 
     fn start(&self, home: &Path) -> Result<Url, &'static str> {
-        guard_command(
+        self.checked(
             self.command(home).arg("start"),
-            "start existing server",
+            "Start the existing server",
             "setupStart",
         )?;
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -359,16 +416,20 @@ impl Backend {
                 return Ok(url);
             }
             if Instant::now() >= deadline {
-                return Err("setupStart");
+                return Err(write_failure(
+                    &self.error_log, "Connect to the started server",
+                    b"No verified local listener was found. Check the server service logs or use its URL.",
+                    "setupStart",
+                ));
             }
             thread::sleep(Duration::from_millis(250));
         }
     }
 
     fn status(&self, home: &Path) -> Result<SetupState, &'static str> {
-        let result = guard_command(
+        let result = self.checked(
             self.command(home).args(["desktop", "status"]),
-            "read local setup state",
+            "Read the desktop setup state",
             "setupInstall",
         )?;
         serde_json::from_slice::<SetupStatus>(&result.stdout)
@@ -381,16 +442,26 @@ impl Backend {
             .command(home)
             .args(["desktop", "setup", "--lang", language])
             .stdin(Stdio::null())
-            .stderr(Stdio::inherit())
             .output()
             .map_err(|error| fault("run local setup", &error, "setupInstall"))?;
-        let payload: SetupResult = serde_json::from_slice(&result.stdout)
-            .map_err(|error| fault("read local setup result", &error, "setupInstall"))?;
+        let payload: SetupResult = serde_json::from_slice(&result.stdout).map_err(|error| {
+            let detail = format!("{error}\n{}", String::from_utf8_lossy(&result.stderr));
+            write_failure(
+                &self.error_log,
+                "Read the server setup result",
+                detail.as_bytes(),
+                "setupInstall",
+            )
+        })?;
         if !result.status.success() || !payload.installed {
             return Err(match payload.reason.as_deref() {
                 Some("existing_skills") => "setupSkills",
-                Some("setup_logged") => "setupBackend",
-                _ => "setupInstall",
+                _ => write_failure(
+                    &self.error_log,
+                    "Set up the local server",
+                    &result.stderr,
+                    "setupInstall",
+                ),
             });
         }
         payload
@@ -398,6 +469,47 @@ impl Backend {
             .as_deref()
             .and_then(connection::loopback_origin)
             .ok_or("setupInstall")
+    }
+
+    fn checked(
+        &self,
+        command: &mut Command,
+        action: &str,
+        issue: &'static str,
+    ) -> Result<Output, &'static str> {
+        let result = command.stdin(Stdio::null()).output().map_err(|error| {
+            write_failure(&self.error_log, action, error.to_string().as_bytes(), issue)
+        })?;
+        if result.status.success() {
+            Ok(result)
+        } else {
+            let detail = format!(
+                "{}\n{}\n{}",
+                result.status,
+                String::from_utf8_lossy(&result.stderr).trim(),
+                String::from_utf8_lossy(&result.stdout).trim()
+            );
+            Err(write_failure(
+                &self.error_log,
+                action,
+                detail.as_bytes(),
+                issue,
+            ))
+        }
+    }
+}
+
+fn write_failure(path: &Path, action: &str, detail: &[u8], issue: &'static str) -> &'static str {
+    let result = (|| {
+        let mut log = tempfile::NamedTempFile::new_in(path.parent().expect("log has a parent"))?;
+        writeln!(log, "{action}")?;
+        log.write_all(detail)?;
+        log.persist(path).map_err(io::Error::from)?;
+        Ok::<(), io::Error>(())
+    })();
+    match result {
+        Ok(()) => "setupBackend",
+        Err(error) => fault(action, &error, issue),
     }
 }
 

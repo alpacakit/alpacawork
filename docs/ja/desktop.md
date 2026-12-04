@@ -21,7 +21,6 @@
 - 接続専用版の起動と接続を確かめたのは Linux（x64）だけです。macOS と Windows、ほかの PC のサーバーへの接続は確かめていません。
 - Linux（x64）で Debian パッケージを作り、試験用のサービス管理で導入を確認しました。macOS の .app のビルドと動作は未確認です。
 - Windows、署名した配布物、アプリの自動更新は、どちらの試作にもありません。
-- 公開中の `alpacawork`（0.1.11 まで）では、ローカルサーバーへの自動接続は動きません。接続先の URL を入力してつなぎます（下の「つなぐ」）。
 
 ## 準備する
 
@@ -31,8 +30,8 @@
 2. リポジトリを取得し、ルートで依存物を入れます。
 
    ```sh
-   git clone https://github.com/alpacakit/alpacawork.git
-   cd alpacawork
+   git clone https://github.com/alpacakit/alpacawork.git alpacawork-source
+   cd alpacawork-source
    pnpm install
    ```
 
@@ -116,10 +115,10 @@ pnpm --filter @alpacawork/desktop build:preview
 ## つながらないとき
 
 - 「接続先の設定」は、アプリのメニュー「alpacawork → Connection Settings…」（`Ctrl+,`）でいつでも開けます。
-- 「起動中のローカルサーバーが見つかりませんでした」と出る: 公開中の `alpacawork`（0.1.11 まで）では、サーバーが動いていてもこの文が出ます。上の「つなぐ」の手順で URL を入力します。自動接続に対応した版では、`alpacawork start` でサーバーを起動し、「ローカルに戻す」を押します。
+- 「起動中のローカルサーバーが見つかりませんでした」と出たら、`alpacawork start` でサーバーを起動して「ローカルに戻す」を押すか、URL を入力します。
 - ウィンドウが灰色のまま何も出ない: 保存した URL のサーバーにつながっていません。メニューから「接続先の設定」を開き、正しい URL を入れ直します（この PC のサーバーなら `localUrl` の URL）。自動接続に対応した版では、「ローカルに戻す」でこの PC のサーバーにも戻れます。サーバー同梱版では、このボタンの名前は「この PC にサーバーを用意」です。
 - 同梱の Node.js を準備できないときは、試作を作り直すか、サーバー URL を入力します。
-- 導入が続けて失敗するときは `~/.local/state/alpacawork/setup.log`（`XDG_STATE_HOME` を設定している場合は `$XDG_STATE_HOME/alpacawork/setup.log`）を見ます。既存の alpacawork スキルがあるときは、ターミナルでセットアップ内容を確認するか、サーバー URL を入力します。
+- 導入に失敗したときは `~/.local/share/alpacawork/desktop-setup/last-error.log` に今回の原因が残ります。既存の alpacawork スキルがあるときは、ターミナルでセットアップ内容を確認するか、サーバー URL を入力します。
 - 「別の準備がまだ進んでいます」と出る（サーバー同梱版）: ほかの導入が終わるのを待ってから、もう一度押します。
 - 「接続先を保存しました。アプリを再起動して接続してください」と出る: アプリを閉じて、もう一度起動します。
 - それでも開けないときは、ブラウザで画面を開きます。サーバー側の問題は [困ったとき](troubleshooting.md) を見ます。

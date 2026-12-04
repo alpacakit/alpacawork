@@ -9,7 +9,7 @@
   </head>
   <body>
     <main>
-      <h1 id="title">Connection settings</h1>
+      <h1 id="title" tabindex="-1">Connection settings</h1>
       <p id="notice" role="status"></p>
       <section id="local-section">
         <p id="local-hint" hidden></p>
@@ -20,7 +20,7 @@
         <label for="address" id="address-label">Server URL</label>
         <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
           spellcheck="false" placeholder="http://192.168.1.20:5499" aria-describedby="address-message"
-          autofocus disabled />
+          disabled />
         <p id="address-message" class="message" role="alert"></p>
         <div class="actions">
           <button id="cancel" type="button">Cancel</button>
