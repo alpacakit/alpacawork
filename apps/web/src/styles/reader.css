@@ -25,8 +25,9 @@
  * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
  * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
 [data-report-feed] { --day-head: 1.5rem; --day-over: 0px; }
-/* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so). */
-[data-day]:has(> .day-head) { --day-over: var(--day-head); margin-top: 0.75rem; }
+/* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so).
+ * It is twice a turn's (ReportFeed's TURN_ROOM), so the day's name stands nearer the rows it heads than those above it. */
+[data-day]:has(> .day-head) { --day-over: var(--day-head); margin-top: 1.5rem; }
 /* First in the column, it stands under the column's own room at the top, with none of its own. */
 [data-day]:first-child:has(> .day-head) { margin-top: 0; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long

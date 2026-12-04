@@ -670,8 +670,17 @@ const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
 function RailLine({ state }: { state?: string }) {
   return <span aria-hidden data-rail-line className={`${ON_RAIL} inset-y-0 w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
 }
-/** The room after every row of a turn, and the wider room between turns. */
+/**
+ * The room after every row of a turn, and the wider room between turns. With the 10px every row keeps above and under
+ * its words (RECORD_HEAD), rows of a turn stand 24px apart, words to words, and turns 36px.
+ */
 const ROW_ROOM = "pb-1", TURN_ROOM = "pt-3";
+/**
+ * What stands on a ground of its own in a row (your words, a turn's box of work, the card of the work going on, a slip)
+ * keeps the same 10px outside its ground that a row's words keep inside the row, so its edge stands as far from the
+ * rows beside it as words do: every row of a turn is 24px from the next, grounded or not.
+ */
+const GROUND_ROOM = "my-2.5";
 
 type FeedDay = { key: string; at: number; rows: readonly FeedTurn[] };
 /** One turn as History draws it: its places newest first (turnRail), and whether the card of the work going on is its work (`carded`). */
@@ -726,10 +735,11 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record): pointed at anywhere on it, its head words go ink. Folded, a press
         anywhere on it opens it, so it takes the ground a closed record takes (RECORD), its work's box a step past it
-        (NESTED_ON_HOVER). Open, it keeps its ground. The row keeps the room every row has
-        after it (ROW_ROOM) under that. */}
+        (NESTED_ON_HOVER). Open, it keeps its ground. Under its box it keeps the 10px a row keeps under its
+        words (GROUND_ROOM's), so the ground pointed at ends as far under the box as over the head, and the row keeps the
+        room every row has after it (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className={`group/row relative rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
+      className={`group/row relative rounded-md pb-2.5 data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
@@ -986,7 +996,7 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
   const shown = new Set(open.split(" "));
   const slips = new Map<string, HistoryRow[]>();
   for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
-  return <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="mb-2.5 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
@@ -1111,7 +1121,7 @@ const RECORD = `${RECORD_BOX} data-opens:hover:bg-hover [&[data-lit]:not(:hover)
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
@@ -1302,10 +1312,11 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // In its turn it stands at the top and keeps a row's room after it. Its mark is
-  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, 23px
-  // down (the middle of the lead's head line, --dot), so nothing that opens inside the card moves it off the rail's line.
-  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK} [--dot:23px]` : "pb-3 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-9.5 first:before:w-px first:before:bg-lit"}`}>
-    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative rounded-md bg-work-box ${GUTTER}`}>
+  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, 33px
+  // down (its ground's room above it, GROUND_ROOM, and the middle of the lead's head line, --dot), so nothing that opens
+  // inside the card moves it off the rail's line.
+  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK} [--dot:33px]` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-12 first:before:w-px first:before:bg-lit"}`}>
+    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} onRail={inTurn} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>
