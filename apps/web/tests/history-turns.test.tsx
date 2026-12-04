@@ -214,6 +214,11 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   // work starts when the request was passed on.
   expect(rail.map(place => place.hands)).toEqual([false, false, true, true, true]);
   expect(rail[2]).toMatchObject({ part: "work", at: newer.report.at });
+  // Passed on to another Task later too, the reply still hands up through the request the owner above took up.
+  const child = said("child", 4, "request", coordinator, { party: "child", taskId: "T2", role: "owner" });
+  const both = turnRail({ ...turn, passed: new Map([["ask", [older, child]]]) }, { from: owner, to: owner }, true);
+  expect(both[3]).toMatchObject({ part: "reply", handed: [child, older], hands: true });
+  expect(both[2]).toMatchObject({ part: "work", at: older.report.at });
   // Each row is the record with only its own part: the reply is the Coordinator's to you, your words are yours alone.
   const { words, reply } = dialogueRows(ask)!;
   expect(reply).toMatchObject({ key: "reply:ask", report: { key: "ask", text: "", description: "I asked the owner." }, flow: { from: coordinator, to: you }, name: { ends: [{ party: "coordinator" }, { party: "you" }] } });

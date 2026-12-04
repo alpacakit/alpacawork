@@ -246,10 +246,16 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
-  // What the Coordinator passed on is told on its reply's slips, newest first, in the conversation's words; each opens,
-  // under itself, what the Task was told. Rows of anything else have no slip.
+  // What the Coordinator passed on is told on its reply's slips, one for each Task, in the conversation's words: an answer
+  // and the request that carried it are one slip. Each opens, under itself, what the Task was told. Rows of anything else have no slip.
   const slips = (id: string) => [...document.querySelectorAll(`li[data-reply-of$=":${id}"] [data-row-slips] [data-handoff="handed"] > div > button`)].map(slip => slip.textContent);
-  expect(slips("D2")).toEqual(["Answer passed to T1", "Answer passed to T1"]);
+  expect(slips("D2")).toEqual(["Answer passed to T1"]);
+  // Either record's address lands on that slip; the answer, with no words of its own, opens nothing more.
+  const both = document.querySelector<HTMLElement>('li[data-reply-of$=":D2"] [data-slip-records]')!;
+  expect(both.dataset.slipRecords!.split(" ").map(key => key.replace(/^.*:/, ""))).toEqual(["R2", "A2"]);
+  fireEvent.click(both.querySelector("button[aria-expanded]")!);
+  expect(both.querySelectorAll("[data-disclosure-body] [data-folded-report]")).toHaveLength(0);
+  expect(both.querySelector("[data-disclosure-body]")?.textContent).toContain("The second one.");
   expect(slips("D1")).toEqual(["Request passed to T1"]);
   expect(document.querySelector('[data-report-key] [data-row-slips], [data-row-slip]')).toBeNull();
   const told = document.querySelector<HTMLElement>('li[data-reply-of$=":D1"] [data-row-slips] [data-folded-report$=":R1"]')!;

@@ -240,8 +240,8 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
  * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
  *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
- *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, the work an instruction passed
- *   on asked for, another Task it names);
+ *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, another Task it
+ *   names);
  * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
  *   carried on), the open row is the same words under the same head: nothing more;
  * - with a body (a report's, an instruction's, an answer's, the Coordinator's reply, your words to it), only when the

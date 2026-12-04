@@ -283,14 +283,14 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     if (worked && (row === end || row === lead && standing)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
-  // A reply that tells what it passed on hands up as that request did: following the rail up from your words goes
-  // through the reply on to the work it asked for.
-  const sent = (each: Placed | undefined) => each?.part === "reply" ? each.handed[0] : undefined;
-  const hands = items.map((each, at) => at > 0 && handedUp(sent(each)?.flow ?? flows[at]!, flows[at - 1]!));
+  // A reply that tells what it passed on hands up as the request it passed to the row above did, whichever of its
+  // slips that is: following the rail up from your words goes through the reply on to the work it asked for.
+  const sent = (at: number) => { const each = items[at]; return each?.part === "reply" && at > 0 ? each.handed.find(one => handedUp(one.flow, flows[at - 1]!)) : undefined; };
+  const hands = items.map((each, at) => at > 0 && (each.part === "reply" && each.handed.length ? !!sent(at) : handedUp(flows[at]!, flows[at - 1]!)));
   return items.map((each, at): RailPlace => {
     const joins = { hands: hands[at]!, fed: !!hands[at + 1] };
     // The work starts when what is right under it handed it on, else when the turn did.
-    if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && (sent(items[at + 1]) ?? items[at + 1]?.row)?.report.at || turn.head?.from || "" };
+    if (each.part === "work") return { part: each.part, row: each.row, ...joins, at: hands[at + 1] && (sent(at + 1) ?? items[at + 1]?.row)?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, handed: each.handed, ...joins };
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, ...joins,
       endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };

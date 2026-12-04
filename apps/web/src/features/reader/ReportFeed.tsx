@@ -480,7 +480,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         // The row named opens as it is reached. Find the destination after its disclosure settles, so its heading stays in view.
         scrollTimer = window.setTimeout(() => {
           const area = feedList.current?.closest("[data-reader-content]") ?? document;
-          const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`);
+          const folded = area.querySelector<HTMLElement>(`[data-folded-report="${CSS.escape(picked)}"]`) ?? area.querySelector<HTMLElement>(`[data-slip-records~="${CSS.escape(picked)}"]`);
           const row = area.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(card ?? picked)}"]`);
           const work = everyTurn.find(each => each.told.includes(picked) || each.work.some(inside => inside.key === (card ?? picked)));
           const box = work && area.querySelector<HTMLElement>(`[data-turn-work="${CSS.escape(work.key)}"]`);
@@ -499,7 +499,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
             return;
           }
           const destination = folded ?? row?.querySelector<HTMLElement>("button[aria-expanded]") ?? row;
-          if (destination) scrollReport(destination, questionJump ? "start" : "center", landed);
+          // A reply's slip has no row of its own to light: it lights itself.
+          const slip = folded?.closest<HTMLElement>("[data-slip-records]");
+          if (destination) scrollReport(destination, questionJump ? "start" : "center", slip ? () => { lightRow(slip); landed(); } : landed);
           else landed();
           useTimeView.getState().pick(task.id, null);
         }, reducedMotion() ? 0 : duration("base"));
@@ -578,7 +580,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
-    pressed={chosen.get(row.key) === true}
+    pressed={chosen.get(row.key) === true} slipsOpen={place.handed.filter(each => chosen.get(each.key)).map(each => each.key).join(" ")}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
@@ -859,7 +861,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, fed, apart, above, p
     {/* After the record, so it lights them (RAIL_FULL). */}
     <RailLine hands={hands} fed={fed} apart={apart} above={above} state={state} />
   </li>;
-}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed)
+}, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.fed === b.fed && a.apart === b.apart && a.above === b.above && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed) && a.slipsOpen === b.slipsOpen
   && a.verdicts === b.verdicts && a.endAbove === b.endAbove && sameSpan(a.figures, b.figures) && a.open === b.open && a.pressed === b.pressed && a.flash === b.flash && a.task === b.task
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
@@ -875,17 +877,16 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
  * says under its words (TurnFigures).
  */
 type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
-type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, keyof RailPlace>;
+type RowProps = { row: HistoryRow; open: boolean; /** The keys of the `handed` rows whose slips stand open, kept as a row's open state is. */ slipsOpen: string; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, keyof RailPlace>;
 type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
  * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
+function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
-  const named = useViewStore(state => handed.find(each => each.key === state.event)?.key ?? null);
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
   const { report, sameTitle: same, outcome } = row;
@@ -995,13 +996,6 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    {/* The reply tells what was passed on of your words on its slips, closed or open, as the conversation does: each
-        opens what the Task was told under itself. A jump to that request lands on its slip (readerEventElement). */}
-    {handed.length > 0 && <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{handed.map(each =>
-      <div key={each.key} data-folded-report={each.key} data-history-keep={named === each.key ? each.key : undefined} className="w-full">
-        <ReplySlip task={each.report.taskId} answer={carriesAnswer(each)} named={named === each.key}
-          onOpen={each.report.taskId !== task.id ? () => onFollow(each.report.taskId) : undefined}>
-          <RecordBody report={each.report} {...context} /></ReplySlip></div>)}</div>}
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
@@ -1016,7 +1010,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
           {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
         </RecordBody>}
       {checks && <TurnCheckList checks={checks} />}
-      {/* Where it leads (an instruction's work, its Task) or that it was taken in: a line of its own under what it says. */}
+      {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
       {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
         {elsewhere.length > 0 && <RowWays elsewhere={elsewhere} onFollow={onFollow} />}</div>}
       {row.older.length > 0 && <RowFold label={t("reportFeed.row.older", { n: row.older.length })} holds={row.older.map(each => each.key)}>
@@ -1031,12 +1025,39 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
       {report.causes?.length ? <ul className="mt-2 m-0 list-none p-0 text-xs text-muted">{report.causes.map(cause => <li key={cause.id}>
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
-    </div></DisclosureBody></div>
+    </div></DisclosureBody>
+    {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
+        has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
+        (readerEventElement), which History opens as it does a row. */}
+    {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onToggle} task={task} context={context} />}</div>
   </article>
     {/* How the turn's result was taken stands under the record it was taken on, a step in: apart from it, so pointing at
         it does not light the record (RAIL_FULL). */}
     {verdicts?.head && <div className="[--gutter:--spacing(5)]"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
   </>;
+}
+
+/**
+ * A reply's slips: the records passed on to each Task (a repeat folded under one with it), newest first, on one slip, so
+ * a request and the answer it carried read as the one thing handed over, as the conversation's slip says it. The slip
+ * is the address of its newest record and the place each of its records lands (`data-slip-records`); each other
+ * record's words are the address of their own.
+ */
+function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
+  const shown = new Set(open.split(" "));
+  const slips = new Map<string, HistoryRow[]>();
+  for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
+  return <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+    const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
+    const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
+    // Closed by its slip, each record of it closes, so none opens it again unasked.
+    const toggle = () => { if (isOpen) for (const each of rows) { if (shown.has(each.key)) onToggle(each, true); } else onToggle(rows[0]!, false); };
+    return <div key={to} data-folded-report={head} data-slip-records={records.map(each => each.key).join(" ")} data-history-keep={isOpen ? records.map(each => each.key).join(" ") : undefined} className="w-full">
+      <ReplySlip task={to} answer={rows.some(carriesAnswer)} open={isOpen} onToggle={toggle}
+        onOpen={to !== task.id ? button => followReference(button, to, () => context.onFollow(to)) : undefined}>
+        {told.length > 0 && told.map((each, at) => <div key={each.key} data-folded-report={each.key === head ? undefined : each.key} className={at ? "mt-3 border-t border-rule pt-3" : undefined}>
+          <RecordBody report={each} {...context} copy /></div>)}</ReplySlip></div>;
+  })}</div>;
 }
 
 /** A failed Run that still waits for a decision can be closed from its row. */

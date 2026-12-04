@@ -188,16 +188,25 @@ test("what the Coordinator asked for your words is a row above them that reads i
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
-  const turn = (part: "ask" | "covered") => ({ key: "D1", part });
+  const turn = (part: "ask" | "covered") => ({ key: "D9", part });
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
-    { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
+    { id: "R9", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D9", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D1"] [data-folded-report$=":R1"]')!);
+  const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-folded-report$=":R9"]')!);
   expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   act(() => useViewStore.getState().setEvent(slip.getAttribute("data-folded-report")));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
   expect(slip.getAttribute("data-history-keep")).toBe(slip.getAttribute("data-folded-report"));
+  // What was told can be copied, as its row could be.
+  expect(slip.querySelector("[data-disclosure-body] button[aria-label]")).not.toBeNull();
+  // Closed by hand, the same address named again opens it again.
+  const address = slip.getAttribute("data-folded-report");
+  fireEvent.click(slip.querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
+  act(() => useViewStore.getState().setEvent(null));
+  act(() => useViewStore.getState().setEvent(address));
+  await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
 });
 
 test("a turn's work is the owner's row under its report, folded; it opens for an address into it", async () => {
