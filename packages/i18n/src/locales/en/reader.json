@@ -712,6 +712,7 @@
     "workUnread": "Could not read the work details",
     "you": "you",
     "checklist": {
+      "all": "All checks ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -733,11 +734,11 @@
       "howHere": "How this project checks it",
       "howLabel": "How it's checked",
       "log": "Log",
+      "made": "Made in this task",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
       "ok": "Passed {{ok}}/{{total}}",
-      "made": "Made in this task",
       "pass": "Pass condition",
       "reasonLabel": "Why it's excluded",
       "source": {

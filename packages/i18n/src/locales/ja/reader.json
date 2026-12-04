@@ -669,6 +669,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
+      "all": "すべてのチェック（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -690,11 +691,11 @@
       "howHere": "このプロジェクトでの確かめ方",
       "howLabel": "確かめ方",
       "log": "これまでの記録",
+      "made": "このタスクで作成",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
       "ok": "OK {{ok}}/{{total}}",
-      "made": "このタスクで作成",
       "pass": "合格の条件",
       "reasonLabel": "対象外の理由",
       "source": {

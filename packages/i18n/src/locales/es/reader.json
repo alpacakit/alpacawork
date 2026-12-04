@@ -756,6 +756,7 @@
     "workUnread": "No se pudieron leer los detalles del trabajo",
     "you": "ti",
     "checklist": {
+      "all": "Todas las comprobaciones ({{n}})",
       "clean": "sin cambios sin confirmar",
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
@@ -777,11 +778,11 @@
       "howHere": "Cómo lo comprueba este proyecto",
       "howLabel": "Cómo se comprueba",
       "log": "Registro",
+      "made": "Creada en esta tarea",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",
       "ok": "Aprobadas {{ok}}/{{total}}",
-      "made": "Creada en esta tarea",
       "pass": "Condición para aprobar",
       "reasonLabel": "Por qué está excluida",
       "source": {

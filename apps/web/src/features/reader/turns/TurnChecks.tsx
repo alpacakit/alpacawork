@@ -1,5 +1,7 @@
 import { useContext, useState, type ReactNode } from "react";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
+import { useViewStore } from "@/state/view-store";
 import { keepPressedRow } from "../reading-position";
 import { CheckRow, madeMarked } from "./Checklist";
 import { ChecklistOf, useChecklistRead, type TurnChecks } from "./turn-checks";
@@ -38,6 +40,7 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
 /** The count's line: a row of the checklist's folders' height, so it is pressed as they are. */
 const FOLD = "flex min-h-9 items-center text-xs narrow:min-h-11";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
+  const { t } = useTurnWords();
   const list = useContext(ChecklistOf);
   const [open, setOpen] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
@@ -49,6 +52,9 @@ export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
     <DisclosureBody open={open}><ul className="m-0 mb-2 list-none rounded-md bg-well px-3 py-1">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
-      {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}</ul></DisclosureBody>
+      {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
+      {/* What it counts is this request's part: the whole list is on the Context page. */}
+      <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className={`${FOLD} w-full gap-1 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
+        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3" /></button></li></ul></DisclosureBody>
   </div>;
 }

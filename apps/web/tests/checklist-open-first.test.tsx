@@ -13,6 +13,7 @@ import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
+import { useViewStore } from "@/state/view-store";
 
 afterEach(() => { cleanup(); read.checklist.mockReset(); });
 
@@ -62,11 +63,16 @@ test("a record's count opens to the checks it counts, as the checklist's rows, w
   count.click();
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
   // NG first, then what it left to check, then what passed in it; what passed in an earlier request is not counted.
-  const rows = [...fold.querySelectorAll("ul > li > button")].map(row => row.textContent!);
+  const rows = [...fold.querySelectorAll("ul > li > button:not([data-all-checks])")].map(row => row.textContent!);
   expect(rows.map(row => row.match(/^\D*?(sentBack|waiting|passed)/)?.[1])).toEqual(["sentBack", "waiting", "passed"]);
   expect(rows[0]).toContain("ng said at 2026-12-04T10:10:00Z");
   expect(rows[0]).not.toContain("turns.checklist.ngs");
   expect(fold.textContent).not.toContain("kept");
+  // Under them, the way to the whole list, with how many it holds.
+  const whole = fold.querySelector("[data-all-checks]") as HTMLButtonElement;
+  expect(whole.textContent).toBe("turns.checklist.all 4");
+  whole.click();
+  expect(useViewStore.getState().reader.pane).toBe("about");
 });
 
 test("a record whose request checked nothing again says so, with nothing to open", () => {

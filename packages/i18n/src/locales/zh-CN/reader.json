@@ -669,6 +669,7 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
+      "all": "全部检查（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
@@ -690,11 +691,11 @@
       "howHere": "本项目的检查方式",
       "howLabel": "检查方式",
       "log": "记录",
+      "made": "在本任务中创建",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
       "ok": "通过 {{ok}}/{{total}}",
-      "made": "在本任务中创建",
       "pass": "通过条件",
       "reasonLabel": "不适用的原因",
       "source": {

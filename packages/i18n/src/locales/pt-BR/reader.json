@@ -756,6 +756,7 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
+      "all": "Todas as verificações ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
@@ -777,11 +778,11 @@
       "howHere": "Como este projeto verifica",
       "howLabel": "Como se verifica",
       "log": "Registro",
+      "made": "Criada nesta tarefa",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
       "ok": "Aprovadas {{ok}}/{{total}}",
-      "made": "Criada nesta tarefa",
       "pass": "Condição para passar",
       "reasonLabel": "Por que está excluída",
       "source": {
