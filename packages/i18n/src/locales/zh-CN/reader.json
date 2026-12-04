@@ -22,7 +22,8 @@
     "when": "适用场景",
     "global": "全局",
     "sources": "来源任务",
-    "noMatch": "没有包含这些文字的检查。"
+    "noMatch": "没有包含这些文字的检查。",
+    "follows": "全局检查 {{check}}"
   },
   "delimited": {
     "empty": "此文件为空。",
@@ -695,7 +696,7 @@
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
-      "follows": "全局检查 {{check}}，已按本项目调整",
+      "follows": "由全局检查 {{check}} 创建",
       "how": {
         "review": "由另一个 AI 审查",
         "self": "由执行的 AI 自行确认",
@@ -718,7 +719,7 @@
         "migration": "之前的完成条件",
         "instruction": "你的指示",
         "policy": "项目方针",
-        "none": "无（仅本任务的检查）"
+        "none": "为本任务新建"
       },
       "sourceLabel": "来源",
       "status": {

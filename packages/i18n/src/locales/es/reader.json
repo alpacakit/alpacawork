@@ -24,7 +24,8 @@
     "when": "Cuándo aplica",
     "global": "Global",
     "sources": "Tareas de origen",
-    "noMatch": "Ninguna comprobación tiene estas palabras."
+    "noMatch": "Ninguna comprobación tiene estas palabras.",
+    "follows": "La comprobación global {{check}}"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -784,7 +785,7 @@
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
-      "follows": "La comprobación global {{check}}, adaptada a este proyecto",
+      "follows": "Creada a partir de la comprobación global {{check}}",
       "how": {
         "review": "La revisa otra IA",
         "self": "La comprueba la propia IA que trabaja",
@@ -807,7 +808,7 @@
         "migration": "Condiciones de finalización anteriores",
         "instruction": "Tus instrucciones",
         "policy": "La política del proyecto",
-        "none": "Nada (solo para esta tarea)"
+        "none": "Creada para esta tarea"
       },
       "sourceLabel": "Origen",
       "status": {

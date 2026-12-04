@@ -24,7 +24,8 @@
     "when": "Quando se aplica",
     "global": "Global",
     "sources": "Tarefas de origem",
-    "noMatch": "Nenhuma verificação tem essas palavras."
+    "noMatch": "Nenhuma verificação tem essas palavras.",
+    "follows": "A verificação global {{check}}"
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",
@@ -784,7 +785,7 @@
       },
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
-      "follows": "A verificação global {{check}}, adaptada para este projeto",
+      "follows": "Criada a partir da verificação global {{check}}",
       "how": {
         "review": "Outra IA revisa",
         "self": "A própria IA que trabalha verifica",
@@ -807,7 +808,7 @@
         "migration": "Condições de conclusão anteriores",
         "instruction": "Suas instruções",
         "policy": "A política do projeto",
-        "none": "Nada (só para esta tarefa)"
+        "none": "Criada para esta tarefa"
       },
       "sourceLabel": "Origem",
       "status": {

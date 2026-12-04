@@ -146,7 +146,7 @@ function CheckDetail({ project, check, flat }: { project: string; check: Summary
       {full.howText && <span className="block">{full.global ? t("turns.checklist.howHere", { how: full.howText }) : full.howText}</span>}
       {full.global && full.command && !full.howText && <span className="block">{t("turns.checklist.howHereCommand")}</span>}
       {full.command && <code className="block font-mono break-all">{full.command}</code>}</Part>
-    {full.global && <Part label={t("turns.checklist.sourceLabel")}>{t("turns.checklist.follows", { check: full.global.check })}</Part>}
+    {full.global && <Part label={t("turns.checklist.sourceLabel")}>{t("checkCatalog.follows", { check: full.global.check })}</Part>}
     {full.sourceTasks.length > 0 && <div className="flex flex-col gap-0.5"><p className="m-0 text-soft">{t("checkCatalog.sources")}</p>
       <div className="-ms-1.5 flex flex-wrap items-center gap-x-1">{full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
         className="inline-flex min-h-8 items-center px-1.5 tabular-nums underline underline-offset-2 hover:bg-hover narrow:min-h-11 narrow:px-2.5 focus-visible:-outline-offset-2">
