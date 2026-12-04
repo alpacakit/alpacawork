@@ -1,6 +1,7 @@
 import { useContext, useState, type ReactNode } from "react";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
+import { HeldWords } from "@/components/ui/skeleton";
 import { useViewStore } from "@/state/view-store";
 import { keepPressedRow } from "../reading-position";
 import { CheckRow, madeMarked } from "./Checklist";
@@ -9,8 +10,9 @@ import { useTurnWords } from "./turn-words";
 
 /** Hands History's records the Task's checklist, read here so a new read redraws the records that use it, not History whole. */
 export function ChecklistOfTask({ taskId, last, children }: { taskId: string; last: string | undefined; children: ReactNode }) {
-  const list = useChecklistRead(taskId, last).data?.checklist;
-  return <ChecklistOf.Provider value={last === undefined ? undefined : list}>{children}</ChecklistOf.Provider>;
+  const read = useChecklistRead(taskId, last);
+  const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
+  return <ChecklistOf.Provider value={list}>{children}</ChecklistOf.Provider>;
 }
 
 /**
@@ -42,6 +44,22 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
  * its press reaches down to a finger's height (44px) into the room under it, never up into the title, which is the row's own press.
  */
 const FOLD = "flex min-h-5 items-center text-xs";
+/** What a request's count says when it passed one check: the words whose room is kept while the checklist is read. */
+function useHeldCount() {
+  const { t } = useTurnWords();
+  return `${t("turns.checklist.title")} ${t("turns.checklist.turn.ok", { n: 1 })}`;
+}
+/**
+ * The count's line while the checklist is read, opened: a pale block where the count will stand, in the room a count
+ * that opens takes, so the record's words under it stay where they are when it comes.
+ */
+export function HeldCheckFold() {
+  return <div data-turn-check-held className="mb-3 narrow:mb-5"><p className={`m-0 ${FOLD}`}><HeldWords words={useHeldCount()} shown /></p></div>;
+}
+/** The count's room beside the figures while the checklist is read, closed: unseen, so the line breaks where it will. */
+export function HeldCheckCount() {
+  return <span data-turn-check-held className="flex-none"><HeldWords words={useHeldCount()} /></span>;
+}
 const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-5 narrow:after:content-['']";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();

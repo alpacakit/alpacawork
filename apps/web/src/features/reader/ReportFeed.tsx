@@ -22,7 +22,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
-import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
+import { Bar, HeldWords, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE, stateWord } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -74,7 +74,7 @@ import { TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
-import { ChecklistOfTask, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
+import { ChecklistOfTask, HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -760,13 +760,18 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
  * is in whole (request to question, in all) is said to a screen reader. What is not known is not said.
  */
 type TurnSpan = { turn: string; from: string; worked: boolean };
+/** Tokens of a size a turn's work often takes, whose words keep the room of those not read yet. */
+const HELD_TOKENS = 4_600_000;
 const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.turn === b.turn && a.from === b.from && a.worked === b.worked;
 const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: string; span: TurnSpan; end: { kind: string; at: string } }) {
   const { t, length } = useTurnWords();
-  const tokens = useHeldTurnWork(taskId, span.turn, span.worked)?.tokens ?? null;
+  const work = useHeldTurnWork(taskId, span.turn, span.worked), tokens = work?.tokens ?? null;
   const took = length(Date.parse(end.at) - Date.parse(span.from));
   return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums group-hover/row:text-ink group-data-lit/row:text-ink">
     <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{t("turns.head.since", { time: took })}</span></span>
+    {/* Until the work is read its tokens keep their room (unseen: the work is read only once it is near), so the line
+        breaks where it will and nothing under it moves when they come. */}
+    {work === undefined && <HeldWords words={t("turns.stats.tokens", { tokens: tokenText(HELD_TOKENS) })} />}
     {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
   </span>;
 }, (a, b) => a.taskId === b.taskId && sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
@@ -866,8 +871,10 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
   // Where the checklist stood when the request it ended was over: counted beside its figures, and opened, under its
   // title, the count opens to the checks it counts.
-  const checks = useTurnChecks(useContext(ChecklistOf), figures && { from: figures.from, to: report.at });
-  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks));
+  const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
+  // While History's checklist is read, a record that ended a request keeps the room its count will take.
+  const checksHeld = !checks && checklist === null && !!figures;
+  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks || checksHeld));
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
   const [fits, setFits] = useState<boolean | null>(null);
@@ -925,7 +932,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{!open && checks && <TurnCheckCount checks={checks} />}</span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{!open && checks && <TurnCheckCount checks={checks} />}{!open && checksHeld && <HeldCheckCount />}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -940,7 +947,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
       {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
-      {checks && <TurnCheckFold checks={checks} />}
+      {checks && <TurnCheckFold checks={checks} />}{checksHeld && <HeldCheckFold />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
