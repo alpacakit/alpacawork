@@ -11,6 +11,7 @@ import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { useServerForm } from "@/features/forms/server-form";
 import { draftAfterResend, draftValues, projectChange, projectDraftSchema, saveProject, schemaChanged, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { settingsWrites } from "./settings-writes";
 
 export type Project = WorkspaceInfo["projects"][number];
 /** What the draft was last read or saved as, and the project Task's hash a save expects. */
@@ -38,11 +39,10 @@ export function useProjectSave(project: Project) {
   const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), body => ({ path: 'task/update', response: 'task', body }));
   const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), body => ({ path: 'task/update', response: 'task', body }));
   // In the order they are written: the location first.
-  const intents = [placeIntent, taskIntent];
-  const busy = intents.some(({ status }) => status === "pending" || status === "unconfirmed");
+  const writes = settingsWrites([placeIntent, taskIntent], send);
   const form = useServerForm<ProjectDraft>({ schema: projectDraftSchema,
     submit: async (valid) => {
-      if (base === null || writeDisabled || busy) return false;
+      if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
       const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
       const change = projectChange(was, sent);
@@ -60,35 +60,27 @@ export function useProjectSave(project: Project) {
           placeFailure = { error };
         }
       }
-      if (schemaChanged(was, sent)) {
-        // The fields before the values: a value of a field just added is written against the schema that has it.
-        try {
+      try {
+        if (schemaChanged(was, sent)) {
+          // The fields before the values: a value of a field just added is written against the schema that has it.
           const written = await saveSchema(client, root, { task: project.id, fields: sent.ownFields ? sent.fields : null, expectedTaskHash: saved.hash }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
           saved = { hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
-        } catch (error) {
-          if (!answer.sameDraft()) return;
-          keep(saved, valid);
-          throw error;
         }
-      }
-      if (Object.keys(change).length) {
-        // After the location's write, the Task is expected as that write answered it (the row it published), not as
-        // the detail first read it.
-        // After the schema's write the Task's hash moved before the feed shows it: the server checks the hash it answered.
-        const placed = saved !== base, reschemed = saved.hash !== base.hash;
-        const writing = taskIntent.submit(() => ({ task: project.id, ...change, expectedTaskHash: saved.hash }), placed
-          ? (input, opId, basis) => saveProject(client, input, opId, basis ?? (reschemed ? workspaceWriteBasis() : rowWriteBasis(project.id, input.expectedTaskHash))) : send);
-        if (writing === undefined) { keep(saved, valid); return false; }
-        try {
+        if (Object.keys(change).length) {
+          // The location publishes a row with the expected hash. A schema save may advance the hash before the feed.
+          const placed = saved !== base, reschemed = saved.hash !== base.hash;
+          const writing = taskIntent.submit(() => ({ task: project.id, ...change, expectedTaskHash: saved.hash }), placed
+            ? (input, opId, basis) => saveProject(client, input, opId, basis ?? (reschemed ? workspaceWriteBasis() : rowWriteBasis(project.id, input.expectedTaskHash))) : send);
+          if (writing === undefined) { keep(saved, valid); return false; }
           const task = await writing;
           if (!answer.sameDraft()) return;
           saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields } };
-        } catch (error) {
-          if (!answer.sameDraft()) return;
-          keep(saved, valid);
-          throw error;
         }
+      } catch (error) {
+        if (!answer.sameDraft()) return;
+        keep(saved, valid);
+        throw error;
       }
       if (placeFailure) {
         // What the Task took stays saved; the location says why it was not.
@@ -132,28 +124,18 @@ export function useProjectSave(project: Project) {
   const reread = async () => {
     if (base === null) return;
     const answer = capture(), typed = form.getValues();
-    const lost = intents.some(({ status }) => status === "unconfirmed");
-    // What resending said: confirmed (folded in below), still unknown (stay as it is), or refused (read the latest).
-    let next = base, refused = false;
-    try {
-      for (const intent of intents) {
-        if (intent.status !== "unconfirmed") continue;
-        const sent = intent.payload!, replay = intent.retrySame(send);
-        if (replay) { const task = await replay; next = { hash: task.hash, draft: draftAfterResend(next.draft, sent) }; }
-      }
-    } catch (error) {
-      if (form.retainCheckFailure(error)) return;
-      refused = true;
-    }
-    if (!answer.sameOpening()) return;
-    for (const intent of intents) intent.reset();
-    form.clearFailure();
-    if (lost && !refused) { keep(next, typed); return; }
+    let next = base;
+    const checked = writes.unconfirmed ? await writes.check(form, (sent, task) => {
+      next = { hash: task.hash, draft: draftAfterResend(next.draft, sent) };
+    }) : undefined;
+    if (checked === "retained" || !answer.sameOpening()) return;
+    writes.clear(form);
+    if (checked === "complete") { keep(next, typed); return; }
     // The draft starts again from both reads: the Task and the fields its Tasks use (a refused schema write moved them).
     await Promise.all([query.refetch(), tasksSchema.refetch()]);
     if (!answer.sameOpening()) return;
     setBase(null);
   };
-  return { form, base, task, query, tasksSchema, busy, writeDisabled, reread,
-    unproven: intents.some(intent => intent.unproven), unconfirmed: intents.some(({ status }) => status === "unconfirmed"), blocked: intents.some(({ blocked }) => blocked) };
+  const { busy, unproven, unconfirmed, blocked } = writes;
+  return { form, base, task, query, tasksSchema, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
 }

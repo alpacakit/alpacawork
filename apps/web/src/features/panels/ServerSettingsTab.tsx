@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, type ServerSettings } from "@alpacawork/contract";
@@ -27,15 +27,19 @@ import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { FormError, SubmitButton, useServerForm, type ServerForm } from "@/features/forms/server-form";
 import { SaveUnconfirmed } from "./SaveUnconfirmed";
-import { serverDraftActions, type ServerDraftActions } from "./server-draft-actions";
+import { serverDraftActions } from "./server-draft-actions";
 import { WorkspaceFolderLine } from "./WorkspaceFolderLine";
 import { YamlTab } from "./YamlTab";
 import { configYaml, serverDraft, type ServerDraft } from "./settings-draft";
+import { settingsWrites } from "./settings-writes";
 
 /** The settings tabs that show a part of the config.yaml draft: AI its stacks and agents, General its limits. */
 export type ServerDraftTab = "ai" | "general";
 
 type ConfigPayload = { yaml: string; agents: string; expected: string };
+function readableSettings(settings?: ServerSettings): settings is ServerSettings & { hash: string } {
+  return Boolean(settings?.hash && !settings.error);
+}
 
 /** Where a part of the draft stands: the AI tab, or General's Advanced options. */
 type DraftPlace = "ai" | "advanced";
@@ -85,8 +89,7 @@ type ServerDraftContextValue = {
   unready: ReactNode;
   /** The draft is still being read (no failure): the places it fills show their placeholders. */
   loading: boolean;
-  /** What can be pressed or typed now (serverDraftActions), read by every field and button of both places. */
-  actions: ServerDraftActions;
+  actions: ReturnType<typeof serverDraftActions>;
   reload: () => Promise<void>;
   unconfirmed: boolean;
   unproven: boolean;
@@ -117,7 +120,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const { t } = useTranslation("panels");
   const server = useServerSettings(true);
   const environmentFile = useEnvironmentFile().data;
-  const [base, setBase] = useState<{ hash: string; draft: ServerDraft } | null>(null);
+  const [hash, setHash] = useState<string | null>(null);
   const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
   /** Advanced options start folded; a save their limits refuse opens them. */
@@ -125,42 +128,40 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const saveSettings = useSaveServerSettings({ errorToast: false });
   const intent = useWriteIntent<ConfigPayload, ServerSettings>(intentKey(root, "server-settings", null), input => ({ path: 'config/set', response: 'settings', body: { expectedConfigHash: input.expected, config: input.yaml, agents: input.agents } }));
   const send = (input: ConfigPayload, opId: string, basis?: WriteBasis) => saveSettings.mutateAsync({ ...input, opId, basis });
-  const busy = intent.status === "pending" || intent.status === "unconfirmed";
+  const writes = settingsWrites([intent], send);
   const form = useServerForm<ServerDraft>({ schema: serverAgentDraftSchema, issueField: draftFieldOf,
     submit: async valid => {
-      if (base === null || writeDisabled || busy) return false;
+      if (hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
       const agents = serverAgentsYaml(valid);
       if (!agents.ok) {
         form.setError('agents', { type: 'validate', message: t('agentSettings.errors.invalidValue') });
         return false;
       }
-      const config = { yaml: configYaml(valid), agents: agents.value, expected: base.hash };
+      const config = { yaml: configYaml(valid), agents: agents.value, expected: hash };
       const saving = intent.submit(() => config, send);
       if (saving === undefined) return false;
       const saved = await saving;
       if (!answer.sameDraft()) return;
-      const draft = serverDraft(saved);
-      setBase({ hash: saved.hash ?? base.hash, draft });
-      form.reset(draft);
+      applySettings(saved, saved.hash ?? hash);
     },
   });
   const capture = useAnswerGuard(form);
   const [reloading, setReloading] = useState(false);
   const { isSubmitting, isDirty } = useFormState({ control: form.control });
-  const loaded = server.data && !server.data.error && server.data.hash ? server.data : undefined;
+  const { reset } = form;
+  const applySettings = useCallback((settings: ServerSettings, nextHash: string) => {
+    reset(serverDraft(settings));
+    setHash(nextHash);
+  }, [reset]);
+  const loaded = readableSettings(server.data) ? server.data : undefined;
+  const ready = hash !== null;
   // The draft starts from a read of config.yaml made for this opening, not a cached one; later reads do not move it.
   useEffect(() => {
-    if (!loaded || base !== null || !server.isFetchedAfterMount) return;
-    const draft = serverDraft(loaded);
-    form.reset(draft);
-    setBase({ hash: loaded.hash!, draft });
-  }, [loaded, base, form, server.isFetchedAfterMount]);
+    if (loaded && !ready && server.isFetchedAfterMount) applySettings(loaded, loaded.hash);
+  }, [loaded, ready, applySettings, server.isFetchedAfterMount]);
 
-  const ready = base !== null;
-  const actions = serverDraftActions({ dirty: isDirty, writable: !writeDisabled, saving: intent.status === "pending",
-    unconfirmed: intent.status === "unconfirmed", otherWrite: intent.blocked,
-    awaited: intent.status === "pending" || isSubmitting || reloading });
+  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloading, writes });
   const focusKind = focusStack?.kind, focusRequest = focusStack?.request;
   useEffect(() => {
     if (focusKind === undefined || !ready) return;
@@ -210,27 +211,21 @@ export function ServerDraftProvider({ show, focusStack, children }: {
     setReloading(true);
     try {
       const answer = capture();
-      // A save whose answer was lost is sent again first, as the same operation: its answer is what was written.
-      try {
-        if (intent.status === "unconfirmed") await intent.retrySame(send);
-      } catch (error) { if (form.retainCheckFailure(error)) return; }
+      if (writes.unconfirmed && await writes.check(form) === "retained") return;
       const latest = (await server.refetch()).data;
-      if (!latest?.hash || latest.error || !answer.sameDraft()) return;
-      intent.reset();
-      form.clearFailure();
-      const draft = serverDraft(latest);
-      form.reset(draft);
-      setBase({ hash: latest.hash, draft });
+      if (!readableSettings(latest) || !answer.sameDraft()) return;
+      writes.clear(form);
+      applySettings(latest, latest.hash);
     } finally { setReloading(false); }
   };
   const unready = server.data?.error ? <ReadFailure what={t("settings.server.readError")} error={apiError(server.data.error)} retry={() => void reload()} disabled={!actions.reread} />
     : server.isError ? <ReadFailure what={t("settings.personal.loadError")} error={server.error} retry={() => void reload()} disabled={!actions.reread} />
     : null;
   // Still reading: each place the draft fills draws its own shape meanwhile (`unready` is only a read that failed).
-  const loading = !unready && (!loaded || base === null);
+  const loading = !unready && (!loaded || !ready);
 
   return <ServerDraftContext.Provider value={{ form, unready, loading, actions, reload,
-    unconfirmed: intent.status === "unconfirmed", unproven: intent.unproven, save, showStack, advancedOpen, setAdvancedOpen,
+    unconfirmed: writes.unconfirmed, unproven: writes.unproven, save, showStack, advancedOpen, setAdvancedOpen,
     environmentFile }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
