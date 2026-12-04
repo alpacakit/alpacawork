@@ -21,9 +21,9 @@
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
     "unread": "No se pudieron cargar las comprobaciones",
-    "when": "Cuándo usarla",
+    "when": "Cuándo aplica",
     "global": "Global",
-    "sources": "Tareas que la originaron",
+    "sources": "Tareas de origen",
     "noMatch": "Ninguna comprobación tiene estas palabras."
   },
   "delimited": {
@@ -792,14 +792,14 @@
       },
       "howHere": "En este proyecto: {{how}}",
       "howHereCommand": "En este proyecto se comprueba con este comando",
-      "howLabel": "Cómo se comprueba",
-      "log": "Registro",
+      "howLabel": "Método de comprobación",
+      "log": "Historial",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",
       "ok": "Aprobadas {{ok}}/{{total}}",
       "made": "Solo para esta tarea",
-      "pass": "Condición para aprobar",
+      "pass": "Criterio de aprobación",
       "reasonLabel": "Por qué está excluida",
       "source": {
         "catalog": "{{check}} de la lista de comprobaciones",
@@ -809,7 +809,7 @@
         "policy": "La política del proyecto",
         "none": "Nada (solo para esta tarea)"
       },
-      "sourceLabel": "Viene de",
+      "sourceLabel": "Origen",
       "status": {
         "excluded": "Excluida",
         "ng": "Fallida",

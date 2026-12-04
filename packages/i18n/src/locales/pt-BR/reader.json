@@ -21,9 +21,9 @@
     "count_other": "{{count}} verificações",
     "empty": "Nenhuma ainda. Uma IA registra uma verificação quando a mesma foi necessária em duas tarefas.",
     "unread": "Não foi possível carregar as verificações",
-    "when": "Quando usar",
+    "when": "Quando se aplica",
     "global": "Global",
-    "sources": "Tarefas que a originaram",
+    "sources": "Tarefas de origem",
     "noMatch": "Nenhuma verificação tem essas palavras."
   },
   "delimited": {
@@ -792,14 +792,14 @@
       },
       "howHere": "Neste projeto: {{how}}",
       "howHereCommand": "Neste projeto, verificado com este comando",
-      "howLabel": "Como se verifica",
-      "log": "Registro",
+      "howLabel": "Método de verificação",
+      "log": "Histórico",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "made": "Só para esta tarefa",
-      "pass": "Condição para passar",
+      "pass": "Critério de aprovação",
       "reasonLabel": "Por que está excluída",
       "source": {
         "catalog": "{{check}} da lista de verificações",
@@ -809,7 +809,7 @@
         "policy": "A política do projeto",
         "none": "Nada (só para esta tarefa)"
       },
-      "sourceLabel": "Vem de",
+      "sourceLabel": "Origem",
       "status": {
         "excluded": "Excluída",
         "ng": "Reprovada",

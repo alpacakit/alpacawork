@@ -20,9 +20,9 @@
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
     "unread": "Could not load the checks",
-    "when": "When to use it",
+    "when": "Applies when",
     "global": "Global",
-    "sources": "Tasks that led to it",
+    "sources": "Source tasks",
     "noMatch": "No check has these words."
   },
   "delimited": {
@@ -747,14 +747,14 @@
       },
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
-      "howLabel": "How it's checked",
-      "log": "Log",
+      "howLabel": "Check method",
+      "log": "History",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
       "ok": "Passed {{ok}}/{{total}}",
       "made": "Only for this task",
-      "pass": "Pass condition",
+      "pass": "Pass criteria",
       "reasonLabel": "Why it's excluded",
       "source": {
         "catalog": "{{check}} in the list of checks",
@@ -764,7 +764,7 @@
         "policy": "The project policy",
         "none": "Nothing (only for this task)"
       },
-      "sourceLabel": "Comes from",
+      "sourceLabel": "Source",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
