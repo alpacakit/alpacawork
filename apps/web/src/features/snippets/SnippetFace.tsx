@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { snippetLine, type Snippet } from '@alpacawork/contract';
 import { cn } from '@/lib/utils';
@@ -14,12 +15,23 @@ export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
 }
 /**
  * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line, as a task row's
- * unread dot is. Its row is `relative`; `className` places it left of what the row begins with.
+ * unread dot is. Its row is `relative`; `className` places it left of what the row begins with. It says when it comes
+ * into sight (`shown`): a row scrolled out of a long list is not seen.
  */
-export function NewMark({ snippet, className }: { snippet: Snippet; className: string }) {
+export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet: Snippet; className: string; shown: (id: string) => void }) {
   const { t } = useTranslation('ui');
-  return snippet.unseen && <span data-snippet-new className={cn('absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-new', className)}>
-    <span className="sr-only">{t('input.snippetNew')}</span></span>;
+  const dot = useRef<HTMLSpanElement>(null), said = useRef(shown);
+  said.current = shown;
+  useEffect(() => {
+    const at = dot.current;
+    if (!at) return;
+    if (typeof IntersectionObserver === 'undefined') return said.current(id);
+    const sight = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { said.current(id); sight.disconnect(); } });
+    sight.observe(at);
+    return () => sight.disconnect();
+  }, [id, unseen]);
+  return unseen && <span ref={dot} data-snippet-new className={cn('absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-new', className)}>
+    <span className="sr-only">{t('input.snippetNew')} </span></span>;
 }
 /**
  * What the two lists show while the person has saved none: one snippet to try as it is or to save as theirs. It is

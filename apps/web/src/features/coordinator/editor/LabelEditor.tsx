@@ -46,7 +46,7 @@ import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract'
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
 import { NewMark, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation } from '../coordinator';
-import { markSnippets, useSnippets } from '@/data/snippets';
+import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
 import { beginPlaceholders, snippetPlaceholderKeys } from './snippet-placeholders';
 import { choose, sideways } from './insert-choice';
@@ -312,14 +312,9 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const latest = useRef({ saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial });
   latest.current = { saved, example, projects, index, viewing, catalog, draft, onSend, onLong, placeholder, t, disabled, attaching, partial };
   const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
-  // The new snippets this ; list has shown: seen once it closes, so their dots stay while it is open.
-  const shownNew = useRef(new Set<string>());
-  const show = (m: Menu | null) => {
-    if (m?.kind === 'snippet') m.items.forEach(item => { if (item.snippet?.unseen) shownNew.current.add(item.id); });
-    else if (shownNew.current.size) { markSnippets({ seen: [...shownNew.current] }); shownNew.current.clear(); }
-    menuRef.current = m; setMenu(m);
-  };
-  useEffect(() => () => markSnippets({ seen: [...shownNew.current] }), []);
+  // What the ; list saw is written as it closes, so its dots stay while it is open.
+  const marks = useSnippetMarks();
+  const show = (m: Menu | null) => { if (m?.kind !== 'snippet') marks.close(); menuRef.current = m; setMenu(m); };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
   const projectItems = (query: string): Item[] => {
@@ -346,8 +341,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.
     const category = wanted !== null && named.includes(wanted) ? wanted : null;
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet,
-      apply: (editor, range) => { insertSnippet(snippet)(editor, range); if (snippet !== example) markSnippets({ used: snippet.id }); },
-      label: <><NewMark snippet={snippet} className="left-1" /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
+      apply: (editor, range) => { insertSnippet(snippet)(editor, range); if (snippet !== example) marks.used(snippet.id); },
+      label: <><NewMark snippet={snippet} className="left-1.5" shown={marks.shown} /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
     const found = foundSnippets(menu.query, menu.called, category);

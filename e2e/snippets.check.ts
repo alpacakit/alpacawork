@@ -72,12 +72,20 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   };
   await add('Mine, used once', false);
   await add('Added by an AI', true);
+  const mark = page.locator('[data-snippets-new]'), rows = page.getByRole('listbox').getByRole('option');
+  // An agent checking the screen sees nothing for the person.
   await open(page, runtime, '?agent=1');
   await writeCoordinator(page);
-  const mark = page.locator('[data-snippets-new]'), rows = page.getByRole('listbox').getByRole('option');
+  await page.keyboard.type(';');
+  await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Backspace');
+  await open(page, runtime);
+  await writeCoordinator(page);
+  await expect(page.locator('[data-one-input]')).toHaveText('');
   await expect(mark).toBeVisible();
   await page.getByRole('button', { name: /new/i }).filter({ has: page.locator('[data-snippets-new]') }).click();
-  await expect(rows).toHaveText(['NewAdded by an AI', 'Mine, used once']);
+  await expect(rows).toHaveText(['New Added by an AI', 'Mine, used once']);
   await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
   // Put in, the list closes: what it showed is seen, and the one put in is counted.
   await rows.nth(1).click();

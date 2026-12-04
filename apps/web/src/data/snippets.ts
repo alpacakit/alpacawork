@@ -1,7 +1,8 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { snippetsResponseSchema, type Snippet, type SnippetChange, type SnippetMark } from '@alpacawork/contract';
+import { snippetsResponseSchema, type Snippet, type SnippetChange, type SnippetsResponse } from '@alpacawork/contract';
+import { isAgentView } from '@/lib/agent-view';
 import { ApiError, retryOf } from './client';
 import { workspaceWriteBasis } from './connection';
 import { useWorkspaceInfo } from './queries';
@@ -20,18 +21,41 @@ export function useSnippets(enabled = true) {
     queryFn: ({ signal }) => read(signal) });
 }
 
-/** Whether an AI added a snippet no list has shown yet. Read with the page wherever there are snippets, unlike the list itself. */
+/** Whether an AI added a snippet no list has shown yet. Read once the input is drawn wherever there are snippets, before the list is called. */
 export function useNewSnippets() {
   const client = useQueryClient();
   const saved = useSyncExternalStore(useCallback(changed => subscribeReads(client, changed), [client]),
     () => readIndex(client)?.person.snippets != null);
   return !!useSnippets(saved).data?.snippets.some(each => each.unseen);
 }
-/** Counts a snippet put into the input and marks those a list showed as seen. The index names the new revision, and the list is read again. */
-export function markSnippets(change: SnippetMark) {
-  if (!change.used && !change.seen?.length) return;
-  api.request('person/snippets/mark', snippetsResponseSchema, undefined, change, undefined, workspaceWriteBasis())
-    .catch(() => { /* Counted or seen the next time: nothing the person did is lost. */ });
+/** A list's answer is what is shown, until the index names its revision. */
+function adopt(client: QueryClient, root: string, answer: SnippetsResponse) {
+  client.setQueryData(key(root, answer.revision), answer);
+  client.setQueryData(key(root, readIndex(client)?.person.snippets ?? null), answer);
+}
+/**
+ * What one open list of snippets saw: the new ones that came into sight (`shown`) and the one put into the input
+ * (`used`), written once as it closes (`close`, or leaving the page). An agent checking the screen (`?agent=1`) sees
+ * nothing for the person, and counts nothing.
+ */
+export function useSnippetMarks() {
+  const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
+  const where = useRef({ client, root }), marks = useRef<{ used?: string; seen: Set<string> }>({ seen: new Set() });
+  where.current = { client, root };
+  const own = useRef<{ shown: (id: string) => void; used: (id: string) => void; close: () => void }>(null);
+  own.current ??= {
+    shown: id => { marks.current.seen.add(id); },
+    used: id => { marks.current.used = id; },
+    close: () => {
+      const { used, seen } = marks.current, { client, root } = where.current;
+      marks.current = { seen: new Set() };
+      if (isAgentView() || !used && !seen.size) return;
+      api.request('person/snippets/mark', snippetsResponseSchema, undefined, { used, seen: [...seen] }, undefined, workspaceWriteBasis())
+        .then(answer => adopt(client, root, answer), () => { /* Seen again the next time the list shows them; this use goes uncounted. */ });
+    },
+  };
+  useEffect(() => () => own.current!.close(), []);
+  return own.current;
 }
 
 const snippetOf = (list: readonly Snippet[], id: string) => list.find(each => each.id === id) ?? null;
@@ -51,10 +75,7 @@ async function save(client: QueryClient, root: string, before: Snippet | null, p
     return api.request(commandRoute(path), snippetsResponseSchema, undefined, { ...input, snippet: before?.id, expectedRevision: now.revision }, crypto.randomUUID(), workspaceWriteBasis());
   };
   const answer = await send().catch(error => { if (retryOf(error) === 'reread') return send(); throw error; });
-  client.setQueryData(key(root, answer.revision), answer);
-  // Until the index names the new revision, what is shown is this answer.
-  const shown = readIndex(client)?.person.snippets ?? null;
-  client.setQueryData(key(root, shown), answer);
+  adopt(client, root, answer);
   return answer;
 }
 export function useSaveSnippet() {
