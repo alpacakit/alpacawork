@@ -57,19 +57,15 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
   }, [work, whoNow, belowNow, records]);
-  const { flow } = reading;
-  // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them.
+  // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them. A person
+  // opens to their own words and steps; what was handed to and from them is read in the turn's work (LiveFlow), the one
+  // place every hand-over of the turn stands, so no person has a part of it of their own.
   const [people, setPeople] = useState<ReadonlySet<string>>(NOBODY);
-  const toggle = useCallback((key: string, row: HTMLElement, from?: HTMLElement) => { keepPressedRow(row); if (from) row.scrollIntoView({ block: "nearest" }); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
-  // A Task below has the members under it in its part; a person's is theirs alone.
-  const shut = useCallback((from: HTMLElement) => { const row = rowOf(from); toggle(row.dataset.turnSeat ?? "", row, from); }, [toggle]);
-  const flowOf = (part: Part) => flow(part.seat.key, part.seat.role === "member" ? part.ids : undefined, shut);
-  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, flowOf, shut, people, toggle, all: open === EVERYONE };
+  const toggle = useCallback((key: string, row: HTMLElement) => { keepPressedRow(row); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
+  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 const NOBODY: ReadonlySet<string> = new Set();
-/** The row a part of the card was opened from. */
-const rowOf = (inside: HTMLElement) => inside.closest("[data-live-person]")?.querySelector<HTMLElement>("[data-turn-seat]") ?? inside;
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
@@ -82,7 +78,7 @@ const UNDER = "pl-5.5";
 
 /**
  * Another person at work in the card: who, what for, and what they last said, on one line each. A press opens their words
- * whole, their steps, and their part of the turn's work.
+ * whole and their steps.
  */
 export function LivePerson({ run, live, name, time, context, words, children }: { run: ControlRunDTO; live: LiveTurn; name: ReactNode; time: ReactNode; context: ReactNode; words: string; children: ReactNode }) {
   const { ui } = useTurnWords();
@@ -99,9 +95,7 @@ export function LivePerson({ run, live, name, time, context, words, children }: 
         : <span aria-hidden className="flex h-5 items-center"><Bar className="h-3 w-3/5" /></span>}</span>}
       {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim || awaited ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
       {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} /></span>}</button>
-    {/* Their part of the turn's work may come after it opened: it then moves to take it in, as a read placeholder gives way. */}
-    <DisclosureBody release open={open} swap={part ? "read" : "wait"} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
-      {part && live.flowOf(part)}</DisclosureBody>
+    <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div></DisclosureBody>
   </div>;
 }
 
@@ -135,7 +129,7 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   return <div data-live-flow className="overflow-clip rounded-t-md text-xs">
     <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-b border-rule *:h-9.75 narrow:*:h-10.75" />
       : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-b border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
-    <DisclosureBody release open={all} className="mr-0 overflow-clip border-b border-rule pr-0">{flow(null)}</DisclosureBody>
+    <DisclosureBody release open={all} className="mr-0 overflow-clip border-b border-rule pr-0">{flow()}</DisclosureBody>
   </div>;
 }
 
@@ -143,7 +137,7 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
 export function LiveRest({ live }: { live: LiveTurn }) {
   const { t, role, clock } = useTurnWords();
   const [more, setMore] = useState(false);
-  const { turn, read, work, done, people, toggle, flowOf } = live, onFollow = turn?.onFollow;
+  const { turn, read, work, done, people, toggle } = live;
   const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
   const list = useRef<HTMLUListElement>(null);
   const keys = listed.map(each => each.key).join("\n");
@@ -151,14 +145,16 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   return <div className="overflow-clip rounded-b-md text-xs">
-    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(part => { const { key, seat, at, words, outcome } = part; return <li key={key} data-moving-row={key} data-live-person className="border-t border-rule">
-      <button type="button" data-turn-seat={key} aria-expanded={people.has(key)} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
+    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(({ key, seat, at, words, outcome }) => { const open = people.has(key); return <li key={key} data-moving-row={key} data-live-person className="border-t border-rule">
+      <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
         <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 w-3.5 flex-none items-center text-muted"><Icon name="check" className="size-3.5" /></span>
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
-          <span className={CHEVRON}><DisclosureChevron open={people.has(key)} /></span></span>
-        <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>
+          <span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
+        {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
+        <span data-working-said dir="auto" className={`min-w-0 text-row-words [overflow-wrap:anywhere] ${open ? "" : "line-clamp-1"} ${UNDER}`}>{words}</span>
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
-      <DisclosureBody release open={people.has(key)} className="mr-0 overflow-clip pr-0">{seat.role === "child" && seat.task && onFollow && <OpenTask task={seat.task} onFollow={onFollow} />}{flowOf(part)}</DisclosureBody></li>; })}
+      {/* A Task below opens to the way to it; what went to and from anyone is in the turn's work above. */}
+      {seat.role === "child" && seat.task && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><OpenTask task={seat.task} onFollow={turn.onFollow} /></DisclosureBody>}</li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
   </div>;
 }

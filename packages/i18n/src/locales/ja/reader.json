@@ -481,7 +481,6 @@
       "unresumable": "（前の会話を続けられなかったため）"
     },
     "close": "閉じる",
-    "closeSeat": "この担当の作業を閉じる",
     "columns": {
       "time": "作業時間",
       "tokens": "トークン"
