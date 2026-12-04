@@ -125,16 +125,17 @@
   --row-words-share: 85%;
   --trail-share: 88%;
   /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
-     question, a closed run) takes the page's own cool ground rather than a grey a step darker, and what is picked or
-     pointed at on the page rises toward white: both stay clean where a grey laid over blue reads as dirt. */
+     question, a closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
+     pointed at on the page takes a thin wash of the ground's own blue: both stay clean where a grey laid over blue reads
+     as dirt. The wash stays see-through, so now's rule and the veil after it, drawn under the rows, still pass. */
   --well: var(--bg);
   --work-box: var(--bg);
   --work-frame: var(--bg);
   --card-hover: color-mix(in oklab, var(--ink) 5%, transparent);
-  --row-picked: color-mix(in srgb, var(--lit) 85%, transparent);
-  --row-picked-solid: color-mix(in srgb, var(--lit) 85%, var(--bg));
-  --row-hover: color-mix(in srgb, var(--lit) 50%, transparent);
-  --row-hover-solid: color-mix(in srgb, var(--lit) 50%, var(--bg));
+  --row-picked: color-mix(in srgb, oklch(45% 0.09 262) 8%, transparent);
+  --row-picked-solid: color-mix(in srgb, oklch(45% 0.09 262) 8%, var(--bg));
+  --row-hover: color-mix(in srgb, oklch(45% 0.09 262) 5%, transparent);
+  --row-hover-solid: color-mix(in srgb, oklch(45% 0.09 262) 5%, var(--bg));
   /* A field laid on the page (search) is white, as a field is; the settings' side sits between the page and white. */
   --field: var(--lit);
   --side: color-mix(in oklab, var(--bg) 55%, var(--lit));
