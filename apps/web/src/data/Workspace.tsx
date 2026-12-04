@@ -11,6 +11,7 @@ import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
 import { resources } from "./resources";
 import { useApplyTheme } from "@/state/theme";
+import { desktopShell } from "@/lib/desktop-shell";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
 import { conversationHeldByRelease, useConversation } from "@/features/coordinator/coordinator";
 import { Message } from "@/components/ui/message";
@@ -27,6 +28,15 @@ const heldByUpdate = (status: UpdateStatus) => status.kind === "applying" || sta
 /** The frame is drawn as soon as language and theme are known; what it shows from the index follows the projection. */
 export function Workspace({ children }: { children: ReactNode }) {
   useApplyTheme();
+  useEffect(() => {
+    if (!desktopShell()) return;
+    const reload = (event: Event) => {
+      event.preventDefault();
+      reloadByRequest();
+    };
+    window.addEventListener("alpacawork:reload", reload);
+    return () => window.removeEventListener("alpacawork:reload", reload);
+  }, []);
   const client = useQueryClient();
   const { t } = useTranslation("panels");
   const feed = useWorkspace();

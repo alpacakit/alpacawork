@@ -69,7 +69,7 @@ The app contains the alpacawork server from the same commit as the source, and t
 
 ## Use this computer (app with a bundled server)
 
-When no connection is saved and no server is running on this PC, "Connection settings" opens as the app starts. Choose "Prepare a server on this computer", and the app gets the server on this PC ready and connects to it:
+If you see "Waiting for the server" on first launch, open "Connection settings" and choose "Prepare a server on this computer". The app gets the server ready and connects to it:
 
 - If a server is running, the app uses it as it is.
 - If a server installed before is stopped, the app starts it.
@@ -90,7 +90,7 @@ To install the server on another PC, the npm steps in [Install](../README.md#ins
 
 ## Connect
 
-When no URL is saved, the app looks for the server running on this PC as it starts. If it finds none, "Connection settings" opens.
+When no URL is saved, the app looks for the server running on this PC. If it cannot connect when it starts, it keeps trying. Select "Try again now" to check immediately or "Connection settings" to change the address.
 
 1. Find the URL of the server to connect to. For the server on this PC, run this in a terminal and use the URL in `localUrl`.
 
@@ -111,12 +111,13 @@ You use the screen as in a browser. These are the differences:
 - Notifications: push notifications don't arrive. While the app is open, tasks waiting for you are listed under "Awaiting review" on the screen. To hear about them while you're away, set up [Get notifications](remote.md#get-notifications) in a browser or on your phone.
 - Phone setup: open "Settings (the gear) → App & phone" on the screen in a browser.
 - Updates: update an alpacawork installed with npm as in [Update](manage.md#update). That doesn't update the app itself; to update the app, update the repository and build it again. How to update a server installed by the app with a bundled server has not been checked.
+- Reload: choose "alpacawork → Reload" or press ⌘R on macOS or Ctrl+R on Linux. If reloading may discard unsaved edits, the app asks first.
 
 ## If it doesn't connect
 
 - You can open "Connection settings" at any time from the app's menu, "alpacawork → Connection Settings…" (`Ctrl+,`).
 - If you see “No running local alpacawork server was found,” start the server with `alpacawork start` and choose “Use local server,” or enter its URL.
-- The window stays gray with nothing in it: the app can't reach the server at the saved URL. Open "Connection settings" from the menu and enter the right URL (for the server on this PC, the one in `localUrl`). With a version that connects by itself, "Use local server" also takes you back to the server on this PC. In the app with a bundled server, this button is called "Prepare a server on this computer".
+- If "Waiting for the server" persists, check that the server is running. To correct a saved URL, open "Connection settings" and enter the right address. To switch back to this PC, use "Use local server" or, in the bundled app, "Prepare a server on this computer".
 - If the app can’t prepare the bundled Node.js, rebuild it or enter a server URL.
 - If setup keeps failing, see `~/.local/share/alpacawork/desktop-setup/last-error.log` for the latest error. If the app finds an existing alpacawork skill, review the setup in a terminal or enter a server URL.
 - "Another setup is still in progress" (app with a bundled server): wait for the other setup to finish, then try again.

@@ -4,6 +4,21 @@
   const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
   Object.defineProperty(window, 'alpacaworkDesktop', {
     value: Object.freeze({
+      requestReload: () => {
+        // Let the page protect its drafts. Ask first if it cannot report
+        // whether it is safe to lose the current document.
+        const request = new Event('alpacawork:reload', { cancelable: true });
+        if (!window.dispatchEvent(request)) return;
+        const warning = {
+          en: 'Reload this page? Unsaved changes may be lost.',
+          ja: 'このページを再読み込みしますか？ 保存していない入力が失われることがあります。',
+          es: '¿Volver a cargar esta página? Es posible que se pierdan los cambios sin guardar.',
+          pt: 'Recarregar esta página? Alterações não salvas podem ser perdidas.',
+          zh: '要重新加载此页面吗？未保存的更改可能会丢失。',
+        };
+        const language = (document.documentElement.lang || navigator.language).split('-')[0].toLowerCase();
+        if (window.confirm(Object.hasOwn(warning, language) ? warning[language] : warning.en)) location.reload();
+      },
       openConnectionSettings: locale => invoke('open_connection_settings', {
         locale,
         dark: document.documentElement.dataset.theme === 'dark',

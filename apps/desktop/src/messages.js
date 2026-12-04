@@ -20,6 +20,13 @@ export const messages = {
     navigate: 'The connection was saved. Restart the app to connect.',
     open: 'The app window is closed. Reopen alpacawork to connect.',
     close: 'The settings window couldn’t be closed.',
+    waitingTitle: 'Waiting for the server',
+    waitingHint: 'alpacawork opens as soon as the server responds. To set up this computer for the first time or connect to a server on another computer, open the connection settings.',
+    waiting: 'The server isn’t responding yet. Trying again automatically.',
+    trying: 'Connecting…',
+    connected: 'Connected. Opening alpacawork…',
+    retry: 'Try again now', settings: 'Connection settings',
+    settingsFailed: 'The connection settings couldn’t be opened. Try again.',
   },
   ja: {
     title: '接続先の設定', 'address-label': 'サーバー URL', local: 'ローカルに戻す',
@@ -42,6 +49,13 @@ export const messages = {
     navigate: '接続先を保存しました。アプリを再起動して接続してください。',
     open: 'メインウィンドウが閉じています。alpacawork を開き直してください。',
     close: '設定を閉じられませんでした。',
+    waitingTitle: 'サーバーの応答を待っています',
+    waitingHint: 'サーバーが応答すると自動で開きます。この PC で初めて使うときや別の PC のサーバーにつなぐときは、接続先の設定を開いてください。',
+    waiting: 'まだサーバーが応答しません。自動で再試行しています。',
+    trying: '接続しています…',
+    connected: '接続しました。alpacawork を開いています…',
+    retry: '今すぐ再試行', settings: '接続先の設定',
+    settingsFailed: '接続先の設定を開けませんでした。もう一度押してください。',
   },
   es: {
     title: 'Configuración de conexión', 'address-label': 'URL del servidor', local: 'Usar servidor local',
@@ -64,6 +78,13 @@ export const messages = {
     navigate: 'Se guardó la conexión. Reinicia la aplicación para conectar.',
     open: 'La ventana de la aplicación está cerrada. Vuelve a abrir alpacawork para conectar.',
     close: 'No se pudo cerrar la ventana de configuración.',
+    waitingTitle: 'Esperando al servidor',
+    waitingHint: 'alpacawork se abrirá en cuanto el servidor responda. Para preparar este equipo por primera vez o conectarte a un servidor de otro equipo, abre la configuración de conexión.',
+    waiting: 'El servidor aún no responde. Se vuelve a intentar automáticamente.',
+    trying: 'Conectando…',
+    connected: 'Conectado. Abriendo alpacawork…',
+    retry: 'Reintentar ahora', settings: 'Configuración de conexión',
+    settingsFailed: 'No se pudo abrir la configuración de conexión. Vuelve a intentarlo.',
   },
   pt: {
     title: 'Configurações de conexão', 'address-label': 'URL do servidor', local: 'Usar servidor local',
@@ -86,6 +107,13 @@ export const messages = {
     navigate: 'A conexão foi salva. Reinicie o aplicativo para conectar.',
     open: 'A janela do aplicativo está fechada. Abra o alpacawork novamente para conectar.',
     close: 'Não foi possível fechar a janela de configurações.',
+    waitingTitle: 'Aguardando o servidor',
+    waitingHint: 'O alpacawork abre assim que o servidor responder. Para preparar este computador pela primeira vez ou conectar a um servidor em outro computador, abra as configurações de conexão.',
+    waiting: 'O servidor ainda não respondeu. Tentando novamente de forma automática.',
+    trying: 'Conectando…',
+    connected: 'Conectado. Abrindo o alpacawork…',
+    retry: 'Tentar agora', settings: 'Configurações de conexão',
+    settingsFailed: 'Não foi possível abrir as configurações de conexão. Tente novamente.',
   },
   zh: {
     title: '连接设置', 'address-label': '服务器 URL', local: '使用本地服务器',
@@ -108,5 +136,24 @@ export const messages = {
     navigate: '连接设置已保存。请重新启动应用以连接。',
     open: '应用窗口已关闭。请重新打开 alpacawork 以连接。',
     close: '无法关闭设置窗口。',
+    waitingTitle: '正在等待服务器',
+    waitingHint: '服务器响应后会自动打开 alpacawork。如需首次在这台电脑上准备服务器，或连接另一台电脑上的服务器，请打开连接设置。',
+    waiting: '服务器尚未响应，正在自动重试。',
+    trying: '正在连接…',
+    connected: '已连接，正在打开 alpacawork…',
+    retry: '立即重试', settings: '连接设置',
+    settingsFailed: '无法打开连接设置。请重试。',
   },
 };
+
+/** Applies the language and theme the opener passed in the page URL, and returns the page's wording. */
+export function pageSettings(params) {
+  const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
+  const language = Object.hasOwn(messages, requested) ? requested : 'en';
+  document.documentElement.lang = language;
+  const theme = params.get('theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+  // The locale names the desktop side uses for the server and the windows it opens.
+  const locale = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' }[language];
+  return { text: messages[language], locale, theme };
+}

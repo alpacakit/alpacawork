@@ -69,7 +69,7 @@ La app incluye el servidor de alpacawork del mismo commit que el código fuente 
 
 ## Usar este equipo (app con servidor incluido)
 
-Si no hay ninguna conexión guardada y no hay ningún servidor en marcha en este PC, al iniciarse la app se abre “Configuración de conexión”. Elige “Preparar un servidor en este equipo” y la app prepara el servidor de este PC y se conecta a él:
+Si al iniciar la app por primera vez aparece «Esperando al servidor», abre «Configuración de conexión» y elige «Preparar un servidor en este equipo». La app prepara el servidor de este equipo y se conecta a él:
 
 - Si hay un servidor en marcha, lo usa tal cual.
 - Si un servidor instalado antes está detenido, lo inicia.
@@ -90,7 +90,7 @@ Para instalar el servidor en otro PC, siguen sirviendo los pasos con npm de [Ins
 
 ## Conectar
 
-Si no hay una URL guardada, al iniciarse la app busca el servidor que está en marcha en este PC. Si no encuentra ninguno, se abre “Configuración de conexión”.
+Si no hay una URL guardada, la app busca el servidor en ejecución en este equipo. Si al iniciarse no logra conectarse, sigue intentándolo. Elige «Reintentar ahora» para comprobar de inmediato o «Configuración de conexión» para cambiar la dirección.
 
 1. Averigua la URL del servidor al que te vas a conectar. Para el servidor de este PC, ejecuta esto en una terminal y usa la URL de `localUrl`.
 
@@ -111,12 +111,13 @@ La pantalla se usa igual que en el navegador. Estas son las diferencias:
 - Notificaciones: no llegan notificaciones push. Mientras la app está abierta, las tareas que esperan por ti aparecen en “Por revisar” en la pantalla. Para enterarte cuando no estás, configura [Recibir notificaciones](remote.md#recibir-notificaciones) en el navegador o en el teléfono.
 - Configurar el teléfono: abre “Configuración (el engranaje) → App y teléfono” en la pantalla del navegador.
 - Actualizaciones: actualiza el alpacawork instalado con npm como en [Actualizar](manage.md#actualizar). Eso no actualiza la app en sí; para actualizarla, actualiza el repositorio y vuelve a compilarla. No se ha comprobado cómo actualizar un servidor instalado por la app con servidor incluido.
+- Para recargar, elige «alpacawork → Reload» o pulsa ⌘R en macOS o Ctrl+R en Linux. La app pide confirmación si al recargar puedes perder cambios sin guardar.
 
 ## Si no se conecta
 
 - Puedes abrir “Configuración de conexión” en cualquier momento desde el menú de la app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - Si ves “No se encontró un servidor local del alpacawork activo”, inicia el servidor con `alpacawork start` y elige “Usar servidor local”, o introduce su URL.
-- La ventana se queda gris y vacía: la app no llega al servidor de la URL guardada. Abre “Configuración de conexión” desde el menú e introduce la URL correcta (para el servidor de este PC, la de `localUrl`). Con una versión que se conecta sola, “Usar servidor local” también te devuelve al servidor de este PC. En la app con servidor incluido, este botón se llama “Preparar un servidor en este equipo”.
+- Si sigue apareciendo «Esperando al servidor», comprueba si el servidor está en marcha. Para corregir una URL guardada, abre «Configuración de conexión». Para volver a este equipo, elige «Usar servidor local» o, en la app con servidor incluido, «Preparar un servidor en este equipo».
 - Si falla la preparación del Node.js incluido, vuelve a compilar la app o introduce la URL de un servidor.
 - Si la preparación falla, consulta el último error en `~/.local/share/alpacawork/desktop-setup/last-error.log`. Si ya existe una skill de alpacawork, revisa la instalación en una terminal o introduce la URL de un servidor.
 - “Otra preparación sigue en curso” (app con servidor incluido): espera a que termine la otra preparación y vuelve a intentarlo.

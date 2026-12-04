@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>alpacawork</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="waiting.js"></script>
+  </head>
+  <body>
+    <main class="connection-waiting">
+      <h1 id="waitingTitle" tabindex="-1">Waiting for the server</h1>
+      <p id="state" data-state="waiting">The server isn’t responding yet. Trying again automatically.</p>
+      <p id="waitingHint" class="hint">alpacawork opens as soon as the server responds.</p>
+      <p id="message" class="message" role="alert"></p>
+      <div class="actions">
+        <button id="settings" type="button">Connection settings</button>
+        <button id="retry" type="button" class="primary">Try again now</button>
+      </div>
+    </main>
+  </body>
+</html>

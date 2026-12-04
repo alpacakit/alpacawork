@@ -1,4 +1,4 @@
-import { messages } from './messages.js';
+import { pageSettings } from './messages.js';
 
 const { invoke } = window.__TAURI__.core;
 const form = document.getElementById('connection-form');
@@ -11,15 +11,8 @@ const local = document.getElementById('local');
 const save = document.getElementById('save');
 const cancel = document.getElementById('cancel');
 const params = new URLSearchParams(location.search);
-const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
-const language = Object.hasOwn(messages, requested) ? requested : 'en';
-const text = messages[language];
-// The locale names the desktop side uses for the server it sets up.
-const setupLanguage = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' }[language];
+const { text, locale: setupLanguage } = pageSettings(params);
 
-document.documentElement.lang = language;
-const theme = params.get('theme');
-if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
 for (const id of ['title', 'address-label', 'local', 'cancel', 'save']) {
   document.getElementById(id).textContent = text[id];
 }

@@ -4,7 +4,7 @@ A [Tauri 2](https://v2.tauri.app/) prototype that connects to one alpacawork ser
 
 It comes in two builds from the same source:
 
-- **Connect-only** (`tauri dev` / `tauri build`): connects to a server installed separately with `npm install -g alpacawork` and `alpacawork setup`.
+- **Connect-only** (`tauri dev --no-dev-server` / `tauri build`): connects to a server installed separately with `npm install -g alpacawork` and `alpacawork setup`.
 - **Preview with a bundled server** (`build:preview`): also offers **Prepare a server on this computer**, which sets up the local server from files inside the app. See [Preview build](#preview-build).
 
 Both builds have run on Linux x64; the bundled setup was exercised with a test user service manager. No installers are published. The macOS build and its service integration remain unverified. Windows, signing, distribution and automatic updates are out of scope.
@@ -28,17 +28,19 @@ The rest of the repository builds and tests without any of these; only this app 
 From the repository root:
 
 ```sh
-pnpm --filter @alpacawork/desktop tauri dev
+pnpm --filter @alpacawork/desktop tauri dev --no-dev-server
 
 # Use a different URL for this launch
-pnpm --filter @alpacawork/desktop tauri dev -- -- http://127.0.0.1:5173/
+pnpm --filter @alpacawork/desktop tauri dev --no-dev-server -- -- http://127.0.0.1:5173/
 ```
 
-Under `tauri dev` the connection form does not render yet: its window accepts only the bundled page's release origin, not the dev server (`http://localhost:1430`). Pass the address as an argument, as above, or use the release build below.
+`--no-dev-server` serves the built-in pages from the app, so they can use the same permissions as in the release build.
 
-Without a saved address, the app finds the running server recorded by the local installation. The server's address and identity are verified over loopback. If there is no recorded installation, the app can also ask the installed CLI on its `PATH` via `alpacawork backend workspace url`. When neither finds a running server, connection settings open. `alpacawork workspace url` prints the address to enter manually.
+Without a saved address, the app finds the running server recorded by the local installation. The server's address and identity are verified over loopback. If there is no recorded installation, the app can also ask the installed CLI on its `PATH` via `alpacawork backend workspace url`. If the server is unavailable, the app keeps looking for it on the waiting screen. Select **Try again now** to check immediately or **Connection settings** to switch servers. `alpacawork workspace url` prints the address to enter manually.
 
 In **Settings → General → Change server URL**, **Save and connect** switches to the entered server and saves that address for later launches. The URL must use HTTP or HTTPS and contain no username or password. **Use local server** finds and connects to the running local server and restores automatic discovery on later launches. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
+
+**alpacawork → Reload** (⌘R on macOS, Ctrl+R on Linux) reloads the main window. If reloading could discard unsaved edits, the app asks first. On the waiting screen this action tries the connection again.
 
 A release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
 

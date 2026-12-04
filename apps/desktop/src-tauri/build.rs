@@ -6,6 +6,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "open_connection_settings",
+            "open_waiting_connection_settings",
+            "try_server_connection",
             "set_window_background",
             "set_window_theme",
             "read_server_url",

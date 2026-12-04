@@ -51,7 +51,8 @@ p {
   border-bottom: 1px solid light-dark(#d5d9e0, #2b3039);
 }
 
-#local-hint {
+#local-hint,
+.hint {
   font-size: 0.875rem;
   color: light-dark(#4b525d, #b3bac6);
 }
@@ -89,7 +90,8 @@ button {
   background: light-dark(#fff, #242830);
 }
 
-#save {
+#save,
+.primary {
   border-color: transparent;
   background: light-dark(#27354a, #e0e6ef);
   color: light-dark(#fff, #15181d);
@@ -101,7 +103,57 @@ input:disabled {
   opacity: 0.6;
 }
 
+/* Headings take focus only so screen readers start there; they are not controls. */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
 :focus-visible {
   outline: 2px solid light-dark(#315785, #9fc8ff);
   outline-offset: 2px;
+}
+
+#state {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.connection-waiting {
+  max-width: 36rem;
+}
+
+.connection-waiting .actions {
+  justify-content: start;
+}
+
+/* A dot that pulses while the app keeps trying, and turns solid once connected. */
+#state::before {
+  content: '';
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 0.1em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: light-dark(#8a6a16, #e6c15c);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+#state[data-state='connected']::before {
+  background: light-dark(#2d7a46, #7fd49b);
+  animation: none;
+}
+
+@keyframes pulse {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #state::before {
+    animation: none;
+  }
+}
+
+.hint + .message:not(:empty) {
+  margin-top: 8px;
 }

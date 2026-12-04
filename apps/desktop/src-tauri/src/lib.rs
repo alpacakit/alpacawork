@@ -11,7 +11,7 @@ use std::error::Error;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use connection::Connection;
+use connection::{Connecting, Connection, Target};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::Submenu;
@@ -25,6 +25,8 @@ use url::Url;
 const MAIN_WINDOW: &str = "main";
 const CONNECTION_WINDOW: &str = "connection";
 const CONNECTION_MENU: &str = "connection-settings";
+const RELOAD_MENU: &str = "reload";
+const WAITING_PAGE: &str = "waiting.html";
 // Keep the webview's fallback error text readable before any server theme is known.
 const INITIAL_BACKGROUND: Color = Color(118, 118, 118, 255);
 
@@ -37,6 +39,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_connection_settings,
+            open_waiting_connection_settings,
+            try_server_connection,
             set_window_background,
             set_window_theme,
             read_server_url,
@@ -53,6 +57,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         report_error("open connection settings", &error);
                     }
                 });
+            } else if event.id() == RELOAD_MENU
+                && let Err(error) = reload_main(app)
+            {
+                report_error("reload the window", &error);
             }
         })
         .on_window_event(|window, event| {
@@ -77,31 +85,29 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 app.path().resource_dir().ok().as_deref(),
             ));
             let args = address::from_args(std::env::args_os().skip(1));
-            let (start, issue) = start_address(app.handle(), &connection, args);
+            let (target, issue) = start_address(&connection, args);
+            app.manage(Connecting::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
             app.manage(ConnectionChange::default());
-            let page = WebviewUrl::External(match start {
-                Some(url) => url,
-                None => Url::parse("about:blank")?,
-            });
-            let main = WebviewWindowBuilder::new(app, MAIN_WINDOW, page)
-                .title("alpacawork")
-                .inner_size(1280.0, 800.0)
-                .min_inner_size(480.0, 360.0)
-                .background_color(INITIAL_BACKGROUND)
-                .initialization_script(include_str!("webview.js"))
-                .on_new_window(|url, _| {
-                    if let Ok(url) = address::parse(url.as_str()) {
-                        tauri::async_runtime::spawn_blocking(move || {
-                            if let Err(error) = open::that_detached(url.as_str()) {
-                                report_error("open link in browser", &error);
-                            }
-                        });
-                    }
-                    NewWindowResponse::Deny
-                })
-                .build()?;
+            let main =
+                WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App(WAITING_PAGE.into()))
+                    .title("alpacawork")
+                    .inner_size(1280.0, 800.0)
+                    .min_inner_size(480.0, 360.0)
+                    .background_color(INITIAL_BACKGROUND)
+                    .initialization_script(include_str!("webview.js"))
+                    .on_new_window(|url, _| {
+                        if let Ok(url) = address::parse(url.as_str()) {
+                            tauri::async_runtime::spawn_blocking(move || {
+                                if let Err(error) = open::that_detached(url.as_str()) {
+                                    report_error("open link in browser", &error);
+                                }
+                            });
+                        }
+                        NewWindowResponse::Deny
+                    })
+                    .build()?;
             #[cfg(target_os = "linux")]
             {
                 style_native_menu(&main)?;
@@ -121,29 +127,90 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 }
 
 fn start_address(
-    app: &AppHandle,
     connection: &Connection,
     args: Result<Option<Url>, address::AddressError>,
-) -> (Option<Url>, &'static str) {
+) -> (Target, &'static str) {
     let issue = match args {
-        Ok(Some(url)) => return (Some(url), ""),
+        Ok(Some(url)) => return (Target::Address(url), ""),
         Ok(None) => "",
         Err(_) => "invalid",
     };
-    let (url, issue) = match connection.load() {
-        Ok(url) => (url, issue),
+    match connection.load() {
+        Ok(url) => (url.map_or(Target::Local, Target::Address), issue),
         Err(error) => {
             report_error("read saved server URL", &error);
-            (None, "read")
+            (Target::Local, "read")
         }
-    };
-    let url = url.or_else(|| discover_local(app));
-    let issue = if url.is_none() && issue.is_empty() {
-        "localUnavailable"
+    }
+}
+
+fn waiting_url() -> Url {
+    let base = if cfg!(target_os = "windows") {
+        "http://tauri.localhost/"
     } else {
-        issue
+        "tauri://localhost/"
     };
-    (url, issue)
+    Url::parse(base)
+        .and_then(|url| url.join(WAITING_PAGE))
+        .expect("bundled waiting page URL")
+}
+
+fn is_waiting(window: &WebviewWindow) -> bool {
+    window.label() == MAIN_WINDOW && window.url().is_ok_and(|url| url == waiting_url())
+}
+
+fn reload_main(app: &AppHandle) -> tauri::Result<()> {
+    let main = app
+        .get_webview_window(MAIN_WINDOW)
+        .ok_or(tauri::Error::WindowNotFound)?;
+    // The shortcut belongs to the main window. It must not discard edits in
+    // Connection Settings, including on macOS where the menu is app-wide.
+    if !main.is_focused()? {
+        return Ok(());
+    }
+    main.eval(if is_waiting(&main) {
+        "window.dispatchEvent(new Event('alpacawork:retry-connection'))"
+    } else {
+        "window.alpacaworkDesktop?.requestReload()"
+    })
+}
+
+#[tauri::command]
+async fn try_server_connection(window: WebviewWindow) -> Result<bool, &'static str> {
+    if !is_waiting(&window) {
+        return Err("open");
+    }
+    let connecting = window.state::<Connecting>();
+    let change = window.state::<ConnectionChange>();
+    let Some(target) = connecting.target() else {
+        return Ok(true);
+    };
+    if change.0.load(Ordering::Acquire) {
+        return Ok(false);
+    }
+    let url = match &target {
+        Target::Local => {
+            let app = window.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || discover_local(&app))
+                .await
+                .ok()
+                .flatten()
+        }
+        Target::Address(url) => connecting.responds(url).await.then(|| url.clone()),
+    };
+    let Some(url) = url else {
+        return Ok(false);
+    };
+    // Give an explicit connection change priority over a background check.
+    let Ok(_guard) = change.begin() else {
+        return Ok(false);
+    };
+    if connecting.target().as_ref() != Some(&target) || !is_waiting(&window) {
+        return Ok(false);
+    }
+    navigate_server(&window, url)?;
+    connecting.set_target(None);
+    Ok(true)
 }
 
 fn discover_local(app: &AppHandle) -> Option<Url> {
@@ -164,6 +231,7 @@ fn connection_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         true,
         Some("CmdOrCtrl+,"),
     )?;
+    let reload = MenuItem::with_id(app, RELOAD_MENU, "Reload", true, Some("CmdOrCtrl+R"))?;
     #[cfg(target_os = "macos")]
     {
         let menu = Menu::default(app)?;
@@ -172,13 +240,13 @@ fn connection_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .first()
             .and_then(tauri::menu::MenuItemKind::as_submenu);
         if let Some(app_menu) = app_menu {
-            app_menu.insert(&connection, 1)?;
+            app_menu.insert_items(&[&connection, &reload], 1)?;
         }
         Ok(menu)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let app_menu = Submenu::with_items(app, "alpacawork", true, &[&connection])?;
+        let app_menu = Submenu::with_items(app, "alpacawork", true, &[&connection, &reload])?;
         Menu::with_items(app, &[&app_menu])
     }
 }
@@ -302,6 +370,18 @@ async fn open_connection_settings(
 }
 
 #[tauri::command]
+async fn open_waiting_connection_settings(
+    window: WebviewWindow,
+    locale: String,
+    dark: bool,
+) -> Result<(), &'static str> {
+    if !is_waiting(&window) {
+        return Err("open");
+    }
+    open_connection_settings(window.app_handle().clone(), locale, dark).await
+}
+
+#[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri injects the calling webview"
@@ -420,23 +500,38 @@ async fn save_server_url(
     url: Option<String>,
 ) -> Result<(), &'static str> {
     let change = window.state::<ConnectionChange>();
-    let _guard = change.begin()?;
+    let guard = change.begin()?;
     let preference = url
         .as_deref()
         .map(address::parse)
         .transpose()
         .map_err(|_| "invalid")?;
-    let url = if let Some(url) = &preference {
-        url.clone()
+    let app = window.app_handle();
+    if let Some(url) = preference {
+        let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
+        persist_server(&connection, Some(&url))?;
+        app.state::<Connecting>()
+            .set_target(Some(Target::Address(url)));
+        if is_waiting(&main) {
+            drop(guard);
+            return main
+                .eval("window.dispatchEvent(new Event('alpacawork:retry-connection'))")
+                .map_err(|error| {
+                    report_error("retry the saved server URL", &error);
+                    "navigate"
+                });
+        }
+        navigate_server(&main, waiting_url())
     } else {
-        let app = window.app_handle().clone();
-        tauri::async_runtime::spawn_blocking(move || discover_local(&app))
+        let app = app.clone();
+        let probe_app = app.clone();
+        let url = tauri::async_runtime::spawn_blocking(move || discover_local(&probe_app))
             .await
             .ok()
             .flatten()
-            .ok_or("localUnavailable")?
-    };
-    set_server(window.app_handle(), &connection, preference.as_ref(), url)
+            .ok_or("localUnavailable")?;
+        set_local_server(&app, &connection, url)
+    }
 }
 
 #[tauri::command]
@@ -463,7 +558,7 @@ async fn use_local_server(
         })
         .await
         .map_err(|_| "setupInstall")??;
-        set_server(&app, &connection, None, url)
+        set_local_server(&app, &connection, url)
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -472,25 +567,34 @@ async fn use_local_server(
     }
 }
 
-fn set_server(
+fn set_local_server(
     app: &AppHandle,
     connection: &Connection,
-    preference: Option<&Url>,
     url: Url,
 ) -> Result<(), &'static str> {
     let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
-    connection.save(preference).map_err(|error| {
+    persist_server(connection, None)?;
+    navigate_server(&main, url)?;
+    app.state::<Connecting>().set_target(None);
+    Ok(())
+}
+
+fn persist_server(connection: &Connection, url: Option<&Url>) -> Result<(), &'static str> {
+    connection.save(url).map_err(|error| {
         report_error("save server URL", &error);
         "save"
-    })?;
-    if let Err(error) = apply_window_background(&main, INITIAL_BACKGROUND) {
+    })
+}
+
+fn navigate_server(main: &WebviewWindow, url: Url) -> Result<(), &'static str> {
+    if let Err(error) = apply_window_background(main, INITIAL_BACKGROUND) {
         report_error("reset window background", &error);
     }
-    if let Err(error) = choose_window_theme(&main, None) {
+    if let Err(error) = choose_window_theme(main, None) {
         report_error("reset window theme", &error);
     }
     main.navigate(url).map_err(|error| {
-        report_error("open saved server URL", &error);
+        report_error("open server URL", &error);
         "navigate"
     })
 }

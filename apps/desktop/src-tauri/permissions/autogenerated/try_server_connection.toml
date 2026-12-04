@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-try-server-connection"
+description = "Enables the try_server_connection command without any pre-configured scope."
+commands.allow = ["try_server_connection"]
+
+[[permission]]
+identifier = "deny-try-server-connection"
+description = "Denies the try_server_connection command without any pre-configured scope."
+commands.deny = ["try_server_connection"]

@@ -3,6 +3,8 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::Duration;
 use std::{env, fs};
 
 use serde::Deserialize;
@@ -48,6 +50,49 @@ impl Connection {
         pending.as_file().sync_all()?;
         pending.persist(&self.file)?;
         Ok(())
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum Target {
+    Local,
+    Address(Url),
+}
+
+/// Present only while the bundled page owns navigation to a server. A connection
+/// change may replace the target while an earlier check is in flight.
+pub struct Connecting {
+    target: Mutex<Option<Target>>,
+    http: reqwest::Client,
+}
+
+impl Connecting {
+    pub fn new(target: Target) -> reqwest::Result<Self> {
+        Ok(Self {
+            target: Mutex::new(Some(target)),
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(Duration::from_secs(3))
+                .build()?,
+        })
+    }
+
+    pub fn target(&self) -> Option<Target> {
+        self.target.lock().expect("connection target lock").clone()
+    }
+
+    pub fn set_target(&self, target: Option<Target>) {
+        *self.target.lock().expect("connection target lock") = target;
+    }
+
+    pub async fn responds(&self, url: &Url) -> bool {
+        // A redirect or login response is an available server. The webview
+        // follows redirects and owns authentication, cookies, and rendering.
+        self.http
+            .head(url.clone())
+            .send()
+            .await
+            .is_ok_and(|response| !response.status().is_server_error())
     }
 }
 
