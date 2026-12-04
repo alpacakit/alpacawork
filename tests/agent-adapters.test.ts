@@ -178,7 +178,8 @@ test('Codex classifies an exhausted window only after a usageLimitExceeded error
   const read = (error: unknown, windows: unknown) => codexFailure(error, windows, 'Unknown', now);
   assert.deepEqual(read(quota, { secondary: session }), { message: quota.message, cause: 'session_limit', resetsAt });
   assert.deepEqual(read(quota, { primary: weekly }), { message: quota.message, cause: 'weekly_limit', resetsAt });
-  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.99 } },
+  assert.deepEqual(read(quota, { primary: { ...session, usedPercent: 99.99 } }), { message: quota.message, cause: 'session_limit', resetsAt });
+  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.9 } },
     { primary: { ...weekly, windowDurationMins: 30 * 1440 } },
     { primary: { ...session, resetsAt: 981244799 } }, { primary: session, rateLimitReachedType: 'workspace_member_credits_depleted' }])
     assert.deepEqual(read(quota, windows), { message: quota.message, cause: 'usage_limit' });

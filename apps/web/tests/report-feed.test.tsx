@@ -1527,11 +1527,12 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
   expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
 });
 
-test("while the next AI works, the report feed can explain its takeover from the recorded cause alone", async () => {
+test("while the next AI works, the report feed explains its takeover with the resolved cause from the task view", async () => {
   await inEnglish();
   const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [
     run("R1", { state: "running", endedAt: null, activity: note("Continuing the request") }),
-    run("R2", { state: "failed", reason: "exit", agent: "claude", supersededBy: "R1", availability: { cause: "model_limit" } }),
+    run("R2", { state: "failed", reason: "exit", agent: "claude", supersededBy: "R1",
+      availability: { cause: "model_limit" }, errorCause: { cause: "model_limit" } }),
   ] }));
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);

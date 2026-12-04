@@ -204,6 +204,9 @@ test('typed turn diagnostics preserve the cause and redact error text before bou
   const model = { cause: 'model_limit', resetsAt: '2001-02-04T00:00:00.000Z' };
   assert.deepEqual(readClaude(assistant, result), { ...model, message: 'Opus limit' });
   assert.deepEqual(readClaude(assistant, { ...result, api_error: limit.api_error }), { ...model, message: result.result });
+  assert.deepEqual(readClaude(assistant, { ...result, api_error: limit.api_error,
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } } }), { cause: 'weekly_limit', message: result.result },
+    'the earlier model reset cannot supply a different cause');
   assert.deepEqual(readClaude({ ...result, ...limit, result: undefined })?.cause, 'model_limit');
   assert.equal(readClaude(assistant, { ...result, is_error: false }), undefined);
   assert.deepEqual(readClaude({ ...result, result: weekly, error: 'rate_limit', api_error_status: 429 }), { message: weekly });
@@ -211,6 +214,8 @@ test('typed turn diagnostics preserve the cause and redact error text before bou
     message: 'Error running remote compact task: Selected model is at capacity. Please try a different model.' });
   const limited = { cause: 'usage_limit', resetsAt: model.resetsAt };
   const bridged = { type: 'error', message: 'Quota', ...limited };
+  assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'Request failed.' } })),
+    { message: 'Quota', ...limited });
   assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'After quota', cause: limited.cause } })),
     { message: 'After quota', ...limited });
   const secret = 'sk-syntheticSecret123456';

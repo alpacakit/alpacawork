@@ -13,7 +13,6 @@ import { causeReason, limitName } from '@/domain/run-labels';
 import { agentLabel } from '@/domain/agent-label';
 import { StepList, WorkLine, stepCount, useRunSteps } from '@/features/people/RunSteps';
 import { tookSteps } from '@alpacawork/contract/run';
-import { failureAvailability, runErrorCause } from '@alpacawork/contract/run-failure';
 import { Icon } from '@/components/ui/icon';
 import { MarkdownBody } from '@/features/reader/MarkdownBody';
 import { followTask } from './follow-task';
@@ -194,9 +193,8 @@ function useListedInSight(read: unknown, block: RefObject<HTMLElement | null>) {
 /**
  * Why a turn failed: its last Run's recognized cause, or the general failure reason when the cause is unknown.
  */
-export function coordinatorErrorReason({ error, failure, attempts }: Pick<CoordinatorTurn, "error" | "failure" | "attempts">): string {
-  const cause = runErrorCause(attempts?.at(-1)?.availability, failureAvailability(failure))?.cause;
-  if (cause) return causeReason(cause, i18n.getFixedT(null, "ui"));
+export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTurn, "error" | "errorCause">): string {
+  if (errorCause) return causeReason(errorCause.cause, i18n.getFixedT(null, "ui"));
   switch (error) {
     case "attachment_save": return i18n.t("ui:coordinatorCard.error.attachmentSave");
     case "attachment": return i18n.t("ui:coordinatorCard.error.attachment");

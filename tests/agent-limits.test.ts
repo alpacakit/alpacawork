@@ -14,6 +14,7 @@ test('Claude: the week, the 5-hour session, each model\'s own week and the signe
   const window = (utilization: number) => ({ utilization, resets_at: reset });
   const answer = { type: 'control_response', response: { subtype: 'success', request_id: 'limits', response: { rate_limits_available: true,
     rate_limits: { five_hour: window(20), seven_day: window(63), seven_day_opus: window(100), seven_day_sonnet: null,
+      seven_day_overage_included: window(100),
       model_scoped: [{ display_name: 'Fable', utilization: 77, resets_at: reset }] } } } };
   const account = { type: 'control_response', response: { subtype: 'success', request_id: 'account', response: { account: { email: 'someone@example.com' } } } };
   const stdout = [JSON.stringify({ type: 'system', subtype: 'init' }), JSON.stringify(account), JSON.stringify(answer)].join('\n');

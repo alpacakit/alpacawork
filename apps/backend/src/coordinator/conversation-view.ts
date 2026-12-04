@@ -7,6 +7,7 @@ import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { coordinatorRunRecordSchema, runFolder, runNumber, tookSteps, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
+import { failureAvailability, runErrorCause } from '@alpacawork/contract/run-failure';
 import { COORDINATOR_RECENT_TURNS, COORDINATOR_HISTORY_PAGE, coordinatorMessageDigest, coordinatorMessageSchema, type CoordinatorConversation as ConversationView,
   type CoordinatorError, type CoordinatorMessageStatus, type CoordinatorResult, type CoordinatorTurn,
   type CoordinatorTurnsPage } from '@alpacawork/contract/coordinator';
@@ -179,13 +180,14 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
       handover, messageOf, done.get(run.requestId) ?? null, waiting, inputDigest);
     const failed = turn.status === 'failed';
     const failure = failed ? readRunFailure(store.root, run) : undefined;
+    const errorCause = failed ? runErrorCause(run.availability, failureAvailability(failure)) : undefined;
     const again = failed && !!row.sent_again;
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     return { ...turn,
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values, ...(trial.availability ? { availability: trial.availability } : {}),
       })) }),
-      ...(failure ? { failure } : {}),
+      ...(errorCause ? { errorCause } : {}), ...(failure ? { failure: { message: failure.message } } : {}),
       ...(typeof request.reply_to === 'string' ? { replyTo: replyView(db, conversation, request.reply_to) } : {}),
       ...(again ? { sentAgain: true as const } : {}), ...(workedBy ? { workedBy } : {}),
       seen: readable(turn) && (again || seen(request)) };

@@ -85,10 +85,10 @@ test("coordinator failure codes become Japanese and English reasons", async () =
   expect(reason("attachment_save")).toBe("Could not save the reply attachments");
 });
 
-test("a known cause from the Run's own error replaces the recorded reason in both languages", async () => {
-  const weekly = { error: "exit" as const, failure: { cause: "weekly_limit" as const, message: "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)" } };
-  const capacity = { error: "exit" as const, failure: { cause: "model_capacity" as const, message: "Selected model is at capacity. Please try a different model." } };
-  const general = { error: "exit" as const, failure: { message: "Service unavailable." } };
+test("a resolved cause replaces the general failure reason in both languages", async () => {
+  const weekly = { error: "exit" as const, errorCause: { cause: "weekly_limit" as const } };
+  const capacity = { error: "exit" as const, errorCause: { cause: "model_capacity" as const } };
+  const general = { error: "exit" as const };
   await i18n.changeLanguage("ja");
   expect(coordinatorErrorReason(weekly)).toBe("週の利用上限に達しました");
   expect(coordinatorErrorReason(capacity)).toBe("モデルが混み合っています（容量不足）");
@@ -97,22 +97,18 @@ test("a known cause from the Run's own error replaces the recorded reason in bot
   expect(coordinatorErrorReason(weekly)).toBe("Weekly usage limit reached");
   expect(coordinatorErrorReason(capacity)).toBe("The model is at capacity");
   expect(coordinatorErrorReason(general)).toBe("The agent exited before finishing");
-  const recorded = { agent: "claude", values: {}, availability: { cause: "session_limit" as const } };
-  expect(coordinatorErrorReason({ ...weekly, attempts: [recorded] })).toBe("5-hour usage limit reached");
-  expect(coordinatorErrorReason({ ...general, attempts: [recorded, { agent: "codex", values: {} }] }))
-    .toBe("The agent exited before finishing");
 });
 
 test("a failed turn says its cause and then the Run's error words in full, and only the words it has", async () => {
   await i18n.changeLanguage("en");
   const weekly = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
   const long = `API Error: 500 ${"x".repeat(1500)}\nend`;
-  const failed = (id: string, failure?: CoordinatorTurn["failure"]): FixtureTurn =>
-    ({ ...turn, id, status: "failed", waiting: false, error: "exit", answeredAt: new Date().toISOString(), seen: true, ...failure ? { failure } : {} });
+  const failed = (id: string, diagnostic?: Pick<CoordinatorTurn, "failure" | "errorCause">): FixtureTurn =>
+    ({ ...turn, id, status: "failed", waiting: false, error: "exit", answeredAt: new Date().toISOString(), seen: true, ...diagnostic });
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   for (const [shown, reason, words] of [
-    [failed("weekly", { cause: "weekly_limit", message: weekly }), "Weekly usage limit reached", weekly],
-    [failed("general", { message: long }), "The agent exited before finishing", long],
+    [failed("weekly", { errorCause: { cause: "weekly_limit" }, failure: { message: weekly } }), "Weekly usage limit reached", weekly],
+    [failed("general", { failure: { message: long } }), "The agent exited before finishing", long],
     [failed("plain"), "The agent exited before finishing", null],
   ] as const) {
     setConversationState({ conversation: { ...empty, turns: [shown] }, open: true, expanded: true, read: true });
@@ -129,7 +125,7 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
   await i18n.changeLanguage("en");
   const weekly = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
   const failed: FixtureTurn = { ...turn, id: "weekly", status: "failed", waiting: false, error: "exit", seen: true,
-    answeredAt: new Date().toISOString(), failure: { cause: "weekly_limit", message: weekly } };
+    answeredAt: new Date().toISOString(), errorCause: { cause: "weekly_limit" }, failure: { message: weekly } };
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: false, read: true });
   const pill = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);

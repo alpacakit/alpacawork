@@ -4,7 +4,7 @@ import { AGENT_ADAPTERS, type BridgeAdapterId } from '@alpacawork/contract/agent
 import { contextUpdateSchema, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { agentUsageSchema, bridgeModelOutputSchema, type AgentUsage, type BridgeInstruction } from '@alpacawork/contract/agent-bridge';
 import { RUN_FILES } from '@alpacawork/contract/run';
-import { runAvailabilitySchema, type RunFailure } from '@alpacawork/contract/run-failure';
+import { mergeTurnFailure, runAvailabilitySchema, type RunFailure } from '@alpacawork/contract/run-failure';
 import { bridgeActivity, ToolResults } from './activity.js';
 import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
@@ -17,15 +17,14 @@ import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 // Non-tool items do not attest to external work. Unknown item kinds with a lifecycle require a completion.
 const codexTextItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
 
-function bridgeFailure(error: Record<string, unknown>, previous: RunFailure | undefined): RunFailure | undefined {
+function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
   const read = diagnosticFailure(error.message);
   const cause = runAvailabilitySchema.shape.cause.safeParse(error.cause);
   if (cause.success) {
-    const reset = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
-    const resetsAt = reset ?? (previous?.cause === cause.data ? previous.resetsAt : undefined);
+    const resetsAt = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
     return { message: read?.message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {} };
   }
-  return previous?.cause ? previous : read ?? previous;
+  return read;
 }
 
 export const bridgeInput: InputProtocol = {
@@ -117,8 +116,8 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         } else if (diagnosticOwner && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) &&
           (row.thread_id == null || row.thread_id === diagnosticSession)) {
           if (row.type === 'turn.started' || row.type === 'turn.completed') failure = undefined;
-          if (row.type === 'error') failure = bridgeFailure(row, failure);
-          if (row.type === 'turn.failed') failure = bridgeFailure(object(row.error), failure);
+          if (row.type === 'error' || row.type === 'turn.failed')
+            failure = mergeTurnFailure(failure, bridgeFailure(row.type === 'error' ? row : object(row.error)));
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;

@@ -22,7 +22,6 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
-import { runErrorCause } from "@alpacawork/contract/run-failure";
 import { Bar, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE, stateWord } from "@/components/ui/tone";
@@ -1327,9 +1326,8 @@ function TookOver({ run }: { run: ControlRunDTO }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const people = useTaskPeople(), names = useContext(AgentNames);
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
-  const cause = runErrorCause(before?.availability, before?.errorCause)?.cause;
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
-    reason: carriedOnReason(cause, t, ui) })}</span> : null;
+    reason: carriedOnReason(before.errorCause?.cause, t, ui) })}</span> : null;
 }
 
 /**

@@ -12,7 +12,6 @@ import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
-import { causeReason } from "@/domain/run-labels";
 import { tokenText } from "@/domain/tokens";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
@@ -42,7 +41,7 @@ const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 const mark = (icon: IconName, color: string) => <span aria-hidden className="flex size-3.5 items-center justify-center rounded-full text-lit" style={{ background: color }}><Icon name={icon} className="size-2.5" /></span>;
 
 export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, flow, sender, receiver, home, named, namedSeats, reading, jump }: RowProps) {
-  const { t, ui } = useTurnWords();
+  const { t } = useTurnWords();
   const name = useSeatName();
   const dotInk = seatInk(sender);
   const verdict = row.kind === "verdict" || row.kind === "record" ? row.verdict : null;
@@ -64,7 +63,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const answer = !!request?.answers;
   const kind = t(answer ? "reportFeed.row.kind.answer" : request ? "reportFeed.row.kind.request" : "reportFeed.row.kind.report");
   const words = taskStatement(request?.words ?? report?.words ?? "", reading.taskId);
-  const failure = failed && (failed.cause ? causeReason(failed.cause, ui) : t(`history.reasons.${failed.reason}`, { defaultValue: t("history.reasons.unknown") }));
+  const failure = failed && t(`history.reasons.${failed.reason}`, { defaultValue: t("history.reasons.unknown") });
   const text = compact([failure, failure !== words && words].filter(Boolean).join(" · "));
   const more = !failed && (request?.more || report?.more);
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);

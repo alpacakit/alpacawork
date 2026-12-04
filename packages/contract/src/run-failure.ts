@@ -28,12 +28,18 @@ const failureKinds = {
 
 export const runFailureKind = (cause: RunAvailability['cause']) => failureKinds[cause];
 
-/** Classify a confirmed usage rejection from the scope and window the provider identifies. */
-export function usageLimitAvailability({ kind, modelScoped, resetsAt }: {
-  kind?: LimitWindow['kind']; modelScoped?: boolean; resetsAt?: string | null;
-} = {}): RunAvailability {
-  const cause = modelScoped ? 'model_limit' : kind === 'session' ? 'session_limit' : kind === 'weekly' ? 'weekly_limit' : 'usage_limit';
+/** Classify a confirmed usage rejection from the window the provider identifies. */
+export function usageLimitAvailability(window?: Pick<LimitWindow, 'kind' | 'model' | 'resetsAt'>): RunAvailability {
+  const { kind, model, resetsAt } = window ?? {};
+  const cause = model != null ? 'model_limit' : kind === 'session' ? 'session_limit' : kind === 'weekly' ? 'weekly_limit' : 'usage_limit';
   return { cause, ...(resetsAt ? { resetsAt } : {}) };
+}
+
+/** A later failure in the same turn supersedes an earlier one if it carries at least as much diagnostic evidence. */
+export function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | undefined): RunFailure | undefined {
+  if (!next || !next.cause && previous?.cause) return previous;
+  return next.cause && next.cause === previous?.cause && !next.resetsAt && previous.resetsAt
+    ? { ...next, resetsAt: previous.resetsAt } : next;
 }
 
 /** A Run's recorded cause takes precedence. Its output can supply a missing reset for the same cause. */

@@ -119,8 +119,8 @@ export const turnJobSchema = z.object({
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
     /** The time of an actual reply, even if its Run subsequently failed. */
     receivedAt: instant.optional(),
-    /** Why its Run failed: the cause read in its words, and the reason its end recorded. */
-    failure: z.object({ cause: runErrorCauseSchema.nullable(), reason: z.string() }).strict().nullable() }).strict().nullable(),
+    /** The reason recorded by a failed Run that had no recognized interruption. */
+    failure: z.object({ reason: z.string() }).strict().nullable() }).strict().nullable(),
   /** An interruption is separate from the report and does not count as a failed result. */
   ending: z.strictObject({ run: runIdSchema, at: instant, outcome: turnInterruptionSchema }).nullable(),
   verdicts: z.array(turnVerdictSchema),

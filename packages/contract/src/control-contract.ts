@@ -884,7 +884,7 @@ export const taskViewPlacementSchema = z.object({ ...placementSchema.shape,
   runtime: placementRuntimeSchema.omit({ lastOutputAt: true, activityKind: true, toolName: true }),
 }).strict().superRefine(checkPlacement);
 export type TaskViewPlacementDTO = z.infer<typeof taskViewPlacementSchema>;
-export const taskViewRunSchema = controlRunSchema.omit({ activity: true, errorCause: true }).strict();
+export const taskViewRunSchema = controlRunSchema.omit({ activity: true }).strict();
 export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 /** `GET /api/task/view` as the projection answers it: its own row, its ancestors' heads, and no home section. */
 export const taskProjectedViewSchema = taskViewSchema.extend({

@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { serverSettingsSchema, type AiStackPrefix } from '@alpacawork/contract';
+import { taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
@@ -187,6 +188,10 @@ test('an exhausted owner gives the same request to another agent and the parent 
   const app = await startServer(h.root, 0);
   try {
     await until(() => h.store.get(next.id)?.state === 'running', 'the reserved candidate starts after startup');
+    const viewResponse = await commandFetch(new URL(`/api/task/view?task=${child.id}`, app.url));
+    const view = taskProjectedViewSchema.parse(await viewResponse.json());
+    assert.deepEqual(view.runs.find(run => run.id === first)?.errorCause, stopped.availability,
+      'the task view includes the failed Run and its resolved cause while the replacement works');
     assert.ok(currentTaskLog(h.root, child.id).every(entry => entry.toState !== 'error'));
     await new TaskReportService(h.root).report({
       task: child.id, state: 'done', opId: randomUUID(), title: 'Finished', description: 'The request is complete.',

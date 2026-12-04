@@ -416,8 +416,8 @@ export function codexFailure(value: unknown, rateLimits: unknown, fallback: stri
   const { rateLimitReachedType } = usageRecord(rateLimits);
   if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, ...usageLimitAvailability() };
   // The error proves exhaustion. Use the window only when a single current window accounts for it.
-  const windows = codexWindows(rateLimits).filter(window => typeof window.usedPercent === 'number' && isLimitSpent(window.usedPercent))
-    .map(codexWindow).filter(window => window !== null).filter(window => !window.resetsAt || Date.parse(window.resetsAt) > now);
+  const windows = codexWindows(rateLimits).map(codexWindow).filter(window => window !== null)
+    .filter(window => isLimitSpent(window.usedPercent) && (!window.resetsAt || Date.parse(window.resetsAt) > now));
   const limit = usageLimitAvailability(windows.length === 1 ? windows[0] : undefined);
   // A window of unknown relevance cannot supply the reset for a generic exhaustion error.
   return limit.cause === 'usage_limit' ? { message, cause: limit.cause } : { message, ...limit };
