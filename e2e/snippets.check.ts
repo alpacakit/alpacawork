@@ -81,6 +81,8 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Backspace');
+  // A new row counts as seen after a moment in sight; the clock moves that moment on.
+  await page.clock.install();
   await open(page, runtime);
   await writeCoordinator(page);
   await expect(page.locator('[data-one-input]')).toHaveText('');
@@ -89,7 +91,7 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await expect(rows).toHaveText(['New Added by an AI', 'Mine, newer', 'Mine, used once']);
   await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
   // A row in sight for a moment is seen; put in, the list closes and writes that, and the one put in is counted.
-  await page.waitForTimeout(1500);
+  await page.clock.runFor(1500);
   await rows.nth(2).click();
   await expect(mark).toHaveCount(0);
   await page.keyboard.type(' ;');
@@ -101,7 +103,7 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await expect(mark).toBeVisible();
   await page.keyboard.type(' ;');
   await expect(rows.first()).toHaveText('New Added later by an AI');
-  await page.waitForTimeout(1500);
+  await page.clock.runFor(1500);
   await page.locator('[data-manage-snippets]').click();
   await expect(page.locator('[data-snippet]').filter({ hasText: 'Added later by an AI' }).locator('[data-snippet-new]')).toBeVisible();
 });

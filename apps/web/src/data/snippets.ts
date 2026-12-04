@@ -45,7 +45,8 @@ export function useSnippetMarks() {
   const own = useRef<{ shown: (id: string) => void; used: (id: string) => void; unsee: () => void; close: () => void }>(null);
   own.current ??= {
     shown: id => { marks.current.seen.add(id); },
-    used: id => { marks.current.used = id; },
+    // What is put in has been seen.
+    used: id => { marks.current.used = id; marks.current.seen.add(id); },
     unsee: () => { marks.current.seen.clear(); },
     close: () => {
       const { used, seen } = marks.current, { client, root } = where.current;
