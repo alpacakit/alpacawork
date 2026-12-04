@@ -1,13 +1,35 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { i18n } from "@alpacawork/i18n";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
-import { OPEN, OpenMark, tip, useChoices, useClientWidth } from "./parts";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { OPEN, OpenMark, ReadPart, Section, Seg, tip, useChoices, useClientWidth, useReadSet, type PartRead } from "./parts";
+import { parts, unitOf, type Kind } from "./format";
 
 /** A cell: its number (its unit is the column's), its small window, its list; `split`: a share drawn as a small strip of its two parts. */
 export type Cell = { text: string; tip?: string; open?: () => void; split?: [number, number] };
 export type Row = { key: string; name: ReactNode; tag?: string; bar: number; cells: Cell[] };
+
+export function BreakdownSection<K extends string, T>({ near, group, items, choose, read, children }: {
+  near: (node: HTMLDivElement | null) => void; group: K; items: readonly (readonly [K, string])[];
+  choose: (group: K) => void; read: PartRead<T>; children: (data: T) => ReactNode;
+}) {
+  const { t } = useTranslation("analysis");
+  const title = t("breakdown.title"), set = useReadSet("breakdown", [read]);
+  return <div ref={near}><Section title={title} aside={<Seg label={title} value={group} onChange={choose} items={items} />}>
+    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>{([data]) => children(data as T)}</ReadPart>
+  </Section></div>;
+}
+
+/** A table's unit is written once, in the heading. */
+export const headWithUnit = (name: string, unit: string) => unit ? i18n.t("analysis:table.head", { name, unit }) : name;
+export const head = (name: string, kind: Parameters<typeof unitOf>[0]) => headWithUnit(name, unitOf(kind));
+
+/** A count or duration opens its tasks only when there are any. */
+export const cell = (kind: Exclude<Kind, "tokens">, value: number, open: () => void): Cell =>
+  ({ text: parts(kind, value).value, open: value ? open : undefined });
 
 /**
  * A breakdown: the name, then the numbers, each a way into its tasks. The rows stand by the first number, most first,

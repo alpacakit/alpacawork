@@ -6,7 +6,6 @@ import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { TextMark } from "@/components/ui/text-mark";

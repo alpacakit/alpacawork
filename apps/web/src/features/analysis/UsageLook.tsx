@@ -2,14 +2,13 @@ import { memo } from "react";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { dayLabel, daysBetween, delta, format, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
-import { BreakdownTable } from "./BreakdownTable";
-import { cell, head, useFinishedParts, type Open } from "./TasksLook";
+import { BreakdownSection, BreakdownTable, cell, head, headWithUnit } from "./BreakdownTable";
+import { useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
-import { ReadPart, useReadSet, ChartHead, Compare, Num, Rule, RuleCard, Rules, rowName, Section, Seg, Value, useChoices, type UsageGroup } from "./parts";
-import { analysisRecordStart, analysisTokenTotal } from "@alpacawork/contract/analysis";
-import type { TasksView, UsageCounts, UsageView } from "./contract";
+import { ChartHead, Compare, Num, Rule, RuleCard, Rules, rowName, Value, useChoices, type UsageGroup } from "./parts";
+import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
+import type { ListValue, TasksView, UsageBreakdownView, UsageCounts, UsageView } from "./contract";
 import type { Span } from "./place";
 import { useUsageBreakdown, useNear } from "./data";
 import { useViewStore } from "@/state/view-store";
@@ -45,8 +44,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
   live?: boolean;
 }) {
   const { t } = useTranslation("analysis");
-  const { bucket, usageGroup } = useChoices();
-  const choose = useChoices(state => state.choose);
+  const bucket = useChoices(state => state.bucket);
   const length = daysBetween(days.from, days.to);
   const now = view.counts.value, before = view.counts.previous;
   const whole = analysisRecordStart(view.head) === days.from && view.head.today === days.to;
@@ -218,7 +216,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     {leads}
     <ChartHead />
     {rows}
-    <Breakdown span={span} root={root} group={usageGroup} days={days} open={open} choose={next => choose({ usageGroup: next, all: false })} />
+    <UsageBreakdown span={span} root={root} days={days} open={open} />
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>
@@ -247,47 +245,42 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
  * near the screen (after the numbers above it), so choosing another breakdown waits for this part alone. Skills, tools
  * and MCP are counted from the day counting began (`since`): a span wholly before it has no record, and no table.
  */
-function Breakdown({ span, root, group, days, open, choose }: {
-  span: Span; root: HTMLElement | null; group: UsageGroup; days: Days; open: Open; choose: (next: UsageGroup) => void;
-}) {
+function UsageBreakdown({ span, root, days, open }: { span: Span; root: HTMLElement | null; days: Days; open: Open }) {
   const { t } = useTranslation("analysis");
-  const { bucket } = useChoices();
+  const { bucket, usageGroup } = useChoices();
   const project = useViewStore(state => state.project);
   const [near, wanted] = useNear(root);
-  const breakdownRead = useUsageBreakdown(project, span, bucket, group, wanted);
-  const breakdownSet = useReadSet("usage-breakdown", [breakdownRead]);
-  const breakdown = (breakdownSet.data?.[0] as typeof breakdownRead.data)?.breakdown ?? null, rows = breakdown?.rows ?? [];
-  const by = (breakdown?.by as UsageGroup | undefined) ?? group;
-  const member = (key: string) => ({ group: by, member: key });
-  const counted = by === "skill" || by === "tool" || by === "mcp";
-  const since = breakdown?.since ?? null;
-  const before = counted && (since === null || days.to < since);
-  // Each column's unit is said once, in its heading: a token column's step (k, M, B) is its largest value's.
-  const tokenKeys = ["tokens", "output", "input", "cache"] as const;
-  const tokenRead = { tokens, output: VALUES.output.read, input: VALUES.input.read, cache: VALUES.cache.read };
-  const steps = Object.fromEntries(tokenKeys.map(key => [key, tokenColumn(rows.map(row => tokenRead[key](row.counts)))])) as Record<typeof tokenKeys[number], ReturnType<typeof tokenColumn>>;
-  const tokenHead = (key: typeof tokenKeys[number]) => steps[key].unit ? t("table.head", { name: t(`usage.${key}`), unit: steps[key].unit }) : t(`usage.${key}`);
-  // The model and the AI kind lead with the tokens, the use's first number above; the rest lead with their own count.
-  const columns = by === "skill" ? [head(t("usage.usedLaunches"), "times"), head(t("usage.tasks"), "tasks")]
-    : counted ? [head(t("usage.calls"), "times"), head(t("usage.usedLaunches"), "times"), head(t("usage.tasks"), "tasks")]
-      : [...tokenKeys.map(tokenHead), head(t("usage.launches"), "times"), head(t("usage.runMs"), "hours"),
-        head(t("usage.newConversations"), "times"), head(t("usage.tasks"), "tasks")];
-  const table = rows.map(row => {
-    const c = row.counts, tasks = cell("tasks", c.tasks, () => open({ set: "used", value: "launches", ...member(row.key) }));
-    const launches = cell("times", c.launches, () => open({ set: "used", value: "launches", ...member(row.key) }));
-    const tokenCell = (key: typeof tokenKeys[number]) => { const value = tokenRead[key](c);
-      return { text: steps[key].write(value), open: value ? () => open({ set: "used", value: key, ...member(row.key) }) : undefined }; };
-    const cells = by === "skill" ? [cell("times", row.calls ?? 0, () => open({ set: "used", value: "calls", ...member(row.key) })), tasks]
-      : counted ? [cell("times", row.calls ?? 0, () => open({ set: "used", value: "calls", ...member(row.key) })), launches, tasks]
-        : [...tokenKeys.map(tokenCell), ...(["launches", "runMs", "newConversations"] as const).map(key =>
-          cell(VALUES[key].kind, VALUES[key].read(c), () => open({ set: "used", value: key, ...member(row.key) }))), tasks];
-    return { key: row.key, name: rowName(row, t("tasks.noAgent"), by === "agent"), bar: counted ? row.calls ?? 0 : tokens(c), cells };
+  const read = useUsageBreakdown(project, span, bucket, usageGroup, wanted);
+  return <BreakdownSection near={near} group={usageGroup} read={read}
+    items={(["model", "agent", "skill", "tool", "mcp"] as const).map(key => [key, t(`usage.by.${key}`)] as const)}
+    choose={usageGroup => useChoices.getState().choose({ usageGroup, all: false })}>
+    {({ breakdown }) => usageTable(breakdown, usageGroup, days.to, open, t)}
+  </BreakdownSection>;
+}
+
+function usageTable({ by, rows, since }: UsageBreakdownView["breakdown"], group: UsageGroup, to: string, open: Open, t: (key: string) => string) {
+  const counted = isAnalysisTallyBy(by);
+  if (counted && (since === null || to < since)) return <p className="text-soft">{t("usage.none")}</p>;
+  // Use the largest value in each token column to choose the unit for its heading and every row.
+  const tokenColumns = counted ? [] : (["tokens", "output", "input", "cache"] as const).map(key => {
+    const read = key === "tokens" ? tokens : VALUES[key].read;
+    return { key, read, step: tokenColumn(rows.map(row => read(row.counts))) };
   });
-  return <div ref={near}><Section title={t("breakdown.title")} aside={<Seg label={t("breakdown.title")} value={group} onChange={next => choose(next as UsageGroup)}
-    items={(["model", "agent", "skill", "tool", "mcp"] as const).map(key => [key, t(`usage.by.${key}`)] as const)} />}>
-    <ReadPart set={breakdownSet} skeleton={<RegionSkeleton shape="analysisRows" />}>{() => <>
-      {before ? <p className="text-soft">{t("usage.none")}</p>
-        : <BreakdownTable tone="working" id={`usage-${group}`} head={t(`usage.heads.${group}`)} columns={columns} rows={table} />}
-    </>}</ReadPart>
-  </Section></div>;
+  const metrics = counted ? by === "skill" ? ["calls"] as const : ["calls", "launches"] as const
+    : ["launches", "runMs", "newConversations"] as const;
+  const columns = [...tokenColumns.map(({ key, step }) => headWithUnit(t(`usage.${key}`), step.unit)),
+    ...metrics.map(key => {
+      const label = by === "skill" || counted && key === "launches" ? "usedLaunches" : key;
+      return head(t(`usage.${label}`), key === "calls" ? "times" : VALUES[key].kind);
+    }), head(t("usage.tasks"), "tasks")];
+  const table = rows.map(row => {
+    const show = (value: ListValue) => () => open({ set: "used", value, group: by as UsageGroup, member: row.key });
+    const cells = [...tokenColumns.map(({ key, read, step }) => {
+      const value = read(row.counts);
+      return { text: step.write(value), open: value ? show(key) : undefined };
+    }), ...metrics.map(key => key === "calls" ? cell("times", row.calls ?? 0, show(key))
+      : cell(VALUES[key].kind, VALUES[key].read(row.counts), show(key))), cell("tasks", row.counts.tasks, show("launches"))];
+    return { key: row.key, name: rowName(row, t("tasks.noAgent"), by === "agent"), bar: counted ? row.calls ?? 0 : tokens(row.counts), cells };
+  });
+  return <BreakdownTable tone="working" id={`usage-${group}`} head={t(`usage.heads.${group}`)} columns={columns} rows={table} />;
 }
