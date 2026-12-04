@@ -99,7 +99,8 @@ export function LivePerson({ run, live, name, time, context, words, children }: 
         : <span aria-hidden className="flex h-5 items-center"><Bar className="h-3 w-3/5" /></span>}</span>}
       {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim || awaited ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
       {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} /></span>}</button>
-    <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
+    {/* Their part of the turn's work may come after it opened: it then moves to take it in, as a read placeholder gives way. */}
+    <DisclosureBody release open={open} swap={part ? "read" : "wait"} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div>
       {part && live.flowOf(part)}</DisclosureBody>
   </div>;
 }

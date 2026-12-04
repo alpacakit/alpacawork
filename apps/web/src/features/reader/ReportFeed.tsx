@@ -1497,7 +1497,9 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
     <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <span className="col-start-3 row-start-1 row-span-2 flex self-center"><DisclosureChevron open={open} /></span>
   </button>
-  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />{seat && live.flow(seat.key, undefined, live.shut)}</DisclosureBody></div>;
+  {/* Its part of the turn's work may come after it opened: a placeholder waits for it, and the row moves to take it in. */}
+  <DisclosureBody release open={open} swap={seat ? "read" : "wait"} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />
+    {seat ? live.flow(seat.key, undefined, live.shut) : live.waiting && <RegionSkeleton shape="turnWorkLine" />}</DisclosureBody></div>;
 }
 
 /**
