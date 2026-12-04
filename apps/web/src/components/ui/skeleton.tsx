@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type CSSProperties } from "react";
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
@@ -169,6 +169,9 @@ const SHAPES = {
   turnWorkLine: () => <TurnWorkLine />,
   // The Task's figures at the head of its History.
   figures: () => <div className="flex h-10.75 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
+  // A branch's rows coming in the task tree's panel (FamilyTree's FamilyRow): its state icon, ID and title, past where a fold mark stands.
+  familyRows: (rows = 1) => <div>{Array.from({ length: rows }, (_, row) => <div key={row} className="my-0.5 flex h-7.5 items-center gap-2 pl-7.5 narrow:h-10 narrow:pl-10.5">
+    <Bar className="size-4 flex-none" /><Bar className="h-3 w-9 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
@@ -195,6 +198,19 @@ const SHAPES = {
     <div className="space-y-2.5"><Bar className={cn("h-4.5", ["w-56", "w-48", "w-64"][row])} /><Bar className="h-3.5 w-full" /><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3 w-32" /></div>
     <Bar className="h-9 w-24 rounded-md narrow:hidden" />
   </div>)}</div>,
+  // Settings' Resources (HostTab): whether the PC keeps up and what it is, its numbers in small frames (three across, two
+  // where the page is narrow; the last widens over what its row leaves), then what is heavy now and when it was tight before.
+  host: () => <div>
+    <Bar className="mt-1 h-5 w-24" /><Bar className="mt-2.5 mb-3 h-3 w-64 max-w-full" />
+    <div className="@container/host-tiles"><div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 space-y-2.5 rounded-lg border border-line px-3 pt-3", tile === 3 && "col-span-3 @max-[36rem]/host-tiles:col-span-1")}>
+        <Bar className="h-3 w-12" /><Bar className="h-6 w-20" /><Bar className="h-1.5 w-full" /></div>)}
+    </div></div>
+    <Bar className="mt-8 mb-3 h-4 w-28" />
+    {[0, 1].map(row => <div key={row} className="flex h-13 items-center gap-6 border-t border-line"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-10" /></div>)}
+    <Bar className="mt-8 mb-3 h-4 w-28" />
+    <div className="flex h-13 items-center border-t border-line"><Bar className="h-3.5 w-3/4" /></div>
+  </div>,
   // A written body (a request's text).
   text: () => <div className="space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div>,
 };
@@ -225,6 +241,6 @@ export function RegionSkeleton({ shape, rows, figures, className, waitFrom }: { 
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+    {shape === "reports" ? SHAPES.reports(figures) : (SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }

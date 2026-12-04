@@ -34,13 +34,32 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const box = body.current;
     if (!box || swapped.current === swap) return;
     swapped.current = swap;
-    if (!open || shown.current !== open || reducedMotion()) return;
-    // Already moving (still unfolding), the move goes on from where it is to the new height.
-    if (box.getAnimations().some(move => move.playState === "running")) { box.style.height = `${box.scrollHeight}px`; return; }
+    // Still unfolding, the move already goes on to the new height (below).
+    if (!open || shown.current !== open || reducedMotion() || moves(box)) return;
     const from = drawn.current, to = box.scrollHeight;
     if (from === null || Math.abs(to - from) < 1) return;
     if (!glide(box, from, to)) box.style.height = "";
   }, [swap, open]);
+  // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
+  // out only once in sight (rows drawn as they are seen, words measured for where they are cut) or comes in on the way
+  // changes it, and the move then goes on from where it is to the new height rather than stopping short and jumping.
+  useLayoutEffect(() => {
+    const box = body.current;
+    if (!open || !box || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const follow = () => {
+      if (!shown.current || !moves(box)) return;
+      const from = box.getBoundingClientRect().height, to = box.scrollHeight;
+      if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
+      box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
+      box.style.height = `${to}px`;
+    };
+    const sizes = new ResizeObserver(follow);
+    const watch = () => { sizes.disconnect(); for (const part of box.children) sizes.observe(part); };
+    const parts = new MutationObserver(watch);
+    watch();
+    parts.observe(box, { childList: true });
+    return () => { sizes.disconnect(); parts.disconnect(); };
+  }, [open]);
   useLayoutEffect(() => {
     const box = body.current;
     if (!box) return;
@@ -54,7 +73,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       // First drawn, it stands at its own height (auto), which nothing glides from: no reflow to hold the glide back.
       // History draws a hundred of these at once, and a reflow for each laid the whole reader out that many times.
       if (box.style.height === "") { box.style.height = folded; return; }
-      const folding = box.getAnimations().some(move => move.playState === "running");
+      const folding = moves(box);
       if (!folding) box.style.transition = "none";
       box.style.height = folded;
       if (!folding) { void box.offsetHeight; box.style.transition = ""; }
@@ -69,9 +88,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const box = event.currentTarget;
     if (event.target !== box || event.propertyName !== "height") return;
     // Folded, or the fold was cut short (an ancestor hidden) with nothing taking it on.
-    if (!shown.current) { if (release && !box.getAnimations().some(move => move.playState === "running")) setSeen(false); return; }
-    // A move stopped because it was turned back is taken over by the move that turned it.
-    if (event.type === "transitioncancel" && box.getAnimations().some(move => move.playState === "running")) return;
+    if (!shown.current) { if (release && !moves(box)) setSeen(false); return; }
+    // A move stopped because it was turned back, or sent on to another height, is taken over by the move that did so.
+    if (event.type === "transitioncancel" && moves(box)) return;
     box.style.height = "";
   };
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
@@ -80,6 +99,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
     {open || seen || peeks ? children : null}
   </div>;
 }
+
+/** Whether the disclosure's own height is moving now. */
+const moves = (box: HTMLElement) => box.getAnimations().some(move => move.playState === "running");
 
 /**
  * Moves a disclosure's height from `from` (as drawn now) to `to`. It starts at once and settles (the unfold curve), so a
