@@ -341,7 +341,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.
     const category = wanted !== null && named.includes(wanted) ? wanted : null;
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet,
-      apply: (editor, range) => { insertSnippet(snippet)(editor, range); if (snippet !== example) marks.used(snippet.id); },
+      // Counted before it goes in: putting it in closes the list, and that writes what the list saw.
+      apply: (editor, range) => { if (snippet !== example) marks.used(snippet.id); insertSnippet(snippet)(editor, range); },
       label: <><NewMark snippet={snippet} className="left-1.5" shown={marks.shown} /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
@@ -478,6 +479,8 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
   // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
   const manageSnippets = (menu: Menu) => {
+    // The new ones stay new for Settings, where they can be changed or removed.
+    marks.unsee();
     closeMenu();
     const to = editor?.state.selection.from;
     if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();

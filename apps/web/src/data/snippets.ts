@@ -35,17 +35,18 @@ function adopt(client: QueryClient, root: string, answer: SnippetsResponse) {
 }
 /**
  * What one open list of snippets saw: the new ones that came into sight (`shown`) and the one put into the input
- * (`used`), written once as it closes (`close`, or leaving the page). An agent checking the screen (`?agent=1`) sees
+ * (`used`), written once as it closes (`close`, or leaving the page; `unsee` keeps what it saw new). An agent checking the screen (`?agent=1`) sees
  * nothing for the person, and counts nothing.
  */
 export function useSnippetMarks() {
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
   const where = useRef({ client, root }), marks = useRef<{ used?: string; seen: Set<string> }>({ seen: new Set() });
   where.current = { client, root };
-  const own = useRef<{ shown: (id: string) => void; used: (id: string) => void; close: () => void }>(null);
+  const own = useRef<{ shown: (id: string) => void; used: (id: string) => void; unsee: () => void; close: () => void }>(null);
   own.current ??= {
     shown: id => { marks.current.seen.add(id); },
     used: id => { marks.current.used = id; },
+    unsee: () => { marks.current.seen.clear(); },
     close: () => {
       const { used, seen } = marks.current, { client, root } = where.current;
       marks.current = { seen: new Set() };

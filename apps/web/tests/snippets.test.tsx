@@ -35,9 +35,11 @@ test('a search finds words anywhere', () => {
   expect(searchSnippets(list, 'three lines').map(each => each.id)).toEqual(['reply']);
 });
 
-test('the lists show what is new first, then what is put into the input most, and otherwise the order they were added', () => {
+test('the lists show what is new first, then what is put into the input most, and otherwise the latest added first', () => {
   const used = [{ ...list[0]!, uses: 1 }, list[1]!, { ...list[2]!, uses: 5 }, { ...list[3]!, unseen: true as const }];
   expect(inUseOrder(used).map(each => each.id)).toEqual(['reply', 'ux', 'prerelease', 'review']);
   // Typed, what calls a snippet still leads; among those, the same order.
   expect(findSnippets(inUseOrder(used), 'r').map(each => each.id)).toEqual(['reply', 'review', 'prerelease']);
+  // Put in as often, the latest added leads.
+  expect(inUseOrder(list).map(each => each.id)).toEqual(['reply', 'ux', 'review', 'prerelease']);
 });

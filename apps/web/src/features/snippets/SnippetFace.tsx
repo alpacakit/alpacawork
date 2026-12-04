@@ -13,10 +13,12 @@ export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
     <span dir="auto" className={cn('min-w-0 truncate', key === null ? 'col-span-2' : 'text-muted')}>{snippetLine(text)}</span>
   </>;
 }
+/** How long a new row stays in sight before it counts as seen. */
+const SEEN_AFTER_MS = 1000;
 /**
  * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line, as a task row's
  * unread dot is. Its row is `relative`; `className` places it left of what the row begins with. It says when it comes
- * into sight (`shown`): a row scrolled out of a long list is not seen.
+ * into sight and stays a moment (`shown`): a row scrolled out of a long list, or passed over while typing, is not seen.
  */
 export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet: Snippet; className: string; shown: (id: string) => void }) {
   const { t } = useTranslation('ui');
@@ -25,10 +27,14 @@ export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet
   useEffect(() => {
     const at = dot.current;
     if (!at) return;
-    if (typeof IntersectionObserver === 'undefined') return said.current(id);
-    const sight = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { said.current(id); sight.disconnect(); } });
-    sight.observe(at);
-    return () => sight.disconnect();
+    let held: ReturnType<typeof setTimeout> | undefined, sight: IntersectionObserver | undefined;
+    const seen = () => { held = setTimeout(() => { sight?.disconnect(); said.current(id); }, SEEN_AFTER_MS); };
+    if (typeof IntersectionObserver === 'undefined') seen();
+    else {
+      sight = new IntersectionObserver(entries => { clearTimeout(held); if (entries.at(-1)?.isIntersecting) seen(); });
+      sight.observe(at);
+    }
+    return () => { clearTimeout(held); sight?.disconnect(); };
   }, [id, unseen]);
   return unseen && <span ref={dot} data-snippet-new className={cn('absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-new', className)}>
     <span className="sr-only">{t('input.snippetNew')} </span></span>;
