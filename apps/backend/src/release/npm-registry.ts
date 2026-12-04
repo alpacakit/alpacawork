@@ -58,6 +58,19 @@ const number = '(?:0|[1-9][0-9]*)';
 const pre = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
 const exactVersion = new RegExp(`^${number}\\.${number}\\.${number}(?:-${pre}(?:\\.${pre})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`);
 const validVersion = (s: unknown): s is string => typeof s === 'string' && s.length <= 256 && s === s.trim() && exactVersion.test(s);
+
+/** Compare validated npm and distribution versions by semantic version precedence. */
+export function newerNpmVersion(candidate:string,current:string):boolean {
+ const split=(v:string)=>{const value=v.split('+')[0]!,dash=value.indexOf('-');return{
+  core:(dash<0?value:value.slice(0,dash)).split('.').map(BigInt),pre:dash<0?undefined:value.slice(dash+1).split('.')};};
+ const a=split(candidate),b=split(current);
+ for(let i=0;i<3;i++){if(a.core[i]!==b.core[i])return a.core[i]!>b.core[i]!;}
+ if(!a.pre||!b.pre)return !a.pre&&!!b.pre;
+ for(let i=0;i<Math.max(a.pre.length,b.pre.length);i++){
+  const x=a.pre[i],y=b.pre[i];if(x===y)continue;if(x===undefined||y===undefined)return y===undefined;
+  const xn=/^\d+$/.test(x),yn=/^\d+$/.test(y);if(xn&&yn)return BigInt(x)>BigInt(y);if(xn!==yn)return yn;return x>y;
+ }return false;
+}
 const packagePart = '[a-z0-9][a-z0-9._-]*';
 const packageName = new RegExp(`^(?:@${packagePart}/)?${packagePart}$`);
 const positiveInteger = (n: number, max: number) => Number.isSafeInteger(n) && n > 0 && n <= max;

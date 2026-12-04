@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { hasCode, platform } from '@alpacawork/core';
 import { loadJournal, terminal, recovering, type SwitchJournal } from './journal.js';
-import { candidateSchema, packageFactsSchema, idSchema, reject, type NpmCandidate } from './npm-records.js';
+import { candidateSchema, packageFactsSchema, idSchema, reject, stable, type NpmCandidate } from './npm-records.js';
 import { namesSchema, pathSchema } from '../installation/skill-write-contract.js';
 import { releasePath } from './edition.js';
 import { releaseOperationRunning } from './layout.js';
@@ -78,13 +78,53 @@ export function completedUpdate(releases: string, op: UpdateOperation, journal?:
   if (j?.phase === 'committed' || j?.phase === 'recovered') return j.phase;
   return withdrawnFailure(op) ? 'withdrawn' : null;
 }
-/** Before replacing a completed operation, retain only its public result. Never called by GET. */
-export function compactUpdateRecord(releases: string, state: UpdateRecord, journal?: SwitchJournal | null): void {
-  const op = state.operation, result = op && completedUpdate(releases, op, journal);
-  if (!op || !result) return;
+/** Only an unfinished update with no reserved switch, or a fully aborted one, may be set aside. */
+export function replaceableUpdate(releases: string, op: UpdateOperation, journal: SwitchJournal | null): boolean {
+  const application = journalForOperation(releases, op, journal);
+  return (!application || application.phase === 'aborted') && !completedUpdate(releases, op, application);
+}
+function finishUpdate(state: UpdateRecord, op: UpdateOperation, result: NonNullable<UpdateRecord['lastResult']>['result']): void {
   state.lastResult = { opId: op.opId, candidateId: op.candidate.candidateId, reviewDigest: op.reviewDigest,
     version: op.candidate.exactVersion, result };
   state.operation = null;
+}
+/** Before replacing a completed operation, retain only its public result. Never called by GET. */
+export function compactUpdateRecord(releases: string, state: UpdateRecord, journal?: SwitchJournal | null): void {
+  const op = state.operation, result = op && completedUpdate(releases, op, journal);
+  if (op && result) finishUpdate(state, op, result);
+}
+export function setAsideUpdate(state: UpdateRecord, op: UpdateOperation): void {
+  finishUpdate(state, op, 'cancelled');
+}
+
+type UpdateRequest = { opId: string } | { target: string; workspace: string; skills: UpdateOperation['skills'] };
+type UpdateAdmission = { kind: 'resume'; op: UpdateOperation } | { kind: 'replace'; old: UpdateOperation }
+  | { kind: 'new'; lastResult: UpdateRecord['lastResult'] };
+/** Decide from the locked snapshot without changing it or observing executor liveness. */
+export function admitUpdate(releases: string, state: UpdateRecord, journal: SwitchJournal | null, request: UpdateRequest): UpdateAdmission {
+  // Screen replays keep their identity even if completion has not yet been compacted.
+  if ('opId' in request && state.operation?.opId === request.opId) return { kind: 'resume', op: state.operation };
+  const compacted = { ...state };
+  compactUpdateRecord(releases, compacted, journal);
+  const pending = compacted.operation;
+  if (pending && 'target' in request && updateTarget(releases, pending) === request.target &&
+      pending.workspace === request.workspace && stable(pending.skills) === stable(request.skills)) return { kind: 'resume', op: pending };
+  if (pending && !replaceableUpdate(releases, pending, journal)) throw new UpdateAdmissionRefusal('pending_operations', journal, pending);
+  if (journal && !terminal(journal)) throw new UpdateAdmissionRefusal('operation_busy', journal);
+  return pending ? { kind: 'replace', old: pending } : { kind: 'new', lastResult: compacted.lastResult };
+}
+
+export class UpdateAdmissionRefusal extends Error {
+  constructor(readonly reason: 'pending_operations' | 'operation_busy', readonly journal: SwitchJournal | null,
+    readonly op?: UpdateOperation) { super(reason); }
+
+  pendingUpdate(releases: string) {
+    const { journal, op } = this;
+    if (!op || !journal || op.opId !== journal.opId || terminal(journal)) return null;
+    // The caller holds the decision lock. It is not evidence of another live executor.
+    const running = observeUpdate(releases, op, journal, { decisionLockHeld: true }) === executionStage(journal);
+    return { opId: op.opId, version: op.candidate.exactVersion, stage: journal.phase, running };
+  }
 }
 
 /** Stage comes from the journal after reservation, from acquisition before it. */
@@ -94,12 +134,12 @@ function executionStage(journal: SwitchJournal | null): 'fetching' | 'waiting_ru
   return journal.phase === 'waiting_runs' ? 'waiting_runs' : 'applying';
 }
 /** The only progress observation: durable stage and current executor lifetime are independent facts. */
-export function observeUpdate(releases: string, op: UpdateOperation, journal: SwitchJournal | null) {
+export function observeUpdate(releases: string, op: UpdateOperation, journal: SwitchJournal | null, options?: { decisionLockHeld: true }) {
   const application = journalForOperation(releases, op, journal);
   const result = completedUpdate(releases, op, application);
   if (result) return result;
   const stage = executionStage(application);
-  const alive = controllerAlive(op) || stage !== 'fetching' && releaseOperationRunning(releases);
+  const alive = controllerAlive(op) || stage !== 'fetching' && !options?.decisionLockHeld && releaseOperationRunning(releases);
   if (alive) return stage;
   if (stage !== 'fetching') return 'stopped';
   if (op.failure?.kind === 'unsupported') return 'unsupported';

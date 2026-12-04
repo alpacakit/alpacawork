@@ -6,18 +6,23 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { platform } from '@alpacawork/core';
+import { platform, Problem } from '@alpacawork/core';
+import { readPackageVersion } from '@alpacawork/core/package-version';
 import { updateStatusSchema } from '@alpacawork/contract';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 import { assembleFixtureDistribution, fixtureCommit } from './helpers/distribution-fixture.ts';
 
 test('DB and FORMAT conflicts preserve unfinished Run counts through controller failure and public status without stopping', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)', timeout: 60000 }, async t => {
   const f = await managedUpdateFixture(t), pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
-  pkg.version = '0.3.1';
-  const sha = fixtureCommit(resolve('.'), join(f.root, 'objects'), 'run-conflict', { 'package.json': JSON.stringify(pkg) });
-  const target = join(f.releases, sha);
-  assembleFixtureDistribution(resolve('.'), join(f.root, 'candidate-build'), target, sha);
-  const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+  const prepare = (version: string) => {
+    const sha = fixtureCommit(resolve('.'), join(f.root, 'objects'), 'run-conflict', { 'package.json': JSON.stringify({ ...pkg, version }) });
+    const target = join(f.releases, sha);
+    assembleFixtureDistribution(resolve('.'), join(f.root, 'candidate-build'), target, sha);
+    const facts = readPackageVersion(target);
+    return { kind: 'prepared' as const, origin: 'synthetic test', candidateId: randomUUID(),
+      exactVersion: facts.version, facts, edition: 'production' as const, expectedActive: f.release };
+  };
+  const first = prepare('0.3.1');
   const schema = JSON.parse(readFileSync(join(f.release, 'SCHEMA.json'), 'utf8'));
   const format = readFileSync(join(f.release, 'FORMAT'), 'utf8').trim();
   let reason: 'format' | 'database' = 'format';
@@ -41,8 +46,10 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
   const records = await import(pathToFileURL(join(f.output, 'release/update-record.js')).href);
   const status = await import(pathToFileURL(join(f.output, 'release/update-status.js')).href);
   const installation = JSON.parse(readFileSync(join(f.home, '.config/alpacawork/installation.json'), 'utf8'));
-  const opId = f.operation.acceptPreparedUpdate(f.runtime, { kind: 'prepared', origin: 'synthetic test', candidateId: randomUUID(), exactVersion: manifest.version,
-    facts: manifest.alpacawork, edition: 'production', expectedActive: f.release }, { root: f.skills, place: ['alpacawork'] }, f.release, installation);
+  const deploy = (candidate: typeof first, expectedCurrent = f.release) =>
+    f.operation.acceptPreparedUpdate(f.runtime, { ...candidate, expectedActive: expectedCurrent },
+      { root: f.skills, place: ['alpacawork'] }, expectedCurrent, installation);
+  const opId = deploy(first);
   const before = readFileSync(join(f.releases, 'switch.json'), 'utf8');
   for (reason of ['format', 'database'] as const) {
     await assert.rejects(controller.runUpdateController(f.runtime, opId), (error: any) => {
@@ -60,4 +67,19 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
     assert('runConflict' in observed); assert.deepEqual(observed.runConflict, { reason, runs: 3 });
     assert.equal(readFileSync(join(f.releases, 'switch.json'), 'utf8'), before);
   }
+  const replacement = prepare('0.3.2'), recordPath = join(f.releases, '.updates', 'state.json');
+  const failed = records.readUpdateRecord(f.releases).operation, failedRecord = readFileSync(recordPath);
+  assert.throws(() => deploy(replacement, join(f.releases, first.facts.source)), error =>
+    error instanceof Problem && error.reason?.kind === 'update_refused' && error.reason.reason === 'stale');
+  assert.deepEqual(readFileSync(recordPath), failedRecord);
+
+  const newOpId = deploy(replacement);
+  const saved = records.readUpdateRecord(f.releases);
+  assert.notEqual(newOpId, opId);
+  assert.equal(saved.operation.opId, newOpId);
+  assert.equal(saved.operation.phase, 'staged');
+  assert.equal(saved.operation.candidate.facts.source, replacement.facts.source);
+  assert.deepEqual(saved.lastResult, { opId, candidateId: failed.candidate.candidateId, reviewDigest: failed.reviewDigest,
+    version: first.exactVersion, result: 'cancelled' });
+  assert.equal(readFileSync(join(f.releases, 'switch.json'), 'utf8'), before);
 });
