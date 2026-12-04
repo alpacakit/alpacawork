@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { cn } from "@/lib/utils";
@@ -10,19 +10,23 @@ type TipContent = Omit<ComponentProps<typeof PopoverContent>, "children" | "ref"
  * While it is open a press anywhere else only closes it (modal), as do Esc, Back (Popover, with the page's step, as
  * every surface open for a moment), a turn of the wheel and a swipe outside it. `children` is the press itself (an HTML
  * button or an SVG glyph), which the box stands against; the rest is the box's own (its place, its size, its marks).
+ * With `hover`, a mouse resting on it opens it too, and leaving closes it; open so, the page under it stays live (not
+ * modal), as the pointer is only passing.
  */
-export function Tip({ heading, body, children, onOpenChange, align = "end", side = "bottom", className, ...content }: {
+export function Tip({ heading, body, children, hover = false, onOpenChange, align = "end", side = "bottom", className, ...content }: {
   /** What it is ("Elapsed", "Expected report"), over its words; none for a word that says itself. */
   heading?: string | null;
   body: ReactNode | ((close: () => void) => ReactNode);
   children: ReactElement;
+  hover?: boolean;
   /** Told as it opens and closes (to read what it shows as it opens). */
   onOpenChange?: (open: boolean) => void;
 } & TipContent) {
-  const [open, setShown] = useState(false);
+  // How it was opened, when it is.
+  const [open, setShown] = useState<false | "press" | "hover">(false);
   const told = useRef(onOpenChange);
   told.current = onOpenChange;
-  const setOpen = (next: boolean) => { setShown(next); told.current?.(next); };
+  const setOpen = (next: boolean, by: "press" | "hover" = "press") => { setShown(next && by); told.current?.(next); };
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -32,8 +36,12 @@ export function Tip({ heading, body, children, onOpenChange, align = "end", side
     for (const type of ["wheel", "touchmove"]) window.addEventListener(type, close, { passive: true });
     return () => { for (const type of ["wheel", "touchmove"]) window.removeEventListener(type, close); };
   }, [open]);
-  return <Popover open={open} onOpenChange={setOpen} modal>
-    <PopoverTrigger asChild>{children}</PopoverTrigger>
+  const mouse = (event: PointerEvent) => event.pointerType === "mouse";
+  return <Popover open={!!open} onOpenChange={next => setOpen(next)} modal={open !== "hover"}>
+    <PopoverTrigger asChild {...hover && {
+      onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
+      onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
+    }}>{children}</PopoverTrigger>
     <PopoverContent ref={box} align={align} side={side} className={cn("w-auto max-w-72 px-3 py-2 text-sm", className)} {...content}>
       {heading && <p className="text-xs font-medium text-muted">{heading}</p>}
       {typeof body === "function" ? body(() => setOpen(false)) : body}
