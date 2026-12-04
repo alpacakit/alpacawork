@@ -1,20 +1,39 @@
 import { pageSettings } from './messages.js';
 
 const { invoke } = window.__TAURI__.core;
+const status = document.getElementById('status');
 const state = document.getElementById('state');
+const announce = document.getElementById('announce');
 const message = document.getElementById('message');
 const retry = document.getElementById('retry');
 const settings = document.getElementById('settings');
 const { text, locale, theme } = pageSettings(new URLSearchParams(location.search));
 
-for (const id of ['waitingTitle', 'waitingHint', 'retry', 'settings']) {
+for (const id of ['waitingTitle', 'waitingHint', 'waitingSwitch', 'retry', 'settings']) {
   document.getElementById(id).textContent = text[id];
+}
+// Reserve the room of every state's words, so the row does not move when they change.
+const states = ['waiting', 'trying', 'connected'];
+for (const key of states) {
+  const sizer = document.createElement('span');
+  sizer.className = 'status-sizer';
+  sizer.setAttribute('aria-hidden', 'true');
+  sizer.textContent = text[key];
+  document.getElementById('statusText').append(sizer);
 }
 document.getElementById('waitingTitle').focus();
 
+// Screen readers hear a change only when it follows the person's own retry or the window is about to open;
+// the automatic attempts every few seconds stay quiet, and the words on the screen say the same.
+let announceNext = false;
+
 function show(key) {
   state.textContent = text[key];
-  state.dataset.state = key;
+  status.dataset.state = key;
+  if (key === 'connected' || announceNext) {
+    announce.textContent = text[key];
+    announceNext = key === 'trying';
+  }
 }
 
 // One attempt at a time. Retry after 1 s, then double the wait up to 15 s;
@@ -57,6 +76,7 @@ async function attempt() {
 }
 
 function retryNow() {
+  announceNext = true;
   if (trying) {
     retryRequested = true;
   } else {

@@ -5,18 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>alpacawork</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="waiting.css" />
     <script type="module" src="waiting.js"></script>
   </head>
-  <body>
+  <body class="waiting">
     <main class="connection-waiting">
       <h1 id="waitingTitle" tabindex="-1">Waiting for the server</h1>
-      <p id="state" data-state="waiting">The server isn’t responding yet. Trying again automatically.</p>
-      <p id="waitingHint" class="hint">alpacawork opens as soon as the server responds.</p>
-      <p id="message" class="message" role="alert"></p>
+      <p class="hint">
+        <span id="waitingHint">Opens automatically when the server responds.</span>
+        <span id="waitingSwitch">To use another server, change it in Connection settings.</span>
+      </p>
+      <div class="status" id="status" data-state="waiting">
+        <span class="indicator" aria-hidden="true"></span>
+        <!-- Every state's words share one cell, so the row keeps the size of the longest and nothing moves when it changes. -->
+        <span class="status-text" id="statusText">
+          <span id="state">Retrying automatically</span>
+        </span>
+      </div>
       <div class="actions">
         <button id="settings" type="button">Connection settings</button>
         <button id="retry" type="button" class="primary">Try again now</button>
+        <p id="message" class="message" role="alert"></p>
       </div>
+      <p id="announce" class="visually-hidden" role="status"></p>
     </main>
   </body>
 </html>

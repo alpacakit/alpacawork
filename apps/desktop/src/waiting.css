@@ -1,0 +1,184 @@
+/* The launch window while the server does not answer yet: a few words and two buttons in the middle of an empty
+   window, in the app's own ground and ink, so the screen that opens next follows without a jump in colour. */
+.waiting {
+  --ground: light-dark(#ebeff7, #07090c);
+  --ink: light-dark(oklch(18% 0.015 265), oklch(95% 0.005 260));
+  --muted: light-dark(oklch(36% 0.018 265), oklch(80% 0.006 260));
+  --soft: light-dark(oklch(40% 0.016 265), oklch(71.5% 0.006 260));
+  --line: light-dark(oklch(84% 0.014 262), oklch(35% 0.007 260));
+  --raised: light-dark(#fff, oklch(24.5% 0.007 260));
+  --hover: light-dark(oklch(96% 0.006 262), oklch(30.5% 0.007 260));
+  --done: light-dark(oklch(47% 0.115 158), oklch(76% 0.1 160));
+  --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 32px 24px;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI',
+    system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.connection-waiting {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 25rem);
+  padding: 0;
+  text-align: center;
+}
+
+.connection-waiting h1 {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.connection-waiting .hint {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* One sentence to a line: what happens by itself, then what the person can change. */
+.connection-waiting .hint > span {
+  display: block;
+}
+
+/* What the app is doing now, under a small ring that turns while it keeps trying. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-text {
+  display: inline-grid;
+  justify-items: start;
+  text-align: start;
+}
+
+.status-text > * {
+  grid-area: 1 / 1;
+}
+
+.status-sizer {
+  visibility: hidden;
+}
+
+.indicator {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in oklab, var(--soft) 30%, transparent);
+  border-top-color: var(--soft);
+  animation: waiting-turn 0.9s linear infinite;
+}
+
+.status[data-state='connected'] .indicator {
+  border-color: var(--done);
+  background: var(--done);
+  transform: scale(0.67);
+  animation: none;
+}
+
+@keyframes waiting-turn {
+  to { transform: rotate(1turn); }
+}
+
+/* Without motion a still dot stands in for the ring, so it is not read as a control, and the words carry the state. */
+@media (prefers-reduced-motion: reduce) {
+  .indicator {
+    border-color: var(--soft);
+    background: var(--soft);
+    transform: scale(0.5);
+    animation: none;
+  }
+}
+
+.connection-waiting .actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.connection-waiting button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.connection-waiting button:hover {
+  background: var(--hover);
+}
+
+.connection-waiting button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.connection-waiting button.primary:hover {
+  background: color-mix(in oklab, var(--ink) 86%, var(--ground));
+}
+
+.connection-waiting button:active {
+  transform: translateY(0.5px);
+}
+
+.connection-waiting button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A failure to open the settings shows under the buttons without moving them. */
+.connection-waiting .actions .message {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  width: min(25rem, calc(100vw - 48px));
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--error);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-waiting button {
+    transition: none;
+  }
+}
