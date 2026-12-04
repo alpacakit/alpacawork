@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { assertServeAdmission } from '../apps/backend/test-dist/release/journal.js';
@@ -64,6 +64,43 @@ test('packaged desktop setup resumes its initial server without changing a compl
   assert.equal(readFileSync(skill, 'utf8'), 'Manually installed skill');
   assert.equal(existsSync(workspace), false);
   rmSync(join(f.home, '.agents/skills/alpacawork'), { recursive: true });
+
+  const interruptInitialization = join(f.root, 'interrupt-workspace-init.mjs');
+  writeFileSync(interruptInitialization, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { basename, dirname, join } from 'node:path';
+const link = fs.linkSync;
+fs.linkSync = (source, dest) => {
+  if (basename(dest) === 'alpacawork.sqlite' && basename(dirname(dest)) === '.alpacawork') {
+    fs.readFileSync(join(dirname(dirname(dest)), 'config.yaml'));
+    process.stderr.write('Configuration written before the first database publication\\n');
+    process.kill(process.pid, 'SIGKILL');
+  }
+  return link(source, dest);
+};
+syncBuiltinESMExports();
+`);
+  const interrupted = run(['desktop', 'setup', '--lang', 'ja'], { NODE_OPTIONS: '--import=' + interruptInitialization });
+  assert.equal(interrupted.signal, 'SIGKILL', interrupted.stderr);
+  assert.match(interrupted.stderr, /Configuration written before the first database publication/);
+  assert.equal(existsSync(join(workspace, '.alpacawork/alpacawork.sqlite')), false);
+  status('new');
+  assert.equal(existsSync(workspace), false);
+  assert.equal(existsSync(join(f.home, '.config/alpacawork/installation.json')), false);
+
+  // An unrelated incomplete workspace remains ineligible even after an approved initialization was interrupted.
+  mkdirSync(join(workspace, '.alpacawork'), { recursive: true });
+  const foreignConfig = join(workspace, 'config.yaml');
+  writeFileSync(foreignConfig, '# Existing workspace data');
+  const refusedStatus = run(['desktop', 'status']);
+  assert.notEqual(refusedStatus.status, 0);
+  assert.match(refusedStatus.stderr, /Incomplete workspace/);
+  assert.match(setup(2).transcript, /Incomplete workspace/);
+  assert.equal(readFileSync(foreignConfig, 'utf8'), '# Existing workspace data');
+  assert.deepEqual(readdirSync(join(workspace, '.alpacawork')), []);
+  rmSync(foreignConfig);
+  rmSync(join(workspace, '.alpacawork'), { recursive: true });
+  chmodSync(workspace, 0o750);
 
   const browserOpened = join(f.home, 'browser-opened');
   writeFileSync(join(f.bin, 'xdg-open'), '#!/bin/sh\ntouch "$HOME/browser-opened"\n', { mode: 0o700 });
@@ -140,6 +177,7 @@ syncBuiltinESMExports();
   const completed = setup(0, { DISPLAY: ':fixture', SSH_CONNECTION: undefined, SSH_CLIENT: undefined, SSH_TTY: undefined });
   assert(completed.payload.installed);
   await f.ready(completed);
+  assert.equal(statSync(workspace).mode & 0o777, 0o750);
   assert.equal(f.receipt().operationId, prior.request.operationId);
   assert.equal(existsSync(browserOpened), false);
   const settings = JSON.parse(readFileSync(join(workspace, '.alpacawork/personal-settings.json'), 'utf8'));

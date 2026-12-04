@@ -308,7 +308,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     if (state?.status === 'resume') resumeInitialLocator = state.locatorOnly;
     if (mode === 'initial' && !prior && overwriteLines(writeRequest, root, t).length)
       throw new Problem(PROBLEM_CODE.conflict, 'Managed skills appeared during setup. Inspect them in a terminal.');
-  });
+  }, mode === 'initial' ? 'staged' : undefined);
   let starting = false;
   try {
     const settings = readAgentsSettings(plan.workspace);
@@ -362,7 +362,7 @@ export function serviceStartupAdvice(name: string, language: ServerLocale, host:
 }
 
 export async function prepareSetup(request: SetupRequest, approved: SetupPlan, say: (line: string) => void,
-  agentEnvironment?: InspectionEnvironment, revalidate?: (plan: SetupPlan) => void) {
+  agentEnvironment?: InspectionEnvironment, revalidate?: (plan: SetupPlan) => void, workspacePublication?: 'staged') {
   const inspectApproved = () => {
     const plan = inspectSetup(request);
     if (plan.workspace !== approved.workspace || plan.releases !== approved.releases || plan.existing !== approved.existing ||
@@ -386,7 +386,7 @@ export async function prepareSetup(request: SetupRequest, approved: SetupPlan, s
     assertUpdateHandoff(release,{releases,workspace:plan.workspace});
     new InstallationStore(installationPath(request.env)).prepareDirectory(userHome(request.env), approved.installation);
     const workspaceRequest = { ...request, explicit: plan.workspace };
-    if (!plan.existing) await initializeInstallation({ ...workspaceRequest, language: request.language, agentEnvironment });
+    if (!plan.existing) await initializeInstallation({ ...workspaceRequest, language: request.language, agentEnvironment, workspacePublication });
     const installation = await registerInstallation(workspaceRequest, releases);
     return { release, installation, unlock };
   } catch (cause) {
