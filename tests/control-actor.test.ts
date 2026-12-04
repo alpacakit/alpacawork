@@ -305,6 +305,8 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
     { act: 'snippet.set', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }), allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
+    { act: 'screen', call: { ...post('/api/person/snippets/mark', { seen: [] }), allowed: [200] }, allow: ['human'],
+      note: 'what the screen\'s lists counted and showed' },
     { act: 'coordinator.message', call: { ...post('/api/commands/coordinator/message/set', { message: 'missing', none: true }), allowed: [404] }, allow: proxies },
     { act: 'coordinator.memo', call: post('/api/commands/coordinator/memo/set', { text: 'Context' }), allow: [] },
     { act: 'runtime', call: get('/api/runtime/preflight'), allow: ['human'] },

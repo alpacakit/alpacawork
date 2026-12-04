@@ -448,7 +448,6 @@
     },
     "and": "、",
     "anew": "新しい会話で開始",
-    "anewTimes_other": "新しい会話で開始 {{count}}回",
     "asked": {
       "none": "依頼"
     },
@@ -476,7 +475,6 @@
       "agent": "（自動）",
       "asked": "（依頼で指定）"
     },
-    "compactedTimes_other": "会話の圧縮 {{count}}回",
     "end": {
       "adopted": "採用",
       "dropped": "不採用",
@@ -486,8 +484,6 @@
       "sentBack": "再度差し戻し",
       "working": "手直し中"
     },
-    "everyone": "全員の作業をまとめて見る",
-    "everyoneOne": "作業をまとめて見る",
     "field": {
       "conditions": "完了の条件",
       "forbidden": "禁止",
@@ -540,7 +536,6 @@
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },
-    "moreRequests_other": "（ほかに依頼 {{count}}件）",
     "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",

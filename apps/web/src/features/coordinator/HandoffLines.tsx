@@ -20,6 +20,7 @@ import type { Handoff, HandoffSlip } from "./handoff";
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
+const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs group-hover/row:text-ink group-data-lit/row:text-ink";
 const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
 /** On a phone a press keeps its face and reaches a finger's height (40px) past it; slips stand apart by those reaches. */
@@ -56,8 +57,10 @@ const SlipWords = ({ task, answer }: { task: string; answer?: boolean }) => {
   const { t } = useTranslation("reader");
   return <><Icon name="plane" className={MARK} /><span className="min-w-0 cap-box">{t(answer ? "turns.slip.answer" : "turns.slip.to", { task })}</span></>;
 };
-export const TaskSlip = ({ task, answer, quiet = false }: { task: string; answer?: boolean; quiet?: boolean }) =>
-  <span data-task-slip className={cn(SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} /></span>;
+/** `bare`: in a History row, its words and mark alone, with no ground of its own: the row's ground is its ground, so
+ * pointing at the row neither hides it nor lights a box in the box. */
+export const TaskSlip = ({ task, answer, quiet = false, bare = false }: { task: string; answer?: boolean; quiet?: boolean; bare?: boolean }) =>
+  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, quiet ? "text-soft" : "text-muted")}><SlipWords task={task} answer={answer} /></span>;
 
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true }>; quiet: boolean }) {

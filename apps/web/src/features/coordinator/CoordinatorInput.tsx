@@ -30,6 +30,7 @@ import { focusCoordinator, useInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { LabelEditor, typeTrigger } from './editor/LabelEditor';
+import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
 import { deliverOutgoing, SEND_ERROR, sendError } from './deliver';
 import { availableInput, pendingInput, inputDraftFiles, freeze, offerOutgoingUndo, flushLeavingOutbox, holdsReaderTurn, nextDelivery, outgoingKey, useOutbox, type Fixed } from './editor/outbox';
@@ -284,6 +285,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const content = hasContent(draft.doc, files.attachments.attached);
   const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draft.doc);
+  const newSnippets = useNewSnippets();
   // One height for the whole row (inputTool): its marks, the model and the round action stand on one centre line, 4px
   // apart under a pointer; a finger's 44px faces already keep their room. Too narrow for them all (large text on a
   // phone), what is at the end goes onto a line of its own, on the right, rather than the model narrowing to nothing.
@@ -322,7 +324,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {files.frame.attach}
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => typeTrigger(editor.current, '#')}><span className="cap-box">#</span></button>
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => typeTrigger(editor.current, '/')}><span className="cap-box">/</span></button>
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span></button>
+          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span>
+            {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
+            {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}
           {/* The row's ground: on a computer it moves the coordinator (frame-hand.tsx). */}
           <span className={cn("min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none", !own && !narrow && "cursor-grab touch-none [[data-coordinator-held]_&]:cursor-grabbing")} />

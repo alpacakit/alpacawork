@@ -311,66 +311,77 @@ test("a record in the work says the word its History row says: a request that ca
 });
 
 test("a turn somebody starts to work in after it was drawn is read, and read again once for another version", async () => {
-  const queries = client(), ui = (value: TurnHead) => page(queries, <TurnWork turnKey="t" head={value} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />);
+  const queries = client(), ui = (value: TurnHead) => page(queries, <TurnWork turnKey="t" head={value} records={records} open="@all" named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => work([job("1", 1)], "2"));
   const { container, rerender } = render(ui(head("1", 0)));
   expect(read.work).not.toHaveBeenCalled();
   rerender(ui(head("2", 1)));
-  await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
+  await waitFor(() => expect(container.querySelector("[data-turn-flow-all]")).not.toBeNull());
   expect(read.work).toHaveBeenCalledTimes(1);
   // A read again that fails leaves what was read standing.
   read.work.mockRejectedValue(new Error("later"));
   rerender(ui(head("3", 1)));
   await waitFor(() => expect(read.work).toHaveBeenCalledTimes(2));
-  expect(container.querySelector("[data-turn-everyone]")).not.toBeNull();
+  expect(container.querySelector("[data-turn-flow-all]")).not.toBeNull();
 });
 
 test("while its owner has only begun, a turn's work says who and for how long nowhere: the working card does", async () => {
   const queries = client(), begun = { ...work([], "1"), seats: [seat("o", "owner")] };
-  const ui = (version: string) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />);
+  const ui = (version: string, open: string | null = null) => page(queries, <TurnWork turnKey="t" head={{ ...head(version, 1), live: true }} records={records} open={open} named={null} setOpen={none} task={task} onFollow={none} />);
   read.work.mockImplementation(async () => begun);
   const first = render(ui("1"));
   await waitFor(() => expect(first.container.querySelector("[data-turn-work]")?.childElementCount).toBe(0));
   // Come back to while it is still held, it is watched as any other.
   first.unmount();
   const { container, rerender } = render(ui("1"));
-  // What can be opened comes as one line, still without who and for how long.
+  // What can be opened comes as its head line, and opened it is the work alone, still without who and for how long.
   read.work.mockImplementation(async () => ({ ...begun, version: "2", jobs: [job("1", 1)] }));
   rerender(ui("2"));
-  await waitFor(() => expect(container.querySelector("[data-turn-everyone]")).not.toBeNull());
-  expect(container.querySelector("[data-turn-seat]")).toBeNull();
+  await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
+  rerender(ui("2", "@all"));
+  await waitFor(() => expect(container.querySelector("[data-turn-flow]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-seat], [data-turn-work-head] [aria-hidden].grid")).toBeNull();
+  expect(container.querySelector("[data-turn-work-head]")!.textContent).toBe("turns.work");
 });
 
-test("a long list folds to its first rows, keeps whole what stands open in the rest, and its tally counts every row's marks", async () => {
+test("opened, a turn's work lists each agent's time and tokens on a line with nothing to press, its tally counts every row's marks, and everyone's work stands open under it", async () => {
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
   const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), receivedAt: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
   const members = ["m1", "m2", "m3", "m4", "m5"], set = vi.fn();
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
-    seats: [seat("o", "owner"), ...members.map(key => seat(key, "member"))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={open} named={null} setOpen={set} task={task} onFollow={none} />);
+    seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork hang turnKey="t" head={head("1", 6)} records={records} open={open} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
-  await waitFor(() => expect(container.querySelector("[data-turn-more]")).not.toBeNull());
-  const more = () => container.querySelector("[data-turn-more]")!, shown = () => [...container.querySelectorAll("[data-turn-seat]")].filter(each => !each.closest("[inert]")).length;
-  expect(shown()).toBe(3);
+  // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
+  await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
+  expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toContain("turns.untilResult");
+  fireEvent.click(container.querySelector("[data-turn-work-head]")!);
+  expect(set).toHaveBeenCalledWith("t", "@all");
+  rerender(ui("@all"));
+  expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(false);
+  // Every agent on a line of its own, nothing folded away and nothing in the list to press.
+  const seats = [...container.querySelectorAll<HTMLElement>("[data-turn-seats] > [data-turn-seat]")];
+  expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());
+  expect(container.querySelector("[data-turn-seats] button, [data-turn-seats] [aria-expanded], [data-turn-more], [data-turn-everyone]")).toBeNull();
+  expect(seats.find(each => each.dataset.turnSeat === "m2")!.textContent).toContain("1k");
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
-  fireEvent.click(more());
-  expect(shown()).toBe(6);
-  fireEvent.click(more());
-  expect(shown()).toBe(3);
-  // One of the folded rows, open: the list is whole, and folding it lets that row go. One of the first keeps it folded.
-  rerender(ui("m5"));
-  expect(shown()).toBe(6);
-  fireEvent.click(more());
-  expect(set).toHaveBeenCalledWith("t", null);
-  rerender(ui("m1"));
-  fireEvent.click(more());
-  expect(shown()).toBe(3);
-  // Closed by its own row, a row of the rest leaves the list as whole as it was read.
-  rerender(ui("m5"));
-  rerender(ui(null));
-  expect(shown()).toBe(6);
+  // Under the list, everyone's work stands open: its records are there to read.
+  const flow = container.querySelector("[data-turn-flow-all]")!;
+  expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
+  expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
+  // Open, its head line closes it, and only that line is lit when pointed at.
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  fireEvent.click(container.querySelector("[data-turn-work-head]")!);
+  expect(set).toHaveBeenLastCalledWith("t", null);
+  // Where no result has come to hang it under, it is folded the same until a press opens it.
+  const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} named={null} setOpen={set} task={task} onFollow={none} />));
+  await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
+  expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
+  // With no record under which its time stands, its folded head line says it; hung under its result it does not.
+  expect(loose.container.querySelector("[data-turn-work-head]")?.textContent).toContain("turns.untilResult");
 });
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {

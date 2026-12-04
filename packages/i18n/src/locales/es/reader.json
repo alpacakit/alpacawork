@@ -485,9 +485,6 @@
     },
     "and": ", ",
     "anew": "Empezó una conversación nueva",
-    "anewTimes_many": "{{count}} conversaciones nuevas",
-    "anewTimes_one": "{{count}} conversación nueva",
-    "anewTimes_other": "{{count}} conversaciones nuevas",
     "asked": {
       "none": "Solicitud"
     },
@@ -515,9 +512,6 @@
       "agent": " (por el agente)",
       "asked": " (a petición)"
     },
-    "compactedTimes_many": "Compactada {{count}} veces",
-    "compactedTimes_one": "Compactada {{count}} vez",
-    "compactedTimes_other": "Compactada {{count}} veces",
     "end": {
       "adopted": "Adoptado",
       "dropped": "Descartado",
@@ -527,8 +521,6 @@
       "sentBack": "Devuelto otra vez",
       "working": "En corrección"
     },
-    "everyone": "Ver el trabajo de todos junto",
-    "everyoneOne": "Ver el trabajo junto",
     "field": {
       "conditions": "las condiciones de cierre",
       "forbidden": "lo prohibido",
@@ -607,9 +599,6 @@
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },
-    "moreRequests_many": " (y {{count}} solicitudes más)",
-    "moreRequests_one": " (y {{count}} solicitud más)",
-    "moreRequests_other": " (y {{count}} solicitudes más)",
     "moreSeats_many": "Mostrar {{count}} agentes más",
     "moreSeats_one": "Mostrar {{count}} agente más",
     "moreSeats_other": "Mostrar {{count}} agentes más",
