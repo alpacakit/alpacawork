@@ -408,7 +408,16 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
   }
   const operation = updateFor(releases, journal.opId);
   if (operation) await completeUpdateSkills(place, journal, operation);
-  const ready = await serving(place, target, journal.drained?.generation ?? null, 5);
+  const before = journal.drained?.generation ?? null;
+  let ready = await serving(place, target, before, 5);
+  if (!ready && journal.old === null && journal.phase === 'target_ready') {
+    // An interrupted first setup can lose its listener before it commits. Start only its recorded, stopped service.
+    const observed = platform.service.observe(definition);
+    if (observed.state === 'matching' && !observed.running) {
+      if (!platform.service.start(definition)) throw new ServiceStartRequired(service);
+      ready = await serving(place, target, before);
+    }
+  }
   if (!ready) throw new Problem(PROBLEM_CODE.unavailable, 'Target readiness was lost before commit');
   journal.phase = 'committed'; journal.ready=ready; save(place, journal);
   return ready;

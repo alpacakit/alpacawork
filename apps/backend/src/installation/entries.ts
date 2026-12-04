@@ -1,16 +1,30 @@
 /** Public setup uses the same installation, skill writer and switch as managed updates; uninstall is its way out. */
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, optional } from '@alpacakit/channels';
-import { bindCliOptions, withCliHelp, withCliOutput } from '@alpacawork/cli-kit';
+import { bindCliOptions, CLI_EXIT_CODE, defaultPolicy, withCliHelp, withCliOutput } from '@alpacawork/cli-kit';
 import { existsSync } from 'node:fs';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText } from '@alpacawork/i18n/server';
 import { canonicalLanguageTag } from '@alpacawork/contract';
 import { z } from 'zod';
-import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { errorBody, parseInput, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { setupLog, setupResult, openSetupBrowser, readSetupAgentReadiness } from './setup-output.js';
 import type { Context } from '../entries.js';
-import { runSetup } from './public-setup.js';
+import type { InstallationTerminal } from './confirmation.js';
+import { inspectSetup, runInitialSetup, runSetup, type InstallationResult } from './public-setup.js';
+import { initialSetupState } from './initial-setup-state.js';
 import { runUninstall } from './uninstall.js';
+
+const languageOption = defineParameter({ name: 'lang', description: 'Initial screen and AI reply language for a new workspace (BCP 47, for example ja-JP)', codec: codecs.string(), requirement: optional() });
+function setupLanguage(value?: string) {
+  if (value === undefined) return undefined;
+  const language = canonicalLanguageTag(value);
+  if (language === null) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');
+  return language;
+}
+function setupTerminal(env: NodeJS.ProcessEnv, output: InstallationTerminal['output'] = process.stdout): InstallationTerminal {
+  return { input: process.stdin, output, env,
+    discardPendingInput: () => { while (process.stdin.read() !== null) { /* One terminal reader. */ } } };
+}
 
 const entry = defineEntry({ name: 'setup', parameters: [defineParameter({ name: 'releases',
   description: 'Releases directory (default: recorded path or ~/.local/share/alpacawork/releases)',
@@ -19,7 +33,7 @@ const entry = defineEntry({ name: 'setup', parameters: [defineParameter({ name: 
   defineParameter({ name: 'public-host', description: 'Public host[:port] behind a reverse proxy (default: the recorded host). Another value replaces the recorded one after confirmation', codec: codecs.string(), requirement: optional() }),
   defineParameter({ name: 'mcp', description: 'Enable (on) or disable (off) MCP for the private tailnet', codec: codecs.string(), requirement: optional() }),
   defineParameter({ name: 'confirm-private-tailnet', description: 'Confirm private access when setup cannot read Tailscale settings', codec: codecs.boolean(), requirement: optional() }),
-  defineParameter({ name: 'lang', description: 'Initial screen and AI reply language for a new workspace (BCP 47, for example ja-JP)', codec: codecs.string(), requirement: optional() }),
+  languageOption,
   defineParameter({ name: 'yes', description: 'Skip confirmation and apply setup', codec: codecs.boolean(), requirement: optional() }),
   defineParameter({ name: 'no-open', description: 'Do not open a browser after setup', codec: codecs.boolean(), requirement: optional() }),
 ], project: ({ values }) => values });
@@ -27,15 +41,13 @@ export const setupNode = defineEntryNode({ name: 'setup',
   description: 'Confirm installation, install managed skills and start the local server. On an installed PC, run it again to approve a changed port, public host, MCP setting or Node.js path; the service then also takes this terminal PATH',
   endpoints: [withCliOutput(defineEntryEndpoint(entry, { channels: [bindCliOptions(entry.parameters, { yes: ['-y', '--yes'] })], handler: async (values: { releases?: string; port?: string; 'public-host'?: string; mcp?: string; 'confirm-private-tailnet'?: boolean; lang?: string; yes?: boolean; 'no-open'?: boolean }, context: Context) => {
     if (!context.cli) throw new Error('Setup requires a local CLI');
-    const language = values.lang === undefined ? undefined : canonicalLanguageTag(values.lang);
-    if (language === null) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');
+    const language = setupLanguage(values.lang);
     const mcp = parseInput(z.object({ mcp: z.enum(['on', 'off']).optional() }), { mcp: values.mcp }).mcp;
     const env = { ...context.cli.env, ...(language ? { LC_ALL: language } : {}) };
     const locale = uiLocaleFromEnvironment(env);
     let readiness: ReturnType<typeof readSetupAgentReadiness> | undefined;
     const log = setupLog(env);
-    const terminal = { input: process.stdin, output: process.stdout, env,
-      discardPendingInput: () => { while (process.stdin.read() !== null) { /* One terminal reader. */ } } };
+    const terminal = setupTerminal(env);
     let result: Awaited<ReturnType<typeof runSetup>>;
     try { result = await runSetup({ ...context.cli, env, language, onFailure: line => { log(line); process.stderr.write(line + '\n'); },
       onReady: url => { readiness = readSetupAgentReadiness(url); }, explicit: context.root,
@@ -50,6 +62,46 @@ export const setupNode = defineEntryNode({ name: 'setup',
     if (summary) process.stdout.write(summary + '\n');
     return result;
   } }), () => null)] });
+
+function desktopContext(context: Context) {
+  if (!context.cli) throw new Error('Desktop commands require a local CLI');
+  if (context.root !== undefined) throw new Problem(PROBLEM_CODE.invalidInput, 'Desktop commands use the selected installation without --workspace');
+  return context.cli;
+}
+
+const desktopSetup = defineEntry({ name: 'setup', parameters: [languageOption], project: ({ values }) => values });
+const desktopSetupEndpoint = defineEntryEndpoint(desktopSetup, { channels: [bindCliOptions(desktopSetup.parameters)],
+  handler: async ({ lang }: { lang?: string }, context: Context): Promise<InstallationResult> => {
+    let log: ReturnType<typeof setupLog> | undefined;
+    try {
+      const cli = desktopContext(context);
+      const language = setupLanguage(lang);
+      const env = { ...cli.env, ...(language ? { LC_ALL: language } : {}) };
+      const setupLogger = setupLog(env);
+      log = setupLogger;
+      const progress = (line: string) => { process.stderr.write(redactSecrets(line) + '\n'); setupLogger(line); };
+      const result = await runInitialSetup({ cwd: cli.cwd, env, language }, progress, setupTerminal(env, process.stderr));
+      if (!result.installed) process.stderr.write(result.reason + '\n');
+      return result;
+    } catch (error) {
+      if (log && existsSync(log.path)) process.stderr.write(log.path + '\n');
+      process.stderr.write(redactSecrets(JSON.stringify(errorBody(error))) + '\n');
+      return { installed: false, reason: 'setup_failed' };
+    }
+  },
+});
+const desktopStatus = defineEntry({ name: 'status', parameters: [], project: ({ values }) => values });
+export const desktopNode = defineEntryNode({ name: 'desktop', description: 'Local desktop installation', children: [
+  defineEntryNode({ name: 'setup', description: 'Set up a new local server or resume its first installation after approval', endpoints: [desktopSetupEndpoint] }),
+  defineEntryNode({ name: 'status', description: 'Read the local desktop installation state', endpoints: [defineEntryEndpoint(desktopStatus, {
+    channels: [bindCliOptions(desktopStatus.parameters)],
+    handler: (_input: unknown, context: Context) => ({ status: initialSetupState(inspectSetup(desktopContext(context))) }),
+  })] }),
+] });
+export const desktopSetupPolicy = [desktopSetupEndpoint.handler, {
+  ...defaultPolicy,
+  exitCode: (value: unknown) => (value as InstallationResult).installed ? CLI_EXIT_CODE.success : CLI_EXIT_CODE.failure,
+}] as const;
 
 const uninstall = defineEntry({ name: 'uninstall', parameters: [
   defineParameter({ name: 'yes', description: 'Skip confirmation and uninstall', codec: codecs.boolean(), requirement: optional() }),
