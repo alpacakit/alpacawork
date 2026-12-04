@@ -1,5 +1,5 @@
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
-  checklistGetInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistGetInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistStartInput, checklistOkInput, checklistNgInput,
   checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
@@ -739,6 +739,8 @@ const definitions = {
   'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', `What prompted excluding the item: ${TRIGGERS.join(', ')} (left out: instruction when --because cites the user's approval, else found)`), checkCause], { output: checklistReadResultSchema }),
   'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
+  'task/checklist/start': command('write', 'Record the start of work on a checklist item', checklistStartInput,
+    [checklistTask, checkItem], { output: checklistReadResultSchema }),
   'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
   'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
   'task/checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,

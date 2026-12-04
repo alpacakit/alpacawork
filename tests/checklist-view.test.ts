@@ -47,3 +47,47 @@ test('every kind of checklist event other than a result has its words on the scr
     assert.deepEqual(Object.keys(words).sort(), [...kinds].sort(), language);
   }
 });
+
+test('elapsed time belongs to the counted result of each item and round', () => {
+  const definition = { text: 'Reviewed', pass: 'Accepted by the reviewer', how: 'review', path: null, source: { kind: 'none' } } as const;
+  const time = (ms: number) => new Date(Date.parse(at) + ms).toISOString();
+  const start = (seq: number, item: number, generation: number, ms: number): ChecklistEvent =>
+    ({ seq, item, run: 'R1', kind: 'started', at: time(ms), because: null, detail: { version: 1, generation } });
+  const finish = (seq: number, item: number, kind: 'ok' | 'ng', generation: number, ms: number): ChecklistEvent =>
+    ({ ...result(seq, kind, generation, 'R2'), item, at: time(ms) });
+  const events: ChecklistEvent[] = [
+    { seq: 1, item: 1, kind: 'added', at, run: 'R1', because: null, detail: definition },
+    { seq: 2, item: 2, kind: 'added', at, run: 'R1', because: null, detail: definition },
+    start(3, 1, 0, 100),
+    start(4, 2, 0, 200),
+    finish(5, 1, 'ng', 0, 400),
+    start(6, 1, 1, 500),
+    finish(7, 1, 'ok', 0, 550),
+    finish(8, 2, 'ok', 0, 700),
+    finish(9, 1, 'ok', 1, 800),
+    start(10, 1, 1, 900),
+    { seq: 11, item: 1, kind: 'reopened', at: time(1000), run: 'R1', because: null, detail: { version: 1, generation: 1 } },
+    finish(12, 1, 'ok', 2, 1100),
+    start(13, 1, 2, 1200),
+    { seq: 14, item: 1, kind: 'excluded', at: time(1300), run: 'R1', because: null,
+      detail: { version: 1, generation: 2, reason: 'Out of scope', trigger: 'found' } },
+    finish(15, 1, 'ok', 2, 1400),
+  ];
+
+  const first = checklistView(events.slice(0, 7), []).groups[0]!.items[0]!;
+  assert.equal(first.startedAt, time(500), 'an earlier result leaves the current round open');
+  const [one, two] = checklistView(events, []).groups[0]!.items;
+  assert.equal(one!.startedAt, undefined);
+  assert.equal(one!.tookMs, 600);
+  assert.deepEqual(one!.events.filter(event => event.kind === 'ok' || event.kind === 'ng').map(event => ({
+    uncounted: event.uncounted, took: event.took,
+  })), [
+    { uncounted: null, took: { from: time(100), ms: 300 } },
+    { uncounted: 'earlier', took: undefined },
+    { uncounted: null, took: { from: time(500), ms: 300 } },
+    { uncounted: null, took: undefined },
+    { uncounted: 'excluded', took: undefined },
+  ]);
+  assert.equal(two!.tookMs, 500);
+  assert.deepEqual(two!.events.at(-1)!.took, { from: time(200), ms: 500 });
+});

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
-  type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistOkInput,
+  type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistStartInput, type checklistOkInput,
   type checklistTestInput, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
 import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
-import { appendChecklistEvent, checklistGroups, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
+import { appendChecklistEvent, checklistGroups, checklistHistory, checklistItems, checklistSummary, eventsOf, type ChecklistEvent, type NewChecklistEvent } from './checklist-events.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 
 type Input<T extends z.ZodType> = Omit<z.output<T>, 'task'>;
@@ -19,6 +19,7 @@ type Change =
   | { kind: 'add'; input: Input<typeof checklistAddInput> }
   | { kind: 'exclude'; input: Input<typeof checklistExcludeInput> }
   | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
+  | { kind: 'start'; input: Input<typeof checklistStartInput> }
   | { kind: 'ok' | 'ng'; input: Input<typeof checklistOkInput> }
   | { kind: 'test'; input: Input<typeof checklistTestInput> };
 
@@ -71,15 +72,17 @@ function reviewPinsForRun(db: DatabaseSync, run: string, item: string): CheckPin
   });
 }
 
+function checklistDetail(db: DatabaseSync, task: string, item: string, events: readonly ChecklistEvent[], caller?: Caller) {
+  const history = checklistHistory(events);
+  return { task, item: requireItem(history.items, item), events: history.events,
+    review: caller?.kind === 'run' && caller.taskId === task ? reviewPinsForRun(db, caller.runId, item)[0] ?? null : null };
+}
+
 export function readChecklist(db: DatabaseSync, task: string, item?: string, caller?: Caller) {
   const { uuid } = checklistTask(db, task);
-  const events = eventsOf(db, uuid, item === undefined ? undefined : checklistNumber(item));
-  const items = checklistItems(events);
-  if (item !== undefined) {
-    const selected = requireItem(items, item);
-    return { task, item: selected, events,
-      review: caller?.kind === 'run' && caller.taskId === task ? reviewPinsForRun(db, caller.runId, item)[0] ?? null : null };
-  }
+  if (item !== undefined)
+    return checklistDetail(db, task, item, eventsOf(db, uuid, checklistNumber(item)), caller);
+  const items = checklistItems(eventsOf(db, uuid));
   return { task, summary: checklistSummary(items), groups: checklistGroups(items) };
 }
 
@@ -209,8 +212,9 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     const task = checklistTask(db, taskId, true);
     const { input } = change;
     const at = now(), run = caller.runId;
-    const because = change.kind === 'exclude' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
-    const events = eventsOf(db, task.uuid);
+    const explicitCause = 'because' in input ? input.because : undefined;
+    const because = change.kind === 'exclude' && explicitCause === undefined ? null : cause(db, task.uuid, run, explicitCause);
+    const events = eventsOf(db, task.uuid, 'item' in input ? checklistNumber(input.item) : undefined);
     const items = checklistItems(events);
     if (change.kind === 'add') {
       const activeFromCatalog = new Map<string, string>();
@@ -259,6 +263,10 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
         title: t('server:checklistHistory.itemExcluded', { item: item.id }),
         description: change.input.reason, fromState: null, toState: null,
         reason: { trigger: { code: trigger, fields: [item.id] } } });
+    } else if (change.kind === 'start') {
+      if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be started');
+      if (item.startedAt !== undefined) return checklistDetail(db, taskId, item.id, events, caller);
+      event = { ...identity, kind: 'started', detail: current };
     } else if (change.kind === 'reopen') {
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be reopened');
       event = { ...identity, kind: 'reopened', detail: current };
@@ -266,6 +274,6 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
       event = { ...identity, ...resultFor(db, caller, item, change, api) };
     }
     appendChecklistEvent(db, task.uuid, event);
-    return readChecklist(db, taskId, item.id, caller);
+    return checklistDetail(db, taskId, item.id, eventsOf(db, task.uuid, identity.item), caller);
   });
 }
