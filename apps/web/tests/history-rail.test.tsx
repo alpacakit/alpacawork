@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
@@ -22,7 +22,7 @@ async function inEnglish() {
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
  * newer one's work (1.2M tokens) hangs folded under its report.
  */
-async function twoTurns({ live = false } = {}) {
+async function twoTurns({ live = false, reading = false } = {}) {
   await inEnglish();
   onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
@@ -37,15 +37,18 @@ async function twoTurns({ live = false } = {}) {
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({ tasks: [dto()] }));
+  // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
+  const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") } }], pageParams: [null] });
-    for (const key of ["D1", "D0"]) queryClient.setQueryData(turnResources.work(base.info.root, "T1", key).queryKey, { work } as never); } };
+      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading ? { checklist: "1:" } : {} }], pageParams: [null] });
+    for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
+  if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   await waitFor(() => expect(row("D0")).not.toBeNull());
   const reply = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"]`)!;
-  return { row, reply, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)! };
+  return { row, reply, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)!, read, work };
 }
 
 test("no line stands between turns; how long a turn took and its tokens stand under the record it ended with", async () => {
@@ -79,6 +82,42 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
+});
+
+test("a record that ended a request keeps the room of its check count and tokens while they are read, and they come into it", async () => {
+  // The checklist and the turns' work are read after History, and are not answered until the test gives them.
+  vi.stubGlobal("fetch", (url: string) => /task\/(checklist|turns)\?/.test(String(url)) ? new Promise(() => {}) : Promise.reject(new TypeError("no network")));
+  const { row, read, work } = await twoTurns({ reading: true });
+  const open = row("E1"), closed = row("E0");
+  expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
+  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens keep their room
+  // beside the time. Closed, the count keeps its room beside the figures.
+  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] [data-turn-check-held]");
+  expect(heldFold).not.toBeNull();
+  expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
+  const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
+  expect(heldTokens?.textContent).toMatch(/tokens$/);
+  expect(open.querySelector("[data-turn-tokens]")).toBeNull();
+  expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).not.toBeNull();
+  const foldParent = heldFold!.parentElement!, foldAt = [...foldParent.children].indexOf(heldFold!);
+  // Once read, each takes the place kept for it, and nothing is kept any more.
+  const added = (at: string) => ({ seq: 1, item: 1, at, run: null, because: null, uncounted: null, kind: "added",
+    detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } });
+  const passed = { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
+    detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } };
+  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
+  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "ok", ngs: 0, events: [added("2026-09-24T03:00:00Z"), passed] };
+  act(() => {
+    queryClient.setQueryData(read.checklist, { of: "1:", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } } as never);
+    for (const key of ["D1", "D0"]) queryClient.setQueryData(read.work(key), { work } as never);
+  });
+  const fold = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
+  expect(fold.parentElement).toBe(foldParent);
+  expect([...foldParent.children].indexOf(fold)).toBe(foldAt);
+  await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
+  expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
+  expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
 });
 
 test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {

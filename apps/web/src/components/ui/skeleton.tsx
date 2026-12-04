@@ -6,6 +6,19 @@ export function Bar({ className }: { className?: string }) {
   return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
 }
 
+/**
+ * The room of words still being read, among words already drawn: as wide as `words` (a stand-in of the same kind and
+ * font), so the words that come take the room kept for them and nothing beside or under them moves. `shown`: a pale
+ * block in the placeholder's motion, on the wait under way (WaitFrom); otherwise unseen, for words that may stay unread.
+ */
+export function HeldWords({ words, shown = false }: { words: string; shown?: boolean }) {
+  const inside = useWaitFrom();
+  const [at] = useState(() => shown && inside !== undefined
+    ? { "--placeholder-at": `${Math.round(inside + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties : undefined);
+  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className="select-none whitespace-nowrap text-transparent">
+    <span className={shown ? "animate-placeholder rounded-sm bg-placeholder" : undefined}>{words}</span></span>;
+}
+
 /** Lengths the bars take row by row, fixed, so the blocks read as different lines without reading any data. */
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
@@ -83,8 +96,10 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
+/** How tall a turn's work stands while it is one line: under its result it says only what it is, on one line at any width. */
+export const workLineRoom = (hung: boolean) => hung ? "h-10" : "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
-const TurnWorkLine = () => <div className="flex h-10 items-center px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
+const TurnWorkLine = ({ hung = false }: { hung?: boolean }) => <div className={cn("flex items-center px-4 narrow:px-3", workLineRoom(hung))}><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
 
 /**
  * The analysis as it stands: its four numbers across the top (two by two on a phone), then under a rule how it is
@@ -176,6 +191,7 @@ const SHAPES = {
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
+  hungWorkLine: () => <TurnWorkLine hung />,
   // The Task's figures on its Stats page: the choice of what they count, then their table by model.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-6 flex h-6 items-center"><Bar className="h-3 w-16" /><Bar className="ms-auto h-3 w-24" /></div>

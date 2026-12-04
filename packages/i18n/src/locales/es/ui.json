@@ -45,6 +45,8 @@
     "earlierCount_other": "{{count}} mensajes anteriores",
     "earlierFailed": "No se pudo cargar.",
     "earlierLimit": "No se puede cargar más atrás (máx. {{limit}} mensajes)",
+    "earlierLimitHelp": "Sobre el límite de mensajes",
+    "earlierLimitNote": "Solo se conservan los {{limit}} mensajes más recientes del coordinador. Los anteriores no se pueden ver.",
     "earlierMore": "Cargar anteriores",
     "earlierReading": "Cargando…",
     "error": {

@@ -38,7 +38,7 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
   const general = page.locator('[data-coordinator-turn=failed]').filter({ hasText: 'fail-general' });
   // Earlier exchanges fold together on reopening; open them through the ordinary UI.
   if (!await general.count()) {
-    await page.locator('[data-earlier] button[aria-expanded]').click();
+    await page.locator('[data-earlier-open]').click();
   }
   const toggle = general.locator('[data-exchange-toggle]');
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();

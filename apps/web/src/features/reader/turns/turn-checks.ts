@@ -10,8 +10,11 @@ type Sent = Extract<Event, { kind: "ok" | "ng" }>;
 /** An item with the result that set where it stood: when it was sent and what was said with it. */
 export type Result = { item: Item; event: Sent };
 
-/** The Task's checklist as History last read it, for the records that tell what a request checked. */
-export const ChecklistOf = createContext<TaskChecklistView | undefined>(undefined);
+/**
+ * The Task's checklist as History last read it, for the records that tell what a request checked. null: History says
+ * it has one, still being read (the records keep the room of what they will say of it); undefined: none, or not to be had.
+ */
+export const ChecklistOf = createContext<TaskChecklistView | null | undefined>(undefined);
 
 /**
  * The Task's checklist as History reads it, kept up to `last` (the checklist's last event History says); not read
@@ -60,7 +63,7 @@ export function turnChecks(list: TaskChecklistView, from: string, to: string): T
 }
 
 /** What the checklist said when a request ended; null without a checklist, or for a record that ended no request. */
-export function useTurnChecks(list: TaskChecklistView | undefined, span: { from: string; to: string } | null): TurnChecks | null {
+export function useTurnChecks(list: TaskChecklistView | null | undefined, span: { from: string; to: string } | null): TurnChecks | null {
   const from = span?.from, to = span?.to;
   return useMemo(() => list && from !== undefined && to !== undefined ? turnChecks(list, from, to) : null, [list, from, to]);
 }

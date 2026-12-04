@@ -14,8 +14,12 @@ export function configureCoordinator(root: string) {
   const path = installAgentStub(root, 'claude', [process.execPath, fake]);
   const setting = fixtureAgentSetting('claude');
   setting.params.model = ['opus', 'sonnet']; setting.params.effort = ['medium', 'high'];
-  // The fake goes first: with no tasks' or input's stack saved, the input runs on the first enabled agent.
-  writeFixtureConfig(root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }, { lineWidth: 0 }));
+  // The coordinator must send to the stub even when built-in task profiles take precedence.
+  writeFixtureConfig(root, stringify({
+    ...existing,
+    agents: { fake: setting, ...existing.agents },
+    coordinatorAiStack: [{ agent: 'fake', values: {} }],
+  }, { lineWidth: 0 }));
   return path;
 }
 
@@ -147,7 +151,7 @@ export async function revealReplies(page: Page) {
   await expect(panel.locator('[data-coordinator-turn]').last()).toBeVisible();
   const row = panel.locator('[data-earlier=folded]');
   if (await row.count()) {
-    await row.locator('button[aria-expanded]').click();
+    await row.locator('[data-earlier-open]').click();
     await expect(panel.locator('[data-earlier]')).toHaveCount(0);
   }
 }

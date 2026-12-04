@@ -44,6 +44,8 @@
     "earlierCount_other": "{{count}} earlier messages",
     "earlierFailed": "Could not load.",
     "earlierLimit": "Can't load further back ({{limit}} messages max)",
+    "earlierLimitHelp": "About the message limit",
+    "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages can't be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {

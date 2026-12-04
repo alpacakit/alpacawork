@@ -8,6 +8,7 @@ import { LabelPopover, LabelRemove } from './LabelPopover';
 import { messageTime } from './message-time';
 import { goToReply, type ReplyOrigin } from './reply-navigation';
 import { answerBodyFiles } from './MessageFiles';
+import { labelHoldClass } from './label-style';
 
 const useReplyDisplay = (answeredAt: string) => {
   const { t, i18n } = useTranslation('ui');
@@ -28,7 +29,7 @@ export function ReplyLabel({ reply, origin, remove }: {
   const source = useConversation(state => state.conversation?.turns.find(turn => turn.id === reply.id));
   const text = source?.answer ?? reply.head;
   const { name, time } = useReplyDisplay(reply.answeredAt);
-  return <span data-label="reply" className="inline">
+  return <span data-label="reply" className={labelHoldClass}>
     <LabelPopover kind="reply" name={t('coordinatorCard.replySource')} face={<ReplyLabelFace name={name} />}
       tail={remove && <LabelRemove name={t('coordinatorCard.removeContext', { id: name })} remove={remove} />}
       header={<><Icon name="reply" className="size-3.5" />{time} {t('coordinatorCard.replySource')}</>}

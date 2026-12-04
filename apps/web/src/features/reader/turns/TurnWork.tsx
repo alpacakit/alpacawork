@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TurnHead, TurnVerdict } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
-import { RegionSkeleton, turnWorkRoom, useWaitFrom } from "@/components/ui/skeleton";
+import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { turnResources, useKeptUp } from "@/data/turns";
@@ -43,12 +43,13 @@ export type TurnWorkProps = { /** It stands under the report or question it prod
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
- * work itself makes (useTurnWork), so they ask nothing of their own.
+ * work itself makes (useTurnWork), so they ask nothing of their own. undefined: it has work not read yet (so what it
+ * says is still to come); null: it has none, or its read ended without it.
  */
 export function useHeldTurnWork(task: string, turn: string, worked: boolean) {
   const root = useWorkspaceInfo(info => info.root);
   const held = useQuery({ ...turnResources.work(root, task, turn), enabled: false });
-  return worked ? held.data?.work ?? undefined : undefined;
+  return !worked || held.isError ? null : held.data === undefined ? undefined : held.data.work;
 }
 
 /** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
@@ -111,8 +112,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? <div {...oneLine ? { className: "h-10 narrow:h-11" } : turnWorkRoom(head.seats)} />
-      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />}</div>;
+      : !near ? <div {...oneLine ? { className: workLineRoom(!!hang) } : turnWorkRoom(head.seats)} />
+      : oneLine ? <RegionSkeleton shape={hang ? "hungWorkLine" : "turnWorkLine"} waitFrom={waitFrom} /> : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />}</div>;
   const { verdicts } = work, total = work.tokens !== null && <Rising value={work.tokens} say={value => t("turns.total", { tokens: tokenText(value) })} />;
   const quiet = head.live && !verdicts.length && work.tokens === null && listedSeats(work).every(seat => seat.role === "owner");
   // Nothing to open yet: its place alone, which still says when it is near the screen.

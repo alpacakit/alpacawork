@@ -1,12 +1,12 @@
 import { splitMessage, type MessagePart } from './editor/wire';
 import { useEveryTaskIndex, useReferenceRow } from '@/data/queries';
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readAnswer } from '@/domain/questions';
 import { followTask } from './follow-task';
 import { useTaskCardOn } from './TaskCard';
 import { SkillMark } from './LabelFace';
-import { badgeClass, labelPlaceClass, taskTitleClass } from './label-style';
+import { badgeClass, labelHoldClass, labelPlaceClass, taskTitleClass } from './label-style';
 import { cn } from '@/lib/utils';
 import { piecesClip, writeClip } from '@/lib/clipboard';
 import { useLongPress } from '@/lib/long-press';
@@ -52,15 +52,17 @@ function SentAnswer({ token }: { token: string }) {
   const { t } = useTranslation("reader");
   const answer = readAnswer(token, { stop: t("answer.stop"), other: t("answer.other") });
   return <span data-label="answer" className={cn(badgeClass, 'rounded-full border border-turn px-2 text-ink')}>
-    {answer ? <><span className="text-xs text-turn">{answer.n}</span>{" "}{answer.word}</> : token}</span>;
+    {answer ? <><span className="text-xs text-turn">{answer.n}</span>{" "}<span className="min-w-0 truncate">{answer.word}</span></> : <span className="min-w-0 truncate">{token}</span>}</span>;
 }
+
+const LabelPlace = ({ children }: { children: ReactNode }) => <span className={labelHoldClass}><span className={cn(labelPlaceClass, 'max-w-full')}>{children}</span></span>;
 
 export function SentMessage({ parts }: { parts: readonly MessagePart[] }) {
   return <span className="whitespace-pre-wrap">{parts.map((part, at) => {
     const token = part.text;
-    if (part.kind === 'task') return <span key={at} className={labelPlaceClass}><SentTaskLabel id={part.id!} title={part.title} token={token} /></span>;
-    if (part.kind === 'skill') return <span key={at} className={labelPlaceClass}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-lit pl-0.5 text-ink')}><SkillMark />{token.slice(1)}</span></span>;
-    if (part.kind === 'answer') return <span key={at} className={labelPlaceClass}><SentAnswer token={token} /></span>;
+    if (part.kind === 'task') return <LabelPlace key={at}><SentTaskLabel id={part.id!} title={part.title} token={token} /></LabelPlace>;
+    if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-lit pl-0.5 text-ink')}><SkillMark />{token.slice(1)}</span></LabelPlace>;
+    if (part.kind === 'answer') return <LabelPlace key={at}><SentAnswer token={token} /></LabelPlace>;
     return <Fragment key={at}>{token}</Fragment>;
   })}</span>;
 }
