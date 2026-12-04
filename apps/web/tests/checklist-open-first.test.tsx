@@ -39,7 +39,7 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
   const open = group("Open", [item("openOk", "ok"), item("openOut", "excluded"), item("openUnchecked", "unchecked"), item("openNg", "ng")]);
   const all = [...settled.items, ...open.items];
   read.checklist.mockResolvedValueOnce({ summary: summary(all), senders: {}, groups: [settled, open] });
-  const { container } = render(ui(<TaskChecklist taskId="T1" last="1:" />));
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(6));
   expect(rowWords(container)).toEqual(["openNg", "openUnchecked", "openOk", "openOut", "settledOk", "settledOut"]);
 });

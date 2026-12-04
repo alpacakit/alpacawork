@@ -15,7 +15,7 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
   await open(page, runtime, '?agent=1'); await openCoordinator(page);
   const field = page.locator('[data-coordinator-card] [data-one-input]');
   const send = page.locator('[data-coordinator-card] [data-ask-send]');
-  for (const [message, words] of [['fail-weekly', 'Nov 8, 8pm (Asia/Tokyo)'], ['fail-general', 'Service unavailable.'], ['fail-exit', 'The agent exited before finishing']] as const) {
+  for (const [message, words] of [['fail-general', 'Service unavailable.'], ['fail-exit', 'The agent exited before finishing']] as const) {
     await field.fill(message); await send.click();
     const failed = page.locator('[data-coordinator-turn=failed]').filter({ hasText: message });
     await expect(failed).toContainText(words);
@@ -28,7 +28,6 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
     const snapshot = coordinatorSnapshotSchema.parse(await (await page.request.get(runtime.origin + '/api/coordinator')).json());
     const last = snapshot.conversation.turns.at(-1)!;
     expect(last.status).toBe('failed');
-    if (message === 'fail-weekly') expect(last.failure).toEqual({ cause: 'weekly_limit', message: "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)" });
     if (message === 'fail-exit') expect(last.failure).toBeUndefined();
     // On reload the latest failure is shown; earlier unread failures can be opened together.
     await page.reload(); await openCoordinator(page); await revealReplies(page);
@@ -48,4 +47,18 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
   await page.reload(); await openCoordinator(page); await revealReplies(page);
   await expect(page.locator('[data-coordinator-turn=succeeded]').last()).toContainText('fail-general');
   await page.screenshot({ path: info.outputPath('retry-success.png') });
+
+  // An active weekly limit changes later launches, so exercise the handoff after the same-agent retry.
+  await field.fill('fail-weekly'); await send.click();
+  const weekly = page.locator('[data-coordinator-turn=failed]').filter({ hasText: 'fail-weekly' });
+  const attempts = weekly.locator('[data-coordinator-attempts]');
+  await expect(attempts.locator('[data-attempt=stopped]').first()).toContainText('the weekly usage limit');
+  await expect(attempts.locator('[data-attempt=took-over]')).toContainText('codex');
+  const snapshot = coordinatorSnapshotSchema.parse(await (await page.request.get(runtime.origin + '/api/coordinator')).json());
+  const weeklyTurn = snapshot.conversation.turns.at(-1)!;
+  expect(weeklyTurn.attempts?.[0]?.availability).toEqual({ cause: 'weekly_limit', resetsAt: '2100-11-08T11:00:00.000Z' });
+  await page.reload(); await openCoordinator(page); await revealReplies(page);
+  await expect(attempts.locator('[data-attempt=stopped]').first()).toContainText('the weekly usage limit');
+  await expect(attempts.locator('[data-attempt=took-over]')).toContainText('codex');
+  await page.screenshot({ path: info.outputPath('fail-weekly.png') });
 });

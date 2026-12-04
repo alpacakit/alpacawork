@@ -1,6 +1,6 @@
 {
   "checklistHistory": {
-    "catalogAdded": "使い回すチェックを登録（{{entry}}）",
+    "catalogAdded": "チェック一覧に登録（{{entry}}）",
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
   },

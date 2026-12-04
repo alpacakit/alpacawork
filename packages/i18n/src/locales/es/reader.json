@@ -9,6 +9,24 @@
   "brief": {
     "recommended": "Recomendada"
   },
+  "checkCatalog": {
+    "title": "Lista de comprobaciones",
+    "open": "Abrir la lista de comprobaciones",
+    "back": "Volver",
+    "scope": "Comprobaciones que puede usar {{project}}, incluidas las globales",
+    "note": "Cuando una IA empieza una tarea, elige aquí las comprobaciones que aplican y las pone en la lista de la tarea. Las registran las IA; para cambiar una, pídeselo al coordinador.",
+    "search": "Filtrar por palabras",
+    "count_one": "{{count}} comprobación",
+    "count_many": "{{count}} comprobaciones",
+    "count_other": "{{count}} comprobaciones",
+    "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
+    "unread": "No se pudieron cargar las comprobaciones",
+    "when": "Cuándo aplica",
+    "global": "Global",
+    "sources": "Tareas de origen",
+    "noMatch": "Ninguna comprobación tiene estas palabras.",
+    "follows": "La comprobación global {{check}}"
+  },
   "delimited": {
     "empty": "Este archivo está vacío.",
     "header": "Fila de encabezado",
@@ -763,34 +781,36 @@
       "dirtyUnknown": "cambios sin confirmar: desconocido",
       "dot": " · ",
       "event": {
-        "added": "Añadida",
+        "added": "Añadida a la lista",
         "excluded": "Excluida",
         "reopened": "Reabierta"
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
-      "follows": "Sigue la comprobación global {{check}}",
+      "follows": "Creada a partir de la comprobación global {{check}}",
       "how": {
-        "review": "Revisión por IA",
-        "self": "Autocomprobación",
-        "test": "Prueba"
+        "review": "La revisa otra IA",
+        "self": "La comprueba la propia IA que trabaja",
+        "test": "Ejecuta una prueba"
       },
-      "howHere": "Cómo lo comprueba este proyecto",
-      "howLabel": "Cómo se comprueba",
-      "log": "Registro",
-      "made": "Creada en esta tarea",
+      "howHere": "En este proyecto: {{how}}",
+      "howHereCommand": "En este proyecto se comprueba con este comando",
+      "howLabel": "Método de comprobación",
+      "log": "Historial",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",
       "ok": "Aprobadas {{ok}}/{{total}}",
-      "pass": "Condición para aprobar",
+      "made": "Solo para esta tarea",
+      "pass": "Criterio de aprobación",
       "reasonLabel": "Por qué está excluida",
       "source": {
-        "catalog": "Comprobación reutilizable {{check}}",
-        "global": "Comprobación global reutilizable {{check}}",
-        "migration": "Creada en esta tarea, traída de sus condiciones de finalización anteriores",
-        "instruction": "Creada en esta tarea a partir de tus instrucciones",
-        "policy": "Creada en esta tarea a partir de la política del proyecto"
+        "catalog": "{{check}} de la lista de comprobaciones",
+        "global": "{{check}} de la lista de comprobaciones (global)",
+        "migration": "Condiciones de finalización anteriores",
+        "instruction": "Tus instrucciones",
+        "policy": "La política del proyecto",
+        "none": "Creada para esta tarea"
       },
       "sourceLabel": "Origen",
       "status": {
@@ -806,14 +826,14 @@
       },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
-        "earlier": "No cuenta (de una ronda anterior)",
-        "excluded": "No cuenta (enviado tras excluirla)"
+        "earlier": "No cuenta: resultado de una ronda anterior",
+        "excluded": "No cuenta: enviado tras excluirla"
       },
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
-        "api": "Autodeclarado por API",
+        "api": "Informado por la IA (API)",
         "migration": "Traída de las condiciones de finalización",
-        "result": "Autodeclarado",
+        "result": "Informado por la IA",
         "test": "Ejecutó la prueba"
       }
     }

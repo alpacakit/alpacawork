@@ -3,7 +3,7 @@
  * to FAKE_CODEX_LOG. A turn's first input text is a JSON plan: it ends when the file `gate` exists (at
  * once without one) and fails when `fail` is set. With `child`, a sub-agent thread runs a whole turn of its own
  * first, as Codex's spawn_agent does, and the fake logs `{ child: 'done' }` after it. A steer whose text contains
- * "refuse", or one without an active turn, is an error. Every notification names its thread, as app-server does.
+ * "refuse", or one without an active turn, is an error. Turn notifications name their thread, as app-server does.
  * thread/compact/start runs a compaction-only turn, which fails with FAKE_CODEX_COMPACT_FAIL as its message when set.
  */
 import { appendFileSync, existsSync } from 'node:fs';
@@ -60,7 +60,12 @@ async function run(id, plan) {
   if (!plan.noUsage) for (const outputTokens of plan.outputTotals ?? [2])
     notify('thread/tokenUsage/updated', { turnId: id, tokenUsage: { total: { inputTokens: 10 * turns, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens, reasoningOutputTokens: 0 } } });
   // `fail`: true, or Codex's own error kind (codexErrorInfo) to report with the failure.
+  for (const rateLimits of plan.rateLimits ?? []) send({ method: 'account/rateLimits/updated', params: { rateLimits } });
+  const notifyError = (turnId, codexErrorInfo) => notify('error', { turnId, willRetry: false,
+    error: { message: 'fake failure notification', codexErrorInfo } });
+  if (plan.notifyError) notifyError(plan.errorTurnId ?? id, plan.notifyError);
   notify('turn/completed', { turn: plan.fail ? { id, status: 'failed', error: { message: 'fake failure', ...typeof plan.fail === 'string' ? { codexErrorInfo: plan.fail } : {} } } : { id, status: 'completed' } });
+  if (plan.errorAfterEnd) notifyError(id, plan.errorAfterEnd);
   turn = null;
 }
 createInterface({ input: process.stdin }).on('line', line => {

@@ -9,6 +9,23 @@
   "brief": {
     "recommended": "Recommended"
   },
+  "checkCatalog": {
+    "title": "List of checks",
+    "open": "Open the list of checks",
+    "back": "Back",
+    "scope": "Checks {{project}} can use, global ones included",
+    "note": "When an AI starts a task, it picks the checks that apply from here and puts them on the task's checklist. AIs register them; to change one, ask the coordinator.",
+    "search": "Filter by words",
+    "count_one": "{{count}} check",
+    "count_other": "{{count}} checks",
+    "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
+    "unread": "Could not load the checks",
+    "when": "Applies when",
+    "global": "Global",
+    "sources": "Source tasks",
+    "noMatch": "No check has these words.",
+    "follows": "The global check {{check}}"
+  },
   "delimited": {
     "empty": "This file is empty.",
     "header": "Header row",
@@ -719,36 +736,38 @@
       "dirtyUnknown": "uncommitted changes unknown",
       "dot": " · ",
       "event": {
-        "added": "Added",
+        "added": "Added to the checklist",
         "excluded": "Excluded",
         "reopened": "Reopened"
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
-      "follows": "Follows the global check {{check}}",
+      "follows": "Made from the global check {{check}}",
       "how": {
-        "review": "AI review",
-        "self": "Self-check",
-        "test": "Test"
+        "review": "Another AI reviews it",
+        "self": "The working AI checks it itself",
+        "test": "Runs a test"
       },
-      "howHere": "How this project checks it",
-      "howLabel": "How it's checked",
-      "log": "Log",
-      "made": "Made in this task",
+      "howHere": "In this project: {{how}}",
+      "howHereCommand": "In this project, checked with this command",
+      "howLabel": "Check method",
+      "log": "History",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
       "ok": "Passed {{ok}}/{{total}}",
-      "pass": "Pass condition",
+      "made": "Only for this task",
+      "pass": "Pass criteria",
       "reasonLabel": "Why it's excluded",
       "source": {
-        "catalog": "Reusable check {{check}}",
-        "global": "Global reusable check {{check}}",
-        "migration": "Made in this task, moved from its earlier done conditions",
-        "instruction": "Made in this task from your instructions",
-        "policy": "Made in this task from the project policy"
+        "catalog": "{{check}} in the list of checks",
+        "global": "{{check}} in the list of checks (global)",
+        "migration": "Earlier done conditions",
+        "instruction": "Your instructions",
+        "policy": "The project policy",
+        "none": "Made new for this task"
       },
-      "sourceLabel": "Comes from",
+      "sourceLabel": "Source",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -762,14 +781,14 @@
       },
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
-        "earlier": "Not counted (for an earlier round)",
-        "excluded": "Not counted (sent after it was excluded)"
+        "earlier": "Not counted: a result for an earlier round",
+        "excluded": "Not counted: sent after it was excluded"
       },
       "unread": "Couldn't load the checklist",
       "via": {
-        "api": "Self-reported via API",
+        "api": "Reported by the AI (API)",
         "migration": "Carried over from done conditions",
-        "result": "Self-reported",
+        "result": "Reported by the AI",
         "test": "Ran the test"
       }
     }

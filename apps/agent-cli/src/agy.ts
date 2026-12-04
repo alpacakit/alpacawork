@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
@@ -164,7 +164,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
 
   protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
     const result = active.result;
-    const failure = diagnosticFailure(result?.error)?.message;
+    const failure = diagnosticMessage(result?.error);
     if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return { failed: failure ??
       `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})` };
     if (active.purpose.kind === 'compaction') return active.compactCommand && active.checkpoint ? { output: '', events: [] } :

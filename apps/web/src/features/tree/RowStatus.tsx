@@ -27,7 +27,7 @@ import { finishFactsFor } from "@/features/people/labels";
 import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
 import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
 import { formatNoticeTime } from "@/domain/time";
-import { resetMinute } from "@/domain/limits";
+import { resetDisplayMinute } from "@/domain/limits";
 import { useNow } from "@/state/clock";
 import { useOfflineShown } from "@/data/reach";
 import { cn } from "@/lib/utils";
@@ -367,8 +367,8 @@ function CauseWord({ cause }: { cause: ErrorCause }) {
   const name = t(`tree:status.cause.${runCauseKey[cause.cause]}`);
   // A limit still in force says when it lifts, shortly ("11/29 10:00"), so the list alone tells whether to wait. The
   // name gives way with "…" on a narrow row; the time does not, as it is what the row is read for.
-  const at = cause.resetsAt ? resetMinute(cause.resetsAt) : NaN;
-  const until = at > now ? formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now)) : null;
+  const at = resetDisplayMinute(cause.resetsAt ?? null, now);
+  const until = at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
   return <span data-row-kind="stopped" data-row-cause={cause.cause} title={causeSentence(cause, t, now, i18n.language)}
     className="flex min-w-0 shrink-[0.0001] items-baseline gap-x-1">
     <span className="min-w-0 truncate">{name}</span>

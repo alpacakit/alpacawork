@@ -1233,8 +1233,10 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
 }
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
+const carriedOnReason = (cause: ReportEvent["cause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
+  cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.limit");
 function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {
-  const reason = report.cause ? limitName(report.cause, ui) : t("reportFeed.row.carriedOn.limit");
+  const reason = carriedOnReason(report.cause, t, ui);
   const next = report.recipient;
   return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
     : t("reportFeed.row.carriedOn.next", { reason });
@@ -1340,14 +1342,14 @@ function PersonDetail({ run, task, onFollow }: { run: ControlRunDTO; task: TaskD
     <PersonSteps run={run} /></>;
 }
 
-/** The Run it took the request over from, when the one before stopped on a limit. */
+/** The Run it took the request over from and the reason it stopped. */
 function TookOver({ run }: { run: ControlRunDTO }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const people = useTaskPeople(), names = useContext(AgentNames);
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
-  const cause = before?.availability?.cause ?? before?.errorCause?.cause;
+  // The Run contract requires availability on every superseded Run.
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
-    reason: cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.limit") })}</span> : null;
+    reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
 }
 
 /**
@@ -1486,7 +1488,9 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
     <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <span className="col-start-3 row-start-1 row-span-2 flex self-center"><DisclosureChevron open={open} /></span>
   </button>
-  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />{seat && live.flow(seat.key, undefined, live.shut)}</DisclosureBody></div>;
+  {/* Its part of the turn's work may come after it opened: a placeholder waits for it, and the row moves to take it in. */}
+  <DisclosureBody release open={open} swap={seat ? "read" : "wait"} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />
+    {seat ? live.flow(seat.key, undefined, live.shut) : live.waiting && <RegionSkeleton shape="turnWorkLine" />}</DisclosureBody></div>;
 }
 
 /**
@@ -1495,7 +1499,7 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
  */
 export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
   const last = useTaskMarks(task.id).checklist;
-  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} checklist={<TurnWordsScope><TaskChecklist taskId={task.id} last={last} /></TurnWordsScope>} />
+  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} checklist={<TurnWordsScope><TaskChecklist taskId={task.id} projectId={task.projectId} last={last} /></TurnWordsScope>} />
     <BodyCopy text={() => reportCopy(taskCopy(task), task.values.context)} /></div>;
 }
 

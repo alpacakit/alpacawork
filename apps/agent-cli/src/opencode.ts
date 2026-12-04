@@ -3,7 +3,7 @@ import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
@@ -56,7 +56,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       ({ stdout } = await promisify(execFile)(this.command, ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
         { signal: this.opening.signal, timeout: 15_000, maxBuffer: 256 * 1024 }));
     } catch (error) {
-      const detail = diagnosticFailure(record(error).stderr)?.message;
+      const detail = diagnosticMessage(record(error).stderr);
       throw new Error(detail ? `Cannot resume OpenCode session: ${detail}` : 'Cannot read the OpenCode session. Check that OpenCode 2 is installed and the session exists.');
     }
     const session = record(record(JSON.parse(stdout)).data);
@@ -91,7 +91,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     const event = record(value);
     if (typeof event.type !== 'string') throw new Error('OpenCode returned an invalid event');
     if (event.type === 'error') {
-      const message = diagnosticFailure(record(event.error).message)?.message ?? 'OpenCode reported an error';
+      const message = diagnosticMessage(record(event.error).message) ?? 'OpenCode reported an error';
       active.error = helpForPermission(message);
       return;
     }

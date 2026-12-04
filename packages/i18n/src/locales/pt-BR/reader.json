@@ -9,6 +9,24 @@
   "brief": {
     "recommended": "Recomendada"
   },
+  "checkCatalog": {
+    "title": "Lista de verificações",
+    "open": "Abrir a lista de verificações",
+    "back": "Voltar",
+    "scope": "Verificações que {{project}} pode usar, incluindo as globais",
+    "note": "Quando uma IA começa uma tarefa, ela escolhe aqui as verificações que se aplicam e as coloca na lista da tarefa. Quem as registra são as IAs; para mudar uma, peça ao coordenador.",
+    "search": "Filtrar por palavras",
+    "count_one": "{{count}} verificação",
+    "count_many": "{{count}} verificações",
+    "count_other": "{{count}} verificações",
+    "empty": "Nenhuma ainda. Uma IA registra uma verificação quando a mesma foi necessária em duas tarefas.",
+    "unread": "Não foi possível carregar as verificações",
+    "when": "Quando se aplica",
+    "global": "Global",
+    "sources": "Tarefas de origem",
+    "noMatch": "Nenhuma verificação tem essas palavras.",
+    "follows": "A verificação global {{check}}"
+  },
   "delimited": {
     "empty": "Este arquivo está vazio.",
     "header": "Linha de cabeçalho",
@@ -763,34 +781,36 @@
       "dirtyUnknown": "alterações sem commit: desconhecido",
       "dot": " · ",
       "event": {
-        "added": "Adicionada",
+        "added": "Adicionada à lista",
         "excluded": "Excluída",
         "reopened": "Reaberta"
       },
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
-      "follows": "Segue a verificação global {{check}}",
+      "follows": "Criada a partir da verificação global {{check}}",
       "how": {
-        "review": "Revisão por IA",
-        "self": "Autoverificação",
-        "test": "Teste"
+        "review": "Outra IA revisa",
+        "self": "A própria IA que trabalha verifica",
+        "test": "Executa um teste"
       },
-      "howHere": "Como este projeto verifica",
-      "howLabel": "Como se verifica",
-      "log": "Registro",
-      "made": "Criada nesta tarefa",
+      "howHere": "Neste projeto: {{how}}",
+      "howHereCommand": "Neste projeto, verificado com este comando",
+      "howLabel": "Método de verificação",
+      "log": "Histórico",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
       "ok": "Aprovadas {{ok}}/{{total}}",
-      "pass": "Condição para passar",
+      "made": "Só para esta tarefa",
+      "pass": "Critério de aprovação",
       "reasonLabel": "Por que está excluída",
       "source": {
-        "catalog": "Verificação reutilizável {{check}}",
-        "global": "Verificação global reutilizável {{check}}",
-        "migration": "Criada nesta tarefa, trazida das suas condições de conclusão anteriores",
-        "instruction": "Criada nesta tarefa a partir das suas instruções",
-        "policy": "Criada nesta tarefa a partir da política do projeto"
+        "catalog": "{{check}} da lista de verificações",
+        "global": "{{check}} da lista de verificações (global)",
+        "migration": "Condições de conclusão anteriores",
+        "instruction": "Suas instruções",
+        "policy": "A política do projeto",
+        "none": "Criada para esta tarefa"
       },
       "sourceLabel": "Origem",
       "status": {
@@ -806,14 +826,14 @@
       },
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {
-        "earlier": "Não conta (de uma rodada anterior)",
-        "excluded": "Não conta (enviado após excluí-la)"
+        "earlier": "Não conta: resultado de uma rodada anterior",
+        "excluded": "Não conta: enviado após excluí-la"
       },
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
-        "api": "Autodeclarado via API",
+        "api": "Informado pela IA (API)",
         "migration": "Trazida das condições de conclusão",
-        "result": "Autodeclarado",
+        "result": "Informado pela IA",
         "test": "Executou o teste"
       }
     }

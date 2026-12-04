@@ -36,9 +36,12 @@ test("the bar shows the first agent in the stack that can work now, and the wind
 });
 
 test("after a reset the bar uses the current window, or says the limit has reset until the agent's new reading", () => {
-  const expired = at("2026-11-24T23:00:00Z", week(100));
+  const expired = at("2026-11-24T23:59:59.999Z", week(100));
   const codex = agent("codex", "ok", [week(25)]);
   const stack = [row("claude"), row("codex")];
+  const stillHolding = at("2026-11-25T00:00:00.001Z", week(100));
+  expect(shownOf(barLimit(response([agent("claude", "ok", [stillHolding]), codex], stack), NOW)))
+    .toEqual({ kind: "limited", agent: "codex", percent: 25 });
   expect(shownOf(barLimit(response([agent("claude", "ok", [expired]), codex], stack), NOW)))
     .toEqual({ kind: "reset", agent: "claude", percent: null });
   const session: LimitWindow = { ...week(45), kind: "session", minutes: 300 };
@@ -135,6 +138,14 @@ test("a reset within a day says how long until it, a later one when; a past one 
   // A reset stamped a moment before the hour is read as that hour.
   expect(resetWords("2026-11-29T14:59:59.900Z", now, "en", t)).toBe(later);
   expect(resetWords("2026-11-23T00:00:00Z", now, "en", t)).toBeNull();
+
+  const minuteStart = new Date(2026, 10, 24, 15).getTime();
+  const resetAt = minuteStart + 29_000;
+  const window = at(new Date(resetAt).toISOString(), week(100));
+  expect(resetWords(window.resetsAt, minuteStart, "en", t)).toBe("Resets in 1 min");
+  expect(stoppedWords(window, minuteStart, "en", t, true)).toMatch(/^Until 3:01\sPM$/);
+  expect(resetWords(window.resetsAt, resetAt, "en", t)).toBeNull();
+  expect(stoppedWords(window, resetAt, "en", t, true)).toBe("Stopped");
 });
 
 test("a context limit's own mistakes are told as such", async () => {

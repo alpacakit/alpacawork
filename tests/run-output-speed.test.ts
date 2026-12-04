@@ -76,6 +76,7 @@ test('Claude partial stream leaves existing Run activity, receipts, outcome, ste
     } },
     { type: 'user', session_id: session, message: { content: [{ type: 'tool_result', tool_use_id: 'tool', content: 'Found' }] } },
     { type: 'result', session_id: session, is_error: true, result: "You've hit your weekly limit",
+      api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } },
       modelUsage: { synthetic: { inputTokens: 10, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 9 } } },
   ];
   const delta = { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Synthetic' } };

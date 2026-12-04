@@ -44,12 +44,14 @@ function setup(t: TestContext) {
   } };
 }
 
-test('native error signatures reach the control projection as closed display keys', t => {
+test('structured agent failures reach the control projection as closed display keys', t => {
   const h = setup(t);
   assert.deepEqual(h.project(codex).errorCause, capacityCause);
   assert.deepEqual(h.project(compact, { reason: 'output' }).errorCause, capacityCause);
   assert.deepEqual(h.project(claude, { launch: claudeLaunch, session: { provider: null, id: session } }).errorCause, weeklyCause,
-    'the reset comes from the rejected limit event before the words');
+    'the reset comes from the rejected limit event in the same turn');
+  assert.deepEqual(h.project(claude, { launch: claudeLaunch, session: { provider: null, id: session }, availability: capacityCause }).errorCause,
+    capacityCause, 'a different cause in the output cannot replace or supply a reset for the recorded cause');
   assert.deepEqual(h.project(codex, { agent: 'claude', session: { provider: 'claude', id: thread } }).errorCause, capacityCause,
     'event shape and session identity matter, not the configured provider label');
   assert.equal(JSON.stringify(h.project(codex)).includes(capacity), false);
@@ -59,8 +61,7 @@ test('unknown, ordinary text, other sessions and successful turns omit the field
   const h = setup(t);
   const cases: [string, string, Partial<RunRecord>?][] = [
     ['unknown error', prefix + jsonl({ type: 'error', message: 'capacity exhausted?' }, { type: 'turn.failed', error: { message: 'unknown failure' } })],
-    ['unknown terminal overrides known error', codex + jsonl({ type: 'turn.failed', error: { message: 'unknown failure' } })],
-    ['partial signature', prefix + jsonl({ type: 'error', message: 'Selected model is at capacity.' })],
+    ['capacity message without a cause', prefix + jsonl({ type: 'error', message: capacity })],
     ['Codex assistant quotation', prefix + jsonl({ type: 'item.completed', item: { type: 'agent_message', text: capacity } })],
     ['Codex tool quotation', prefix + jsonl({ type: 'item.completed', item: { type: 'command_execution', aggregated_output: capacity } })],
     ['Task text', jsonl({ type: 'task.report', text: capacity })],
@@ -68,15 +69,15 @@ test('unknown, ordinary text, other sessions and successful turns omit the field
     ['wrong Codex session', codex, { session: { provider: 'codex', id: 'other' } }],
     ['missing Run session', codex, { session: null }],
     ['missing thread witness', jsonl(...JSON.parse(fixture('codex-events.json')))],
-    ['explicit foreign error', prefix + jsonl({ type: 'error', thread_id: 'child', message: capacity })],
-    ['Codex child envelope', prefix + jsonl({ type: 'error', parent_tool_use_id: 'child', message: capacity })],
+    ['explicit foreign error', prefix + jsonl({ type: 'error', thread_id: 'child', message: capacity, ...capacityCause })],
+    ['Codex child envelope', prefix + jsonl({ type: 'error', parent_tool_use_id: 'child', message: capacity, ...capacityCause })],
     ['same turn success', codex + jsonl({ type: 'turn.completed' })],
     ['later turn success', codex + jsonl({ type: 'turn.started' }, { type: 'turn.completed' })],
     ['later turn incomplete', codex + jsonl({ type: 'turn.started' })],
     ['wrong Claude session', claude, { launch: claudeLaunch }],
     ['Claude ordinary assistant', jsonl({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: weekly }] } }), { launch: claudeLaunch, session: { provider: null, id: session } }],
     ['Claude tool output', jsonl({ type: 'user', session_id: session, message: { content: [{ type: 'tool_result', content: weekly }] } }), { launch: claudeLaunch, session: { provider: null, id: session } }],
-    ['Claude child result', jsonl({ type: 'result', session_id: session, parent_tool_use_id: 'child', is_error: true, result: weekly }), { launch: claudeLaunch, session: { provider: null, id: session } }],
+    ['Claude child result', jsonl({ type: 'result', session_id: session, parent_tool_use_id: 'child', is_error: true, result: weekly, api_error: 'usage_limit_reached' }), { launch: claudeLaunch, session: { provider: null, id: session } }],
     ['Claude successful result', claude + jsonl({ type: 'result', session_id: session, is_error: false, result: weekly }), { launch: claudeLaunch, session: { provider: null, id: session } }],
     ['Claude unknown terminal', claude + jsonl({ type: 'result', session_id: session, is_error: true, result: 'unknown' }), { launch: claudeLaunch, session: { provider: null, id: session } }],
     ['Claude later command', claude + jsonl({ type: 'command_lifecycle', session_id: session, state: 'started' }), { launch: claudeLaunch, session: { provider: null, id: session } }],
@@ -105,7 +106,7 @@ test('bounded reads and ordinary Run file access preserve diagnostic evidence', 
   const h = setup(t), stdout = join(h.folder, RUN_FILES.stdout);
   const working = jsonl({ type: 'item.completed', item: { type: 'command_execution', aggregated_output: 'x'.repeat(256 * 1024) } });
   assert.equal(Object.hasOwn(controlRuns(h.root, [record()])[0]!, 'errorCause'), false, 'absent log');
-  assert.deepEqual(h.project(prefix + working + jsonl({ type: 'turn.failed', error: { message: capacity } })).errorCause, capacityCause,
+  assert.deepEqual(h.project(prefix + working + jsonl({ type: 'turn.failed', error: { message: capacity, ...capacityCause } })).errorCause, capacityCause,
     'a failure at the end of a log longer than the old 256KiB bound is still read');
   assert.equal(Object.hasOwn(h.project(jsonl({ type: 'x', item: 'y'.repeat(2 * 1024 * 1024 + 1) }) + codex), 'errorCause'), false,
     'a line over the line bound');
@@ -186,44 +187,63 @@ test('synthetic fixture logs reach the live index while opened views carry durab
   assert.equal(JSON.stringify(body).includes(weekly), false);
 });
 
-test('the shared diagnostic keeps the reset words and redacts general errors before bounding them', async t => {
+test('a later Claude API error replaces an earlier model limit in the same turn', async t => {
+  const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
+  const h = setup(t);
+  const assistantError = (code: string, text: string) => ({
+    type: 'assistant', session_id: session, is_api_error_message: true, api_error: code,
+    message: { content: [{ type: 'text', text }] },
+  });
+  const message = 'Request failed because the service did not respond.';
+  const limit = assistantError('model_requires_usage_credits', 'Model usage credits are exhausted.');
+  const result = { type: 'result', session_id: session, is_error: true, api_error: 'server_error', result: message };
+  for (const intervening of [[], [assistantError('server_error', 'The service did not respond.')]]) {
+    writeFileSync(join(h.folder, RUN_FILES.stdout), jsonl(limit, ...intervening, result));
+    assert.deepEqual(readRunFailure(h.root, record({ launch: claudeLaunch, session: { provider: null, id: session } })), { message });
+  }
+});
+
+test('a Claude Sonnet rejection does not inherit an earlier Opus reset in the same turn', t => {
+  const h = setup(t);
+  const log = jsonl({ type: 'assistant', session_id: session, is_api_error_message: true, api_error: 'usage_limit_reached',
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day_opus', resetsAt: 981244800 } },
+    message: { content: [{ type: 'text', text: 'Opus limit' }] } },
+  { type: 'result', session_id: session, is_error: true, api_error: 'usage_limit_reached',
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day_sonnet' } }, result: 'Sonnet limit' });
+  assert.deepEqual(h.project(log, { launch: claudeLaunch, session: { provider: null, id: session } }).errorCause, { cause: 'model_limit' });
+});
+
+test('typed turn diagnostics preserve the cause and redact error text before bounding it', async t => {
   const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
   const h = setup(t);
   const project = (log: string, changes: Partial<RunRecord> = {}) => {
     writeFileSync(join(h.folder, RUN_FILES.stdout), log);
     return readRunFailure(h.root, record(changes));
   };
-  const reset = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
-  const claudeError = jsonl({ type: 'assistant', session_id: session, is_api_error_message: true,
-    message: { content: [{ type: 'text', text: reset }] } });
-  assert.deepEqual(project(claudeError, { launch: claudeLaunch, session: { provider: null, id: session } }), { cause: 'weekly_limit', message: reset });
-  assert.deepEqual(project(claudeError + jsonl({ type: 'result', session_id: session, is_error: true, result: '' }),
-    { launch: claudeLaunch, session: { provider: null, id: session } }), { cause: 'weekly_limit', message: reset }, 'empty terminal preserves the explicit API error');
-  const modelLimit = "You've reached your Fable limit. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.";
-  assert.deepEqual(project(jsonl({ type: 'result', session_id: session, is_error: true, result: modelLimit }),
-    { launch: claudeLaunch, session: { provider: null, id: session } }), { cause: 'model_limit', message: modelLimit }, 'a model limit without a period is still a known cause');
-  assert.equal(project(jsonl({ type: 'result', session_id: session, is_error: true, result: "You've reached your weekly limit. Try again later." }),
-    { launch: claudeLaunch, session: { provider: null, id: session } })?.cause, undefined, 'another ending is not a usage limit');
-  assert.equal(project(jsonl({ type: 'result', session_id: session, is_error: true, result: "You've hit your context window limit. Compact the conversation to continue." }),
-    { launch: claudeLaunch, session: { provider: null, id: session } })?.cause, undefined, 'a context window is not a usage limit');
-  for (const other of ["You've hit your MCP tool call limit", "You've hit your Context Window limit · resets Nov 30, 12am (UTC)",
-    "You've hit your Context Window limit. Switch to another model with a larger context window."])
-    assert.equal(project(jsonl({ type: 'result', session_id: session, is_error: true, result: other }),
-      { launch: claudeLaunch, session: { provider: null, id: session } })?.cause, undefined, `${other} is not a model's usage limit`);
-  // Claude's wording since late 2026, with the reset it reported in its own rejected limit event.
-  const hit = "You've hit your Fable limit · resets Nov 30, 12am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.";
-  const rejected = { type: 'rate_limit_event', session_id: session, rate_limit_info: { status: 'rejected', resetsAt: 1795964400 } };
-  assert.deepEqual(project(jsonl(rejected, { type: 'assistant', session_id: session, is_api_error_message: true, message: { content: [{ type: 'text', text: hit }] } },
-    { type: 'result', session_id: session, is_error: true, result: hit }), { launch: claudeLaunch, session: { provider: null, id: session } }),
-  { cause: 'model_limit', resetsAt: '2026-11-29T15:00:00.000Z', message: hit }, 'a model limit says when it lifts');
-  assert.deepEqual(project(jsonl({ ...rejected, rate_limit_info: { status: 'allowed_warning', resetsAt: 1795964400 } }, { type: 'result', session_id: session, is_error: true, result: hit }),
-    { launch: claudeLaunch, session: { provider: null, id: session } }), { cause: 'model_limit', message: hit }, 'a warning is not the limit that refused the turn');
-  assert.deepEqual(project(jsonl({ ...rejected, rate_limit_info: { status: 'rejected', resetsAt: 1e300 } }, { type: 'result', session_id: session, is_error: true, result: hit }),
-    { launch: claudeLaunch, session: { provider: null, id: session } }), { cause: 'model_limit', message: hit }, 'an impossible reset is dropped, the cause kept');
-  assert.deepEqual(project(jsonl(rejected, { type: 'assistant', session_id: session, is_api_error_message: true, message: { content: [{ type: 'text', text: hit }] } },
-    { type: 'result', session_id: session, is_error: true, result: 'Request failed.' }), { launch: claudeLaunch, session: { provider: null, id: session } }),
-  { cause: 'model_limit', resetsAt: '2026-11-29T15:00:00.000Z', message: hit }, 'a general terminal keeps the recognized error of its turn');
-  assert.deepEqual(project(codex + jsonl({ type: 'turn.failed' })), { cause: 'model_capacity', message: capacity }, 'terminal without words retains this turn’s explicit error');
+  const readClaude = (...events: unknown[]) =>
+    project(jsonl(...events), { launch: claudeLaunch, session: { provider: null, id: session } });
+  const limit = { api_error: 'usage_limit_reached',
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day_opus', resetsAt: 981244800 } } };
+  const assistant = { type: 'assistant', session_id: session, is_api_error_message: true, ...limit,
+    message: { content: [{ type: 'text', text: 'Opus limit' }] } };
+  const result = { type: 'result', session_id: session, is_error: true, result: 'Request failed.' };
+  const model = { cause: 'model_limit', resetsAt: '2001-02-04T00:00:00.000Z' };
+  assert.deepEqual(readClaude(assistant, result), { ...model, message: 'Opus limit' });
+  assert.deepEqual(readClaude(assistant, { ...result, api_error: limit.api_error }), { ...model, message: result.result });
+  assert.deepEqual(readClaude(assistant, { ...result, api_error: limit.api_error,
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } } }), { cause: 'weekly_limit', message: result.result },
+    'the earlier model reset cannot supply a different cause');
+  assert.deepEqual(readClaude({ ...result, ...limit, result: undefined })?.cause, 'model_limit');
+  assert.equal(readClaude(assistant, { ...result, is_error: false }), undefined);
+  assert.deepEqual(readClaude({ ...result, result: weekly, error: 'rate_limit', api_error_status: 429 }), { message: weekly });
+  assert.deepEqual(project(compact), { cause: 'model_capacity',
+    message: 'Error running remote compact task: Selected model is at capacity. Please try a different model.' });
+  const limited = { cause: 'usage_limit', resetsAt: model.resetsAt };
+  const bridged = { type: 'error', message: 'Quota', ...limited };
+  assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'Request failed.' } })),
+    { message: 'Request failed.' });
+  assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'After quota', cause: limited.cause } })),
+    { message: 'After quota', cause: limited.cause });
   const secret = 'sk-syntheticSecret123456';
   const general = project(prefix + jsonl({ type: 'turn.failed', error: { message: `Service unavailable. token=${secret}` } }));
   assert.ok(general?.message.includes('Service unavailable.'));
@@ -231,9 +251,6 @@ test('the shared diagnostic keeps the reset words and redacts general errors bef
   assert.ok(!JSON.stringify(general).includes(secret));
   assert.equal(general?.cause, undefined);
   assert.equal(project(prefix + jsonl({ type: 'turn.failed', error: { message: '' } })), undefined);
-  assert.equal(project(claudeError + jsonl({ type: 'result', session_id: session, is_error: false, result: 'Done.' }),
-    { launch: claudeLaunch, session: { provider: null, id: session } }), undefined);
-  assert.equal(project(prefix + jsonl({ type: 'item.completed', item: { type: 'agent_message', text: reset } })), undefined);
   const long = project(prefix + jsonl({ type: 'turn.failed', error: { message: `${'x'.repeat(1990)} token=${secret}` } }));
   assert.ok(long && long.message.length <= 2000);
   assert.ok(!long.message.includes('sk-synthetic'));

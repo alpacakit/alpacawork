@@ -149,7 +149,8 @@ test('resume continues the session, a refused steer is reported, and an instruct
   assert.deepEqual(b.events().find(event => event.type === 'input.uncertain'), { type: 'input.uncertain', id: 'in-2', message: 'steer refused' });
   writeFileSync(h.gate('one'), 'go');
   await b.until(events => events.some(event => event.type === 'turn.completed'), 'first turn completed');
-  b.send('in-3', JSON.stringify({ fail: 'usageLimitExceeded' }));
+  b.send('in-3', JSON.stringify({ fail: 'usageLimitExceeded', notifyError: 'usageLimitExceeded',
+    rateLimits: [{ limitId: 'codex', secondary: { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 4102444800 } }] }));
   await b.until(events => events.some(event => event.type === 'turn.failed'), 'second turn failed');
   b.child.stdin.end();
   // The last turn decides the exit, as `codex exec` fails with a failed turn.
@@ -157,8 +158,35 @@ test('resume continues the session, a refused steer is reported, and an instruct
   assertInputOutcomes(b.events(), { 'in-1': 'taken', 'in-2': 'uncertain', 'in-3': 'taken' });
   assert.equal(h.server().find(item => item.method === 'thread/resume').params.threadId, 'thread-old');
   // A spent plan is told as the cause the next AI takes over on.
-  assert.deepEqual(b.events().find(event => event.type === 'turn.failed'), { type: 'turn.failed', error: { message: 'fake failure', cause: 'session_limit' } });
+  const limit = { cause: 'weekly_limit', resetsAt: '2100-01-01T00:00:00.000Z' };
+  assert.deepEqual(b.events().find(event => event.type === 'error'), { type: 'error', message: 'fake failure notification', ...limit });
+  assert.deepEqual(b.events().find(event => event.type === 'turn.failed'), { type: 'turn.failed', error: { message: 'fake failure', ...limit } });
   assert.deepEqual(b.events().filter(event => event.type === 'thread.started'), [{ type: 'thread.started', thread_id: 'thread-old' }]);
+});
+
+test('a separate Codex limit bucket does not replace the default window', async t => {
+  const b = setup(t).start([]);
+  b.send('one', JSON.stringify({ fail: 'usageLimitExceeded', rateLimits: [
+    { limitId: 'codex', secondary: { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 4102444800 } },
+    { limitId: 'codex_other', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 4102441200 } },
+  ] }));
+  await b.until(events => events.some(event => event.type === 'turn.failed'));
+  b.child.stdin.end();
+  assert.equal(await b.exited, 1);
+  assert.deepEqual(b.events().find(event => event.type === 'turn.failed')?.error,
+    { message: 'fake failure', cause: 'weekly_limit', resetsAt: '2100-01-01T00:00:00.000Z' });
+});
+
+test('Codex usage-limit errors for ended and unrelated turns do not affect the next turn', async t => {
+  const b = setup(t).start([]);
+  b.send('one', JSON.stringify({ errorAfterEnd: 'usageLimitExceeded' }));
+  await b.until(events => events.some(event => event.type === 'turn.completed'));
+  b.send('two', JSON.stringify({ fail: true, notifyError: 'usageLimitExceeded', errorTurnId: 'unrelated-turn' }));
+  await b.until(events => events.some(event => event.type === 'turn.failed'));
+  b.child.stdin.end();
+  assert.equal(await b.exited, 1);
+  assert.equal(b.events().some(event => event.type === 'error'), false);
+  assert.deepEqual(b.events().find(event => event.type === 'turn.failed')?.error, { message: 'fake failure' });
 });
 
 test('an unknown option or a missing session is refused before Codex starts', async t => {

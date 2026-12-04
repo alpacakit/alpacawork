@@ -1,11 +1,12 @@
-import { cleanup, render } from "@testing-library/react";
-import { beforeAll, expect, test } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { beforeAll, expect, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { failureCause, titleTurn, reasonedTurn } from "../src/domain/lead";
 import { BriefLine } from "../src/features/reader/BriefLine";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { RowKindWord } from "../src/features/tree/RowStatus";
+import { advanceNow } from "../src/state/clock";
 import { at, logEntry, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
@@ -27,7 +28,7 @@ const failedRun = (id: string, overrides: Partial<ControlRunDTO> = {}) =>
   run(id, { state: "failed", reason: "exit", endedAt: "2026-09-24T09:04:00Z", ...overrides });
 
 test("a diagnosed failure shows its cause with both ways to continue and the option to stop", () => {
-  for (const [cause, key] of [["model_capacity", "ui:run.cause.modelCapacity"], ["weekly_limit", "ui:run.cause.weeklyLimit"], ["model_limit", "ui:run.cause.modelLimit"]] as const) {
+  for (const [cause, key] of [["model_capacity", "ui:run.cause.modelCapacity"], ["weekly_limit", "ui:run.cause.weeklyLimit"], ["model_limit", "ui:run.cause.modelLimit"], ["usage_limit", "ui:run.cause.usageLimit"]] as const) {
     const { data, task } = failedTask([failedRun("R2", { errorCause: { cause } })]);
     expect(failureCause(task, data.people)).toEqual({ cause });
     const head = render(<TestWorkspace data={data}><TurnReason turn={reasonedTurn(task.ball)!} task={task} cause={failureCause(task, data.people)} /></TestWorkspace>);
@@ -67,6 +68,30 @@ test("a limit whose reset is still ahead says when it lifts, on the opened task 
   render(<TestWorkspace data={data}><RowKindWord task={edged} /></TestWorkspace>);
   expect(document.querySelector("[data-row-until]")?.textContent).toContain(`${String(hour.getHours()).padStart(2, "0")}:00`);
   cleanup();
+});
+
+test("a stopped row shows the reset until the exact instant even when its clock label is rounded up", () => {
+  const now = new Date(2026, 10, 24, 15).getTime();
+  const resetAt = now + 29_000;
+  const errorCause = { cause: "model_limit" as const, resetsAt: new Date(resetAt).toISOString() };
+  const { data, task } = failedTask([failedRun("R2", { errorCause })]);
+  const stopped = { ...task, rowFacts: { ...task.rowFacts, kind: { kind: "stopped" as const, failure: "exit", errorCause } } };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(now);
+    advanceNow();
+    const { container } = render(<TestWorkspace data={data}><RowKindWord task={stopped} /></TestWorkspace>);
+    const row = container.querySelector<HTMLElement>('[data-row-kind="stopped"]')!;
+    expect(row.querySelector("[data-row-until]")?.textContent).toContain("15:01");
+    expect(row.title).toContain(i18n.t("chrome:limits.reset.inMinutes", { count: 1 }));
+    act(() => { vi.setSystemTime(resetAt); advanceNow(); });
+    expect(row.querySelector("[data-row-until]")).toBeNull();
+    expect(row.title).toBe(i18n.t("ui:run.cause.modelLimit"));
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+    advanceNow();
+  }
 });
 
 test("a failure without a known cause, or a cause of another failure, keeps the general words", () => {

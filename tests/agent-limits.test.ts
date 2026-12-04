@@ -11,13 +11,17 @@ import { copilotLimitWindows, copilotUsage } from '../apps/agent-cli/test-dist/c
 const reset = '2026-11-29T15:00:00.000Z';
 
 test('Claude: the week, the 5-hour session, each model\'s own week and the signed-in account, from the control responses alone', () => {
+  const window = (utilization: number) => ({ utilization, resets_at: reset });
   const answer = { type: 'control_response', response: { subtype: 'success', request_id: 'limits', response: { rate_limits_available: true,
-    rate_limits: { five_hour: null, seven_day: { utilization: 63, resets_at: reset }, seven_day_opus: null,
+    rate_limits: { five_hour: window(20), seven_day: window(63), seven_day_opus: window(100), seven_day_sonnet: null,
+      seven_day_overage_included: window(100),
       model_scoped: [{ display_name: 'Fable', utilization: 77, resets_at: reset }] } } } };
   const account = { type: 'control_response', response: { subtype: 'success', request_id: 'account', response: { account: { email: 'someone@example.com' } } } };
   const stdout = [JSON.stringify({ type: 'system', subtype: 'init' }), JSON.stringify(account), JSON.stringify(answer)].join('\n');
   assert.deepEqual(claudeLimits.read(stdout), { account: 'someone@example.com', windows: [
+    { kind: 'session', minutes: 300, model: null, usedPercent: 20, resetsAt: reset },
     { kind: 'weekly', minutes: 10_080, model: null, usedPercent: 63, resetsAt: reset },
+    { kind: 'weekly', minutes: 10_080, model: 'Opus', usedPercent: 100, resetsAt: reset },
     { kind: 'weekly', minutes: 10_080, model: 'Fable', usedPercent: 77, resetsAt: reset }] });
   // An API key has no plan limits to read, and an answer without the account names no one.
   assert.deepEqual(claudeLimits.read(JSON.stringify({ ...answer, response: { ...answer.response, response: { rate_limits_available: false } } })),
@@ -34,12 +38,12 @@ test('Copilot: the plan\'s limited monthly allowance; a reset that is not ahead 
   const now = Date.parse('2026-11-24T00:00:00Z');
   const quota = (premium: number, chatReset: string) => ({ quotaSnapshots: {
     premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: premium, remainingPercentage: 70, resetDate: '2026-12-01T00:00:00Z' },
-    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.8, resetDate: chatReset },
+    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: chatReset },
     completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: chatReset } } });
   assert.deepEqual(copilotLimitWindows(quota(300, '2026-12-01T00:00:00Z'), now),
     [{ kind: 'monthly', minutes: null, model: null, usedPercent: 30, resetsAt: '2026-12-01T00:00:00.000Z' }]);
   assert.deepEqual(copilotLimitWindows(quota(0, '2026-11-23T00:00:00Z'), now),
-    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 11.2, resetsAt: null }]);
+    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 11.25, resetsAt: null }]);
   assert.deepEqual(copilotUsage([{ inputTokens: 8682, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
     { inputTokens: 8725, cacheReadTokens: 7680, cacheWriteTokens: 0, outputTokens: 6 }]),
   { scope: 'run', counters: { input: 9727, cacheRead: 7680, cacheWrite: 0, output: 11 } });

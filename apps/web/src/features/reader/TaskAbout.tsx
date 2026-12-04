@@ -27,7 +27,7 @@ export function TaskAbout({ task, onFollow, checklist }: { task: TaskDetail; onF
     <TaskDates task={task} />
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
     <div data-task-context aria-busy={pending}>
-      {pending ? <PendingRegion pending shape="reportLines" />
+      {pending ? <PendingRegion pending shape="text" />
         : goal || rest ? <>{goal && <MarkdownBody text={goal} task={task} onFollow={onFollow} />}{checklist}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={task} onFollow={onFollow} /></div>}</>
         : <><Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />{checklist}</>}
     </div>

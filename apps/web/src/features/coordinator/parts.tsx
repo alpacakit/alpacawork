@@ -191,12 +191,10 @@ function useListedInSight(read: unknown, block: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Why a turn failed: its Run's known cause (the words shared with a Run's failure), else the limit its last AI of the
- * stack stopped on, else what serve recorded.
+ * Why a turn failed: its last Run's recognized cause, or the general failure reason when the cause is unknown.
  */
-export function coordinatorErrorReason({ error, failure, attempts }: Pick<CoordinatorTurn, "error" | "failure" | "attempts">): string {
-  const cause = failure?.cause ?? attempts?.at(-1)?.availability?.cause;
-  if (cause) return causeReason(cause, i18n.getFixedT(null, "ui"));
+export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTurn, "error" | "errorCause">): string {
+  if (errorCause) return causeReason(errorCause.cause, i18n.getFixedT(null, "ui"));
   switch (error) {
     case "attachment_save": return i18n.t("ui:coordinatorCard.error.attachmentSave");
     case "attachment": return i18n.t("ui:coordinatorCard.error.attachment");

@@ -1,6 +1,7 @@
 import { UrlViewer } from "./viewer/Viewer";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
+import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { endTime } from '@/features/telemetry/count';
 import { markRead, useReadReady } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -283,6 +284,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
       <TaskActions task={task} phone={sheet} />
       </div>
+      {/* The list of checks opened from this task's checklist stands over all of it; Back is the task again. */}
+      <CheckCatalogLayer task={task.id} />
     </aside>
     <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={readerBox(mode)} enabled={swipeable} />
   </>;

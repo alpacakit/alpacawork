@@ -92,6 +92,7 @@
       "modelCapacity": "Model busy",
       "modelLimit": "Model limit",
       "sessionLimit": "5-hour limit",
+      "usageLimit": "Usage limit",
       "weeklyLimit": "Weekly limit"
     },
     "causeUntil": "until {{when}}",

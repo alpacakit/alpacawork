@@ -47,17 +47,35 @@ const MINUTE_KINDS: [number, LimitWindow['kind']][] = [[300, 'session'], [10_080
 /** Calendar months vary from 28 to 31 days. */
 const isMonth = (minutes: number) => minutes >= 28 * 1440 && minutes <= 31 * 1440;
 
+export const limitWindowKind = (minutes: number | null): LimitWindow['kind'] => minutes === null ? 'other'
+  : MINUTE_KINDS.find(([length]) => length === minutes)?.[1] ?? (isMonth(minutes) ? 'monthly' : 'other');
+
+export const isLimitSpent = (usedPercent: number): boolean => usedPercent >= 100;
+
+/** The exact reset instant, when known and still ahead. */
+export function futureLimitResetAt(resetsAt: string | null, now: number): number | null {
+  if (resetsAt === null) return null;
+  const at = Date.parse(resetsAt);
+  return at > now ? at : null;
+}
+
+/** A reading stays current until its known reset time. */
+export const isLimitWindowCurrent = ({ resetsAt }: Pick<LimitWindow, 'resetsAt'>, now: number): boolean =>
+  resetsAt === null || futureLimitResetAt(resetsAt, now) !== null;
+
+export const isLimitWindowHolding = (window: LimitWindow, now: number): boolean =>
+  isLimitSpent(window.usedPercent) && isLimitWindowCurrent(window, now);
+
 /** One provider window, from the facts every provider gives in some form; null when they do not make a valid one. */
 export function limitWindow(input: { minutes?: number | null; kind?: LimitWindow['kind']; model?: string | null;
   usedPercent: unknown; resetsAt?: unknown }): LimitWindow | null {
   const minutes = typeof input.minutes === 'number' && Number.isSafeInteger(input.minutes) && input.minutes > 0 ? input.minutes : null;
-  const kind = input.kind ?? (minutes === null ? 'other'
-    : MINUTE_KINDS.find(([length]) => length === minutes)?.[1] ?? (isMonth(minutes) ? 'monthly' : 'other'));
+  const kind = input.kind ?? limitWindowKind(minutes);
   const percent = typeof input.usedPercent === 'number' && Number.isFinite(input.usedPercent)
     ? Math.min(100, Math.max(0, input.usedPercent)) : null;
   if (percent === null) return null;
   const parsed = limitWindowSchema.safeParse({ kind, minutes, model: input.model || null,
-    usedPercent: Math.round(percent * 10) / 10, resetsAt: resetTime(input.resetsAt) });
+    usedPercent: percent, resetsAt: resetTime(input.resetsAt) });
   return parsed.success ? parsed.data : null;
 }
 

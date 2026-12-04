@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { digestBytes, publishImmutable } from '@alpacawork/core';
 import { type TokenCounters } from '@alpacawork/contract/run';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
-import { failureAvailability } from '@alpacawork/contract/agent-diagnostics';
+import { failureAvailability } from './error-cause.js';
 import type { CompactionOutcome, ResultObservation } from '@alpacawork/contract/run-protocol';
 import type { EventJournal } from './execution-files.js';
 import type { InputReceipt } from './input.js';

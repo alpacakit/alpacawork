@@ -139,8 +139,9 @@ export const coordinatorTurnSchema = z.object({
   waiting: z.boolean(),
   into: z.string().optional(), deliveryError: z.enum(['refused', 'closed']).optional(),
   answer: z.string().nullable(), answeredAt: z.string().nullable(), error: coordinatorErrorSchema.nullable(),
-  /** Redacted diagnostic from this failed Run; absent without trustworthy error evidence. */
-  failure: runFailureSchema.optional(),
+  /** The failed Run's resolved cause, when known, and its redacted diagnostic text, when available. */
+  errorCause: runAvailabilitySchema.optional(),
+  failure: runFailureSchema.pick({ message: true }).optional(),
   attempts: z.array(aiRowSchema.extend({ availability: runAvailabilitySchema.optional() })).optional(),
   seen: z.boolean(),
   answerFiles: z.array(answerFileSchema).optional(),

@@ -12,7 +12,7 @@ import { COORDINATOR_RECENT_TURNS, COORDINATOR_HISTORY_PAGE, coordinatorMessageD
   type CoordinatorTurnsPage } from '@alpacawork/contract/coordinator';
 import { currentRequestRun, isEnded, laneAhead, type RunStore } from '@alpacawork/runs';
 import { blockedInvocations, queuedInputReservations } from '../runs/execution-control.js';
-import { readRunFailure } from '../runs/error-cause.js';
+import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
 import { readRunActivity } from '../runs/activity.js';
 import { deliveredMessages, messageCarrier, resultsOf } from './messages.js';
 import { replyView } from './reply.js';
@@ -179,13 +179,14 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
       handover, messageOf, done.get(run.requestId) ?? null, waiting, inputDigest);
     const failed = turn.status === 'failed';
     const failure = failed ? readRunFailure(store.root, run) : undefined;
+    const errorCause = failed ? runErrorCause(run.availability, failureAvailability(failure)) : undefined;
     const again = failed && !!row.sent_again;
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     return { ...turn,
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values, ...(trial.availability ? { availability: trial.availability } : {}),
       })) }),
-      ...(failure ? { failure } : {}),
+      ...(errorCause ? { errorCause } : {}), ...(failure ? { failure: { message: failure.message } } : {}),
       ...(typeof request.reply_to === 'string' ? { replyTo: replyView(db, conversation, request.reply_to) } : {}),
       ...(again ? { sentAgain: true as const } : {}), ...(workedBy ? { workedBy } : {}),
       seen: readable(turn) && (again || seen(request)) };
