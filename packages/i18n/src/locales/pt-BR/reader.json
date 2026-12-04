@@ -783,16 +783,24 @@
         "self": "Autoverificação",
         "test": "Teste"
       },
-      "howHere": "Como este projeto verifica: ",
-      "howLabel": "Como se verifica: ",
+      "howHere": "Como este projeto verifica",
+      "howLabel": "Como se verifica",
+      "log": "Registro",
       "ng": "Reprovadas {{n}}",
       "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
-      "of": "{{ok}}/{{total}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
-      "own": "Só esta tarefa",
+      "made": "Criada nesta tarefa",
       "pass": "Condição para passar",
-      "reason": "Excluída porque: {{reason}}",
+      "reasonLabel": "Por que está excluída",
+      "source": {
+        "catalog": "Verificação reutilizável {{check}}",
+        "global": "Verificação global reutilizável {{check}}",
+        "migration": "Criada nesta tarefa, trazida das suas condições de conclusão anteriores",
+        "instruction": "Criada nesta tarefa a partir das suas instruções",
+        "policy": "Criada nesta tarefa a partir da política do projeto"
+      },
+      "sourceLabel": "Origem",
       "status": {
         "excluded": "Excluída",
         "ng": "Reprovada",
@@ -800,6 +808,14 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "turn": {
+        "kept": "{{n}} continuam aprovadas de solicitações anteriores",
+        "label": "Verificações desta solicitação",
+        "ngLabel": "Verificações reprovadas: {{n}}",
+        "none": "Nenhuma verificação foi refeita neste pedido",
+        "ok": "Aprovadas {{n}}",
+        "unchanged": "sem novas verificações"
+      },
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {
         "earlier": "Não conta (de uma rodada anterior)",
@@ -808,7 +824,7 @@
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Autodeclarado via API",
-        "migration": "Das condições de conclusão",
+        "migration": "Trazida das condições de conclusão",
         "result": "Autodeclarado",
         "test": "Executou o teste"
       }

@@ -783,16 +783,24 @@
         "self": "Autocomprobación",
         "test": "Prueba"
       },
-      "howHere": "Cómo lo comprueba este proyecto: ",
-      "howLabel": "Se comprueba con: ",
+      "howHere": "Cómo lo comprueba este proyecto",
+      "howLabel": "Cómo se comprueba",
+      "log": "Registro",
       "ng": "Fallidas {{n}}",
       "ngs": "Falló ×{{n}}",
       "noCommit": "commit desconocido",
-      "of": "{{ok}}/{{total}}",
       "ok": "Aprobadas {{ok}}/{{total}}",
-      "own": "Solo esta tarea",
+      "made": "Creada en esta tarea",
       "pass": "Condición para aprobar",
-      "reason": "Excluida porque: {{reason}}",
+      "reasonLabel": "Por qué está excluida",
+      "source": {
+        "catalog": "Comprobación reutilizable {{check}}",
+        "global": "Comprobación global reutilizable {{check}}",
+        "migration": "Creada en esta tarea, traída de sus condiciones de finalización anteriores",
+        "instruction": "Creada en esta tarea a partir de tus instrucciones",
+        "policy": "Creada en esta tarea a partir de la política del proyecto"
+      },
+      "sourceLabel": "Origen",
       "status": {
         "excluded": "Excluida",
         "ng": "Fallida",
@@ -800,6 +808,14 @@
         "unchecked": "Sin comprobar"
       },
       "title": "Comprobaciones",
+      "turn": {
+        "kept": "{{n}} siguen aprobadas de solicitudes anteriores",
+        "label": "Comprobaciones de esta solicitud",
+        "ngLabel": "Comprobaciones fallidas: {{n}}",
+        "none": "En esta solicitud no se volvió a comprobar nada",
+        "ok": "Aprobadas {{n}}",
+        "unchanged": "sin nuevas comprobaciones"
+      },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
         "earlier": "No cuenta (de una ronda anterior)",
@@ -808,7 +824,7 @@
       "unread": "No se pudo cargar la lista de comprobaciones",
       "via": {
         "api": "Autodeclarado por API",
-        "migration": "Desde las condiciones de finalización",
+        "migration": "Traída de las condiciones de finalización",
         "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
       }

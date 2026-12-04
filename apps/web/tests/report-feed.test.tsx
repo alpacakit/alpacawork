@@ -218,9 +218,10 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   expect(workRecord.className).toContain("hover:bg-hover");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
   expect(document.querySelector("[data-row-ground]")).toBeNull();
-  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not see-through.
+  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not
+  // see-through (--work-frame, opaque in either theme).
   expect(box()!.className).not.toMatch(/(^| )m[bx]-/);
-  expect(box()!.className).toContain("var(--lit)");
+  expect(box()!.className).toContain("bg-work-frame");
   // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
   const instruction = row.nextElementSibling!;
   for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();

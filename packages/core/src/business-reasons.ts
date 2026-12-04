@@ -226,6 +226,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('field_exists'), field: z.string() }).strict(),
   z.object({ kind: z.literal('field_has_values'), field: z.string(), values: z.number().int() }).strict(),
   z.object({ kind: z.literal('required_values_missing'), task: z.string(), fields: z.string() }).strict(),
+  z.object({ kind: z.literal('checklist_unsettled'), task: z.string(), items: z.string() }).strict(),
   z.object({ kind: z.literal('field_not_found'), field: z.string() }).strict(),
   z.object({ kind: z.literal('project_schema_invalid'), project: z.string() }).strict(),
   z.object({ kind: z.literal('task_values_migration_blocked'), projects: z.string() }).strict(),

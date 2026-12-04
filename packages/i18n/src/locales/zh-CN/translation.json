@@ -116,6 +116,7 @@
       "cannot_manage_runs_from_inside_sandbox": "无法在沙箱内管理运行",
       "cannot_read_repair_file_before_editing": "无法读取 {{name}}。请先修复文件再编辑",
       "cannot_start_new_conversation_while_run_unfinished": "有运行尚未结束时，无法开始新对话",
+      "checklist_unsettled": "{{task}} 还不能结束。检查清单的 {{items}} 尚未确认或为 NG。请完成检查；无法修复或检查的项，请询问用户如何处理",
       "checkpoint_has_queued_instruction": "请先处理已收到的指示，再在新对话中开始下一次运行。",
       "checkpoint_requires_owner_report": "只有负责人的报告可以保存对话的交接。",
       "checkpoint_requires_running_responsible": "交接必须由当前负责人在运行期间保存。",

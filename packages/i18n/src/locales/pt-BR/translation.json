@@ -116,6 +116,7 @@
       "cannot_manage_runs_from_inside_sandbox": "Não é possível gerenciar execuções de dentro de um sandbox",
       "cannot_read_repair_file_before_editing": "Não foi possível ler {{name}}. Repare o arquivo antes de editar",
       "cannot_start_new_conversation_while_run_unfinished": "Não é possível iniciar uma nova conversa enquanto houver uma execução não encerrada",
+      "checklist_unsettled": "{{task}} ainda não pode ser concluída. Os itens {{items}} da lista de verificação estão sem verificação ou em NG. Verifique-os ou, se algum não puder ser corrigido nem verificado, pergunte ao usuário como seguir",
       "checkpoint_has_queued_instruction": "Trate a instrução que chegou antes de iniciar a próxima execução em uma nova conversa.",
       "checkpoint_requires_owner_report": "Somente o relatório do responsável pode salvar a transferência da conversa.",
       "checkpoint_requires_running_responsible": "O responsável atual deve salvar a transferência enquanto está em execução.",
