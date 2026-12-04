@@ -88,7 +88,7 @@ function Folder({ group, alone, senders, tagged }: { group: Group; alone: boolea
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {!alone && <span className="flex-none font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}</div>
+      {!alone && <span className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
 }
 
@@ -120,7 +120,7 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
         <span className={`${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
         {sent && <SaidLine sent={sent} />}</span>
       {/* On the line only while it is sent back; how often it was before is told with its log. */}
-      {status === "ng" && !sent && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
+      {status === "ng" && !sent && <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span></span>}
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}
@@ -152,7 +152,7 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
 function SaidLine({ sent }: { sent: Result }) {
   const { clock } = useTurnWords();
   const note = sent.event.detail.note;
-  return <span className="flex min-w-0 gap-2"><span className="flex-none tabular-nums">{clock(sent.event.at)}</span>
+  return <span className="flex min-w-0 gap-2 text-xs"><span className="flex-none tabular-nums">{clock(sent.event.at)}</span>
     {note && <span className="line-clamp-1 min-w-0 break-words whitespace-pre-wrap">{note}</span>}</span>;
 }
 

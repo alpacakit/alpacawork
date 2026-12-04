@@ -41,20 +41,20 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
  * The count's line: its words close under the title, as the closed row says them, and the ⌄ centred on them. On a phone
  * its press reaches down to a finger's height (44px) into the room under it, never up into the title, which is the row's own press.
  */
-const FOLD = "flex min-h-6 items-center text-xs";
-const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-4 narrow:after:content-['']";
+const FOLD = "flex min-h-5 items-center text-xs";
+const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-5 narrow:after:content-['']";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
   const list = useContext(ChecklistOf);
   const [open, setOpen] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
-  // It ends as the body's other lines before what the record says do (mb-2); on a phone, past where its press reaches.
-  if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-2 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
+  // It stands a little further from what the record says than from its title above; on a phone, past where its press reaches.
+  if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-3 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
-  return <div data-turn-check-fold className="mb-2 narrow:mb-4">
+  return <div data-turn-check-fold className="mb-3 narrow:mb-5">
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1 narrow:mt-3">
+    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1 narrow:mt-4">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
       {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}

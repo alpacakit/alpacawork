@@ -15,7 +15,7 @@ vi.mock("@/data/checks", () => ({
 }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { ChecklistLine } from "@/features/reader/turns/ChecklistLine";
+import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 
@@ -30,11 +30,10 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   const client = new QueryClient();
   client.setQueryData(["history-checklist", "root", "T9"], { of: "1:", checklist: { summary, senders: {}, groups: [{ path: "Screens/Phone", summary, items: [item] }] } });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={0}><ChecklistLine taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+    <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
   (container.querySelector("[data-check-catalog-open]") as HTMLButtonElement).click();
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
-  (container.querySelector("[data-checklist] button[aria-expanded]") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();
   const link = await waitFor(() => {
