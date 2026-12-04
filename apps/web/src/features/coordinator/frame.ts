@@ -187,6 +187,38 @@ export const atRight = <Panel extends { left: number }>(panels: Panel[]): Panel 
 export const pushingPanel = (held: boolean, left: number, was: number | undefined) => held && was !== undefined && left < was;
 
 /**
+ * Whether the frame drawn at `placed` stands against the panel at the window's right (besidePanel): its right side as
+ * near the panel as the room lets it go (SIDE in from the room's right, EDGE from the panel), as a side sized or put
+ * there snaps to. Its right side and the panel's edge are then one boundary: the frame's own handle there yields to
+ * the panel's (FrameEdge), and the panel's edge held sizes the frame with it (followingPanel).
+ */
+export const againstPanel = (placed: Placed, room: Room) => placed.left + placed.width >= room.right - SIDE - 1;
+
+/** Where the frame stood when the person took the edge of the panel it stood against: drawn at `left`, `width` wide, kept as `frame`. */
+export type Following = { left: number; width: number; frame: Frame };
+
+/**
+ * Stood against the panel at the right (againstPanel) when the person took the panel's edge (`from`), it is sized by
+ * that edge as it moves: its left stays and its right side stays against the panel, so the panel narrowed widens it
+ * and the panel widened narrows it, as one boundary between the two. Past its widest it goes on against the panel,
+ * moved; past its least it is pushed on towards the window's left and, there, kept by the left as wide as it was kept
+ * (pushedAcross); kept by the left already, it is kept so. What it is follows from where the edge is alone, never from the way there: the edge taken back to
+ * where it was gives the frame back as it was.
+ */
+export function followingPanel(from: Following, room: Room): Frame {
+  // Kept by the left, it is measured from where it is kept, which the room may have moved it from when it was taken.
+  const left = from.frame.side === "left" ? room.left + from.frame.x : from.left;
+  const wanted = room.right - SIDE - left;
+  if (Math.abs(room.right - SIDE - from.left - from.width) <= 1) return from.frame;
+  // Kept by the left, it stays kept there, only narrowed by the room and widened by the edge: given its room back, it is
+  // as wide as it was kept (pushed there before, it so comes back out from the panel). Past its widest, as below.
+  if (from.frame.side === "left" && wanted <= room.widest) return { ...from.frame, width: Math.max(from.frame.width, Math.round(wanted)) };
+  if (wanted >= LEAST_WIDTH) return { ...from.frame, side: "right", x: SIDE, width: widthWithin(wanted, room) };
+  const pushed = room.right - SIDE - LEAST_WIDTH - room.left <= SIDE;
+  return pushed ? keptWithin({ ...from.frame, side: "left", x: SIDE }, room) : { ...from.frame, side: "right", x: SIDE, width: LEAST_WIDTH };
+}
+
+/**
  * Standing in the middle or by the right of its room, and pushed by the panel (pushingPanel) once the room has narrowed
  * it to its least (placeFrame) and moved it to the room's left, it stands by the left from then on (what is kept, as
  * if the hand had put it there): the panel narrowed again, it stays there and widens away from it, as far as it was

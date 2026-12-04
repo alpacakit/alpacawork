@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { atLargest, atRight, besidePanel, EDGE, FIRST, LEAST_WIDTH, SIDE, placeFrame, placeMaximized, pushedAcross, pushingPanel, type Frame, type Room } from '../src/features/coordinator/frame';
+import { againstPanel, atLargest, atRight, besidePanel, EDGE, FIRST, followingPanel, LEAST_WIDTH, SIDE, placeFrame, placeMaximized, pushedAcross, pushingPanel, type Following, type Frame, type Room } from '../src/features/coordinator/frame';
 import { moved, sized, type FrameHand } from '../src/features/coordinator/frame-hand';
 
 const whole: Room = { left: 0, right: 1600, top: 12, reach: 12, bottom: 900, widest: 760 };
@@ -95,4 +95,37 @@ test('a file read beside the reader moved to the window\'s left: it stays left o
   const after = placeFrame(byLeft, besidePanel(whole, atRight(beside)), 50, true);
   expect(after).toEqual(before);
   expect(after.left + after.width).toBeLessThanOrEqual(624 - EDGE);
+});
+
+test('against the reader, the reader\'s edge sizes it as one boundary: its left stays, past its widest it moves, past its least it is pushed', () => {
+  const against = { ...byLeft, side: 'right' as const, width: 600 };
+  const at = drawn(against, 1000);
+  expect(againstPanel(at, besideFrom(1000))).toBe(true);
+  expect(againstPanel(drawn(byLeft, 1000), besideFrom(1000))).toBe(false);
+  const from: Following = { left: at.left, width: at.width, frame: against };
+  const follow = (readerLeft: number, taken = from) => drawn(followingPanel(taken, besideFrom(readerLeft)), readerLeft);
+  // The reader narrowed or widened, its right side stays EDGE from the reader and its left where it was.
+  expect(follow(1150)).toMatchObject({ left: at.left, width: 1150 - EDGE - at.left });
+  expect(follow(900)).toMatchObject({ left: at.left, width: 900 - EDGE - at.left });
+  // At its widest it stays against the reader, moved; at its least it goes on towards the window's left.
+  expect(follow(1500)).toMatchObject({ width: whole.widest, left: 1500 - EDGE - whole.widest });
+  expect(follow(500)).toMatchObject({ width: LEAST_WIDTH, left: 500 - EDGE - LEAST_WIDTH });
+  // Pushed to the window's left, it is kept there as wide as it was kept; the edge taken back, it is as it was.
+  const pushed = followingPanel(from, besideFrom(200));
+  expect(pushed).toMatchObject({ side: 'left', x: SIDE, width: 600 });
+  expect(followingPanel(from, besideFrom(1000))).toBe(against);
+  // Let go there and taken again, the reader narrowed gives it back its width by the left, then widens it.
+  const there = drawn(pushed, 200), again = { left: there.left, width: there.width, frame: pushed };
+  expect(againstPanel(there, besideFrom(200))).toBe(true);
+  expect(follow(500, again)).toMatchObject({ left: SIDE, width: 500 - EDGE - SIDE });
+  expect(followingPanel(again, besideFrom(500))).toEqual(pushed);
+  expect(follow(700, again)).toMatchObject({ left: SIDE, width: 700 - EDGE - SIDE });
+  // Kept by the left away from the window's left and moved by the reader, it goes back to where it is kept and on
+  // past its widest without a jump.
+  const byLeftAway: Frame = { ...byLeft, side: 'left', x: 300, width: 500 };
+  const moved = drawn(byLeftAway, 568), away = { left: moved.left, width: moved.width, frame: byLeftAway };
+  expect(moved.left).toBeLessThan(300);
+  const steps = Array.from({ length: 700 }, (_, at) => follow(568 + at, away).left);
+  expect(steps.slice(1).every((left, at) => left - steps[at]! >= 0 && left - steps[at]! <= 1)).toBe(true);
+  expect(follow(300 + whole.widest + EDGE, away)).toMatchObject({ left: 300, width: whole.widest });
 });
