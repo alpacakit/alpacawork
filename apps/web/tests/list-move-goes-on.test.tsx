@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { useListMotion } from "../src/lib/motion";
+import { useListMotion, useRowsMove } from "../src/lib/motion";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -103,4 +103,43 @@ test("read below its top, a row arriving in sight still fades in where it lands,
   rerender(<ReadBelow rows={["a", "b", "c"]} />);
   expect(fades).toEqual(["a"]);
   expect(moves).toEqual([]);
+});
+
+test("a row arriving where a row went appears once that has faded; one arriving elsewhere appears at once", () => {
+  const { at } = stubMotion();
+  const fades: [string, number][] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push([this.dataset.motionKey!, Number(timing.delay ?? 0)]);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "c"]} />);
+  at(2000);
+  // The request goes and its reply comes where it stood, under a new row at the top.
+  rerender(<List rows={["new", "a", "reply", "c"]} />);
+  const delay = Object.fromEntries(fades);
+  expect(delay.new).toBe(0);
+  expect(delay.reply).toBeGreaterThan(0);
+});
+
+/** A short list of a work's rows (the work going on, its seats). */
+function Rows({ rows }: { rows: string[] }) {
+  const list = useRef<HTMLDivElement>(null);
+  useRowsMove(list, rows.join());
+  return <div ref={list}>{rows.map(row => <div key={row} data-moving-row={row} />)}</div>;
+}
+
+test("a work's new row comes in as a History row does: fading in, down the shift into its place", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ getPropertyValue: (name: string) => name === "--motion-shift" ? "6px" : "200ms" }) as CSSStyleDeclaration);
+  const entries: [string, Keyframe[]][] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    entries.push([this.dataset.movingRow!, frames]);
+    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation;
+  } as unknown as Element["animate"];
+  const { rerender } = render(<Rows rows={["a"]} />);
+  rerender(<Rows rows={["a", "b"]} />);
+  expect(entries).toEqual([["b", [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }]]]);
 });

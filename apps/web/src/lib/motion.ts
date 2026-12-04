@@ -92,8 +92,9 @@ export function riseNumber(element: Element, from: number, to: number, say: (now
 }
 
 /**
- * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, and the rest
- * glide from where they were. Where they were is read as the change is drawn, so a row opened or folded since moves nothing.
+ * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
+ * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
+ * were is read as the change is drawn, so a row opened or folded since moves nothing.
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
@@ -104,11 +105,11 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
     drawn.current = root ? keys : null;
     before.current = null;
     if (!was?.size || !root || !canAnimate(root)) return;
-    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion();
+    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion(), rise = distance("shift");
     const now = tops();
     for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
       const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
-      if (from === undefined) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
       else if (Math.abs(by) >= 1 && !still) row.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -901,9 +902,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const watcher = useRef<MutationObserver | null>(null);
   // The keys the list held at its last change, read below its top too: what arrives there is told by them.
   const held = useRef<Set<string> | null>(null);
-  // When what has gone from the list has faded (fadeOut): what arrives meanwhile appears after it, however many times
-  // the change is drawn before a frame is painted.
-  const goneBy = useRef(0);
+  // When what has gone from the list has faded (fadeOut), and where it stood (from the list's top): what arrives
+  // meanwhile in its place appears after it, however many times the change is drawn before a frame is painted.
+  const goneBy = useRef<{ until: number; spots: { top: number; bottom: number }[] }>({ until: 0, spots: [] });
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
@@ -1055,15 +1056,22 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       if (gone.size && gone.size <= MOST_ARRIVING) {
         for (const [item, spot] of gone) fadeOut(root, item, spot, base, fade);
-        goneBy.current = performance.now() + Number(fade.delay ?? 0) + Number(fade.duration) / 2;
+        goneBy.current = { until: performance.now() + Number(fade.delay ?? 0) + Number(fade.duration) / 2,
+          spots: [...gone.values()].map(spot => ({ top: spot.top, bottom: spot.top + spot.height })) };
       }
     }
-    const leaving = Math.max(0, goneBy.current - performance.now() - Number(fade.delay ?? 0));
+    const leaving = Math.max(0, goneBy.current.until - performance.now() - Number(fade.delay ?? 0));
+    // Where it is drawn on its way, from where its move starts to where it lands.
+    const inPlaceOfGone = (item: HTMLElement) => {
+      const { top, height } = now.get(keysOf(item)[0]!)!, from = top + (shift.get(item)?.by ?? 0);
+      return goneBy.current.spots.some(gone => Math.min(top, from) < gone.bottom && Math.max(top, from) + height > gone.top);
+    };
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn. It appears once what went has faded, so
-    // one that takes another's place (a reply where the request it passed on stood) is never drawn over it.
+    // like the glides that a later change takes over from where it is drawn. One that lands where something went appears
+    // once that has faded, so it (a reply where the request it passed on stood) is never drawn over it; others at once.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], { ...fade, delay: Number(fade.delay ?? 0) + leaving });
+      const after = leaving && inPlaceOfGone(item) ? leaving : 0;
+      item.animate([{ opacity: 0 }, { opacity: 1 }], { ...fade, delay: Number(fade.delay ?? 0) + after });
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }

@@ -60,6 +60,7 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { fenceLabel } from "./embeds";
+import { feedNews } from "./feed-news";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
@@ -538,21 +539,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion). The questions bar above the
   // list moves its own height (QuestionsBar).
-  // An arriving row fades in where it lands when it is news: a row drawn above some report drawn before it, in
-  // History's own order, whether written just now or while the saved History stood here, and wherever it lands among
-  // them: above them all, or inside a turn under a newer row (a reply that came after the owner's report). Only reports
-  // are counted: neither a day's divider nor the rows standing above the reports. What fills an empty feed, older pages
-  // (under every report) and a report folding into another are not news; a group of reports answers to every report it
-  // holds, so one joining it is no new row. While reading below, the Reader retains the position instead and nothing
-  // glides (a second reflow animation would move the same rows twice); what arrives in sight there only fades in.
+  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
+  // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
+  // sight there only fades in.
   const feedList = useRef<HTMLOListElement>(null);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
-    (item, { stayed }) => {
-      // The retained nodes are already in document order, so the last report bounds the new ones.
-      const last = stayed.filter(other => other.hasAttribute("data-report-key")).at(-1);
-      return !!last && !!(item.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING);
-    },
+    (item, { stayed }) => feedNews(item, stayed),
     list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
