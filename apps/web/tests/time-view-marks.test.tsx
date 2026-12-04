@@ -314,7 +314,7 @@ test("on a strip with little room before now, a left edge note writes less rathe
   balls: { T5: userBall("question", "Q5", iso(now - 3 * 60 * minute), { questionId: "Q5" }) },
   runs: [run("R2", { taskId: "T2", placementId: "P2", state: "running", createdAt: iso(now - 90 * minute), startedAt: iso(now - 90 * minute), endedAt: null })],
   home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T3", section: "todo" }, { taskId: "T4", section: "todo" }, { taskId: "T5", section: "review" }]) }));
-  // The forms the two rows write on sheets of these widths, which leave this much of the past on screen before now's rule.
+  // The forms the rows write on sheets of these widths, which leave this much of the past on screen before now's rule.
   const forms = (widths: number[]) => widths.map((width) => {
     wideSheet(width);
     useTimeView.setState({ viewMs: 30 * minute });
