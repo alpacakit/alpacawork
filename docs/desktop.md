@@ -10,7 +10,7 @@ This page is for people who build and use the desktop app. How the app is made a
 
 | | Connect-only app | App with a bundled server |
 |---|---|---|
-| What it does | Connects to a running alpacawork server | The same, plus "Use this computer" to set up a server on this PC |
+| What it does | Connects to a running alpacawork server | The same, plus "Prepare a server on this computer" to set up a server on this PC |
 | What the PC you use it on needs | A server set up with `alpacawork setup` (or the URL of a server on another PC) | Nothing (no Node.js or npm) |
 | Where you can build it | Linux (x64), macOS | Linux (x64, glibc), macOS (Apple silicon) |
 | What the build makes | An executable, or a macOS .app | A Debian package (.deb) on Linux, a .app on macOS |
@@ -70,7 +70,7 @@ The app contains the alpacawork server from the same commit as the source, and t
 
 ## Use this computer (app with a bundled server)
 
-When no connection is saved and no server is running on this PC, "Connection settings" opens as the app starts. Choose "Use this computer", and the app gets the server on this PC ready and connects to it:
+When no connection is saved and no server is running on this PC, "Connection settings" opens as the app starts. Choose "Prepare a server on this computer", and the app gets the server on this PC ready and connects to it:
 
 - If a server is running, the app uses it as it is.
 - If a server installed before is stopped, the app starts it.
@@ -78,7 +78,7 @@ When no connection is saved and no server is running on this PC, "Connection set
 
 The server it installs is the same as one installed with `alpacawork setup` in [Install](../README.md#install). Where your data is ([Where your data is, and what is sent out](manage.md#where-your-data-is-and-what-is-sent-out)) and how the server starts are the same too. The server keeps running after you close the app.
 
-If setting up fails, read the message on the screen and choose "Use this computer" again; it picks up where it stopped. To connect to a server on another PC instead, enter its URL in the same window (see "Connect" below).
+If setting up fails, read the message on the screen and choose "Prepare a server on this computer" again; it picks up where it stopped. To connect to a server on another PC instead, enter its URL in the same window (see "Connect" below).
 
 The app doesn't do these:
 
@@ -117,7 +117,7 @@ You use the screen as in a browser. These are the differences:
 
 - You can open "Connection settings" at any time from the app's menu, "alpacawork → Connection Settings…" (`Ctrl+,`).
 - "No running local alpacawork server was found": with the published `alpacawork` (0.1.11 and earlier), this appears even when the server is running; enter the URL as in "Connect" above. With a version that connects by itself, start the server with `alpacawork start` and choose "Use local server".
-- The window stays gray with nothing in it: the app can't reach the server at the saved URL. Open "Connection settings" from the menu and enter the right URL (for the server on this PC, the one in `localUrl`). With a version that connects by itself, "Use local server" also takes you back to the server on this PC. In the app with a bundled server, this button is called "Use this computer".
+- The window stays gray with nothing in it: the app can't reach the server at the saved URL. Open "Connection settings" from the menu and enter the right URL (for the server on this PC, the one in `localUrl`). With a version that connects by itself, "Use local server" also takes you back to the server on this PC. In the app with a bundled server, this button is called "Prepare a server on this computer".
 - If the app can’t prepare the bundled Node.js, rebuild it or enter a server URL.
 - If setup keeps failing, see `~/.local/state/alpacawork/setup.log` (or `$XDG_STATE_HOME/alpacawork/setup.log` if set). If the app finds an existing alpacawork skill during a new setup, review the setup in a terminal or enter a server URL.
 - "Another setup is still in progress" (app with a bundled server): wait for the other setup to finish, then try again.

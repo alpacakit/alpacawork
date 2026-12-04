@@ -65,7 +65,7 @@ test('packaged desktop setup resumes its initial server without changing a compl
   const failStart = join(f.home, 'fail-start');
   writeFileSync(failStart, 'synthetic service startup failure');
   const failed = setup(2);
-  assert.equal(failed.payload.installed, false);
+  assert.deepEqual(failed.payload, { installed: false, reason: 'setup_logged' });
   assert.match(failed.transcript, /setup\.log/);
   assert.match(readFileSync(join(f.home, '.local/state/alpacawork/setup.log'), 'utf8'), /Initial target did not become ready/);
   status('resume');
@@ -92,8 +92,6 @@ test('packaged desktop setup resumes its initial server without changing a compl
   });
   assert.equal(cli.status, 0, cli.stderr + cli.stdout);
   assert.doesNotThrow(() => JSON.parse(cli.stdout));
-
-
   const pending = join(f.releases, 'setup-skills.json');
   const switchPath = join(f.releases, 'switch.json');
   const recordedSwitch = JSON.parse(readFileSync(switchPath, 'utf8'));

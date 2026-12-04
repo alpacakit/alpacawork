@@ -389,6 +389,7 @@ impl Backend {
         if !result.status.success() || !payload.installed {
             return Err(match payload.reason.as_deref() {
                 Some("existing_skills") => "setupSkills",
+                Some("setup_logged") => "setupBackend",
                 _ => "setupInstall",
             });
         }

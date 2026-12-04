@@ -102,7 +102,7 @@ async function connect(target, request) {
 // What the desktop side may reject with; anything else, such as an IPC fault, gets the general message.
 const failures = new Set([
   'invalid', 'localUnavailable', 'open', 'navigate',
-  'setupRuntime', 'setupUnavailable', 'setupSkills', 'setupInstall', 'setupStart', 'setupBusy',
+  'setupRuntime', 'setupUnavailable', 'setupSkills', 'setupInstall', 'setupBackend', 'setupStart', 'setupBusy',
 ]);
 
 function failure(target, issue) {

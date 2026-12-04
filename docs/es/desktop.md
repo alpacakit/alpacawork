@@ -10,7 +10,7 @@ Esta página es para quien compila y usa la app de escritorio. Cómo está hecha
 
 | | App solo de conexión | App con servidor incluido |
 |---|---|---|
-| Qué hace | Se conecta a un servidor de alpacawork en marcha | Lo mismo y, además, prepara un servidor en este PC con “Usar este equipo” |
+| Qué hace | Se conecta a un servidor de alpacawork en marcha | Lo mismo y, además, prepara un servidor en este PC con “Preparar un servidor en este equipo” |
 | Qué necesita el PC donde la usas | Un servidor preparado con `alpacawork setup` (o la URL de un servidor de otro PC) | Nada (ni Node.js ni npm) |
 | Dónde se puede compilar | Linux (x64), macOS | Linux (x64, glibc), macOS (Apple silicon) |
 | Qué genera la compilación | Un ejecutable o una .app de macOS | Un paquete Debian (.deb) en Linux y una .app en macOS |
@@ -70,7 +70,7 @@ La app incluye el servidor de alpacawork del mismo commit que el código fuente 
 
 ## Usar este equipo (app con servidor incluido)
 
-Si no hay ninguna conexión guardada y no hay ningún servidor en marcha en este PC, al iniciarse la app se abre “Configuración de conexión”. Elige “Usar este equipo” y la app prepara el servidor de este PC y se conecta a él:
+Si no hay ninguna conexión guardada y no hay ningún servidor en marcha en este PC, al iniciarse la app se abre “Configuración de conexión”. Elige “Preparar un servidor en este equipo” y la app prepara el servidor de este PC y se conecta a él:
 
 - Si hay un servidor en marcha, lo usa tal cual.
 - Si un servidor instalado antes está detenido, lo inicia.
@@ -78,7 +78,7 @@ Si no hay ninguna conexión guardada y no hay ningún servidor en marcha en este
 
 El servidor que instala es el mismo que se instala con `alpacawork setup` en [Instalar](../../README.es.md#instalar). Dónde se guardan los datos ([Dónde se guardan los datos y qué se envía fuera](manage.md#dónde-se-guardan-los-datos-y-qué-se-envía-fuera)) y cómo se inicia el servidor tampoco cambian. El servidor sigue en marcha después de cerrar la app.
 
-Si la preparación falla, lee el mensaje de la pantalla y vuelve a elegir “Usar este equipo”; continúa desde donde se detuvo. Para conectarte a un servidor de otro PC, introduce su URL en la misma ventana (ver “Conectar” más abajo).
+Si la preparación falla, lee el mensaje de la pantalla y vuelve a elegir “Preparar un servidor en este equipo”; continúa desde donde se detuvo. Para conectarte a un servidor de otro PC, introduce su URL en la misma ventana (ver “Conectar” más abajo).
 
 La app no hace lo siguiente:
 
@@ -117,7 +117,7 @@ La pantalla se usa igual que en el navegador. Estas son las diferencias:
 
 - Puedes abrir “Configuración de conexión” en cualquier momento desde el menú de la app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - “No se encontró un servidor local de alpacawork activo”: con el `alpacawork` publicado (0.1.11 y anteriores), aparece aunque el servidor esté en marcha; introduce la URL como en “Conectar”. Con una versión que se conecta sola, inicia el servidor con `alpacawork start` y elige “Usar servidor local”.
-- La ventana se queda gris y vacía: la app no llega al servidor de la URL guardada. Abre “Configuración de conexión” desde el menú e introduce la URL correcta (para el servidor de este PC, la de `localUrl`). Con una versión que se conecta sola, “Usar servidor local” también te devuelve al servidor de este PC. En la app con servidor incluido, este botón se llama “Usar este equipo”.
+- La ventana se queda gris y vacía: la app no llega al servidor de la URL guardada. Abre “Configuración de conexión” desde el menú e introduce la URL correcta (para el servidor de este PC, la de `localUrl`). Con una versión que se conecta sola, “Usar servidor local” también te devuelve al servidor de este PC. En la app con servidor incluido, este botón se llama “Preparar un servidor en este equipo”.
 - Si falla la preparación del Node.js incluido, vuelve a compilar la app o introduce la URL de un servidor.
 - Si la preparación sigue fallando, consulta `~/.local/state/alpacawork/setup.log` (o `$XDG_STATE_HOME/alpacawork/setup.log` si está configurado). Si ya existe una skill de alpacawork, revisa la instalación en una terminal o introduce la URL de un servidor.
 - “Otra preparación sigue en curso” (app con servidor incluido): espera a que termine la otra preparación y vuelve a intentarlo.

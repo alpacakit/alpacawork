@@ -10,7 +10,7 @@ Esta página é para quem compila e usa o app para desktop. Como o app é feito 
 
 | | App só de conexão | App com servidor incluído |
 |---|---|---|
-| O que faz | Conecta-se a um servidor do alpacawork em execução | O mesmo e, além disso, prepara um servidor neste PC com “Usar este computador” |
+| O que faz | Conecta-se a um servidor do alpacawork em execução | O mesmo e, além disso, prepara um servidor neste PC com “Preparar um servidor neste computador” |
 | O que o PC onde você o usa precisa ter | Um servidor configurado com `alpacawork setup` (ou a URL de um servidor em outro PC) | Nada (nem Node.js nem npm) |
 | Onde dá para compilar | Linux (x64), macOS | Linux (x64, glibc), macOS (Apple silicon) |
 | O que a compilação gera | Um executável ou um .app do macOS | Um pacote Debian (.deb) no Linux e um .app no macOS |
@@ -70,7 +70,7 @@ O app contém o servidor do alpacawork do mesmo commit que o código-fonte e o N
 
 ## Usar este computador (app com servidor incluído)
 
-Quando não há conexão salva e nenhum servidor está em execução neste PC, o app abre “Configurações de conexão” ao iniciar. Selecione “Usar este computador”, e o app prepara o servidor deste PC e se conecta a ele:
+Quando não há conexão salva e nenhum servidor está em execução neste PC, o app abre “Configurações de conexão” ao iniciar. Selecione “Preparar um servidor neste computador”, e o app prepara o servidor deste PC e se conecta a ele:
 
 - Se houver um servidor em execução, ele o usa como está.
 - Se um servidor instalado antes estiver parado, ele o inicia.
@@ -78,7 +78,7 @@ Quando não há conexão salva e nenhum servidor está em execução neste PC, o
 
 O servidor instalado é o mesmo que se instala com `alpacawork setup` em [Instalar](../../README.pt-BR.md#instalar). Onde ficam os dados ([Onde ficam os dados e o que é enviado para fora](manage.md#onde-ficam-os-dados-e-o-que-é-enviado-para-fora)) e como o servidor inicia também não mudam. O servidor continua em execução depois que você fecha o app.
 
-Se a preparação falhar, leia a mensagem na tela e selecione “Usar este computador” de novo; ela continua de onde parou. Para se conectar a um servidor em outro PC, digite a URL dele na mesma janela (veja “Conectar” abaixo).
+Se a preparação falhar, leia a mensagem na tela e selecione “Preparar um servidor neste computador” de novo; ela continua de onde parou. Para se conectar a um servidor em outro PC, digite a URL dele na mesma janela (veja “Conectar” abaixo).
 
 O app não faz o seguinte:
 
@@ -117,7 +117,7 @@ A tela é usada como no navegador. As diferenças são estas:
 
 - Você pode abrir “Configurações de conexão” a qualquer momento pelo menu do app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - “Nenhum servidor local do alpacawork está ativo”: com o `alpacawork` publicado (0.1.11 e anteriores), aparece mesmo com o servidor rodando; digite a URL como em “Conectar”. Com uma versão que se conecta sozinha, inicie o servidor com `alpacawork start` e selecione “Usar servidor local”.
-- A janela fica cinza e vazia: o app não alcança o servidor da URL salva. Abra “Configurações de conexão” pelo menu e digite a URL correta (para o servidor deste PC, a de `localUrl`). Com uma versão que se conecta sozinha, “Usar servidor local” também leva de volta ao servidor deste PC. No app com servidor incluído, esse botão se chama “Usar este computador”.
+- A janela fica cinza e vazia: o app não alcança o servidor da URL salva. Abra “Configurações de conexão” pelo menu e digite a URL correta (para o servidor deste PC, a de `localUrl`). Com uma versão que se conecta sozinha, “Usar servidor local” também leva de volta ao servidor deste PC. No app com servidor incluído, esse botão se chama “Preparar um servidor neste computador”.
 - Se o Node.js incluído não puder ser preparado, recompile o app ou insira a URL de um servidor.
 - Se a preparação continuar falhando, consulte `~/.local/state/alpacawork/setup.log` (ou `$XDG_STATE_HOME/alpacawork/setup.log` quando definido). Se já existir uma skill do alpacawork, revise a configuração no terminal ou insira a URL de um servidor.
 - “Outra preparação ainda está em andamento” (app com servidor incluído): aguarde a outra preparação terminar e tente novamente.
