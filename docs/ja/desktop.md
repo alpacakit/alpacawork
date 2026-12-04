@@ -102,7 +102,7 @@ pnpm --filter @alpacawork/desktop build:preview
 2. 「接続先の設定」の「サーバー URL」に入力し、「保存して接続」を押します。URL は `http://` か `https://` で始まり、ユーザー名やパスワードを含まないものにします。設定ウィンドウは OS の言語で表示されます（英語なら "Server URL"、"Save and connect"）。
 3. 保存した URL は、次に起動したときも使われます。
 
-自動接続に対応した `alpacawork` では、手順 1・2 は要りません。ターミナルで `alpacawork backend workspace url` を実行して URL が出れば、その版は自動接続に対応しています（`unknown command 'url'` と出たら未対応です）。アプリは `PATH` か `~/.local/bin` にある `alpacawork` を使います。
+この PC で動いているサーバーが見つかると、アプリは自動でワークスペースを開きます。別の PC につなぐときや、この PC のサーバーが見つからないときは、上の手順で URL を入力します。
 
 ## 使い始めたあと
 

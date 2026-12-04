@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import fs, { readFileSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 const ok=(r:any)=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 function offer(f: Awaited<ReturnType<typeof managedUpdateFixture>>, candidateId='fixed') {
@@ -18,24 +18,42 @@ function offer(f: Awaited<ReturnType<typeof managedUpdateFixture>>, candidateId=
 test('review/confirm/replay/cancel use one record; edits are accepted and consumed offers never revive', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)', timeout:120000}, async t=>{
  const f=await managedUpdateFixture(t);offer(f);
  const record=join(f.releases,'.updates','state.json'),read=()=>JSON.parse(readFileSync(record,'utf8'));
+ const receiptFile=join(f.control,'installed.json'),originalReceipt=readFileSync(receiptFile),receipt=JSON.parse(originalReceipt.toString());
+ const setup=join(f.releases,'setup-skills.json');
+ const setupRequest={version:2,workspace:f.workspace,root:f.skills,
+  request:{version:2,operationId:receipt.operationId,release:f.release,intent:{place:['alpacawork'],remove:[]}}};
+ const ready={release:basename(f.release),generation:randomUUID(),url:'http://127.0.0.1:'+f.port+'/'};
+ Object.assign(f.journal,{opId:receipt.operationId,skillsWriteStarted:true,ready});
+ f.saveJournal();
+ writeFileSync(join(f.workspace,'.alpacawork/release-location.json'),JSON.stringify({releases:f.releases}));
+ writeFileSync(setup,JSON.stringify(setupRequest));
  // A periodic check that observes the same release again keeps the offer a person may be reviewing.
  offer(f,'observed-again');assert.equal(read().offer.candidateId,'fixed');
  await f.start();
  assert.deepEqual(ok(await f.call('/api/update/review')),{kind:'unavailable'});
  const bytes=readFileSync(record),review=ok(await f.call('/api/update/review?candidateId=fixed'));
  assert.equal(review.kind,'ready');assert.deepEqual(readFileSync(record),bytes);
+ assert.deepEqual(JSON.parse(readFileSync(setup,'utf8')),setupRequest);
  writeFileSync(join(f.skills,'alpacawork/SKILL.md'),'edited after reviewing');
  assert.equal(ok(await f.call('/api/update/review?candidateId=fixed')).reviewDigest,review.reviewDigest);
  // A placement selection change is a change to the authority being granted.
- const receiptFile=join(f.control,'installed.json'),originalReceipt=readFileSync(receiptFile),receipt=JSON.parse(originalReceipt.toString());
  receipt.skills.push({...receipt.skills[0],name:'alpacawork-betterquality'});writeFileSync(receiptFile,JSON.stringify(receipt));
  const input={opId:randomUUID(),candidateId:'fixed',reviewDigest:review.reviewDigest};
  assert.notEqual((await f.call('/api/update/confirm',input)).status,200);
  writeFileSync(receiptFile,originalReceipt);
  const {holdReleases}=await import(pathToFileURL(join(f.output,'release/layout.js')).href);const releaseLock=holdReleases(f.releases);
  try{const busy=await f.call('/api/update/confirm',input);assert.equal(busy.status,409);assert.equal(busy.body.error.detail.reason,'operation_busy');}finally{releaseLock();}
+ // The first install's receipt and committed switch must both identify the retained setup.
+ Object.assign(f.journal,{ready:{...ready,url:'http://127.0.0.1:0/'}});
+ f.saveJournal();
+ assert.equal((await f.call('/api/update/confirm',input)).status,409);
+ assert.deepEqual(JSON.parse(readFileSync(setup,'utf8')),setupRequest);
+ assert.equal(read().operation,null);
+ Object.assign(f.journal,{ready});
+ f.saveJournal();
  const [first,second]=await Promise.all([f.call('/api/update/confirm',input),f.call('/api/update/confirm',input)]);
  ok(first);ok(second);await f.awaitUpdateControllers(input.opId);
+ assert.equal(existsSync(setup),false,'the first update retires the completed setup before replacing its switch');
  // An accepted confirmation survives a release publication that has not unlocked yet.
  const publication=holdReleases(f.releases);
  const replay=f.operation.confirmUpdate(f.workspace,input);

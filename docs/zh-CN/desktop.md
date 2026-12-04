@@ -102,7 +102,7 @@ pnpm --filter @alpacawork/desktop build:preview
 2. 在“连接设置”的“服务器 URL”中输入，然后选择“保存并连接”。URL 须以 `http://` 或 `https://` 开头，且不含用户名或密码。设置窗口以操作系统的语言显示（英文时为 "Server URL"、"Save and connect"）。
 3. 保存的 URL 在下次启动时也会使用。
 
-如果 `alpacawork` 支持自动连接，就不需要步骤 1、2。在终端运行 `alpacawork backend workspace url`，如果显示出 URL，说明该版本支持自动连接（显示 `unknown command 'url'` 则表示不支持）。应用使用 `PATH` 中或 `~/.local/bin` 下的 `alpacawork`。
+找到正在运行的本机服务器后，应用会自动打开工作区。连接另一台电脑上的服务器，或应用找不到本机服务器时，请按上述步骤输入 URL。
 
 ## 开始使用之后
 

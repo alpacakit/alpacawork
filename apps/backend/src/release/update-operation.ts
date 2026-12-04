@@ -12,6 +12,7 @@ import { launchUpdateController } from './update-controller.js';
 import { saveJournal, loadJournal, terminal, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
 import { holdReleases, readFormat, validateRelease } from './layout.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
+import { finishInitialSetupBeforeUpdate } from '../installation/initial-setup-state.js';
 import { thisRelease } from './location.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
 import { readUpdateRecord, readManagedSwitch, checkedManagedSwitch, type UpdateRecord, saveUpdateRecord, compactUpdateRecord, completedUpdate,
@@ -131,6 +132,7 @@ export async function confirmUpdate(workspace: string, input: {opId:string;candi
     const candidate = state.offer, skills = placement(root, receipt);
     if (!candidate || candidate.candidateId !== input.candidateId || candidate.expectedActive !== current.current ||
         reviewDigest(candidate, skills) !== input.reviewDigest) refused('stale');
+    finishInitialSetupBeforeUpdate(current, { root, receipt, port: runtime.port });
     const operation: UpdateOperation = { opId:input.opId, workspace:current.workspace, candidate, reviewDigest:input.reviewDigest,
       skills,
       phase:'fetching',controller:null,failure:null };

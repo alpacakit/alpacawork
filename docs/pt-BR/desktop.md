@@ -102,7 +102,7 @@ Quando não há URL salva, o app procura, ao iniciar, o servidor em execução n
 2. Digite-a em “URL do servidor” em “Configurações de conexão” e selecione “Salvar e conectar”. A URL deve começar com `http://` ou `https://` e não conter nome de usuário nem senha. A janela de configurações aparece no idioma do sistema operacional (em inglês, “Server URL” e “Save and connect”).
 3. O app usa a URL salva também nas próximas inicializações.
 
-Com um `alpacawork` que consegue se conectar sozinho, os passos 1 e 2 não são necessários. Se ao executar `alpacawork backend workspace url` num terminal aparecer uma URL, sua versão consegue (`unknown command 'url'` significa que não). O app usa o `alpacawork` do seu `PATH` ou de `~/.local/bin`.
+Quando o app encontra o servidor local em execução, ele abre o espaço de trabalho automaticamente. Siga estes passos para se conectar a outro computador ou se o app não encontrar seu servidor local.
 
 ## Depois de começar a usar
 

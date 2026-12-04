@@ -102,7 +102,7 @@ Si no hay una URL guardada, al iniciarse la app busca el servidor que está en m
 2. Introdúcela en “URL del servidor” de “Configuración de conexión” y elige “Guardar y conectar”. La URL debe empezar por `http://` o `https://` y no contener nombre de usuario ni contraseña. La ventana de configuración se muestra en el idioma del sistema operativo (en inglés, “Server URL” y “Save and connect”).
 3. La app usa la URL guardada también en los siguientes inicios.
 
-Con un `alpacawork` que permite conectarse solo, los pasos 1 y 2 no hacen falta. Si al ejecutar `alpacawork backend workspace url` en una terminal aparece una URL, tu versión lo permite (`unknown command 'url'` significa que no). La app usa el `alpacawork` de su `PATH` o de `~/.local/bin`.
+Cuando la app encuentra el servidor local en ejecución, abre el espacio de trabajo automáticamente. Sigue estos pasos para conectarte a otro equipo o si la app no encuentra el servidor local.
 
 ## Después de empezar a usarla
 

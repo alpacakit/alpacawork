@@ -102,7 +102,7 @@ When no URL is saved, the app looks for the server running on this PC as it star
 2. Enter it in "Server URL" in "Connection settings", and choose "Save and connect". The URL must start with `http://` or `https://` and contain no username or password.
 3. The app uses the saved URL on later launches too.
 
-With an `alpacawork` that supports connecting by itself, steps 1 and 2 aren't needed. If running `alpacawork backend workspace url` in a terminal prints a URL, your version supports it (`unknown command 'url'` means it doesn't). The app uses the `alpacawork` on its `PATH` or in `~/.local/bin`.
+When the app finds your running local server, it opens the workspace automatically. Use these steps for a server on another computer or if the app cannot find your local server.
 
 ## After you start using it
 
