@@ -40,10 +40,32 @@ function SettingLine({ row }: { row: number }) {
   </div>;
 }
 
-/** A quiet line of the report feed: when, and what happened, in one line. */
-function FeedLine({ row }: { row: number }) {
-  return <li className="flex min-h-11 items-center gap-2 border-b border-rule pl-4"><Bar className="h-2.5 w-7.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></li>;
+/**
+ * A History row as ReportFeed draws it: its mark on the rail, its head (when, what and who) in a small line, then what
+ * it holds (`children`), its words inset from the rail as the row's are. Rows stand one under another with no rule between.
+ */
+function HistoryRow({ children, words = true }: { children: ReactNode; /** Whether what it holds is inset as words are (a work's box is not). */ words?: boolean }) {
+  return <li className="relative pb-1 pl-4">
+    <Bar className="absolute top-3.75 -left-1.5 size-2.5 rounded-full" />
+    <div className="mt-2.75 flex h-4.5 items-center gap-2 px-4 narrow:px-3"><Bar className="h-3 w-7.5" /><Bar className="h-3 w-6" /><Bar className="h-3 w-20" /></div>
+    {words ? <div className="px-4 narrow:px-3">{children}</div> : children}
+  </li>;
 }
+
+/** The latest report, open: its title (two lines on a phone), how long it took, then its words. */
+const ReportRow = () => <HistoryRow>
+  <Bar className="mt-1.5 h-4 w-11/12" /><Bar className="mt-1.5 hidden h-4 w-2/5 narrow:block" />
+  <Bar className="mt-2.5 h-3 w-20" />
+  <div className="mt-4 space-y-2.5 pb-5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-3/5" /></div>
+</HistoryRow>;
+
+/** A quiet row (a request, an error, a folded report): its head over a line of its words. */
+const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 pb-2.5"><Bar className={cn("h-4", length(row))} /></div></HistoryRow>;
+
+/** A turn's work, folded: its head over the one line of its box (WorkRow). */
+const WorkRow = () => <HistoryRow words={false}>
+  <div className="mt-2.25 flex h-10 items-center rounded-md bg-work-frame px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+</HistoryRow>;
 
 /**
  * A turn's work as it stands (TurnWork): its heading over its columns, a line for each of its agents (`rows`), then the
@@ -149,20 +171,13 @@ const SHAPES = {
     </div>
     <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
   </>,
-  // A task's reports along their rail, under its figures' line: the latest report open (its mark on the rail, when, its title, its
-  // body), then folded reports.
-  reports: (figures = true) => <>{figures && <div className="mb-3 -mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <li className="relative border-b border-rule pt-3 pb-5 pl-4">
-      <Bar className="absolute top-4.5 -left-1.5 size-2.5 rounded-xs" />
-      <div className="flex gap-2"><Bar className="mt-1.5 h-2.5 w-7.5 flex-none" /><div className="flex-1 space-y-2"><Bar className="h-4.5 w-11/12" /><Bar className="h-4.5 w-2/5" /></div></div>
-      <div className="mt-4 space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-3/5" /></div>
-    </li>
-    <li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li>
-    {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
+  // A task's History along its rail, under its figures' line: the latest report open, a turn's work folded, then quiet rows.
+  reports: (figures = true) => <>{figures && <div className="-mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4">
+    <ReportRow /><WorkRow /><QuietRow row={1} /><QuietRow row={3} />
   </ol></>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
+    <QuietRow row={0} /><WorkRow /><QuietRow row={1} /><QuietRow row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,

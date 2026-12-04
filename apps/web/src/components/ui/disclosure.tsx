@@ -49,7 +49,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const follow = () => {
       if (!shown.current || !moves(box)) return;
       const from = box.getBoundingClientRect().height, to = box.scrollHeight;
-      if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
+      // Its body standing no taller than it is drawn, scrollHeight is the drawn height and not the body's: a move down
+      // (a swap to less) is left to go on to where it was sent.
+      if (to <= from + 0.5 || Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
       box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
       box.style.height = `${to}px`;
     };
@@ -86,7 +88,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // Arrived open (or stopped on the way while open), it follows its body again.
   const arrived = (event: React.TransitionEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
-    if (event.target !== box || event.propertyName !== "height") return;
+    // React leaves propertyName out of a transitioncancel's own event (only transitionend's has it): read the browser's.
+    if (event.target !== box || event.nativeEvent.propertyName !== "height") return;
     // Folded, or the fold was cut short (an ancestor hidden) with nothing taking it on.
     if (!shown.current) { if (release && !moves(box)) setSeen(false); return; }
     // A move stopped because it was turned back, or sent on to another height, is taken over by the move that did so.

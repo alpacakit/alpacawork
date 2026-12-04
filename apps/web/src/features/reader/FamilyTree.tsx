@@ -154,7 +154,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
       {open && <ul>
         {shown.map(branch)}
         {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
-          rows={Math.max(1, Math.min(finished.count, FAMILY_LEVEL_CAP - shown.length))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * step} />}
+          rows={finishedRows(finished.count, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * step} />}
         {rest > 0 && <li>
           <button type="button" data-family-more={task.id} onClick={() => { countUse('tree.more'); showRest(task.id); }}
             style={{ paddingLeft: Math.min(depth + 1, FAMILY_INDENT_CAP) * step + mark + 2 } as CSSProperties}
@@ -220,6 +220,15 @@ function FamilyRow({ task, depth, here, indent, mark, fold, onPick }: {
 }
 
 /**
+ * The rows a branch's finished children add once read (shownChildren): all of them when its rest is shown, else theirs up
+ * to the level's cap, and the line for the rest when they first pass it. None when the level is full and that line stands.
+ */
+const finishedRows = (count: number, shown: number, rest: number, all: boolean) => {
+  if (all) return count;
+  const after = shown + rest + count;
+  return Math.min(after, FAMILY_LEVEL_CAP) - shown + (after > FAMILY_LEVEL_CAP && rest === 0 ? 1 : 0);
+};
+/**
  * A branch's finished children: the live index holds only the work still going, so an open branch reads its finished
  * children's pages, as the list's tree does (`resources.finished`); they join the index as they come and take their
  * places in ID order. A branch is small, so all its pages are read at once. Until the rows the server counts under the
@@ -239,7 +248,7 @@ function FinishedOf({ parent, joined, rows, indent }: { parent: string; joined: 
   if (read.error) return <li>
     <ReadFailure error={read.error} retry={read.retry} />
   </li>;
-  if (read.fetching) return <li data-family-loading style={{ paddingLeft: indent }}><RegionSkeleton shape="familyRows" rows={rows} /></li>;
+  if (read.fetching) return rows ? <li data-family-loading style={{ paddingLeft: indent }}><RegionSkeleton shape="familyRows" rows={rows} /></li> : <li data-family-loading hidden />;
   // Read, but its rows not yet in the list (they join the index a moment after): still coming, without a mark to see.
   return joined ? null : <li data-family-loading hidden />;
 }

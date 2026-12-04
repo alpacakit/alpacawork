@@ -28,3 +28,20 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   act(() => resized());
   expect(body.style.height).toBe("260px");
 });
+
+// Open, what it holds gives way to less (a placeholder to a short read): while the box is still taller than its body,
+// scrollHeight says the box's height, and taking that for the body's held the box there with a band of nothing under it.
+test("a disclosure moving down to a shorter body is not held at the height it is drawn at", () => {
+  const told: (() => void)[] = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { told.push(tell); } observe() {} unobserve() {} disconnect() {} });
+  const drawn = 383;
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => drawn);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: drawn } as DOMRect));
+  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  const view = render(<DisclosureBody open swap="read"><p>a short read</p></DisclosureBody>);
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  // On its way from the placeholder's 383px down to the read's 237px.
+  body.style.height = "237px";
+  act(() => { for (const tell of told) tell(); });
+  expect(body.style.height).toBe("237px");
+});
