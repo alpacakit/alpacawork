@@ -3,6 +3,7 @@ import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawo
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { TextMark } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { agentModelName } from "@/domain/agent-label";
@@ -75,8 +76,8 @@ function openFirst(groups: readonly Group[]): Group[] {
  * the count's words; the words keep the colour the line gives them.
  */
 export function CountOf({ status, className, children }: { status: CheckStatus; className: string; children: ReactNode }) {
-  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap ${className}`}>
-    <Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} />{children}</span>;
+  return <span className={`inline-flex items-baseline gap-0.5 whitespace-nowrap ${className}`}>
+    <TextMark><Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} /></TextMark>{children}</span>;
 }
 
 /** "OK 4/6 · NG 1 · Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
@@ -98,7 +99,7 @@ function Folder({ group, alone, senders, tagged }: { group: Group; alone: boolea
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {!alone && <span className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}</div>
+      {!alone && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
 }
 
