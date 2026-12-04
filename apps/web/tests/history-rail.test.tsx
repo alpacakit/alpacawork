@@ -156,11 +156,11 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   expect(turn("D0").className).toMatch(/(^| )pt-3( |$)/);
   expect(turn("D1").className).not.toMatch(/(^| )pt-3( |$)/);
   expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
-  // What stands on a ground keeps the 10px outside it that words keep inside a row: your words' ground, and a work
-  // row's box, under which its row ends 10px lower, so a ground's edge stands as far from the next row as words do.
+  // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, and a work
+  // row's box, under which its row ends that much lower, so a ground's edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
-  expect(yours.className).toMatch(/(^| )my-2\.5( |$)/);
-  expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )pb-2\.5( |$)/);
+  expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
+  expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
 });
 
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
