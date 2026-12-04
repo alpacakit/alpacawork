@@ -73,11 +73,12 @@ export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   return <div data-turn-check-fold className="mb-3 narrow:mb-5">
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1 narrow:mt-4">
+    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 pt-1 narrow:mt-4">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
       {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
-      {/* What it counts is this request's part: the whole list is on the Context page. A row of the list's own height and
+      {/* What it counts is this request's part: the whole list is on the Context page. It closes the well with no padding
+          below it, so its words stand midway between its rule and the well's edge. A row of the list's own height and
           words, said as the lines above say when, its words where theirs start. */}
       <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className="group/all flex w-full items-center gap-1 py-[calc((--spacing(8)-1lh)/2)] pl-6 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:py-[calc((--spacing(11)-1lh)/2)]">
         {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3 flex-none text-muted group-hover/all:text-ink" /></button></li></ul></DisclosureBody>
