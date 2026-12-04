@@ -5,7 +5,7 @@ import type { UpdateStatus } from '@alpacawork/contract';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { join, basename } from 'node:path';
 import { managedScope } from './update-operation.js';
-import { observeUpdate } from './update-record.js';
+import { observeUpdate, replaceableUpdate } from './update-record.js';
 import { updateRuntime } from './update-runtime.js';
 import { switchNeedsNoRuns } from './switch.js';
 export function updateStatus(workspace:string):UpdateStatus {
@@ -15,9 +15,12 @@ export function updateStatus(workspace:string):UpdateStatus {
   if(!updateRuntime(workspace))return{kind:'none'};
   const scope=managedScope(workspace);
   const {state,journal}=scope,op=state.operation;
+  const candidate=state.offer?.expectedActive===scope.current?state.offer:null;
   const progress=op?observeUpdate(scope.releases,op,journal):state.lastResult?.result;
   opId=op?.opId??state.lastResult?.opId??null;version=op?.candidate.exactVersion??state.lastResult?.version??null;
-  if(op){
+  const showOffer=candidate&&op&&(progress==='failed'||progress==='stopped'||progress==='unsupported')&&
+   replaceableUpdate(scope.releases,op,journal);
+  if(op&&!showOffer){
    opId=op.opId;version=op.candidate.exactVersion;
    switch(progress){
     case 'fetching': case 'applying': case 'recovering': return{kind:progress,opId,version};
@@ -30,8 +33,7 @@ export function updateStatus(workspace:string):UpdateStatus {
     case 'stopped': return attention('application_required');
    }
   }
-  const candidate=state.offer;
-  if(candidate&&candidate.expectedActive===scope.current){
+  if(candidate){
    const live=inspectWorkspace(scope.workspace);
    return{kind:'available',candidateId:candidate.candidateId,version:candidate.exactVersion,
    runs:unfinishedRuns(live),requiresNoRuns:needsNoRuns(live,candidate.facts,scope.current),changes:null,note:state.lastResult?.result==='cancelled'?{kind:'deferred'}:

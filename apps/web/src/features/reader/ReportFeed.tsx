@@ -614,7 +614,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
       <div data-history-head><QuestionsBar task={task} /></div>
-      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
@@ -670,8 +670,18 @@ const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
 function RailLine({ state }: { state?: string }) {
   return <span aria-hidden data-rail-line className={`${ON_RAIL} inset-y-0 w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
 }
-/** The room after every row of a turn, and the wider room between turns. */
+/**
+ * The room after every row of a turn, and the wider room between turns. With the 10px every row keeps above and under
+ * its words (RECORD_HEAD), rows of a turn stand 24px apart, words to words, and turns 36px.
+ */
 const ROW_ROOM = "pb-1", TURN_ROOM = "pt-3";
+/**
+ * What stands on a ground of its own in a row (your words, a turn's box of work, the card of the work going on, a slip)
+ * keeps the same 10px outside its ground that a row's words keep inside the row, so its edge stands as far from the
+ * rows beside it as words do: every row of a turn is 24px from the next, grounded or not. The room is --ground-room,
+ * set once on History's list, so what stands by it (the working card's mark) follows it.
+ */
+const GROUND_ROOM = "my-(--ground-room)";
 
 type FeedDay = { key: string; at: number; rows: readonly FeedTurn[] };
 /** One turn as History draws it: its places newest first (turnRail), and whether the card of the work going on is its work (`carded`). */
@@ -725,10 +735,11 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record): pointed at anywhere on it, its head words go ink. Folded, a press
         anywhere on it opens it, so it takes the ground a closed record takes (RECORD), its work's box a step past it
-        (NESTED_ON_HOVER). Open, it keeps its ground. The row keeps the room every row has
-        after it (ROW_ROOM) under that. */}
+        (NESTED_ON_HOVER). Open, it keeps its ground. Under it the row keeps the room outside a ground
+        (GROUND_ROOM's), outside the ground pointed at, which so ends with its box, and the room every row has after it
+        (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className={`group/row relative rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
+      className={`group/row relative mb-(--ground-room) rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
@@ -871,6 +882,9 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
   const [fits, setFits] = useState<boolean | null>(null);
   const waits = all && !uncut && fits === null, opens = !(all && (uncut || fits === true));
   const open = wanted && opens && !waits;
+  // Open while it was read, the record keeps the room of a closed count: its checks then come closed, not opened under the reader.
+  const [heldOpen, setHeldOpen] = useState(false);
+  if (open && checksHeld && !heldOpen) setHeldOpen(true);
   // Watched from the words' own ref: the head is a button or not by this answer, so the words are drawn anew when it
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
   // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
@@ -938,7 +952,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
       {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
-      {checks && <TurnCheckFold checks={checks} />}{checksHeld && <HeldCheckFold />}
+      {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
@@ -985,7 +999,7 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
   const shown = new Set(open.split(" "));
   const slips = new Map<string, HistoryRow[]>();
   for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
-  return <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="mb-(--ground-room) flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
@@ -1110,7 +1124,7 @@ const RECORD = `${RECORD_BOX} data-opens:hover:bg-hover [&[data-lit]:not(:hover)
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
@@ -1303,10 +1317,11 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // In its turn it stands at the top and keeps a row's room after it. Its mark is
-  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, 23px
-  // down (the middle of the lead's head line, --dot), so nothing that opens inside the card moves it off the rail's line.
-  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK} [--dot:23px]` : "pb-3 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-9.5 first:before:w-px first:before:bg-lit"}`}>
-    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative rounded-md bg-work-box ${GUTTER}`}>
+  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
+  // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
+  // inside the card moves it off the rail's line.
+  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK} [--dot:calc(var(--ground-room)+23px)]` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-lit"}`}>
+    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} onRail={inTurn} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>

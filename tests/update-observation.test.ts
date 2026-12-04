@@ -8,10 +8,10 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 const ok=(r:any)=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
-function offer(f: Awaited<ReturnType<typeof managedUpdateFixture>>, candidateId='fixed') {
+function offer(f: Awaited<ReturnType<typeof managedUpdateFixture>>, candidateId='fixed', version?: string) {
  const manifest=JSON.parse(readFileSync(new URL('./fixtures/npm-candidate-manifest.json',import.meta.url),'utf8'));
- const candidate={version:1 as const,candidateId,registryOrigin:'http://127.0.0.1:9',packageName:manifest.name,exactVersion:manifest.version,
-  tarball:'http://127.0.0.1:9/a.tgz',integrity:'sha512-'+Buffer.alloc(64).toString('base64'),metadataDigest:'a'.repeat(64),edition:'production' as const,facts:manifest.alpacawork,
+ const candidate={version:1 as const,candidateId,registryOrigin:'http://127.0.0.1:9',packageName:manifest.name,exactVersion:version ?? manifest.version,
+  tarball:'http://127.0.0.1:9/a.tgz',integrity:'sha512-'+Buffer.alloc(64).toString('base64'),metadataDigest:'a'.repeat(64),edition:'production' as const,facts:version ? {...manifest.alpacawork,source:'b'.repeat(40)} : manifest.alpacawork,
   engines:manifest.engines,environment:{managedNodeVersion:process.version,target:'linux-x64-glibc' as const,edition:'production' as const},expectedActive:f.release,changes:'unknown' as const};
  f.operation.updateDecision(f.releases,()=>f.operation.offerUpdateLocked(f.releases,candidate));
 }
@@ -59,19 +59,37 @@ test('review/confirm/replay/cancel use one record; edits are accepted and consum
   assert.deepEqual(readFileSync(record),before);
   writeFileSync(record,original);
  }
- const cancelledResponse=ok(await f.call('/api/update/cancel',{opId:input.opId}));
- assert.deepEqual(ok(await f.call('/api/update/cancel',{opId:input.opId})),cancelledResponse);
- const cancelled=read();assert.equal(cancelled.operation,null);assert.equal(cancelled.lastResult.result,'cancelled');
- assert.notEqual(cancelled.offer.candidateId,input.candidateId);
+ offer(f, 'same-version');
+ assert.equal(read().offer, null, 'discovery does not re-offer the pending version');
+ offer(f, 'newer', '0.3.1');
+ const available=ok(await f.call('/api/update/status'));
+ assert.equal(available.kind,'available');assert.equal(available.candidateId,'newer');assert.equal(available.version,'0.3.1');
+ assert.deepEqual(ok(await f.call('/api/update/review?candidateId=fixed')).resume,input);
+ const replacementReview=ok(await f.call('/api/update/review?candidateId=newer'));
+ assert.equal(replacementReview.kind,'ready');assert.equal(replacementReview.resume,null);
+ const replacement={opId:randomUUID(),candidateId:'newer',reviewDigest:replacementReview.reviewDigest};
+ const beforeReplacement=readFileSync(record);
+ assert.notEqual((await f.call('/api/update/confirm',{...replacement,reviewDigest:'0'.repeat(64)})).status,200);
+ assert.deepEqual(readFileSync(record),beforeReplacement);
+ ok(await f.call('/api/update/confirm',replacement));await f.awaitUpdateControllers(replacement.opId);
+ assert.equal(read().operation.opId,replacement.opId);
+ assert.equal(read().operation.candidate.exactVersion,'0.3.1');
+ assert.equal(read().offer,null);
+ assert.deepEqual(read().lastResult,{...input,version:review.version,result:'cancelled'});
  assert.equal(ok(await f.call('/api/update/confirm',input)).terminal,'cancelled');
+ const cancelledResponse=ok(await f.call('/api/update/cancel',{opId:replacement.opId}));
+ assert.deepEqual(ok(await f.call('/api/update/cancel',{opId:replacement.opId})),cancelledResponse);
+ const cancelled=read();assert.equal(cancelled.operation,null);assert.equal(cancelled.lastResult.result,'cancelled');
+ assert.notEqual(cancelled.offer.candidateId,replacement.candidateId);
+ assert.equal(ok(await f.call('/api/update/confirm',replacement)).terminal,'cancelled');
  // The same replay also survives publication of its retained terminal result.
  const terminalPublication=holdReleases(f.releases);
- const terminalReplay=f.operation.confirmUpdate(f.workspace,input);
+ const terminalReplay=f.operation.confirmUpdate(f.workspace,replacement);
  terminalPublication();
- assert.deepEqual(await terminalReplay,{...input,terminal:'cancelled'});
+ assert.deepEqual(await terminalReplay,{...replacement,terminal:'cancelled'});
  // Bounded result retention must not turn the old confirmation into a new operation.
  cancelled.lastResult=null;writeFileSync(record,JSON.stringify(cancelled));
- assert.notEqual((await f.call('/api/update/confirm',input)).status,200);
+ assert.notEqual((await f.call('/api/update/confirm',replacement)).status,200);
  assert.deepEqual(ok(await f.call('/api/update/review')),{kind:'unavailable'});
  assert.equal(read().operation,null);await f.stop();
 });
@@ -120,6 +138,17 @@ test('confirm reads current under its lock and reads scope, runtime and receipt 
    assert.deepEqual(status.updateStatus(f.workspace),{kind:'attention',opId:input.opId,version:review.version});
    for(const file of ['.updates/state.json','switch.json'])assert.equal(observed.filter(p=>p===join(f.releases,file)).length,1,file);
   }finally{count.mock.restore();syncBuiltinESMExports();}
+  assert.deepEqual(readFileSync(join(f.releases,'.updates/state.json')),before);
+
+  // A recovery can be waiting for Runs while the old release still serves the screen.
+  const journalPath=join(f.releases,'switch.json'),target=join(f.releases,saved.operation.candidate.facts.source);
+  const recovery={...f.journal,opId:input.opId,old:f.release,target,phase:'waiting_runs',
+   recovery:{id:randomUUID(),backup:join(f.releases,'backups','synthetic'),source:f.release,reader:f.release,
+    target:f.release,replaced:[],failure:join(f.releases,'recovery-evidence','synthetic')}};
+  writeFileSync(journalPath,JSON.stringify(recovery));
+  const waiting=readFileSync(journalPath);
+  await assert.rejects(f.operation.cancelUpdate(f.workspace,input.opId),/pending \(recovering\).*Resume the same recovery/);
+  assert.deepEqual(readFileSync(journalPath),waiting);
   assert.deepEqual(readFileSync(join(f.releases,'.updates/state.json')),before);
  }
 });

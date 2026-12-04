@@ -7,6 +7,8 @@ import { emptyDocument, taskLabel, textDocument, type Document, type Inline } fr
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { focusCoordinator } from '../src/features/coordinator/editor/draft';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
+import { createWorkspaceStore, WorkspaceContext, type WorkspaceData } from '../src/data/workspace-store';
+import type { ReactNode } from 'react';
 
 const source = vi.hoisted(() => ({ value: undefined as any, listeners: new Set<() => void>() }));
 vi.mock('../src/features/coordinator/editor/draft', async () => {
@@ -16,8 +18,11 @@ vi.mock('../src/features/coordinator/editor/draft', async () => {
   }, () => source.value), focusCoordinator: vi.fn() };
 });
 const index = { byId: new Map() };
-vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => [] }));
+vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, taskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => [] }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
+// The preview reads task labels from the workspace shown; none of these tasks is in it, so labels keep their own titles.
+const workspace = createWorkspaceStore({ tasks: [], info: { counts: { children: {} } } } as unknown as WorkspaceData);
+const wrapper = ({ children }: { children: ReactNode }) => <WorkspaceContext value={workspace}>{children}</WorkspaceContext>;
 const answer: Inline = { type: 'answerLabel', attrs: { task: 'T111', question: 'Q1', n: '1', name: 'Continue with it', answer: '1-Continue' } };
 const doc = (...content: Inline[]): Document => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
 function draft(document: Document, attachments = '[]') {
@@ -50,7 +55,7 @@ for (const [name, document] of [
   ['only words', textDocument('Only my words')],
 ] as const) test(`${name}: preview opens the unchanged draft, with no edit tools inside it`, () => {
   draft(document);
-  const before = JSON.stringify(document), view = render(<CoordinatorCapsule />);
+  const before = JSON.stringify(document), view = render(<CoordinatorCapsule />, { wrapper });
   const button = view.container.querySelector<HTMLButtonElement>('[data-coordinator-write]')!;
   expect(button.querySelector('button,[tabindex]')).toBeNull();
   expect(button.querySelector('[data-icon=edit],[data-icon=close]')).toBeNull();
@@ -62,7 +67,7 @@ for (const [name, document] of [
 
 test('empty and attachment-only drafts keep their respective guidance', () => {
   draft(emptyDocument());
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   expect(view.getByRole('button').textContent).toBe('Ask for anything here');
   draft(emptyDocument(), JSON.stringify([{ name: 'note.txt', path: 'attachments/note.txt', absolutePath: '/note.txt', size: 1 }]));
   // Its own draft subscription updates the memoized line.
@@ -73,7 +78,7 @@ test('the folded action shares content meaning and the sender gate, including wh
   const meta = document.createElement('meta'); meta.name = 'alpacawork-voice'; document.head.append(meta);
   const task = taskLabel({ id: 'T112', title: 'Another task' });
   draft(doc(task));
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   expect(view.container.querySelector('[data-coordinator-speak]')).toBeNull();
   const send = vi.fn().mockReturnValue('retained');
   act(() => { useReaderSend.setState({ sendDraft: send }); });
@@ -101,7 +106,7 @@ for (const admission of ['rejected', 'retained', 'retired'] as const) test(`fold
   draft(textDocument('Keep these words'));
   vi.mocked(focusCoordinator).mockClear();
   const send = vi.fn().mockReturnValue(admission); act(() => { useReaderSend.setState({ sendDraft: send }); });
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   fireEvent.click(view.container.querySelector('[data-ask-send]')!);
   expect(send).toHaveBeenCalledOnce();
   expect(focusCoordinator).toHaveBeenCalledTimes(admission === 'rejected' ? 1 : 0);

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { reducedMotion } from "./motion";
+import { frameClock, reducedMotion } from "./motion";
 
 /**
  * Showing how a part of the screen is used (the guide's "show how"): a short motion played by the part's own owner of
@@ -91,8 +91,7 @@ export function showAt(steps: readonly ShowStep[], elapsed: number): number | nu
  */
 export function playSteps(steps: readonly ShowStep[], apply: (at: number) => void, end: () => void): () => void {
   if (reducedMotion()) { end(); return () => {}; }
-  let frame = 0, over = false;
-  const start = performance.now();
+  let frame = 0, over = false, clock: ((stamp: number) => number) | null = null, start = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const changed = () => { if (reduced.matches) stop(); };
   const stop = () => {
@@ -104,8 +103,10 @@ export function playSteps(steps: readonly ShowStep[], apply: (at: number) => voi
     reduced.removeEventListener("change", changed);
     end();
   };
-  const tick = () => {
-    const at = showAt(steps, performance.now() - start);
+  const tick = (stamp: number) => {
+    const now = clock?.(stamp) ?? (start = stamp);
+    clock ??= frameClock(stamp);
+    const at = showAt(steps, now - start);
     if (at === null) return stop();
     apply(at);
     frame = requestAnimationFrame(tick);

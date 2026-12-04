@@ -21,7 +21,8 @@
     "reopen": "Desfazer",
     "roles": {
       "task": "Tarefa",
-      "where": "Conversa · entrada"
+      "where": "A IA com quem você conversa",
+      "optional": "opcional"
     },
     "say": {
       "accept": "Se estiver bom, <b>encerre a tarefa com este botão ({{finish}}).</b> Para pedir mais, envie outra instrução em vez de encerrar.",

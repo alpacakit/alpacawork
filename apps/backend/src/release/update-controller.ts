@@ -9,7 +9,7 @@ import { CandidateRejection } from './npm-records.js';
 import { stageConfirmedNpmCandidate } from './npm-candidate.js';
 import { loadJournal, saveJournal, recovering, stoppedContinuationTarget } from './journal.js';
 import { switchTo, continueStoppedSwitch, prune, SwitchRunsActive } from './switch.js';
-import { readUpdateRecord, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, controllerAlive, isNpmCandidate, type UpdateOperation } from './update-record.js';
+import { readUpdateRecord, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, replaceableUpdate, controllerAlive, isNpmCandidate, type UpdateOperation } from './update-record.js';
 import { resolveUpdateRuntime, updateRuntime, type UpdateRuntime } from './update-runtime.js';
 import { thisRelease } from './location.js';
 import { backendEntry } from '../app-paths.js';
@@ -108,7 +108,7 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
   runtime.place.say('Update controller failed: '+String(error));console.error('Update controller failed',error);
   if(!handedOff){await recordUpdateTelemetry(workspace,false);change(runtime,opId,op=>{
    op.controller=null;const j=updateJournal(releases,op);
-   if(!j||['waiting_runs','aborted'].includes(j.phase))op.phase='failed';
+   if(replaceableUpdate(releases,op,j))op.phase='failed';
    op.failure={kind:error instanceof AcquisitionFailure?error.kind:error instanceof UpdateCompatibilityError?'unsupported':'application_failed',
     category:error instanceof AcquisitionFailure?error.category:'other',cause:error instanceof AcquisitionFailure?error.detail??error.message:error instanceof Error?error.message:'unknown',
     ...(error instanceof SwitchRunsActive?{runConflict:error.runConflict}:{})};
