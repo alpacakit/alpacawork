@@ -1,6 +1,6 @@
 {
   "checklistHistory": {
-    "catalogAdded": "已登记可复用的检查项（{{entry}}）",
+    "catalogAdded": "已登记到检查列表（{{entry}}）",
     "globalLinked": "已关联全局检查项（{{entry}}）",
     "itemExcluded": "已排除清单项（{{item}}）"
   },

@@ -1,9 +1,11 @@
-import { memo, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { agentModelName } from "@/domain/agent-label";
+import { openCheckCatalog } from "@/state/check-catalog";
+import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { useChecklistRead, type Result } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
@@ -21,11 +23,18 @@ const MARK = { ok: "done", ng: "failed", unchecked: "todo", excluded: "setAside"
 const counted = (summary: ChecklistSummary) => summary.ok + summary.ng + summary.unchecked;
 const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
 
+/** The task a checklist is drawn for and its project, whose list of checks its items open. */
+const CatalogScope = createContext<{ task: string; project: string } | null>(null);
+function useCatalogScope() {
+  const feed = useContext(FeedTask);
+  return useContext(CatalogScope) ?? (feed && { task: feed.id, project: feed.projectId });
+}
+
 /**
  * The Task's checklist under its figures: one line of how far its checks are, opened to its folders and their checks,
  * each check to its pass condition and every result sent to it. `last`: the checklist's last event History says.
  */
-export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { taskId: string; last: string | undefined }) {
+export const ChecklistLine = memo(function ChecklistLine({ taskId, projectId, last }: { taskId: string; projectId: string; last: string | undefined }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
   const read = useChecklistRead(taskId, last);
@@ -38,14 +47,20 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
   const behind = read.isError && read.data?.of !== last;
   const { summary } = list;
   const tagged = madeMarked(list);
-  return <div data-checklist>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 items-center border-b border-rule py-1.5 text-xs text-soft`}>
-      <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
-      <Tally summary={summary} />
-      <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
+  return <CatalogScope value={{ task: taskId, project: projectId }}><div data-checklist>
+    {/* The line opens the task's checks; beside it, the list of every check its items can be taken from. */}
+    <div className="flex min-h-11 items-center gap-1 border-b border-rule">
+      <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 flex-1 items-center py-1.5 text-xs text-soft`}>
+        <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
+        <Tally summary={summary} />
+        <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
+      <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+        onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
+        className="-me-1.5 inline-flex size-8 flex-none items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink narrow:size-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        <Icon name="book" className="size-4" /></button></div>
     {behind && failure}
     <DisclosureBody open={open}><ul className="m-0 list-none border-b border-rule p-0 py-1 text-xs">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} senders={list.senders} tagged={tagged} />)}</ul></DisclosureBody>
-  </div>;
+  </div></CatalogScope>;
 });
 
 /** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
@@ -94,6 +109,8 @@ export function CheckRow({ item, senders, tagged, sent, inWell = false }: { item
   const status = sent?.event.kind ?? item.status;
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
+  const scope = useCatalogScope();
+  const reused = item.source.kind === "catalog" ? item.source.check : null;
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
         its count where they were; the padding centres one line in the row's height. */}
@@ -112,12 +129,18 @@ export function CheckRow({ item, senders, tagged, sent, inWell = false }: { item
     <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
-      <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${item.how}`)}</p></Part>
-      {global && (item.howText || item.command) && <Part label={t("turns.checklist.howHere")}>
-        {item.howText && <p className="m-0 whitespace-pre-wrap text-ink">{item.howText}</p>}
-        {item.command && <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{item.command}</code>}</Part>}
-      {/* Where the check comes from, before its record runs long: a reused one by its number, or what its mark on the line says. */}
-      <Part label={t("turns.checklist.sourceLabel")}><p className="m-0 flex gap-1.5 text-ink">{tagged && item.source.kind !== "catalog" && <MadeMark said />}<span>{sourceWords(item.source, t)}</span></p>
+      {/* A check that follows a global one is checked its global way, and this project's own way under it, in one part. */}
+      <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${item.how}`)}</p>
+        {global && item.howText && <p className="m-0 whitespace-pre-wrap text-ink">{t("turns.checklist.howHere", { how: item.howText })}</p>}
+        {global && item.command && <>{!item.howText && <p className="m-0 text-ink">{t("turns.checklist.howHereCommand")}</p>}
+          <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{item.command}</code></>}</Part>
+      {/* Where the check comes from, before its record runs long: a reused one by its number, opening it in the list of
+          checks, or what this task's own was made from. */}
+      <Part label={t("turns.checklist.sourceLabel")}>
+        {reused && scope
+          ? <p className="m-0"><button type="button" onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
+              className="-mx-1 rounded-sm px-1 text-left text-ink underline underline-offset-2 hover:bg-hover narrow:-my-2.5 narrow:py-2.5">{sourceWords(item.source, t)}</button></p>
+          : <p className="m-0 text-ink">{sourceWords(item.source, t)}</p>}
         {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <p className="m-0 text-soft">{t("turns.checklist.follows", { check: global })}</p>}</Part>
       {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}
       <Part label={<>{t("turns.checklist.log")}{item.ngs > 0 && <span className="ml-2 tabular-nums">{t("turns.checklist.ngs", { n: item.ngs })}</span>}</>}>
@@ -145,15 +168,10 @@ export function CheckMark({ status }: { status: CheckStatus }) {
     <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span></>;
 }
 
-/**
- * The mark of a check made in this task, not taken from the reused ones, at the head of its words; named
- * unless the words beside it say so.
- */
-function MadeMark({ said = false }: { said?: boolean }) {
+/** The mark of a check made only for this task, not taken from the list of checks, at the head of its words. */
+function MadeMark() {
   const { t } = useTurnWords();
-  const mark = <Icon name="madeHere" className="size-3.5" />;
-  if (said) return <span className="flex h-lh flex-none items-center text-soft">{mark}</span>;
-  return <span className="mr-1 inline-flex h-lh items-center align-top text-soft" title={t("turns.checklist.made")}>{mark}
+  return <span className="mr-1 inline-flex h-lh items-center align-top text-soft" title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
     <span className="sr-only">{t("turns.checklist.made")}</span></span>;
 }
 
@@ -161,7 +179,7 @@ function MadeMark({ said = false }: { said?: boolean }) {
 function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>["t"]) {
   switch (source.kind) {
     case "catalog": return t(source.project === null ? "turns.checklist.source.global" : "turns.checklist.source.catalog", { check: source.check });
-    case "none": return t("turns.checklist.made");
+    case "none": return t("turns.checklist.source.none");
     default: return t(`turns.checklist.source.${source.kind}`);
   }
 }

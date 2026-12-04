@@ -9,6 +9,22 @@
   "brief": {
     "recommended": "推荐"
   },
+  "checkCatalog": {
+    "title": "检查列表",
+    "open": "打开检查列表",
+    "back": "返回",
+    "scope": "{{project}} 可用的检查（含全局）",
+    "note": "AI 开始任务时，会从这里挑出适用的检查放进任务的检查清单。检查由 AI 登记；要修改时，请告诉协调员。",
+    "search": "按文字筛选",
+    "count_other": "{{count}} 项",
+    "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
+    "unread": "无法读取检查",
+    "when": "适用场景",
+    "global": "全局",
+    "sources": "来源任务",
+    "noMatch": "没有包含这些文字的检查。",
+    "follows": "全局检查 {{check}}"
+  },
   "delimited": {
     "empty": "此文件为空。",
     "header": "表头行",
@@ -674,34 +690,36 @@
       "dirtyUnknown": "是否有未提交的更改未知",
       "dot": " · ",
       "event": {
-        "added": "已添加",
+        "added": "添加到检查清单",
         "excluded": "设为不适用",
-        "reopened": "重新检查"
+        "reopened": "改回未检查"
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
-      "follows": "遵循全局检查 {{check}}",
+      "follows": "由全局检查 {{check}} 创建",
       "how": {
-        "review": "另一个 AI 审查",
-        "self": "执行的 AI 自身",
-        "test": "测试"
+        "review": "由另一个 AI 审查",
+        "self": "由执行的 AI 自行确认",
+        "test": "运行测试"
       },
-      "howHere": "本项目的检查方式",
+      "howHere": "在本项目中：{{how}}",
+      "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
-      "log": "记录",
+      "log": "历史",
       "ng": "未通过 {{n}}",
       "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
       "ok": "通过 {{ok}}/{{total}}",
-      "made": "在本任务中创建",
+      "made": "仅本任务的检查",
       "pass": "通过条件",
       "reasonLabel": "不适用的原因",
       "source": {
-        "catalog": "可复用的检查项 {{check}}",
-        "global": "全局可复用的检查项 {{check}}",
-        "migration": "在本任务中创建，由之前的完成条件转来",
-        "instruction": "在本任务中根据你的指示创建",
-        "policy": "在本任务中根据项目方针创建"
+        "catalog": "检查列表中的 {{check}}",
+        "global": "检查列表中的 {{check}}（全局）",
+        "migration": "之前的完成条件",
+        "instruction": "你的指示",
+        "policy": "项目方针",
+        "none": "为本任务新建"
       },
       "sourceLabel": "来源",
       "status": {
@@ -721,14 +739,14 @@
       },
       "unchecked": "未检查 {{n}}",
       "uncounted": {
-        "earlier": "未计入（属于之前一轮）",
-        "excluded": "未计入（在设为不适用之后发送）"
+        "earlier": "不计入：之前一轮的结果",
+        "excluded": "不计入：设为不适用之后发送的结果"
       },
       "unread": "无法加载检查清单",
       "via": {
-        "api": "通过 API 申报",
+        "api": "AI 报告（API）",
         "migration": "沿用之前的完成条件",
-        "result": "申报",
+        "result": "AI 报告",
         "test": "运行了测试"
       }
     }
