@@ -369,33 +369,40 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   useEffect(() => {
     const element = card.current;
     if (!element || own) return;
-    // The window and visual viewport can both report the same resize.
-    const schedulePlacement = () => {
-      if (placementFrame.current !== null) return;
+    // Observe the layout viewport with the docked panels it resizes, so one placement pass starts after layout.
+    // A window resize listener would schedule a pass before layout and force it during the first geometry read.
+    const viewportBox = document.createElement("div");
+    viewportBox.setAttribute("aria-hidden", "true");
+    viewportBox.style.cssText = "position:fixed;inset:0;visibility:hidden;pointer-events:none;contain:strict";
+    document.body.append(viewportBox);
+    let windowSize = `${innerWidth}x${innerHeight}`;
+    // Keep the input and its neighbors clear in the same frame when their dimensions change.
+    const observer = watch.current = new ResizeObserver(() => {
+      windowSize = `${innerWidth}x${innerHeight}`;
+      cancelPlacement();
+      placeFoot();
+    });
+    observer.observe(element); if (panel.current) observer.observe(panel.current); observer.observe(viewportBox);
+    // A keyboard or pinch can resize the visual viewport alone. Place on the next frame in that case.
+    // When the layout viewport resizes too, the observer already covers it.
+    const viewportResized = () => {
+      if (`${innerWidth}x${innerHeight}` !== windowSize || placementFrame.current !== null) return;
       placementFrame.current = requestAnimationFrame(() => {
         placementFrame.current = null;
         placeFoot();
       });
     };
-    // A growing input or a dragged panel must keep its neighbors clear in
-    // the frame being painted. Its measurement also covers a pending resize.
-    const observer = watch.current = new ResizeObserver(() => {
-      cancelPlacement();
-      placeFoot();
-    });
-    observer.observe(element); if (panel.current) observer.observe(panel.current);
     // The panels docked beside it bound its working room (watched as placeFoot finds them); the keyboard coming up, its foot.
     watched.current = docked();
     for (const each of watched.current) observer.observe(each);
-    addEventListener("resize", schedulePlacement);
-    window.visualViewport?.addEventListener("resize", schedulePlacement);
+    window.visualViewport?.addEventListener("resize", viewportResized);
     return () => {
       cancelPlacement();
       observer.disconnect();
+      viewportBox.remove();
       watch.current = null;
       watched.current = [];
-      removeEventListener("resize", schedulePlacement);
-      window.visualViewport?.removeEventListener("resize", schedulePlacement);
+      window.visualViewport?.removeEventListener("resize", viewportResized);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [own, shown, expanded, narrow, selectedTask, bar]);
