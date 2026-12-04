@@ -26,8 +26,7 @@ import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinat
 import { taskChecklistEvents } from '../control/checklist-events.js';
 import { readProjectionTask } from '../control/task-store.js';
 import { readRunActivityView } from '../agents/context-limits.js';
-import { readRunFailure } from '../runs/error-cause.js';
-import { failureAvailability } from '@alpacawork/contract/agent-diagnostics';
+import { failureAvailability, readRunFailure } from '../runs/error-cause.js';
 import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';

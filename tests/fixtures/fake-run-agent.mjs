@@ -77,7 +77,8 @@ if (branch) {
   if (plan.receiveJoined) lines.close();
   if (plan.sessionLimit && format === 'claude') {
     await new Promise(resolve => process.stdout.write(JSON.stringify({
-      type: 'result', is_error: true, result: "You've hit your session limit · resets 5pm (Asia/Tokyo)", session_id: session,
+      type: 'result', is_error: true, result: "You've hit your 5-hour limit · resets Jan 1, 9am (Asia/Tokyo)", session_id: session,
+      api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'five_hour', resetsAt: 4_102_444_800 } },
     }) + '\n', resolve));
     process.exit(1);
   }

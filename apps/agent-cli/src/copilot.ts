@@ -11,6 +11,7 @@ import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
 type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null };
 const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [resume SESSION]';
@@ -198,9 +199,9 @@ export class CopilotRuntime implements Runtime {
       const { toolCallId, success, result, error } = event.data;
       emitToolEnd(this.io, 'mcp_tool_call', toolCallId, null, result?.content ?? error?.message, success === false);
     } else if (event.type === 'session.error') {
-      if (event.data.eligibleForAutoSwitch !== true) this.finish(event.data.message);
+      if (event.data.eligibleForAutoSwitch !== true) this.finish(copilotFailure(event.data));
     } else if (event.type === 'session.idle') {
-      this.finish(event.data.aborted ? 'Copilot turn aborted' : null);
+      this.finish(event.data.aborted ? { message: 'Copilot turn aborted' } : null);
     }
   }
 
@@ -211,7 +212,7 @@ export class CopilotRuntime implements Runtime {
     this.io.started(pending.input.id);
   }
 
-  private finish(error: string | null): void {
+  private finish(error: RunFailure | null): void {
     if (!this.busy) return;
     if (error === null) {
       // A prior turn's idle can race with an unacknowledged send. Only a seen user.message belongs to
@@ -224,7 +225,7 @@ export class CopilotRuntime implements Runtime {
     this.stopHealth();
     this.turnCount++;
     this.lastFailed = error !== null;
-    if (error) this.io.emit({ type: 'turn.failed', error: { message: error } });
+    if (error) this.io.emit({ type: 'turn.failed', error });
     else {
       if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
       this.io.emit({ type: 'turn.completed', usage: copilotUsage([...this.calls.values()]) });
@@ -248,6 +249,11 @@ export class CopilotRuntime implements Runtime {
     if (this.health) clearInterval(this.health);
     this.health = null;
   }
+}
+
+export function copilotFailure({ message, errorType, errorCode }: { message: string; errorType?: string; errorCode?: string }): RunFailure {
+  if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly', modelScoped: false, resetsAt: null }) };
+  return errorType === 'quota' ? { message, ...usageLimitAvailability() } : { message };
 }
 
 /** The fill the SDK counts before each model call, against the prompt's limit; a compaction's own figure after it. */

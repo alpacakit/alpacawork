@@ -78,7 +78,7 @@ test("reports sent back are followed to their end, and the end is not counted tw
 });
 
 test("a failed Run says only that it failed; nothing recorded, nothing said", () => {
-  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { cause: null, reason: "limit" } }, verdicts: [verdict("adopted")] });
+  const failed = job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { reason: "exit" } }, verdicts: [verdict("adopted")] });
   expect(seatOutcome(work([failed, job("2", 4)]), "m")).toMatchObject({ failed: 1, adopted: 0, afterFailure: at(5) });
   expect(seatOutcome(work([job("2", 4)]), "m")).toBeNull();
   expect(seatOutcome(work([job("2", 4, { verdicts: [verdict("continue")] })]), "m")).toBeNull();
@@ -98,7 +98,7 @@ test("a child's lines stand together, and what the jobs say is not said again as
   const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("c2", "child", "T2")];
   expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "c2", "d"]);
   const failure = (run: string) => row(`run:${run}:finished`, 4, "error", undefined, { author: { kind: "member", profileKey: "a" } });
-  const items = workItems(work([job("1", 3, { report: { run: "R9", at: at(4), words: "", more: false, failure: { cause: "weekly_limit", reason: "limit" } } })]), [row("note", 5, "comment"), failure("R9"), failure("R8")]);
+  const items = workItems(work([job("1", 3, { report: { run: "R9", at: at(4), words: "", more: false, failure: { reason: "exit" } } })]), [row("note", 5, "comment"), failure("R9"), failure("R8")]);
   // The failure the job says is said once; a Run another took over from says its own.
   expect(items.map(item => item.key).sort()).toEqual(["1", "note", "run:R8:finished"]);
   expect(feedTurns([], new Map([["t", head("1")]]), [{ key: "q1", at: at(3), turn: "t" }])[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });

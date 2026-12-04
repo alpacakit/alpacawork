@@ -3,7 +3,8 @@ import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type Tur
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, isRunStopped } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
-import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
+import { runFailureKind } from '@alpacawork/contract/run-failure';
+import { runErrorCause } from '../runs/error-cause.js';
 import { resultHeadOf } from './workspace-records.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
@@ -164,9 +165,7 @@ function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
   if (run.state !== 'failed') return null;
   if (run.reason === 'timeout' || run.reason === 'launch') return { kind: run.reason };
   const cause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause)?.cause;
-  if (cause === 'weekly_limit' || cause === 'session_limit' || cause === 'model_limit') return { kind: 'limit', cause };
-  if (cause === 'model_capacity' || cause === 'agent_unavailable') return { kind: 'unavailable', cause };
-  return { kind: 'failed', cause: cause ?? null, reason: run.reason ?? run.state };
+  return cause ? { kind: runFailureKind(cause), cause } : { kind: 'failed', reason: run.reason ?? run.state };
 }
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;
@@ -560,7 +559,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const log = run ? index.reportOf(run) : undefined;
     const logReport = role === 'child';
     const head = run && (logReport ? log?.title : resultHeadOf(run));
-    const failure = ending?.kind === 'failed' ? { cause: ending.cause, reason: ending.reason } : null;
+    const failure = ending?.kind === 'failed' ? { reason: ending.reason } : null;
     const receivedAt = log?.at ?? (!logReport && run?.state === 'succeeded' ? run.ended_at ?? undefined : undefined);
     const hasReply = run && (failure || receivedAt);
     const decisions = own ? [] : runDecisions(index, run);

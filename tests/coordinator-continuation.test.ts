@@ -1,5 +1,5 @@
 import { test, type TestContext } from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,12 +7,13 @@ import { RunStore } from '@alpacawork/runs';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import assert from 'node:assert/strict';
 import type { AiRow } from '@alpacawork/contract';
-import type { CoordinatorRunRecord } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -29,7 +30,7 @@ function historyFixture(t: TestContext) {
   const template = coordinatorLaunchSnapshot(baseline, 'sample', 'start', '/bin');
   assert.ok(template.ok);
   const db = store.connection;
-  return { db, history(observations: readonly Observation[]) {
+  return { db, store, history(observations: readonly Observation[]) {
     const id = randomUUID();
     const runs = store.write(tx => {
       const at = iso(0);
@@ -51,6 +52,21 @@ function historyFixture(t: TestContext) {
     return { id, runs };
   }, write: store.write.bind(store) };
 }
+
+test('the coordinator view publishes the recorded cause when the diagnostic reports a different limit', t => {
+  const fixture = historyFixture(t);
+  const session = 'synthetic-session', message = 'Weekly usage limit reached';
+  const { id, runs: [run] } = fixture.history([{ row: { agent: 'sample', values: {} },
+    state: 'failed', started_at: iso(1000), ended_at: iso(2000), session: { provider: null, id: session },
+    availability: { cause: 'session_limit' } }]);
+  const folder = runFolder(fixture.store.root, run!.id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.stdout), JSON.stringify({ type: 'result', session_id: session, is_error: true, result: message,
+    api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'seven_day', resetsAt: 981244800 } } }) + '\n');
+  const [turn] = view(fixture.db, fixture.store, { id }, new Set(), []).turns;
+  assert.deepEqual(turn?.errorCause, { cause: 'session_limit' });
+  assert.deepEqual(turn?.failure, { message });
+});
 
 function observationFields({ state, started_at, ended_at, availability }: Observation) {
   return { state, started_at, ended_at, ...(availability ? { availability } : {}), reason: state === 'failed' ? 'exit' as const : null };

@@ -98,7 +98,7 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
     },
     deliverRace: () => event('user.message', { messageId: messages.get('race'), content: 'race', delivery: 'idle' }),
     idle: () => event('session.idle', {}),
-    error: (eligibleForAutoSwitch = false) => event('session.error', { errorType: eligibleForAutoSwitch ? 'rate_limit' : 'provider',
+    error: (eligibleForAutoSwitch = false, errorType = eligibleForAutoSwitch ? 'rate_limit' : 'provider') => event('session.error', { errorType,
       message: 'provider failed', eligibleForAutoSwitch }),
     disconnect: () => socket?.destroy() };
 }
@@ -268,9 +268,10 @@ test('Copilot refuses an unprocessed queued input on session error or lost trans
   await h.until(() => h.events().some(event => event.type === 'input.taken'));
   h.send('two', 'late');
   await h.until(() => h.events().some(event => event.type === 'input.accepted' && event.id === 'two'));
-  h.error();
+  h.error(false, 'quota');
   await h.until(events => events.some(event => event.type === 'turn.failed') &&
     events.some(event => event.type === 'input.uncertain' && event.id === 'two'));
+  assert.deepEqual(h.events().find(event => event.type === 'turn.failed')?.error, { message: 'provider failed', cause: 'usage_limit' });
   assert.ok(h.events().some(event => event.type === 'input.uncertain' && event.id === 'two'));
   assert.equal(h.events().some(event => event.type === 'input.taken' && event.id === 'two'), false);
   h.child.stdin.end();

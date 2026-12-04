@@ -24,11 +24,12 @@ function open(limits: AgentLimitsResponse) {
 }
 
 test("the bar shows each agent as its mark and ring, without names, and says the windows aloud; the menu marks the window of the agent work goes on with", () => {
-  const { bar, trigger } = open({ agents: [agent("claude", [week(100)]), agent("codex", [week(25)])],
+  const { bar, trigger } = open({ agents: [agent("claude", [week(100)]), agent("codex", [week(99.99)])],
     stack: [{ adapter: "claude", model: "opus" }, { adapter: "codex", model: null }] });
   expect(bar).not.toMatch(/Claude|Codex/);
   expect([...trigger.querySelectorAll("[data-limits-agent]")].map(slot => slot.getAttribute("data-limits-agent"))).toEqual(["claude", "codex"]);
-  expect(trigger.getAttribute("aria-label")).toMatch(/Claude[\s\S]*Codex.*25%/);
+  expect(trigger.getAttribute("aria-label")).toMatch(/Claude[\s\S]*Codex.*99%/);
+  expect(document.querySelector("[data-limit-agent=codex] [data-limit-window]")?.textContent).toMatch(/99%/);
   expect(document.querySelectorAll("[data-limit-shown]")).toHaveLength(1);
   expect(document.querySelector("[data-limit-shown]")?.closest("[data-limit-agent]")?.getAttribute("data-limit-agent")).toBe("codex");
 });

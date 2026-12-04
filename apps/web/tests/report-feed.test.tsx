@@ -1589,7 +1589,20 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);
   expect(row.querySelector("[data-row-ends]")?.textContent).toContain("gpt-6.2-sol");
   expect(row.querySelector("[data-row-ends]")?.textContent).not.toContain("You");
+  expect(row.querySelector("[data-row-words]")?.textContent).toContain("the 5-hour usage limit");
   // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.
   expect(row.querySelector("button[aria-expanded]")).toBeNull();
   expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
+});
+
+test("while the next AI works, the report feed explains its takeover with the preceding Run's recorded cause", async () => {
+  await inEnglish();
+  const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [
+    run("R1", { state: "running", endedAt: null, activity: note("Continuing the request") }),
+    run("R2", { state: "failed", reason: "exit", agent: "claude", supersededBy: "R1",
+      availability: { cause: "model_limit" } }),
+  ] }));
+  useViewStore.getState().openTask("T1", { reader: true });
+  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
 });

@@ -374,6 +374,7 @@
       "modelCapacity": "The model was at capacity, so the run failed. Continue with the same AI later, continue with another AI, or stop",
       "modelLimit": "The agent hit its model's usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "sessionLimit": "The agent hit its 5-hour usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
+      "usageLimit": "The agent hit its usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "weeklyLimit": "The agent hit its weekly usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop"
     },
     "causeReason": {
@@ -381,6 +382,7 @@
       "modelCapacity": "The model is at capacity",
       "modelLimit": "Model usage limit reached",
       "sessionLimit": "5-hour usage limit reached",
+      "usageLimit": "Usage limit reached",
       "weeklyLimit": "Weekly usage limit reached"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Continue with the same AI after the limit resets, continue with another AI, or stop",
@@ -389,6 +391,7 @@
       "modelCapacity": "model capacity",
       "modelLimit": "the model's usage limit",
       "sessionLimit": "the 5-hour usage limit",
+      "usageLimit": "the usage limit",
       "weeklyLimit": "the weekly usage limit"
     }
   },

@@ -32,10 +32,17 @@ const message = prompt.split(/^Request ID of this input: [^\n]+\n/m).at(-1);
 // A test leaves its marks in the workspace's coordinator folder; the agent works in its own empty folder below it.
 const marks = join(process.env.ALPACAWORK_WORKSPACE, '.alpacawork', 'coordinator');
 const failureRepaired = existsSync(join(marks, '.failure-repaired'));
-if (!failureRepaired && ['fail-weekly', 'fail-general'].includes(message)) {
-  const detail = message === 'fail-weekly' ? "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)"
-    : 'Service unavailable. token=sk-syntheticSecret123456';
-  emit({ type: 'result', session_id: session, is_error: true, result: detail });
+if (message === 'fail-weekly') {
+  const detail = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
+  emit({ type: 'assistant', session_id: session, parent_tool_use_id: null, is_api_error_message: true,
+    api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: {
+      rateLimitType: 'seven_day', status: 'rejected', resetsAt: Date.parse('2100-11-08T11:00:00Z') / 1000,
+    } }, message: { content: [{ type: 'text', text: detail }] } });
+  emit({ type: 'result', session_id: session, is_error: true, result: detail, api_error: 'usage_limit_reached' });
+  process.exit(1);
+}
+if (!failureRepaired && message === 'fail-general') {
+  emit({ type: 'result', session_id: session, is_error: true, result: 'Service unavailable. token=sk-syntheticSecret123456' });
   process.exit(1);
 }
 if (message === 'fail-exit') process.exit(2);

@@ -387,7 +387,7 @@ test('a queued coordinator message follows the replacement conversation using th
     await until(() => conversation.read().turns.filter(turn => turn.status === 'succeeded').length === 2, 'both replies arrive in order');
     const turns = conversation.read().turns;
     assert.deepEqual(turns.map(turn => turn.answer ?? null), ['Replacement reply', null, 'Follow-up reply']);
-    assert.equal(turns[0]?.attempts?.[0]?.availability?.cause, 'session_limit');
+    assert.deepEqual(turns[0]?.attempts?.[0]?.availability, { cause: 'session_limit', resetsAt: '2100-01-01T00:00:00.000Z' });
     const history = await fetch(new URL(`/api/task/history?mode=latest&task=${h.taskId}`, app.url));
     const captured = await history.json();
     assert.equal(history.status, 200, JSON.stringify(captured.error));

@@ -610,11 +610,12 @@ test('stops and execution interruptions retain their recorded endings without be
     [{ state: 'cancelled', reason: 'stopped' }, null, { kind: 'stopped', by: null, started: true, replaced: false }],
     [{ state: 'cancelled', reason: 'scope_invalidated' }, null, { kind: 'cancelled' }],
     [{ state: 'failed', reason: 'timeout' }, null, { kind: 'timeout' }],
-    [{ state: 'failed', reason: 'launch' }, null, { kind: 'launch' }],
+    [{ state: 'failed', reason: 'launch', availability: { cause: 'agent_unavailable' } }, null, { kind: 'launch' }],
     [{ state: 'needs_review', reason: 'conversation_busy' }, null, { kind: 'needs_review', reason: 'conversation_busy' }],
     [{ state: 'needs_review', reason: 'manager_lost' }, null, { kind: 'needs_review', reason: 'manager_lost' }],
     [{ state: 'queued', started_at: null, ended_at: null, pids: { manager: null, agent: null } }, null, { kind: 'unconfirmed' }],
     [{ state: 'failed', reason: 'exit', availability: { cause: 'weekly_limit' } }, null, { kind: 'limit', cause: 'weekly_limit' }],
+    [{ state: 'failed', reason: 'exit', availability: { cause: 'usage_limit' } }, null, { kind: 'limit', cause: 'usage_limit' }],
     [{ state: 'failed', reason: 'output', availability: { cause: 'model_capacity' } }, null, { kind: 'unavailable', cause: 'model_capacity' }],
     [{ state: 'failed', reason: 'exit' }, null, null],
   ];
