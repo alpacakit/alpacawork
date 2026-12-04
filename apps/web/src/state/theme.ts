@@ -43,19 +43,28 @@ const subscribe = (notify: () => void) => {
 /** The saved theme the server started the page in; it stands until the settings are read, so a reload does not flip. */
 const served = document.documentElement.dataset.theme;
 
-function useTheme(): Theme {
+/** The chosen theme, or "system" to follow the OS. */
+function useThemeChoice(): Theme | "system" {
   const preference = usePersonalSettings((state) => state.values.theme) ?? served;
   const [manual] = useState<Theme | null>(() => {
     const theme = urlValue("theme");
     return theme === "light" || theme === "dark" ? theme : null;
   });
-  const dark = useSyncExternalStore(subscribe, () => system.matches);
-  return manual ?? (preference === "light" || preference === "dark" ? preference : dark ? "dark" : "light");
+  return manual ?? (preference === "light" || preference === "dark" ? preference : "system");
 }
 
-/** Keeps the page and browser chrome on the same CSS background. Mounted once, by the shell. */
+/**
+ * Keeps the page and browser chrome on the same CSS background. Mounted once, by the shell.
+ * The desktop app sets its window's title bar from `data-theme-choice`, not from the applied theme: forcing the bar
+ * also forces the page's prefers-color-scheme, so following the OS must hand the bar back to the OS.
+ */
 export function useApplyTheme() {
-  const theme = useTheme();
+  const choice = useThemeChoice();
+  const dark = useSyncExternalStore(subscribe, () => system.matches);
+  const theme = choice === "system" ? dark ? "dark" : "light" : choice;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.themeChoice = choice;
+  }, [choice]);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();

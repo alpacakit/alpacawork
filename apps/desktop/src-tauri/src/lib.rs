@@ -7,7 +7,7 @@ use std::error::Error;
 use std::sync::Mutex;
 
 use connection::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::Submenu;
 use tauri::menu::{Menu, MenuItem};
@@ -33,6 +33,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .invoke_handler(tauri::generate_handler![
             open_connection_settings,
             set_window_background,
+            set_window_theme,
             read_server_url,
             save_server_url,
             close_connection_settings
@@ -280,6 +281,45 @@ fn set_window_background(window: WebviewWindow, rgb: [u8; 3]) -> Result<(), Stri
     apply_window_background(&window, Color(r, g, b, 255)).map_err(|error| error.to_string())
 }
 
+/// A theme the person chose on the page. There is no value for "follow the OS": that is `None`.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ChosenTheme {
+    Light,
+    Dark,
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the calling webview"
+)]
+fn set_window_theme(window: WebviewWindow, theme: Option<ChosenTheme>) -> Result<(), String> {
+    let theme = theme.map(|theme| match theme {
+        ChosenTheme::Light => Theme::Light,
+        ChosenTheme::Dark => Theme::Dark,
+    });
+    choose_window_theme(&window, theme).map_err(|error| error.to_string())
+}
+
+/// Sets the macOS app's appearance, which its standard title bars and each page's prefers-color-scheme follow;
+/// `None` hands it back to the OS. Elsewhere the window manager and the GTK settings keep control.
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(
+        clippy::unnecessary_wraps,
+        clippy::missing_const_for_fn,
+        reason = "only macOS forces the native theme"
+    )
+)]
+fn choose_window_theme(window: &WebviewWindow, theme: Option<Theme>) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    window.set_theme(theme)?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, theme);
+    Ok(())
+}
+
 fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Result<()> {
     window.set_background_color(Some(color))?;
     #[cfg(target_os = "linux")]
@@ -340,6 +380,9 @@ async fn save_server_url(
     })?;
     if let Err(error) = apply_window_background(&main, INITIAL_BACKGROUND) {
         report_error("reset window background", &error);
+    }
+    if let Err(error) = choose_window_theme(&main, None) {
+        report_error("reset window theme", &error);
     }
     main.navigate(url).map_err(|error| {
         report_error("open saved server URL", &error);

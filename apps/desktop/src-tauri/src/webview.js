@@ -23,7 +23,22 @@
     const rgb = hex.slice(1).map(channel => Number.parseInt(channel, 16));
     void invoke('set_window_background', { rgb }).catch(error => console.error(error));
   };
+  // The page names light or dark only when the person chose one; anything else, another page included, follows the OS.
+  // On macOS, forcing the title bar also forces the page's prefers-color-scheme, so the applied theme is never sent.
+  let chosen;
+  const syncTheme = () => {
+    const choice = document.documentElement.dataset.themeChoice;
+    const theme = choice === 'light' || choice === 'dark' ? choice : null;
+    if (chosen === theme) return;
+    chosen = theme;
+    void invoke('set_window_theme', { theme }).catch(error => console.error(error));
+  };
   document.addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(syncTheme).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme-choice'],
+    });
+    syncTheme();
     new MutationObserver(syncBackground).observe(document.head, {
       subtree: true,
       childList: true,

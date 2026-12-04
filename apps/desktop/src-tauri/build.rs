@@ -7,6 +7,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "open_connection_settings",
             "set_window_background",
+            "set_window_theme",
             "read_server_url",
             "save_server_url",
             "close_connection_settings",
