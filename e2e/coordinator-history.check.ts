@@ -57,7 +57,14 @@ test('the history opens in place of its entrance and is read back a page at a ti
   const latestRow = page.locator(`[data-coordinator-message="turn-${older + 19}"]`);
   const where = async () => (await latestRow.boundingBox())!.y;
   const at = await where();
-  await entrance.locator('button').tap();
+  // It counts what opens (the thread keeps 300 with the latest), and its help says why without opening it.
+  await expect(entrance).toContainText('299');
+  await entrance.locator('[data-earlier-help]').tap();
+  await expect(page.getByText('only the latest 300 messages are shown')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(pages).toEqual([]);
+  expect(await where()).toBeCloseTo(at, 0);
+  await entrance.locator('[data-earlier-open]').tap();
   // The entrance leaves and one page comes in above the latest exchange, which stays where it was, with nothing gliding
   // past: the end of the history shows where the entrance was.
   await expect(page.locator('[data-coordinator-message]')).toHaveCount(70);
@@ -71,7 +78,7 @@ test('the history opens in place of its entrance and is read back a page at a ti
   for (let read = 2; read <= 6; read++) {
     await area.evaluate(el => { el.scrollTop = 0; });
     await expect.poll(() => pages.length).toBe(read);
-    await expect(page.locator('[data-coordinator-message]')).toHaveCount(20 + 50 * read);
+    await expect(page.locator('[data-coordinator-message]')).toHaveCount(Math.min(20 + 50 * read, 300));
   }
   await area.evaluate(el => { el.scrollTop = 0; });
   await expect(page.locator('[data-earlier-more]')).toHaveAttribute('data-earlier-more', 'full');

@@ -147,7 +147,7 @@ export async function revealReplies(page: Page) {
   await expect(panel.locator('[data-coordinator-turn]').last()).toBeVisible();
   const row = panel.locator('[data-earlier=folded]');
   if (await row.count()) {
-    await row.locator('button[aria-expanded]').click();
+    await row.locator('[data-earlier-open]').click();
     await expect(panel.locator('[data-earlier]')).toHaveCount(0);
   }
 }

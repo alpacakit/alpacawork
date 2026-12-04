@@ -259,8 +259,8 @@ try {
     await measure(`input-close-${i}`, 'input-close', () => page.keyboard.press('Escape'));
     await measure(`chat-open-${i}`, 'chat-open', () => tap(page.locator('[data-coordinator-expand]').first()));
     await page.screenshot({ path: join(out, `opened-${i}.png`) });
-    await page.locator('[data-earlier] button').scrollIntoViewIfNeeded();
-    await measure(`history-open-${i}`, 'history-open', () => tap(page.locator('[data-earlier] button')));
+    await page.locator('[data-earlier-open]').scrollIntoViewIfNeeded();
+    await measure(`history-open-${i}`, 'history-open', () => tap(page.locator('[data-earlier-open]')));
     await page.screenshot({ path: join(out, `history-${i}.png`) });
     const scroll = page.locator('[data-coordinator-panel] [data-card-scroll]');
     await scroll.evaluate(el => { el.scrollTop = 0; });

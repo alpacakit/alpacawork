@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { coordinatorHistory, forgetHistory, historyFull, readOlderTurns } from "@/data/coordinator-history";
+import { coordinatorHistory, forgetHistory, historyFull, historyRoom, readOlderTurns } from "@/data/coordinator-history";
 import type { CoordinatorConversation, CoordinatorReset, CoordinatorTurn } from "@/data/coordinator";
 
 const NONE: readonly never[] = [];
@@ -9,14 +9,14 @@ const EMPTY: Snapshot = { turns: NONE, resets: NONE };
 
 /**
  * The turns older than the snapshot's, read once the history is opened (`open`) and let go when it is folded: serve's
- * window that ends where the snapshot starts, read again when the snapshot has moved on. `full`: the window holds as
- * many as the screen keeps, and older ones are not read.
+ * window that ends where the snapshot starts, read again when the snapshot has moved on. `room`: how many of them the
+ * screen keeps beside the snapshot's (`recent`). `full`: the window holds that many, and older ones are not read.
  */
 export function useEarlierHistory(root: string, id: string | null, earlier: CoordinatorConversation['earlier'], open: boolean,
   recent: readonly CoordinatorTurn[], recentResets: readonly CoordinatorReset[]) {
   const client = useQueryClient();
-  const boundary = earlier?.before ?? null;
-  const query = useQuery({ ...coordinatorHistory(client, root, id ?? "", boundary ?? ""), enabled: open && !!id && !!boundary });
+  const boundary = earlier?.before ?? null, room = historyRoom(recent.length);
+  const query = useQuery({ ...coordinatorHistory(client, root, id ?? "", boundary ?? "", room), enabled: open && !!id && !!boundary });
   const held = query.data;
   // The snapshot moved on (turns pushed out of it): the window is read again to end where the snapshot starts now.
   useEffect(() => { if (open && held && boundary && held.until !== boundary) void query.refetch(); }, [open, held, boundary]);
@@ -24,7 +24,7 @@ export function useEarlierHistory(root: string, id: string | null, earlier: Coor
   useEffect(() => { if (!open && id) forgetHistory(client, root, id); }, [open, client, root, id]);
   // Held while it is read again: what serve returned last, until the new range replaces it.
   const range = open && held && id && boundary ? held : undefined;
-  const full = !!range && historyFull(range);
+  const full = !!range && historyFull(range, room);
   // Meanwhile what the snapshot let go of (`recent`, as it stood, before where it starts now: its turns and the reset
   // lines before them) ends the window, so a message coming in never takes the one it pushed out off the screen until
   // the window, read again, has it.
@@ -41,7 +41,7 @@ export function useEarlierHistory(root: string, id: string | null, earlier: Coor
     return { turns: [...range.turns, ...gone.turns.filter(turn => !read.has(turn.id))], resets: [...range.resets, ...gone.resets] };
   }, [range, boundary, recent, recentResets]);
   return {
-    turns: shown.turns, resets: shown.resets,
+    turns: shown.turns, resets: shown.resets, room,
     more: range ? range.more !== null && !full : !!boundary, full, reading: query.isFetching, failed: query.isError && !query.isFetching,
     // The next page, or the first again after it could not be read: the Query decides which.
     readMore: () => id && boundary ? readOlderTurns(client, root, id) : Promise.resolve(),
