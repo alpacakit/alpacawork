@@ -1,6 +1,6 @@
-import { checkListInput, checkGetInput, checkFolderInput, checkAddInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkOverrideInput, checkUnfollowInput,
-  checklistGetInput, checklistAddInput, checklistDropInput, checklistReopenInput, checklistOkInput, checklistNgInput,
-  checklistResultInput, checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
+import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
+  checklistGetInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
 import { runSummarySchema } from './run-summary.js';
@@ -82,6 +82,7 @@ const groups: Readonly<Record<string, string>> = {
   task: 'Tasks: read, plan, request work, report and record',
   'task file': 'Files in a Task folder',
   'task attachment': 'Files attached to a request',
+  'task checklist': 'A Task\'s checklist: the checks it must pass, and their OK and NG results',
   agent: 'The responsible and the members placed on a Task',
   run: 'Unfinished Runs, Run results and stopping',
   coordinator: 'Coordinator conversation references',
@@ -90,8 +91,7 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
-  check: 'Checks available to a project',
-  checklist: 'Required checks and results for a task',
+  checklist: 'Checks to reuse: a project\'s own, and the global ones every project can use',
   snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
@@ -112,15 +112,15 @@ const file = (key: string, max: number, description: string, jsonFile?: true): C
 const checkProject = text('project', 'Project ID (default: the Run’s project or the project for the current directory)');
 const checklistTask = text('task', 'Task ID (default: the Run’s task)');
 const checkItem = text('item', 'Checklist item ID');
-const checkKey = text('check', 'Catalog check ID');
+const checkKey = text('check', 'Check ID');
 const checkPath = text('path', 'Slash-separated folder path');
 const checkWhen = text('when', 'When this check or folder is relevant');
-const checkRevision = number('expectedRevision', 'Current revision of the catalog being changed, from check list', { allowZero: true });
+const checkRevision = number('expectedRevision', 'Current revision of the checks being changed, from checklist list', { allowZero: true });
 const checkFit: CommandOption = { kind: 'list', key: 'fit', description: 'Source check, read revision and local verification in the form K12@3=wording',
   cliDetail: 'Repeat once for each source check.', literalList: true };
-const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pass criterion'),
+const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pass condition'),
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
-const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('from', 'Source Task IDs')];
+const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
 const checkResultOptions = [checklistTask, checkItem, ...checkPin, checkCause, text('note', 'What you found or what fails, then the evidence')];
@@ -707,39 +707,39 @@ const definitions = {
     text('timeZone', 'Browser time zone'),
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
-  'check/list': command('read', 'List or search checks in the project, its ancestors and the global catalog', checkListInput,
-    [checkProject, text('under', 'Folder to open'), text('search', 'Search words')], { output: checkListResultSchema }),
-  'check/get': command('read', 'Read one catalog check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
-  'check/folder': command('write', 'Create or update a catalog folder', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
-  'check/add': command('write', 'Register a check in the project catalog', checkAddInput, [checkProject, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
-  'check/set': command('write', 'Change a catalog check', checkSetInput, [checkProject, checkKey, ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema }),
-  'check/delete': command('write', 'Remove a check from the catalog', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
-  'check/promote': command('write', 'Promote project checks or follow an existing global check', checkPromoteInput,
-    [checkProject, list('checks', 'Source check IDs'), checkFit, text('to', 'Existing global check ID'), checkPath, checkWhen,
-      text('text', 'What to verify'), text('pass', 'Pass criterion'), text('how', 'Default method: review, self or test'), checkRevision],
-    { output: checkWriteResultSchema, help: help('Supply the global catalog revision from check list.',
-      'Choose a folder in the global catalog or a source project. Read other projects’ source revisions in check add’s promotion candidates.') }),
-  'check/override': command('write', 'Set how a project verifies a global check', checkOverrideInput,
-    [checkProject, checkKey, text('howText', 'How this project verifies the global criterion'),
+  'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
+    [checkProject, text('under', 'Folder to open'), text('text', 'Search words')], { output: checkListResultSchema }),
+  'checklist/get': command('read', 'Read one check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
+  'checklist/set-folder': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
+    [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema,
+      help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
+  'checklist/delete': command('write', 'Remove a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
+    [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
+      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'Default method: review, self or test'), checkRevision],
+    { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
+      'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
+  'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
+    [checkProject, text('check', 'Project check ID: with --to, the check that comes to follow; alone, the following check to change'),
+      text('to', 'Global check ID to follow'), text('howText', 'How this project verifies the global pass condition'),
       text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision],
-    { output: checkWriteResultSchema }),
-  'check/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
+    { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
+  'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
     [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
-  'checklist/get': command('read', 'Read checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
-  'checklist/add': command('write', 'Add catalog checks or one task-specific check', checklistAddInput,
-    [checklistTask, list('checks', 'Catalog check IDs'), boolean('new', 'Add one task-specific check'),
-      ...checkDefinitionOptions, text('path', 'Existing catalog folder for a task-specific check'),
+  'task/checklist/get': command('read', 'Read a Task\'s checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
+  'task/checklist/add': command('write', 'Add checks to a Task\'s checklist, or one check for this Task only', checklistAddInput,
+    [checklistTask, list('checks', 'Check IDs from checklist list'), boolean('new', 'Add one check for this Task only'),
+      ...checkDefinitionOptions, text('path', 'Existing folder for a check for this Task only'),
       text('source', 'Optional origin: policy or instruction'), checkCause], { output: checklistAddResultSchema,
-    help: help('Already-added catalog checks are returned with their checklist item IDs and are left unchanged.',
+    help: help('Already-added checks are returned with their checklist item IDs and are left unchanged.',
       'With --source instruction, cite the request or answer with --because when the Run has no single instruction.') }),
-  'checklist/drop': command('write', 'Mark an item out of scope', checklistDropInput, [checklistTask, checkItem,
+  'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', 'Reason for a direction change'), checkCause], { output: checklistReadResultSchema }),
-  'checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
-  'checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
-  'checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
-  'checklist/result': command('write', 'Report the exit code of a test run by another program', checklistResultInput,
-    [...checkResultOptions, checkExitCode], { output: checklistReadResultSchema }),
-  'checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
+  'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
+  'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
+  'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
+  'task/checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
     [checklistTask, checkItem, checkCause, text('note', 'What you found or what fails, then the evidence'),
       ...[...checkPin, checkExitCode, json('trial', 'Captured test execution')].map(option => ({ ...option, apiOnly: true as const }))], { output: checklistReadResultSchema, cliHelp: '\nPass the command and its arguments after --.' }),
   'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [

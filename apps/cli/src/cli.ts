@@ -96,14 +96,12 @@ function sendWorkingDirectory(headers: Headers): void {
 }
 
 const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
-  'check/get': { key: 'check' }, 'check/set': { key: 'check' }, 'check/delete': { key: 'check' },
-  'check/folder': { key: 'path' }, 'checklist/get': { key: 'item' },
-  'check/promote': { key: 'checks', variadic: true },
-  'check/override': { key: 'check' }, 'check/unfollow': { key: 'check' },
-  'checklist/add': { key: 'checks', variadic: true },
-  'checklist/drop': { key: 'item' }, 'checklist/reopen': { key: 'item' },
-  'checklist/ok': { key: 'item' }, 'checklist/ng': { key: 'item' }, 'checklist/result': { key: 'item' },
-  'checklist/test': { key: 'item' },
+  'checklist/get': { key: 'check' }, 'checklist/set': { key: 'check' }, 'checklist/delete': { key: 'check' },
+  'checklist/set-folder': { key: 'path' }, 'checklist/promote': { key: 'checks', variadic: true },
+  'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
+  'task/checklist/get': { key: 'item' }, 'task/checklist/add': { key: 'checks', variadic: true },
+  'task/checklist/exclude': { key: 'item' }, 'task/checklist/reopen': { key: 'item' },
+  'task/checklist/ok': { key: 'item' }, 'task/checklist/ng': { key: 'item' }, 'task/checklist/test': { key: 'item' },
 };
 
 const checklistPin = z.object({ version: z.number().int().positive(), generation: z.number().int().nonnegative() });
@@ -111,7 +109,7 @@ const currentCheck = z.object({ task: taskIdSchema, item: checklistPin.extend({ 
   status: z.enum(['unchecked', 'ok', 'ng', 'excluded']) }), review: checklistPin.nullable() });
 
 async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unknown>, argv: string[], origin: string) {
-  const testing = spec.id === 'checklist/test';
+  const testing = spec.id === 'task/checklist/test';
   if (!process.env.ALPACAWORK_RUN) throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can send checklist results');
   const testInput = testing ? parseInput(checklistTestInput.omit({ version: true, generation: true, trial: true, exitCode: true }), input) : null;
   const item = parseInput(checklistIdSchema, input.item);
@@ -120,7 +118,7 @@ async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unkn
   const headers = actorHeaders(process.env);
   headers.set('X-Alpacawork-Client', 'cli');
   headers.set(CONTRACT_HEADER, String(CLI_CONTRACT));
-  const held = currentCheck.parse(await request(origin, commandPath('checklist/get'), 'GET', { item }, headers));
+  const held = currentCheck.parse(await request(origin, commandPath('task/checklist/get'), 'GET', { item }, headers));
   if (input.task !== undefined && input.task !== held.task)
     throw new Problem(PROBLEM_CODE.forbidden, 'A Run sends results only to its own task');
   if (!testing && input.version !== undefined && input.generation !== undefined) return input;
@@ -346,7 +344,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
         (value: string, previous: string[] = []) => [...previous, ...(option.literalList ? [value] : value.split(','))]);
       else command.option(`${syntax} <${option.kind === 'file' ? 'path' : 'value'}>`, description);
     }
-    if (writes && spec.id !== 'checklist/test') command.option('--op-id <id>', 'Operation ID (new UUID if omitted). See alpacawork -h for retry rules.');
+    if (writes && spec.id !== 'task/checklist/test') command.option('--op-id <id>', 'Operation ID (new UUID if omitted). See alpacawork -h for retry rules.');
     command.action(async (...args: unknown[]) => {
       const options = args.at(-2) as Record<string, unknown>;
       const value = positional ? args[0] : undefined;
@@ -357,13 +355,13 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       }
       const opId = writes ? operationId(options.opId) : undefined;
       const fields = await inputFor(spec, options);
-      const pinsCheck = spec.id === 'checklist/test' || spec.id === 'checklist/ok' || spec.id === 'checklist/ng';
+      const pinsCheck = spec.id === 'task/checklist/test' || spec.id === 'task/checklist/ok' || spec.id === 'task/checklist/ng';
       const parsed = pinsCheck ? null : spec.parse(fields);
       const { server: origin } = await selectedServer();
       const input = parsed ?? spec.parse(await prepareCheckWrite(spec, fields, testArgv, origin));
       const result = await spec.handler(input, { origin, options, opId });
       if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
-      process.exitCode = spec.id === 'checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
+      process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });
   }
   groups.get('run')!.command('stop-local').description('Save an offline local-human stop request')

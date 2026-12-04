@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
-  type checklistAddInput, type checklistDropInput, type checklistReopenInput, type checklistOkInput,
-  type checklistResultInput, type checklistTestInput, foldSnippet } from '@alpacawork/contract';
+  type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistOkInput,
+  type checklistTestInput, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
 import { now, type TaskActor } from '@alpacawork/raw';
@@ -17,10 +17,9 @@ import { TaskTransition, withControlWrite } from './task-transition.js';
 type Input<T extends z.ZodType> = Omit<z.output<T>, 'task'>;
 type Change =
   | { kind: 'add'; input: Input<typeof checklistAddInput> }
-  | { kind: 'drop'; input: Input<typeof checklistDropInput> }
+  | { kind: 'exclude'; input: Input<typeof checklistExcludeInput> }
   | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
   | { kind: 'ok' | 'ng'; input: Input<typeof checklistOkInput> }
-  | { kind: 'result'; input: Input<typeof checklistResultInput> }
   | { kind: 'test'; input: Input<typeof checklistTestInput> };
 
 function checklistTask(db: DatabaseSync, task: string, write = false) {
@@ -163,7 +162,7 @@ function definitions(db: DatabaseSync, project: string, input: Input<typeof chec
   if (input.checks) return selected.map(check => {
     const { id, revision, catalogRevision, project, global, path, text, pass, how, howText, command } = check;
     if (how === 'test' && command === undefined && global)
-      throw new Problem(PROBLEM_CODE.invalidInput, `Set this project's test command with check override ${global.check} --command before adding the check`,
+      throw new Problem(PROBLEM_CODE.invalidInput, `Set this project's test command with checklist follow --to ${global.check} --command before adding the check`,
         { check: global.check });
     return { text, pass, how, ...(command === undefined ? {} : { command }), ...(howText && { howText }), path,
       source: { kind: 'catalog', check: id, project, revision, catalogRevision, ...(global && { global }), ...(authority && { authority }) } };
@@ -177,15 +176,15 @@ function definitions(db: DatabaseSync, project: string, input: Input<typeof chec
 }
 
 function resultFor(db: DatabaseSync, caller: Extract<Caller, { kind: 'run' }>, item: ChecklistItem, change: Extract<Change,
-  { kind: 'ok' | 'ng' | 'result' | 'test' }>, api: boolean) {
+  { kind: 'ok' | 'ng' | 'test' }>, api: boolean) {
   const { kind, input } = change;
-  const exitCode = kind === 'test' || kind === 'result' ? change.input.exitCode : undefined;
+  const exitCode = kind === 'test' ? change.input.exitCode : undefined;
   const passed = kind === 'ok' || exitCode === 0;
   const pins = item.how === 'review' ? reviewPinsForRun(db, caller.runId, item.id) : [];
   if (passed && item.how === 'review' && (caller.role !== 'worker' || !pins.length))
     throw new Problem(PROBLEM_CODE.forbidden, 'Only a member assigned this item in a review request can send OK');
   if (exitCode !== undefined && item.how !== 'test' || exitCode === undefined && passed && item.how === 'test')
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Send test results with checklist test or checklist result');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Send test results with task checklist test');
   if (api && (input.version === undefined || input.generation === undefined))
     throw new Problem(PROBLEM_CODE.invalidInput, 'Send the item version and generation at the start of the check');
   if ((input.version === undefined) !== (input.generation === undefined))
@@ -210,7 +209,7 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     const task = checklistTask(db, taskId, true);
     const { input } = change;
     const at = now(), run = caller.runId;
-    const because = change.kind === 'drop' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
+    const because = change.kind === 'exclude' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
     const events = eventsOf(db, task.uuid);
     const items = checklistItems(events);
     if (change.kind === 'add') {
@@ -246,7 +245,7 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     const identity = { item: checklistNumber(item.id), at, run, because };
     const current = { version: item.version, generation: item.generation };
     let event: NewChecklistEvent;
-    if (change.kind === 'drop') {
+    if (change.kind === 'exclude') {
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'Checklist item is already excluded');
       const added = events.find(event => event.kind === 'added' && event.item === identity.item)!;
       const approval = instructionSource(db, because);

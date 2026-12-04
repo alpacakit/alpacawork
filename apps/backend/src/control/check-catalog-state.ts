@@ -83,7 +83,8 @@ export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typ
 }
 
 export function storedCheck(entry: Entry, definition: Definition, catalogRevision: number): CatalogCheck {
-  return { ...definition, id: entry.id, project: entry.scope.id, revision: entry.revision, catalogRevision };
+  const { from, ...rest } = definition;
+  return { ...rest, sourceTasks: from, id: entry.id, project: entry.scope.id, revision: entry.revision, catalogRevision };
 }
 
 export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
