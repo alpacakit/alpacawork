@@ -111,7 +111,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
 - When deploy is run from an execution environment that has no terminal, it changes nothing and returns the plan and a confirmation value. Read the plan (the destination, and the current version → the version to be installed), then run the same command with the confirmation value added.
 - On a machine that already has an installation, running `alpacawork setup` with no value to change acts as a switch to the version installed with npm (if the npm version is the older one, it goes back to the older version). Do not use it to update.
 - An update overwrites installed skills that are still bundled (alpacawork, alpacawork-betterquality and, where installed, alpacawork-modelpickoptimizer) with those of the new version. Existing private add-ons are kept unchanged. Edits made by hand are lost, so write the user's preferences in the project policy instead of rewriting the skills.
-- A version that changes the database or the contract with Runs refuses to switch while any Run is unfinished. Do not cut running Runs short to get the update through; run the update again after they have ended on their own and their results have been taken in (to pause agents for an update, see ["Stopping for maintenance" in Coordinator](coordinator.md#stopping-for-maintenance)). Any other version switches without stopping the Runs that are running.
+- A version that changes the database or the contract with Runs refuses to switch while any Run is unfinished. Do not cut running Runs short to get the update through; run the update again after they have ended on their own and their results have been taken in (to pause agents for an update, see ["Stopping for maintenance" in Coordinator](coordinator/maintenance.md#stopping-for-maintenance)). Any other version switches without stopping the Runs that are running.
 - During the switch, the screen and writes are stopped. When it is over, tell the user to reload the screens they have open (if the version shown does not change after reloading, have them close every open screen and open it again).
 - If an update stops partway, or to go back to the previous version, read ["An update stopped partway"](troubleshoot.md#an-update-stopped-partway).
 
@@ -157,7 +157,7 @@ Keep coordinator registrations scoped to the clients you use for that role. Avoi
 
 ## What to ask first
 
-When creating a new project at the user's request, ask only about what is not yet decided, one item at a time, and write each answer where the table below says. First ask which folder to work in, then ask the rest in a way that also lets the user choose "decide later" or "leave it to you". For anything the user leaves to you, go on with the default. Do not ask for the project's summary; write it yourself from the answers (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)).
+When creating a new project at the user's request, ask only about what is not yet decided, one item at a time, and write each answer where the table below says. First ask which folder to work in, then ask the rest in a way that also lets the user choose "decide later" or "leave it to you". For anything the user leaves to you, go on with the default. Do not ask for the project's summary; write it yourself from the answers (["Turning a request into a task" in Coordinator](coordinator/tasks.md#turning-a-request-into-a-task)).
 
 | What to ask | Where to save it |
 |---|---|

@@ -7,6 +7,8 @@ description: Read before operating alpacawork, a tool for handing tasks to AI ag
 
 alpacawork records a tree of tasks and the owner and members of each task, and launches the agent that receives a request.
 
+Read this file and the file for your role whole when you start and again after the conversation is compacted. Read the other files when a row of a table names their moment, and keep using what you read until the conversation is compacted rather than reading it again. Read one file per command; if a read comes back cut short (a preview, or a note that the output was saved elsewhere), read the rest before you act on it.
+
 ## Open the skills for your next action
 
 Before your next action, select the matching rows. For each row, start with the skill specified by project policy for that purpose. When policy leaves the choice open, use the matching skill from your available skills list. Call the agent's skill tool or read the skill's `SKILL.md` before proceeding.
@@ -39,48 +41,35 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
+| Every role | When the result of a save is unknown; when you reach a milestone to record in History; before you treat a result as acceptable, ask a question or submit; when you keep records for an installed add-on | [Saving, recording and checking results](references/records.md) |
 | Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back, or get an answer that changes the direction | [Checklists](references/checklist.md) |
+| Every role | When the user asks you to open the screen, or to stop, start or restart alpacawork; when you open the screen yourself to check something | [Opening the screen and starting or stopping alpacawork](references/screen.md) |
+| Every role | When you look for the command for what you want to do | [Commands by purpose](references/commands.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
+
+## Checklist for each moment
+
+- **Before a write you may need to check later** (a creation and the like): give it `--op-id` from the start (["Reading and writing"](#reading-and-writing)).
+- **At a milestone** (a result became usable, a decision is needed or was made, the direction or the estimate changed substantially, a problem, an action with outside effects): record it; a member records only what cannot wait for the owner's reply and returns the rest in its final reply (["Recording work"](references/records.md#recording-work)).
+- **Before you treat a result as acceptable, ask a question or submit**: check it against the request (["Checking a result against the request"](references/records.md#checking-a-result-against-the-request)) and open the skills for that action ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
+- **Before you return**: stop what you started temporarily (["Guardrails"](#guardrails)).
 
 ## Terms and relationships
 
 - In this skill, "parent" means the owner of the parent task, and "child" means a child task. A member is not a child. For a top task (a task directly under a project), the coordinator or a person holds the parent's role (assigning an owner, handing over to another, releasing one, requesting work, and stopping Runs).
-- When this skill says only "accept" or "acceptance", it means that the user accepts a result that is awaiting review.
+- An unqualified "accept" or "acceptance" in this skill means the user accepts a result awaiting review.
 - The requester is the user for a top task the user asked for, and the parent for a child. Even for a child, the requester is the user while a request the user made directly to that child is still open. The requester is where returns, urgent notes and failures go, and the server decides who it is. The recipient of a question is separate from the requester: it is fixed by the explicit choice made when the question is asked.
-- A Run that alpacawork launched does not use the agent's own subagent feature (Claude Code's Agent tool, Codex's `spawn_agent` and the like) unless the project policy allows it: a subagent's work does not appear on the screen as an agent of its own, and its usage is counted as the caller's. The default launch options turn it off where the agent has an option for it (["Agents" in Configuration](references/config.md#agents-agents)). For help from another AI, an owner places a member or makes a child (["Choosing who does the work" in Owner](references/owner.md#choosing-who-does-the-work)), the coordinator asks through a task (["Delegating a one-off job" in Coordinator](references/coordinator.md#delegating-a-one-off-job)), and a member says what it needs in its final reply.
+- A Run that alpacawork launched does not use the agent's own subagent feature (Claude Code's Agent tool, Codex's `spawn_agent` and the like) unless the project policy allows it: a subagent's work does not appear on the screen as an agent of its own, and its usage is counted as the caller's. The default launch options turn it off where the agent has an option for it (["Agents" in Configuration](references/config.md#agents-agents)). For help from another AI, an owner places a member or makes a child (["Choosing who does the work" in Owner](references/owner.md#choosing-who-does-the-work)), the coordinator asks through a task (["Delegating a one-off job" in Coordinator](references/coordinator/tasks.md#delegating-a-one-off-job)), and a member says what it needs in its final reply.
 - Instructions to a member (`member`) always go through the owner, so that exactly one party receives the member's result and the member does not get conflicting instructions.
 
 ## Commands
 
-- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before running a command, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. The table below maps what you do to the command (each command's `-h` has the description).
-
-| What you do | Command |
-|---|---|
-| Create a task | `task new` |
-| Read a task | `task get` |
-| Change a title or field values | `task update` |
-| See the tree or search for tasks | `task list` |
-| Set or clear dependencies (tasks that must finish first) | `dependency set --task X --after Y,Z`, `dependency clear --task X` |
-| Move a task | `task move` |
-| Request work | `task request` |
-| Answer a question | `task answer` |
-| Judge a result or accept a review | `task decide` |
-| Report a state, ask a question, stop a task, or put a task on hold | `task report` |
-| Record (including urgent notes) | `task comment` |
-| Read the returns and notices that arrived | `task returns` |
-| Assign, hand over or release an agent | `agent assign`, `agent handover`, `agent release` |
-| List unfinished Runs | `run list` |
-| Read a Run's result or stop a Run | `run get`, `run stop` |
-| Read or change personal settings (such as the language for the user) | `settings get`, `settings set` |
-| Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
-| Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
-| Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
+- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before running a command, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. [Commands by purpose](references/commands.md) maps what you do to the command (each command's `-h` has the description).
 
 ## Projects and fields
 
 - A project is a task of kind project (with a P number), and projects can be nested. A task's parent is either a task in the same project or that project itself. An agent (a Run) reads and writes only inside the project it belongs to.
-- For records shared across Runs of an installed alpacawork add-on, use the project's `addons/<add-on name>/` folder with `task file get/put --task <project ID>`. Read the record before resuming the work, and pass its SHA-256 as `--expected-digest` on replacement.
 - In this skill, "field" is the CLI's field, "value" is its content, and "snapshot" is the whole set of a task's values at one point in time.
 
 ## When you start or resume
@@ -96,36 +85,16 @@ Besides the file for your role, read the following according to the situation.
 - A read result is partial when it contains `errors`, or when it has omissions (`omitted`) or is cut off at a limit. Do not read missing information (for example an empty list of Runs) as "none" or "not running"; treat it as unverified.
 - The Run list of `task get --runs <count>` is `runs` at the top level of the response, not `task.runs`. The count you give covers only the latest Runs of that task itself; for the unfinished Runs of a task and the tasks below it, read `run list --under <ID>` once.
 - Other conversations can also read the latest version and write. With a write, pass the hash you read (and the revision when required). It is the mark that you "read the latest and decided on it". If the write is refused for a conflict (`conflict`), read again and decide again. Do not just attach a new hash without reading again.
-- A write's reply carries the task as the write left it: take the next write's hash (and, after `agent assign` or `agent handover`, the placement revision) from it, as the first request after an assignment does. If no reply arrived, follow "When a save is uncertain" below. Read again after a conflict, once a Run may have started or ended on the task (either changes the hash), and before a request to a placement that already has Runs ([request.md](references/request.md)).
+- A write's reply carries the task as the write left it: take the next write's hash (and, after `agent assign` or `agent handover`, the placement revision) from it, as the first request after an assignment does. If no reply arrived, follow ["When a save is uncertain"](references/records.md#when-a-save-is-uncertain). Read again after a conflict, once a Run may have started or ended on the task (either changes the hash), and before a request to a placement that already has Runs ([request.md](references/request.md)).
 - `request_accepted` from `task request` means accepted, not started. Whether its Run (`outcome.request.runId`) started takes one read (`run list` or `task get --runs`; `queued` has not), and a `pending` result from `run get` tells neither.
-
-## When a save is uncertain
-
-- When you do not know the result of a save, check it with the ID and the check command in the failure's `error.detail.operation`. Even when you have to resend, use the same Run, the same ID and the same original input (text, hash, file bytes, credentials). Do not swap in the latest hash or text, and do not blindly retry with a new ID. A committed result from `operation get` does not by itself tell you whether the original input matched.
 - For a creation or another write that you may need to check later, specify `--op-id` from the start. When you do not know the ID, look in the task, the tree, History, files and config for whether the intended result exists; if that is unclear, report that the save is uncertain.
-
-## Recording work
-
-- History is where the user follows the course of the work afterwards. Record only milestones: a result became usable (it was merged into main, or a sample is ready); a decision is needed or was made; the direction or the estimate changed substantially; a problem occurred; an action with outside effects was taken (a push, a production swap and the like). Do not record what is only a step along the way (running tests, reading something back, tidying up, asking for a review). At a milestone that makes an earlier record out of date, whoever caused it writes the new record.
-- A record is a title and a short description that the user reads like a report ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
-- A member's result stays in the Run as its final reply (`run get`), and History shows it with the Request that asked for it, so do not copy it into a record. A member records only changes that cannot wait for the owner's reply (a merge into main, an action with outside effects, an incident that may lose data); the owner sums up the rest at milestones.
-- Record a milestone that changes the state in the title and description of `task report --state`. Record a milestone that does not change the state (a push after a merge, a production swap and the like) with `task comment` (who may write, and on which tasks, is in Access in `task comment -h`). A record wakes no one. Only a record that the task's owner marks `--urgent` wakes the parent at once, and only when the requester is the parent (when the requester is the user, it is refused).
-
-## Checking a result against the request
-
-- Before treating a result as acceptable, asking a question or submitting, check the user's original words and what was agreed afterwards against the task's values, the Run results (`run get`), the report for each condition and "Running processes", and verify that the outcome the user wanted has come about in the original situation. Do not count having found part of the cause, or the build approach having worked, as meeting the requirement, and do not turn a shortfall into a question of whether to adopt some other result. Distinguish the result statuses (`present`, `pending`, `missing`, `too_large`, `unreadable`), and do not treat something that is not there as an empty result. Check that nothing temporary remains, and that anything permanent is what was intended as a result.
-- Read the recorded results of each item with `task checklist get --task <ID>` and separate OK, NG and unchecked before describing what passed. Present deliverables and evidence separately. Do not report an unchecked item as met, and do not send OK for what you have not checked.
 
 ## Guardrails
 
 - Do not operate alpacawork with the Run mark (environment variables such as `ALPACAWORK_RUN`) removed or rewritten. alpacawork decides who performed an operation from this mark. Remove it for a test only when pointing at a test workspace.
 - Do not reopen, in the desktop app or the agent's CLI, a conversation that alpacawork manages.
-- When the user asks you to open the screen, run `alpacawork open`. It opens the screen in this PC's browser for the user, or prints the URL and what to do where no browser can be opened; tell the user the URL, and the printed instruction when there is one.
-- When the user asks you to stop, start or restart alpacawork on this PC, run `alpacawork stop`, `alpacawork start` or `alpacawork restart`. Inside a Run (the screen's coordinator included) they are refused; there, tell the user to type the command in a terminal or to ask Claude Code or Codex opened outside alpacawork.
-- When you open the alpacawork screen yourself to check something, add `?agent=1` to the URL. Without it, the task you open is marked as read for the person, who then misses what is new.
 - Do not put files, worktrees or temporary files in the workspace root. The root is where alpacawork keeps its records, and it is also the launch directory of a Run started without `--cwd` in a project that has no code location. A relative path resolves against the Run's launch directory, so use an absolute path in your work location for writes.
-- Before you return, stop anything long-running that you started temporarily for the work (a server for checking or showing something, a watcher, a check running in the background, a temporary environment and the like), using the PID you recorded yourself. You do not wake by yourself after returning, so if you leave it, no one stops it. Finding it by name and stopping it catches other Runs as well.
-- When you start something temporary, decide when it ends and start it in a form that stops by itself at that time, so that it does not remain even if you forget to stop it.
+- Before you return, stop anything long-running that you started temporarily for the work (a server for checking or showing something, a watcher, a check running in the background, a temporary environment and the like), using the PID you recorded yourself. You do not wake by yourself after returning, so if you leave it, no one stops it. Finding it by name and stopping it catches other Runs as well. Start it in a form that stops by itself at a time you decide, so that it does not remain even if you forget.
 - Stop temporary things even when you want to keep them to show a person or to use later. Write the steps to start them again (command and location) in a file in the task folder and link to it from the deliverables. For a sample to show the user, ask that task's owner with `task request` to start it with a set end time, and to stop it once the user has finished looking (the coordinator does not start one).
 - Do not stop permanent things that keep running as the task's result (when the job is to start a production server or an always-on service). Distinguish them from temporary things and state, as a deliverable, what is running, where, and how to stop it: the owner writes this in the "Running processes" field (or, if the task has no such field, in the "Notes" field), and a member writes it in its final reply and returns it to the owner.
 - If you are an owner or a member, do not end your reply while something that takes time (tests, a build and the like) is still running in the background. Ending the reply ends the Run, and you do not wake by yourself. Wait until it finishes, then return.
@@ -136,7 +105,6 @@ Besides the file for your role, read the following according to the situation.
 - Owners and members get the project policy in their launch prompt as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
 - In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name), and the first line of "Request" says who wrote it. The user's words quoted in an AI's instructions count as the user's words.
-- For how project policy selects skills and what to do with an empty policy, see [Open the skills for your next action](#open-the-skills-for-your-next-action).
 
 ## Approval defaults
 
