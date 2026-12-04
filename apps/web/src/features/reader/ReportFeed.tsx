@@ -11,7 +11,7 @@ import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
-import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
+import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -1064,10 +1064,11 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
-    // reference of the row (those are counted to mark the one followed on Back), so it shifts none of them.
+    // reference of the row (those are counted to mark the one followed on Back), so it shifts none of them, and Back
+    // from it marks none (followAway).
     return <div key={to} data-folded-report={isOpen ? head : undefined} data-slip-records={records.map(each => each.key).join(" ")} data-history-keep={isOpen ? records.map(each => each.key).join(" ") : undefined} className="w-full">
       <ReplySlip task={to} answer={rows.some(carriesAnswer)} open={isOpen} onToggle={() => onToggle(records.map(each => each.key), isOpen)}
-        onOpen={to !== task.id ? () => context.onFollow(to) : undefined}>
+        onOpen={to !== task.id ? () => followAway(() => context.onFollow(to)) : undefined}>
         {told.length > 0 && told.map((each, at) => <div key={each.key} data-folded-report={each.key === head ? undefined : each.key} className={at ? "mt-3 border-t border-rule pt-3" : undefined}>
           <RecordBody report={each} {...context} copy /></div>)}</ReplySlip></div>;
   })}</div>;
