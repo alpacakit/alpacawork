@@ -8,6 +8,8 @@ import { api } from "@/data/resources";
 import { beforeWork } from "@/domain/before-work";
 import { crewOf } from "@/domain/people";
 import { useCoarsePointer } from "@/lib/input-capabilities";
+import { useAppGuideAvailable } from "@/lib/desktop-app";
+import { desktopShell } from "@/lib/desktop-shell";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
 import { useDialogStore } from "@/state/dialog-store";
@@ -173,7 +175,11 @@ export function useServerState(ids: readonly string[], byId: ReadonlyMap<string,
  * the app's one rule for a phone's layout), none on a narrow one with a pointer. A computer's guide begun elsewhere keeps
  * its stage as it is, so it goes on once the screen is opened on a computer; on a phone the welcome says so (Welcome).
  */
-export const useGuideScreen = (): GuideScreen | null => guideScreen(useNarrow(), useCoarsePointer());
+export function useGuideScreen(): GuideScreen | null {
+  const narrow = useNarrow();
+  const coarse = useCoarsePointer();
+  return guideScreen(narrow, coarse && !desktopShell());
+}
 
 /** This browser's guide of a screen while it goes on; null when it never started or is over (then nothing else is read for it). */
 export const useGoingGuide = (screen: GuideScreen): GoingStage | null => going(useDeviceValue(guideStages[screen]));
@@ -250,8 +256,7 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   found.current = foundDraft(stage, JSON.stringify(doc), found.current);
   const drafting = hasContent(doc) && !found.current?.same;
   const labelled = inlines(doc).some(node => node.type === "taskLabel");
-  // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
-  const apps = !useCoarsePointer();
+  const apps = useAppGuideAvailable();
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(screen, reads.has("push"));
   const seen = useMemo(() => new Set(stage.seen), [stage]);

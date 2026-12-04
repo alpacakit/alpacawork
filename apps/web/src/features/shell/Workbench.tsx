@@ -52,6 +52,7 @@ const subscribeReaderGeometry = (notify: () => void) => {
 };
 const canFitDock = () => innerWidth >= MIN_DOCK_VIEWPORT_WIDTH;
 const viewportWidth = () => innerWidth;
+const noDockedWidth = () => null;
 const readerOverlaps = () => {
   const width = fitReaderWidth(readerWidth.get(), innerWidth);
   return width > readerListReservation(width, innerWidth);
@@ -216,7 +217,9 @@ function useReaderOpen() {
 function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
   docked: boolean; viewing: boolean; barHeight: number; barHidden: boolean; children: ReactNode;
 }) {
-  const screen = useSyncExternalStore(subscribeViewport, viewportWidth, viewportWidth);
+  // With no docked panel, its widths have no consumers. Keep the list's
+  // CSS layout independent of the frame's per-pixel React updates.
+  const screen = useSyncExternalStore(subscribeViewport, docked ? viewportWidth : noDockedWidth) ?? viewportWidth();
   const width = dockedWidth(useDeviceValue(readerWidth), screen, viewing);
   // While the reader's edge is held, the page keeps the geometry it had (what is laid out by it, the list first, keeps
   // its layout until let go) and only the reader takes the width the hand asks: a change of the page's variables restyles
@@ -225,11 +228,12 @@ function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
   const laidOut = useRef(width);
   if (!held) laidOut.current = width;
   useLayoutEffect(() => {
+    if (!held) return;
     // The window being resized: the docked reader, or else what a number of the analysis opens beside its charts.
     const reader = document.querySelector<HTMLElement>('aside[data-reader-mode="docked"]') ?? document.querySelector<HTMLElement>('aside[data-analysis-panel="docked"]');
-    if (held && reader) reader.style.width = `${width}px`;
+    if (reader) reader.style.width = `${width}px`;
     return () => { reader?.style.removeProperty("width"); };
-  }, [held, width, docked]);
+  }, [held, width]);
   const page = laidOut.current;
   // While a diff or a file stands beside the docked reader, the reader stands on the screen's left and it right of the
   // reader (readerBox, ViewerPanel, the reader's edge): this mark is the one place that says so.

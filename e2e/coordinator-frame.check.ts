@@ -1,6 +1,6 @@
 
 import type { Page } from '@playwright/test';
-import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts';
+import { test, expect, open, openCoordinator, settleMotion, writeCoordinator } from './fixtures.ts';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandFetch as fetch } from '../tests/helpers/command-fetch.ts';
@@ -12,6 +12,37 @@ test.use({ isolated: true, viewport: { width: 1280, height: 800 } });
 const panel = (page: Page) => page.locator('[data-coordinator-panel]');
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
 const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('alpacawork.coordinatorFrame') ?? 'null'));
+
+test('a wrapped input leaves the actions above it visible in the frame where it grows', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1&task=T2');
+  await writeCoordinator(page);
+  await settleMotion(page, undefined, true);
+  await expect(page.locator('[data-coordinator-fold-row]')).toBeVisible();
+
+  const sample = await page.locator('[data-coordinator-card]').evaluateHandle(card => {
+    const row = document.querySelector('[data-coordinator-fold-row]')!;
+    const height = card.getBoundingClientRect().height;
+    return { gap: new Promise<number>(resolve => {
+      const observer = new ResizeObserver(() => {
+        if (card.getBoundingClientRect().height <= height) return;
+        observer.disconnect();
+        // Sample after this frame's resize observers and before the next animation frame.
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.close();
+          channel.port2.close();
+          resolve(card.getBoundingClientRect().top - row.getBoundingClientRect().bottom);
+        };
+        channel.port2.postMessage(null);
+      });
+      observer.observe(card);
+    }) };
+  });
+  await page.keyboard.insertText('One more line expands the input. '.repeat(6));
+  expect(await sample.evaluate(({ gap }) => gap)).toBeGreaterThanOrEqual(0);
+  await sample.dispose();
+});
 
 test('by the keys alone: the grip moves it, Alt sizes it and opens the conversation, and the focus stays on the grip', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);

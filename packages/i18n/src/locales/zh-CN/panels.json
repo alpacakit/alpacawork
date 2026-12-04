@@ -361,7 +361,8 @@
     "title": "推送通知",
     "unsubscribe": "停止在此设备上接收",
     "unsubscribeFailed": "无法停止此设备上的通知",
-    "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
+    "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。",
+    "unsupportedDesktop": "此桌面应用无法接收推送通知。"
   },
   "settings": {
     "apps": {
@@ -406,6 +407,13 @@
       "vpnLink": "获取 Tailscale（示例）",
       "vpnTitle": "在电脑和手机上安装 VPN 应用",
       "vpnWindows": "在 Windows 上，请安装到 Windows 本身，而不是 Ubuntu（WSL）里。"
+    },
+    "desktopConnection": {
+      "change": "更改服务器 URL",
+      "label": "连接",
+      "openFailed": "无法打开连接设置。请重试。",
+      "serverUpdate": "服务器更新",
+      "serverVersion": "服务器 {{version}}"
     },
     "discard": "放弃更改",
     "down": "下移",

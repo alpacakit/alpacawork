@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
 import { readerEdgeHeld } from "@/state/screen-settings";
@@ -152,7 +152,8 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   }, [expanded]);
   // One owner measures the two actual surfaces and publishes all geometry derived from them. Position-only changes
   // are measured after a committed layout; size changes between commits come from ResizeObserver, not a frame loop.
-  const placeFoot = () => {
+  const placementFrame = useRef<number | null>(null);
+  const placeFoot = useEffectEvent(() => {
     const element = card.current, root = document.documentElement.style;
     if (!element || own) {
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
@@ -338,6 +339,10 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
       setLength(entrance.current.style, "--coordinator-width", inputBox.width);
     }
     if (sheet) setLength(sheet.style, "--coordinator-panel-room", room);
+  });
+  const cancelPlacement = () => {
+    if (placementFrame.current !== null) cancelAnimationFrame(placementFrame.current);
+    placementFrame.current = null;
   };
   // What the foot is: the conversation open over it or not, its line or its input, in this window or its own. When that
   // changes and what stands over the foot is put somewhere else at once (not carried there by a reshape under way), it
@@ -349,6 +354,7 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     const before = root.getPropertyValue("--coordinator-dock");
+    cancelPlacement();
     placeFoot();
     if (wasFootState.current === footState) return;
     wasFootState.current = footState;
@@ -363,13 +369,34 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   useEffect(() => {
     const element = card.current;
     if (!element || own) return;
-    const observer = watch.current = new ResizeObserver(placeFoot);
+    // The window and visual viewport can both report the same resize.
+    const schedulePlacement = () => {
+      if (placementFrame.current !== null) return;
+      placementFrame.current = requestAnimationFrame(() => {
+        placementFrame.current = null;
+        placeFoot();
+      });
+    };
+    // A growing input or a dragged panel must keep its neighbors clear in
+    // the frame being painted. Its measurement also covers a pending resize.
+    const observer = watch.current = new ResizeObserver(() => {
+      cancelPlacement();
+      placeFoot();
+    });
     observer.observe(element); if (panel.current) observer.observe(panel.current);
     // The panels docked beside it bound its working room (watched as placeFoot finds them); the keyboard coming up, its foot.
     watched.current = docked();
     for (const each of watched.current) observer.observe(each);
-    addEventListener("resize", placeFoot); window.visualViewport?.addEventListener("resize", placeFoot);
-    return () => { observer.disconnect(); watch.current = null; watched.current = []; removeEventListener("resize", placeFoot); window.visualViewport?.removeEventListener("resize", placeFoot); };
+    addEventListener("resize", schedulePlacement);
+    window.visualViewport?.addEventListener("resize", schedulePlacement);
+    return () => {
+      cancelPlacement();
+      observer.disconnect();
+      watch.current = null;
+      watched.current = [];
+      removeEventListener("resize", schedulePlacement);
+      window.visualViewport?.removeEventListener("resize", schedulePlacement);
+    };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [own, shown, expanded, narrow, selectedTask, bar]);
   // The hand on the frame (frame-hand.tsx): it asks, and the frame drawn follows (placeFoot).

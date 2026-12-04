@@ -1,0 +1,139 @@
+//! The desktop app's server preference and local discovery.
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+use serde::Deserialize;
+use url::Url;
+
+use crate::address;
+
+pub struct Connection {
+    file: PathBuf,
+}
+
+impl Connection {
+    pub fn new(config_dir: &Path) -> Self {
+        Self {
+            file: config_dir.join("server-url"),
+        }
+    }
+
+    pub fn load(&self) -> io::Result<Option<Url>> {
+        match fs::read_to_string(&self.file) {
+            Ok(value) => address::parse(&value)
+                .map(Some)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn save(&self, url: Option<&Url>) -> io::Result<()> {
+        let Some(url) = url else {
+            return match fs::remove_file(&self.file) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            };
+        };
+        let dir = self
+            .file
+            .parent()
+            .expect("the settings file has a directory");
+        fs::create_dir_all(dir)?;
+        let mut pending = tempfile::NamedTempFile::new_in(dir)?;
+        writeln!(pending, "{url}")?;
+        pending.as_file().sync_all()?;
+        pending.persist(&self.file)?;
+        Ok(())
+    }
+}
+
+/// The backend owns workspace selection and verifies the listener against the
+/// record it wrote when the process bound its actual port.
+pub fn discover_local() -> Option<Url> {
+    let inherited = env::var_os("PATH").unwrap_or_default();
+    // Desktop launchers can omit the user's bin directory from PATH. Ignore
+    // relative entries so opening the app in a workspace cannot select its code.
+    let mut paths: Vec<_> = env::split_paths(&inherited)
+        .filter(|path| path.is_absolute())
+        .collect();
+    if let Some(home) = env::home_dir() {
+        paths.push(home.join(".local/bin"));
+    }
+    let output = Command::new("alpacawork")
+        .args(["backend", "workspace", "url"])
+        .env("PATH", env::join_paths(paths).ok()?)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    local_url(&output.stdout)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceUrl {
+    status: String,
+    local_url: Option<String>,
+}
+
+fn local_url(output: &[u8]) -> Option<Url> {
+    let result: WorkspaceUrl = serde_json::from_slice(output).ok()?;
+    if result.status != "serving" {
+        return None;
+    }
+    let url = address::parse(&result.local_url?).ok()?;
+    (url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none())
+    .then_some(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearing_a_saved_address_restores_automatic_discovery() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = dir.path().join("config");
+        let connection = Connection::new(&config);
+        assert_eq!(connection.load()?, None);
+
+        let remote = address::parse("https://work.example/").expect("valid server URL");
+        connection.save(Some(&remote))?;
+        assert_eq!(Connection::new(&config).load()?, Some(remote));
+
+        connection.save(None)?;
+        assert_eq!(Connection::new(&config).load()?, None);
+        connection.save(None)?;
+        Ok(())
+    }
+
+    #[test]
+    fn accepts_only_the_live_loopback_origin_reported_by_the_backend() {
+        assert_eq!(
+            local_url(
+                br#"{"status":"serving","localUrl":"http://127.0.0.1:49152/","publicUrl":null}"#
+            )
+            .as_ref()
+            .map(Url::as_str),
+            Some("http://127.0.0.1:49152/")
+        );
+        for output in [
+            r#"{"status":"unavailable","localUrl":null}"#,
+            r#"{"status":"unverified","localUrl":"http://127.0.0.1:49152/"}"#,
+            r#"{"status":"serving","localUrl":"http://work.example:49152/"}"#,
+            r#"{"status":"serving","localUrl":"http://127.0.0.1:49152/other"}"#,
+            "unexpected output",
+        ] {
+            assert_eq!(local_url(output.as_bytes()), None);
+        }
+    }
+}

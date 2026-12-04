@@ -55,6 +55,13 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-cont
   --coordinator-dock: initial;
   --sheet-cover: initial;
 }
+/* The workbench sizes the reader, the list scroller and the adjacent viewer.
+   Their contents lay out against those boxes, without inheriting the window geometry. */
+[data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
+  --window-fit: initial;
+  --window-reserve: initial;
+  --strip-hidden: initial;
+}
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */
 @property --coordinator-input-top { syntax: "<length>"; inherits: false; initial-value: 0px; }

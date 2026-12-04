@@ -15,3 +15,6 @@ apps/backend/public/
 .alpacawork/
 scratchpad/
 
+
+# Rust build output (Cargo workspace at the repository root)
+/target/

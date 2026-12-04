@@ -5,6 +5,7 @@ import { useWorked } from "@/components/ui/copy-button";
 import { Icon, shareIcon } from "@/components/ui/icon";
 import { TAB, TabLabel } from "@/components/ui/tabs";
 import { TextMark } from "@/components/ui/text-mark";
+import { desktopShell } from "@/lib/desktop-shell";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 import { srgb } from "@/lib/mermaid-colors";
 import { carry } from "@/lib/motion";
@@ -145,8 +146,9 @@ const LEAD_SECONDS = 3;
  */
 function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leaving; card: RefObject<HTMLElement | null>; done: () => void }) {
   const { t } = useTranslation("analysis");
+  const desktop = !!desktopShell();
   const [left, setLeft] = useState(LEAD_SECONDS);
-  const [phase, setPhase] = useState<"counting" | "byHand" | "opened">("counting");
+  const [phase, setPhase] = useState<"counting" | "byHand" | "opened">(desktop ? "byHand" : "counting");
   const counting = phase === "counting" && (picture === "copied" || picture === "saved");
   const open = () => {
     const tab = window.open(url, "_blank");
@@ -167,6 +169,7 @@ function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leav
   const said = picture === "copied" ? t("card.postCopied", { name: to.name }) : picture === "saved" ? t("card.postSave", { name: to.name })
     : picture === "lost" ? t("card.drawFailed") : t("card.postPreparing");
   const quiet = "rounded-sm px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-ink narrow:min-h-10 narrow:px-3";
+  const postAction = "me-auto rounded-sm bg-scrim px-3 py-1 text-xs font-semibold text-paper dark:bg-paper dark:text-scrim narrow:min-h-10";
   // The time left runs down as a line along the foot of the box, so the words and the two ways keep one line even on a
   // phone. Only what became of the picture is read out; the seconds are not read each time they change.
   return <div className="relative mt-3 grid gap-1.5 overflow-hidden rounded-md border border-line px-3 pt-2.5 pb-2">
@@ -174,8 +177,10 @@ function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leav
       {picture === "copied" ? <TextMark><CopiedMark picture={card} className="size-4" /></TextMark>
         : picture === "saved" ? <TextMark><Icon name="check" className="size-4 flex-none" /></TextMark> : null}<span>{said}</span></p>
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-      {phase === "byHand" && picture !== null
-        ? <button type="button" onClick={open} className="me-auto rounded-sm bg-scrim px-3 py-1 text-xs font-semibold text-paper dark:bg-paper dark:text-scrim narrow:min-h-10">{t("card.postOpen", { name: to.name })}</button>
+      {phase === "byHand"
+        ? picture !== null && (desktop
+          ? <a href={url} target="_blank" rel="noreferrer" onClick={() => setPhase("opened")} className={postAction}>{t("card.postOpen", { name: to.name })}</a>
+          : <button type="button" onClick={open} className={postAction}>{t("card.postOpen", { name: to.name })}</button>)
         : phase === "opened" ? <span className="me-auto" />
           : <>
             <span aria-hidden className="me-auto text-xs text-muted tabular-nums">{t("card.postOpensIn", { name: to.name, count: Math.max(left, 1) })}</span>
