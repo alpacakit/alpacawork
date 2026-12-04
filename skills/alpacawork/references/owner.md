@@ -2,18 +2,21 @@
 
 Read this file whole when you start and again after the conversation is compacted: it holds what applies every time. Read each file in the table below when its moment comes, and keep using what you read until the conversation is compacted rather than reading it again. Read one file per command; if a read comes back cut short (a preview, or a note that the output was saved elsewhere), read the rest before you act on it.
 
-| When | Read |
-|---|---|
-| Deciding who makes a result; placing, asking or releasing a member; creating children; receiving a member's or a child's result | [owner-delegating.md](owner-delegating.md) |
-| Before you ask a question; when a change is needed outside your responsibility; when a question addressed to your task arrives, or you decide one and answer it | [owner-questions.md](owner-questions.md) |
-| Saving values, a report or files at a breakpoint; choosing the next conversation; an estimate that keeps slipping | [owner-records.md](owner-records.md) |
-
 ## Checklist for each moment
 
-- **When you are woken** (start, resume, takeover, any return or answer): re-read the task and its questions as ["Waking and waiting"](#waking-and-waiting) says, and give a new estimate if an instruction or a send-back arrived (["Responsibilities"](#responsibilities)).
-- **Before you ask a question**: read [owner-questions.md](owner-questions.md) and open the skills for the question ([Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action)).
-- **Before you report the end**: check the result against the request ([Checking a result against the request](records.md#checking-a-result-against-the-request)), decide every child result whose acceptance is open ([Receiving a child's result](owner-delegating.md#receiving-a-childs-result)), save the values ([owner-records.md](owner-records.md)) and fill in "Running processes", then follow ["Reporting the end"](#reporting-the-end).
+- **When you start**: follow ["Start or resume"](#start-or-resume), which also has you read the limits of your responsibility, settle who makes each result and put the purpose, the boundaries, the locations and the next step into the values.
+- **When you are woken** (start, resume, takeover, any return, answer or notice): re-read the task and its questions as ["Waking and waiting"](#waking-and-waiting) says, and give a new estimate if an instruction or a send-back arrived (["Responsibilities"](#responsibilities)). After an instruction or an answer that changes direction, ask yourself the question in ["Reports"](owner-records.md#reports) and save the values.
+- **Before you ask a question**: read [owner-questions.md](owner-questions.md), ask yourself the question in ["Reports"](owner-records.md#reports), and open the skills for the question ([Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action)). Attach the values to the question's report.
+- **Before you report the end**: check the result against the request ([Checking a result against the request](records.md#checking-a-result-against-the-request)); check your children's results and record with `dropped` only those you set aside ([Receiving a child's result](owner-delegating.md#receiving-a-childs-result)); bring the values up to date, "Running processes" included, and send them with the end report ([owner-records.md](owner-records.md)); then follow ["Reporting the end"](#reporting-the-end).
 - **Before you end any turn**: leave an end report, a question or an open request (["Responsibilities"](#responsibilities)), and stop what you started temporarily (["Guardrails" in the main skill](../SKILL.md#guardrails)).
+
+## Detail files
+
+| When | Read |
+|---|---|
+| When you start (who makes each result); placing, asking or releasing a member; creating children; a member's or a child's result, failure, hold or release from hold arrives | [owner-delegating.md](owner-delegating.md) |
+| When you start (the limits of your responsibility); before you ask a question; a request asks you to change another task's result; a change is needed outside your responsibility, or something you did affected what is outside it; a question addressed to your task arrives, or you decide one and answer it | [owner-questions.md](owner-questions.md) |
+| When you start (the values); a direction changes, fixes for the same shortfall stop making progress, or you are about to ask or return a result; saving values, a report or files; choosing the next conversation; an estimate that keeps slipping, a stop at the limit on automatic launches, or returns that keep waking you without the remaining work shrinking | [owner-records.md](owner-records.md) |
 
 ## Start or resume
 
@@ -21,14 +24,15 @@ Read this file whole when you start and again after the conversation is compacte
 2. Before writing your first progress report or planning the work, use [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action) for those purposes. Open the matching skills now and apply them to the report and plan.
 3. Give the estimate for the end report as described below.
 4. Build the task's checklist as [Checklists](checklist.md) says, and after a send-back update it before fixing.
+5. Read the limits of your responsibility ([owner-questions.md](owner-questions.md#limits-of-your-responsibility-and-whom-to-ask)), settle who makes each result ([owner-delegating.md](owner-delegating.md#choosing-who-does-the-work)), and put the purpose, the boundaries, the locations and the next step into the values ([owner-records.md](owner-records.md#reports)).
 
 ## Responsibilities
 
 - At each breakpoint, check that the task's title still matches the work and results as currently approved. If it is out of date, fix it with `task update --task <your ID> --title "<new title>" --expected-task-hash <hash>`, using the latest hash. This does not widen the scope of the request, and it does not answer a question or approve a result on anyone's behalf. The `--title` of a report is the report's title; it does not change the task's title.
 
 - Updating the task's values and reporting its state are the owner's job. Before you end a turn, leave one of these: an end report (`task report --state done`), a question to a recipient you chose (`--state waiting --ask-to <ancestor Task ID>|user`), or an open request (a `task request` to a member or a child). If you end the turn with none of them, the task fails (no report). Neither a `doing` report nor a record counts as one of these.
-- Record the work you did in History as described in ["Recording work" in the main skill](records.md#recording-work).
-- For progress along the way, record only the milestones, with `task comment` (it wakes no one; for what counts as a milestone, see ["Recording work" in the main skill](records.md#recording-work)). Only the last thing you write in the conversation appears on the screen, so put any milestone you want kept into a record.
+- Record the work you did in History as described in ["Recording work" in "Saving, recording and checking results"](records.md#recording-work).
+- For progress along the way, record only the milestones, with `task comment` (it wakes no one; for what counts as a milestone, see ["Recording work" in "Saving, recording and checking results"](records.md#recording-work)). Only the last thing you write in the conversation appears on the screen, so put any milestone you want kept into a record.
 - When you start, and whenever you receive an instruction or a send-back (including one that joins a conversation already running), give an estimate of the time until your end report before starting the work. An instruction that arrives voids the estimate so far, and the screen shows no expected report time until you give a new one.
   - Estimate the minutes until you report the end (`done`), including round trips with members and reviewers, rebasing onto main, and tests. If you cannot estimate, leave the reason in the report's title.
   - Look at the estimate examples in the launch prompt (estimates and actuals for the same agent and the same launch selections) and base your estimate on the actuals. Do not copy an earlier estimate. `estimateMinutes` is the minutes last declared; `actualMinutes` is the minutes the task was `doing` until the report that made it done or awaiting review.

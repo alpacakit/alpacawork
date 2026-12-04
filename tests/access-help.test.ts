@@ -115,7 +115,7 @@ test('skill routes execution to generated Access instead of another permission t
   const skill = readFileSync(new URL('../skills/alpacawork/SKILL.md', import.meta.url), 'utf8');
   // Checked by command names, not by the skill's wording, so the skill can be reworded or translated.
   assert.match(skill, /alpacawork <group> <verb> -h.*Access/);
-  const coordinator = readFileSync(new URL('../skills/alpacawork/references/coordinator-tasks.md', import.meta.url), 'utf8');
+  const coordinator = readFileSync(new URL('../skills/alpacawork/references/coordinator.md', import.meta.url), 'utf8');
   assert.match(coordinator, /task report -h.*task request -h/);
 });
 

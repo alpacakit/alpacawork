@@ -14,7 +14,7 @@ Clear away accumulated information and keep the tree easy to read. An owner does
 
 ## Tending the tree
 
-Archiving, restoring and deleting can be done by a person, or by the coordinator quoting the user's words (deleting requires a quote from the user's current message; see ["Authority" in coordinator.md](coordinator-tasks.md#authority)). alpacawork works even if none of them is ever done.
+Archiving, restoring and deleting can be done by a person, or by the coordinator quoting the user's words (deleting requires a quote from the user's current message; see ["Authority" in coordinator.md](coordinator.md#authority)). alpacawork works even if none of them is ever done.
 
 - Ending placements: the placements of a finished task can be ended with `agent release` (see its `-h` for when a placement can be ended). Placement operations are possible only while the task is active, so finish them before archiving. If an owner releases a member, it does so before reporting the end.
 - Archive: archive finished work instead of deleting it. The files stay, the task leaves the tree, and `task restore` brings it back. A task can be archived only when it has no children (archived children included) and no unfinished Runs. In a finished branch, archive starting from the tasks that have no children, and leave the parent. A project can be archived even when it has children, as long as there is below it no task that is in progress, waiting for a reply, failed or awaiting review (a task on hold in one of these states counts too), and no unfinished Run; what is below it then leaves the tree list (the state of each child does not change). An open request to an archived child returns to the requester as "closed".

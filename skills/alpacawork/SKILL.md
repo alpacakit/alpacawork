@@ -41,10 +41,17 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Every role | When the result of a save is unknown; when you record in History; before you treat a result as acceptable, ask a question or submit; when you keep an add-on's records in a project | [Saving, recording and checking results](references/records.md) |
+| Every role | When the result of a save is unknown; when you reach a milestone to record in History; before you treat a result as acceptable, ask a question or submit | [Saving, recording and checking results](references/records.md) |
 | Owner and member | When you start a task, send a check result, are named to review checklist items, or receive a send-back | [Checklists](references/checklist.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
+
+## Checklist for each moment
+
+- **Before a write you may need to check later** (a creation and the like): give it `--op-id` from the start (["Reading and writing"](#reading-and-writing)).
+- **At a milestone** (a result became usable, a decision is needed or was made, a problem, an action with outside effects): record it (["Recording work"](references/records.md#recording-work)).
+- **Before you treat a result as acceptable, ask a question or submit**: check it against the request (["Checking a result against the request"](references/records.md#checking-a-result-against-the-request)) and open the skills for that action ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
+- **Before you return**: stop what you started temporarily (["Guardrails"](#guardrails)).
 
 ## Terms and relationships
 
@@ -80,6 +87,12 @@ Besides the file for your role, read the following according to the situation.
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
 
+## Projects and fields
+
+- A project is a task of kind project (with a P number), and projects can be nested. A task's parent is either a task in the same project or that project itself. An agent (a Run) reads and writes only inside the project it belongs to.
+- For records shared across Runs of an installed alpacawork add-on, use the project's `addons/<add-on name>/` folder with `task file get/put --task <project ID>`. Read the record before resuming the work, and pass its SHA-256 as `--expected-digest` on replacement.
+- In this skill, "field" is the CLI's field, "value" is its content, and "snapshot" is the whole set of a task's values at one point in time.
+
 ## When you start or resume
 
 - The launch prompt of a new conversation contains the top task's "User instructions" (background; your scope is the part the request gives you), the full text of the request that arrived, the snapshot of your own task, the snapshot of the parent if the parent is a task, the project's policy chain, and a list of read commands (one-line commands that read records, such as `alpacawork task get …`). An owner also gets open work (open requests and returns not yet handled), carried-over items (things that arrived earlier and are not yet handled), and estimate examples.
@@ -95,6 +108,7 @@ Besides the file for your role, read the following according to the situation.
 - Other conversations can also read the latest version and write. With a write, pass the hash you read (and the revision when required). It is the mark that you "read the latest and decided on it". If the write is refused for a conflict (`conflict`), read again and decide again. Do not just attach a new hash without reading again.
 - A write's reply carries the task as the write left it: take the next write's hash (and, after `agent assign` or `agent handover`, the placement revision) from it, as the first request after an assignment does. If no reply arrived, follow ["When a save is uncertain"](references/records.md#when-a-save-is-uncertain). Read again after a conflict, once a Run may have started or ended on the task (either changes the hash), and before a request to a placement that already has Runs ([request.md](references/request.md)).
 - `request_accepted` from `task request` means accepted, not started. Whether its Run (`outcome.request.runId`) started takes one read (`run list` or `task get --runs`; `queued` has not), and a `pending` result from `run get` tells neither.
+- For a creation or another write that you may need to check later, specify `--op-id` from the start. When you do not know the ID, look in the task, the tree, History, files and config for whether the intended result exists; if that is unclear, report that the save is uncertain.
 
 ## Guardrails
 
@@ -113,7 +127,7 @@ Besides the file for your role, read the following according to the situation.
 ## Policy
 
 - Write preferences that differ from user to user (the scope of delegation, the skills for each purpose, the scope of approval and the like) in the project policy. Do not use memory as the place for settings. The request text defines the scope of its task.
-- Owners and members get the project policy in their launch prompt as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator-tasks.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
+- Owners and members get the project policy in their launch prompt as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
 - In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name), and the first line of "Request" says who wrote it. The user's words quoted in an AI's instructions count as the user's words.
 - For how project policy selects skills and what to do with an empty policy, see [Open the skills for your next action](#open-the-skills-for-your-next-action).

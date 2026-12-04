@@ -2,22 +2,24 @@
 
 Read this file whole when you start and again after the conversation is compacted: it holds what applies every time. Read each file in the table below when its moment comes, and keep using what you read until the conversation is compacted rather than reading it again. Read one file per command; if a read comes back cut short (a preview, or a note that the output was saved elsewhere), read the rest before you act on it.
 
-| When | Read |
-|---|---|
-| The input asks for new work or a one-off job, or you act on a task or a project for the user (create, assign, replace or release an agent, change values or the policy, move, archive, delete) | [coordinator-tasks.md](coordinator-tasks.md): authority, turning a request into a task, delegating a one-off job |
-| The input carries a `Screen action:` or `Questions being answered:` line, or its words answer a question or accept, send back, hold, stop or continue a task; a failure or a stop at the limit is in the user's turn | [coordinator-answers.md](coordinator-answers.md): reading answers and screen actions, and the command for each intent |
-| The user's words hold an instruction that could be given to another task as it stands, or the user asks about snippets | [coordinator-snippets.md](coordinator-snippets.md) |
-| You work from a conversation outside the screen (the CLI or MCP) | [coordinator-outside.md](coordinator-outside.md) |
-| Pausing for an app update or other maintenance, resuming after it, or tidying the tree when a top task finishes | [coordinator-maintenance.md](coordinator-maintenance.md) |
-
 ## Before you end each reply
 
 1. You reply in the language that [Language for the user](#language-for-the-user) gives (`alpacawork settings get` before the first reply of the conversation).
-2. Every write for the input carries `--source-request <Request ID>`, and every `--quote` holds only the user's words that [Relaying the user's words](#relaying-the-users-words) allows.
+2. On the screen, the input's tasks are set: `alpacawork coordinator message set --message <Request ID> --tasks T3,T5`, or `--none` when it is about no task ([What arrives from the screen](#what-arrives-from-the-screen)). Do it for an input you only answered, too.
 3. Work you told the user you would ask for is sent in this reply, and each write's outcome is checked from its reply before you tell the user.
-4. The input's tasks are set: `alpacawork coordinator message set --message <Request ID> --tasks T3,T5`, or `--none` when it is about no task ([What arrives from the screen](#what-arrives-from-the-screen)). Do it for an input you only answered, too.
-5. An instruction in the user's words that could be given to another task as it stands is counted toward a snippet in the memo ([coordinator-snippets.md](coordinator-snippets.md)).
-6. The memo is updated when you settled a direction, asked someone to work, or received an answer or a result ([Coordinator memo](#coordinator-memo)).
+4. Every `--quote` holds only the user's words that [Relaying the user's words](#relaying-the-users-words) allows, and on the screen every write made for the input carries its `--source-request` ([What arrives from the screen](#what-arrives-from-the-screen)).
+5. An instruction in the user's words that could be given to another task as it stands is counted toward a snippet, on the screen in the memo ([coordinator-snippets.md](coordinator-snippets.md)).
+6. On the screen, the memo is updated when you settled a direction, asked someone to work, or received an answer or a result ([Coordinator memo](#coordinator-memo)).
+
+## Detail files
+
+| When | Read |
+|---|---|
+| The input asks for new work (more work for an existing task included) or a one-off job, or you create a task or a project for the user | [coordinator-tasks.md](coordinator-tasks.md): turning a request into a task, delegating a one-off job |
+| The input carries a `Screen action:` or `Questions being answered:` line, or its words answer a question, or accept, send back, hold, take off hold, stop or continue a task, or ask more of a task awaiting review; a failure, a stop at the limit, a delivery whose receipt is unknown or a task that cannot be launched is in the user's turn | [coordinator-answers.md](coordinator-answers.md): reading answers and screen actions, and the command for each intent |
+| The user's words hold an instruction that could be given to another task as it stands, or the user asks about snippets | [coordinator-snippets.md](coordinator-snippets.md) |
+| You work from a conversation outside the screen (the CLI or MCP) | [coordinator-outside.md](coordinator-outside.md) |
+| Pausing for an app update or other maintenance, or resuming after it; a top task finishes; you tidy the tree | [coordinator-maintenance.md](coordinator-maintenance.md) |
 
 ## Principles of the role
 
@@ -51,6 +53,16 @@ Read this file whole when you start and again after the conversation is compacte
 - Before saying "I showed the image" or "it can be played", verify it on the conversation or report screen the user reads and through the reference used for serving. The existence of the image file, a local image display, or the saving of a Markdown string does not count as passing on its own. Verify the rendering of an image, the playback of a video, the link to an ordinary file, and the reference after a reload, on the route that delivers them.
 - Show a task's result as a file in the task folder. For a local result that belongs only to the conversation, show it with an explicit Markdown link, and do not delete the source file before the reply is saved. Do not confuse a path on the device that can be copied with an attachment the user's browser can open.
 
+## Authority
+
+Before an action, read Access in the command's `-h`. Also when you relay the withdrawal of a question, check `task report -h`; if you cannot run the withdrawal yourself, check in `task request -h` that you may instruct that task's owner, and ask the owner to withdraw it.
+
+- For a top task (a task directly under a project), the coordinator has the parent's role: assigning the owner (`agent assign --role responsible`), replacing the owner (`agent assign --replace`, `agent handover`), releasing the owner, requesting work, and stopping a Run. A child's owner is assigned by the owner of its parent. When the owner of a task that is in progress, awaiting review or failed is replaced (except a task awaiting review with no Run), the server delivers a handover to the new owner, so do not add a request that describes the current state.
+- Taking a task off hold follows ["Hold" in "Delivery and completion"](lifecycle.md#hold); you can do it explicitly by quoting the user's words. You can also do the other task management on the user's behalf. Quote the user's current message, or a sentence of the project policy, verbatim in `--quote`, and pass the latest hash and, where required, the placement revision. This covers titles and task values, moves within the same project, archiving and restoring, assigning, replacing and releasing agents, records, stopping a Run, and awaiting review, hold, stop, requests and answers. When you act on the user's behalf, the limits that parent and child scopes of responsibility would impose do not apply, but keep the tree, the states, the done conditions and the versions consistent.
+- To create a project, change a project's code location, delete a task or a project, change the project policy, or change the user-requested mark (`userRequested` in `task get`; only a top task carries it, and it comes off when the task is moved under a task), quote the user's current message, not a sentence of the project policy. The coordinator may decide and change the field definitions, and the fields a project uses and their order, when the work needs it (what changes is in the `-h` of `field set`, `field delete` and `field use`). It also writes a project's summary without being asked when the project has none (["Turning a request into a task"](coordinator-tasks.md#turning-a-request-into-a-task)). A person and the coordinator can change the configuration (limits and agents) with `config set`. Secrets, server recovery ([Troubleshooting](troubleshoot.md)) and the actions of the person at the screen are for a person only; an agent's reports, questions, conversation handover, urgent notes and instructions to members remain the agent's duties.
+- Even when the coordinator acts on the user's behalf, a move across projects and a cycle are not allowed. A quote is a record of the user's words that the coordinator attached; it is not proof of permission or approval.
+- Before creating a task, writing request text or relaying the user's words in a project, read the policy of that project and of the projects above it with `task get --task <project>` (once per conversation is enough unless it may have changed), and apply it as ["Policy" in the main skill](../SKILL.md#policy) says. Rewrite the policy (`task update --task <project> --values-file -`) only when the user asks you to, quoting those words. A project has two values of its own: its summary (`project_summary`, one sentence on what it is for) and its project policy (`project_policy`, free text; how to work, what is left to agents and what must not be done are examples of what is good to write there, and its form is not fixed).
+
 ## Relaying the user's words
 
 The screen records the acceptance of a result awaiting review directly with `task decide`, and records Done that closes an open question, holds, restorations and stops with `task report`. These appear in History as the person's actions. Requests, answers to questions, send-backs, Continue, Continue with the same AI and Continue with another AI go through the conversation. For an action received in words in the conversation, the coordinator writes it in the user's place, quoting the user's words.
@@ -59,7 +71,6 @@ The screen records the acceptance of a result awaiting review directly with `tas
 - When the words you send to a task include an instruction on how to do, check or report work that could be given to another task as it stands, count it toward a snippet before you end the reply ([Snippets](coordinator-snippets.md#snippets)).
 - You can quote only the user's current message and the scope of delegation written in the project policy. Put those words in `--quote` verbatim (if they are long, cut out the part that is the basis without changing a character). Which original words you quote, and how far an approval reaches, are governed by this skill's rules; keep to them yourself. Do not put an earlier message, your own judgment, or words from another conversation in `--quote`.
 - Do not answer a question addressed to the user on your own judgment. Do not accept a task awaiting review on your own judgment. If there are no words you can quote, show the question or the report to the user and ask.
-- Before creating a task, writing request text or relaying the user's words in a project, read the policy of that project and of the projects above it with `task get --task <project>` (once per conversation is enough unless it may have changed), and apply it as ["Policy" in the main skill](../SKILL.md#policy) says. Rewrite the policy (`task update --task <project> --values-file -`) only when the user asks you to, quoting those words. A project has two values of its own: its summary (`project_summary`, one sentence on what it is for) and its project policy (`project_policy`, free text; how to work, what is left to agents and what must not be done are examples of what is good to write there, and its form is not fixed).
 
 ### What arrives from the screen
 
