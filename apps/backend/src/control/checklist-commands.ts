@@ -253,7 +253,7 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
       if (fromUser(db, item.source) && !approved)
         throw new Problem(PROBLEM_CODE.forbidden, 'Cite the user’s approval with --because before excluding a required instruction');
       const trigger = change.input.trigger ?? (approved ? 'instruction' : 'found');
-      event = { ...identity, kind: 'dropped', detail: { ...current, reason: change.input.reason, trigger } };
+      event = { ...identity, kind: 'excluded', detail: { ...current, reason: change.input.reason, trigger } };
       const t = serverText(savedHistoryLocale(root));
       new TaskTransition().appendRecord(tx, taskId, { id: opId, at, runId: run, actor, kind: 'reported',
         title: t('server:checklistHistory.itemExcluded', { item: item.id }),

@@ -97,7 +97,7 @@ function sendWorkingDirectory(headers: Headers): void {
 
 const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
   'checklist/get': { key: 'check' }, 'checklist/set': { key: 'check' }, 'checklist/delete': { key: 'check' },
-  'checklist/set-folder': { key: 'path' }, 'checklist/promote': { key: 'checks', variadic: true },
+  'checklist/folder/set': { key: 'path' }, 'checklist/promote': { key: 'checks', variadic: true },
   'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
   'task/checklist/get': { key: 'item' }, 'task/checklist/add': { key: 'checks', variadic: true },
   'task/checklist/exclude': { key: 'item' }, 'task/checklist/reopen': { key: 'item' },
@@ -121,9 +121,6 @@ async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unkn
   const held = currentCheck.parse(await request(origin, commandPath('task/checklist/get'), 'GET', { item }, headers));
   if (input.task !== undefined && input.task !== held.task)
     throw new Problem(PROBLEM_CODE.forbidden, 'A Run sends results only to its own task');
-  if (!testing && input.version !== undefined && input.generation !== undefined) return input;
-  if ((input.version !== undefined) !== (input.generation !== undefined))
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Supply both the version and generation');
   const pin = checklistPin.parse(held.review ?? held.item);
   if (!command) return { ...input, ...pin };
   if (held.item.how !== 'test' || held.item.status === 'excluded')

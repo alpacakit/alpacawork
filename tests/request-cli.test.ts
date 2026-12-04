@@ -352,7 +352,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   } finally { attempts.close(); }
   await cli(['task', 'checklist', 'reopen', 'C1'], ownerEnv);
 
-  const folder = await cli(['checklist', 'set-folder', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
+  const folder = await cli(['checklist', 'folder', 'set', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
   const catalog = await cli(['checklist', 'set', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
     '--how', 'test', '--command', 'node --test', '--when', 'Code changes', '--source-tasks', task,
     '--expected-revision', String(folder.revision)], ownerEnv);
@@ -452,7 +452,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   const args = (id: string, revision: number) => ['--project', id, '--expected-revision', String(revision)];
   const get = (id: string, check: string) => cli(['checklist', 'get', check, '--project', id]);
   const folder = (id: string, revision: number, path: string, when: string) =>
-    cli(['checklist', 'set-folder', path, '--when', when, ...args(id, revision)]);
+    cli(['checklist', 'folder', 'set', path, '--when', when, ...args(id, revision)]);
   const add = (id: string, revision: number, from: string, path: string, text: string, method: string[], credentials?: NodeJS.ProcessEnv) =>
     cli(['checklist', 'set', '--path', path, '--text', text, '--when', 'An interface changes',
       '--pass', 'The prior clients can still read the data', '--source-tasks', from, ...method, ...args(id, revision)], credentials);

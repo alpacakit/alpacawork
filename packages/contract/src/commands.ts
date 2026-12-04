@@ -91,7 +91,8 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator memo': 'Memo carried into the next coordinator session',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
-  checklist: 'Checks to reuse: a project\'s own, and the global ones every project can use',
+  checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
+  'checklist folder': 'Folders that sort the checks to reuse',
   snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
@@ -110,7 +111,7 @@ const list = (key: string, description: string) =>
 const file = (key: string, max: number, description: string, jsonFile?: true): CommandOption =>
   ({ key, description, cliDetail: 'Use an absolute path to a regular UTF-8 file (a pipe such as /dev/fd/N is refused), or - for stdin (one option per command).', kind: 'file', max, jsonFile });
 const checkProject = text('project', 'Project ID (default: the Run’s project or the project for the current directory)');
-const checklistTask = text('task', 'Task ID (default: the Run’s task)');
+const checklistTask = text('task', 'Task ID (default: the Run’s Task)');
 const checkItem = text('item', 'Checklist item ID');
 const checkKey = text('check', 'Check ID');
 const checkPath = text('path', 'Slash-separated folder path');
@@ -123,7 +124,8 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
-const checkResultOptions = [checklistTask, checkItem, ...checkPin, checkCause, text('note', 'What you found or what fails, then the evidence')];
+const checkResultOptions = [checklistTask, checkItem, ...checkPin.map(option => ({ ...option, apiOnly: true as const })), checkCause,
+  text('note', 'What you found or what fails, then the evidence')];
 const checkExitCode = number('exitCode', 'Process exit code', { allowZero: true });
 const help = (...lines: string[]) => `\n${lines.join('\n')}`;
 /** What one compaction costs, wherever a command can ask for it. */
@@ -708,16 +710,16 @@ const definitions = {
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
-    [checkProject, text('under', 'Folder to open'), text('text', 'Search words')], { output: checkListResultSchema }),
+    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
-  'checklist/set-folder': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
     [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema,
       help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
-  'checklist/delete': command('write', 'Remove a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
   'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
     [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
-      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'Default method: review, self or test'), checkRevision],
+      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'), checkRevision],
     { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
       'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
@@ -735,7 +737,7 @@ const definitions = {
     help: help('Already-added checks are returned with their checklist item IDs and are left unchanged.',
       'With --source instruction, cite the request or answer with --because when the Run has no single instruction.') }),
   'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
-    text('reason', 'Why the check no longer applies'), text('trigger', 'Reason for a direction change'), checkCause], { output: checklistReadResultSchema }),
+    text('reason', 'Why the check no longer applies'), text('trigger', `What prompted excluding the item: ${TRIGGERS.join(', ')} (left out: instruction when --because cites the user's approval, else found)`), checkCause], { output: checklistReadResultSchema }),
   'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
   'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
   'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),

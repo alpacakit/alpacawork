@@ -100,7 +100,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'checklist.list': readUp, 'checklist.get': readUp, 'task checklist.get': read,
   'checklist.set': [{ label: 'Register a check in this project', action: { name: 'check.register' } },
     { label: 'Change a check (--check)', action: { name: 'check.manage' } }],
-  'checklist.set-folder': [{ label: 'Create a folder in this project', action: { name: 'check.register' } }],
+  'checklist folder.set': [{ label: 'Create a folder in this project', action: { name: 'check.register' } }],
   'checklist.promote': [{ label: 'Promote a source from this project along with other project checks', action: { name: 'check.register' } }],
   'checklist.follow': [{ label: 'Start following a global check in this project (--to)', action: { name: 'check.register' } },
     { label: 'Change how this project verifies a check it follows', action: { name: 'check.manage' } }],

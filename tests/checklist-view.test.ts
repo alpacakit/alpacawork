@@ -13,7 +13,7 @@ test('a result sent for an earlier round or after exclusion stays in the history
     result(2, 'ng', 0, 'R2'),
     { seq: 3, item: 1, kind: 'reopened', at, run: 'R1', because: null, detail: { version: 1, generation: 1 } },
     result(4, 'ng', 0, 'R2'),
-    { seq: 5, item: 1, kind: 'dropped', at, run: 'R1', because: null, detail: { version: 1, generation: 2, reason: 'Not this time', trigger: 'instruction' } },
+    { seq: 5, item: 1, kind: 'excluded', at, run: 'R1', because: null, detail: { version: 1, generation: 2, reason: 'Not this time', trigger: 'instruction' } },
     result(6, 'ng', 2, 'R2'),
   ];
   const launch = (model: string) => ({ adapter: 'claude', argv: [], path: '', values: { model }, env: [] });

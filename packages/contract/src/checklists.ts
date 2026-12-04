@@ -118,7 +118,7 @@ const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }
 /** An event as stored, with `extra` beside it where a reader adds what it made of the event. */
 const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminatedUnion('kind', [
   z.strictObject({ ...event, ...extra, kind: z.literal('added'), detail: checklistDefinitionSchema }),
-  z.strictObject({ ...event, ...extra, kind: z.literal('dropped'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
+  z.strictObject({ ...event, ...extra, kind: z.literal('excluded'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
   z.strictObject({ ...event, ...extra, kind: z.literal('reopened'), detail: checklistPinSchema }),
   z.strictObject({ ...event, ...extra, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
     receivedVersion: version, receivedGeneration: revision, how,

@@ -9,7 +9,7 @@ Commands come in two groups. `task checklist` works on one task's checklist. `ch
 Build it when you start the task, and add to it when a new requirement appears.
 
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
-2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <words>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
+2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
 3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
 
 ## Writing items
@@ -25,7 +25,7 @@ Build it when you start the task, and add to it when a new requirement appears.
 Register a check when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through. A check needed once stays task-only, and items already added stay as they are.
 
 - Search first, and reuse an existing ID with the same meaning.
-- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist set-folder` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone.
+- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone.
 
 ### Global checks
 
@@ -41,7 +41,7 @@ The global checks act as the topmost parent of every project: `checklist list` r
 
 ## Send results
 
-Do not pass `--version` or `--generation`: the CLI pins them when the check starts (a review request pins them for its reviewer). A result from a check started before the item's latest NG or reopen only goes into the history.
+The CLI pins the item's version when the check starts (a review request pins it for its reviewer). A result from a check started before the item's latest NG or reopen only goes into the history.
 
 | Way to verify | Who sends OK | How |
 |---|---|---|
