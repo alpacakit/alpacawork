@@ -9,6 +9,21 @@
   "brief": {
     "recommended": "おすすめ"
   },
+  "checkCatalog": {
+    "title": "チェックの一覧",
+    "open": "チェックの一覧を開く",
+    "back": "戻る",
+    "scope": "{{project}} で使えるチェック（全プロジェクト共通のものを含む）",
+    "note": "AI がタスクを始めるとき、ここから当てはまるものを選んでチェックリストに入れます。登録するのは AI です。直したいときはコーディネーターに頼んでください。",
+    "search": "言葉で絞る",
+    "count_other": "{{count}}件",
+    "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
+    "unread": "チェックを読み込めませんでした",
+    "when": "使う時",
+    "global": "全プロジェクト共通",
+    "sources": "登録のきっかけになったタスク",
+    "noMatch": "この言葉を含むチェックはありません。"
+  },
   "delimited": {
     "empty": "このファイルは空です。",
     "header": "1行目を見出し",
@@ -674,36 +689,38 @@
       "dirtyUnknown": "未コミットの変更は不明",
       "dot": "・",
       "event": {
-        "added": "追加した",
-        "excluded": "対象外にした",
-        "reopened": "再確認に戻した"
+        "added": "チェックリストに追加",
+        "excluded": "対象外に変更",
+        "reopened": "未確認に戻す"
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
-      "follows": "グローバル {{check}} に従う",
+      "follows": "全プロジェクト共通のチェック {{check}} を、このプロジェクト用にしたもの",
       "how": {
-        "review": "別の AI の点検",
-        "self": "作業する AI 自身",
-        "test": "試験"
+        "review": "別の AI が点検",
+        "self": "作業する AI が自分で確認",
+        "test": "試験を実行"
       },
-      "howHere": "このプロジェクトでの確かめ方",
+      "howHere": "このプロジェクトでは、{{how}}",
+      "howHereCommand": "このプロジェクトでは、次のコマンドで確かめる",
       "howLabel": "確かめ方",
-      "log": "これまでの記録",
+      "log": "記録",
       "ng": "NG {{n}}",
       "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
       "ok": "OK {{ok}}/{{total}}",
-      "made": "このタスクで作成",
+      "made": "このタスクだけのチェック",
       "pass": "合格の条件",
       "reasonLabel": "対象外の理由",
       "source": {
-        "catalog": "使い回すチェック {{check}}",
-        "global": "グローバルの使い回すチェック {{check}}",
-        "migration": "このタスクで作成（以前の完了条件から移した物）",
-        "instruction": "このタスクで作成（あなたの指示をもとに）",
-        "policy": "このタスクで作成（プロジェクトの方針をもとに）"
+        "catalog": "チェックの一覧の {{check}}",
+        "global": "チェックの一覧の {{check}}（全プロジェクト共通）",
+        "migration": "以前の完了条件",
+        "instruction": "あなたの指示",
+        "policy": "プロジェクトの方針",
+        "none": "なし（このタスクだけのチェック）"
       },
-      "sourceLabel": "出どころ",
+      "sourceLabel": "元になったもの",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -721,14 +738,14 @@
       },
       "unchecked": "未確認 {{n}}",
       "uncounted": {
-        "earlier": "反映なし（前の回の確認への結果）",
-        "excluded": "反映なし（対象外にした後の結果）"
+        "earlier": "数に入れない: 前の回の確認に対する結果",
+        "excluded": "数に入れない: 対象外にした後の結果"
       },
       "unread": "チェックリストを読み込めませんでした",
       "via": {
-        "api": "申告（API）",
+        "api": "AI の報告（API）",
         "migration": "以前の完了条件から引き継ぎ",
-        "result": "申告",
+        "result": "AI の報告",
         "test": "試験を実行"
       }
     }
