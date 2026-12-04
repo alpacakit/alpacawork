@@ -192,12 +192,12 @@ const SHAPES = {
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
   hungWorkLine: () => <TurnWorkLine hung />,
-  // The Task's figures on its Stats page: the choice of what they count, then their table by model.
+  // The Task's figures on its Stats page: the choice of what they count, its two totals, then its models a row each.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
-    <div className="mt-6 flex h-6 items-center"><Bar className="h-3 w-16" /><Bar className="ms-auto h-3 w-24" /></div>
-    <div className="flex h-9.5 items-center border-t border-line"><Bar className="h-3.5 w-20" /><Bar className="ms-auto h-3.5 w-24" /></div>
-    {[0, 1, 2].map(row => <div key={row} className="border-t border-rule py-2.5"><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-16 flex-none" /></div>
-      <Bar className="mt-1.5 h-1 w-full rounded-full" /><Bar className="mt-3 h-3.5 w-2/3" /></div>)}</div>,
+    <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>
+    <Bar className="mt-2.5 h-3 w-16" /><Bar className="mt-9 mb-2 h-4 w-28" />
+    {[0, 1, 2].map(row => <div key={row} className={cn("py-3", row && "border-t border-rule")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
+      <div className="mt-1.5 flex h-4 items-center"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-12" /></div><Bar className="mt-2.5 h-0.5 w-full rounded-full" /></div>)}</div>,
   // The Task's checklist on its Context page: a line for each check, its mark then its words.
   // Its folder's line, then its checks' lines at their own heights.
   checklist: () => <div className="border-y border-rule py-1"><div className="flex h-9 items-center narrow:h-11"><Bar className="h-3.5 w-28" /></div>

@@ -84,14 +84,15 @@ const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRun
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(note => note !== false);
   return <div className="mt-4">
     {/* The whole first and largest: what the task took, read before what it is made of. */}
-    <div data-stats-total><dl className="m-0 grid grid-cols-2 gap-x-4">
-      <div className="min-w-0"><dt className="text-sm text-soft">{t("turns.columns.time")}</dt><dd className={LEAD}><Worked taskId={taskId} ended={stats.ms} below={below} /></dd></div>
-      <div className="min-w-0"><dt className="text-sm text-soft">{t("turns.columns.tokens")}</dt><dd className={LEAD}><Tokens value={sum(stats.tokens)} /></dd></div>
+    <div data-stats-total><dl className="m-0 flex flex-wrap gap-x-10 gap-y-3">
+      <div className="min-w-0 max-w-full"><dt className="text-sm text-soft">{t("turns.columns.time")}</dt><dd className={LEAD}><Worked taskId={taskId} ended={stats.ms} below={below} /></dd></div>
+      <div className="min-w-0 max-w-full"><dt className="text-sm text-soft">{t("turns.columns.tokens")}</dt><dd className={LEAD}><Tokens value={sum(stats.tokens)} /></dd></div>
     </dl>
     <p className="m-0 mt-1 text-sm text-soft tabular-nums"><Rising value={stats.runs} say={count => t("turns.stats.runsTimes", { count })} /></p></div>
     <section className="mt-8"><h3 className={`${TITLE} mb-1`}>{t("turns.stats.models")}</h3>
       <ul className="m-0 list-none p-0">{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
-    {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className={`grid gap-x-8 narrow:grid-cols-1 ${stats.skills.length && stats.mcp.length ? "grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
+    {/* Side by side only where the pane is wide enough for both lists' names. */}
+    {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className="@container/uses"><div className={`grid gap-x-10 ${stats.skills.length && stats.mcp.length ? "@2xl/uses:grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div></div>}
     {/* How the tokens divide is for those who look into them: after what was used. */}
     <TokenParts tokens={stats.tokens} />
     {/* One note a line: no language's way of running sentences together is assumed. */}
@@ -131,7 +132,8 @@ const partColor = (depth: number) => `color-mix(in oklab, var(--option-param) ${
 function TokenParts({ tokens }: { tokens: TaskRunStats["tokens"] }) {
   const { t } = useTurnWords(), total = sum(tokens);
   if (!total) return null;
-  return <section className="mt-8"><h3 className={`${MINOR} mb-2`}>{t("turns.stats.parts")}</h3>
+  // As wide as one list of uses at most: a wide pane does not part its names from their figures.
+  return <section className="mt-8 max-w-md"><h3 className={`${MINOR} mb-2`}>{t("turns.stats.parts")}</h3>
     <div aria-hidden className="mb-2.5 flex h-1.5 gap-px overflow-hidden rounded-full">{PARTS.map(([kind, depth]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: partColor(depth) }} />)}</div>
     <dl className="m-0 flex flex-col gap-1 text-sm">{PARTS.map(([kind, depth]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: partColor(depth) }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
       <dd className="m-0 grid grid-cols-[4rem_3.25rem] text-right tabular-nums"><span className="text-soft"><Tokens value={tokens[kind]} /></span><span className="text-muted">{percentOf(tokens[kind], total)}</span></dd></div>)}</dl></section>;
