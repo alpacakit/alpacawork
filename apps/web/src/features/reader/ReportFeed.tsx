@@ -1063,10 +1063,11 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
   return <div data-row-slips className="mb-2 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
-    // Closed, it is no place of its own: the way to its Task from it is one of the reply's, and Back leaves it closed.
+    // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
+    // reference of the row (those are counted to mark the one followed on Back), so it shifts none of them.
     return <div key={to} data-folded-report={isOpen ? head : undefined} data-slip-records={records.map(each => each.key).join(" ")} data-history-keep={isOpen ? records.map(each => each.key).join(" ") : undefined} className="w-full">
       <ReplySlip task={to} answer={rows.some(carriesAnswer)} open={isOpen} onToggle={() => onToggle(records.map(each => each.key), isOpen)}
-        onOpen={to !== task.id ? button => followReference(button, to, () => context.onFollow(to)) : undefined}>
+        onOpen={to !== task.id ? () => context.onFollow(to) : undefined}>
         {told.length > 0 && told.map((each, at) => <div key={each.key} data-folded-report={each.key === head ? undefined : each.key} className={at ? "mt-3 border-t border-rule pt-3" : undefined}>
           <RecordBody report={each} {...context} copy /></div>)}</ReplySlip></div>;
   })}</div>;

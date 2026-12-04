@@ -85,9 +85,9 @@ function HandedSlip({ slip, quiet }: { slip: Extract<HandoffSlip, { handed: true
  * History's slip under the Coordinator's reply: what it passed on of your words to one Task, pressed to read under itself
  * what the Task was told (`children`), as the conversation's slip is. With nothing told kept, it is a slip that does not
  * open. History keeps whether it is `open`, as it does a row's. `onOpen`: the way to the Task it went to, when that is
- * not the Task being read; it is given the button pressed.
+ * not the Task being read.
  */
-export function ReplySlip({ task, answer, open, onToggle, onOpen, children }: { task: string; answer?: boolean; open: boolean; onToggle: () => void; onOpen?: (button: HTMLElement) => void; children?: ReactNode }) {
+export function ReplySlip({ task, answer, open, onToggle, onOpen, children }: { task: string; answer?: boolean; open: boolean; onToggle: () => void; onOpen?: () => void; children?: ReactNode }) {
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
     <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
       {children
@@ -104,11 +104,10 @@ export function ReplySlip({ task, answer, open, onToggle, onOpen, children }: { 
 }
 
 /** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
-function OpenTask({ task, quiet, onOpen }: { task: string; quiet: boolean; onOpen?: (button: HTMLElement) => void }) {
+function OpenTask({ task, quiet, onOpen }: { task: string; quiet: boolean; onOpen?: () => void }) {
   const { t } = useTranslation("ui");
   const name = t("coordinatorCard.handoff.openTaskNamed", { task });
-  // In History it is a Task reference of the row it stands in (followReference), so Back comes to it again.
-  return <button type="button" data-handoff-open-task data-task-reference={onOpen ? task : undefined} onClick={event => onOpen ? onOpen(event.currentTarget) : followTask(task)} aria-label={name} title={name}
+  return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={name} title={name}
     className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink",
       quiet ? "text-soft" : "text-ink")}>
     {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;

@@ -217,10 +217,11 @@ test("the same request passed on of two of your messages is told on each reply; 
   const turn = (key: string, part: "ask" | "covered") => ({ key, part });
   const ask = { title: "Show nothing for an empty search", summary: "Show nothing for an empty search." };
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "R7", kind: "request", at: "2026-09-24T16:00:30Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
-    { id: "R6", kind: "request", at: "2026-09-24T16:00:20Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
-    { id: "D7", kind: "dialogue", at: "2026-09-24T16:00:00Z", title: "Still everything", summary: "I asked again.", turn: turn("D7", "ask") },
+    // The requests stand one after another, both messages said before them: only what they were passed on of tells them apart.
+    { id: "R7", kind: "request", at: "2026-09-24T15:00:40Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
+    { id: "R6", kind: "request", at: "2026-09-24T15:00:30Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
     { id: "R5", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D5", turn: turn("D5", "covered"), ...ask },
+    { id: "D7", kind: "dialogue", at: "2026-09-24T15:00:10Z", title: "Still everything", summary: "I asked again.", turn: turn("D7", "ask") },
     { id: "D5", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("D5", "ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const slip = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"] [data-slip-records]`);

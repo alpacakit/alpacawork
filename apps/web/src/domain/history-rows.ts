@@ -115,10 +115,11 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * The one rule for when a record may stand in another's row: everything a row says of it is the same, beyond its words
  * and who it is between: the note on it, whom it asks and how that ended, the state it set as its colour says it
  * (reportTone: a stop under a done's words is not a second done), whether it was taken in, what it was written
- * after, the words of yours it was passed on of (a reply tells those on its slips), and the result it came back with. The fold guard compares its body first. Only its time differs, and the folded row says that.
+ * after, for a request or an answer the words of yours it was passed on of (a reply tells those on its slips), and the
+ * result it came back with. The fold guard compares its body first. Only its time differs, and the folded row says that.
  */
 const details = ({ report }: Said) => ([report.note ?? null, report.askedTo ?? null, report.released ?? null,
-  report.userQuestion ?? false, report.changed ?? null, reportTone(report), report.by ?? null, report.answers ?? null, report.message ?? null, report.quote ?? null, report.answerText ?? null,
+  report.userQuestion ?? false, report.changed ?? null, reportTone(report), report.by ?? null, report.answers ?? null, report.kind === 'request' || report.kind === 'answer' ? report.message ?? null : null, report.quote ?? null, report.answerText ?? null,
   !!report.consumedBy?.length, report.causes?.map(cause => [cause.taskId, cause.id]) ?? null]);
 /** A wait keeps its own row, as does a member's Run end that can be shown by its job. */
 const settled = (report: ReportEvent) => !report.pinned && !report.question && !report.runId && !report.finish &&
