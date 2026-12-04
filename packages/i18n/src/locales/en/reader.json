@@ -752,6 +752,7 @@
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "log": "History",
+      "more": "{{n}} more",
       "ng": "Failed {{n}}",
       "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",

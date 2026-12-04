@@ -872,6 +872,9 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
   const [fits, setFits] = useState<boolean | null>(null);
   const waits = all && !uncut && fits === null, opens = !(all && (uncut || fits === true));
   const open = wanted && opens && !waits;
+  // Open while it was read, the record keeps the room of a closed count: its checks then come closed, not opened under the reader.
+  const [heldOpen, setHeldOpen] = useState(false);
+  if (open && checksHeld && !heldOpen) setHeldOpen(true);
   // Watched from the words' own ref: the head is a button or not by this answer, so the words are drawn anew when it
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
   // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
@@ -939,7 +942,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
       {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
-      {checks && <TurnCheckFold checks={checks} />}{checksHeld && <HeldCheckFold />}
+      {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}

@@ -47,13 +47,15 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
 // The request was asked at 10:00 and ended at 11:00; the check was sent back in it, and again after it.
 const from = "2026-12-04T10:00:00Z", to = "2026-12-04T11:00:00Z";
 const sentBack = item("sentBack", "ng", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:10:00Z"), sent(2, "ng", "2026-12-04T11:30:00Z")]);
+// The same check, passed since: its record no longer opens by itself.
+const fixed = item("sentBack", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:10:00Z"), sent(2, "ok", "2026-12-04T11:30:00Z")]);
 const passed = item("passed", "ok", [added("2026-12-04T09:00:00Z"), sent(3, "ok", "2026-12-04T10:20:00Z")]);
 
 const kept = item("kept", "ok", [added("2026-12-04T09:00:00Z"), sent(4, "ok", "2026-12-04T09:30:00Z")]);
 const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "ok", "2026-12-04T11:20:00Z")]);
 
 test("a record's count opens to the checks it counts, as the checklist's rows, with what was said then", async () => {
-  const items = [passed, kept, waiting, sentBack];
+  const items = [passed, kept, waiting, fixed];
   const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
   const checks = turnChecks(list, from, to)!;
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={checks} /></ChecklistOf.Provider>));
@@ -79,6 +81,53 @@ test("a record's count opens to the checks it counts, as the checklist's rows, w
   const rest = [...others.parentElement!.querySelectorAll("ul > li > button")].map(row => row.textContent!);
   expect(rest).toHaveLength(1);
   expect(rest[0]).toContain("kept");
+});
+
+test("a record whose check is still NG opens to it alone, the rest behind a row that shows them", async () => {
+  const items = [passed, kept, waiting, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("true");
+  const rows = () => [...fold.querySelector("ul")!.querySelectorAll(":scope > li > button:not([data-other-checks]):not([data-more-checks])")]
+    .map(row => row.textContent!.match(/^\D*?(sentBack|waiting|passed)/)?.[1]);
+  expect(rows()).toEqual(["sentBack"]);
+  // The rest of the checklist comes with what it folded, not as a second row that opens more.
+  expect(fold.querySelector("[data-other-checks]")).toBeNull();
+  const more = fold.querySelector("[data-more-checks]") as HTMLButtonElement;
+  expect(more.textContent).toBe("turns.checklist.more 2");
+  more.focus();
+  more.click();
+  await waitFor(() => expect(rows()).toEqual(["sentBack", "waiting", "passed"]));
+  expect(fold.querySelector("[data-more-checks]")).toBeNull();
+  expect(fold.querySelector("[data-other-checks]")!.textContent).toBe("turns.checklist.others 1");
+  // The keyboard's place moves to the first row it showed, not out of the record.
+  expect(document.activeElement?.textContent).toMatch(/^\D*?waiting/);
+});
+
+test("a still-NG record with nothing else counted shows the rest of the checklist's row under its NG", () => {
+  const list = { summary: summary([sentBack, kept]), senders: {}, groups: [group("Screen", [sentBack, kept])] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector("[data-more-checks]")).toBeNull();
+  expect(fold.querySelector("[data-other-checks]")).not.toBeNull();
+});
+
+test("a still-NG record with one other check counted shows it, not a row that would", () => {
+  const items = [passed, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector("[data-more-checks]")).toBeNull();
+  expect([...fold.querySelectorAll("ul > li > button")].map(row => row.textContent!.match(/^\D*?(sentBack|passed)/)?.[1])).toEqual(["sentBack", "passed"]);
+});
+
+test("a still-NG record's checks that come while it stands open come closed, so its words stay where they are", () => {
+  const items = [passed, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} ngFirst={false} /></ChecklistOf.Provider>));
+  const fold = container.querySelector("[data-turn-check-fold]")!;
+  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("a record whose request added no check says so, and opens straight to every check", async () => {
