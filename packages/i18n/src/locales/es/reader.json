@@ -795,6 +795,7 @@
       "pass": "Condición para aprobar",
       "reasonLabel": "Por qué está excluida",
       "startedAt": "Iniciada {{time}}",
+      "startedHint": "Trabajo iniciado; aún sin OK ni NG",
       "status": {
         "excluded": "Excluida",
         "ng": "Fallida",

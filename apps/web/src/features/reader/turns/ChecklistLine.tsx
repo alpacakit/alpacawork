@@ -97,7 +97,7 @@ function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged
       {tagged && item.source.kind !== "catalog" && <span className="flex h-lh flex-none items-center"><span className="rounded-xs border border-line px-1.5 text-soft">{t("turns.checklist.own")}</span></span>}
       {/* On the line only while it is sent back; how often it was before is told with its log. */}
       {item.status === "ng" && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
-      {timing && <span title={item.startedAt ? undefined : t("turns.checklist.tookTotal")} className="flex-none tabular-nums text-soft narrow:hidden">{timing}</span>}
+      {timing && <span title={t(item.startedAt ? "turns.checklist.startedHint" : "turns.checklist.tookTotal")} className="flex-none tabular-nums text-soft narrow:hidden">{timing}</span>}
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}

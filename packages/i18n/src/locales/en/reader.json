@@ -748,6 +748,7 @@
       "pass": "Pass condition",
       "reasonLabel": "Why it's excluded",
       "startedAt": "Started {{time}}",
+      "startedHint": "Work started; no OK or NG yet",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",

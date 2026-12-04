@@ -702,6 +702,7 @@
       "pass": "合格の条件",
       "reasonLabel": "対象外の理由",
       "startedAt": "{{time}} 開始",
+      "startedHint": "作業を始めた時刻（まだ OK・NG が無い）",
       "status": {
         "excluded": "対象外",
         "ng": "NG",

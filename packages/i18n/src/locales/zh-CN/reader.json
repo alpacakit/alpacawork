@@ -702,6 +702,7 @@
       "pass": "通过条件",
       "reasonLabel": "不适用的原因",
       "startedAt": "{{time}} 开始",
+      "startedHint": "开始处理的时间（尚无通过或未通过）",
       "status": {
         "excluded": "不适用",
         "ng": "未通过",
