@@ -12,7 +12,11 @@ import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
 import { useNarrow } from "@/state/view-store";
 import { useConnection } from "@/data/connection";
-import { usePeopleFor, useTaskIndexFor } from "@/data/queries";
+import { useEveryTaskIndex, usePeopleFor, useTaskIndexFor } from "@/data/queries";
+import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
+import { asNamedItem } from "@/domain/start-order";
+import { TaskIcon } from "@/components/ui/state-label";
+import { useTaskLook } from "@/components/ui/tone";
 import { capitalized, dayClock } from "@/domain/day-clock";
 import { finishWords } from "@/domain/finish-words";
 import type { PeopleIndex } from "@/domain/people";
@@ -247,12 +251,48 @@ export function WaitedNote({ task, className }: { task: Task; className?: string
 }
 
 /**
+ * On a Waiting row, what it waits on, as a badge: the first of the tasks under it that stopped on an error, wait on a
+ * question or a review, or were set aside (domain/awaited-reason), said as that task is said everywhere (useTaskLook),
+ * with how many under it are said so.
+ * Its press lists them all, each a press that opens it. A row waiting for no such task says none.
+ */
+export function AwaitedNote({ task }: { task: Task }) {
+  return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
+}
+
+function AwaitedBadge({ task }: { task: Task }) {
+  const index = useEveryTaskIndex();
+  const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
+  return found ? <ReasonBadge found={found} /> : null;
+}
+
+function ReasonBadge({ found }: { found: AwaitedReasons }) {
+  const { t } = useTranslation("tree");
+  const first = found.tasks[0]!.task;
+  const { word, turn, tone } = useTaskLook(first);
+  // Its words and their mark in one colour, the badge's (tokens.css); a failure keeps its mark's own red.
+  const words = turn ? "text-turn-badge-words" : "text-badge-words";
+  const shown = found.count > 1 ? t("awaitedCount", { word, count: found.count }) : word;
+  // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
+  // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
+  return <span className="flex min-w-0 shrink-[0.0001] items-baseline">
+    <TimeTip data={{ "data-row-awaited": found.reason }} shown={shown} heading={t("reader:order.tip")} long={shown}
+      mark={<TextMark><TaskIcon task={first} className={cn("size-3", tone !== "error" && words)} /></TextMark>}
+      body={close => <OrderTipBody items={found.tasks.map(each => asNamedItem(each.task))} onFollow={id => followOrder(close, id)} />}
+      className={cn("inline-flex min-w-0 items-baseline gap-1 rounded-full px-1.5 hover:no-underline data-[state=open]:no-underline",
+        words, turn ? "bg-turn-badge pointer-fine:hover:bg-turn-badge-hover data-[state=open]:bg-turn-badge-hover"
+          : "bg-badge pointer-fine:hover:bg-badge-hover data-[state=open]:bg-badge-hover")} />
+  </span>;
+}
+
+/**
  * A computer's one-line row's end, in the phone's quiet line's order: the children's count, what is so of its state, its
  * one time. `timeApart`: a working row beside the speed column says its time after the speed (RowTime), at the row's end.
  */
 export function RowEnd({ task, childCount, id, timeApart, className }: { task: Task; childCount: string | null; id?: string; timeApart?: boolean; className?: string }) {
   return <span id={id} data-row-end className={cn("flex min-w-0 shrink items-baseline gap-1.5 text-xs", className)}>
     {task.homeRow?.section === "error" && <RowKindWord task={task} />}
+    <AwaitedNote task={task} />
     {childCount && <RowChildren childCount={childCount} word={task.homeRow?.section === "error"} />}
     <WaitedNote task={task} />
     <StatusNotes task={task} />

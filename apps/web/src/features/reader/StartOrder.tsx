@@ -7,7 +7,7 @@ import { TaskIcon, TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { useEveryTaskIndex } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { byOrderAttention, startOrderOf, waitersOf, type OrderItem, type WaiterItem } from "@/domain/start-order";
+import { asNamedItem, byOrderAttention, startOrderOf, waitersOf, type NamedItem, type OrderItem } from "@/domain/start-order";
 import { cn } from "@/lib/utils";
 
 /** The list's and the tree's word in place of "Queued" while a task waits for others; null when it does not. */
@@ -23,23 +23,21 @@ export function useOrderWord(task: Task): { shown: string; items: OrderItem[] } 
 }
 
 /** The list's word on a row others wait for: which tasks wait for it to finish; null when none. */
-export function useWaitedWord(task: Task): { shown: string; items: WaiterItem[] } | null {
+export function useWaitedWord(task: Task): { shown: string; items: NamedItem[] } | null {
   const { t } = useTranslation("reader");
   const index = useEveryTaskIndex();
-  const items = waitersOf(task.id, index).map(asWaiterItem);
+  const items = waitersOf(task.id, index).map(asNamedItem);
   if (!items.length) return null;
   return { shown: items.length === 1 ? t("order.list.waited", { id: items[0]!.id })
     : t("order.list.waitedMore", { id: items[0]!.id, count: items.length - 1 }), items };
 }
-
-const asWaiterItem = (task: Task): WaiterItem => ({ kind: "waiter", id: task.id, title: task.title, state: task.state, ball: task.ball, rowFacts: task.rowFacts });
 
 /** In the related list, a task is a row as the tree's are: a band with round ends, tinted under a pointer, reaching
  * 6px from the surface's sides as the tree's rows do; the list's head and notes keep 12px, clear of its round corners. */
 const ORDER_ROW = "-mx-1.5 min-h-7.5 w-[calc(100%+--spacing(3))] max-w-none rounded-full px-3 hover:bg-hover hover:no-underline narrow:min-h-10";
 
 /** One task, as a press that opens it: its state icon, ID and title, then its state in words. */
-export function OrderLink({ item, onFollow, word = true, className }: { item: OrderItem | WaiterItem; onFollow: (id: string) => void; word?: boolean; className?: string }) {
+export function OrderLink({ item, onFollow, word = true, className }: { item: OrderItem | NamedItem; onFollow: (id: string) => void; word?: boolean; className?: string }) {
   const { t } = useTranslation("reader");
   const prerequisite = item.kind === "prerequisite" ? item : null;
   return <button type="button" data-order-task={item.id} onClick={() => onFollow(item.id)}
@@ -55,7 +53,7 @@ export function OrderLink({ item, onFollow, word = true, className }: { item: Or
 }
 
 /** The list tip's body: each task named, the one to look at first on top. */
-export function OrderTipBody({ items, onFollow }: { items: (OrderItem | WaiterItem)[]; onFollow: (id: string) => void }) {
+export function OrderTipBody({ items, onFollow }: { items: (OrderItem | NamedItem)[]; onFollow: (id: string) => void }) {
   return <div data-order-tip className="mt-1 grid gap-1.5">
     {items.map(each => <OrderLink key={each.id} item={each} onFollow={onFollow} />)}
   </div>;
@@ -69,7 +67,7 @@ export function OrderList({ task, form, onFollow, onClose }: {
   const index = useEveryTaskIndex();
   const order = startOrderOf(task, index);
   const after = order?.after.slice().sort(byOrderAttention) ?? [];
-  const waiters = waitersOf(task.id, index).map(asWaiterItem);
+  const waiters = waitersOf(task.id, index).map(asNamedItem);
   const list = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const position = panelPosition("dependencies", task.id);

@@ -7,8 +7,13 @@ import { namedLook, type TaskIndex } from "@/domain/tasks";
  * them, then what has stopped and will not finish by itself, then what is still at work.
  */
 type LinkedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: Task["rowFacts"] | null };
-/** A prerequisite has the server's same-read completion verdict; a follower only supplies display facts. */
-export type WaiterItem = LinkedTask & { kind: "waiter" };
+/**
+ * A prerequisite has the server's same-read completion verdict; a task only named (a follower, or one under a Waiting
+ * row that it waits on) supplies display facts only.
+ */
+export type NamedItem = LinkedTask & { kind: "named" };
+export const asNamedItem = (task: Task): NamedItem =>
+  ({ kind: "named", id: task.id, title: task.title, state: task.state, ball: task.ball, rowFacts: task.rowFacts });
 export type OrderItem = LinkedTask & { kind: "prerequisite"; finished: boolean;
   /** turn: it waits on the reader; stuck: it will not finish by itself (failed or held); moving: it is on its way. */
   urge: "turn" | "stuck" | "moving" | null };
