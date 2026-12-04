@@ -20,12 +20,13 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .
  * takes the whole screen; a phone's file covers the whole screen, over the coordinator. Each keeps that room inside its end, as padding and as
  * scroll padding for what is brought into view, so its last row or control comes clear of it. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
-@property --sheet-cover { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
-:root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; --foot-ground: var(--bg); }
+:root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; }
 /* A phone's input stands on the ground of what it stands over at the screen's foot (CoordinatorCard): an open task's
  * sheet, or else the list. */
-html:has([data-reader-mode="sheet"]) { --foot-ground: var(--lit); }
+[data-coordinator-card] { --foot-ground: var(--bg); }
+html:has([data-reader-mode="sheet"]) [data-coordinator-card] { --foot-ground: var(--lit); }
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-dock, 0px)) + var(--foot-gap));
 }
@@ -53,7 +54,6 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-cont
    content boundaries so moving the coordinator does not restyle every report and task row. */
 [data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
   --coordinator-dock: initial;
-  --sheet-cover: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */

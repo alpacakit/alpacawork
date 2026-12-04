@@ -10,7 +10,7 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
+import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
@@ -59,7 +59,7 @@ import { duration, easing, fadeIn, reducedMotion, useFadeIn, useListMotion } fro
 import { useTimeView } from "@/state/time-view";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { MarkdownBody, type GalleryImage, type MarkdownTask } from "./MarkdownBody";
+import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
@@ -99,10 +99,6 @@ const saysMore = (row: HistoryRow) => Boolean(row.report.description || row.repo
 const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!report.description
   && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue");
 
-const sameImage = (a: GalleryImage, b: GalleryImage) => a.id === b.id && a.src === b.src && a.path === b.path && a.alt === b.alt
-  && a.reportKey === b.reportKey && a.source === b.source;
-const sameGallery = (drawn: GalleryImage[], next: GalleryImage[]) => drawn.length === next.length && drawn.every((image, at) => sameImage(image, next[at]!)) ? drawn : next;
-
 /** A closed row's picture: under its ⌄ from the words' line, never up across it, its foot reaching into the head's own
  * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
 const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
@@ -111,18 +107,52 @@ const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-non
 const WORK = "turn:", WORK_PART = "\n";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
-/** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
-const FIRST_SCREEN_TURNS = 8;
-/** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
-function firstScreen<Day extends { rows: unknown[] }>(days: Day[]): Day[] {
-  const drawn: Day[] = [];
-  let left = FIRST_SCREEN_TURNS;
-  for (const day of days) {
-    if (left <= 0) break;
-    drawn.push(day.rows.length <= left ? day : { ...day, rows: day.rows.slice(0, left) });
-    left -= day.rows.length;
+/** The first paint includes a screen of rail places, even if one turn contains all of them. */
+const FIRST_SCREEN_PLACES = 18;
+
+function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetail["files"], folder: string, t: TFunction): GalleryImage[] {
+  const galleryFiles = new Map<string, TaskDetail["files"][number]>();
+  for (const file of files) if (isMedia(file.name) && !galleryFiles.has(file.name)) galleryFiles.set(file.name, file);
+  const images: GalleryImage[] = [];
+  const append = (each: ReportEvent, key: string, description: ReportEvent["description"]) => {
+    if (!description) return;
+    // Shared with the body's own parse: the gallery adds its attachments to a copy.
+    const media = [...markdownMedia(description)];
+    if (isInstruction(each) && !key.endsWith(":note")) {
+      let occurrence = 0;
+      for (const item of media) if (item.kind === "file") occurrence++;
+      for (const file of splitAttachments(description, folder).files) if (file.media)
+        media.push({ kind: "file", occurrence: occurrence++, path: file.path, alt: file.name });
+    }
+    // A coordinator answer's kept copies stand for the local files it links to, as its body draws them.
+    const published = !key.endsWith(":note") && each.answerFiles
+      ? answerBodyFiles({ id: each.answerFiles.requestId, answerFiles: each.answerFiles.files }) : undefined;
+    for (const medium of media) {
+      const id = markdownMediumId(key, medium);
+      if (medium.kind !== "file") {
+        images.push({ id, reportKey: key, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
+        continue;
+      }
+      const { path, alt } = medium;
+      const copy = published?.find(file => file.path === path);
+      if (copy) {
+        if (copy.src && isMedia(copy.name)) images.push({ id, reportKey: key, path, alt, src: copy.src });
+        continue;
+      }
+      const embed = reportEmbed(path);
+      if (!embed || !inGallery(embed.kind)) continue;
+      const safe = embed.path;
+      const sourceId = each.sourceTaskId ?? taskId;
+      const file = sourceId === taskId ? galleryFiles.get(safe) : undefined;
+      if (sourceId === taskId && !file) continue;
+      images.push({ id, reportKey: key, path: safe, alt, src: taskFileUrl(sourceId, safe, file?.revision) });
+    }
+  };
+  for (const each of reports) {
+    append(each, each.key, each.description);
+    if (each.note?.description) append(each, `${each.key}:note`, each.note.description);
   }
-  return drawn;
+  return images;
 }
 
 /** Whether a Task's row says it has ended Runs to count; one that does not say may. */
@@ -138,28 +168,15 @@ type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string)
  */
 export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const task = useDeferredValue(props.task), people = useDeferredValue(props.people);
-  // A feed opened afresh (a row pressed in the list, or History chosen again) draws its rows in a render after the first
-  // frame: the Task's head and tabs are seen at once, and the rows land under them a moment later. Drawn in one go, the
-  // rows held the press for the whole reader. A deferred render is begun again by every update that comes before it
-  // ends, so under live updates a long feed stayed empty until React forced it, seconds later: by the next frame the
-  // rows are drawn in an ordinary render if the deferred one has not ended. Until they land they are still to come, as
-  // while they are read: the same placeholder on the same wait (Reader's), so rows drawn soon after show none.
   const [mounted] = useState(() => performance.now());
   const waitFrom = props.waitFrom ?? mounted;
-  const deferred = useDeferredValue(true, false);
-  const [due, setDue] = useState(false);
-  useEffect(() => {
-    if (deferred || typeof requestAnimationFrame === "undefined") return;
-    const frame = requestAnimationFrame(() => setDue(true));
-    return () => cancelAnimationFrame(frame);
-  }, [deferred]);
-  // A History read for the first time is one wait, whatever of it comes first: the working row alone, then the figures'
-  // line over it, then its turns under it moved what was there each time. Read once, it never goes back to the wait.
+  // The first History window ends the wait. Draw its first screen immediately; the rest of its rows can yield
+  // without holding the visible records behind a deferred render restarted by live updates.
   const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
   const offline = useConnection(state => state.offline), read = useRef(false);
   if (!history.isPending || offline) read.current = true;
-  const drawn = (deferred || due) && read.current;
-  if (!drawn) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
+  const ready = read.current;
+  if (!ready) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
@@ -198,7 +215,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useEffect(() => {
     if (whole || !held) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => { timer = setTimeout(() => setWhole(true), 0); });
+    const frame = requestAnimationFrame(() => { timer = setTimeout(() => startTransition(() => setWhole(true)), 0); });
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [whole, held]);
   // A failed page's row leaves with the rows that replace it, or a reader at the end is moved up as the column shrinks between them.
@@ -237,23 +254,26 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     && people.runs.get(event.id)?.state === "needs_review").map(event => event.id).join(" "), [events, people.runs]);
   // Who stood at each end, as the rows say it: the placements and their Runs' agents, not their activity.
   const crewPeople = useAgentFacts(people);
+  const { id, state, ball, rowFacts, userQuestions, userReviews } = task;
+  const { position, kind } = rowFacts;
+  const turn = turnRecord(task), finished = finishedBy(task)?.id;
   const reports = useMemo(() => {
     const waiting = new Set(reviewRuns.split(" "));
-    const finished = finishedBy(task);
-    const finish = finished && logKey(task.id, finished.id);
+    const recordTask = { id, state, ball, rowFacts: { position, kind }, userQuestions, userReviews };
+    const finish = finished && logKey(id, finished);
     const ordered = [...events.values()].sort(compareHistoryEvents);
     const ranks = new Map<string, number>();
     for (let at = 0; at < ordered.length; at++) ranks.set(eventKey(ordered[at]!), at);
     return reviewReports(questionReports(ordered.filter(event => !toldByWork(event)).map(event => {
-      const said = reportEvent(event, id => id === task.id ? turnRecord(task) : null);
+      const said = reportEvent(event, taskId => taskId === id ? turn : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
       const report = words ? { ...said, ...words } : said;
       // A failed Run that still waits for a decision on it can be closed from its row.
       return report.key === finish ? { ...report, finish: true }
         : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;
-    }), task), task).map(report => isCurrentWait(task, report) ? { ...report, currentWait: true } : report).sort((a, b) => b.at.localeCompare(a.at) || (ranks.get(a.key) ?? Infinity) - (ranks.get(b.key) ?? Infinity) || b.key.localeCompare(a.key));
-  }, [events, task, reviewRuns, everyName, named, t]);
+    }), recordTask), recordTask).map(report => isCurrentWait(recordTask, report) ? { ...report, currentWait: true } : report).sort((a, b) => b.at.localeCompare(a.at) || (ranks.get(a.key) ?? Infinity) - (ranks.get(b.key) ?? Infinity) || b.key.localeCompare(a.key));
+  }, [events, id, state, ball, position, kind, userQuestions, userReviews, turn, finished, reviewRuns, everyName, named, t]);
   // Who each Task a row names is: the page says, finished Tasks too, and the live index is there for a page that does not.
   // Who stood at each end, when its record does not say: the placements and their Runs, the live ones and those each
   // page brings of the Tasks it names (end-agent).
@@ -315,71 +335,27 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useLayoutEffect(() => {
     const feed = arriving.current;
     if (!feed) return;
-    const tell = (width: number) => feed.toggleAttribute("data-feed-tight", width < TIGHT_FEED);
-    tell(feed.clientWidth);
-    const resized = new ResizeObserver(([entry]) => tell(entry!.contentRect.width));
+    const resized = new ResizeObserver(([entry]) => feed.toggleAttribute("data-feed-tight", entry!.contentRect.width < TIGHT_FEED));
     resized.observe(feed);
     return () => resized.disconnect();
   }, []);
   // What its first screen still waits for (a turn's work, the figures) is the rest of the same wait; what a scroll brings later is its own.
   const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
   useEffect(() => { opening.current = false; }, []);
-  const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
+  // A record may have a reply, and each turn may have a work row. Short feeds already fit without staging.
+  const partial = !whole && held && rows.length * 2 + turns.length > FIRST_SCREEN_PLACES;
   const catchingUp = pages !== heldPages || partial;
-  const shownDays = useMemo(() => partial ? firstScreen(days) : days, [days, partial]);
   const today = useToday();
-  const shown = rows.map(row => row.report);
-  // Each gallery occurrence names a file; keep the first match across History updates.
-  const galleryFiles = useMemo(() => {
-    const files = new Map<string, TaskDetail["files"][number]>();
-    for (const file of task.files) if (isMedia(file.name) && !files.has(file.name)) files.set(file.name, file);
-    return files;
-  }, [task.files]);
-  // A gallery read again with the same images is the one already drawn, so the rows it is handed stay as they are.
-  const drawnGallery = useRef<GalleryImage[]>([]);
-  const gallery: GalleryImage[] = useMemo(() => {
-    const images: GalleryImage[] = [];
-    const append = (each: ReportEvent, key: string, description: ReportEvent["description"]) => {
-      if (!description) return;
-      // Shared with the body's own parse: the gallery adds its attachments to a copy.
-      const media = [...markdownMedia(description)];
-      if (isInstruction(each) && !key.endsWith(":note")) {
-        let occurrence = 0;
-        for (const item of media) if (item.kind === "file") occurrence++;
-        for (const file of splitAttachments(description, folder).files) if (file.media)
-          media.push({ kind: "file", occurrence: occurrence++, path: file.path, alt: file.name });
-      }
-      // A coordinator answer's kept copies stand for the local files it links to, as its body draws them.
-      const published = !key.endsWith(":note") && each.answerFiles
-        ? answerBodyFiles({ id: each.answerFiles.requestId, answerFiles: each.answerFiles.files }) : undefined;
-      for (const medium of media) {
-        const id = markdownMediumId(key, medium);
-        if (medium.kind !== "file") {
-          images.push({ id, reportKey: key, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
-          continue;
-        }
-        const { path, alt } = medium;
-        const copy = published?.find(file => file.path === path);
-        if (copy) {
-          if (copy.src && isMedia(copy.name)) images.push({ id, reportKey: key, path, alt, src: copy.src });
-          continue;
-        }
-        const embed = reportEmbed(path);
-        if (!embed || !inGallery(embed.kind)) continue;
-        const safe = embed.path;
-        const sourceId = each.sourceTaskId ?? task.id;
-        const file = sourceId === task.id ? galleryFiles.get(safe) : undefined;
-        if (sourceId === task.id && !file) continue;
-        images.push({ id, reportKey: key, path: safe, alt, src: taskFileUrl(sourceId, safe, file?.revision) });
-      }
-    };
-    for (const each of reports) {
-      append(each, each.key, each.description);
-      if (each.note?.description) append(each, `${each.key}:note`, each.note.description);
-    }
-    return sameGallery(drawnGallery.current, images);
-  }, [reports, folder, task.id, galleryFiles, t]);
-  drawnGallery.current = gallery;
+  const shown = useMemo(() => rows.map(row => row.report), [rows]);
+  // Build the History-wide gallery only when a trigger or URL needs it.
+  const readGallery = useMemo(() => {
+    let images: GalleryImage[] | undefined;
+    return () => images ??= historyGallery(reports, task.id, task.files, folder, t);
+  }, [reports, task.id, task.files, folder, t]);
+  const committedGallery = useRef(readGallery);
+  useLayoutEffect(() => { committedGallery.current = readGallery; }, [readGallery]);
+  const gallery = useCallback(() => committedGallery.current(), []);
+  const activeGallery = imageId ? readGallery() : null;
   // What a row draws of its Task, held while those stay the same: the rest of it (its state, ball, usage, hash) changes
   // with every report that arrives, and would draw every row again. Answering reads the whole Task (FeedTask).
   const rowTask: RowTask = useMemo(() => ({ id: task.id, title: task.title, files: task.files, questions: task.questions }),
@@ -387,7 +363,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // An in-flight head is not an exhausted History. Both navigation entrances wait for the same adapter state.
   const historySearch = catchingUp || history.isPending || history.isFetching || history.isFetchingNextPage ? "reading"
     : history.isError ? "failed" : history.hasNextPage ? "older" : "end";
-  const activeImage = imageId ? gallery.findIndex(item => item.id === imageId) : -1;
+  const activeImage = activeGallery?.find(item => item.id === imageId);
   const client = useQueryClient();
   const historyQuery = readQuery(client, historyOptions.queryKey);
   // Ask at acquisition time: scrolling and disclosures supply facts without another render or Query write.
@@ -396,7 +372,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     const area = feedList.current?.closest<HTMLElement>('[data-reader-content]');
     // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
     if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
-    const kept = new Set([picked, event, gallery[activeImage]?.reportKey].filter((key): key is string => !!key));
+    const kept = new Set([picked, event, activeImage?.reportKey].filter((key): key is string => !!key));
     const viewport = area?.getBoundingClientRect();
     const visible = (node: Element) => {
       const box = node.getBoundingClientRect();
@@ -422,7 +398,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useLayoutEffect(() => historyQuery && holdHistory(historyQuery, incoming => needed.current(incoming)), [historyQuery]);
 
   useEffect(() => {
-    if (!imageId || activeImage >= 0) return;
+    if (!imageId || activeImage) return;
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end") useViewStore.getState().setImage(null);
   }, [imageId, activeImage, historySearch, history.fetchNextPage]);
@@ -561,10 +537,12 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // report it holds, so one joining it is no new row. While reading below, the Reader retains the position instead: a
   // second reflow animation would move the same rows twice.
   const feedList = useRef<HTMLOListElement>(null);
-  useListMotion(feedList, [shown.map(report => report.key).join(" "), today],
+  const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
+  useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => {
-      const before = stayed.filter(other => other.hasAttribute("data-report-key"));
-      return before.length > 0 && before.every(other => !!(item.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING));
+      // The retained nodes are already in document order, so the first report bounds the new ones.
+      const first = stayed.find(other => other.hasAttribute("data-report-key"));
+      return !!first && !!(item.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
     },
     list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
@@ -647,10 +625,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     })}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
-  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={history.isSuccess && historyReady && !history.hasNextPage} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
-      <UrlImageSlider images={gallery} />
+      {activeGallery && <UrlImageSlider images={activeGallery} />}
       <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{pages && <ChecklistLine taskId={task.id} last={pages[0]?.checklist} />}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
       <div data-history-head><QuestionsBar task={task} /></div>
@@ -658,7 +636,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
-      {shownDays.length > 0 && <FeedDays days={shownDays} placed={placed?.key} self={selfFlow}>{drawDays}</FeedDays>}
+      {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider></ChecklistOfTask>
@@ -772,7 +750,7 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
  *   head (`fed`), and how the question ended is not said again (`endAbove`). An answer anywhere else is not joined so;
  * - any other question at the top was not said to what stands above it: no line joins them.
  */
-function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; children: (layout: FeedLayout) => ReactNode }) {
+function FeedDays({ days, placed, self, firstScreen, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; firstScreen: boolean; children: (layout: FeedLayout) => ReactNode }) {
   const { runs, work } = useContext(WorkingView)!;
   const active = runs.length > 0 || work.length > 0 ? placed : undefined;
   const plan = useMemo((): FeedLayout => {
@@ -788,7 +766,23 @@ function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; 
       }) };
     });
   }, [days, active, self]);
-  return useMemo(() => children(plan), [children, plan]);
+  const shown = useMemo(() => {
+    if (!firstScreen) return plan;
+    let remaining = FIRST_SCREEN_PLACES;
+    const first: FeedLayout = [];
+    for (const day of plan) {
+      if (remaining <= 0) break;
+      const turns: TurnPlan[] = [];
+      for (const turn of day.turns) {
+        if (remaining <= 0) break;
+        turns.push(turn.places.length <= remaining ? turn : { ...turn, places: turn.places.slice(0, remaining) });
+        remaining -= turn.places.length;
+      }
+      first.push({ ...day, turns });
+    }
+    return first;
+  }, [plan, firstScreen]);
+  return children(shown);
 }
 
 /**
@@ -892,7 +886,7 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
  * says under its words (TurnFigures).
  */
 type RowPlace = RailPlace & { reply: boolean; passed: boolean; answers: boolean; workTurn: string | null; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
-type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: GalleryImage[]; onFollow: (id: string) => void;
+type RowProps = { row: HistoryRow; open: boolean; onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void;
   onWork: (turn: string) => void } & Omit<RowPlace, keyof RailPlace>;
 type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
@@ -1071,7 +1065,7 @@ function recordCopy(report: ReportEvent): (() => string) | null {
  * What a record says, as its row opens it: its words, then what it asks (`children`). Its copy stands on its row's head
  * (HeadCopy); held where it has no head of its own (`copy`: the words sent under a note), the copy closes them.
  */
-function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: GalleryImage[]; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
+function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: ReadGallery; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
   const openTaskFile = useViewStore(state => state.openTaskFile);
   // A dialogue's body is your words whole, then the reply.
   const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap text-soft last:mb-0">{report.text}</p> : null;
@@ -1081,7 +1075,7 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
   const sent = request ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
   const openAttachment = (path: string) => {
-    const image = gallery.find(item => item.reportKey === galleryKey && item.path === path);
+    const image = gallery().find(item => item.reportKey === galleryKey && item.path === path);
     if (image) useViewStore.getState().setImage(image.id);
     else openTaskFile(home, path);
   };
@@ -1732,12 +1726,14 @@ const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey
  */
 function useAgentFacts(people: PeopleIndex): Pick<PeopleIndex, "placements" | "runsByPlacement"> {
   const held = useRef<{ key: string; facts: Pick<PeopleIndex, "placements" | "runsByPlacement"> } | null>(null);
-  const parts: string[] = [];
-  for (const placement of people.placements.values())
-    parts.push(`${placement.id} ${placement.taskId} ${placement.profileKey} ${placement.responsible} ${placement.startedAt} ${placement.endedAt}`);
-  for (const runs of people.runsByPlacement.values()) for (const run of runs)
-    parts.push(`${run.id} ${run.placementId} ${run.agent} ${run.modelId ?? ""} ${run.effort ?? ""} ${run.createdAt} ${run.startedAt}`);
-  const key = parts.join("\n");
+  const key = useMemo(() => {
+    const parts: string[] = [];
+    for (const placement of people.placements.values())
+      parts.push(`${placement.id} ${placement.taskId} ${placement.profileKey} ${placement.responsible} ${placement.startedAt} ${placement.endedAt}`);
+    for (const runs of people.runsByPlacement.values()) for (const run of runs)
+      parts.push(`${run.id} ${run.placementId} ${run.agent} ${run.modelId ?? ""} ${run.effort ?? ""} ${run.createdAt} ${run.startedAt}`);
+    return parts.join("\n");
+  }, [people.placements, people.runsByPlacement]);
   if (held.current?.key !== key) held.current = { key, facts: { placements: people.placements, runsByPlacement: people.runsByPlacement } };
   return held.current.facts;
 }

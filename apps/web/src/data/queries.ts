@@ -417,7 +417,7 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
   // stays on screen while a failed read of it is said and can be read again.
   const failure = query.isError ? query.error : null;
-  return { detail, failure, refreshing, query: { ...query, isPending: !detail && !error, isError: !detail && !!error,
+  return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
@@ -464,6 +464,17 @@ export function useTaskReadState(root: string, id: string, reports: boolean) {
       refreshing: reading.some(query => readExecution(query)?.plan.kind !== 'older') };
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.fetching === b.fetching && a.refreshing === b.refreshing && a.view === b.view
     && a.viewSettled === b.viewSettled, [root, id, reports]);
+}
+/** The active Reader owns the view acquisition; sending only reads its qualified question. */
+export function useReaderUserQuestion(root: string, id: string | undefined, questionId: string | null | undefined) {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id || !questionId) return;
+    const { assessment, view } = taskReadState(client, root, id);
+    if (!assessment.project || !view) return;
+    const document = isWrittenRead(view) ? view.earlier : view;
+    return document?.questions.find(each => each.id === questionId && each.destination.kind === 'user');
+  }, Object.is, [root, id, questionId]);
 }
 /** One empty list for every Task without files, so a reader of them sees the same list from read to read. */
 const NO_FILES: TaskDetail["files"] = [];

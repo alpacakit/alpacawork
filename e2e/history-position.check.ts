@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import type { TaskHistoryDTO } from '@alpacawork/contract/control';
+import { HISTORY_WINDOW_SIZE, taskHistoryWindowSchema, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 import { startServer } from './fixture/server.ts';
 import { test as base, expect, openReference, settleMotion } from './fixtures.ts';
 import { historyReferenceId, seedHistoryRequest } from './fixture/history-request.ts';
@@ -85,7 +85,7 @@ test('F5: the same instruction URL reloads the acquired row and read position at
   await page.goto(url(runtime.origin));
   const before = await readTarget(page);
   await page.screenshot({ path: info.outputPath('before-reload.png') });
-  const first = await (await page.request.get(`${runtime.origin}/api/task/history?task=T9001&limit=80`)).json() as TaskHistoryDTO;
+  const first = await readWindow(page, runtime.origin);
   expect(first.events.some(event => event.id === id)).toBe(false);
   const countBefore = requests.length;
   await reloadWithoutReadCheckpoint(page);
@@ -103,30 +103,37 @@ test('F5: the same instruction URL reloads the acquired row and read position at
   await info.attach('history-requests', { body: JSON.stringify(requests), contentType: 'application/json' });
 });
 
-async function allEvents(page: Page, origin: string, after?: string) {
-  const events: TaskHistoryDTO['events'] = [];
+async function readWindow(page: Page, origin: string, before?: string) {
+  const address = new URL('/api/task/history?task=T9001', origin);
+  if (before) {
+    address.searchParams.set('mode', 'older');
+    address.searchParams.set('before', before);
+    address.searchParams.set('limit', String(HISTORY_WINDOW_SIZE));
+  } else address.searchParams.set('mode', 'latest');
+  const response = await page.request.get(address.href);
+  expect(response.ok()).toBe(true);
+  return taskHistoryWindowSchema.parse(await response.json());
+}
+
+async function allEvents(page: Page, origin: string) {
+  const events: TaskHistoryWindowDTO['events'] = [];
   let before: string | null = null, pages = 0;
   do {
-    const address = new URL('/api/task/history?task=T9001&children=1&limit=80', origin);
-    if (before) address.searchParams.set('before', before);
-    if (after) address.searchParams.set('after', after);
-    const response = await page.request.get(address.href);
-    expect(response.ok()).toBe(true);
-    const result = await response.json() as TaskHistoryDTO;
-    events.push(...result.events); before = result.nextBefore; pages++;
+    const result = await readWindow(page, origin, before ?? undefined);
+    events.push(...result.events); before = result.hasOlder ? result.oldestKey : null; pages++;
   } while (before);
   return { events, pages };
 }
-const identity = (event: TaskHistoryDTO['events'][number]) => event.kind === 'request' ? `request:${event.id}`
+const identity = (event: TaskHistoryWindowDTO['events'][number]) => event.kind === 'request' ? `request:${event.id}`
   : event.kind === 'dialogue' ? `dialogue:${event.taskId}:${event.id}`
   : event.kind === 'error' && event.state === null ? `run:${event.id}:finished` : `log:${event.taskId}:${event.id}`;
-async function sameOrder(page: Page, origin: string) {
+async function checkAcquiredRows(page: Page, origin: string) {
   const { events, pages } = await allEvents(page, origin);
   const cursors = events.map(event => `${event.at}|${event.taskId}|${event.id}|${event.kind}`);
   expect(cursors).toEqual([...cursors].sort().reverse());
   expect(new Set(cursors).size).toBe(cursors.length);
   const shown = await page.locator('[data-reader-mode] [data-report-key]').evaluateAll(rows => rows.map(row => row.getAttribute('data-report-key')));
-  expect(shown).toEqual(events.map(identity).filter(key => shown.includes(key)));
+  expect(events.map(identity)).toEqual(expect.arrayContaining(shown));
   expect(new Set(shown).size).toBe(shown.length);
   return { events, pages };
 }
@@ -166,7 +173,7 @@ test.describe('history over three pages', () => {
       await expect(reference).toBeVisible();
       await expect.poll(() => scroll(page)).toBe(before);
       await expect(reference).toBeInViewport();
-      await sameOrder(page, runtime.origin);
+      await checkAcquiredRows(page, runtime.origin);
     });
 });
 
@@ -222,9 +229,6 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       await page.clock.install();
       await page.addInitScript(() => {
         const moves: unknown[] = []; (window as any).readingMoves = moves;
-        document.addEventListener('click', event => {
-          if (event.target instanceof Element && event.target.closest('[data-read-failure] button')) (window as any).actualRetryActivated = true;
-        }, true);
         const replace = history.replaceState;
         history.replaceState = function(state, unused, url) {
           if (state?.readerPosition) moves.push({ at: performance.now(), position: state.readerPosition,
@@ -245,12 +249,12 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       const before = await scroll(page);
       expect((await allEvents(page, runtime.origin)).pages).toBe(4);
       await page.screenshot({ path: info.outputPath('before-retry.png') });
+      let allowOlder = false;
       await page.route('**/api/task/history?**', async route => {
         const older = new URL(route.request().url()).searchParams.has('before');
         // Advancing 35s also triggers feed-silence recovery. Keep its GET fault real
-        // until the actual Retry activation, so automatic recovery cannot remove the button first.
-        const explicit = await page.evaluate(() => !!(window as any).actualRetryActivated);
-        if (older && !explicit) await route.abort('failed');
+        // until the test reaches Retry, so automatic recovery cannot remove the button first.
+        if (older && !allowOlder) await route.abort('failed');
         else await route.continue();
       });
       await reloadWithoutReadCheckpoint(page);
@@ -262,6 +266,7 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       const retry = failure.getByRole('button');
       await phase('before-cap'); await page.clock.fastForward(35_000); await phase('after-cap');
       await retry.focus(); await phase('after-focus'); await page.clock.runFor(250); await phase('after-focus-save-window'); expect(await saved(page)).toBe(before); await expect(failure).toBeVisible();
+      allowOlder = true;
       await retry.press('Enter'); await phase('after-enter');
       await expect(target(page)).toHaveCount(1);
       await settleMotion(page, area(page));

@@ -1,5 +1,5 @@
 import { axisPad, axisMinGap, logKey, userTurn, type Ball, type Busy } from "@alpacawork/contract";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { startTransition, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { cn } from "@/lib/utils";
@@ -468,7 +468,7 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     const { axisPieces, origin } = latest.current;
     const left = origin + element.scrollLeft;
     const next = { from: atOf(axisPieces, left), to: atOf(axisPieces, left + screen) };
-    setSeen((was) => was && Math.abs(was.from - next.from) < 1000 && Math.abs(was.to - next.to) < 1000 ? was : next);
+    startTransition(() => setSeen((was) => was && Math.abs(was.from - next.from) < 1000 && Math.abs(was.to - next.to) < 1000 ? was : next));
   };
   useLayoutEffect(() => {
     const element = scroller.current;
