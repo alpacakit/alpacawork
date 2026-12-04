@@ -56,7 +56,7 @@ const MarkdownGallery = createContext<{
   open: (from: HTMLElement | null, id: string) => void;
 } | null>(null);
 
-type EmbedScope = ReferenceScope & { report: boolean; files?: MarkdownFile[] };
+type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
 
 /** A press that is the page's to take: a modified or other-button press stays the browser's. */
 const plainPress = (event: React.MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
