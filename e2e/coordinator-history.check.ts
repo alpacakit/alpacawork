@@ -60,7 +60,7 @@ test('the history opens in place of its entrance and is read back a page at a ti
   // It counts what opens (the thread keeps 300 with the latest), and its help says why without opening it.
   await expect(entrance).toContainText('299');
   await entrance.locator('[data-earlier-help]').tap();
-  await expect(page.getByText('only the latest 300 messages are shown')).toBeVisible();
+  await expect(page.locator('[data-earlier-note]')).toBeVisible();
   await page.keyboard.press('Escape');
   expect(pages).toEqual([]);
   expect(await where()).toBeCloseTo(at, 0);

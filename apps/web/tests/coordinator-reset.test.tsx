@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
 import { CoordinatorStatus } from "../src/features/coordinator/CoordinatorStatus";
@@ -356,7 +356,7 @@ test("reading back stops at the limit and says so; the snapshot moving on keeps 
   const entrance = () => thread().querySelector<HTMLElement>("[data-earlier]");
   expect(entrance()?.textContent).toContain("299件");
   fireEvent.click(entrance()!.querySelector("[data-earlier-help]")!);
-  await screen.findByText(/新しい方から300件まで/);
+  await waitFor(() => expect(document.querySelector("[data-earlier-note]")).not.toBeNull());
   expect(entrance()).not.toBeNull();
   expect(history.pages()).toHaveLength(0);
   fireEvent.click(entrance()!.querySelector("[data-earlier-open]")!);

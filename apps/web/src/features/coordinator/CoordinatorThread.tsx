@@ -154,10 +154,10 @@ function HistoryLimitHelp() {
   const { t } = useTranslation("ui");
   return <Popover>
     <PopoverTrigger data-earlier-help aria-label={t("coordinatorCard.earlierLimitHelp")}
-      className="relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
+      className="relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3.5 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
       <Icon name="help" className="size-3.5" /></PopoverTrigger>
-    <PopoverContent align="start" className="w-64 p-3 text-xs font-normal">
-      <p className="m-0">{t("coordinatorCard.earlierLimitNote", { limit: COORDINATOR_HISTORY_LIMIT })}</p></PopoverContent>
+    <PopoverContent align="start" collisionPadding={16} className="w-64 p-3 text-xs font-normal">
+      <p data-earlier-note className="m-0">{t("coordinatorCard.earlierLimitNote", { limit: COORDINATOR_HISTORY_LIMIT })}</p></PopoverContent>
   </Popover>;
 }
 /**
@@ -386,10 +386,9 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? null;
   const tailStart = work.length;
   // Folded, the history is counted as it opens: the turns of the snapshot before its latest exchange and those before
-  // it that the screen keeps (earlier.room); any older are beyond it.
-  const older = served.earlier?.count ?? 0;
-  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.latest)) + Math.min(older, earlier.room);
-  const entrance = count > 0 && !earlierOpen && <EarlierRow count={count} beyond={older > earlier.room} reveal={() => toggle(EARLIER, true)} />;
+  // it that the screen keeps (earlier.reach).
+  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.latest)) + earlier.reach;
+  const entrance = count > 0 && !earlierOpen && <EarlierRow count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
   const rows = [...work.map(turn => ({ kind: 'server' as const, turn })), ...shown.tail].map((row, at) => {
     // Lines of a reset stand before the message it started with; one with none yet, before what is still on its way.
     const lines = at === tailStart ? <>{resetLines(null)}{resetLines(row.turn.id)}</> : at >= start || earlierOpen ? resetLines(row.turn.id) : null;

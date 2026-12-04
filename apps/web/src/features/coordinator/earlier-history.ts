@@ -9,8 +9,9 @@ const EMPTY: Snapshot = { turns: NONE, resets: NONE };
 
 /**
  * The turns older than the snapshot's, read once the history is opened (`open`) and let go when it is folded: serve's
- * window that ends where the snapshot starts, read again when the snapshot has moved on. `room`: how many of them the
- * screen keeps beside the snapshot's (`recent`). `full`: the window holds that many, and older ones are not read.
+ * window that ends where the snapshot starts, read again when the snapshot has moved on. `reach`: how many of them it
+ * can bring, the screen keeping only so many beside the snapshot's (`recent`); `beyond`: older ones are past that.
+ * `full`: the window holds as many as it can, and older ones are not read.
  */
 export function useEarlierHistory(root: string, id: string | null, earlier: CoordinatorConversation['earlier'], open: boolean,
   recent: readonly CoordinatorTurn[], recentResets: readonly CoordinatorReset[]) {
@@ -41,7 +42,7 @@ export function useEarlierHistory(root: string, id: string | null, earlier: Coor
     return { turns: [...range.turns, ...gone.turns.filter(turn => !read.has(turn.id))], resets: [...range.resets, ...gone.resets] };
   }, [range, boundary, recent, recentResets]);
   return {
-    turns: shown.turns, resets: shown.resets, room,
+    turns: shown.turns, resets: shown.resets, reach: Math.min(earlier?.count ?? 0, room), beyond: (earlier?.count ?? 0) > room,
     more: range ? range.more !== null && !full : !!boundary, full, reading: query.isFetching, failed: query.isError && !query.isFetching,
     // The next page, or the first again after it could not be read: the Query decides which.
     readMore: () => id && boundary ? readOlderTurns(client, root, id) : Promise.resolve(),
