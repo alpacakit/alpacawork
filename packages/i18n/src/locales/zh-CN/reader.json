@@ -503,7 +503,6 @@
       "only": "仅显示 {{who}}"
     },
     "head": {
-      "asked": "<v>{{at}}</v> 的请求",
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
       "toReport": "从请求到报告 {{time}}",

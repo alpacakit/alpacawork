@@ -503,7 +503,6 @@
       "only": "{{who}} だけを表示"
     },
     "head": {
-      "asked": "<v>{{at}}</v> の依頼",
       "since": "依頼から {{time}}",
       "toQuestion": "依頼から質問まで {{time}}",
       "toReport": "依頼から報告まで {{time}}",
