@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -41,27 +41,30 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     return read?.ok ? read.value : null;
   }, [loaded]);
   const rows = useMemo(() => drafts ? startAgents(drafts.agents, status.data, status.isFetching) : [], [drafts, status.data, status.isFetching]);
-  // The switches start from config.yaml's `enabled` once the check has answered.
-  const [on, setOn] = useState<AgentSwitches>({});
+  // Each row's switch until the person moves it, decided once when the row is first seen usable: config.yaml's choice
+  // (a kind it does not list starts on only when signed in) when the first answered check found it usable, else on, as
+  // it was installed or signed in during the setup. null: first seen unusable, not decided yet.
+  const [defaults, setDefaults] = useState<Record<string, boolean | null>>({});
+  const [chosen, setChosen] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
-  const firstSeen = useRef<Record<string, StartAgent["status"]>>({});
   useEffect(() => {
     if (!drafts || status.isPending) return;
-    // A row the latest check no longer lists keeps its switch, so it comes back as the person left it.
-    setOn(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
-      if (row.status === "checking") return [row.name, before[row.name] ?? false];
-      const was = firstSeen.current[row.name];
-      firstSeen.current[row.name] ??= row.status;
-      if (!canWork(row)) return [row.name, false];
-      // At first, config.yaml's choice; a kind it does not list starts on only when it is signed in.
-      if (was === undefined) return [row.name, row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready"];
-      // One that became usable after the first look (signed in, or installed, then checked again) is switched on.
-      return [row.name, canWork({ status: was }) ? before[row.name] ?? true : before[row.name] || was === "signedOut" || was === "missing"];
-    })) }));
+    setDefaults(before => {
+      const next = { ...before };
+      for (const row of rows) {
+        if (row.status === "checking" || typeof next[row.name] === "boolean") continue;
+        next[row.name] = !canWork(row) ? null : row.name in next ? true
+          : row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready";
+      }
+      return next;
+    });
   }, [drafts, rows]);
-  const initialized = rows.every(row => row.status !== "checking" && firstSeen.current[row.name] !== undefined);
+  const initialized = rows.every(row => row.status !== "checking" && row.name in defaults);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
   const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
+  // The person's choice over the default; a row that cannot take work now is off, so it is neither offered nor saved enabled.
+  const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
+    [rows, chosen, defaults]);
   const usable = usableAgents(rows, on);
   const first = firstAgentOf(usable, picked, loaded?.aiStack);
   // Asked here until it is answered; a changed consent version is asked again here as well.
@@ -115,7 +118,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
     <ul className="m-0 -mt-3 list-none divide-y divide-line p-0">
       {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
-        onChange={value => setOn(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
+        onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
     </ul>
     {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
     {rows.some(row => row.status === "missing" || row.status === "signedOut") && <div className="pt-1">
