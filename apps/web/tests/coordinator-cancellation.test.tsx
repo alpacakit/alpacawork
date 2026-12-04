@@ -79,7 +79,7 @@ for (const present of [false, true]) test(`a lost POST is checked with one GET; 
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator')).toHaveLength(1)); await finish();
   if (present) { expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false); expect(errors.mock.calls.some(([text]) => String(text).includes('分かりません'))).toBe(false); }
-  else { expect(screen.getByText('届いたか分かりません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '送り直す' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
+  else { expect(screen.getByText('届いたか分かりません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '再送信' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
   expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages')).toHaveLength(1);
 });
 test('unknown cancellation restores words under a fresh ID, releases followers and says so', async () => {
@@ -107,7 +107,7 @@ test('cancellation 409 already sent settles admission, leaves input empty, and u
 test('lost cancellation persists last intent across reload, blocks followers, and recovers from a cancelled snapshot', async () => {
   const id = queued(); fetcher(() => reply(conv()), () => reply(conv()), () => Promise.reject(new TypeError('offline')));
   const view = mount(); cancel(); await finish(); await screen.findByText('取り消せたか分かりません。');
-  expect(screen.queryByRole('button', { name: '送り直す' })).toBeNull(); expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true);
+  expect(screen.queryByRole('button', { name: '再送信' })).toBeNull(); expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true);
   view.unmount(); act(() => { useDraftStore.setState({ entries: readDrafts().entries }); }); mount();
   expect(screen.getByText('取り消せたか分かりません。')).toBeTruthy();
   act(() => { reconcileOutbox(conv([], [id]), root, null); });
@@ -139,12 +139,12 @@ test('queued cancellation uses no HTTP, restores its words, and does not affect 
 });
 test('retry refusal cannot erase a prior unknown POST or restore the draft', async () => {
   const id = queued(); const fetch = fetcher(() => reply({ error: { code: 'question_closed', retry: 'reread', message: 'closed' } }, 409));
-  mount(); fireEvent.click(screen.getByRole('button', { name: '送り直す' })); await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === '/api/coordinator/messages')).toBe(true)); await finish();
+  mount(); fireEvent.click(screen.getByRole('button', { name: '再送信' })); await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === '/api/coordinator/messages')).toBe(true)); await finish();
   expect(useDraftStore.getState().entries[outgoingKey(root, id)]?.values.stage).toBe('posted'); expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true);
   expect(useDraftStore.getState().entries[key]!.values.doc).toContain('words');
 });
 test('same-ID resend cancelled response restores the words instead of accepting or conflicting', async () => {
-  const id = queued(); fetcher(() => reply(conv([], [id]))); mount(); fireEvent.click(screen.getByRole('button', { name: '送り直す' })); await finish();
+  const id = queued(); fetcher(() => reply(conv([], [id]))); mount(); fireEvent.click(screen.getByRole('button', { name: '再送信' })); await finish();
   await waitFor(() => expect(useDraftStore.getState().entries[key]!.values.doc).toContain('words')); expect(useDraftStore.getState().entries[key]!.values.requestId).not.toBe(id);
 });
 test('cancelled reader intent returns its card without changing the unrelated draft', async () => {
@@ -245,7 +245,7 @@ test('a server queued row retains an unanswered cancellation across reload and r
   await waitFor(() => expect(useDraftStore.getState().entries[outgoingKey(root, id)]?.values.last).toBe('withdraw')); await finish();
   expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true); expect(screen.getByText('取り消せたか分かりません。')).toBeTruthy();
   view.unmount(); act(() => { useDraftStore.setState(readDrafts()); }); mount(false);
-  expect(screen.queryByRole('button', { name: '送り直す' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '再送信' })).toBeNull();
   lost = false; fireEvent.click(document.querySelector('[data-coordinator-withdraw]')!); await finish();
   await waitFor(() => expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false));
   expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages/withdraw')).toHaveLength(2);

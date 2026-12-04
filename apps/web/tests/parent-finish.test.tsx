@@ -174,7 +174,7 @@ test("an overrun says how far past the estimate it is, no finer than the estimat
 test("an estimate an instruction or send-back made void says it waits for a new one, not that it was passed", async () => {
   await i18n.changeLanguage("ja");
   const said = () => finishWords({ kind: "pending" }, now, i18n.getFixedT(null, "people"), i18n.language).short;
-  expect(said()).toBe("見込みの出し直し待ち");
+  expect(said()).toBe("見込みの更新待ち");
   await i18n.changeLanguage("en");
   expect(said()).toBe("Awaiting a new estimate");
 });

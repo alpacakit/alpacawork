@@ -272,7 +272,7 @@
   },
   "recovery": {
     "cancelled": "「<title>{{title}}</title>」への送信を取り消したので、もう一度送れます",
-    "check": "確かめる",
+    "check": "確認",
     "closed": "会話を終えたので、「<title>{{title}}</title>」へもう一度送れます",
     "confirmedDone": "<subject>「<title>{{title}}</title>」</subject>を完了にしました",
     "confirmedHold": "<subject>「<title>{{title}}</title>」</subject>を保留しました",
@@ -733,7 +733,7 @@
       "title": "チェック",
       "turn": {
         "ok": "OK {{n}}",
-        "unchanged": "再確認なし"
+        "unchanged": "追加なし"
       },
       "unchecked": "未確認 {{n}}",
       "uncounted": {

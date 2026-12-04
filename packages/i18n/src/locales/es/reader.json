@@ -822,7 +822,7 @@
       "title": "Comprobaciones",
       "turn": {
         "ok": "Aprobadas {{n}}",
-        "unchanged": "sin nuevas comprobaciones"
+        "unchanged": "sin novedades"
       },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {

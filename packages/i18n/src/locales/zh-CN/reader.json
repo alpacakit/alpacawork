@@ -732,7 +732,7 @@
       "title": "检查",
       "turn": {
         "ok": "通过 {{n}}",
-        "unchanged": "无重新确认"
+        "unchanged": "无新增"
       },
       "unchecked": "未检查 {{n}}",
       "uncounted": {

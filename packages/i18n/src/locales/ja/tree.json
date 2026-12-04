@@ -97,10 +97,10 @@
     "failure": {
       "conversationBusy": "会話が使用中",
       "exit": "途中で終了",
-      "launch": "起動できず",
-      "managerLost": "実行を確認できず",
-      "noReport": "報告せず終了",
-      "output": "出力を読めず",
+      "launch": "起動失敗",
+      "managerLost": "実行状況不明",
+      "noReport": "報告なしで終了",
+      "output": "出力の読み取り失敗",
       "stopped": "中断",
       "timeout": "時間切れ",
       "unknown": "理由不明"
@@ -131,9 +131,9 @@
       "report": "報告の見込み"
     },
     "tokens": {
-      "cache": "キャッシュ（読み直した会話の分）",
-      "cacheRead": "読み",
-      "cacheWrite": "書き",
+      "cache": "キャッシュ（会話の続きで再利用した分）",
+      "cacheRead": "読み取り",
+      "cacheWrite": "書き込み",
       "heading": "使ったトークン（配下のタスクも含めて）",
       "input": "入力",
       "output": "出力",

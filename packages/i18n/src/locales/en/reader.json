@@ -777,7 +777,7 @@
       "title": "Checks",
       "turn": {
         "ok": "Passed {{n}}",
-        "unchanged": "no rechecks"
+        "unchanged": "nothing new"
       },
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
