@@ -94,7 +94,7 @@ const Figures = memo(function Figures({ stats, taskId, below }: { stats: TaskRun
     {(stats.skills.length > 0 || stats.mcp.length > 0) && <div className={`grid gap-x-8 narrow:grid-cols-1 ${stats.skills.length && stats.mcp.length ? "grid-cols-2" : ""}`}><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
     {/* How the tokens divide is for those who look into them: after what was used. */}
     <TokenParts tokens={stats.tokens} />
-    {/* One sentence a line: no language's way of running sentences together is assumed. */}
+    {/* One note a line: no language's way of running sentences together is assumed. */}
     <div className="mt-8 flex flex-col gap-0.5 text-xs text-muted">{[t("turns.stats.ended"), ...notes].map(note => <p key={note} className="m-0">{note}</p>)}</div></div>;
 });
 
