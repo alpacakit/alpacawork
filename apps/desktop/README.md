@@ -81,7 +81,7 @@ pnpm --filter @alpacawork/desktop tauri build --bundles app
 open target/release/bundle/macos/alpacawork.app
 ```
 
-The macOS `icon.icns` uses the PWA maskable artwork resized to an 824 px rounded square on a transparent 1024 px canvas. When using `tauri icon` with that artwork, keep only the generated ICNS.
+The macOS `icon.icns` uses the PWA mark on a black, continuous-corner square, inset 100 px on a transparent 1024 px canvas. Generate its ICNS separately from the circular artwork used for the other desktop platforms.
 
 ## Check
 
