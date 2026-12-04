@@ -680,7 +680,7 @@
       "dot": "・",
       "event": {
         "added": "追加した",
-        "dropped": "対象外にした",
+        "excluded": "対象外にした",
         "reopened": "再確認に戻した"
       },
       "excluded": "対象外 {{n}}",

@@ -10,7 +10,9 @@ import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, storedCheck, visibleFolders,
   type CatalogEvent, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 
-type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision'>;
+/** What promoting saves: with `to`, the one source follows that existing global check rather than making one. */
+type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass'>
+  & Partial<Pick<z.output<typeof checkPromoteInput>, 'text' | 'when' | 'pass'>> & { to?: string };
 type PromotionSource = Entry & { definition: Definition };
 export type CatalogWrite =
   | { kind: 'folder'; path: string; when: string }
@@ -18,7 +20,7 @@ export type CatalogWrite =
   | { kind: 'changed'; check: string; definition: Partial<Definition> }
   | { kind: 'deleted' | 'unfollowed'; check: string }
   | { kind: 'promoted'; input: Promote }
-  | { kind: 'overridden'; check: string; method: Partial<Method> };
+  | { kind: 'followed'; check?: string; to?: string; method: Partial<Method> };
 
 const pathParent = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 const pathParts = (path: string) => path.split('/').map((_part, index, parts) => parts.slice(0, index + 1).join('/'));
@@ -29,9 +31,9 @@ const catalogLine = ({ id, path, text, when, project, global, howText, pass }: C
   ({ id, path, text, when, project, ...(global && { global, pass }), ...(howText && { howText }) });
 const suggestionOf = (check: CatalogCheck) => ({ ...catalogLine(check), revision: check.revision, pass: check.pass, how: check.how });
 
-export function listChecks(db: DatabaseSync, project: string, options: { under?: string; search?: string }) {
+export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string }) {
   const scopes = catalogProjects(db, project), { folders, checks, revisions } = catalogView(db, scopes);
-  const under = options.under ?? '', query = options.search === undefined ? undefined : foldSnippet(options.search);
+  const under = options.under ?? '', query = options.text === undefined ? undefined : foldSnippet(options.text);
   const direct = checks.filter(check => check.path === under);
   const listed = [...folders.values()].filter(folder => query === undefined ? pathParent(folder.path) === under :
     foldSnippet(folder.path + ' ' + folder.when).includes(query)).map(folder => ({
@@ -48,7 +50,7 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
   const { byId } = catalogView(db, catalogProjects(db, project));
   return ids.map(id => {
     const check = byId(id);
-    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the visible catalog', { check: id });
+    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
     return check;
   });
 }
@@ -140,7 +142,7 @@ type CatalogChange = ReturnType<typeof catalogChange>;
 
 function checkRevision(db: DatabaseSync, scope: Scope, expected: number): void {
   const received = catalogRevision(db, scope);
-  if (received !== expected) throw new Problem(PROBLEM_CODE.conflict, 'The check catalog changed. Read its current revision.',
+  if (received !== expected) throw new Problem(PROBLEM_CODE.conflict, 'The checks changed. Read the current revision with checklist list.',
     { project: scope.id, revision: received });
 }
 
@@ -208,7 +210,7 @@ function promote(db: DatabaseSync, change: CatalogChange, project: Scope, input:
     if (!globals.has(globalDefinition.path)) {
       const origin = sourceScopes.map(scopes => visibleFolders(scopes, folders))
         .find(paths => paths.has(globalDefinition.path));
-      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'Choose a folder from the global catalog or a source project',
+      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'Choose a folder of the global checks or of a source project',
         { path: globalDefinition.path });
       saveFolders(change, globalScope, globalDefinition.path, globals, path => origin.get(path)!.when);
     }
@@ -229,7 +231,7 @@ function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scop
   if (!resolved?.global) throw new Problem(PROBLEM_CODE.notFound, 'The global check does not exist', { check });
   const global = resolved.global.check, current = [...entries.values()].find(entry => entry.scope === project && entry.link?.global === global);
   if (caller.kind === 'run' && (current || method.how !== undefined))
-    throw new Problem(PROBLEM_CODE.forbidden, 'Only a person or the coordinator changes an existing override or specifies its method');
+    throw new Problem(PROBLEM_CODE.forbidden, 'Only a person or the coordinator changes how this project verifies a check it follows, or sets its method');
   const merged = { how: method.how ?? resolved.how, command: method.command ?? resolved.command, howText: method.howText ?? resolved.howText };
   if (merged.how !== 'test' && method.command === undefined) delete merged.command;
   validateCheckMethod(merged);
@@ -257,7 +259,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
   return withControlWrite(root, (tx, db) => {
     const scopes = catalogProjects(db, projectId), project = scopes.at(-1)!;
     const { folders, entries } = catalogState(db, scopes);
-    const target = 'check' in input ? entries.get(input.check) : undefined;
+    const target = 'check' in input && input.check !== undefined ? entries.get(input.check) : undefined;
     const scope = input.kind === 'promoted' || (input.kind === 'changed' || input.kind === 'deleted') && target?.scope.id === null
       ? globalScope : project;
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
@@ -268,7 +270,16 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
       promotionCandidates?: ReturnType<typeof promotionCandidates> } = {};
     switch (input.kind) {
       case 'promoted': entry = promote(db, change, project, input.input, caller); break;
-      case 'overridden': entry = override(db, change, scopes, input.check, input.method, caller); break;
+      case 'followed': {
+        // A project check of its own comes to follow the global check, keeping its wording as how it verifies it.
+        if (input.check !== undefined && input.to !== undefined) {
+          const source = entries.get(input.check);
+          if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
+          entry = promote(db, change, project, { checks: [input.check], to: input.to,
+            fit: [`${input.check}@${source.revision}=${input.method.howText!}`] }, caller);
+        } else entry = override(db, change, scopes, (input.to ?? input.check)!, input.method, caller);
+        break;
+      }
       case 'folder': {
         const parent = pathParent(input.path), visible = visibleFolders(scopes, folders);
         assertFolder(visible, parent);
@@ -281,12 +292,12 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
       }
       case 'deleted': case 'unfollowed': case 'changed': {
         if (!target || target.scope !== scope || !(target.definition || target.link))
-          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected catalog', { check: input.check });
+          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
         if (input.kind !== 'changed') {
           entry = remove(db, change, target, input.kind);
           break;
         }
-        if (target.link) throw new Problem(PROBLEM_CODE.conflict, 'Edit the global definition, or use check override for verification',
+        if (target.link) throw new Problem(PROBLEM_CODE.conflict, 'Edit the global definition, or use checklist follow for verification',
           { check: target.id, global: target.link.global });
         const definition = { ...target.definition!, ...input.definition };
         if (input.definition.how && input.definition.how !== 'test' && input.definition.command === undefined) delete definition.command;
@@ -294,7 +305,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
           validateCheckMethod(definition);
           definition.from = checkSources(db, scope, definition.from);
         } else if (input.definition.command !== undefined || input.definition.from !== undefined) {
-          throw new Problem(PROBLEM_CODE.invalidInput, 'A global check defines the method. Supply project commands with check override.');
+          throw new Problem(PROBLEM_CODE.invalidInput, 'A global check defines the method. Supply project commands with checklist follow.');
         }
         const visible = catalogView(db, scope.id === null ? [scope] : scopes);
         assertFolder(visible.folders, definition.path);
@@ -318,12 +329,13 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         break;
       }
     }
-    if ((input.kind === 'added' || input.kind === 'promoted') && caller.kind === 'run') {
+    const linked = input.kind === 'promoted' || input.kind === 'followed' && input.check !== undefined && input.to !== undefined;
+    if ((input.kind === 'added' || linked) && caller.kind === 'run') {
       const t = serverText(savedHistoryLocale(root));
       new TaskTransition().appendRecord(tx, caller.taskId, { id: opId, at: change.at, kind: 'reported', actor,
-        title: input.kind === 'promoted' ? t('server:checklistHistory.globalLinked', { entry })
+        title: linked ? t('server:checklistHistory.globalLinked', { entry })
           : t('server:checklistHistory.catalogAdded', { entry }),
-        description: input.kind === 'added' ? input.definition.text : input.input.text ?? entry,
+        description: input.kind === 'added' ? input.definition.text : input.kind === 'promoted' ? input.input.text ?? entry : entry,
         fromState: null, toState: null, runId: caller.runId });
     }
     return { project: scope.id, revision: catalogRevision(db, scope), entry, ...suggestions };

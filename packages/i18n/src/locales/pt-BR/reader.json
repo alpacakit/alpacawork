@@ -773,7 +773,7 @@
       "dot": " · ",
       "event": {
         "added": "Adicionada",
-        "dropped": "Excluída",
+        "excluded": "Excluída",
         "reopened": "Reaberta"
       },
       "excluded": "Excluídas {{n}}",
