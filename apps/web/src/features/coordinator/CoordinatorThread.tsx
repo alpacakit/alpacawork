@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { textClip } from "@/lib/clipboard";
 import { Icon } from "@/components/ui/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { useWriteDisabled } from "@/data/queries";
 import type { CoordinatorReset, CoordinatorTurn } from "@/data/coordinator";
@@ -162,13 +162,9 @@ function Outcome({ turn }: { turn: CoordinatorTurn }) {
  */
 function HistoryLimitHelp() {
   const { t } = useTranslation("ui");
-  return <Popover>
-    <PopoverTrigger data-earlier-help aria-label={t("coordinatorCard.earlierLimitHelp")}
-      className="relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3.5 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
-      <Icon name="help" className="size-3.5" /></PopoverTrigger>
-    <PopoverContent align="start" collisionPadding={16} className="w-64 p-3 text-xs font-normal">
-      <p data-earlier-note className="m-0">{t("coordinatorCard.earlierLimitNote", { limit: COORDINATOR_HISTORY_LIMIT })}</p></PopoverContent>
-  </Popover>;
+  return <HelpTip label={t("coordinatorCard.earlierLimitHelp")} trigger={{ "data-earlier-help": true }} align="start" collisionPadding={16}>
+    <p data-earlier-note className="m-0">{t("coordinatorCard.earlierLimitNote", { limit: COORDINATOR_HISTORY_LIMIT })}</p>
+  </HelpTip>;
 }
 /**
  * The history's entrance, just above the opening's latest exchange, counted in the messages it opens (`beyond`: older
