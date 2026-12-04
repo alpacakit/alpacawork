@@ -24,7 +24,7 @@ The usual way to open the screen is your browser ([Open the screen](../README.md
 
 ## Start it
 
-At the repository root, build the app, then start what was built. The first build takes a few minutes.
+On Linux, build the app at the repository root and run it. The first build takes a few minutes.
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -32,6 +32,8 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ```
 
 After that, `./target/release/alpacawork-desktop` alone starts it.
+
+On macOS, follow the [app bundle instructions](../apps/desktop/README.md#macos-app-bundle).
 
 ## Connect
 

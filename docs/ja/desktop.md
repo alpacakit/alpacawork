@@ -24,7 +24,7 @@
 
 ## 起動する
 
-リポジトリのルートでアプリをビルドし、できたアプリを起動します。初回のビルドには数分かかります。
+Linux では、リポジトリのルートでアプリをビルドして起動します。初回のビルドには数分かかります。
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -32,6 +32,8 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ```
 
 2回目からは、`./target/release/alpacawork-desktop` だけで起動します。
+
+macOS では [アプリをビルドして開く手順](../../apps/desktop/README.md#macos-app-bundle)（英語）に従います。
 
 ## つなぐ
 

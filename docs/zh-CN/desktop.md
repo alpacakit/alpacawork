@@ -24,7 +24,7 @@
 
 ## 启动
 
-在仓库的根目录构建应用，然后启动构建好的应用。第一次构建需要几分钟。
+在 Linux 上，先在仓库根目录构建应用，再运行它。第一次构建需要几分钟。
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -32,6 +32,8 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ```
 
 之后只需运行 `./target/release/alpacawork-desktop` 即可启动。
+
+在 macOS 上，请按[应用包的构建说明](../../apps/desktop/README.md#macos-app-bundle)（英文）操作。
 
 ## 连接
 

@@ -42,7 +42,18 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ./target/release/alpacawork-desktop https://work.example.com/
 ```
 
-Drop `--no-bundle` to also make installers (`.deb`, `.rpm`, AppImage on Linux; `.app`, `.dmg` on macOS) under `target/release/bundle/`.
+Drop `--no-bundle` to also make installers under `target/release/bundle/`.
+
+### macOS app bundle
+
+Build and open the app bundle to use the Dock icon. These commands have not been tested on a Mac.
+
+```sh
+pnpm --filter @alpacawork/desktop tauri build --bundles app
+open target/release/bundle/macos/alpacawork.app
+```
+
+The macOS `icon.icns` uses the PWA maskable artwork resized to an 824 px rounded square on a transparent 1024 px canvas. When using `tauri icon` with that artwork, keep only the generated ICNS.
 
 ## Check
 

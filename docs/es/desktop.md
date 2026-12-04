@@ -24,7 +24,7 @@ Lo habitual es abrir la pantalla en el navegador ([Abrir la pantalla](../../READ
 
 ## Iniciar
 
-En la raíz del repositorio, compila la app y luego inicia lo compilado. La primera compilación tarda unos minutos.
+En Linux, compila la app en la raíz del repositorio y ejecútala. La primera compilación tarda unos minutos.
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -32,6 +32,8 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ```
 
 Después, basta con `./target/release/alpacawork-desktop` para iniciarla.
+
+En macOS, sigue las [instrucciones del paquete de la app](../../apps/desktop/README.md#macos-app-bundle) (en inglés).
 
 ## Conectar
 
