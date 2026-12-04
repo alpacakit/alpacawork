@@ -106,20 +106,9 @@ const WORK = "turn:", WORK_PART = "\n";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
 /** Allow a yielded first render without leaving the feed pending under continuous live updates. */
-const FIRST_DRAW_GRACE_MS = 600;
-/** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
-const FIRST_SCREEN_TURNS = 8;
-/** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
-function firstScreen<Day extends { rows: unknown[] }>(days: Day[]): Day[] {
-  const drawn: Day[] = [];
-  let left = FIRST_SCREEN_TURNS;
-  for (const day of days) {
-    if (left <= 0) break;
-    drawn.push(day.rows.length <= left ? day : { ...day, rows: day.rows.slice(0, left) });
-    left -= day.rows.length;
-  }
-  return drawn;
-}
+const FIRST_DRAW_GRACE_MS = 240;
+/** The first paint includes a screen of rail places, even if one turn contains all of them. */
+const FIRST_SCREEN_PLACES = 18;
 
 function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetail["files"], folder: string, t: TFunction): GalleryImage[] {
   const galleryFiles = new Map<string, TaskDetail["files"][number]>();
@@ -358,9 +347,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // What its first screen still waits for (a turn's work, the figures) is the rest of the same wait; what a scroll brings later is its own.
   const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
   useEffect(() => { opening.current = false; }, []);
-  const partial = !whole && held && turns.length > FIRST_SCREEN_TURNS;
+  // A record may have a reply, and each turn may have a work row. Short feeds already fit without staging.
+  const partial = !whole && held && rows.length * 2 + turns.length > FIRST_SCREEN_PLACES;
   const catchingUp = pages !== heldPages || partial;
-  const shownDays = useMemo(() => partial ? firstScreen(days) : days, [days, partial]);
   const today = useToday();
   const shown = useMemo(() => rows.map(row => row.report), [rows]);
   // Build the History-wide gallery only when a trigger or URL needs it.
@@ -652,7 +641,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
-      {shownDays.length > 0 && <FeedDays days={shownDays} placed={placed?.key} self={selfFlow}>{drawDays}</FeedDays>}
+      {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
@@ -766,7 +755,7 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
  *   head (`fed`), and how the question ended is not said again (`endAbove`). An answer anywhere else is not joined so;
  * - any other question at the top was not said to what stands above it: no line joins them.
  */
-function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; children: (layout: FeedLayout) => ReactNode }) {
+function FeedDays({ days, placed, self, firstScreen, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; firstScreen: boolean; children: (layout: FeedLayout) => ReactNode }) {
   const { runs, work } = useContext(WorkingView)!;
   const active = runs.length > 0 || work.length > 0 ? placed : undefined;
   const plan = useMemo((): FeedLayout => {
@@ -782,7 +771,23 @@ function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; 
       }) };
     });
   }, [days, active, self]);
-  return useMemo(() => children(plan), [children, plan]);
+  const shown = useMemo(() => {
+    if (!firstScreen) return plan;
+    let remaining = FIRST_SCREEN_PLACES;
+    const first: FeedLayout = [];
+    for (const day of plan) {
+      if (remaining <= 0) break;
+      const turns: TurnPlan[] = [];
+      for (const turn of day.turns) {
+        if (remaining <= 0) break;
+        turns.push(turn.places.length <= remaining ? turn : { ...turn, places: turn.places.slice(0, remaining) });
+        remaining -= turn.places.length;
+      }
+      first.push({ ...day, turns });
+    }
+    return first;
+  }, [plan, firstScreen]);
+  return children(shown);
 }
 
 /**
