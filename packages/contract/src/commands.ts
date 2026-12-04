@@ -404,7 +404,7 @@ const definitions = {
     'time and waits follow the rule of analysis task (an open question to the user counts even while an AI works); for a top-level task they are the same numbers.',
     'Step-level values (toolMs, thinkingMs, stepWorkMs) and thinking spans need every Run\'s step times; coverage.steps.unknown names the Runs without them: ' +
     Object.entries(ANALYSIS_STEPS_MISSING_MEANINGS).map(([reason, meaning]) => `${reason}, ${meaning}`).join('; ') + '.',
-    'url is the screen\'s address of the same scene, relative to the screen. Read a span\'s records with run get, run steps --step, task get --question.') }),
+    'Read a span\'s records with run get, run steps --step, task get --question.') }),
   'analysis/findings': command('read', 'Find places in one task\'s timeline worth a look, each by a fixed rule with its threshold and the ' +
     'records it stands on, the longest first; always over the task and every task under it', analysisFindingsInput, [
     ...analysisTimelineScope, list('rules', `Rules to apply (${analysisFindingRules.join(', ')}; default: all)`),
