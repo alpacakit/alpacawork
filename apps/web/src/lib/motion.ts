@@ -40,6 +40,35 @@ export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)"
 /** How a jump scrolls: glides, or goes at once under reduced motion (a script's smooth scroll ignores the CSS rule). */
 export const scrollMotion = (): ScrollBehavior => reducedMotion() ? "auto" : "smooth";
 
+/** The usual time between frames on this page, learnt by every frameClock (a 60 Hz display until one has run). */
+let usualGap = 1000 / 60;
+/**
+ * A motion's own time, for one drawn frame by frame from requestAnimationFrame's stamps. WebKit (Safari) stamps a frame
+ * with when its rendering update ran, rounded to the millisecond and later while the page is busy, rather than with the
+ * display's even beat, so a position taken straight from its stamps steps unevenly on screen. This clock steps by the
+ * usual gap between frames (the middle of the last three, eased; a gap under 4 ms, a frame with no time before it, teaches
+ * nothing) and closes a tenth of its distance to the stamps each frame, counting no more than two gaps of it: a page held
+ * up longer pauses the motion instead of jumping it. Every frame so moves 0.8 to 1.2 usual gaps. Call it with each frame's
+ * stamp after the one it starts from.
+ */
+export function frameClock(start: number) {
+  let at = start, last = start, dropped = 0;
+  const gaps = [usualGap, usualGap, usualGap];
+  return (stamp: number) => {
+    const gap = stamp - last;
+    last = stamp;
+    if (gap >= 4) {
+      gaps.push(gap);
+      gaps.shift();
+      usualGap += ([...gaps].sort((a, b) => a - b)[1]! - usualGap) * 0.2;
+    }
+    const off = stamp - dropped - (at + usualGap), kept = Math.max(-2 * usualGap, Math.min(2 * usualGap, off));
+    dropped += off - kept;
+    at += usualGap + kept * 0.1;
+    return at;
+  };
+}
+
 /** The settling spring (styles/motion.css, Swipe): its stiffness as an angular frequency per ms, and its damping ratio. */
 const SPRING = { frequency: 0.03, damping: 0.8 };
 const FRAME = 1000 / 60;

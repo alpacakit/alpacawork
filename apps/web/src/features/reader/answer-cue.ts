@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo } from 'react';
-import { duration, easing, reducedMotion } from '@/lib/motion';
+import { duration, easing, frameClock, reducedMotion } from '@/lib/motion';
 import { answerFace, chipKey, chipSelector, desktopAnswers, slideChips, stopAnswerChips } from '@/features/coordinator/editor/answer-chips';
-import { clamp, endOf, frameClock, lengthFor, resting, retarget, sampleAt, transition, type Leg, type Sample } from './answer-cue-motion';
+import { clamp, endOf, lengthFor, resting, retarget, sampleAt, transition, type Leg, type Sample } from './answer-cue-motion';
 import { become, boxOf, draw, lookOf, shapeOf, stillOf, type Look, type Shape } from './answer-cue-view';
 
 type Press = { button: HTMLElement; task: string; question: string; n: string; answer: string; adds: boolean };
@@ -117,8 +117,8 @@ class AnswerCues {
       }
       this.finish(key, session); return;
     }
+    const now = session.clock?.(stamp) ?? stamp, toward = press.adds ? 1 : 0;
     session.clock ??= frameClock(stamp);
-    const now = session.clock(stamp), toward = press.adds ? 1 : 0;
     const to = press.adds ? destination! : boxOf(press.button);
     // Read the old chip before creating or drawing the flight, which changes layout.
     const leavingSize = session.leaving && !session.leavingFade
@@ -129,6 +129,8 @@ class AnswerCues {
       const chip = press.adds ? lookOf(face!) : session.chip?.look;
       if (!from || !chip) { this.finish(key, session); return; }
       session.view = shapeOf(key, lookOf(press.button), chip);
+      // The shape already holds this answer's chip: it is not read again below.
+      if (press.adds) session.answer = press.answer;
       session.leg = { from: resting(from, press.adds ? 0 : 1), toward, velocity: null, correction: null, length: lengthFor(duration('slow'), from, to) };
       session.start = now;
     } else if (action === 'turn' || action === 'retarget') {

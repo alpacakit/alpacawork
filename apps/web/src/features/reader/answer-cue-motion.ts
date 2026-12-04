@@ -22,26 +22,6 @@ function fromRest(x: number) {
 export const lengthFor = (slow: number, from: Point, to: Point) => slow * (1.6 + Math.min(1, Math.hypot(to.x - from.x, to.y - from.y) / 1000) * 0.6);
 export const resting = (box: Box, look: 0 | 1): Sample => ({ box, look, lift: 0, cardWords: 1 - look, chipWords: look, opacity: 1 });
 
-/**
- * The flight's own time, from the frame stamps it is given. WebKit stamps a frame with when its rendering update ran,
- * rounded to the millisecond and later while the page is busy, rather than with the display's even beat, so positions
- * taken straight from its stamps step unevenly on screen. A stamp near a whole number of beats advances by exactly that
- * many (near: 10 ms after a late frame is still one 60 Hz beat, while a 120 Hz display's 8 ms is not); any other passes as it is. A frame held up by a busy page (the first flight sets up its layers) moves at most two
- * beats rather than jumping. Each frame closes a tenth of the gap to the stamps, so the flight never drifts from them.
- */
-export function frameClock(start: number) {
-  let at = start, last = start, beat = 1000 / 60;
-  return (stamp: number) => {
-    const delta = stamp - last, beats = Math.round(delta / beat);
-    last = stamp;
-    const onBeat = beats >= 1 && Math.abs(delta - beats * beat) <= beat * 0.42;
-    const step = Math.min(onBeat ? beats * beat : delta, 2 * beat);
-    if (onBeat && beats === 1) beat += (delta - beat) * 0.1;
-    at = Math.max(at, at + step + (stamp - at - step) * 0.1);
-    return at;
-  };
-}
-
 /** A new direction starts a leg; a different answer keeps its current clock. */
 export function transition(current: 0 | 1 | null, toward: 0 | 1, changed: boolean) {
   return current === null ? 'start' : current !== toward ? 'turn' : changed ? 'retarget' : 'continue';
