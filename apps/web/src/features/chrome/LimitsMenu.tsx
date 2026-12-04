@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { AgentLimits, AgentLimitsResponse, LimitWindow } from "@alpacawork/contract/agent-limits";
+import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useRefreshAgentLimits } from "@/data/queries";
@@ -10,7 +10,7 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, currentLimitWindow, limitTone, readWords, resetWords, stackPlaces, stoppedWords, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitTone, readWords, resetWords, stackPlaces, stoppedWords, windowLabel } from "@/domain/limits";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -18,6 +18,9 @@ import { cn } from "@/lib/utils";
 import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 
 /* Hallmark · component: plan limits in the bar · genre: modern-minimal · theme: the app's own tokens (working, warn, error, line) */
+
+/** A rounded label must not show 100% while the provider still reports room. */
+const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
 
 /**
  * One window in the menu: its name, how full it is, and close under them when it resets, so the reset reads as this
@@ -27,7 +30,7 @@ import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/us
  */
 function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: number; scoped: boolean; shown: boolean }) {
   const { t, i18n } = useTranslation("chrome");
-  const current = currentLimitWindow(window, now);
+  const current = isLimitWindowCurrent(window, now);
   const tone = current ? limitTone(window.usedPercent) : "normal";
   const reset = current ? resetWords(window.resetsAt, now, i18n.language, t) : t("limits.reset.done");
   // The label's and the percent's boxes are trimmed to their letters (capitals over the baseline), so centring the line
@@ -41,7 +44,7 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
       {current && <span className={cn("block h-full rounded-full", TONE_FILL[tone])} style={{ width: `${Math.min(100, window.usedPercent)}%` }} />}
     </span>
     <span className={cn("text-right font-medium tabular-nums cap-box", current ? TONE_TEXT[tone] : "text-muted")}>
-      {current ? percentText(window.usedPercent) : "—"}</span>
+      {current ? limitPercentText(window.usedPercent) : "—"}</span>
     {reset && <span className="col-span-full text-xs text-muted">{reset}</span>}
   </li>;
 }
@@ -81,7 +84,7 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
 /** The bar's words for a screen reader (and its tooltip): what the ring and the name say, with the window and the percent. */
 function barWords(shown: BarLimit, name: string, now: number, locale: string, t: (key: string, options?: Record<string, unknown>) => string): string {
   if (shown.kind === "stopped") return t("limits.barStopped", { agent: name, state: stoppedWords(shown.window, now, locale, t) });
-  if (shown.kind === "limited") return t("limits.barLabel", { agent: name, window: windowLabel(shown.window, t), percent: percentText(shown.window.usedPercent) });
+  if (shown.kind === "limited") return t("limits.barLabel", { agent: name, window: windowLabel(shown.window, t), percent: limitPercentText(shown.window.usedPercent) });
   return t(shown.kind === "reset" ? "limits.barReset" : shown.kind === "unknown" ? "limits.barUnknown" : "limits.barUnlimited", { agent: name });
 }
 

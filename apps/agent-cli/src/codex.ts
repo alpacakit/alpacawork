@@ -2,9 +2,9 @@ import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 import { CodexUsageObservations } from './codex-usage-observations.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import { boundaryItem, type AgentUsage } from '@alpacawork/contract/agent-bridge';
-import { isLimitSpent, limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { isLimitWindowHolding, limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
-import { usageLimitAvailability, usageLimitFromWindow, type RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 /** Codex-specific exec options and app-server protocol. */
 import { type ChildProcessByStdio } from 'node:child_process';
 import { spawn } from 'node:child_process';
@@ -417,9 +417,7 @@ export function codexFailure(value: unknown, rateLimits: unknown, fallback: stri
   if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, ...usageLimitAvailability() };
   // The error proves exhaustion. Use the window only when a single current window accounts for it.
   const windows = codexWindows(rateLimits).map(codexWindow).filter(window => window !== null)
-    .filter(window => isLimitSpent(window.usedPercent) && (!window.resetsAt || Date.parse(window.resetsAt) > now));
+    .filter(window => isLimitWindowHolding(window, now));
   const window = windows.length === 1 ? windows[0] : undefined;
-  const limit = usageLimitAvailability(window ? usageLimitFromWindow(window) : undefined);
-  // A window of unknown relevance cannot supply the reset for a generic exhaustion error.
-  return limit.cause === 'usage_limit' ? { message, cause: limit.cause } : { message, ...limit };
+  return { message, ...usageLimitAvailability(window && { kind: window.kind, modelScoped: window.model !== null, resetsAt: window.resetsAt }) };
 }

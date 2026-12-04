@@ -7,13 +7,12 @@ import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { coordinatorRunRecordSchema, runFolder, runNumber, tookSteps, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
-import { failureAvailability, runErrorCause } from '@alpacawork/contract/run-failure';
 import { COORDINATOR_RECENT_TURNS, COORDINATOR_HISTORY_PAGE, coordinatorMessageDigest, coordinatorMessageSchema, type CoordinatorConversation as ConversationView,
   type CoordinatorError, type CoordinatorMessageStatus, type CoordinatorResult, type CoordinatorTurn,
   type CoordinatorTurnsPage } from '@alpacawork/contract/coordinator';
 import { currentRequestRun, isEnded, laneAhead, type RunStore } from '@alpacawork/runs';
 import { blockedInvocations, queuedInputReservations } from '../runs/execution-control.js';
-import { readRunFailure } from '../runs/error-cause.js';
+import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
 import { readRunActivity } from '../runs/activity.js';
 import { deliveredMessages, messageCarrier, resultsOf } from './messages.js';
 import { replyView } from './reply.js';

@@ -4,11 +4,11 @@ import { AGENT_ADAPTERS, type BridgeAdapterId } from '@alpacawork/contract/agent
 import { contextUpdateSchema, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { agentUsageSchema, bridgeModelOutputSchema, type AgentUsage, type BridgeInstruction } from '@alpacawork/contract/agent-bridge';
 import { RUN_FILES } from '@alpacawork/contract/run';
-import { mergeTurnFailure, runAvailabilitySchema, type RunFailure } from '@alpacawork/contract/run-failure';
+import { runAvailabilitySchema, type RunFailure } from '@alpacawork/contract/run-failure';
 import { bridgeActivity, ToolResults } from './activity.js';
 import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, resultFile, scanOutput } from './output.js';
 import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
@@ -18,13 +18,13 @@ import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 const codexTextItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
 
 function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
-  const read = diagnosticFailure(error.message);
+  const message = diagnosticMessage(error.message);
   const cause = runAvailabilitySchema.shape.cause.safeParse(error.cause);
   if (cause.success) {
     const resetsAt = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
-    return { message: read?.message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {} };
+    return { message: message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {} };
   }
-  return read;
+  return message !== undefined ? { message } : undefined;
 }
 
 export const bridgeInput: InputProtocol = {
@@ -83,7 +83,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
     read(invocation, folder, exit, collect) {
       let session: string | null = null, ended: 'completed' | 'failed' | null = null;
       let usage: AgentUsage | null = null, failure: RunFailure | undefined, invalid = false, invalidDiagnostic = false;
-      let diagnosticSession: string | null = null, compaction: CompactionOutcome | null = null;
+      let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
       const evidence = collect && (id === 'codex' || id === 'grok' || id === 'copilot' || id === 'pi') ? new UsageEvidence() : null;
       const pending: UsageObservation[] = [];
@@ -113,11 +113,14 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (diagnosticOwner && row.type === 'thread.started') {
           diagnosticSession = typeof row.thread_id === 'string' ? row.thread_id : null;
           failure = undefined;
+          diagnosticTurnEnded = false;
         } else if (diagnosticOwner && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) &&
           (row.thread_id == null || row.thread_id === diagnosticSession)) {
-          if (row.type === 'turn.started' || row.type === 'turn.completed') failure = undefined;
-          if (row.type === 'error' || row.type === 'turn.failed')
-            failure = mergeTurnFailure(failure, bridgeFailure(row.type === 'error' ? row : object(row.error)));
+          // A terminal event owns the failure. Standalone errors have no identity linking them to it.
+          if (row.type === 'turn.started') { failure = undefined; diagnosticTurnEnded = false; }
+          if (row.type === 'turn.completed') { failure = undefined; diagnosticTurnEnded = true; }
+          if (row.type === 'turn.failed') { failure = bridgeFailure(object(row.error)); diagnosticTurnEnded = true; }
+          if (row.type === 'error' && !diagnosticTurnEnded) failure = bridgeFailure(row);
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;

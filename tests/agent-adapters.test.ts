@@ -157,17 +157,16 @@ test('diagnostics require the selected session and structured failure, reset aft
 
 test('Claude distinguishes usage windows from other API errors using the provider fields', () => {
   const resetsAt = '2001-02-04T00:00:00.000Z';
-  const rejected = { rateLimitType: 'seven_day', resetsAt: 981244800 };
+  const resetSeconds = 981244800;
   for (const [rateLimitType, cause] of [
     ['five_hour', 'session_limit'], ['seven_day', 'weekly_limit'], ['seven_day_opus', 'model_limit'],
     ['seven_day_sonnet', 'model_limit'], ['seven_day_overage_included', 'model_limit'], ['other', 'usage_limit'],
-  ]) assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType, resetsAt: rejected.resetsAt }, rejected), { cause, resetsAt });
-  assert.deepEqual(claudeLimit('usage_limit_reached', {}, rejected), { cause: 'weekly_limit', resetsAt });
-  assert.deepEqual(claudeLimit('usage_limit_reached', {}, {}), { cause: 'usage_limit' });
-  assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType: 'five_hour', resetsAt: 1e300 }, rejected), { cause: 'session_limit' });
-  assert.deepEqual(claudeLimit('model_requires_usage_credits', rejected, {}), { cause: 'model_limit', resetsAt });
-  assert.deepEqual(claudeLimit('model_requires_usage_credits', {}, {}), { cause: 'model_limit' });
-  assert.equal(claudeLimit('rate_limit', {}, rejected), undefined);
+  ]) assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType, resetsAt: resetSeconds }), { cause, resetsAt });
+  assert.deepEqual(claudeLimit('usage_limit_reached', {}), { cause: 'usage_limit' });
+  assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType: 'five_hour', resetsAt: 1e300 }), { cause: 'session_limit' });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', { resetsAt: resetSeconds }), { cause: 'model_limit', resetsAt });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', {}), { cause: 'model_limit' });
+  assert.equal(claudeLimit('rate_limit', { rateLimitType: 'seven_day', resetsAt: resetSeconds }), undefined);
 });
 
 test('Codex classifies an exhausted window only after a usageLimitExceeded error', () => {
@@ -178,9 +177,8 @@ test('Codex classifies an exhausted window only after a usageLimitExceeded error
   const read = (error: unknown, windows: unknown) => codexFailure(error, windows, 'Unknown', now);
   assert.deepEqual(read(quota, { secondary: session }), { message: quota.message, cause: 'session_limit', resetsAt });
   assert.deepEqual(read(quota, { primary: weekly }), { message: quota.message, cause: 'weekly_limit', resetsAt });
-  assert.deepEqual(read(quota, { primary: { ...session, usedPercent: 99.99 } }), { message: quota.message, cause: 'session_limit', resetsAt });
-  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.9 } },
-    { primary: { ...weekly, windowDurationMins: 30 * 1440 } },
+  assert.deepEqual(read(quota, { primary: { ...weekly, windowDurationMins: 30 * 1440 } }), { message: quota.message, cause: 'usage_limit', resetsAt });
+  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.99 } },
     { primary: { ...session, resetsAt: 981244799 } }, { primary: session, rateLimitReachedType: 'workspace_member_credits_depleted' }])
     assert.deepEqual(read(quota, windows), { message: quota.message, cause: 'usage_limit' });
   const capacity = 'Selected model is at capacity. Please try a different model.';

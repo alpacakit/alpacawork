@@ -3,7 +3,8 @@ import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type Tur
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, isRunStopped } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
-import { runErrorCause, runFailureKind } from '@alpacawork/contract/run-failure';
+import { runFailureKind } from '@alpacawork/contract/run-failure';
+import { runErrorCause } from '../runs/error-cause.js';
 import { resultHeadOf } from './workspace-records.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';

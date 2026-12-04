@@ -1,5 +1,5 @@
 /** How the bar and its menu say an agent's plan limits (contract: agent-limits). */
-import { isLimitSpent, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
+import { isLimitSpent, isLimitWindowCurrent, isLimitWindowHolding, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 
 /** From here a window is close to its limit, and at 100 it is spent. */
 const LIMIT_NEAR = 80;
@@ -14,12 +14,8 @@ const tightestWindow = (windows: readonly LimitWindow[]): LimitWindow | null =>
 const rowWindows = (windows: readonly LimitWindow[], model: string | null): LimitWindow[] =>
   windows.filter(window => window.model === null || model !== null && window.model.toLowerCase() === model.toLowerCase());
 
-/** A reading applies until its window resets; past it the window has reset, and its new usage is not read yet. */
-export const currentLimitWindow = (window: LimitWindow, now: number): boolean =>
-  window.resetsAt === null || resetMinute(window.resetsAt) > now;
-
 /** When a spent window lets its row work again; one of no reset time, never as far as anyone knows. */
-const backAt = (window: LimitWindow): number => window.resetsAt ? resetMinute(window.resetsAt) : Infinity;
+const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(window.resetsAt) : Infinity;
 
 /**
  * What the bar shows, from the stack tasks run on: the first row that can work now.
@@ -44,12 +40,12 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
     if (agent.state === "unavailable") return { kind: "unknown", agent };
     const windows = rowWindows(agent.windows, row.model);
     if (agent.state === "unsupported" || windows.length === 0) return { kind: "unlimited", agent };
-    const current = windows.filter(window => currentLimitWindow(window, now));
+    const current = windows.filter(window => isLimitWindowCurrent(window, now));
     const fullest = tightestWindow(current);
     if (!fullest) return { kind: "reset", agent };
-    if (limitTone(fullest.usedPercent) !== "spent") return { kind: "limited", agent, window: fullest };
+    if (!isLimitWindowHolding(fullest, now)) return { kind: "limited", agent, window: fullest };
     // It works again once its last holding window resets.
-    const window = current.filter(window => limitTone(window.usedPercent) === "spent")
+    const window = current.filter(window => isLimitWindowHolding(window, now))
       .reduce((latest, next) => backAt(next) > backAt(latest) ? next : latest);
     if (!first || backAt(window) < first.back) first = { agent, window, back: backAt(window) };
   }

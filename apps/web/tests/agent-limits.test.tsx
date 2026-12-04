@@ -36,9 +36,12 @@ test("the bar shows the first agent in the stack that can work now, and the wind
 });
 
 test("after a reset the bar uses the current window, or says the limit has reset until the agent's new reading", () => {
-  const expired = at("2026-11-24T23:00:00Z", week(100));
+  const expired = at("2026-11-24T23:59:59.999Z", week(100));
   const codex = agent("codex", "ok", [week(25)]);
   const stack = [row("claude"), row("codex")];
+  const stillHolding = at("2026-11-25T00:00:00.001Z", week(100));
+  expect(shownOf(barLimit(response([agent("claude", "ok", [stillHolding]), codex], stack), NOW)))
+    .toEqual({ kind: "limited", agent: "codex", percent: 25 });
   expect(shownOf(barLimit(response([agent("claude", "ok", [expired]), codex], stack), NOW)))
     .toEqual({ kind: "reset", agent: "claude", percent: null });
   const session: LimitWindow = { ...week(45), kind: "session", minutes: 300 };

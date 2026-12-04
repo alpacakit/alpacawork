@@ -195,12 +195,22 @@ test('a later Claude API error replaces an earlier model limit in the same turn'
     message: { content: [{ type: 'text', text }] },
   });
   const message = 'Request failed because the service did not respond.';
-  writeFileSync(join(h.folder, RUN_FILES.stdout), jsonl(
-    assistantError('model_requires_usage_credits', 'Model usage credits are exhausted.'),
-    assistantError('server_error', 'The service did not respond.'),
-    { type: 'result', session_id: session, is_error: true, api_error: 'server_error', result: message },
-  ));
-  assert.deepEqual(readRunFailure(h.root, record({ launch: claudeLaunch, session: { provider: null, id: session } })), { message });
+  const limit = assistantError('model_requires_usage_credits', 'Model usage credits are exhausted.');
+  const result = { type: 'result', session_id: session, is_error: true, api_error: 'server_error', result: message };
+  for (const intervening of [[], [assistantError('server_error', 'The service did not respond.')]]) {
+    writeFileSync(join(h.folder, RUN_FILES.stdout), jsonl(limit, ...intervening, result));
+    assert.deepEqual(readRunFailure(h.root, record({ launch: claudeLaunch, session: { provider: null, id: session } })), { message });
+  }
+});
+
+test('a Claude Sonnet rejection does not inherit an earlier Opus reset in the same turn', t => {
+  const h = setup(t);
+  const log = jsonl({ type: 'assistant', session_id: session, is_api_error_message: true, api_error: 'usage_limit_reached',
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day_opus', resetsAt: 981244800 } },
+    message: { content: [{ type: 'text', text: 'Opus limit' }] } },
+  { type: 'result', session_id: session, is_error: true, api_error: 'usage_limit_reached',
+    api_error_params: { rate_limit_info: { rateLimitType: 'seven_day_sonnet' } }, result: 'Sonnet limit' });
+  assert.deepEqual(h.project(log, { launch: claudeLaunch, session: { provider: null, id: session } }).errorCause, { cause: 'model_limit' });
 });
 
 test('typed turn diagnostics preserve the cause and redact error text before bounding it', async t => {
@@ -231,9 +241,9 @@ test('typed turn diagnostics preserve the cause and redact error text before bou
   const limited = { cause: 'usage_limit', resetsAt: model.resetsAt };
   const bridged = { type: 'error', message: 'Quota', ...limited };
   assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'Request failed.' } })),
-    { message: 'Quota', ...limited });
+    { message: 'Request failed.' });
   assert.deepEqual(project(prefix + jsonl(bridged, { type: 'turn.failed', error: { message: 'After quota', cause: limited.cause } })),
-    { message: 'After quota', ...limited });
+    { message: 'After quota', cause: limited.cause });
   const secret = 'sk-syntheticSecret123456';
   const general = project(prefix + jsonl({ type: 'turn.failed', error: { message: `Service unavailable. token=${secret}` } }));
   assert.ok(general?.message.includes('Service unavailable.'));

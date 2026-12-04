@@ -38,12 +38,12 @@ test('Copilot: the plan\'s limited monthly allowance; a reset that is not ahead 
   const now = Date.parse('2026-11-24T00:00:00Z');
   const quota = (premium: number, chatReset: string) => ({ quotaSnapshots: {
     premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: premium, remainingPercentage: 70, resetDate: '2026-12-01T00:00:00Z' },
-    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.8, resetDate: chatReset },
+    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: chatReset },
     completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: chatReset } } });
   assert.deepEqual(copilotLimitWindows(quota(300, '2026-12-01T00:00:00Z'), now),
     [{ kind: 'monthly', minutes: null, model: null, usedPercent: 30, resetsAt: '2026-12-01T00:00:00.000Z' }]);
   assert.deepEqual(copilotLimitWindows(quota(0, '2026-11-23T00:00:00Z'), now),
-    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 11.2, resetsAt: null }]);
+    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 11.25, resetsAt: null }]);
   assert.deepEqual(copilotUsage([{ inputTokens: 8682, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
     { inputTokens: 8725, cacheReadTokens: 7680, cacheWriteTokens: 0, outputTokens: 6 }]),
   { scope: 'run', counters: { input: 9727, cacheRead: 7680, cacheWrite: 0, output: 11 } });

@@ -3,9 +3,9 @@ import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-br
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, limitWindowKind, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
-import { mergeTurnFailure, usageLimitAvailability, type RunAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 import { claudeActivity, ToolResults } from './activity.js';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, scanOutput } from './output.js';
 import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
@@ -74,19 +74,17 @@ export function claudeUsage(value: unknown): AgentUsage | null {
   return parsed.success ? parsed.data : null;
 }
 const CLAUDE_WEEK_MINUTES = 10_080;
-const claudeWindows = new Map<string, { minutes: number; model: string | null; modelScoped: boolean; failureOnly?: true }>([
-  ['five_hour', { minutes: 300, model: null, modelScoped: false }],
-  ['seven_day', { minutes: CLAUDE_WEEK_MINUTES, model: null, modelScoped: false }],
-  ['seven_day_opus', { minutes: CLAUDE_WEEK_MINUTES, model: 'Opus', modelScoped: true }],
-  ['seven_day_sonnet', { minutes: CLAUDE_WEEK_MINUTES, model: 'Sonnet', modelScoped: true }],
-  ['seven_day_overage_included', { minutes: CLAUDE_WEEK_MINUTES, model: null, modelScoped: true, failureOnly: true }],
+const claudeWindows = new Map<string, { minutes: number; model: string | null }>([
+  ['five_hour', { minutes: 300, model: null }],
+  ['seven_day', { minutes: CLAUDE_WEEK_MINUTES, model: null }],
+  ['seven_day_opus', { minutes: CLAUDE_WEEK_MINUTES, model: 'Opus' }],
+  ['seven_day_sonnet', { minutes: CLAUDE_WEEK_MINUTES, model: 'Sonnet' }],
 ]);
 
 /** `/usage`'s windows: the 5-hour session, the week, and a week per model (Fable, Opus…). Utilization is 0-100 here. */
 export function claudeLimitWindows(value: unknown): LimitWindow[] {
   const limits = object(value);
   const windows = [...claudeWindows].flatMap(([key, window]) => {
-    if (window.failureOnly) return [];
     const entry = object(limits[key]);
     const read = limitWindow({ minutes: window.minutes, model: window.model, usedPercent: entry.utilization, resetsAt: entry.resets_at });
     return read ? [read] : [];
@@ -208,17 +206,27 @@ function claudeModelOutputReader() {
   };
 }
 
-export function claudeLimit(apiError: unknown, info: Record<string, unknown>, rejected: Record<string, unknown>): RunAvailability | undefined {
-  if (apiError === 'model_requires_usage_credits')
-    return usageLimitAvailability({ kind: 'other', modelScoped: true, resetsAt: resetTime(info.resetsAt) });
+export function claudeLimit(apiError: unknown, { rateLimitType, resetsAt }: Record<string, unknown>): RunAvailability | undefined {
+  if (apiError === 'model_requires_usage_credits' || apiError === 'usage_limit_reached' && rateLimitType === 'seven_day_overage_included')
+    return usageLimitAvailability({ kind: 'other', modelScoped: true, resetsAt: resetTime(resetsAt) });
   if (apiError !== 'usage_limit_reached') return;
-  const type = info.rateLimitType ?? rejected.rateLimitType;
-  const window = typeof type === 'string' ? claudeWindows.get(type) : undefined;
-  const resetsAt = resetTime(info.resetsAt ?? (info.rateLimitType == null ? rejected.resetsAt : undefined));
-  return usageLimitAvailability({ kind: limitWindowKind(window?.minutes ?? null), modelScoped: window?.modelScoped ?? false, resetsAt });
+  const window = typeof rateLimitType === 'string' ? claudeWindows.get(rateLimitType) : undefined;
+  return usageLimitAvailability({ kind: limitWindowKind(window?.minutes ?? null), modelScoped: window != null && window.model !== null,
+    resetsAt: resetTime(resetsAt) });
 }
 
-const claudeRateLimitInfo = (row: Record<string, unknown>) => object(object(row.api_error_params).rate_limit_info);
+function claudeRateLimitInfo(row: Record<string, unknown>, rejected: Record<string, unknown>) {
+  const info = object(object(row.api_error_params).rate_limit_info);
+  return row.api_error === 'usage_limit_reached' && info.rateLimitType == null
+    ? { rateLimitType: rejected.rateLimitType, resetsAt: info.resetsAt ?? rejected.resetsAt } : info;
+}
+
+/** Combine the assistant's error and a result already matched to it by the reader. */
+function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | undefined): RunFailure | undefined {
+  if (!next || !next.cause && previous?.cause) return previous;
+  return next.cause && next.cause === previous?.cause && !next.resetsAt && previous.resetsAt
+    ? { ...next, resetsAt: previous.resetsAt } : next;
+}
 
 export const claudeAdapter: AgentAdapter = {
   input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
@@ -228,7 +236,8 @@ export const claudeAdapter: AgentAdapter = {
   read(invocation, folder, exit, collect) {
     let completion: { result: string; is_error: boolean } | null = null;
     let usage: AgentUsage | null = null, failure: RunFailure | undefined;
-    let rejected: Record<string, unknown> = {}, assistantError: Record<string, unknown> | undefined;
+    let rejected: Record<string, unknown> = {};
+    let assistantError: { apiError: unknown; rateLimitType: unknown } | undefined;
     const tools = new ToolResults(), compaction = new ClaudeCompaction(invocation.compaction);
     const calls = collect && invocation.session ? new ClaudeUsageObservations(invocation.session, collect) : null;
     const { rejection, outcomeRejection } = scanOutput(folder, value => {
@@ -249,12 +258,14 @@ export const claudeAdapter: AgentAdapter = {
       }
       if (row.type === 'assistant' && row.is_api_error_message === true) {
         completion = null;
-        assistantError = row;
+        const info = claudeRateLimitInfo(row, rejected);
+        assistantError = { apiError: row.api_error, rateLimitType: info.rateLimitType };
+        rejected = {};
         const content = object(row.message).content;
-        const read = diagnosticFailure(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
+        const message = diagnosticMessage(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
           .map(part => object(part).text).join('\n') : undefined);
-        const limit = claudeLimit(row.api_error, claudeRateLimitInfo(row), rejected);
-        failure = limit ? { ...limit, message: read?.message ?? 'Claude usage limit reached' } : read;
+        const limit = claudeLimit(row.api_error, info);
+        failure = limit ? { ...limit, message: message ?? 'Claude usage limit reached' } : message ? { message } : undefined;
       }
       if (row.type !== 'result') return;
       usage = claudeUsage(row.modelUsage);
@@ -262,12 +273,16 @@ export const claudeAdapter: AgentAdapter = {
       completion = typeof row.result === 'string' ? { result: row.result, is_error: row.is_error } : null;
       if (!row.is_error) failure = undefined;
       else {
-        const info = claudeRateLimitInfo(row);
-        const earlier = assistantError && assistantError.api_error === row.api_error ? claudeRateLimitInfo(assistantError) : {};
-        const limit = claudeLimit(row.api_error, { ...info, rateLimitType: info.rateLimitType ?? earlier.rateLimitType }, rejected);
-        const read = diagnosticFailure(row.result);
-        const prior = assistantError ? failure : undefined;
-        failure = mergeTurnFailure(prior, limit ? { ...limit, message: read?.message ?? prior?.message ?? 'Claude usage limit reached' } : read);
+        const info = claudeRateLimitInfo(row, rejected);
+        // An unqualified failed result can close the assistant error. Explicit codes or windows can identify a different one.
+        const summary = row.api_error == null && (row.terminal_reason == null || row.terminal_reason === 'api_error');
+        const sameError = assistantError !== undefined && (summary || row.api_error === assistantError.apiError) &&
+          (info.rateLimitType == null || info.rateLimitType === assistantError.rateLimitType);
+        const prior = sameError ? failure : undefined;
+        const limit = claudeLimit(row.api_error, { ...info, rateLimitType: info.rateLimitType ?? (sameError ? assistantError?.rateLimitType : undefined) });
+        const message = diagnosticMessage(row.result);
+        const next = limit ? { ...limit, message: message ?? prior?.message ?? 'Claude usage limit reached' } : message ? { message } : undefined;
+        failure = sameError ? mergeTurnFailure(prior, next) : next;
       }
       rejected = {};
       assistantError = undefined;

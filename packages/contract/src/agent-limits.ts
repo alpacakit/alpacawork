@@ -52,6 +52,13 @@ export const limitWindowKind = (minutes: number | null): LimitWindow['kind'] => 
 
 export const isLimitSpent = (usedPercent: number): boolean => usedPercent >= 100;
 
+/** A reading stays current until its known reset time. */
+export const isLimitWindowCurrent = ({ resetsAt }: Pick<LimitWindow, 'resetsAt'>, now: number): boolean =>
+  resetsAt === null || Date.parse(resetsAt) > now;
+
+export const isLimitWindowHolding = (window: LimitWindow, now: number): boolean =>
+  isLimitSpent(window.usedPercent) && isLimitWindowCurrent(window, now);
+
 /** One provider window, from the facts every provider gives in some form; null when they do not make a valid one. */
 export function limitWindow(input: { minutes?: number | null; kind?: LimitWindow['kind']; model?: string | null;
   usedPercent: unknown; resetsAt?: unknown }): LimitWindow | null {
@@ -61,7 +68,7 @@ export function limitWindow(input: { minutes?: number | null; kind?: LimitWindow
     ? Math.min(100, Math.max(0, input.usedPercent)) : null;
   if (percent === null) return null;
   const parsed = limitWindowSchema.safeParse({ kind, minutes, model: input.model || null,
-    usedPercent: Math.round(percent * 10) / 10, resetsAt: resetTime(input.resetsAt) });
+    usedPercent: percent, resetsAt: resetTime(input.resetsAt) });
   return parsed.success ? parsed.data : null;
 }
 
