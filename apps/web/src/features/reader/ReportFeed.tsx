@@ -74,6 +74,8 @@ import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personK
 import { TaskPeople, WorkingView } from "./working-context";
 import { RunStats } from "./turns/RunStats";
 import { ChecklistLine } from "./turns/ChecklistLine";
+import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
+import { ChecklistOfTask, TurnCheckCount, TurnCheckList, TurnNgChecks } from "./turns/TurnChecks";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -649,7 +651,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       <UrlImageSlider images={gallery} />
-      <FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{pages && <ChecklistLine taskId={task.id} last={pages[0]?.checklist} />}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
+      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{pages && <DisclosureBody open={figures} className={`mr-0 pr-0 transition-[height,margin-top] ${figures ? "-mt-2" : ""}`}><RunStats taskId={task.id} self={versions?.self} subtree={versions?.subtree} ready={!!pages} /></DisclosureBody>}{pages && <ChecklistLine taskId={task.id} last={pages[0]?.checklist} />}{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
           same way, whether it has it or not. */}
       <div data-history-head><QuestionsBar task={task} /></div>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px]">
@@ -659,7 +661,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {shownDays.length > 0 && <FeedDays days={shownDays} placed={placed?.key} self={selfFlow}>{drawDays}</FeedDays>}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
-</Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider>
+</Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider></ChecklistOfTask>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder} shape="reportLines" />
     {/* Out of reach, reports this device does not hold say so (they are read once serve is back); what is held says its
         time in the bar's one offline mark. */}
@@ -936,7 +938,9 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
-  const all = closedSaysAll(row, words, !!(received || work || elsewhere.length));
+  // Where the checklist stood when the request it ended was over: counted beside its figures, listed when it is opened.
+  const checks = useTurnChecks(useContext(ChecklistOf), figures && { from: figures.from, to: report.at });
+  const all = closedSaysAll(row, words, !!(received || work || elsewhere.length || checks));
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
   const [fits, setFits] = useState<boolean | null>(null);
@@ -993,7 +997,9 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}</span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{checks && <TurnCheckCount checks={checks} />}</span>}
+    {/* Open to be answered, it still says how far its request checked: one short line, so the first choice stays in sight. */}
+    {open && report.question && checks && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 text-xs"><TurnCheckCount checks={checks} /></span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="peer/record relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -1010,12 +1016,16 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
+      {/* What the request left NG comes right after what the record says, before the place to answer: read before deciding. */}
       {report.note?.description
         ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
+          {checks && <TurnNgChecks checks={checks} />}
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
+          {checks && <TurnNgChecks checks={checks} />}
           {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
         </RecordBody>}
+      {checks && <TurnCheckList checks={checks} />}
       {/* Where it leads (an instruction's work, its Task) or that it was taken in: a line of its own under what it says. */}
       {(received || work || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
         {(work || elsewhere.length > 0) && <RowWays workTurn={work} elsewhere={elsewhere} onWork={onWork} onFollow={onFollow} />}</div>}

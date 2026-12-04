@@ -761,6 +761,14 @@
         "unchecked": "Not checked yet"
       },
       "title": "Checks",
+      "turn": {
+        "kept": "{{n}} still passed from earlier requests",
+        "label": "Checks in this request",
+        "ngLabel": "Failed checks: {{n}}",
+        "none": "Nothing was checked in this request",
+        "ok": "Passed {{n}}",
+        "unchanged": "no rechecks"
+      },
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
         "earlier": "Not counted (for an earlier round)",

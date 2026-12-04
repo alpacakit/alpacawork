@@ -1,13 +1,11 @@
 import { memo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
-import { useWorkspaceInfo } from "@/data/queries";
-import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
 import { keepPressedRow } from "../reading-position";
+import { useChecklistRead, type Result } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -29,12 +27,9 @@ const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-
  */
 export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { taskId: string; last: string | undefined }) {
   const { t } = useTurnWords();
-  const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false);
-  const ready = last !== undefined;
-  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
-  useKeptUp(read, read.data?.of, last, ready);
-  if (!ready) return null;
+  const read = useChecklistRead(taskId, last);
+  if (last === undefined) return null;
   const failure = <div className="flex min-h-11 items-center border-b border-rule py-1.5"><ReadFailure className="flex-1" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} /></div>;
   if (read.errorUpdateCount && !read.data) return failure;
   const list = read.data?.checklist;
@@ -42,18 +37,25 @@ export const ChecklistLine = memo(function ChecklistLine({ taskId, last }: { tas
   // What is held is older than what History says, and reading it again failed: the counts above may no longer hold.
   const behind = read.isError && read.data?.of !== last;
   const { summary } = list;
-  // Only where both kinds are on the list does telling them apart say anything.
-  const kinds = new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog")));
-  const tagged = kinds.size > 1;
+  const tagged = madeMarked(list);
   return <div data-checklist>
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} min-h-11 items-center border-b border-rule py-1.5 text-xs text-soft`}>
       <span className="cap-box flex-none font-semibold text-ink">{t("turns.checklist.title")}</span>
       <Tally summary={summary} />
       <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {behind && failure}
-    <DisclosureBody open={open}><ul className="m-0 list-none border-b border-rule p-0 py-1 text-xs">{list.groups.map(group => <Folder key={group.path ?? ""} group={group} senders={list.senders} tagged={tagged} />)}</ul></DisclosureBody>
+    <DisclosureBody open={open}><ul className="m-0 list-none border-b border-rule p-0 py-1 text-xs">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} senders={list.senders} tagged={tagged} />)}</ul></DisclosureBody>
   </div>;
 });
+
+/** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
+const RANK = { ng: 0, unchecked: 1, ok: 2, excluded: 3 } as const satisfies Record<CheckStatus, number>;
+/** The folders holding something left to do come first, and in every folder what is left to do leads it. */
+function openFirst(groups: readonly Group[]): Group[] {
+  const sorted = groups.map(group => ({ ...group, items: [...group.items].sort((a, b) => RANK[a.status] - RANK[b.status]) }));
+  const open = (group: Group) => group.summary.ng + group.summary.unchecked > 0 ? 0 : 1;
+  return sorted.sort((a, b) => open(a) - open(b));
+}
 
 /** "OK 4/6 · NG 1 · Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
 function Tally({ summary }: { summary: ChecklistSummary }) {
@@ -74,27 +76,40 @@ function Folder({ group, senders, tagged }: { group: Group; senders: Senders; ta
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
       <span className="flex-none font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span></div>
-    <ul className="m-0 list-none p-0 pb-1">{group.items.map(item => <Check key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
+    <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
 }
 
-function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged: boolean }) {
+/** Only where both kinds are on the list does marking the checks made in this task tell them apart. */
+export const madeMarked = (list: TaskChecklistView) =>
+  new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
+
+/**
+ * One check as every list of them draws it: its mark, its words and how often it was sent back, opened to what it holds.
+ * A record shows a check with the result it had then (`sent`): its mark, and under its words when and what was said, in
+ * place of a count that may have grown since; what it holds is the check as it is. Drawn in a well (`inWell`), what it
+ * holds sits on the panel's own ground so it still stands apart.
+ */
+export function CheckRow({ item, senders, tagged, sent, inWell = false }: { item: Item; senders: Senders; tagged: boolean; sent?: Result; inWell?: boolean }) {
   const { t } = useTurnWords();
+  const status = sent?.event.kind ?? item.status;
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
         its count where they were; the padding centres one line in the row's height. */}
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] pl-3 text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
-      <CheckMark status={item.status} />
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
+      <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
-      <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${item.status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className={`${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+        {sent && <SaidLine sent={sent} />}</span>
       {/* On the line only while it is sent back; how often it was before is told with its log. */}
-      {item.status === "ng" && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
+      {status === "ng" && !sent && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}
-    <DisclosureBody open={open}><div className="mb-2 ml-6 flex flex-col gap-3 rounded-md bg-well px-3 py-2.5">
+    <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
       <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${item.how}`)}</p></Part>
@@ -110,6 +125,17 @@ function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged
             folds within the column rather than narrowing every line beside it. */}
         <ol className="m-0 grid list-none grid-cols-[fit-content(--spacing(18))_minmax(0,1fr)] gap-x-3 gap-y-2 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></Part>
     </div></DisclosureBody></li>;
+}
+
+/**
+ * Under a check's words in a record, the result it had then: when, and what was said on one line, or all of it when
+ * `open`. `watch` learns whether the one line cuts it.
+ */
+export function SaidLine({ sent, open = false, watch, className = "" }: { sent: Result; open?: boolean; watch?: (node: HTMLSpanElement | null) => void; className?: string }) {
+  const { clock } = useTurnWords();
+  const note = sent.event.detail.note;
+  return <span className={`flex min-w-0 gap-2 ${className}`}><span className="flex-none tabular-nums">{clock(sent.event.at)}</span>
+    {note && <span ref={watch} className={`min-w-0 break-words whitespace-pre-wrap ${open ? "" : "line-clamp-1"}`}>{note}</span>}</span>;
 }
 
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */

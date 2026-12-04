@@ -1,0 +1,66 @@
+import { createContext, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { TaskChecklistView } from "@alpacawork/contract";
+import { useWorkspaceInfo } from "@/data/queries";
+import { turnResources, useKeptUp } from "@/data/turns";
+
+type Item = TaskChecklistView["groups"][number]["items"][number];
+type Event = Item["events"][number];
+type Sent = Extract<Event, { kind: "ok" | "ng" }>;
+/** An item with the result that set where it stood: when it was sent and what was said with it. */
+export type Result = { item: Item; event: Sent };
+
+/** The Task's checklist as History last read it, for the records that tell what a request checked. */
+export const ChecklistOf = createContext<TaskChecklistView | undefined>(undefined);
+
+/**
+ * The Task's checklist as History reads it, kept up to `last` (the checklist's last event History says); not read
+ * before History says it has one. Its line over History and the records that tell what a request checked share it.
+ */
+export function useChecklistRead(taskId: string, last: string | undefined) {
+  const root = useWorkspaceInfo(info => info.root);
+  const ready = last !== undefined;
+  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
+  useKeptUp(read, read.data?.of, last, ready);
+  return read;
+}
+
+/**
+ * Where each item stood when a request ended (`from`: when it was asked; `to`: the record it ended with), each item in
+ * one place: passed in it, NG, still to check, or passed in an earlier request and not checked again. What was set
+ * aside, or added later, is in none.
+ */
+export type TurnChecks = { ok: Result[]; ng: Result[]; unchecked: Item[]; kept: Item[] };
+
+/**
+ * The event in effect on an item at `at` (inclusive): its last one then that counted. An event the server did not count
+ * (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null before it was added.
+ */
+function standingAt(item: Item, at: number): Event | null {
+  let found: Event | null = null;
+  for (const event of item.events) {
+    if (Date.parse(event.at) > at) break;
+    if (!event.uncounted) found = event;
+  }
+  return found;
+}
+
+export function turnChecks(list: TaskChecklistView, from: string, to: string): TurnChecks | null {
+  const start = Date.parse(from), end = Date.parse(to);
+  const found: TurnChecks = { ok: [], ng: [], unchecked: [], kept: [] };
+  for (const group of list.groups) for (const item of group.items) {
+    const event = standingAt(item, end);
+    if (!event || event.kind === "excluded") continue;
+    if (event.kind === "added" || event.kind === "reopened") found.unchecked.push(item);
+    else if (event.kind === "ng") found.ng.push({ item, event });
+    else if (Date.parse(event.at) >= start) found.ok.push({ item, event });
+    else found.kept.push(item);
+  }
+  return found.ok.length + found.ng.length + found.unchecked.length + found.kept.length ? found : null;
+}
+
+/** What the checklist said when a request ended; null without a checklist, or for a record that ended no request. */
+export function useTurnChecks(list: TaskChecklistView | undefined, span: { from: string; to: string } | null): TurnChecks | null {
+  const from = span?.from, to = span?.to;
+  return useMemo(() => list && from !== undefined && to !== undefined ? turnChecks(list, from, to) : null, [list, from, to]);
+}
