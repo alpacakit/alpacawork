@@ -19,3 +19,6 @@ export function findSnippets(list: readonly Snippet[], typed: string, startsOnly
 /** The categories in use, by name. */
 export const categoriesOf = (list: readonly Snippet[]) =>
   [...new Set(list.flatMap(each => each.category ?? []))].sort((a, b) => a.localeCompare(b));
+/** The order the lists show: what is new first, then what is put into the input most; otherwise as they were added. */
+export const inUseOrder = (list: readonly Snippet[]) =>
+  [...list].sort((one, other) => Number(!!other.unseen) - Number(!!one.unseen) || (other.uses ?? 0) - (one.uses ?? 0));

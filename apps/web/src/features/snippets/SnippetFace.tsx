@@ -13,6 +13,15 @@ export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
   </>;
 }
 /**
+ * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line, as a task row's
+ * unread dot is. Its row is `relative`; `className` places it left of what the row begins with.
+ */
+export function NewMark({ snippet, className }: { snippet: Snippet; className: string }) {
+  const { t } = useTranslation('ui');
+  return snippet.unseen && <span data-snippet-new className={cn('absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-new', className)}>
+    <span className="sr-only">{t('input.snippetNew')}</span></span>;
+}
+/**
  * What the two lists show while the person has saved none: one snippet to try as it is or to save as theirs. It is
  * never stored, so there is none to delete, and it goes with the first snippet saved.
  */

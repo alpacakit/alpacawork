@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { snippetsResponseSchema, type Snippet, type SnippetChange } from '@alpacawork/contract';
+import { snippetsResponseSchema, type Snippet, type SnippetChange, type SnippetMark } from '@alpacawork/contract';
 import { ApiError, retryOf } from './client';
 import { workspaceWriteBasis } from './connection';
 import { useWorkspaceInfo } from './queries';
@@ -18,6 +18,20 @@ export function useSnippets(enabled = true) {
     () => readIndex(client)?.person.snippets ?? null);
   return useQuery({ queryKey: key(root, revision), enabled: !!root && enabled, staleTime: Infinity, placeholderData: keepPreviousData,
     queryFn: ({ signal }) => read(signal) });
+}
+
+/** Whether an AI added a snippet no list has shown yet. Read with the page wherever there are snippets, unlike the list itself. */
+export function useNewSnippets() {
+  const client = useQueryClient();
+  const saved = useSyncExternalStore(useCallback(changed => subscribeReads(client, changed), [client]),
+    () => readIndex(client)?.person.snippets != null);
+  return !!useSnippets(saved).data?.snippets.some(each => each.unseen);
+}
+/** Counts a snippet put into the input and marks those a list showed as seen. The index names the new revision, and the list is read again. */
+export function markSnippets(change: SnippetMark) {
+  if (!change.used && !change.seen?.length) return;
+  api.request('person/snippets/mark', snippetsResponseSchema, undefined, change, undefined, workspaceWriteBasis())
+    .catch(() => { /* Counted or seen the next time: nothing the person did is lost. */ });
 }
 
 const snippetOf = (list: readonly Snippet[], id: string) => list.find(each => each.id === id) ?? null;

@@ -1,4 +1,5 @@
 import { test, expect, open, writeCoordinator } from './fixtures.ts';
+import { commandPost } from './command-post.ts';
 
 test.use({ isolated: true });
 
@@ -60,4 +61,28 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await page.keyboard.press('Tab');
   await page.keyboard.type('!');
   await expect(field).toHaveText('Compare x with y now!');
+});
+
+test('a snippet an AI added is marked new until a list shows it, and the most used lead the list', async ({ page, runtime }) => {
+  const add = async (text: string, ai: boolean) => {
+    const { revision } = await (await page.request.get(runtime.origin + '/api/commands/snippet/get')).json() as { revision: string };
+    const saved = await commandPost(page.request, runtime.origin + '/api/commands/snippet/set', { data: { text, expectedRevision: revision },
+      headers: ai ? { 'x-alpacawork-provider': 'claude', 'x-alpacawork-conversation': 'outside' } : {} });
+    expect(saved.ok()).toBe(true);
+  };
+  await add('Mine, used once', false);
+  await add('Added by an AI', true);
+  await open(page, runtime, '?agent=1');
+  await writeCoordinator(page);
+  const mark = page.locator('[data-snippets-new]'), rows = page.getByRole('listbox').getByRole('option');
+  await expect(mark).toBeVisible();
+  await page.getByRole('button', { name: /new/i }).filter({ has: page.locator('[data-snippets-new]') }).click();
+  await expect(rows).toHaveText(['NewAdded by an AI', 'Mine, used once']);
+  await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
+  // Put in, the list closes: what it showed is seen, and the one put in is counted.
+  await rows.nth(1).click();
+  await expect(mark).toHaveCount(0);
+  await page.keyboard.type(' ;');
+  await expect(rows).toHaveText(['Mine, used once', 'Added by an AI']);
+  await expect(page.locator('[data-snippet-new]')).toHaveCount(0);
 });

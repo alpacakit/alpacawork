@@ -16,12 +16,12 @@ import { SETTING_ROW } from '@/components/settings/SettingRow';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
 import { useWriteDisabled } from '@/data/queries';
-import { useDeleteSnippet, useSaveSnippet, useSnippets } from '@/data/snippets';
-import { categoriesOf } from '@/domain/snippets';
+import { markSnippets, useDeleteSnippet, useSaveSnippet, useSnippets } from '@/data/snippets';
+import { categoriesOf, inUseOrder } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { SnippetFace, useSnippetExample } from './SnippetFace';
+import { NewMark, SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -61,7 +61,11 @@ function SnippetList({ list }: { list: Snippet[] }) {
     row?.focus({ preventScroll: true });
     useDraft.setState({ left: null });
   }, []);
-  const found = searchSnippets(list, query), categories = categoriesOf(list);
+  const found = inUseOrder(searchSnippets(list, query)), categories = categoriesOf(list);
+  // The new snippets shown here are seen once the list closes, as in the input's list: their dots stay while it is open.
+  const shownNew = useRef(new Set<string>());
+  found.forEach(each => { if (each.unseen) shownNew.current.add(each.id); });
+  useEffect(() => () => markSnippets({ seen: [...shownNew.current] }), []);
   return <div ref={root}>
     <FieldHint className="mt-0 mb-4">{t('settings.snippets.lead', { mark: SNIPPET_MARK })}</FieldHint>
     <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -92,7 +96,8 @@ function Section({ title, note, children }: { title: string | null; note?: strin
 function Rows({ list, open }: { list: Snippet[]; open: (snippet: Snippet) => void }) {
   return <ul className="m-0 list-none border-b border-line p-0">{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'py-0 narrow:py-0')}>
     <button type="button" data-snippet={each.id} onClick={() => open(each)}
-      className="-mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
+      className="relative -mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
+      <NewMark snippet={each} className="-left-1" />
       <SnippetFace snippet={each} />
       <Icon name="right" aria-hidden className="size-4 flex-none text-soft" />
     </button>
