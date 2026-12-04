@@ -4,7 +4,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { notifyManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { startI18n, i18n } from '@alpacawork/i18n';
-import { captureReadProof, serverReadFacts, readQuery, recordReadProof, getReadProof, subscribeReads } from '../src/data/read-model';
+import { captureReadProof, displayReadFacts, serverReadFacts, readQuery, recordReadProof, getReadProof, subscribeReads } from '../src/data/read-model';
 import { requestRead } from '../src/data/read-demand';
 import { receiveFullIndex, observeReadRefusals, resources, assessRead, showWrittenTask } from '../src/data/resources';
 import { useServerReadFacts } from '../src/data/use-read-facts';
@@ -18,7 +18,7 @@ import { taskBaseline, NOTICE_VERSION } from '../src/data/notice-model';
 import { createWorkspaceStore, WorkspaceContext } from '../src/data/workspace-store';
 import { mapWorkspace } from '../src/data/map';
 import { indexPeople } from '../src/domain/people';
-import { headOf, dto, indexOf, tree, viewsOf, rowOf } from './fixtures';
+import { headOf, dto, indexOf, tree, viewsOf, rowOf, run } from './fixtures';
 import { isReadDataImmutable, readDataSize } from '../src/data/read-json';
 
 const clients: QueryClient[] = [], stops: (() => void)[] = [];
@@ -51,6 +51,22 @@ afterEach(async () => {
   for (const client of clients.splice(0)) client.clear();
   queryClient.clear(); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   bindWriteAccess(queryClient); await tick(); vi.restoreAllMocks();
+});
+
+test.each([serverReadFacts, displayReadFacts])('workspace tasks can stay drawn while the feed publishes new work output', factsOf => {
+  const { client, index } = fixture(undefined, '/work', false);
+  const active = run('R1', { state: 'running', endedAt: null });
+  receiveFullIndex(client, { ...index, rev: index.rev + 1, runs: [active] });
+  const before = factsOf(client)!;
+  const activity = { at: active.createdAt, kind: 'output' as const, toolName: null, doing: null, context: null, steps: [],
+    note: { at: active.createdAt, text: 'latest output' } };
+  receiveFullIndex(client, { ...index, rev: index.rev + 2, runs: [{ ...active, activity }] });
+  const working = factsOf(client)!;
+  expect(working.tasks).toBe(before.tasks);
+  expect(working.runs[0]?.activity?.note?.text).toBe('latest output');
+  const tasks = index.tasks.map(row => row.id === 'T1' ? { ...row, title: 'Renamed' } : row);
+  receiveFullIndex(client, { ...index, rev: index.rev + 3, runs: [{ ...active, activity }], tasks });
+  expect(factsOf(client)?.tasks.find(row => row.id === 'T1')?.title).toBe('Renamed');
 });
 
 test('an actual GET retains immutable byte sizing after Query structural sharing', async () => {

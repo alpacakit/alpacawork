@@ -936,8 +936,14 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
   for (const data of values) if ('task' in data && !isWrittenRead(data as TaskRead)) ids.add((data as TaskProjectedViewDTO).task.id);
   const people = folded(index.placements, placements).filter(each => display || ids.has(each.taskId)), activity = folded(index.runs, runs).filter(each => display || ids.has(each.taskId));
   const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, i) => value === b[i]);
-  const facts = previous?.inputs[0] === index && same(previous.facts.tasks, tasks) && same(previous.facts.placements, people) && same(previous.facts.runs, activity)
-    ? previous.facts : { ...index, tasks, placements: people, runs: activity };
+  // A publication can advance the revision with only Run activity changed. Keep
+  // each unchanged list so its consumers can keep their own projections.
+  const prior = previous?.facts;
+  const taskRows = prior && same(prior.tasks, tasks) ? prior.tasks : tasks;
+  const placementRows = prior && same(prior.placements, people) ? prior.placements : people;
+  const runRows = prior && same(prior.runs, activity) ? prior.runs : activity;
+  const facts = prior && previous?.inputs[0] === index && prior.tasks === taskRows && prior.placements === placementRows && prior.runs === runRows
+    ? prior : { ...index, tasks: taskRows, placements: placementRows, runs: runRows };
   cache.set(client, { inputs, facts }); return facts;
 }
 export const serverReadFacts = (client: QueryClient) => foldReadFacts(client, false);

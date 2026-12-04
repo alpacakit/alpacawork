@@ -316,8 +316,8 @@ test('a new server notice revision fetches once; repeated metadata does not poll
 });
 
 test("retained unreadable tasks do not invent current notices", () => {
-  const mapped = mapWorkspace({ ...indexOf(tree({ tasks: [dto({ state: "waiting" })] })), staleIds: ["T1"],
-    errors: [{ code: "invalid_yaml", path: "tasks/T1", message: "Invalid" }] }, baselines());
+  const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
+  const mapped = mapWorkspace({ tasks: index.tasks, staleIds: ["T1"] }, baselines());
   expect(mapped.tasks.map(task => task.id)).toEqual(["T1", PROJECT_TASK]);
   expect(mapped.tasks[0]?.change).toBeNull();
   expect(mapped.readIds.has("T1")).toBe(true);
