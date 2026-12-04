@@ -17,7 +17,7 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: compaction keeps only a summary, so open the skill again. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
