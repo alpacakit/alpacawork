@@ -307,10 +307,13 @@ test("on a strip with little room before now, a left edge note writes less rathe
   const data = served(tree({ tasks: [dto({ id: "T2", title: "Running", state: "doing", log: [created(now - 90 * minute)] }),
     // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56".
     dto({ id: "T3", title: "Still not started", state: "todo", log: [created(now - 8 * day)] }),
-    dto({ id: "T4", title: "Not started since yesterday", state: "todo", log: [created(now - day)] })],
+    dto({ id: "T4", title: "Not started since yesterday", state: "todo", log: [created(now - day)] }),
+    // Another kind of note, a question since earlier today: its icon and words stand where the others' do.
+    dto({ id: "T5", title: "Asks", state: "waiting", log: [created(now - day)] })],
   placements: [{ ...canonical.placements[0]!, id: "P2", taskId: "T2" }],
+  balls: { T5: userBall("question", "Q5", iso(now - 3 * 60 * minute), { questionId: "Q5" }) },
   runs: [run("R2", { taskId: "T2", placementId: "P2", state: "running", createdAt: iso(now - 90 * minute), startedAt: iso(now - 90 * minute), endedAt: null })],
-  home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T3", section: "todo" }, { taskId: "T4", section: "todo" }]) }));
+  home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T3", section: "todo" }, { taskId: "T4", section: "todo" }, { taskId: "T5", section: "review" }]) }));
   // The forms the two rows write on sheets of these widths, which leave this much of the past on screen before now's rule.
   const forms = (widths: number[]) => widths.map((width) => {
     wideSheet(width);
@@ -321,35 +324,34 @@ test("on a strip with little room before now, a left edge note writes less rathe
     fireEvent.scroll(sheet);
     act(() => { vi.advanceTimersByTime(50); });
     const nowX = Number(document.querySelector('[data-row="T3"] line.stroke-ink, [data-time-clock] line.stroke-ink')!.getAttribute("x1"));
-    const notes = ["T3", "T4"].map((row) => {
-      const edge = document.querySelector<SVGGElement>(`[data-row="${row}"] [data-edge="todo"]`);
+    const notes = ["T3", "T4", "T5"].map((row) => {
+      const edge = document.querySelector<SVGGElement>(`[data-row="${row}"] [data-edge]`);
       // With now's rule at the strip's left edge there is no note to draw.
       if (!edge) return "none";
       const ground = edge.querySelector("rect")!;
       // Its ground, the row's own colour, ends before now's rule rather than lie over the future band.
       expect(Number(ground.getAttribute("x")) + Number(ground.getAttribute("width")), `${width} ${row}`).toBeLessThan(nowX);
-      expect(edge.querySelector('[data-icon="todo"]'), `${width} ${row}`).toBeTruthy();
-      const note = edge.querySelector("text")!.textContent!;
+      expect(edge.querySelector(`[data-icon="${row === "T5" ? "question" : "todo"}"]`), `${width} ${row}`).toBeTruthy();
+      const note = edge.querySelector("text")?.textContent ?? "";
       return /^From | から$/.test(note) ? "since" : note ? "time" : "icon";
     });
     view.unmount();
     return notes;
   });
-  // The rows write the same form at each width. In English "yesterday" is the longer time, in Japanese the date.
-  expect(forms([1200, 640, 600])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+  // The rows write the same form at each width, whatever their note and time. In English "yesterday" is the longer
+  // time, in Japanese the date.
+  expect(forms([1200, 640, 600])).toEqual([["since", "since", "since"], ["time", "time", "time"], ["icon", "icon", "icon"]]);
   await act(async () => { await i18n.changeLanguage("ja"); });
   onTestFinished(async () => { await i18n.changeLanguage("en"); });
-  expect(forms([1200, 540, 480])).toEqual([["since", "since"], ["time", "time"], ["icon", "icon"]]);
+  expect(forms([1200, 540, 480])).toEqual([["since", "since", "since"], ["time", "time", "time"], ["icon", "icon", "icon"]]);
 });
 
 test("a left edge note writes as much as ends before now's rule, and nothing where the rule is at the edge", () => {
-  const since = (time: string) => `${time} から`, both = ["昨日 13:56", "11/26 02:32"];
-  // The date is the longer time: "○ 11/26 02:32" ends 106px from the edge, "11/26 02:32 から" 137px (with the gap before the rule).
-  expect([137, 136, 106, 105, 29, 28].map((room) => edgeForm(room, "todo", both, since, 1))).toEqual(["since", "time", "time", "icon", "icon", "none"]);
-  // A turn's note, today's time beside yesterday's: its time alone needs no more than yesterday's.
-  expect([98, 97, 32, 31].map((room) => edgeForm(room, "turn", ["昨日 13:56", "12:44"], since, 1))).toEqual(["time", "icon", "icon", "none"]);
+  const since = (time: string) => `${time} から`, times = ["昨日 13:56", "11/26 02:32"];
+  // The date is the longer time: "○ 11/26 02:32" ends 103px from the edge, "○ 11/26 02:32 から" 134px, and 2px before the rule.
+  expect([136, 135, 105, 104, 28, 27].map((room) => edgeForm(room, times, since, 1))).toEqual(["since", "time", "time", "icon", "icon", "none"]);
   // At a larger text the same room holds less.
-  expect(edgeForm(106, "todo", both, since, 1.25)).toBe("icon");
+  expect(edgeForm(105, times, since, 1.25)).toBe("icon");
 });
 
 test("an edge note rides with the strip while it scrolls or is held, and stands at the edge once it rests", () => {
