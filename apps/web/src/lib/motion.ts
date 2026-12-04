@@ -899,6 +899,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
   const watcher = useRef<MutationObserver | null>(null);
+  // The keys the list held at its last change, read below its top too: what arrives there is told by them.
+  const held = useRef<Set<string> | null>(null);
+  // When what has gone from the list has faded (fadeOut): what arrives meanwhile appears after it, however many times
+  // the change is drawn before a frame is painted.
+  const goneBy = useRef(0);
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
@@ -922,6 +927,19 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
     return { items, offsets, underWay, now, base };
   };
+  // A change whose places are not known (the list read below its top, or just back at it): nothing moves, and what
+  // arrived in sight, as its `news` says, fades in where it lands.
+  const appearInPlace = (root: HTMLElement, items: HTMLElement[], known: Set<string> | null) => {
+    if (!known || !canAnimate(root)) return;
+    const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => keysOf(item).some(key => known.has(key))) };
+    const arriving = items.filter(item => !keysOf(item).some(key => known.has(key)) && decide.current(item, change));
+    if (arriving.length > MOST_ARRIVING) return;
+    const fade: KeyframeAnimationOptions = { duration: duration("base"), delay: surfaceMoving(root), easing: easing("out"), fill: "backwards" };
+    for (const item of arriving) {
+      const { top, bottom } = item.getBoundingClientRect();
+      if (bottom > 0 && top < window.innerHeight) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+    }
+  };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
   const changed = (root: HTMLElement) => {
     // What has been drawn into the list until now is measured here: the mutations it made are this change, not another.
@@ -938,8 +956,18 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     reveals.clear();
     // A list that does not reflow by motion now (read below its top) moves nothing, so where its items stand is not
     // read: a long list would read every item on every change. Its next change starts afresh, as a first draw does.
-    if (!reflow.current(root)) { spots.current = null; painted.current = null; return; }
+    // What arrives in sight there still appears as it would at the top, where it lands: only the keys of the list are
+    // read, and the places of what arrived.
+    if (!reflow.current(root)) {
+      const items = [...root.querySelectorAll<HTMLElement>("[data-motion-key]")], known = held.current;
+      held.current = new Set(items.flatMap(keysOf));
+      spots.current = null; painted.current = null;
+      appearInPlace(root, items, known);
+      return;
+    }
+    const known = held.current;
     let { items, offsets: drawnNow, underWay: goingNow, now, base } = measure(root, true);
+    held.current = new Set(now.keys());
     // A frame is told by the page's timeline time, which moves on as each frame starts (before its animation callbacks)
     // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
@@ -951,8 +979,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     spots.current = now;
     width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.
-    if (!was) drawnAt.current = performance.now();
-    if (!was || !sameWidth || !canAnimate(root)) return;
+    if (!was && !known) drawnAt.current = performance.now();
+    // Back at its top after being read below, it knows what it held but not where: what arrived appears where it lands.
+    if (!was) { appearInPlace(root, items, known); return; }
+    if (!sameWidth || !canAnimate(root)) return;
     const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => keysOf(item).some(key => was.has(key))) };
     const seen = (top: number) => top + base > -120 && top + base < window.innerHeight + 120;
     const plan = () => {
@@ -1023,12 +1053,17 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const spot of was.values()) if (!spot.item.isConnected && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
-      if (gone.size <= MOST_ARRIVING) for (const [item, spot] of gone) fadeOut(root, item, spot, base, fade);
+      if (gone.size && gone.size <= MOST_ARRIVING) {
+        for (const [item, spot] of gone) fadeOut(root, item, spot, base, fade);
+        goneBy.current = performance.now() + Number(fade.delay ?? 0) + Number(fade.duration) / 2;
+      }
     }
+    const leaving = Math.max(0, goneBy.current - performance.now() - Number(fade.delay ?? 0));
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn.
+    // like the glides that a later change takes over from where it is drawn. It appears once what went has faded, so
+    // one that takes another's place (a reply where the request it passed on stood) is never drawn over it.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+      item.animate([{ opacity: 0 }, { opacity: 1 }], { ...fade, delay: Number(fade.delay ?? 0) + leaving });
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1036,7 +1071,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useLayoutEffect(() => {
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
-    if (!root) { spots.current = null; painted.current = null; return; }
+    if (!root) { spots.current = null; painted.current = null; held.current = null; return; }
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

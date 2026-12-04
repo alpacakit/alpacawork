@@ -3,9 +3,9 @@ import { LANE, headPath, type Flow, type Toward } from "./geometry";
 import { sameLanes, type RowLanes } from "./thread";
 
 /**
- * Whose colour a line has. You and the Coordinator have their own; the open Task's owner, its members and other Tasks
- * share one grey and are told apart by their lane; work asked for again after a send-back has the sent-back colour, and
- * work going on the working colour.
+ * The colours of the lines: whose a line is says it (threadLanes). You and the Coordinator have their own; the open
+ * Task's owner, its members and other Tasks share one grey and are told apart by their lane; work asked for again after
+ * a send-back has the sent-back colour, and work going on the working colour.
  */
 export const LANE_TINT = { you: "var(--party-you)", coordinator: "var(--party-coordinator)", task: "var(--muted)", redo: "var(--sent-back)", live: "var(--working)" } as const;
 export type LaneInk = keyof typeof LANE_TINT;
@@ -85,7 +85,7 @@ export const LaneTrack = memo(function LaneTrack({ row, count, flow, mark, dotIn
     {[out?.kind === "stay" ? out : null, row.stay].map((each, at) => each && <span key={`s${at}`} aria-hidden data-lane-line="stay" className={own} style={{ left: x(each.lane), ...span(flow, "later"), ...tinted(each.ink) }} />)}
     {out?.kind === "hand" && <>
       <Across from={out.from} to={out.to} ink={out.ink} open={out.end === "ring"} className={lineClass} />
-      {out.carries && <span aria-hidden data-lane-line="carry" className={own} style={{ left: x(out.to), ...span(flow, "later"), ...tinted(out.ink) }} />}
+      {out.carries && <span aria-hidden data-lane-line="carry" className={own} style={{ left: x(out.to), ...span(flow, "later"), ...tinted(out.line) }} />}
     </>}
     {row.dot !== null && mark !== false && (mark ? <span data-lane-mark className="pointer-events-none absolute z-1 flex -translate-1/2 items-center justify-center" style={{ left: x(row.dot), top: "var(--lane-dot)" }}>{mark}</span>
       : <span aria-hidden data-lane-dot className="pointer-events-none absolute z-1 -translate-1/2 rounded-full bg-(--lane-tint)" style={{ left: x(row.dot), top: "var(--lane-dot)", width: LANE.dot, height: LANE.dot, ...tinted(dotInk ?? "task") }} />)}

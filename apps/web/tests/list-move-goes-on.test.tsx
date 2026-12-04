@@ -82,3 +82,25 @@ test("changes drawn before a frame is painted move the rows from where the paint
   rerender(<Column rows={["b", "c", "d"]} wide={0} />);
   expect(moves.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
 });
+
+/** A list read below its top: the reader holds the reading position, so nothing glides. */
+function ReadBelow({ rows }: { rows: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], () => true, () => false);
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("read below its top, a row arriving in sight still fades in where it lands, and nothing moves", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<ReadBelow rows={["b", "c"]} />);
+  at(2000);
+  rerender(<ReadBelow rows={["a", "b", "c"]} />);
+  expect(fades).toEqual(["a"]);
+  expect(moves).toEqual([]);
+});
