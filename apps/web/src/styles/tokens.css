@@ -83,41 +83,47 @@
   /* Over everything opened for a moment, the image viewer too, in one place (the top: components/ui/toaster.tsx): a
      failure that comes while it is open is read, not timed out under it. What stays waits for it to close. */
   --layer-toast: 85;
-  --bg: #f4f6f9;
-  --lit: oklch(99.7% 0.005 260);
-  --ink: oklch(21% 0.006 260);
-  --muted: oklch(47% 0.008 260);
-  /* 52%, not lighter: soft words (a History row's kind, a placeholder) keep 4.5:1 on bg and on hover too. */
-  --soft: oklch(52% 0.008 260);
+  /* A cool slate ground under white surfaces, so a panel, a card and a field stand off the page. The ink and its greys
+     lean the same blue, and the greys stay near the ink: an id, a time or a note is read as easily as a title. */
+  --bg: #ebeff7;
+  --lit: oklch(100% 0 0);
+  --ink: oklch(18% 0.015 265);
+  --muted: oklch(36% 0.018 265);
+  /* A step under muted, still 7:1 on bg and on hover: soft words (a History row's kind, a placeholder) read at a glance. */
+  --soft: oklch(40% 0.016 265);
   /* What a line says under its title (a list row's id, words and time): a step under ink in either theme, so the title
      leads. On a light ground muted is already far from ink; on a dark one it sits close, so the softer grey. */
   --aside: var(--muted);
-  --line: oklch(90.5% 0.006 260);
-  --lit-line: oklch(85% 0.007 260);
-  --hover: oklch(94% 0.006 260);
-  --turn: oklch(53% 0.15 55);
-  --working: oklch(50% 0.1 235);
-  --done: oklch(50% 0.1 160);
-  --stopped: oklch(50% 0.07 350);
+  --line: oklch(89% 0.012 262);
+  --lit-line: oklch(84% 0.014 262);
+  --hover: oklch(92% 0.009 262);
+  --turn: oklch(49.5% 0.155 52);
+  --working: oklch(48% 0.125 245);
+  --done: oklch(47% 0.115 158);
+  --stopped: oklch(50% 0.11 350);
   --stamp-stop: oklch(50% 0.13 25);
-  --error: oklch(53% 0.19 27);
-  --todo: oklch(50% 0.025 260);
+  --error: oklch(50.5% 0.19 27);
+  --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
      value, so a held task's grey turn does not take it. */
-  --sent-back: oklch(53% 0.15 55);
-  --changed: oklch(50% 0.17 290);
+  --sent-back: oklch(49.5% 0.155 52);
+  --changed: oklch(50% 0.2 290);
   --new: var(--changed);
   --option-param: oklch(48% 0.19 265);
-  --conversation: oklch(52% 0.1 100);
+  --conversation: oklch(48% 0.1 100);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
      and Tasks in grey, told apart by their mark. */
-  --party-you: oklch(50% 0.09 195);
-  --party-coordinator: oklch(52% 0.13 320);
+  --party-you: oklch(47% 0.085 200);
+  --party-coordinator: oklch(50% 0.17 320);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
-  --you-ground: oklch(95.5% 0.018 195);
-  --you-hover: oklch(93% 0.025 195);
+  --you-ground: oklch(94.5% 0.035 195);
+  --you-hover: oklch(92% 0.045 195);
+  /* How much ink a History row's words at rest (row-words) and the words along the time line (trail) take. The light
+     greys sit near the ink, so these sit nearer still: the words stay over the time and the party beside them. */
+  --row-words-share: 85%;
+  --trail-share: 88%;
   /* How much of its party's colour a line of History's lanes has over its ground (LaneTrack): enough to be followed
      from its dot to its head, and under the dots, which have it full. A little less on the dark ground, where it stands
      out sooner. `--lane-guide`: the faint line of a lane nothing runs on, always weaker than a line that carries. */
@@ -158,6 +164,9 @@
   /* A named row is tinted, not picked: quieter than the hover a row takes, so the open row and the states lead. The
      dark ground is near black, where the same tint all but vanishes, so it keeps its own step below. */
   --mention: color-mix(in oklch, var(--changed) 6%, var(--bg));
+  /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
+  --badge-strength: 6%;
+  --turn-badge-strength: 8%;
   /* What stays pressed (a switch that is on, as the reader's pin): opaque, a step from raised toward ink in either
      theme, so nothing behind shows through it and its ink keeps 4.5:1. A toast's own pressed step is from its paper. */
   --press: color-mix(in oklab, var(--ink) 22%, var(--raised));
@@ -177,6 +186,8 @@
   --soft: oklch(71.5% 0.006 260);
   --aside: var(--soft);
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
+  --badge-strength: 9%;
+  --turn-badge-strength: 14%;
   --line: oklch(35% 0.007 260);
   --lit-line: oklch(45% 0.008 260);
   --hover: oklch(30.5% 0.007 260);
@@ -198,6 +209,8 @@
   /* Bluer and a step lighter than the work's box (--hover), so the two never read as one. */
   --you-ground: oklch(31.5% 0.038 200);
   --you-hover: oklch(34% 0.045 200);
+  --row-words-share: 70%;
+  --trail-share: 75%;
   --lane-strength: 70%;
   --lane-guide: color-mix(in oklab, var(--ink) 13%, transparent);
   --scrim: #000;
@@ -270,6 +283,16 @@
   /* Over another colour, mixed where it is drawn, so a held row's grey turn (below) reaches them too. */
   --color-dim: color-mix(in oklab, var(--scrim) 20%, transparent);
   --color-dim-dialog: color-mix(in oklab, var(--scrim) 33%, transparent);
+  /* A badge a row wears for what is so under it (a Waiting row's reason): a ground laid thin over the row, so it shows
+     alike on a row at rest, pointed at or picked, deepened under a pointer. What waits on the reader is in the turn's
+     colour, the rest in ink's grey. Its words are a step toward ink, so they keep 4.5:1 on the ground over any of those
+     rows; mixed where drawn, so a held row's grey turn reaches them too. */
+  --color-badge: color-mix(in oklab, var(--ink) var(--badge-strength), transparent);
+  --color-badge-hover: color-mix(in oklab, var(--ink) calc(var(--badge-strength) + 5%), transparent);
+  --color-badge-words: color-mix(in oklab, var(--muted) 85%, var(--ink));
+  --color-turn-badge: color-mix(in oklab, var(--turn) var(--turn-badge-strength), transparent);
+  --color-turn-badge-hover: color-mix(in oklab, var(--turn) calc(var(--turn-badge-strength) + 5%), transparent);
+  --color-turn-badge-words: color-mix(in oklab, var(--turn) 75%, var(--ink));
   --color-picked: color-mix(in oklab, var(--turn) 12%, transparent);
   --color-picked-hover: color-mix(in oklab, var(--turn) 18%, transparent);
   --color-found: color-mix(in oklab, var(--turn) 15%, transparent);
@@ -301,11 +324,11 @@
   --color-grass-2: color-mix(in oklab, var(--done) 52%, var(--bg));
   --color-grass-3: color-mix(in oklab, var(--done) 76%, var(--bg));
   --color-placeholder: color-mix(in oklab, var(--line) 60%, transparent);
-  --color-trail: color-mix(in oklab, var(--ink) 75%, transparent);
+  --color-trail: color-mix(in oklab, var(--ink) var(--trail-share), transparent);
   /* A History row's words at rest, the work going on now with them: one colour for every row not opened, a step
      under the ink a row opened or pointed at takes, so that row is the one that stands out, and still over its time and
-     who it was between, so a closed row is read by its words first in either theme. 70% keeps 6.5:1 on every ground. */
-  --color-row-words: color-mix(in oklab, var(--ink) 70%, transparent);
+     who it was between, so a closed row is read by its words first in either theme (its share: --row-words-share). */
+  --color-row-words: color-mix(in oklab, var(--ink) var(--row-words-share), transparent);
   --color-clock-rule: color-mix(in oklab, var(--ink) 35%, transparent);
   --color-future: color-mix(in oklab, var(--line) 45%, transparent);
   /* Where the axis folds away time in which nothing happened (the gap between two stretches drawn on the list): one

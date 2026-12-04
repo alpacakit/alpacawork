@@ -125,9 +125,71 @@ test.each([false, true])("a Waiting row takes the pause look and the section's w
     const row = container.querySelector('[data-row="T1"]')!;
     expect(row.querySelector('[data-icon="pause"]')?.getAttribute("class")).toContain("text-muted");
     expect(saysState(row, i18n.t("tree:home.awaited"))).toBe(true);
-    // It says its children's count as any row does; nothing says what or whom it waits for.
+    // It says its children's count as any row does; with nothing under it you act on, it says no reason.
     expect(row.querySelector("[data-row-progress]")).not.toBeNull();
+    expect(row.querySelector("[data-row-awaited]")).toBeNull();
   } finally { phone.restore(); }
+});
+
+test.each([false, true])("a Waiting row says what under it waits on you, the first reason with its count, and lists them all (phone=%s)", narrow => {
+  const phone = narrowScreen(narrow);
+  try {
+    const asked = (id: string, parentId: string) => taskFixture({ id, parentId, title: `Asks ${id}`, state: "waiting",
+      ball: userBall("question", `Q${id}`, at, { questionId: `L${id}` }) });
+    // T1: a child held, two below asking you (one a grandchild under a child at rest); T2: only a child held.
+    const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
+      dto({ id: "T11", parentId: "T1", title: "Held T11", state: "held" }), asked("T12", "T1"),
+      dto({ id: "T13", parentId: "T1", state: "doing" }), asked("T131", "T13"),
+      dto({ id: "T2", state: "doing", userRequested: true }), dto({ id: "T21", parentId: "T2", state: "held" })],
+    home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T2", section: "awaited" }]) }));
+    data.info.counts.home.root!.awaited = 2;
+    const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+    fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+    const badge = (id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] [data-row-awaited]`)!;
+    expect(badge("T1").dataset.rowAwaited).toBe("question");
+    // Each is said in the words its task is said in everywhere: a question asked, a hold.
+    expect(badge("T1").textContent).toBe(i18n.t("tree:awaitedCount", { word: i18n.t("ui:turn.question"), count: 2 }));
+    expect(badge("T2").textContent).toBe(i18n.t("ui:state.held"));
+    fireEvent.click(badge("T1"));
+    expect([...document.querySelectorAll<HTMLElement>("[data-time-tip] [data-order-task]")].map(each => each.dataset.orderTask))
+      .toEqual(["T12", "T131", "T11"]);
+  } finally { phone.restore(); }
+});
+
+test("a Waiting row says a review of yours before one not yours, and counts only those said alike", () => {
+  // T3: first in tree order a review not yours (no ball on it), then one that waits on you.
+  const data = screenData(tree({ tasks: [dto({ id: "T3", state: "doing", userRequested: true }),
+    dto({ id: "T31", parentId: "T3", state: "waiting" }),
+    taskFixture({ id: "T32", parentId: "T3", state: "waiting", ball: userBall("review", "L32", at, { aboutRunId: "R32" }) })],
+  home: homeFixture([{ taskId: "T3", section: "awaited" }]) }));
+  data.info.counts.home.root!.awaited = 1;
+  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+  const badge = container.querySelector<HTMLElement>('[data-row="T3"] [data-row-awaited]')!;
+  expect(badge.dataset.rowAwaited).toBe("review");
+  expect(badge.textContent).toBe(i18n.t("ui:state.waitingReview"));
+  // Its words and their mark are in the badge's one colour.
+  const classes = (element: Element) => element.getAttribute("class")!.split(" ");
+  expect(classes(badge)).toContain("text-turn-badge-words");
+  expect(classes(badge.querySelector("svg")!)).toContain("text-turn-badge-words");
+  expect(classes(badge.querySelector("svg")!)).not.toContain("text-turn");
+  fireEvent.click(badge);
+  expect([...document.querySelectorAll<HTMLElement>("[data-time-tip] [data-order-task]")].map(each => each.dataset.orderTask))
+    .toEqual(["T32", "T31"]);
+});
+
+test("a Waiting row whose first reason is an error says it in the badge's grey, its mark still red", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T4", state: "doing", userRequested: true }),
+    taskFixture({ id: "T41", parentId: "T4", state: "doing", ball: userBall("limit", "K41", at, { count: 2 }) })],
+  home: homeFixture([{ taskId: "T4", section: "awaited" }]) }));
+  data.info.counts.home.root!.awaited = 1;
+  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+  const badge = container.querySelector<HTMLElement>('[data-row="T4"] [data-row-awaited]')!;
+  expect(badge.dataset.rowAwaited).toBe("error");
+  expect(badge.textContent).toBe(i18n.t("ui:state.error"));
+  expect(badge.getAttribute("class")!.split(" ")).toContain("text-badge-words");
+  expect(badge.querySelector("svg")!.getAttribute("class")!.split(" ")).toContain("text-error");
 });
 
 test.each([false, true])("a row in Error takes the error look even while its Task's state is Working (phone=%s)", narrow => {

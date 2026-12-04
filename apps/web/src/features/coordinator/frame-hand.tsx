@@ -1,5 +1,6 @@
 import { createContext, useContext, type PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { EDGE_HANDLE, SIDE_BAR } from "@/components/ui/resize-edge";
 import { cn } from "@/lib/utils";
 import { FIRST, frameAt, keptAt, SIDE, SNAP, LEAST_HEIGHT, nearerEdge, reachAcross, tallest, widthWithin, type Edge, type Frame, type Placed, type Pull, type Room } from "./frame";
 
@@ -231,8 +232,8 @@ const FLIP = (side: "far-left" | "far-right", edge: Edge) => cn(side === "far-le
 const HANDLE = (side: Side, edge: Edge) => {
   const farSide = edge === "bottom" ? "top-px pointer-coarse:top-3" : "bottom-px pointer-coarse:bottom-3";
   return {
-    left: "left-px top-1/2 h-14 max-h-full w-[3px] -translate-y-1/2 rounded-full pointer-coarse:left-3",
-    right: "right-px top-1/2 h-14 max-h-full w-[3px] -translate-y-1/2 rounded-full pointer-coarse:right-3",
+    left: cn(SIDE_BAR, "left-px top-1/2 -translate-y-1/2 pointer-coarse:left-3"),
+    right: cn(SIDE_BAR, "right-px top-1/2 -translate-y-1/2 pointer-coarse:right-3"),
     far: cn(farSide, "left-1/2 h-[3px] w-14 max-w-full -translate-x-1/2 rounded-full"),
     "far-left": ARC,
     "far-right": ARC,
@@ -297,9 +298,11 @@ export function FrameEdge({ side, edge }: { side: Side; edge: Edge }) {
   return <div aria-hidden data-frame-edge={side} title={t(far && sides ? "coordinatorCard.resizeBoth" : far ? "coordinatorCard.resizeHeight" : "coordinatorCard.resizeWidth")}
     onPointerDown={onPointerDown}
     onDoubleClick={() => hand.keep({ ...hand.frame(), ...(sides ? { width: FIRST.width } : {}), ...(far ? { height: FIRST.height } : {}) })}
-    className={cn("group/edge pointer-events-auto absolute z-30 touch-none", CURSOR(side, edge), BAND(side, edge))}>
+    className={cn("group/edge pointer-events-auto absolute z-30 touch-none", CURSOR(side, edge), BAND(side, edge),
+      // Against the panel at the right, its right side is the panel's edge, which the panel's own handle takes (againstPanel).
+      side === "right" && "in-data-frame-against:hidden")}>
     {/* While an edge is held, only its handle shows: another edge pointed at on the way does not light. */}
-    <span data-frame-handle className={cn("pointer-events-none absolute bg-muted/45 opacity-0 transition-opacity duration-100 group-hover/edge:opacity-100 [[data-coordinator-sizing]_&]:invisible",
+    <span data-frame-handle className={cn("pointer-events-none absolute [[data-coordinator-sizing]_&]:invisible", EDGE_HANDLE,
       HANDLE(side, edge), SIZING[side])} />
   </div>;
 }

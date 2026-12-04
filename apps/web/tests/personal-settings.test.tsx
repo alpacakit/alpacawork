@@ -1,7 +1,7 @@
 import { rememberWriteIdentity } from "../src/data/write-identity";
 import { seedPersonal } from './read-fixtures';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { defaultSettings, personalSettings, uiLanguageOptions, type SettingDefinition } from '@alpacawork/contract';
@@ -165,8 +165,18 @@ test('an unconfirmed save keeps its control disabled and explains how to recover
   } } });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
   expect(screen.getByText('Couldn\'t confirm the save. Reload the page.')).toBeTruthy();
-  expect((screen.getByRole('combobox', { name: 'Theme' }) as HTMLSelectElement).disabled).toBe(true);
+  expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').every(radio => (radio as HTMLInputElement).disabled)).toBe(true);
   expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+});
+
+test('the theme stays choosable while its save is on the way, as in setup', () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
+  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:theme', null)]: {
+    status: 'pending', operationId: 'op1', transport: 'receipt', payload: { key: 'theme', value: 'dark', expectedRevision: 'r1' },
+    attempt: 'attempt1', at: new Date().toISOString(),
+  } } });
+  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
+  expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').some(radio => (radio as HTMLInputElement).disabled)).toBe(false);
 });
 
 for (const language of ['en', 'ja', 'pt-BR'] as const) test(`initial settings GET applies its admitted ${language} language when the Query itself advances revision`, async () => {

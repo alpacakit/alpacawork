@@ -125,10 +125,5 @@
     "skills": "Skills"
   },
   "theme": "Theme",
-  "themeOption": {
-    "dark": "Dark",
-    "light": "Light",
-    "system": "System"
-  },
   "title": "Setup"
 }

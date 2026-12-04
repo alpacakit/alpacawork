@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { useViewStore } from "@/state/view-store";
 import { draggedReaderWidth, holdReaderEdge, maxDockedReaderWidth, windowMargin } from "@/state/screen-settings";
@@ -18,14 +19,20 @@ export const windowBox = (mode: "docked" | "overlay") => mode === "overlay"
   : `${DOCKED_WINDOW} w-(--window-fit)`;
 
 /**
- * The inner edge of the window at the page's right (the reader, or what a number of the analysis opens), marked
- * `data-window` where it is drawn: its left one over the page, dragging resizes it over the page. Both stand in one
- * window with one width, the person's (`setReaderWidth`), so the one opened next stands as the last was left. Past the
- * docked limit the window takes the full width, and the edge stays available there so the same drag can bring it back;
- * a window that may go no wider than `widest` for the screen's width (the reader beside a diff) stops there. While a diff
- * stands beside the reader the edge is its right one, in the gap toward the diff. Arrow keys move it 24px; a double
- * press gives the default width back.
+ * The edge of the window at the page's right (the reader, or what a number of the analysis opens), marked `data-window`
+ * where it is drawn: docked, it stands in the gap outside the window's left side, as the coordinator's side handles
+ * stand outside its frame, fixed on the screen so the window's frame does not clip it; while a diff stands beside the
+ * reader it is the gap on the reader's right, toward the diff; taken to the full width, the window's own left side,
+ * so the same drag can bring it back. Dragging resizes it from the width it had when taken, so taking it does not
+ * move it. Both stand in one window with one width, the person's (`setReaderWidth`), so the one opened next stands as
+ * the last was left. Past the docked limit the window takes the full width; a window that may go no wider than
+ * `widest` for the screen's width (the reader beside a diff) stops there. A coordinator standing against the window is
+ * sized by this edge with it (frame.ts, followingPanel). Arrow keys move it 24px; a double press gives the default
+ * width back.
  */
+// The gap is narrow: the edge reaches a little further right (more under a finger), over the window's left side or,
+// beside a diff, the diff's left side: never over a scrollbar or the frame.
+const REACH = "after:absolute after:inset-y-0 after:left-full after:w-1 after:content-[''] pointer-coarse:after:w-2.5";
 export function WindowWidthHandle({ label, taskId = null, widest }: {
   label: string; taskId?: string | null; widest?: (viewport: number) => number;
 }) {
@@ -42,11 +49,16 @@ export function WindowWidthHandle({ label, taskId = null, widest }: {
   // The edge's side is the page's (data-view-beside), read as it is used: on the right, it is the window's left edge
   // mirrored, so a drag and the arrows widen the window toward where the edge goes.
   const right = () => document.querySelector("[data-view-beside]") !== null;
-  // On the right it stands in the gap between the reader and the diff, fixed on the screen, so it covers neither's
-  // scrollbar (a fixed box is not clipped by the reader's frame).
+  // Where the window's side the edge sizes stood when the edge was taken: a drag moves that side as far as the pointer goes.
+  const taken = useRef(0);
+  const hold = (held: boolean, edge?: HTMLElement) => {
+    const box = held && edge?.closest<HTMLElement>("[data-window]")?.getBoundingClientRect();
+    if (box) taken.current = right() ? innerWidth - box.right : box.left;
+    holdReaderEdge(held);
+  };
   return <ResizeEdge label={label} data-window-width data-input-view={taskId ?? undefined}
-    className="in-data-view-beside:fixed in-data-view-beside:inset-y-window in-data-view-beside:left-[calc(var(--window-fit)+var(--spacing-window))] in-data-view-beside:w-window"
-    onPointer={(clientX) => set(draggedReaderWidth(right() ? innerWidth - clientX : clientX, innerWidth))} onHold={holdReaderEdge}
+    className={full ? undefined : `fixed inset-y-window left-auto right-[calc(var(--window-fit)+var(--spacing-window))] w-window in-data-view-beside:right-auto in-data-view-beside:left-[calc(var(--window-fit)+var(--spacing-window))] ${REACH}`}
+    onPointer={(moved) => set(draggedReaderWidth(taken.current + (right() ? -moved : moved), innerWidth))} onHold={hold}
     onReset={() => once(null)}
     onStep={(sign, edge) => {
       if (full) {

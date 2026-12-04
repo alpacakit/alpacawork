@@ -123,10 +123,5 @@
     "skills": "スキル"
   },
   "theme": "テーマ",
-  "themeOption": {
-    "dark": "暗い",
-    "light": "明るい",
-    "system": "システム"
-  },
   "title": "セットアップ"
 }

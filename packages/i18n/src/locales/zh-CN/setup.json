@@ -123,10 +123,5 @@
     "skills": "技能"
   },
   "theme": "主题",
-  "themeOption": {
-    "dark": "深色",
-    "light": "浅色",
-    "system": "跟随系统"
-  },
   "title": "初始设置"
 }

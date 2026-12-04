@@ -231,8 +231,14 @@ function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
     if (!held) return;
     // The window being resized: the docked reader, or else what a number of the analysis opens beside its charts.
     const reader = document.querySelector<HTMLElement>('aside[data-reader-mode="docked"]') ?? document.querySelector<HTMLElement>('aside[data-analysis-panel="docked"]');
+    // Its edge stands outside it by the same width (docked-window.tsx), so it goes with the side it sizes.
+    const edge = reader?.querySelector<HTMLElement>("[data-window-width]");
     if (reader) reader.style.width = `${width}px`;
-    return () => { reader?.style.removeProperty("width"); };
+    edge?.style.setProperty("--window-fit", `${width}px`);
+    return () => {
+      reader?.style.removeProperty("width");
+      edge?.style.removeProperty("--window-fit");
+    };
   }, [held, width]);
   const page = laidOut.current;
   // While a diff or a file stands beside the docked reader, the reader stands on the screen's left and it right of the
