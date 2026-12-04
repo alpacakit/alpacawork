@@ -1,3 +1,4 @@
+import { commandRoute } from '@alpacawork/contract/command-path';
 import { snapshotJson, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { answerTask } from './fixtures';
@@ -46,7 +47,8 @@ for (const delivery of ['running','queued then running'] as const) for (const me
       home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T3',section:'review'}]),
       questions: ['T1','T3'].map(taskId => questionFixture({ id:'Q'+taskId,taskId,decide:asked })) });
     const data=screenData(served);
-    vi.spyOn(api,'request').mockResolvedValue(viewsOf(served).find(view => view.task.id === 'T1')!);
+    const view=viewsOf(served).find(view => view.task.id === 'T1')!;
+    vi.spyOn(api,'request').mockImplementation(async path => path===commandRoute('snippet/get') ? { snippets: [], revision: 'unsaved' } : view);
     const gate=new Promise<void>(resolve=>{release=resolve;});
     let requested:any=null; let receiptSnapshot:any=null;
     vi.spyOn(globalThis,'fetch').mockImplementation(async (input,init)=>{

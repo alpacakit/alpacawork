@@ -7,9 +7,9 @@ import { closeSync, constants, fstatSync, fsyncSync, readFileSync, writeFileSync
 import { join } from 'node:path';
 import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, validSetting, validSettingWrite,
-  deleteSnippet, foldSnippet, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
+  deleteSnippet, foldSnippet, markSnippets, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
-  type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
+  type SnippetMark, type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { FileWriter } from '../raw/storage.js';
@@ -220,13 +220,14 @@ export function createSnippets(root: string) {
     ({ snippets: stored?.value ?? [], revision: stored?.revision ?? UNSAVED_SETTINGS });
   const read = () => result(readPerson(root, SNIPPETS_FILE, parse));
   const rejected = (reason: SnippetProblem) => new Problem(PROBLEM_CODE.invalidInput, `Snippet: ${reason.kind}`, undefined, { reason });
-  const change = async (expectedRevision: string, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
+  /** A change made on the list as it is; one written against a list read earlier (`expectedRevision`) is refused once it moved. */
+  const change = async (expectedRevision: string | null, next: (list: Snippet[]) => Snippet[] | SnippetProblem) =>
     result(await transaction(root, SNIPPETS_FILE, parse, (current, put) => {
-      if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
+      if (expectedRevision !== null && (current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
         throw new Problem(PROBLEM_CODE.conflict, 'Snippets changed elsewhere', undefined, { reason: { kind: 'snippets_changed' } });
       const list = next(current?.value ?? []);
       if (!Array.isArray(list)) throw rejected(list);
-      return put(list);
+      return isDeepStrictEqual(current?.value ?? [], list) ? current : put(list);
     }));
   return {
     revision: () => personRevision(root, SNIPPETS_FILE, parse, revisions),
@@ -248,7 +249,11 @@ export function createSnippets(root: string) {
       if (!snippet) throw rejected({ kind: 'snippet_not_found' });
       return { snippets: [snippet], revision: current.revision };
     },
-    set: (input: SnippetChange, expectedRevision: string) => change(expectedRevision, list => setSnippet(list, input, randomUUID())),
+    /** `unseen`: added by an AI, so new to the person until a list shows it. */
+    set: (input: SnippetChange, expectedRevision: string, unseen: boolean) =>
+      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), unseen })),
+    /** Counted and seen as they happen, so no earlier read is compared. */
+    mark: (input: SnippetMark) => change(null, list => markSnippets(list, input)),
     delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),
   };
 }

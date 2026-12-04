@@ -27,7 +27,12 @@ export const snippetCategorySchema = z.string().trim().min(1).max(SNIPPET_LIMITS
   .regex(/^[^\r\n]*$/, 'A category is one line');
 /** `id` is what a change names, so a key can be left out, added or changed like any other part. */
 export const snippetIdSchema = z.string().min(1).max(64);
-export const snippetSchema = z.object({ id: snippetIdSchema, key: snippetKeySchema.nullable(), text: snippetTextSchema, category: snippetCategorySchema.nullable() }).strict();
+/**
+ * `uses`: how many times the person has put it into the input, left out until the first. `unseen`: an AI added it and no
+ * list has shown it to the person yet.
+ */
+export const snippetSchema = z.object({ id: snippetIdSchema, key: snippetKeySchema.nullable(), text: snippetTextSchema, category: snippetCategorySchema.nullable(),
+  uses: z.number().int().positive().optional(), unseen: z.literal(true).optional() }).strict();
 export type Snippet = z.infer<typeof snippetSchema>;
 
 /** Match a folded query and locate it in the folded text, or start at the beginning for a match in the key or category. */
@@ -65,8 +70,8 @@ export const snippetDeleteInput = z.object({ snippet: snippetIdSchema, expectedR
 export type SnippetChange = Omit<z.infer<typeof snippetSetInput>, 'expectedRevision'>;
 export type SnippetProblem = { kind: 'snippet_key_taken'; key: string } | { kind: 'snippet_not_found' } | { kind: 'snippet_text_required' };
 
-/** The list with one snippet added (under `newId`) or changed, or why it cannot be. */
-export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }: SnippetChange, newId: string): Snippet[] | SnippetProblem {
+/** The list with one snippet added (as `added`: its ID, and whether the person has yet to see it) or changed, or why it cannot be. */
+export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }: SnippetChange, added: { id: string; unseen: boolean }): Snippet[] | SnippetProblem {
   const held = id === undefined ? undefined : list.find(each => each.id === id);
   if (id !== undefined && !held) return { kind: 'snippet_not_found' };
   const text = change.text ?? held?.text;
@@ -78,8 +83,15 @@ export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }:
   const named = change.category === undefined ? held?.category ?? null : change.category;
   // A category in use is joined, not repeated in other letters.
   const category = named && (others.find(each => each.category !== null && foldSnippet(each.category) === foldSnippet(named))?.category ?? named);
-  const next: Snippet = { id: held?.id ?? newId, key, text, category };
+  const next: Snippet = held ? { ...held, key, text, category } : { id: added.id, key, text, category, ...added.unseen ? { unseen: true } : {} };
   return held ? list.map(each => each === held ? next : each) : [...list, next];
+}
+/** What the person's lists saw: the snippet put into the input (`used`), and those shown (`seen`). IDs no longer held are passed over. */
+export const snippetMarkInput = z.object({ used: snippetIdSchema.optional(), seen: z.array(snippetIdSchema).max(1000).optional() }).strict();
+export type SnippetMark = z.infer<typeof snippetMarkInput>;
+export function markSnippets(list: readonly Snippet[], { used, seen = [] }: SnippetMark): Snippet[] {
+  return list.map(({ unseen, ...each }) => ({ ...each, ...each.id === used ? { uses: (each.uses ?? 0) + 1 } : {},
+    ...unseen && !seen.includes(each.id) ? { unseen } : {} }));
 }
 export function deleteSnippet(list: readonly Snippet[], id: string): Snippet[] | SnippetProblem {
   const left = list.filter(each => each.id !== id);
