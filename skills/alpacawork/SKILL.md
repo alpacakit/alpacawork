@@ -1,6 +1,6 @@
 ---
 name: alpacawork
-description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…".
+description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". Read it again after the conversation is compacted.
 ---
 
 # alpacawork
@@ -17,7 +17,7 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: compaction keeps only a summary, so open the skill again. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
@@ -114,7 +114,7 @@ Besides the file for your role, read the following according to the situation.
 ## Checking a result against the request
 
 - Before treating a result as acceptable, asking a question or submitting, check the user's original words and what was agreed afterwards against the task's values, the Run results (`run get`), the report for each condition and "Running processes", and verify that the outcome the user wanted has come about in the original situation. Do not count having found part of the cause, or the build approach having worked, as meeting the requirement, and do not turn a shortfall into a question of whether to adopt some other result. Distinguish the result statuses (`present`, `pending`, `missing`, `too_large`, `unreadable`), and do not treat something that is not there as an empty result. Check that nothing temporary remains, and that anything permanent is what was intended as a result.
-- Read the recorded results of each item with `checklist get --task <ID>` and separate OK, NG and unchecked before describing what passed. Present deliverables and evidence separately. Do not report an unchecked item as met, and do not send OK for what you have not checked.
+- Read the recorded results of each item with `task checklist get --task <ID>` and separate OK, NG and unchecked before describing what passed. Present deliverables and evidence separately. Do not report an unchecked item as met, and do not send OK for what you have not checked.
 
 ## Guardrails
 

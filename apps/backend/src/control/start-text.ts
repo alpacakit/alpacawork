@@ -296,11 +296,11 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
     return null;
   const summary = `Unchecked: ${checklist.summary.unchecked}, NG: ${checklist.summary.ng}, OK: ${checklist.summary.ok}`;
   const assignments = review?.length
-    ? [`Review requested: ${review.join(', ')}. Read each item with alpacawork checklist get <id>.`] : [];
+    ? [`Review requested: ${review.join(', ')}. Read each item with alpacawork task checklist get <id>.`] : [];
   const lines = [summary, ...assignments];
   return {
     full: () => section('Checklist', [...lines, ...checklist.items.map(item => `- ${item.id} [${item.status}] ${item.text}`)]),
-    short: section('Checklist', [...lines, 'Read the items with alpacawork checklist get.']),
+    short: section('Checklist', [...lines, 'Read the items with alpacawork task checklist get.']),
   };
 }
 

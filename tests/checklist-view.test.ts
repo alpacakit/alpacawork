@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { checklistEventSchema } from '@alpacawork/contract';
 import { checklistVersion, checklistView, type ChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 
 const at = '2026-09-25T00:00:00.000Z';
@@ -13,7 +15,7 @@ test('a result sent for an earlier round or after exclusion stays in the history
     result(2, 'ng', 0, 'R2'),
     { seq: 3, item: 1, kind: 'reopened', at, run: 'R1', because: null, detail: { version: 1, generation: 1 } },
     result(4, 'ng', 0, 'R2'),
-    { seq: 5, item: 1, kind: 'dropped', at, run: 'R1', because: null, detail: { version: 1, generation: 2, reason: 'Not this time', trigger: 'instruction' } },
+    { seq: 5, item: 1, kind: 'excluded', at, run: 'R1', because: null, detail: { version: 1, generation: 2, reason: 'Not this time', trigger: 'instruction' } },
     result(6, 'ng', 2, 'R2'),
   ];
   const launch = (model: string) => ({ adapter: 'claude', argv: [], path: '', values: { model }, env: [] });
@@ -35,4 +37,13 @@ test('a result sent for an earlier round or after exclusion stays in the history
   assert.equal(checklistVersion(events, runs.slice(0, 1)), '6:R1');
   // One sender read back as another is lost names as many, and still another version.
   assert.equal(checklistVersion(events, runs.slice(1, 2)), '6:R2');
+});
+
+test('every kind of checklist event other than a result has its words on the screen in every language', () => {
+  const kinds = checklistEventSchema.options.flatMap(({ shape: { kind } }) => 'options' in kind ? kind.options : [...kind.values]).filter(kind => kind !== 'ok' && kind !== 'ng');
+  const locales = new URL('../packages/i18n/src/locales/', import.meta.url);
+  for (const language of readdirSync(locales)) {
+    const words = JSON.parse(readFileSync(new URL(`${language}/reader.json`, locales), 'utf8')).turns.checklist.event;
+    assert.deepEqual(Object.keys(words).sort(), [...kinds].sort(), language);
+  }
 });

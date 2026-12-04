@@ -20,30 +20,37 @@ const revision = z.number().int().nonnegative();
 const version = revision.min(1);
 const command = z.string().trim().min(1).max(8000);
 const definition = { text: line, pass: text, how: checkMethodSchema, command: command.optional() };
-const catalog = { path: checkPathSchema, ...definition, when: line, from: z.array(taskIdSchema).min(1).max(50) };
+const catalog = { path: checkPathSchema, ...definition, when: line, sourceTasks: z.array(taskIdSchema).min(1).max(50) };
 const project = taskIdSchema.optional();
 const expectedRevision = revision;
-export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), search: line.optional() });
+export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
 export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
-export const checkAddInput = z.strictObject({ project, ...catalog, expectedRevision });
-export const checkSetInput = z.strictObject({ project, check: checkIdSchema,
-  ...z.object(catalog).partial().shape, expectedRevision });
+/** Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given. */
+export const checkSetInput = z.strictObject({ project, check: checkIdSchema.optional(),
+  ...z.object(catalog).partial().shape, expectedRevision }).superRefine((value, ctx) => {
+  if (value.check === undefined && Object.keys(catalog).some(key => key !== 'command' && value[key as keyof typeof catalog] === undefined))
+    ctx.addIssue({ code: 'custom', message: 'Supply --path, --text, --pass, --how, --when and --source-tasks to register a check, or --check to change one' });
+});
 export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision });
 export const checkUnfollowInput = checkDeleteInput;
 export const checkPromoteInput = z.strictObject({ project, expectedRevision, checks: z.array(checkIdSchema).min(1).max(50),
   fit: z.array(z.string().trim().max(550).regex(/^K[1-9][0-9]*@[1-9][0-9]*=\S[^\r\n]*$/u)).min(1).max(50),
-  to: checkIdSchema.optional(), path: checkPathSchema.optional(), text: line.optional(), when: line.optional(), pass: text.optional(),
-  how: checkMethodSchema.optional(),
+  path: checkPathSchema.optional(), text: line, when: line, pass: text, how: checkMethodSchema.optional(),
+}).refine(value => value.checks.length >= 2, 'Supply two or more project checks that say the same');
+/**
+ * Following a global check: `to` starts it, with `check` the project's own check that comes to follow it; `check` alone
+ * changes how the project verifies the global check it follows.
+ */
+export const checkFollowInput = z.strictObject({ project, expectedRevision, check: checkIdSchema.optional(), to: checkIdSchema.optional(),
+  howText: line.optional(), how: checkMethodSchema.optional(), command: command.optional(),
 }).superRefine((value, ctx) => {
-  const { to, checks, path, text, when, pass, how } = value;
-  if (to ? checks.length !== 1 || path || text || when || pass || how : checks.length < 2 || !text || !when || !pass)
-    ctx.addIssue({ code: 'custom', message: 'Supply checks and a global definition, or one check with --to' });
+  if (value.check === undefined && value.to === undefined) ctx.addIssue({ code: 'custom', message: 'Supply --to, --check or both' });
+  if (value.howText === undefined && value.how === undefined && value.command === undefined)
+    ctx.addIssue({ code: 'custom', message: 'Supply --how-text, --how or --command' });
+  if (value.check !== undefined && value.to !== undefined && (value.howText === undefined || value.how !== undefined || value.command !== undefined))
+    ctx.addIssue({ code: 'custom', message: 'A project check comes to follow a global check with --how-text only' });
 });
-export const checkOverrideInput = z.strictObject({ project, expectedRevision, check: checkIdSchema, howText: line.optional(),
-  how: checkMethodSchema.optional(), command: command.optional(),
-}).refine(value => value.howText !== undefined || value.how !== undefined || value.command !== undefined,
-  'Supply --how-text, --how or --command');
 const task = taskIdSchema.optional();
 const because = line.optional();
 const item = { task, item: checklistIdSchema };
@@ -57,10 +64,10 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
     ctx.addIssue({ code: 'custom', message: 'Supply check IDs, or --new with --text, --pass and --how' });
   }
 });
-export const checklistDropInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
+export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
 const pinned = { version, generation: revision };
-export const checklistOkInput = z.strictObject({ ...item, because, note: text.optional(), ...pinned });
+export const checklistOkInput = z.strictObject({ ...item, because, note: text, ...pinned });
 export const checklistNgInput = checklistOkInput;
 export const testArgvSchema = z.tuple([z.string().min(1).max(8000)], z.string().max(8000));
 export const trialSchema = z.strictObject({
@@ -68,8 +75,7 @@ export const trialSchema = z.strictObject({
   argv: testArgvSchema, commit: z.string().regex(/^[a-f0-9]{40,64}$/u).nullable(),
   dirty: z.boolean().nullable(), outputChars: revision,
 }).refine(trial => Date.parse(trial.startedAt) <= Date.parse(trial.endedAt), 'The execution ends after it starts');
-export const checklistResultInput = z.strictObject({ ...item, ...pinned, exitCode: revision.max(255), because, note: text.optional() });
-export const checklistTestInput = checklistResultInput.extend({ trial: trialSchema });
+export const checklistTestInput = z.strictObject({ ...item, ...pinned, exitCode: revision.max(255), because, note: text.optional(), trial: trialSchema });
 
 const storedDefinition = { text: z.string(), pass: z.string(), how, command: z.string().optional() };
 const catalogScope = taskIdSchema.nullable();
@@ -82,7 +88,7 @@ export const checkListResultSchema = z.strictObject({
   checks: z.array(catalogSummary), splitSuggested: z.boolean(),
 });
 export const catalogCheckSchema = catalogSummary.extend({ ...storedDefinition,
-  from: z.array(taskIdSchema), revision: version, catalogRevision: version });
+  sourceTasks: z.array(taskIdSchema), revision: version, catalogRevision: version });
 const confirmation = z.strictObject({ text: line, when: line, pass: text });
 const catalogHistory = z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
   revision: version, at: z.iso.datetime({ offset: true }), global: checkIdSchema,
@@ -112,7 +118,7 @@ const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }
 /** An event as stored, with `extra` beside it where a reader adds what it made of the event. */
 const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminatedUnion('kind', [
   z.strictObject({ ...event, ...extra, kind: z.literal('added'), detail: checklistDefinitionSchema }),
-  z.strictObject({ ...event, ...extra, kind: z.literal('dropped'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
+  z.strictObject({ ...event, ...extra, kind: z.literal('excluded'), detail: checklistPinSchema.extend({ reason: text, trigger: z.enum(TRIGGERS) }) }),
   z.strictObject({ ...event, ...extra, kind: z.literal('reopened'), detail: checklistPinSchema }),
   z.strictObject({ ...event, ...extra, kind: z.enum(['ok', 'ng']), detail: checklistPinSchema.extend({
     receivedVersion: version, receivedGeneration: revision, how,

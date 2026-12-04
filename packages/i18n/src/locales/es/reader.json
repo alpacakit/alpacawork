@@ -544,7 +544,6 @@
       "only": "Mostrar solo {{who}}"
     },
     "head": {
-      "asked": "Solicitud de las <v>{{at}}</v>",
       "since": "Desde la solicitud: {{time}}",
       "toQuestion": "De la solicitud a la pregunta: {{time}}",
       "toReport": "De la solicitud al informe: {{time}}",
@@ -773,7 +772,7 @@
       "dot": " · ",
       "event": {
         "added": "Añadida",
-        "dropped": "Excluida",
+        "excluded": "Excluida",
         "reopened": "Reabierta"
       },
       "excluded": "Excluidas {{n}}",

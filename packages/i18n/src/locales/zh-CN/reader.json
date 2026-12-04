@@ -503,7 +503,6 @@
       "only": "仅显示 {{who}}"
     },
     "head": {
-      "asked": "<v>{{at}}</v> 的请求",
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
       "toReport": "从请求到报告 {{time}}",
@@ -680,7 +679,7 @@
       "dot": " · ",
       "event": {
         "added": "已添加",
-        "dropped": "设为不适用",
+        "excluded": "设为不适用",
         "reopened": "重新检查"
       },
       "excluded": "不适用 {{n}}",

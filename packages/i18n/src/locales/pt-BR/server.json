@@ -1,6 +1,6 @@
 {
   "checklistHistory": {
-    "catalogAdded": "Verificação adicionada ao catálogo ({{entry}})",
+    "catalogAdded": "Verificação registrada para reutilizar ({{entry}})",
     "globalLinked": "Verificação global vinculada ({{entry}})",
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
   },

@@ -1,6 +1,6 @@
 {
   "checklistHistory": {
-    "catalogAdded": "Check added to the catalog: {{entry}}",
+    "catalogAdded": "Check registered for reuse: {{entry}}",
     "globalLinked": "Global check linked: {{entry}}",
     "itemExcluded": "Checklist item excluded: {{item}}"
   },

@@ -523,7 +523,6 @@
       "only": "Show only {{who}}"
     },
     "head": {
-      "asked": "Request at <v>{{at}}</v>",
       "since": "Since the request: {{time}}",
       "toQuestion": "Request to question: {{time}}",
       "toReport": "Request to report: {{time}}",
@@ -726,7 +725,7 @@
       "dot": " · ",
       "event": {
         "added": "Added",
-        "dropped": "Excluded",
+        "excluded": "Excluded",
         "reopened": "Reopened"
       },
       "excluded": "Excluded {{n}}",

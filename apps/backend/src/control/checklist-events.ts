@@ -12,11 +12,13 @@ export type { ChecklistEvent };
 export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
   if (!db.isTransaction) throw new Error('Checklist events require a transaction');
   const { lastInsertRowid } = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
-    .run(uuid, event.item, event.kind, event.at, event.run, event.because, JSON.stringify(event.detail));
+    .run(uuid, event.item, storedKind(event.kind), event.at, event.run, event.because, JSON.stringify(event.detail));
   touch(db, { kind: 'checklist', id: JSON.stringify([uuid, Number(lastInsertRowid)]) });
 }
 
-const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+/** The table keeps the name exclusions were first stored under; readers see `excluded`, as the item's status says. */
+const storedKind = (kind: string) => kind === 'excluded' ? 'dropped' : kind;
+const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: row.kind === 'dropped' ? 'excluded' : String(row.kind), at: String(row.at),
   run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
 
 export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
@@ -50,7 +52,7 @@ function foldChecklist(events: readonly ChecklistEvent[]) {
     if (item.status === 'excluded') { uncounted.set(event.seq, 'excluded'); continue; }
     if (item.version !== event.detail.version || item.generation !== event.detail.generation) { uncounted.set(event.seq, 'earlier'); continue; }
     switch (event.kind) {
-      case 'dropped': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
+      case 'excluded': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
       case 'reopened': item.status = 'unchecked'; item.generation++; break;
       case 'ok': item.status = 'ok'; break;
       case 'ng': item.status = 'ng'; item.generation++; break;
