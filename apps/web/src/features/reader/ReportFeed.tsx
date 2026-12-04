@@ -1616,7 +1616,7 @@ function RailTime({ mark, live, tinted, children }: { mark?: ReportEvent["mark"]
 }
 
 /** A row's head: 10px above its words, and every part on the first line's baseline, so ⌄ (an icon sits on the
- * baseline) and the time line up with a title of any length. Below it, 10px to the divider when closed, and 12px to
+ * baseline) and the time line up with a title of any length. Below it, 10px to the row's foot when closed, and 12px to
  * its own body when open: wider than the title's own and the body's line gaps, so the title stands apart from
  * its body whether it takes one line or wraps (a thumbnail's -6px keeps a one-line row its height). A narrow screen
  * keeps the 44px a finger needs inside the head itself, which a one-line title with its 12px below already nearly

@@ -67,10 +67,15 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(row("R1").querySelector("[data-turn-figures]")).toBeNull();
 });
 
-test("while a turn is still at work, the record it ended with says no time or tokens yet", async () => {
+test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {
   const { row } = await twoTurns({ live: true });
   await waitFor(() => expect(row("E0").querySelector("[data-turn-figures]")).not.toBeNull());
   expect(row("E1").querySelector("[data-turn-figures]")).toBeNull();
+  // No card of the work going on stands for it (nothing runs): its work row's head says it, and for how long since it was asked.
+  expect(document.querySelector("[data-working-row]")).toBeNull();
+  const live = document.querySelector<HTMLElement>('[data-work-row="D1"] [data-row-name] [data-work-live]');
+  expect(live?.textContent).toMatch(/^WorkingSince the request: /);
+  expect(document.querySelector('[data-work-row="D0"] [data-work-live]')).toBeNull();
 });
 
 test("the rail runs unbroken from mark to mark, across the room between turns, and breaks only for a hand-over's head", async () => {
