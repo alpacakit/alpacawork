@@ -84,8 +84,9 @@ const desktopSetupEndpoint = defineEntryEndpoint(desktopSetup, { channels: [bind
       if (!result.installed) process.stderr.write(result.reason + '\n');
       return result;
     } catch (error) {
-      const hasLog = log !== undefined && existsSync(log.path);
-      if (hasLog) process.stderr.write(log.path + '\n');
+      const logPath = log?.path;
+      const hasLog = logPath !== undefined && existsSync(logPath);
+      if (hasLog) process.stderr.write(logPath + '\n');
       process.stderr.write(redactSecrets(JSON.stringify(errorBody(error))) + '\n');
       return { installed: false, reason: hasLog ? 'setup_logged' : 'setup_failed' };
     }
