@@ -21,7 +21,8 @@
     "reopen": "Undo",
     "roles": {
       "task": "Task",
-      "where": "Conversation · input"
+      "where": "The AI you chat with",
+      "optional": "optional"
     },
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button ({{finish}}).</b> To ask for more, send another instruction instead of finishing.",

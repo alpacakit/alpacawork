@@ -465,7 +465,9 @@
       "theme": "テーマ",
       "themeHelp": "システムは端末の外観に合わせます",
       "timeZone": "タイムゾーン",
-      "updateConfirm": "アップデート前に確認する"
+      "updateConfirm": "アップデート前に確認する",
+      "howItWorks": "仕組みのボタン",
+      "howItWorksHelp": "画面の上に、だれが何をするかを説明するボタンを表示します。"
     },
     "scope": {
       "server": "ここの設定は、このサーバーを使う全員に反映されます。"

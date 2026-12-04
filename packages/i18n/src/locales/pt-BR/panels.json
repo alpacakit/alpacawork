@@ -479,7 +479,9 @@
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
       "timeZone": "Fuso horário",
-      "updateConfirm": "Confirmar antes de atualizar"
+      "updateConfirm": "Confirmar antes de atualizar",
+      "howItWorks": "Botão Como funciona",
+      "howItWorksHelp": "Mostra no topo da tela um botão que explica quem faz o quê."
     },
     "scope": {
       "server": "Vale para todos que usam este servidor."

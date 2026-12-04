@@ -19,6 +19,7 @@ import { OfflineMark } from "./OfflineMark";
 import { useOfflineShown } from "@/data/reach";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { BarMenu } from "./BarMenu";
+import { HowItWorksButton } from "./HowItWorks";
 import { usePresenceActivity } from "@/data/presence";
 import { useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
@@ -125,6 +126,8 @@ export function AppBar({ docked = false }: { docked?: boolean }) {
                 onClick={() => { countUse('strips'); useTimeView.getState().setStrips(!strips); }}>
                 <Icon name="activity" />
               </Button>
+              {/* How it works: who does what, in a card; there until the person hides it from that card. */}
+              <HowItWorksButton />
               <PresenceMenu present={present} />
               {/* The gear ends its icon on the list's right edge, as each line's last icon does (press-end); on a phone its
                   36px place ends at the screen's edge, so its icon ends as near the edge as the name starts from the other. */}

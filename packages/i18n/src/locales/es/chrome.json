@@ -138,5 +138,15 @@
   "toolbar": {
     "searchLabel": "Buscar tareas",
     "searchPlaceholder": "Buscar por título, contenido o ID"
+  },
+  "howItWorks": {
+    "button": "Cómo funciona",
+    "title": "Quién hace qué",
+    "coordinator": "La IA con la que chateas. Convierte lo que pides en tareas y se las pasa a un responsable.",
+    "owner": "Una IA por tarea. Hace el trabajo y te envía preguntas e informes. Divide el trabajo grande en subtareas.",
+    "member": "Una IA de apoyo que el responsable llama cuando hace falta. Devuelve sus resultados al responsable.",
+    "child": "El responsable de una subtarea informa al responsable de la tarea superior.",
+    "hide": "Ocultar este botón",
+    "hideHint": "Vuelve a mostrarlo desde {{settings}} → {{tab}}, en «{{name}}»."
   }
 }

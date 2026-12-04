@@ -20,6 +20,7 @@ import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { useDialogStore } from '@/state/dialog-store';
 import { restartGuide } from '@/features/guide/guide-state';
+import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
 import { useGuideScreen } from '@/features/guide/use-guide';
 
 /**
@@ -144,6 +145,16 @@ function GuideRow() {
   </SettingRow>;
 }
 
+/** How it works in the bar, kept on this browser: its card hides it, and this switch shows it again. */
+function HowItWorksRow() {
+  const { t } = useTranslation('panels');
+  const shown = useHowItWorksShown();
+  return <SettingRow id="setting-how-it-works" label={t('settings.personal.howItWorks')} hint={t('settings.personal.howItWorksHelp')}>
+    <Switch id="setting-how-it-works" aria-label={t('settings.personal.howItWorks')} checked={shown}
+      onCheckedChange={value => { howItWorksShown.set(value); }} />
+  </SettingRow>;
+}
+
 /** Whether this person's values are still being read: their rows stand as placeholders meanwhile. */
 const usePersonalLoading = () => usePersonalSettings(state => state.status === 'idle' || state.status === 'loading');
 
@@ -166,7 +177,7 @@ function PersonalReadState() {
 const shown = (definitions: readonly SettingDefinition[]) => definitions.filter(item => item.owner === 'person' && !item.hidden);
 
 /**
- * General: who the values reach, how the screen looks, the guide shown again, then usage data, where settings lists usually keep it; what the
+ * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
  * dialog adds (`children`, its Advanced options) closes the list.
  */
 export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
@@ -179,6 +190,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
       <GuideRow />
+      <HowItWorksRow />
       <TelemetrySection />
       {children}
     </div>
