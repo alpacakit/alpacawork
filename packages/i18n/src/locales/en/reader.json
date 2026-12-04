@@ -729,7 +729,7 @@
     "workUnread": "Could not read the work details",
     "you": "you",
     "checklist": {
-      "all": "All checks ({{n}})",
+      "others": "Other checks ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -777,7 +777,7 @@
       "title": "Checks",
       "turn": {
         "ok": "Passed {{n}}",
-        "unchanged": "nothing new"
+        "none": "No new checks"
       },
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
