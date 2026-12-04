@@ -8,7 +8,7 @@ O PC e o celular se conectam por uma VPN. Aqui usamos o [Tailscale](https://tail
 
 1. Instale o Tailscale no PC e no celular e entre com a mesma conta. No Windows, instale no lado do Windows.
 2. No terminal do PC, abra o Claude Code ou o Codex e peça: “Deixe o alpacawork pronto para usar pelo celular”.
-3. Na tela do PC, abra “Configurações (engrenagem) → App e celular” e leia com o celular o QR code que aparece.
+3. Abra a tela no navegador do PC, abra “Configurações (engrenagem) → App e celular” e leia com o celular o QR code que aparece.
 4. Siga as instruções da tela e adicione à tela inicial (no iPhone, pelo Safari; no Android, pelo Chrome).
 
 <img src="../images/phone-setup.png" alt="“Use from your phone” em “App & phone”, nas configurações. Aparecem três passos e um QR code" width="560">
@@ -19,7 +19,7 @@ Para mostrar o que quer corrigir, marque em uma captura de tela, cole no campo d
 
 ## Receber notificações
 
-Quando chega a sua vez (uma pergunta, um relatório ou uma IA que parou), você recebe uma notificação. Registre cada dispositivo em que quer receber.
+Quando chega a sua vez (uma pergunta, um relatório ou uma IA que parou), você recebe uma notificação. Registre cada dispositivo em que quer receber. O [app para desktop (protótipo)](desktop.md) não as recebe; no PC, registre no navegador.
 
 1. Abra “Configurações (engrenagem) → Notificações”.
 2. Em “Notificações push”, pressione “Receber neste dispositivo” e, se o navegador pedir permissão, permita.

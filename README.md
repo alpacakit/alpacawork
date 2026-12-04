@@ -122,6 +122,10 @@ To open the screen in your browser, ask Claude Code or Codex like this (`$alpaca
 
 In a terminal, `alpacawork open` also opens it.
 
+### Desktop app (prototype)
+
+A prototype desktop app opens the screen in a window of its own. There are no installers yet: you build it from this repository's source, and it has been checked on Linux only. The browser stays the usual way to open the screen. See [Desktop app (prototype)](https://github.com/alpacakit/alpacawork/blob/main/docs/desktop.md).
+
 ## Good to know
 
 - **It is free (MIT License).** AI usage is billed under your existing Claude Code, Codex or other plan.

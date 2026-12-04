@@ -8,7 +8,7 @@ Connect the PC and the phone over a VPN. This page uses [Tailscale](https://tail
 
 1. Install Tailscale on the PC and the phone, and log in with the same account. On Windows, install it on the Windows side.
 2. Start Claude Code or Codex in a terminal on the PC, and ask: "Make alpacawork usable from my phone."
-3. On the PC's screen, open "Settings (the gear) → App & phone", and scan the QR code shown there with your phone.
+3. Open the screen in a browser on the PC, open "Settings (the gear) → App & phone", and scan the QR code shown there with your phone.
 4. Follow the steps on the screen to add it to the Home Screen (Safari on iPhone, Chrome on Android).
 
 <img src="images/phone-setup.png" alt="“Use from your phone” in the “App & phone” settings, showing three steps and a QR code" width="560">
@@ -19,7 +19,7 @@ To point out what you want fixed, draw on a screenshot and paste it into the inp
 
 ## Get notifications
 
-You get a notification when it's your turn (a question, a report, or an AI that stopped). Register each device you want them on.
+You get a notification when it's your turn (a question, a report, or an AI that stopped). Register each device you want them on. The [desktop app (prototype)](desktop.md) can't receive them, so on the PC, register in a browser.
 
 1. Open "Settings (the gear) → Notifications".
 2. Under "Push notifications", press "Receive on this device", and allow it if the browser asks.

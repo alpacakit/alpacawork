@@ -1,6 +1,8 @@
 # alpacawork desktop (prototype)
 
-A [Tauri 2](https://v2.tauri.app/) prototype that connects to one alpacawork server.
+A [Tauri 2](https://v2.tauri.app/) prototype that connects to one alpacawork server. For first-time setup as a user, see [Desktop app (prototype)](../../docs/desktop.md).
+
+It has been run on Linux (x64) only. The macOS steps and the installers below have not been tried, and no installers are published.
 
 ## Prerequisites
 
@@ -27,9 +29,11 @@ pnpm --filter @alpacawork/desktop tauri dev
 pnpm --filter @alpacawork/desktop tauri dev -- -- http://127.0.0.1:5173/
 ```
 
-Without a saved address, the app asks the installed `alpacawork` CLI for the running local server's address via `alpacawork backend workspace url`. The CLI must be on the app's `PATH` or in `~/.local/bin`. The app opens connection settings if the CLI cannot find a running server.
+Under `tauri dev` the connection form does not render yet: its window accepts only the bundled page's release origin, not the dev server (`http://localhost:1430`). Pass the address as an argument, as above, or use the release build below.
 
-In **Settings → General → Change server URL**, **Save and connect** switches to the entered server and saves that address for later launches. The URL must use HTTP or HTTPS and contain no username or password. **Use local server** finds and connects to the running local server and restores automatic discovery on later launches. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable.
+Without a saved address, the app asks the installed `alpacawork` CLI for the running local server's address via `alpacawork backend workspace url`. The CLI must be on the app's `PATH` or in `~/.local/bin`. The app opens connection settings if the CLI cannot find a running server. Published `alpacawork` 0.1.11 and earlier lack this command, so with them the app opens connection settings until an address is saved; `alpacawork workspace url` prints the address to enter.
+
+In **Settings → General → Change server URL**, **Save and connect** switches to the entered server and saves that address for later launches. The URL must use HTTP or HTTPS and contain no username or password. **Use local server** finds and connects to the running local server and restores automatic discovery on later launches. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
 
 A release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
 

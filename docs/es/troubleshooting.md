@@ -42,7 +42,7 @@ Si aparece “No se puede acceder a este sitio web”, alpacawork no está en ma
 - Ejecuta `alpacawork start` en una terminal.
 - Windows: al abrir Ubuntu desde el menú Inicio, alpacawork también se inicia. Deja la ventana abierta. Si aun así no se abre, ejecuta `alpacawork start` en esa ventana.
 
-Si olvidaste la URL, consulta [Volver a abrir la pantalla](manage.md#volver-a-abrir-la-pantalla).
+Si olvidaste la URL, consulta [Volver a abrir la pantalla](manage.md#volver-a-abrir-la-pantalla). Si la [app de escritorio (prototipo)](desktop.md) no muestra nada, consulta [Si no se conecta](desktop.md#si-no-se-conecta).
 
 Desde otros dispositivos no se puede abrir `http://127.0.0.1:...`. Usa la URL `https://` de [Usarlo desde tu teléfono](remote.md#usarlo-desde-tu-teléfono) o de [un PC al que te conectas por SSH](manage.md#si-lo-instalaste-en-un-pc-al-que-te-conectas-por-ssh).
 
