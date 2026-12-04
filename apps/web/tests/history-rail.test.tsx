@@ -100,12 +100,13 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   for (const line of lines) expect(line.className).toContain("inset-y-0");
   // Nothing else is drawn on it: no heads, no joins across the room between turns.
   expect(document.querySelector("[data-rail-hand], [data-rail-join]")).toBeNull();
-  // The line takes the one colour its row sets (--rail-ink): its party's, a little faint, the Coordinator's grey.
+  // The line takes the one colour its row sets (--rail-ink): its party's, as its mark, a little faint. The
+  // Coordinator's line is its own colour, as every other party's is.
   const instruction = reply("D0"), line = instruction.querySelector<HTMLElement>(":scope > [data-rail-line]")!;
   expect(line.className).toContain("bg-(--rail-ink)");
-  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--line-tint,var(--tint))_55%,var(--lit))]");
-  expect(instruction.className).toContain("[--line-tint:var(--muted)]");
-  expect(row("D0").className).not.toContain("[--line-tint:");
+  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]");
+  expect(instruction.className).toContain("[--tint:var(--party-coordinator)]");
+  for (const each of [instruction, row("D0")]) expect(each.className).not.toContain("[--line-tint:");
   // The mark stands on the line: no disc of the ground is cut out round it.
   const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
   expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
