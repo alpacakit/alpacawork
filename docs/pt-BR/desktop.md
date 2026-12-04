@@ -69,7 +69,7 @@ O app contém o servidor do alpacawork do mesmo commit que o código-fonte e o N
 
 ## Usar este computador (app com servidor incluído)
 
-Se aparecer “Aguardando o servidor” ao abrir o app pela primeira vez, abra “Configurações de conexão” e selecione “Preparar um servidor neste computador”. O app prepara o servidor deste computador e se conecta a ele:
+Ao abrir o app pela primeira vez, as «Configurações de conexão» abrem se este computador ainda não tiver um servidor instalado. Você também pode abri-las na tela de espera. Selecione «Preparar um servidor neste computador» para preparar o servidor e se conectar a ele:
 
 - Se houver um servidor em execução, ele o usa como está.
 - Se um servidor instalado antes estiver parado, ele o inicia.

@@ -69,7 +69,7 @@ The app contains the alpacawork server from the same commit as the source, and t
 
 ## Use this computer (app with a bundled server)
 
-If you see "Waiting for the server" on first launch, open "Connection settings" and choose "Prepare a server on this computer". The app gets the server ready and connects to it:
+On first launch, the app opens “Connection settings” if this computer has no server installation. You can also open it from the waiting screen. Choose “Prepare a server on this computer” to get the server ready and connect to it:
 
 - If a server is running, the app uses it as it is.
 - If a server installed before is stopped, the app starts it.

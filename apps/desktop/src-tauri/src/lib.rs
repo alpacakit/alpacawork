@@ -86,6 +86,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             ));
             let args = address::from_args(std::env::args_os().skip(1));
             let (target, issue) = start_address(&connection, args);
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            let issue = initial_connection_issue(app.handle(), &target, issue);
             app.manage(Connecting::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
@@ -141,6 +143,22 @@ fn start_address(
             report_error("read saved server URL", &error);
             (Target::Local, "read")
         }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn initial_connection_issue(app: &AppHandle, target: &Target, issue: &'static str) -> &'static str {
+    if issue.is_empty()
+        && *target == Target::Local
+        && !app
+            .state::<Option<local_setup::LocalSetup>>()
+            .as_ref()
+            .is_some_and(local_setup::LocalSetup::has_installation_attempt)
+        && !connection::has_local_cli()
+    {
+        "localUnavailable"
+    } else {
+        issue
     }
 }
 
@@ -593,7 +611,15 @@ fn navigate_server(main: &WebviewWindow, url: Url) -> Result<(), &'static str> {
     if let Err(error) = choose_window_theme(main, None) {
         report_error("reset window theme", &error);
     }
-    main.navigate(url).map_err(|error| {
+    let navigation = if is_waiting(main) {
+        // The waiting page is a launch surface and must not become a Back
+        // destination in the workspace.
+        let address = serde_json::to_string(url.as_str()).expect("URL serializes as a string");
+        main.eval(format!("window.location.replace({address})"))
+    } else {
+        main.navigate(url)
+    };
+    navigation.map_err(|error| {
         report_error("open server URL", &error);
         "navigate"
     })

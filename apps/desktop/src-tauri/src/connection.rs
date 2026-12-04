@@ -124,6 +124,22 @@ pub fn local_path() -> Option<std::ffi::OsString> {
     env::join_paths(paths).ok()
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn has_local_cli() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    local_path().is_some_and(|path| {
+        env::split_paths(&path).any(|directory| {
+            directory
+                .join("alpacawork")
+                .metadata()
+                .is_ok_and(|metadata| {
+                    metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+                })
+        })
+    })
+}
+
 fn local_cli() -> Command {
     let mut command = Command::new("alpacawork");
     if let Some(path) = local_path() {

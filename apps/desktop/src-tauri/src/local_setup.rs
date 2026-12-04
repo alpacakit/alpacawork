@@ -85,11 +85,14 @@ impl LocalSetup {
 
     pub fn supported(&self) -> bool {
         node_platform().is_some()
-            && (self.installation.is_file()
-                || self.state.join("pending").is_dir()
+            && (self.has_installation_attempt()
                 || self.resources.as_deref().is_some_and(|path| {
                     path.join(SERVER_ARCHIVE).is_file() && path.join(NODE_ARCHIVE).is_file()
                 }))
+    }
+
+    pub fn has_installation_attempt(&self) -> bool {
+        self.installation.is_file() || self.state.join("pending").is_dir()
     }
 
     fn installation(&self) -> io::Result<Option<InstallationLaunch>> {
