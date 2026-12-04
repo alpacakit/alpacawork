@@ -66,8 +66,8 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
 });
 export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
-/** The Run starts the work on an item: making it hold, fixing it or checking it. The round's OK or NG ends it. */
-export const checklistStartInput = z.strictObject(item);
+/** The Run starts the work on items, each in its current round: making it hold or fixing it. The round's OK or NG ends it. */
+export const checklistStartInput = z.strictObject({ task, items: z.array(checklistIdSchema).min(1).max(50) });
 const pinned = { version, generation: revision };
 export const checklistOkInput = z.strictObject({ ...item, because, note: text, ...pinned });
 export const checklistNgInput = checklistOkInput;

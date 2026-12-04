@@ -701,6 +701,7 @@
       "own": "このタスク用",
       "pass": "合格の条件",
       "reasonLabel": "対象外の理由",
+      "startedAt": "{{time}} 開始",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -708,6 +709,8 @@
         "unchecked": "未確認"
       },
       "title": "チェック",
+      "took": "開始から{{length}}",
+      "tookTotal": "作業の開始から OK・NG までの時間（回の合計）",
       "unchecked": "未確認 {{n}}",
       "uncounted": {
         "earlier": "反映なし（前の回の確認への結果）",
@@ -719,10 +722,7 @@
         "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
-      },
-      "working": "作業中",
-      "took": "開始から{{length}}",
-      "tookTotal": "作業の開始から OK・NG までの時間（回の合計）"
+      }
     }
   },
   "viewer": {

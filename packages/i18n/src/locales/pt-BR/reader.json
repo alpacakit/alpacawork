@@ -794,6 +794,7 @@
       "own": "Para esta tarefa",
       "pass": "Condição para passar",
       "reasonLabel": "Por que está excluída",
+      "startedAt": "Iniciada {{time}}",
       "status": {
         "excluded": "Excluída",
         "ng": "Reprovada",
@@ -801,6 +802,8 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "took": "{{length}} desde o início",
+      "tookTotal": "Tempo do início ao resultado, todas as rodadas",
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {
         "earlier": "Não conta (de uma rodada anterior)",
@@ -812,10 +815,7 @@
         "migration": "Trazida das condições de conclusão",
         "result": "Autodeclarado",
         "test": "Executou o teste"
-      },
-      "working": "Em andamento",
-      "took": "{{length}} desde o início",
-      "tookTotal": "Tempo do início ao resultado, todas as rodadas"
+      }
     }
   },
   "viewer": {

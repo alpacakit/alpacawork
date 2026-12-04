@@ -216,6 +216,15 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     const because = change.kind === 'exclude' && explicitCause === undefined ? null : cause(db, task.uuid, run, explicitCause);
     const events = eventsOf(db, task.uuid, 'item' in input ? checklistNumber(input.item) : undefined);
     const items = checklistItems(events);
+    if (change.kind === 'start') {
+      // Every item is checked before any is written; one already started in its current round stays as it is.
+      const chosen = [...new Set(change.input.items)].map(id => requireItem(items, id));
+      const excluded = chosen.find(item => item.status === 'excluded');
+      if (excluded) throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be started', { item: excluded.id });
+      for (const item of chosen) if (item.startedAt === undefined) appendChecklistEvent(db, task.uuid, { kind: 'started',
+        item: checklistNumber(item.id), at, run, because, detail: { version: item.version, generation: item.generation } });
+      return readChecklist(db, taskId);
+    }
     if (change.kind === 'add') {
       const activeFromCatalog = new Map<string, string>();
       for (const item of items) if (item.source.kind === 'catalog' && item.status !== 'excluded') {
@@ -263,10 +272,6 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
         title: t('server:checklistHistory.itemExcluded', { item: item.id }),
         description: change.input.reason, fromState: null, toState: null,
         reason: { trigger: { code: trigger, fields: [item.id] } } });
-    } else if (change.kind === 'start') {
-      if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be started');
-      if (item.startedAt !== undefined) return checklistDetail(db, taskId, item.id, events, caller);
-      event = { ...identity, kind: 'started', detail: current };
     } else if (change.kind === 'reopen') {
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be reopened');
       event = { ...identity, kind: 'reopened', detail: current };

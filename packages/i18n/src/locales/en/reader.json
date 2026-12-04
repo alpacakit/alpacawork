@@ -747,6 +747,7 @@
       "own": "For this task",
       "pass": "Pass condition",
       "reasonLabel": "Why it's excluded",
+      "startedAt": "Started {{time}}",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -754,6 +755,8 @@
         "unchecked": "Not checked yet"
       },
       "title": "Checks",
+      "took": "{{length}} from start",
+      "tookTotal": "Time from start to result, all rounds",
       "unchecked": "Not checked yet {{n}}",
       "uncounted": {
         "earlier": "Not counted (for an earlier round)",
@@ -765,10 +768,7 @@
         "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
-      },
-      "working": "In progress",
-      "took": "{{length}} from start",
-      "tookTotal": "Time from start to result, all rounds"
+      }
     }
   },
   "viewer": {

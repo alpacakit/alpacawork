@@ -101,7 +101,7 @@ const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }
   'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
   'task/checklist/get': { key: 'item' }, 'task/checklist/add': { key: 'checks', variadic: true },
   'task/checklist/exclude': { key: 'item' }, 'task/checklist/reopen': { key: 'item' },
-  'task/checklist/start': { key: 'item' }, 'task/checklist/ok': { key: 'item' }, 'task/checklist/ng': { key: 'item' }, 'task/checklist/test': { key: 'item' },
+  'task/checklist/start': { key: 'items', variadic: true }, 'task/checklist/ok': { key: 'item' }, 'task/checklist/ng': { key: 'item' }, 'task/checklist/test': { key: 'item' },
 };
 
 const checklistPin = z.object({ version: z.number().int().positive(), generation: z.number().int().nonnegative() });

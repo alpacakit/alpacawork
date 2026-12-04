@@ -701,6 +701,7 @@
       "own": "本任务专用",
       "pass": "通过条件",
       "reasonLabel": "不适用的原因",
+      "startedAt": "{{time}} 开始",
       "status": {
         "excluded": "不适用",
         "ng": "未通过",
@@ -708,6 +709,8 @@
         "unchecked": "未检查"
       },
       "title": "检查",
+      "took": "从开始用时 {{length}}",
+      "tookTotal": "从开始处理到通过或未通过的时间（各轮合计）",
       "unchecked": "未检查 {{n}}",
       "uncounted": {
         "earlier": "未计入（属于之前一轮）",
@@ -719,10 +722,7 @@
         "migration": "沿用之前的完成条件",
         "result": "申报",
         "test": "运行了测试"
-      },
-      "working": "处理中",
-      "took": "从开始用时 {{length}}",
-      "tookTotal": "从开始处理到通过或未通过的时间（各轮合计）"
+      }
     }
   },
   "viewer": {

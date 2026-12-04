@@ -321,19 +321,17 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.equal(silent.status, 400, 'an OK without a note is refused');
   const deniedPerson = await cliRun(server.url, ['task', 'checklist', 'start', 'C1', '--task', task]);
   assert.equal(JSON.parse(deniedPerson.stderr).error.code, 'forbidden');
-  const deniedOtherTask = await write('task/checklist/start', { task: child.id, item: 'C1' }, ownerEnv);
+  const deniedOtherTask = await write('task/checklist/start', { task: child.id, items: ['C1'] }, ownerEnv);
   assert.equal(deniedOtherTask.status, 403, await deniedOtherTask.text());
 
   const started = await cli(['task', 'checklist', 'start', 'C1'], ownerEnv);
-  const startAt = started.events.at(-1).at;
-  assert.equal(started.item.startedAt, startAt);
-  assert.equal(started.events.at(-1).kind, 'started');
-  assert.deepEqual(started.events.at(-1).detail, { version: 1, generation: 0 });
-  const repeated = await write('task/checklist/start', { item: 'C1' }, memberEnv);
+  const startAt = started.groups[0].items[0].startedAt;
+  const opened = await cli(['task', 'checklist', 'get', 'C1'], ownerEnv);
+  assert.deepEqual([opened.events.at(-1).kind, opened.events.at(-1).at, opened.events.at(-1).detail],
+    ['started', startAt, { version: 1, generation: 0 }]);
+  const repeated = await write('task/checklist/start', { items: ['C1'] }, memberEnv);
   assert.equal(repeated.status, 200);
-  assert.deepEqual(await repeated.json(), { ...started, review: { version: 1, generation: 0 } });
-  const active = await cli(['task', 'checklist', 'get'], ownerEnv);
-  assert.equal(active.groups[0].items[0].startedAt, startAt);
+  assert.deepEqual(await repeated.json(), started, 'a second start in the same round records nothing');
 
   const passed = await cli(['task', 'checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(passed.events.at(-1).detail.note, note);
@@ -405,7 +403,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     opId: submission, expectedTaskHash: fresh.hash }, actor, owner);
   assert.deepEqual(reported.checklist?.summary, { unchecked: 1, ng: 1, ok: 0, excluded: 0 });
   assert.ok(reported.checklist?.tasks.some(row => row.task === child.id && row.through === 0));
-  const startTest = await write('task/checklist/start', { item: 'C2' }, memberEnv);
+  const startTest = await write('task/checklist/start', { items: ['C2'] }, memberEnv);
   assert.equal(startTest.status, 200);
   const testStarted = await startTest.json();
   const after = await write('task/checklist/test', { item: 'C2', exitCode: 0, version: 1, generation: 1,
@@ -413,7 +411,8 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
       commit: null, dirty: null, outputChars: 0 } }, ownerEnv);
   const testResult = await after.json();
   assert.equal(after.status, 200, JSON.stringify(testResult));
-  assert.equal(testResult.events.at(-1).took.from, testStarted.item.startedAt);
+  assert.equal(testResult.events.at(-1).took.from, testStarted.groups.flatMap((group: { items: { id: string; startedAt?: string }[] }) => group.items)
+    .find(item => item.id === 'C2')!.startedAt);
   const view = await cli(['task', 'get', '--task', task], ownerEnv);
   assert.deepEqual(view.checklist.items.map((item: { id: string }) => item.id), ['C1']);
   assert.equal(view.checklist.summary.ok, 1);

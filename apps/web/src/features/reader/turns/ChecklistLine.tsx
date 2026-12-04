@@ -79,9 +79,13 @@ function Folder({ group, senders, tagged }: { group: Group; senders: Senders; ta
 }
 
 function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged: boolean }) {
-  const { t, length } = useTurnWords();
+  const { t, clock, length } = useTurnWords();
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
+  // When the open round's work started, else the time the ended rounds took: a fact, as a Run that stopped never ends its round.
+  // A narrow line keeps its width for the words, and the unfolded log still has each round's time.
+  const timing = item.status === "excluded" ? undefined : item.startedAt ? t("turns.checklist.startedAt", { time: clock(item.startedAt) })
+    : item.tookMs !== undefined ? length(item.tookMs) : undefined;
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
         its count where they were; the padding centres one line in the row's height. */}
@@ -93,9 +97,7 @@ function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged
       {tagged && item.source.kind !== "catalog" && <span className="flex h-lh flex-none items-center"><span className="rounded-xs border border-line px-1.5 text-soft">{t("turns.checklist.own")}</span></span>}
       {/* On the line only while it is sent back; how often it was before is told with its log. */}
       {item.status === "ng" && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
-      {/* Work started and not yet ended by an OK or NG; otherwise the time its ended rounds took, from start to result. */}
-      {item.startedAt ? <span className="flex-none text-soft">{t("turns.checklist.working")}</span>
-        : item.tookMs !== undefined && <span title={t("turns.checklist.tookTotal")} className="flex-none tabular-nums text-soft">{length(item.tookMs)}</span>}
+      {timing && <span title={item.startedAt ? undefined : t("turns.checklist.tookTotal")} className="flex-none tabular-nums text-soft narrow:hidden">{timing}</span>}
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}

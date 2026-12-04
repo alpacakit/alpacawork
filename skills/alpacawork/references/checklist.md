@@ -2,7 +2,7 @@
 
 A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`.
 
-Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `task request --review`) takes the `C` ID.
+Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`start`, `ok`, `ng`, `test`, `reopen`, `exclude`, `task request --review`) takes the `C` ID.
 
 ## Build the checklist (owner)
 
@@ -41,7 +41,7 @@ The global checks act as the topmost parent of every project: `checklist list` r
 
 ## Send results
 
-The CLI pins the item's version when the check starts (a review request pins it for its reviewer). A result from a check started before the item's latest NG or reopen only goes into the history.
+An item's round lasts from its last NG or reopen (or from when it was added) to the next one. A result belongs to the round pinned when its check began: as `test` starts the command, as you send `ok` or `ng`, or for a reviewer, as the review request was made. A result for an earlier round only goes into the history.
 
 | Way to verify | Who sends OK | How |
 |---|---|---|
@@ -49,8 +49,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
-- When you start the work an item checks (making it hold, fixing it after an NG, or checking it), run `task checklist start C3`. The OK or NG that settles that round ends it, and the screen and the analysis show the time between. After an NG, start again when you start the fix. Start each item you work on together; a second start in the same round changes nothing, and a result sent without a start has no time.
-
+- When you start the work to make items hold, run `task checklist start C3 C4` with every item that work serves. The next OK or NG of each item ends its time, and the screen and the analysis show it. After an NG or a reopen, start again when you start the fix. The owner starts review items too; a reviewer does not. A start while the item's last start has no OK or NG yet changes nothing. If you notice you forgot a start, leave that round without one: a late start records too little time.
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 - Before a question or an end report, read `task checklist get` and settle the items due by then. Say in the report which items are unchecked or NG and why (for example, a check due after the merge).

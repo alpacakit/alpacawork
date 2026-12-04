@@ -794,6 +794,7 @@
       "own": "Para esta tarea",
       "pass": "Condición para aprobar",
       "reasonLabel": "Por qué está excluida",
+      "startedAt": "Iniciada {{time}}",
       "status": {
         "excluded": "Excluida",
         "ng": "Fallida",
@@ -801,6 +802,8 @@
         "unchecked": "Sin comprobar"
       },
       "title": "Comprobaciones",
+      "took": "{{length}} desde el inicio",
+      "tookTotal": "Tiempo desde el inicio hasta el resultado, todas las rondas",
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
         "earlier": "No cuenta (de una ronda anterior)",
@@ -812,10 +815,7 @@
         "migration": "Traída de las condiciones de finalización",
         "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
-      },
-      "working": "En curso",
-      "took": "{{length}} desde el inicio",
-      "tookTotal": "Tiempo desde el inicio hasta el resultado, todas las rondas"
+      }
     }
   },
   "viewer": {

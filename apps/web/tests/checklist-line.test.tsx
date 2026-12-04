@@ -72,9 +72,9 @@ test("a check taken straight from the global list is the global check it follows
   expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
 });
 
-test("an item at work says so, and one whose rounds ended shows how long they took on its line and by its result", async () => {
-  const words = ((key: string, values?: { length?: string; count?: number }) =>
-    values?.length ? `${key} ${values.length}` : values?.count !== undefined ? `${key} ${values.count}` : key) as never;
+test("an item at work shows when it started, and one whose rounds ended shows how long they took on its line and by its result", async () => {
+  const words = ((key: string, values?: { length?: string; count?: number; time?: string }) =>
+    values?.length ? `${key} ${values.length}` : values?.time ? `${key} ${values.time}` : values?.count !== undefined ? `${key} ${values.count}` : key) as never;
   const item = { pass: "Passes", how: "self" as const, path: null, version: 1, generation: 0, source: { kind: "none" as const }, ngs: 0 };
   const working = { ...item, id: "C1", text: "At work", status: "unchecked" as const, startedAt: "2026-12-04T03:00:00.000Z", events: [] };
   const ended = { ...item, id: "C2", text: "Ended", status: "ok" as const, tookMs: 18 * 60_000, events: [
@@ -91,7 +91,7 @@ test("an item at work says so, and one whose rounds ended shows how long they to
   (container.querySelector("[data-checklist] > button") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(2));
   const [first, second] = [...container.querySelectorAll("li li")] as HTMLElement[];
-  expect(first!.querySelector("button")!.textContent).toContain("turns.checklist.working");
+  expect(first!.querySelector("button")!.textContent).toMatch(/turns\.checklist\.startedAt \S/);
   expect(second!.querySelector("button")!.textContent).toContain("duration.minutes 18");
   second!.querySelector("button")!.click();
   await waitFor(() => expect(second!.textContent).toContain("turns.checklist.took duration.minutes 18"));
