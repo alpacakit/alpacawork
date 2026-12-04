@@ -16,6 +16,13 @@
 /* The reports stand in a box of their own with a diff or a file over them (Reader), so not a direct child. */
 .reader-reading .reader-content { @variant narrow { padding-top: calc(var(--reader-header-h, 0px) + 0.5rem); } }
 
+/* The tabs' fade marks only the edges with more to read. */
+[data-reader-entries]:is([data-overflow-start], [data-overflow-end]) {
+  mask-image: linear-gradient(to right, var(--entry-start, #000), var(--entry-end, #000));
+}
+[data-reader-entries][data-overflow-start] { --entry-start: transparent, #000 var(--reader-entry-fade); }
+[data-reader-entries][data-overflow-end] { --entry-end: #000 calc(100% - var(--reader-entry-fade)), transparent; }
+
 /* A task timeline's day dividers (ReportFeed DayHead), a thin band across the column where a day has turned
  * (today's rows have none). Each heads its day's rows and is sticky inside them, so it stays at the top while they pass
  * under it and the next day's pushes it out. Stuck

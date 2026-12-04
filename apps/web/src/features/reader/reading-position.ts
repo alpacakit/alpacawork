@@ -26,17 +26,17 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     if (!area || !place) return;
     let anchor: { row: HTMLElement; offset: number } | null = null;
     let pressed: HTMLElement | null = null;
-    let rememberedTop = area.scrollTop;
+    let rememberedTop = 0;
     // Room lent under the column's end, over its own bottom padding.
     let lent = 0;
-    const padding = getComputedStyle(area).paddingBottom;
+    let padding: string | undefined;
     const lend = (px: number) => {
       lent = Math.max(0, Math.ceil(px));
-      if (lent > 0) area.style.paddingBottom = `calc(${padding} + ${lent}px)`;
-      else area.style.removeProperty("padding-bottom");
+      if (lent > 0) {
+        padding ??= getComputedStyle(area).paddingBottom;
+        area.style.paddingBottom = `calc(${padding} + ${lent}px)`;
+      } else area.style.removeProperty("padding-bottom");
     };
-    // Taken back as far as it is out of view: what is below the screen can shrink without moving what is on it.
-    const takeBack = () => { if (lent > 0) lend(area.scrollTop + area.clientHeight - (area.scrollHeight - lent)); };
     // Layout offsets ignore the report list's transition transforms.
     const layoutTop = (element: HTMLElement) => {
       let top = 0;
@@ -44,11 +44,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return top;
     };
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
-    const remember = () => {
-      rememberedTop = area.scrollTop;
+    const remember = (scrollTop: number) => {
+      rememberedTop = scrollTop;
       anchor = null; pressed = null;
-      takeBack();
-      const scrollTop = area.scrollTop;
+      if (lent > 0) {
+        // Room below the screen can be taken back without moving what is on it.
+        lend(scrollTop + area.clientHeight - (area.scrollHeight - lent));
+        scrollTop = area.scrollTop;
+      }
       if (placing.current || scrollTop <= 0) return;
       const columnTop = layoutTop(area);
       for (const row of area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-report-key]")) {
@@ -57,17 +60,23 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
     };
     // The column's end pulled up under a pressed row (the browser keeps scrollTop within the content): no one moved it.
-    const clamped = () => !!pressed && area.scrollTop < rememberedTop && area.scrollTop >= area.scrollHeight - area.clientHeight - 1;
+    const clamped = (top: number) => !!pressed && top < rememberedTop && top >= area.scrollHeight - area.clientHeight - 1;
     // A scroll that is its own compensation echoing back, or that clamp, keeps the row it holds; any other is a move.
-    const scrolled = () => { if (area.scrollTop !== rememberedTop && !clamped()) remember(); };
+    const scrolled = () => {
+      const top = area.scrollTop;
+      if (top !== rememberedTop && !clamped(top)) remember(top);
+    };
     const settle = () => {
       if (placing.current) { anchor = null; pressed = null; return; }
+      const top = area.scrollTop;
+      // A fresh feed at its top has no report to hold while its rows arrive.
+      if (top === 0 && rememberedTop === 0 && !anchor && lent === 0) return;
       // An explicit jump can set scrollTop before its scroll event arrives. It has priority over this old anchor.
-      if (area.scrollTop !== rememberedTop && !clamped()) { remember(); return; }
-      if (!anchor || !area.contains(anchor.row) || area.scrollTop <= 0 && !pressed) { remember(); return; }
-      const shift = topIn(anchor.row) - area.scrollTop - anchor.offset;
-      if (Math.abs(shift) >= 1 || area.scrollTop !== rememberedTop) {
-        const want = Math.max(0, area.scrollTop + shift);
+      if (top !== rememberedTop && !clamped(top)) { remember(top); return; }
+      if (!anchor || !area.contains(anchor.row) || top <= 0 && !pressed) { remember(top); return; }
+      const shift = topIn(anchor.row) - top - anchor.offset;
+      if (Math.abs(shift) >= 1 || top !== rememberedTop) {
+        const want = Math.max(0, top + shift);
         const short = want - (area.scrollHeight - area.clientHeight);
         if (short > 0) lend(lent + short);
         area.scrollTop = want;
@@ -80,7 +89,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (placing.current || !area.contains(row)) return;
       pressed = row;
       rememberedTop = area.scrollTop;
-      anchor = { row, offset: topIn(row) - area.scrollTop };
+      anchor = { row, offset: topIn(row) - rememberedTop };
       // Where nothing moves (reduced motion), no transition ends: the press has settled by its second frame.
       requestAnimationFrame(() => requestAnimationFrame(() => { if (pressed === row && !disclosing()) letGo(); }));
     });
@@ -120,7 +129,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     mutations.observe(area, { childList: true, subtree: true });
     watchLayout();
     area.addEventListener("scroll", scrolled, { passive: true });
-    remember();
+    remember(area.scrollTop);
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);

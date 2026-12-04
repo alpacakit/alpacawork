@@ -5,8 +5,9 @@ import { Reader } from "../src/features/reader/Reader";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, screenData, tree } from "./fixtures";
+import { TestWorkspace, dto, fieldList, screenData, tree } from "./fixtures";
 import { useConnection } from "../src/data/connection";
+import { queryClient } from "../src/data/query-client";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -32,6 +33,22 @@ test("History keeps its reading surface on an unplaced task; person and placemen
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.queryByRole("button", { name: "Assign agents" })).toBeNull();
+});
+
+test("opening History leaves workspace field definitions unread until Context is shown", async () => {
+  const data = screenData(tree({ tasks: [dto({ title: "Title" })] }));
+  queryClient.removeQueries({ queryKey: ["fields", data.info.root], exact: true });
+  const fetchElsewhere = globalThis.fetch;
+  const readFields = vi.fn(() => Promise.resolve(Response.json(fieldList())));
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
+    ? readFields() : fetchElsewhere(url, init));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
+
+  expect(document.querySelector("[data-report-feed]")).toBeTruthy();
+  expect(readFields).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Context" }));
+  await waitFor(() => expect(readFields).toHaveBeenCalledTimes(1));
 });
 
 // Sending stays blocked while offline (forms.test: "offline blocks sending…"); opening the state form does not.

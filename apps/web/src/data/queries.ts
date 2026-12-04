@@ -417,7 +417,7 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
   // stays on screen while a failed read of it is said and can be read again.
   const failure = query.isError ? query.error : null;
-  return { detail, failure, refreshing, query: { ...query, isPending: !detail && !error, isError: !detail && !!error,
+  return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
