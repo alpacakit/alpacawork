@@ -481,7 +481,6 @@
       "unresumable": "（上一个对话无法继续）"
     },
     "close": "关闭",
-    "closeSeat": "关闭此负责者的工作",
     "columns": {
       "time": "工作时间",
       "tokens": "令牌"

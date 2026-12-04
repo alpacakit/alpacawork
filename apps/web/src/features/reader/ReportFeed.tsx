@@ -1404,7 +1404,7 @@ function IdleWorkWords({ activity }: { activity: RunActivity | null }) {
 /**
  * The person who leads the card, as a History row: time worked, who it is, their words, and their work line under that.
  * The words open and close as every History disclosure does (LeadNote), and the ⌄ turns with them, there where there is
- * more to open: words cut short, or a member's part of the turn's work (the owner's is all of it, at the card's end).
+ * more to open: words cut short. What was handed to and from them is in the turn's work at the card's top (LiveFlow).
  */
 function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void; /** The card stands in its turn, on the rail. */ onRail: boolean }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
@@ -1414,7 +1414,7 @@ function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO
   const words = run.activity?.note?.text ?? "";
   const member = people?.placements.get(run.placementId)?.responsible === false;
   const toggle = (row: HTMLElement) => live.toggle(key, row);
-  const part = live.now.get(run.id), flow = part ? live.flowOf(part) : null;
+  const part = live.now.get(run.id);
   const [more, setMore] = useState(false);
   const aim = partAim(part), asked = useRef<HTMLDivElement>(null);
   useFadeIn(asked, live.waiting);
@@ -1438,7 +1438,7 @@ function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO
       </div>
       {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
       {/* As wide as a child line's → keeps past its end (press-end: 16px less a sixth), so every meter ends on one edge. */}
-      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs"><span className={open || more || flow ? "flex" : "invisible"}><DisclosureChevron open={open} /></span></CapCentred>
+      <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] justify-end text-xs"><span className={open || more ? "flex" : "invisible"}><DisclosureChevron open={open} /></span></CapCentred>
     </div>
     <TookOver run={run} />
     <div ref={asked}>{aim ? <span data-turn-aim className="mt-1 line-clamp-1 text-xs text-soft narrow:mt-1.5">{aim}</span>
@@ -1446,8 +1446,7 @@ function WorkingLead({ run, live, task, onFollow, onRail }: { run: ControlRunDTO
     {part && <LiveOutcome part={part} />}
     {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setMore} />}
     <PersonSteps run={run} />
-  </div></div>
-  {flow && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0 text-xs">{flow}</DisclosureBody>}</div>;
+  </div></div></div>;
 }
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
@@ -1492,14 +1491,14 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
  * One child at work, in it or below it, read as this Task's own people are: how long, then which child and the model its
  * own people work on (none when only the work below it goes on: who that is is the child's to show), then what it is. The row it stands in already
  * says this is work going on: only its first line (the one with the mark, when this Task itself does not work) says so. A press
- * opens it in place, as every other row of the card does: the way to the Task, then its part of the turn's work.
+ * opens it in place, as every other row of the card does: the way to the Task. What went to and from it is in the turn's work.
  */
 function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork; mark: boolean; onRail?: boolean; live: LiveTurn; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const run = item.runs[0]!, names = useContext(AgentNames);
   const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
   const others = item.runs.length - 1;
-  const seat = live.work?.seats.find(each => each.role === "child" && each.task === item.id), key = `@task:${item.id}`, open = live.people.has(key);
+  const key = `@task:${item.id}`, open = live.people.has(key);
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
     className={`${RECORD_HEAD} group/row w-full items-baseline !py-1.5 focus-visible:outline-2 focus-visible:outline-ink`}>
     <RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live><PersonTime since={run.startedAt} /></RailTime>
@@ -1515,9 +1514,7 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
     <span data-child-work-title className={`col-span-2 col-start-1 mt-1 narrow:mt-1.5 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere]`}>{item.title}</span>
     <span className="col-start-3 row-start-1 row-span-2 flex self-center"><DisclosureChevron open={open} /></span>
   </button>
-  {/* Its part of the turn's work may come after it opened: a placeholder waits for it, and the row moves to take it in. */}
-  <DisclosureBody release open={open} swap={seat ? "read" : "wait"} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} />
-    {seat ? live.flow(seat.key, undefined, live.shut) : live.waiting && <RegionSkeleton shape="turnWorkLine" />}</DisclosureBody></div>;
+  <DisclosureBody release open={open} className="-mx-4 mr-0 overflow-clip pr-0 text-xs narrow:-mx-3"><OpenTask task={item.id} onFollow={onFollow} /></DisclosureBody></div>;
 }
 
 /**

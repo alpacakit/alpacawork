@@ -500,7 +500,6 @@
       "unresumable": " (the last one could not go on)"
     },
     "close": "Close",
-    "closeSeat": "Close this agent's work",
     "columns": {
       "time": "Worked",
       "tokens": "Tokens"

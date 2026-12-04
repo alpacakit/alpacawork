@@ -520,7 +520,6 @@
       "unresumable": " (la anterior no podía seguir)"
     },
     "close": "Cerrar",
-    "closeSeat": "Cerrar el trabajo de este agente",
     "columns": {
       "time": "Trabajo",
       "tokens": "Tokens"
