@@ -157,6 +157,14 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(two.container.querySelector("[data-lane-names]")).toBeNull();
 });
 
+test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
+  const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
+  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1), used])} records={records} named={null} only={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const note = container.querySelector("li[data-turn-note]:has([data-turn-used])")!;
+  expect(note.textContent).toMatch(/party\.member.*turns\.skills alpacawork/);
+});
+
 test("work asked for again after a send-back crosses and runs in the sent-back colour, and a plain request in its sender's", () => {
   const redo = job("2", 3);
   redo.requests = [{ ...redo.requests[0]!, again: { at: at(2) } }];

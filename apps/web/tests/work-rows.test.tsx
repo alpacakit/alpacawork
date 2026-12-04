@@ -69,3 +69,14 @@ test("the verdict on work the second owner asked for stands on the second owner'
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" })]))).toBe("p");
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" }), seat("p2", "parent", { task: "T9", effort: "low" })]))).toBeNull();
 });
+
+test("work that only used something is said under the first record its Run wrote, and stands as a note of its own where none is here", () => {
+  const used = (id: string, minute: number, run: string) => ({ ...job(id, minute, "o1", { seat: "o1", request: null, requests: [], runs: [run as never], skills: ["s"] }), at: at(minute) });
+  const value = work([used("read", 1, "R1"), used("alone", 5, "R2")], seats);
+  const rows = records([event("first", 2, { kind: "report", by: "main", wroteIn: "R1" }), event("second", 3, { kind: "report", by: "main", wroteIn: "R1" })]);
+  const list = workRows(workItems(value, rows), value);
+  const under = (key: string) => { const row = list.find(each => each.key === key); return row?.kind === "record" ? row.used?.id ?? null : undefined; };
+  expect(under("record:first")).toBe("read");
+  expect(under("record:second")).toBeNull();
+  expect(list.filter(row => row.kind === "note").map(row => row.key)).toEqual(["used:alone"]);
+});
