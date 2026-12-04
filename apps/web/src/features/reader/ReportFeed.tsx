@@ -918,7 +918,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
     {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} bare /></span>}
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
       <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading ? "text-ink" : faint || dialogue || passed ? opens ? SOFT_WORDS : SOFT_WORDS_STILL : strong ? "text-ink" : opens ? ROW_WORDS : ROW_WORDS_STILL}`}>{words}</span></span>}
+        heading ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -1056,11 +1056,9 @@ function RowWays({ workTurn, elsewhere, onWork, onFollow }: { workTurn: string |
       {t("reportFeed.row.openTask", { task: way.id })}<Icon name="right" className="size-3" /></button>)}</div>;
 }
 
-/** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
+/** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on.
+ * Pointed at, they go ink with the rest of the row's words, whether or not the row opens: only its ground keeps still. */
 const SOFT_WORDS = "text-soft group-hover/row:text-ink group-data-lit/row:text-ink";
-/** The same words on a row with nothing to open: pointing at it changes nothing a press would act on, so they keep their
- * colour (the record's ground still says which row the pointer is on); named by a jump, they are read as any row's. */
-const SOFT_WORDS_STILL = "text-soft group-data-lit/row:text-ink", ROW_WORDS_STILL = "text-row-words group-data-lit/row:text-ink";
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
@@ -1074,7 +1072,7 @@ const INSET = "px-4 narrow:px-3";
 /** Where a row's rail mark stands from its words' edge (RailTime), the same in every grounded row. */
 const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
 /**
- * A record's box, and its ground. Pointed at anywhere, its head's words go ink. Closed with more to open (data-opens), a
+ * A record's box, and its ground. Pointed at anywhere, all its words go ink, whether or not it opens. Closed with more to open (data-opens), a
  * press opens it, so it takes the app's hover ground too, from one edge of the column to the other, where the work's
  * box, the working card end too; open, or with nothing to open, it keeps its ground, so what it says and the cards in it
  * read as they are. Jumped to, or its mark pointed at on the list's line, it takes that ground whatever it is (LIT). Its words stand in from that
