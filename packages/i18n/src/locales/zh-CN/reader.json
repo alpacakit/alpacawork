@@ -603,6 +603,8 @@
     "skills": "技能",
     "slip": {
       "answer": "回答已转交给 {{task}}",
+      "ownAnswer": "回答已转交给负责人",
+      "ownTo": "委托已转交给负责人",
       "to": "委托已转交给 {{task}}"
     },
     "stats": {

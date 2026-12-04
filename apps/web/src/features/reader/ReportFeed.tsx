@@ -919,7 +919,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
         Handed over to the body, the words leave as one, so the row never stands taller on the way than at either end. */}
     {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
         own: the words under it keep their two lines, and it stands the same closed and open. */}
-    {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} bare /></span>}
+    {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
       <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
         heading ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span></span>}
@@ -1003,7 +1003,7 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
     // from it marks none (followAway).
     return <div key={to} data-folded-report={isOpen ? head : undefined} data-slip-records={records.map(each => each.key).join(" ")} data-history-keep={isOpen ? records.map(each => each.key).join(" ") : undefined} className="w-full">
       <ReplySlip task={to} answer={rows.some(carriesAnswer)} open={isOpen} onToggle={() => onToggle(records.map(each => each.key), isOpen)}
-        onOpen={to !== task.id ? () => followAway(() => context.onFollow(to)) : undefined}>
+        {...to === task.id ? { own: true } as const : { own: false, onOpen: () => followAway(() => context.onFollow(to)) } as const}>
         {told.length > 0 && told.map((each, at) => <div key={each.key} data-folded-report={each.key === head ? undefined : each.key} className={at ? "mt-3 border-t border-rule pt-3" : undefined}>
           <RecordBody report={each} {...context} copy /></div>)}</ReplySlip></div>;
   })}</div>;

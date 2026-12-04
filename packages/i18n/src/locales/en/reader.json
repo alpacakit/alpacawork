@@ -636,6 +636,8 @@
     "skills": "Skills",
     "slip": {
       "answer": "Answer passed to {{task}}",
+      "ownAnswer": "Answer passed to the owner",
+      "ownTo": "Request passed to the owner",
       "to": "Request passed to {{task}}"
     },
     "stats": {
