@@ -132,8 +132,9 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
-  // Its ∨ stands out past the words' room by as much as that room, under the work's head's ∨.
-  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative min-w-0 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
+  // Its ∨ stands out past the words' room by as much as that room, under the work's head's ∨; the ground it is lit on
+  // stands out by as much again, so the ∨ keeps a little room from its edge.
+  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
