@@ -91,7 +91,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 .min_inner_size(480.0, 360.0)
                 .background_color(INITIAL_BACKGROUND)
                 .initialization_script(include_str!("webview.js"))
-                .initialization_script(include_str!("external-links.js"))
                 .on_new_window(|url, _| {
                     if let Ok(url) = address::parse(url.as_str()) {
                         tauri::async_runtime::spawn_blocking(move || {
