@@ -9,7 +9,7 @@ import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, 
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
-import { pendingReadPage, readDemandPending, readDemandReady, readHasLaterDemand, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
+import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
 import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordReadStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
@@ -743,7 +743,14 @@ export async function recoverReads(client: QueryClient, keys?: readonly QueryKey
     // and other ordinary Queries retain Query's own freshness and fetch lifecycle.
     const qualified = !!readCodec(query.queryKey);
     const index = readIndex(client);
-    if (qualified && kind !== 'task-history' && query.state.status !== 'error' && query.state.fetchStatus !== 'idle' && index && hasCurrentReadGet(query) && readStartedProof(query)?.startedMarker === readMarker(index, query.queryKey) && !readHasLaterDemand(query)) continue;
+    const canJoin = kind === 'task-history'
+      ? readExecution(query)?.plan.kind === 'full' && !readPageFailed(query)
+      : query.state.status !== 'error';
+    if (qualified && canJoin && query.state.fetchStatus !== 'idle' && index && hasCurrentReadGet(query)
+      && readStartedProof(query)?.startedMarker === readMarker(index, query.queryKey) && !readHasLaterDemand(query)) {
+      if (query.promise) reads.push(query.promise);
+      continue;
+    }
     const needsRead = qualified ? assessRead(client, query).needsRead || pendingReadPage(query) : query.isStale();
     if (query.state.status === 'error' || query.state.isInvalidated && !readSelfVersioned(query.queryKey) || needsRead) {
       if (qualified) requestReadRecovery(query);

@@ -100,6 +100,34 @@ test('M1 same Task hint/detail consumers share one actual GET', async () => {
   expect(queryClient.getQueryCache().findAll({ queryKey: resources.taskView(index.root, 'T9').queryKey, exact: true })).toHaveLength(1);
 });
 
+test('History Retry joins a recovery already reading the same live window', async () => {
+  const index = indexOf(tree());
+  receiveFullIndex(queryClient, index);
+  const history = resources.history(index.root, 'T1');
+  let release!: (value: Response) => void;
+  const fetcher = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response(historyWindowAnswer()))
+    .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockImplementation(async () => response(historyWindowAnswer()));
+  const observer = new QueryObserver(queryClient, history);
+  cleanups.push(observer.subscribe(() => {}), () => observer.destroy());
+  await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+  await queryClient.fetchQuery({ ...history, staleTime: 0 }).catch(() => {});
+  expect(observer.getCurrentResult().isError).toBe(true);
+
+  const reconnect = recoverReads(queryClient);
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+  const retry = recoverReads(queryClient, [history.queryKey]);
+  await Promise.resolve();
+  release(response(historyWindowAnswer()));
+  await Promise.all([reconnect, retry]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(observer.getCurrentResult().isSuccess).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
 test('M1 a GET begun after the row POST but before publication cannot certify a version below that receipt', async () => {
   const old = dto({ id: 'T9', title: 'OLD' }), value = tree({ tasks: [old] }), index = indexOf(value); receiveFullIndex(queryClient, index);
   const committed = { ...old, lifecycle: 'archived' as const, version: 2, title: 'NEW', hash: 'b'.repeat(64) };
