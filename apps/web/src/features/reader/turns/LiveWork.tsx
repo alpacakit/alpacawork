@@ -11,7 +11,6 @@ import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { WorkMark } from "@/features/people/RunSteps";
 import { keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
-import { ReportBody } from "../ReportBody";
 import { OutcomeLines } from "./TurnAgents";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
 import { seatModel, useTurnWords } from "./turn-words";
@@ -151,12 +150,11 @@ export function LiveRest({ live }: { live: LiveTurn }) {
         <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 w-3.5 flex-none items-center text-muted"><Icon name="check" className="size-3.5" /></span>
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
           <span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
-        {!open && <span className={`line-clamp-1 min-w-0 text-row-words ${UNDER}`}>{words}</span>}
+        {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
+        <span data-working-said dir="auto" className={`min-w-0 text-row-words [overflow-wrap:anywhere] ${open ? "" : "line-clamp-1"} ${UNDER}`}>{words}</span>
         {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
-      {/* Opened, their report whole, and the way to a Task below; what went to and from them is in the turn's work above. */}
-      <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div data-working-note dir="auto" className="px-4 pt-1 pb-3 pl-9.5 text-sm text-ink [overflow-wrap:anywhere] narrow:px-3 narrow:pl-8.5 [&>div]:text-inherit">
-        <ReportBody text={words} sourceTaskId={seat.task ?? turn.task.id} parentTask={turn.task} onFollow={turn.onFollow} variant="note" /></div>
-        {seat.role === "child" && seat.task && <OpenTask task={seat.task} onFollow={turn.onFollow} />}</DisclosureBody></li>; })}
+      {/* A Task below opens to the way to it; what went to and from anyone is in the turn's work above. */}
+      {seat.role === "child" && seat.task && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><OpenTask task={seat.task} onFollow={turn.onFollow} /></DisclosureBody>}</li>; })}
       {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
   </div>;
 }

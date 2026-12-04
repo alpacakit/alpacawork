@@ -467,11 +467,13 @@ test("in the card, a person keeps what was sent back of them on another model, a
   rerender(page(queries, <Card done />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
-  expect(container.querySelector("[data-turn-outcome]")).not.toBeNull();
+  // Open, its words stay above what came of it, as folded.
+  const said = container.querySelector("li [data-working-said]")!, outcome = container.querySelector("li [data-turn-outcome]")!;
+  expect(said.compareDocumentPosition(outcome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelector("[data-turn-flow]")).toBeNull();
 });
 
-test("in the card, work with nothing said of it yet is held, and a Task below that is done opens to its report and the way to it", async () => {
+test("in the card, work with nothing said of it yet is held, and a Task below that is done opens to the way to it", async () => {
   const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), receivedAt: at(3), words: "done 2", more: false, failure: null } };
   read.work.mockImplementation(async () => ({ ...work([bare, child]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("c", "child"), task: "T2" }] }));
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
@@ -482,7 +484,9 @@ test("in the card, work with nothing said of it yet is held, and a Task below th
   const { container } = render(page(client(), <Card />));
   await waitFor(() => expect(container.textContent).toContain("done 2"));
   fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
-  expect(container.querySelector("[data-working-note]")?.textContent).toContain("done 2");
+  // Its report's first sentence stays where it was, above what came of it, whole now; nothing repeats it below.
+  expect(container.querySelector("[data-working-said]")?.className).not.toContain("line-clamp-1");
+  expect(container.textContent!.split("done 2")).toHaveLength(2);
   expect(container.querySelector("[data-open-task]")?.getAttribute("data-open-task")).toBe("T2");
   expect(container.querySelector("[data-turn-flow]")).toBeNull();
 });
