@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
@@ -14,9 +14,10 @@ vi.mock("react", async (actual) => {
 });
 
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); queryClient.clear(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-test("an opened feed shows the reports' placeholder, then its rows by the next frame even while its deferred render never ends", async () => {
+test("an opened feed shows History within a second after its read even while its deferred render never ends", async () => {
+  vi.useFakeTimers();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value);
   queryClient.setQueryData(indexKey, indexOf(value));
@@ -24,7 +25,8 @@ test("an opened feed shows the reports' placeholder, then its rows by the next f
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-report-feed] [data-skeleton="reports"]')).not.toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
   // The drawn feed says whether History is still being read; the placeholder it stood in for is gone.
-  await waitFor(() => expect(document.querySelector("[data-report-feed][data-history-exhausted]")).not.toBeNull());
+  expect(document.querySelector("[data-report-feed][data-history-exhausted]")).not.toBeNull();
   expect(document.querySelector('[data-skeleton="reports"]')).toBeNull();
 });

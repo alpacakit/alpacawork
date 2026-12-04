@@ -105,6 +105,8 @@ const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-non
 const WORK = "turn:", WORK_PART = "\n";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
+/** Allow a yielded first render without leaving the feed pending under continuous live updates. */
+const FIRST_DRAW_GRACE_MS = 600;
 /** How many turns a feed drawn afresh draws first: more than a tall screen holds closed. */
 const FIRST_SCREEN_TURNS = 8;
 /** The days with their newest turns, as many as FIRST_SCREEN_TURNS in all. */
@@ -185,8 +187,15 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
   const offline = useConnection(state => state.offline), read = useRef(false);
   if (!history.isPending || offline) read.current = true;
-  const drawn = useDeferredValue(read.current, false);
-  if (!drawn) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
+  const ready = read.current;
+  const deferred = useDeferredValue(ready, false);
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (!ready || deferred || due) return;
+    const timer = setTimeout(() => setDue(true), FIRST_DRAW_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [ready, deferred, due]);
+  if (!deferred && !due) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
