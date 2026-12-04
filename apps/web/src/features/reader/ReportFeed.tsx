@@ -361,7 +361,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const catchingUp = pages !== heldPages || partial;
   const shownDays = useMemo(() => partial ? firstScreen(days) : days, [days, partial]);
   const today = useToday();
-  const shown = rows.map(row => row.report);
+  const shown = useMemo(() => rows.map(row => row.report), [rows]);
   // Build the History-wide gallery only when a trigger or URL needs it.
   const readGallery = useMemo(() => {
     let images: GalleryImage[] | undefined;
@@ -552,7 +552,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // report it holds, so one joining it is no new row. While reading below, the Reader retains the position instead: a
   // second reflow animation would move the same rows twice.
   const feedList = useRef<HTMLOListElement>(null);
-  useListMotion(feedList, [shown.map(report => report.key).join(" "), today],
+  const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
+  useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => {
       // The retained nodes are already in document order, so the first report bounds the new ones.
       const first = stayed.find(other => other.hasAttribute("data-report-key"));
@@ -1716,12 +1717,14 @@ const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey
  */
 function useAgentFacts(people: PeopleIndex): Pick<PeopleIndex, "placements" | "runsByPlacement"> {
   const held = useRef<{ key: string; facts: Pick<PeopleIndex, "placements" | "runsByPlacement"> } | null>(null);
-  const parts: string[] = [];
-  for (const placement of people.placements.values())
-    parts.push(`${placement.id} ${placement.taskId} ${placement.profileKey} ${placement.responsible} ${placement.startedAt} ${placement.endedAt}`);
-  for (const runs of people.runsByPlacement.values()) for (const run of runs)
-    parts.push(`${run.id} ${run.placementId} ${run.agent} ${run.modelId ?? ""} ${run.effort ?? ""} ${run.createdAt} ${run.startedAt}`);
-  const key = parts.join("\n");
+  const key = useMemo(() => {
+    const parts: string[] = [];
+    for (const placement of people.placements.values())
+      parts.push(`${placement.id} ${placement.taskId} ${placement.profileKey} ${placement.responsible} ${placement.startedAt} ${placement.endedAt}`);
+    for (const runs of people.runsByPlacement.values()) for (const run of runs)
+      parts.push(`${run.id} ${run.placementId} ${run.agent} ${run.modelId ?? ""} ${run.effort ?? ""} ${run.createdAt} ${run.startedAt}`);
+    return parts.join("\n");
+  }, [people.placements, people.runsByPlacement]);
   if (held.current?.key !== key) held.current = { key, facts: { placements: people.placements, runsByPlacement: people.runsByPlacement } };
   return held.current.facts;
 }

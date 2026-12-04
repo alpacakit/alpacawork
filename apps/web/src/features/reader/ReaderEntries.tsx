@@ -68,13 +68,13 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
   }, []);
   // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
   const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
-  const previous = useRef<{ pane: ReaderPane; taskId: string } | null>(null);
+  const mounted = useRef(false);
   useLayoutEffect(() => {
-    const before = previous.current;
-    previous.current = { pane, taskId: task.id };
+    const first = !mounted.current;
+    mounted.current = true;
     const box = row.current;
     // ResizeObserver places the first selection before paint; a later selection can change without resizing.
-    if (!box || !before) return;
+    if (!box || first) return;
     bringShown(box);
     measure(box);
   }, [pane, task.id]);

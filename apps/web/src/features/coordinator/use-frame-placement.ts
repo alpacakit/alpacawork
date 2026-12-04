@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
 import { readerEdgeHeld } from "@/state/screen-settings";
@@ -370,20 +370,18 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
-  const placeObservedFoot = useEffectEvent(placeFoot);
   useEffect(() => {
     const element = card.current;
     if (!element || own) return;
-    const place = () => placeObservedFoot();
-    const observer = watch.current = new ResizeObserver(place);
+    const observer = watch.current = new ResizeObserver(placeFoot);
     observer.observe(element); if (panel.current) observer.observe(panel.current);
     // The panels docked beside it bound its working room (watched as placeFoot finds them); the keyboard coming up, its foot.
     watched.current = docked();
     for (const each of watched.current) observer.observe(each);
-    addEventListener("resize", place); window.visualViewport?.addEventListener("resize", place);
-    return () => { observer.disconnect(); watch.current = null; watched.current = []; removeEventListener("resize", place); window.visualViewport?.removeEventListener("resize", place); };
+    addEventListener("resize", placeFoot); window.visualViewport?.addEventListener("resize", placeFoot);
+    return () => { observer.disconnect(); watch.current = null; watched.current = []; removeEventListener("resize", placeFoot); window.visualViewport?.removeEventListener("resize", placeFoot); };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
-  }, [own, shown, expanded]);
+  }, [own, shown, expanded, narrow, selectedTask, bar]);
   // The panel's edge taken: against the panel as last drawn, it is sized with that edge until it is let go.
   useEffect(() => readerEdgeHeld.subscribe(() => {
     const at = drawnAt.current;
