@@ -87,7 +87,7 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
     <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} onValueChange={(value) => setTab(value as SettingsTab)} className={cn("min-h-0 flex-1", !narrow && "flex-row")}>
       {/* A computer lists the sections down a tinted side, the dialog's title on its top line; a phone keeps them in a
           row that scrolls sideways, under the title. */}
-      <div className={cn("flex-none px-6 narrow:px-4.5", !narrow && "flex w-56 flex-col border-e border-line bg-[color:color-mix(in_oklab,var(--ink)_3%,transparent)] px-3")}>
+      <div className={cn("flex-none px-6 narrow:px-4.5", !narrow && "flex w-56 flex-col border-e border-line bg-side px-3")}>
         {!narrow && <div className={cn(HEAD_ROW, "px-2")}>{inDialog ? <DialogTitle className="font-semibold">{t("settings.title")}</DialogTitle>
           : <h2 className="m-0 text-lg font-semibold">{t("settings.title")}</h2>}</div>}
         <div className={cn("border-b border-line", !narrow && "border-b-0 pt-1")}>
