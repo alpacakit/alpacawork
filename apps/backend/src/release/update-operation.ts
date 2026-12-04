@@ -9,18 +9,15 @@ import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/in
 import { resolveUpdateRuntime } from './update-runtime.js';
 import { assertJournalUpdateHandoff } from './update-capabilities.js';
 import { launchUpdateController } from './update-controller.js';
-import { saveJournal, loadJournal, terminal, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
+import { loadJournal, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
 import { holdReleases, readFormat, validateRelease } from './layout.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
 import { thisRelease } from './location.js';
+import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
 import { readUpdateRecord, readManagedSwitch, checkedManagedSwitch, type UpdateRecord, saveUpdateRecord, compactUpdateRecord, completedUpdate,
-  isNpmCandidate, updateTarget, type PreparedCandidate, type UpdateOperation } from './update-record.js';
-function refused(reason: string, detail?: object, cause?: unknown): never {
-  throw new Problem(reason === 'not_found' ? PROBLEM_CODE.notFound : PROBLEM_CODE.conflict,
-    `Update refused: ${reason}`, { reason, ...detail },
-    { cause, reason: { kind: 'update_refused', reason, ...(cause === undefined ? {} : { cause: faultReason(cause) }) } });
-}
+  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal, refuseUpdate as refused,
+  type PreparedCandidate, type UpdateOperation } from './update-record.js';
 export function currentRelease(releases: string): string | null {
   try { return resolve(releases, readlinkSync(join(releases, 'current'))); }
   catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
@@ -80,9 +77,11 @@ function response(op: UpdateOperation, result: string | null = null) {
 }
 /** Discovery publication replaces the offer atomically and never changes an accepted operation. Caller holds L.
  * Observing the same candidate again keeps the offer, so a review the person has open stays confirmable. */
-export function offerUpdateLocked(releases: string, candidate: NpmCandidate | null): void {
-  const state = readUpdateRecord(releases); compactUpdateRecord(releases, state);
-  if (state.operation) return;
+export function offerUpdateLocked(releases: string, candidate: NpmCandidate | null, journal = loadJournal({ releases })): void {
+  const state = readUpdateRecord(releases); compactUpdateRecord(releases, state, journal);
+  const op = state.operation;
+  if (op && !replaceableUpdate(releases, op, journal)) return;
+  if (op && candidate && !newerNpmVersion(candidate.exactVersion, op.candidate.exactVersion)) candidate = null;
   const same = state.offer && candidate && stable({ ...state.offer, candidateId: null }) === stable({ ...candidate, candidateId: null });
   state.offer = same ? state.offer : candidate; saveUpdateRecord(releases, state);
 }
@@ -91,15 +90,32 @@ export async function reviewUpdate(workspace: string, candidateId?: string) {
     const runtime = resolveUpdateRuntime(workspace);
     const scope = managedScope(workspace), state = scope.state, op = state.operation;
     if (op && !completedUpdate(scope.releases, op, scope.journal)) {
-      if (op.workspace !== scope.workspace || candidateId && candidateId !== op.candidate.candidateId) return {kind:'unavailable' as const};
-      return {kind:'ready' as const,candidateId:op.candidate.candidateId,version:op.candidate.exactVersion,
-        reviewDigest:op.reviewDigest,skills:op.skills.place,resume:inputFor(op)};
+      if (op.workspace !== scope.workspace) return {kind:'unavailable' as const};
+      if (!candidateId || candidateId === op.candidate.candidateId)
+        return {kind:'ready' as const,candidateId:op.candidate.candidateId,version:op.candidate.exactVersion,
+          reviewDigest:op.reviewDigest,skills:op.skills.place,resume:inputFor(op)};
+      if (!replaceableUpdate(scope.releases, op, scope.journal)) return {kind:'unavailable' as const};
     }
     const c = state.offer;
     if (!candidateId || !c || c.candidateId !== candidateId || c.expectedActive !== scope.current) return {kind:'unavailable' as const};
     const root = runtime.writer.root, skills = placement(root, new InstalledSkillsStore(root).read()?.receipt);
     return {kind:'ready' as const,candidateId,version:c.exactVersion,reviewDigest:reviewDigest(c,skills),skills:skills.place,resume:null};
   } catch (error) { console.error('Update review unavailable', error); return {kind:'unavailable' as const}; }
+}
+function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
+  try { return admitUpdate(...input); }
+  catch (error) {
+    if (error instanceof UpdateAdmissionRefusal) error.refuse(input[0]);
+    throw error;
+  }
+}
+function saveAcceptedUpdate(releases: string, state: UpdateRecord, operation: UpdateOperation,
+    admission: Exclude<ReturnType<typeof admitUpdate>, { kind: 'resume' }>): void {
+  if (admission.kind === 'replace') setAsideUpdate(state, admission.old);
+  else state.lastResult = admission.lastResult;
+  state.operation = operation;
+  state.offer = null;
+  saveUpdateRecord(releases, state);
 }
 export async function confirmUpdate(workspace: string, input: {opId:string;candidateId:string;reviewDigest:string}) {
   // Locate only the lock before entering it; current and authorization are observed under that lock.
@@ -108,25 +124,24 @@ export async function confirmUpdate(workspace: string, input: {opId:string;candi
   const releases = realpathSync(dirname(release));
   return humanDecision(() => awaitUpdateDecision(releases, () => {
     const runtime = resolveUpdateRuntime(workspace), root = runtime.writer.root;
-    const current = managedScope(workspace), state = current.state, op = state.operation;
+    const current = managedScope(workspace), {state, journal} = current;
     if (current.releases !== releases) refused('stale');
-    if (op?.opId === input.opId) {
+    if (state.lastResult?.opId === input.opId && state.operation?.opId !== input.opId) {
+      const result = state.lastResult;
+      if (result.candidateId !== input.candidateId || result.reviewDigest !== input.reviewDigest) refused('input_conflict');
+      saveUpdateRecord(releases, state);
+      return { ...input, terminal:result.result === 'cancelled' ? 'cancelled' as const : null };
+    }
+    const admission = admitUpdateLocked(releases, state, journal, input);
+    if (admission.kind === 'resume') {
+      const {op} = admission;
       if (stable(inputFor(op)) !== stable(input)) refused('input_conflict');
       if (op.workspace !== current.workspace || root !== op.skills.root) refused('stale');
       const receipt = new InstalledSkillsStore(root).read()?.receipt;
       if (receipt?.state === 'complete' && stable(bundledSkillSelection(receipt.skills.map(s=>s.name))) !== stable(bundledSkillSelection(op.skills.place))) refused('stale');
-      saveUpdateRecord(current.releases, state);
+      saveUpdateRecord(releases, state);
       return response(op);
     }
-    if (state.lastResult?.opId === input.opId) {
-      const result = state.lastResult;
-      if (result.candidateId !== input.candidateId || result.reviewDigest !== input.reviewDigest) refused('input_conflict');
-      saveUpdateRecord(current.releases, state);
-      return { ...input, terminal:result.result === 'cancelled' ? 'cancelled' as const : null };
-    }
-    compactUpdateRecord(current.releases, state, current.journal);
-    if (state.operation) refused('pending_operations');
-    if (!terminal(current.journal)) refused('operation_busy');
     const receipt = new InstalledSkillsStore(root).read()?.receipt;
     const candidate = state.offer, skills = placement(root, receipt);
     if (!candidate || candidate.candidateId !== input.candidateId || candidate.expectedActive !== current.current ||
@@ -134,8 +149,7 @@ export async function confirmUpdate(workspace: string, input: {opId:string;candi
     const operation: UpdateOperation = { opId:input.opId, workspace:current.workspace, candidate, reviewDigest:input.reviewDigest,
       skills,
       phase:'fetching',controller:null,failure:null };
-    state.operation = operation; state.offer = null;
-    saveUpdateRecord(current.releases, state);
+    saveAcceptedUpdate(releases, state, operation, admission);
     return response(operation);
   }, () => {
     // This unlocked observation only permits waiting; authorization and publication stay under L.
@@ -162,12 +176,13 @@ export async function cancelUpdate(workspace: string, opId: string) {
       }
       refused('not_found');
     }
-    const journal = current.journal.opId === op.opId ? current.journal : null;
-    if (journal && !['waiting_runs','aborted'].includes(journal.phase)) refused('operation_busy');
-    if (journal?.phase === 'waiting_runs') { journal.phase='aborted'; saveJournal(scope,journal); }
-    state.lastResult = {opId,candidateId:op.candidate.candidateId,reviewDigest:op.reviewDigest,version:op.candidate.exactVersion,result:'cancelled'};
+    if (!replaceableUpdate(scope.releases, op, current.journal)) {
+      // Cancellation does not change the switch journal, including a recovery waiting for Runs.
+      new UpdateAdmissionRefusal('operation_busy', current.journal, op).refuse(scope.releases);
+    }
+    setAsideUpdate(state, op);
     // A new offer identity is essential even when cancellation did not change current.
-    state.offer = isNpmCandidate(op.candidate) ? {...op.candidate,candidateId:randomUUID()} : null; state.operation=null;
+    state.offer = isNpmCandidate(op.candidate) ? {...op.candidate,candidateId:randomUUID()} : null;
     saveUpdateRecord(scope.releases,state); return response(op,'cancelled');
   }));
 }
@@ -189,21 +204,17 @@ function checkPreparedUpdate(request: {
   place: {releases:string;workspace:string}; candidate:PreparedCandidate;
   skills:{root:string;place:import('../installation/skill-write-contract.js').SkillIntent['place']};
   expectedCurrent:string|null; expectedInstallation:Installation;
-}, observed: {installation:Installation|null;current:string|null;journal:SwitchJournal|null;state:UpdateRecord}): string | null {
+}, observed: {installation:Installation|null;current:string|null;journal:SwitchJournal|null;state:UpdateRecord}) {
   const {place:{releases,workspace},candidate,skills,expectedCurrent,expectedInstallation}=request;
   if (stable(observed.installation) !== stable(expectedInstallation)) refused('stale');
   const {journal,state}=checkedManagedSwitch(releases,workspace,observed.current,observed.journal,observed.state);
-  compactUpdateRecord(releases,state,journal);
-  const target=releasePath(releases,{source:candidate.facts.source,edition:candidate.edition}),pending=state.operation;
-  if(pending) {
-    if(updateTarget(releases,pending)!==target || pending.workspace!==workspace || stable(pending.skills)!==stable(skills)) refused('pending_operations');
-    return pending.opId;
-  }
-  if(!terminal(journal)) refused('operation_busy');
+  const target=releasePath(releases,{source:candidate.facts.source,edition:candidate.edition});
+  const admission=admitUpdateLocked(releases,state,journal,{target,workspace,skills});
+  if(admission.kind === 'resume') return admission;
   if(observed.current!==expectedCurrent) refused('stale');
   validateRelease(releases,target,candidate.edition);
   assertJournalUpdateHandoff(target,journal);
-  return null;
+  return admission;
 }
 /** A local confirmation accepts already published code through the same operation Owner as screen updates. */
 export function acceptPreparedUpdate(runtime: import('./update-runtime.js').UpdateRuntime, candidate: PreparedCandidate,
@@ -211,13 +222,13 @@ export function acceptPreparedUpdate(runtime: import('./update-runtime.js').Upda
   const {releases, workspace} = runtime.place;
   return updateDecision(releases, () => {
     const state=readUpdateRecord(releases);
-    const pending=checkPreparedUpdate({place:runtime.place,candidate,skills,expectedCurrent,expectedInstallation}, {
+    const admission=checkPreparedUpdate({place:runtime.place,candidate,skills,expectedCurrent,expectedInstallation}, {
       installation:new InstallationStore(installationPath(process.env)).read(),current:currentRelease(releases),
       journal:loadJournal({releases,workspace}),state,
     });
-    if(pending)return pending;
-    const opId = randomUUID();
-    state.operation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills})), phase:'staged', controller:null, failure:null};
-    state.offer = null; saveUpdateRecord(releases, state); return opId;
+    if(admission.kind === 'resume')return admission.op.opId;
+    const opId = randomUUID(), operation: UpdateOperation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills})), phase:'staged', controller:null, failure:null};
+    saveAcceptedUpdate(releases, state, operation, admission);
+    return opId;
   });
 }
