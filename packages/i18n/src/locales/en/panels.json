@@ -472,7 +472,9 @@
       "theme": "Theme",
       "themeHelp": "System follows this device’s appearance",
       "timeZone": "Time zone",
-      "updateConfirm": "Confirm before updating"
+      "updateConfirm": "Confirm before updating",
+      "howItWorks": "How it works button",
+      "howItWorksHelp": "Shows a button at the top of the screen that explains who does what. Applies to this browser only."
     },
     "scope": {
       "server": "Applies to everyone using this server."

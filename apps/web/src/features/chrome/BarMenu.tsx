@@ -13,6 +13,7 @@ import { useNarrow } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
+import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { ProjectChoices } from "./ProjectMenu";
 
 /* Hallmark · component: the folded bar's menu · genre: modern-minimal · theme: the app's own tokens (raised, line, hover) */
@@ -20,7 +21,7 @@ import { ProjectChoices } from "./ProjectMenu";
 /**
  * The folded bar's ☰ and the menu it opens from the screen's start edge (AppBar folds the bar). It holds what the
  * bar no longer shows: the faces at its top, the projects as the name's menu lists them (the only part that scrolls), and
- * at its foot the time strips (a phone's), the notification state and the settings. The notification state's menu
+ * at its foot the time strips (a phone's), How it works (while shown), the notification state and the settings. The notification state's menu
  * stands by ☰, the button that is seen. The guide's settings part is ☰ while the gear is folded into it.
  */
 export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
@@ -32,6 +33,8 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const openSettings = useOpenSettingsFromGear();
   const { presence, short } = usePresenceWords();
   const [presenceOpen, setPresenceOpen] = useState(false);
+  const howShown = useHowItWorksShown();
+  const [howOpen, setHowOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
@@ -68,6 +71,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
             <span className="min-w-0 flex-1 truncate">{tt("timeView.time")}</span>
             <Switch checked={strips} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
           </button>}
+          {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}
           {row("presence", <PresenceGlyph state={presence.state} />, t("presence.menuLabel"), () => then(() => setPresenceOpen(true)),
             <span className="flex flex-none items-center gap-1 text-sm text-soft">{short}<Icon name="right" className="size-4" /></span>)}
           {row("settings", <span className="relative inline-flex"><Icon name="settings" className="size-4" /><UpdateMark /></span>,
@@ -75,6 +79,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
         </div>
       </DialogContent>
     </Dialog>}
+    {howOpen && <HowItWorksPopup anchorRef={trigger} align="start" onClose={() => setHowOpen(false)} />}
     {presenceOpen && <PresencePopup anchorRef={trigger} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
   </>;
 }

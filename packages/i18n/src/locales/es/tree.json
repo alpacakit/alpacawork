@@ -21,7 +21,8 @@
     "reopen": "Deshacer",
     "roles": {
       "task": "Tarea",
-      "where": "Conversación · entrada"
+      "where": "La IA con la que chateas",
+      "optional": "opcional"
     },
     "say": {
       "accept": "Si está bien, <b>termina la tarea con este botón ({{finish}}).</b> Para pedir más, envía otra instrucción en lugar de terminarla.",
