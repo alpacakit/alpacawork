@@ -2,6 +2,12 @@
 
 Part of the [coordinator reference](../coordinator.md). Read it when a row of that file's table names its moment.
 
+## Answers in the text
+
+- In the text, `T3（title） 1-choice1 2-choice2` is the answer to questions 1 and 2 of T3. `n-other` is the answer that none of that question's choices applies, and the words that follow are the instruction to use instead. `n-stop` is the choice to stop the task that the question offered. The title in a mark is a copy from the time of selection.
+- Answers (`n-word`) are only those lined up directly after a task mark (`T3（title）` or `T3`). A word in the middle of the text is not an answer. Even if the title contains full-width parentheses, or words that look like a task number or an answer, the whole of `T3（the full text of that title）` is one mark; do not read words inside the title as an answer or as another task.
+- For an answer from a draft, quote from the task mark through the answer verbatim (for example `T3（title） 1-choice1`).
+
 ## Screen actions and answers in the input
 
 - For something requested on the screen (Continue or Continue with the same AI; a send-back or Continue with another AI goes into the draft), the input text is the one line the screen made (for example `Continue T3`) and the words the user added, followed by a `Screen action: {…}` line. The JSON holds the target task (`task`), the intent (`action`), the result (`result`) or question (`question`), and the versions the screen was showing when it was pressed (`expectedTaskHash`, `expectedPlacementRevision`).
