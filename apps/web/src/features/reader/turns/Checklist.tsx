@@ -3,9 +3,9 @@ import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawo
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { TextMark } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
