@@ -58,6 +58,12 @@ const EXPAND_ROOM = cn('[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[da
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
   '[&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12');
 
+/** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
+ * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
+ * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
+const CARDS_ROOM = cn('[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0',
+  'narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1');
+
 /**
  * `launch.next`: the AI the next message goes to (the conversation's `nextLaunch`); null when none can run, and nothing
  * goes. `launch.ready`: the screen has read its workspace and conversation, so `next` is the server's word.
@@ -308,7 +314,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           coordinator (data-frame-ground-self: the frame itself, not what is in it). */}
       <div data-composer-frame data-frame-ground-self={!own && !narrow || undefined} data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
         onPaste={files.onPaste}>
-        <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none')}>
+        <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-sm bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
         <LabelEditor draft={draft} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
