@@ -773,7 +773,8 @@
       "event": {
         "added": "Añadida",
         "excluded": "Excluida",
-        "reopened": "Reabierta"
+        "reopened": "Reabierta",
+        "started": "Iniciada"
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
@@ -811,7 +812,10 @@
         "migration": "Traída de las condiciones de finalización",
         "result": "Autodeclarado",
         "test": "Ejecutó la prueba"
-      }
+      },
+      "working": "En curso",
+      "took": "{{length}} desde el inicio",
+      "tookTotal": "Tiempo desde el inicio hasta el resultado, todas las rondas"
     }
   },
   "viewer": {

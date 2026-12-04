@@ -680,7 +680,8 @@
       "event": {
         "added": "追加した",
         "excluded": "対象外にした",
-        "reopened": "再確認に戻した"
+        "reopened": "再確認に戻した",
+        "started": "作業を始めた"
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
@@ -718,7 +719,10 @@
         "migration": "以前の完了条件から引き継ぎ",
         "result": "申告",
         "test": "試験を実行"
-      }
+      },
+      "working": "作業中",
+      "took": "開始から{{length}}",
+      "tookTotal": "作業の開始から OK・NG までの時間（回の合計）"
     }
   },
   "viewer": {

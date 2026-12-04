@@ -79,7 +79,7 @@ function Folder({ group, senders, tagged }: { group: Group; senders: Senders; ta
 }
 
 function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged: boolean }) {
-  const { t } = useTurnWords();
+  const { t, length } = useTurnWords();
   const [open, setOpen] = useState(false);
   const global = globalCheck(item.source);
   return <li>
@@ -93,6 +93,9 @@ function Check({ item, senders, tagged }: { item: Item; senders: Senders; tagged
       {tagged && item.source.kind !== "catalog" && <span className="flex h-lh flex-none items-center"><span className="rounded-xs border border-line px-1.5 text-soft">{t("turns.checklist.own")}</span></span>}
       {/* On the line only while it is sent back; how often it was before is told with its log. */}
       {item.status === "ng" && <span className="flex-none tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span>}
+      {/* Work started and not yet ended by an OK or NG; otherwise the time its ended rounds took, from start to result. */}
+      {item.startedAt ? <span className="flex-none text-soft">{t("turns.checklist.working")}</span>
+        : item.tookMs !== undefined && <span title={t("turns.checklist.tookTotal")} className="flex-none tabular-nums text-soft">{length(item.tookMs)}</span>}
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}
@@ -131,11 +134,11 @@ export const globalCheck = (source: Item["source"]) =>
 
 /** One event of an item: when, who sent it, what it said, and for a test the run it was. One that did not count is shown so. */
 function Sent({ event, senders }: { event: Event; senders: Senders }) {
-  const { t, clock } = useTurnWords();
+  const { t, clock, length } = useTurnWords();
   const who = useSender(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng";
   const what = sent ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  // A result stands out in its state's colour; what was done to the item itself (added, reopened, set aside) reads as plain words.
+  // A result stands out in its state's colour; what was done to the item itself (added, started, reopened, set aside) reads as plain words.
   const tone = event.uncounted ? "text-soft" : event.kind === "ok" ? "font-semibold text-done" : event.kind === "ng" ? "font-semibold text-(--sent-back)" : "text-soft";
   const detail = sent ? event.detail : undefined;
   const trial = detail?.trial;
@@ -144,6 +147,7 @@ function Sent({ event, senders }: { event: Event; senders: Senders }) {
     <span className="tabular-nums text-soft">{clock(event.at)}</span>
     <div className="flex min-w-0 flex-col">
       <span className="flex flex-wrap items-baseline gap-x-2"><span className={`${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
+        {event.took && !event.uncounted && <span className="tabular-nums text-soft">{t("turns.checklist.took", { length: length(event.took.ms) })}</span>}
         {who && <span className="text-soft">{who}</span>}
         {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
         {event.uncounted && <span className="text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</span>

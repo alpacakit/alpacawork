@@ -726,7 +726,8 @@
       "event": {
         "added": "Added",
         "excluded": "Excluded",
-        "reopened": "Reopened"
+        "reopened": "Reopened",
+        "started": "Started"
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
@@ -764,7 +765,10 @@
         "migration": "Carried over from done conditions",
         "result": "Self-reported",
         "test": "Ran the test"
-      }
+      },
+      "working": "In progress",
+      "took": "{{length}} from start",
+      "tookTotal": "Time from start to result, all rounds"
     }
   },
   "viewer": {

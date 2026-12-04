@@ -680,7 +680,8 @@
       "event": {
         "added": "已添加",
         "excluded": "设为不适用",
-        "reopened": "重新检查"
+        "reopened": "重新检查",
+        "started": "开始处理"
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
@@ -718,7 +719,10 @@
         "migration": "沿用之前的完成条件",
         "result": "申报",
         "test": "运行了测试"
-      }
+      },
+      "working": "处理中",
+      "took": "从开始用时 {{length}}",
+      "tookTotal": "从开始处理到通过或未通过的时间（各轮合计）"
     }
   },
   "viewer": {
