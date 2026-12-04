@@ -360,8 +360,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     [task.id, task.title, task.files, task.questions]);
   const acquiringHistory = catchingUp || history.isPending || history.isFetching;
   const historyReady = !!pages && !acquiringHistory;
-  // Held rows can restore a reading position while a new read is paused, but cannot exhaust that search.
-  const historySearch = acquiringHistory || history.isPaused ? "reading"
+  // Held rows can restore a reading position after a failed refresh. The failed read leaves the target lookup open.
+  const historySearch = acquiringHistory ? "reading"
     : history.isError ? "failed" : history.hasNextPage ? "older" : "end";
   const activeImage = activeGallery?.find(item => item.id === imageId);
   const client = useQueryClient();
