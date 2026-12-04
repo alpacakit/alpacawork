@@ -38,26 +38,29 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
  * with when and what was said. What stayed passed from an earlier request is not counted, nor listed.
  */
 /**
- * The count's line: its words close under the title, as the closed row says them, and its press a row of the checklist's
- * folders' height reaching down from them, so it is pressed as they are.
+ * The count's line: its words close under the title, as the closed row says them, and the ⌄ centred on them. On a phone
+ * its press reaches down to a finger's height (44px) into the room under it, never up into the title, which is the row's own press.
  */
-const FOLD = "flex min-h-9 items-start text-xs narrow:min-h-11";
+const FOLD = "flex min-h-6 items-center text-xs";
+const REACH = "narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-top-1 narrow:after:-bottom-4 narrow:after:content-['']";
 export function TurnCheckFold({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
   const list = useContext(ChecklistOf);
   const [open, setOpen] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
-  if (!list || !counted) return <p data-turn-check-fold className={`m-0 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
+  // It ends as the body's other lines before what the record says do (mb-2); on a phone, past where its press reaches.
+  if (!list || !counted) return <p data-turn-check-fold className={`m-0 mb-2 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
-  return <div data-turn-check-fold>
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
+  return <div data-turn-check-fold className="mb-2 narrow:mb-4">
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ul className="m-0 mb-2 list-none rounded-md bg-well px-3 py-1">
+    <DisclosureBody open={open}><ul className="m-0 mt-1 list-none rounded-md bg-well px-3 py-1 narrow:mt-3">
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
       {checks.unchecked.map(item => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} then="unchecked" inWell />)}
       {checks.ok.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
-      {/* What it counts is this request's part: the whole list is on the Context page. */}
-      <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className={`${FOLD} w-full gap-1 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3" /></button></li></ul></DisclosureBody>
+      {/* What it counts is this request's part: the whole list is on the Context page. A row of the list's own height and
+          words, said as the lines above say when, its words where theirs start. */}
+      <li className="border-t border-rule"><button type="button" data-all-checks onClick={() => useViewStore.getState().setReaderPane("about")} className="group/all flex w-full items-center gap-1 py-[calc((--spacing(8)-1lh)/2)] pl-6 text-left text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:py-[calc((--spacing(11)-1lh)/2)]">
+        {t("turns.checklist.all", { n: list.summary.ok + list.summary.ng + list.summary.unchecked })}<Icon name="right" className="size-3 flex-none text-muted group-hover/all:text-ink" /></button></li></ul></DisclosureBody>
   </div>;
 }
