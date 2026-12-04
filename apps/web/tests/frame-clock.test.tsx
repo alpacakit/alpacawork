@@ -27,6 +27,18 @@ test("a page held up, or frames with no time between them, neither jump a motion
   expect(Math.min(...frozen)).toBeGreaterThan(0.8 * 1000 / 60 - 0.1);
 });
 
+test("a page held up for a few frames in a row does not make the motion jump once frames come again", () => {
+  const taken = steps([...repeat([1000 / 60], 12), 150, 150, 150, ...repeat([1000 / 60], 12)]);
+  expect(Math.max(...taken)).toBeLessThan(25);
+});
+
+test("motions drawn on the same frames step alike, whichever is called first", () => {
+  let stamp = 1000;
+  const first = frameClock(stamp), second = frameClock(stamp), a = [stamp], b = [stamp];
+  for (let n = 0; n < 20; n++) { stamp += 1000 / 120; a.push(first(stamp)); b.push(second(stamp)); }
+  expect(b).toEqual(a);
+});
+
 test("even stamps of a faster display are kept once a motion has learnt their gap", () => {
   steps(repeat([1000 / 120], 40));
   const taken = steps(repeat([1000 / 120], 20));
