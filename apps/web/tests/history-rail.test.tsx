@@ -280,23 +280,29 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
   return {
     /** How a question's turn meets the turn above: whether the question hands up, and whether room is left between. */
     meets: (key: string, question: string) => [!!row(question).querySelector(":scope > [data-rail-hand]"), /(^| )mt-3( |$)/.test(turn(key).className)],
+    /** What a question says of how it ended, under its words (null: nothing). */
+    ended: (question: string) => row(question).querySelector("[data-row-end-words]")?.textContent ?? null,
     /** Whether the foot of an answer's turn, your words, stops short for a head from under it. */
     short: (key: string) => !!row(key).querySelector(":scope > [data-rail-line]")?.className.includes("bottom-2"),
   };
 }
 
 test("a question hands up to its answer only when the answer is the foot of the turn right above", async () => {
-  // Answered in the order asked: the newer question stands right under its answer and hands up to it.
-  const ordered = await answeredTurns([{ key: "D3", day: "2026-09-24T07", question: "Q2", answers: true },
-    { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
-  expect([ordered.meets("D2", "Q2"), ordered.short("D3")]).toEqual([[true, false], true]);
-  // The older one has another turn's words over it: it stands apart and hands up to nothing.
-  expect(ordered.meets("D1", "Q1")).toEqual([false, true]);
+  // Each answered right after it was asked: each question stands right under its answer and hands up to it.
+  const ordered = await answeredTurns([{ key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q2" },
+    { key: "D2", day: "2026-09-24T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
+  expect([ordered.meets("D3", "Q2"), ordered.meets("D1", "Q1"), ordered.short("D4"), ordered.short("D2")]).toEqual([[true, false], [true, false], true, true]);
+  // Its answer right above it says who answered it, so it does not say it again (the newest question stands open,
+  // where nothing is said under its words anyway); the turns meet as rows of one turn do.
+  expect(ordered.ended("Q1")).toBeNull();
+  expect(document.querySelector('[data-turn="D1"]')?.className).toMatch(/(^| )-mt-1( |$)/);
   cleanup();
   // Answered in the other order: the answer right above each question answers the other one.
   const crossed = await answeredTurns([{ key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q1", answers: true },
     { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
   expect([crossed.meets("D2", "Q2"), crossed.meets("D1", "Q1"), crossed.short("D3"), crossed.short("D4")]).toEqual([[false, true], [false, true], false, false]);
+  // With another answer right above, it says who answered it.
+  expect(crossed.ended("Q1")).toMatch(/answered/);
   cleanup();
   // Answered on another day: the question's turn is the first of its day, and no line reaches across the day's head.
   const later = await answeredTurns([{ key: "D2", day: "2026-09-25T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);

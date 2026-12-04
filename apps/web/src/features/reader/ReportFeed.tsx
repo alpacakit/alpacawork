@@ -13,7 +13,7 @@ import { errorText } from "@/data/client";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, useTaskHistory } from "@/data/queries";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead } from "@alpacawork/contract";
 import type { ControlRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
@@ -64,7 +64,7 @@ import { fenceLabel } from "./embeds";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { TaskSlip } from "@/features/coordinator/HandoffLines";
-import { dialogueRows, endsAbove, feedTurns, questionKey, replyKey, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { dialogueRows, feedTurns, meetAbove, replyKey, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -632,13 +632,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   /**
    * A day's turns, one rail with no line between them: a turn starts as a new exchange in a turn does, 12px lower
    * (APART), the rail carried on across that room. Where its first row is a question whose answer is the foot of the
-   * turn above, it stands right under that answer and hands up to it (`crosses`).
+   * turn above, it stands right under that answer, as close as rows of one turn (over the 4px the turn above ends with),
+   * and hands up to it (`crosses`).
    */
   const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
     <DayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) => {
       const { turn } = plan, apart = at > 0 && !plan.crosses;
-      return <li key={turn.key} data-turn={turn.key} className={`relative pb-1 [&_article]:border-b-0 ${apart ? APART : ""}`}>
+      return <li key={turn.key} data-turn={turn.key} className={`relative pb-1 [&_article]:border-b-0 ${apart ? APART : plan.crosses ? "-mt-1" : ""}`}>
         {apart && plan.above && <RailJoin above={plan.above} className="-top-[17px] h-[17px]" />}
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>;
     })}</DayBase.Provider></ol></li>);
@@ -775,12 +776,11 @@ function FeedDays({ days, placed, self, children }: { days: readonly FeedDay[]; 
   const plan = useMemo((): FeedLayout => {
     return days.map(({ key, at, rows }) => {
       const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded) }; });
-      const crosses = rails.map(({ places }, turnAt) => { const first = places[0], foot = rails[turnAt - 1]?.places.at(-1);
-        return first?.part === "record" && first.row.report.kind === "question" && foot?.part === "record" && foot.answering === questionKey(first.row.report.taskId, first.row.report.id); });
+      const meets = rails.map(({ places }, turnAt) => meetAbove(places, rails[turnAt - 1]?.places.at(-1))), crosses = meets.map(meet => meet.crosses);
       return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => {
         const first = places[0], over = rails[turnAt - 1], foot = over?.places.at(-1);
         const open = first?.part === "record" && first.row.report.kind === "question";
-        const handed = crosses[turnAt] ? places.map((place, placeAt) => placeAt === 0 && place.part === "record" ? { ...place, hands: true, endAbove: endsAbove(place.row, foot) } : place) : places;
+        const handed = crosses[turnAt] ? [meets[turnAt]!.first!, ...places.slice(1)] : places;
         return { turn, carded, crosses: crosses[turnAt]!, places: crosses[turnAt + 1] ? handed.map((place, placeAt) => placeAt === places.length - 1 ? { ...place, fed: true } : place) : handed,
           above: open && !crosses[turnAt] || !foot ? null : placeTint(foot, over!.carded) };
       }) };
@@ -813,6 +813,7 @@ const WorkRow = memo(function WorkRow({ at, agent, hands, fed, apart, above, ...
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent, names).full].filter(Boolean).join(" ") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
           <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={model ? { party: "self", agent: model } : { party: "self" }} /></span>
+          {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
       </div>
       <TurnWork {...turn} />
@@ -839,6 +840,16 @@ const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: s
     {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
   </span>;
 }, (a, b) => a.taskId === b.taskId && sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
+/**
+ * That a turn's work is still going on and for how long since it was asked, on its row's head: said where no card of the
+ * work going on stands for it (the card says it itself), as when the turn waits between its Runs.
+ */
+function WorkingSince({ from }: { from: string }) {
+  const { t, length } = useTurnWords(), now = useNow();
+  return <span data-work-live className="ml-2.5 flex flex-none gap-x-2.5 tabular-nums"><span>{t("turns.head.working")}</span>
+    <span>{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
+}
+
 /**
  * A row in its place on the rail. The row pointed at, here or on the list's line, is asked of the store here and not of
  * the feed, so moving along a long History draws the two rows it moves between and no others.
@@ -896,7 +907,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   const request = isInstruction(report);
   const plain = (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim();
   // One word for one act, whoever does it (the sender stands next to it): what you tell the Coordinator and what it
-  // passes on to the Task are both a request, as the turn's divider and its work call it; either is an answer when it
+  // passes on to the Task are both a request, as its work calls it; either is an answer when it
   // answers a question.
   const kindWord = t(`reportFeed.row.kind.${reply ? "reply" : passed || report.kind === "dialogue" ? answers ? "answer" : "request"
     : report.kind === "report" && report.set === "done" ? "done" : report.kind}`);
@@ -948,7 +959,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   const leaving = useHandOver(bodySaysIt, wordsLine, still);
   // The head's words are its open heading only where they stay in it; handed over, they are always the closed line.
   const heading = open && !handsOver;
-  const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you";
+  const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you", mine = row.flow.from.party === "you";
   // How it ended, unless what ended it stands right above it and says so.
   const ended = outcome && !endAbove ? outcome : null;
   // Closed, weight says what is yours to do; open, the words are the head of what is read under them.
@@ -986,7 +997,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, onToggle, task, gal
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="peer/record relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <div data-record data-lit={lit || undefined} data-yours={row.flow.from.party === "you" || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={row.flow.from.party === "you" ? YOUR_RECORD : RECORD}>
+    <div data-record data-lit={lit || undefined} data-yours={mine || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={mine ? YOUR_RECORD : RECORD}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1119,15 +1130,16 @@ const ROW_WORDS = "text-row-words group-hover/row:text-ink group-data-lit/row:te
 /**
  * A record's box, and its ground: pointed at anywhere (its head, or what it says under it when open), or jumped to, it
  * takes the app's hover ground on itself, from one edge of the column to the other, where the work's box, the working
- * card and a turn's divider end too. Its words stand 6px in from that edge on both sides, so they never touch the
+ * card end too. Its words stand 6px in from that edge on both sides, so they never touch the
  * ground's edge; its mark still stands on the rail, 6px further from its time (--gutter, RailTime).
  */
-const RECORD = "group/row relative rounded-md px-1.5 [--gutter:--spacing(5.5)] hover:bg-hover data-lit:bg-hover";
+const RECORD_BOX = "group/row relative rounded-md px-1.5 [--gutter:--spacing(5.5)]";
+const RECORD = `${RECORD_BOX} hover:bg-hover data-lit:bg-hover`;
 /**
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; pointed at, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = "group/row relative rounded-md px-1.5 [--gutter:--spacing(5.5)] bg-you-ground hover:bg-you-hover data-lit:bg-you-hover";
+const YOUR_RECORD = `${RECORD_BOX} bg-you-ground hover:bg-you-hover data-lit:bg-you-hover`;
 /** The room a record's words keep from the column's edge (RECORD), kept by what stands in the column with them. */
 const INSET = "px-1.5";
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
@@ -1286,7 +1298,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
 }
 /**
  * The card of the work going on, here or below, and the turn it is for: one place for the same work. It stands at the top
- * of the column until its turn is drawn, then in that turn under its divider (WorkingCard's `place`). The
+ * of the column until its turn is drawn, then at the top of that turn (WorkingCard's `place`). The
  * responsible person (whom the input sends to; otherwise the first member) leads: how long they have worked, their latest
  * words in two lines, their model, and their latest step on one line (RunSteps); a press opens the words whole. Then each
  * other person at work, what they were asked for and what they last said (LivePerson); each Task below with someone at
@@ -1302,7 +1314,7 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
 
 /**
  * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
- * handed it on, under the turn's divider, which says when it was asked; the way to the whole work is then its details.
+ * handed it on, at the top of the turn; the way to the whole work is then its details.
  * At the top of History, before its turn is drawn, it says which words it is for.
  */
 function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
@@ -1317,7 +1329,7 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
-  // In its turn it stands 14px under the divider's words (their pb-3.5) and keeps a row's room after it. Its mark is
+  // In its turn it stands at the top and keeps a row's room after it. Its mark is
   // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, 23px
   // down (the middle of the lead's head line), where its line starts (--dot, RailLine), so nothing that opens inside
   // the card moves it off the rail's line.

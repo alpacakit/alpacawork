@@ -234,26 +234,26 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * (`hands`: its line runs up to that with a head) and whether what is right under it handed it what it says (`fed`:
  * its line stops short there, for that head).
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
- * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which one
- * (`answering`, questionKey), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
+ * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which ones
+ * (`answering`, questionKey: one message can answer several), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
  * to it), and that how the turn's result was taken stands under it (`verdicts`). A dialogue's reply (`reply`) is the
  * Coordinator's row right above your words. The turn's work (`work`) is the owner's row of its own, from `at`: under
  * the report or question it produced, or, until one comes, above the record it is of.
  */
-export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: string | null; endAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean; fed: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow } | { part: "work"; row: null; at: string });
 
 /** A question by its Task and its ID: what an answer names (its `answers`). */
 export const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
 /** The question a record answers, when it is an answer or the request that carries one. */
-const answerOf = (row: HistoryRow | undefined) => row && carriesAnswer(row) && row.report.answers ? questionKey(row.report.taskId, row.report.answers) : null;
+const answerOf = (row: HistoryRow): string[] => carriesAnswer(row) && row.report.answers ? [questionKey(row.report.taskId, row.report.answers)] : [];
 
 /**
  * Whether what the Coordinator passed on is an answer to a question: the answer's own record, or the request that
  * carries it to the Task. The record says so itself; nothing is told from the times.
  */
 export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer" || report.kind === "request" && !!report.answers;
-type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: string | null } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
+type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[] } | { part: "reply"; row: HistoryRow } | { part: "work"; row: null };
 /**
  * A turn on the rail: each record where it was said, and for your words, what was passed on of them and the
  * Coordinator's reply right above them, the reply nearest; and when the turn shows its work (`worked`), that work as
@@ -275,7 +275,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     // Your words are an answer when what was passed on of them is one. Words that answer and ask for more at once
     // (an answer and a new request passed on of the same message) are an answer too: the question they close is what
     // the reader looks for under it, and the request passed on says the rest on its own row.
-    const answering = answerOf(passed.find(each => answerOf(each))) ?? answerOf(row), dialogue = dialogueRows(row);
+    const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])], dialogue = dialogueRows(row);
     if (dialogue) items.push({ part: "reply", row: dialogue.reply });
     items.push({ part: "record", row: dialogue?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
     if (worked && (row === end || row === lead && standing)) items.push(work);
@@ -292,9 +292,21 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
       endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };
   });
 }
+/** Whether the place right above a question (`over`) is an answer to it. */
+export const answeredAbove = (question: HistoryRow, over: { answering?: readonly string[] } | undefined) =>
+  question.report.kind === "question" && !!over?.answering?.includes(questionKey(question.report.taskId, question.report.id));
 /** How a record ended stands right above it: a review's confirmation, or the answer to the question it is. */
-export function endsAbove(row: HistoryRow, over: { row: HistoryRow | null; answering?: string | null } | undefined): boolean {
+export function endsAbove(row: HistoryRow, over: { row: HistoryRow | null; answering?: readonly string[] } | undefined): boolean {
   const ended = row.outcome?.kind;
-  return ended === "confirmed" ? over?.row?.report.kind === "confirm"
-    : ended === "answered" && row.report.kind === "question" && !!over?.answering && over.answering === questionKey(row.report.taskId, row.report.id);
+  return ended === "confirmed" ? over?.row?.report.kind === "confirm" : ended === "answered" && answeredAbove(row, over);
+}
+/**
+ * Where a turn meets the one above it in its day: whether its first place is a question whose answer is the foot of
+ * that turn (`foot`), so it hands up to it with no room between; and so, how its first place stands (`first`: handing
+ * up, and not saying again who answered it).
+ */
+export function meetAbove(rail: readonly RailPlace[], foot: RailPlace | undefined): { crosses: boolean; first: RailPlace | undefined } {
+  const first = rail[0];
+  if (first?.part !== "record" || foot?.part !== "record" || !answeredAbove(first.row, foot)) return { crosses: false, first };
+  return { crosses: true, first: { ...first, hands: true, endAbove: endsAbove(first.row, foot) } };
 }

@@ -525,7 +525,8 @@
     "head": {
       "since": "Since the request: {{time}}",
       "toQuestion": "Request to question: {{time}}",
-      "toReport": "Request to report: {{time}}"
+      "toReport": "Request to report: {{time}}",
+      "working": "Working"
     },
     "instructionWork": "See the work that followed",
     "list": {

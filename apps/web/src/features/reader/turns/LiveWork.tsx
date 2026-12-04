@@ -120,8 +120,8 @@ export function OpenTask({ task, onFollow }: { task: string; onFollow: (id: stri
 
 /**
  * The way to everything that was done for the turn, at the top of the card: what is read there most. Its last state is
- * kept while it is read, so what comes after it stays where it is. `inTurn`: the card stands in its turn, under the
- * divider and over the words it is for, so its way to the whole work is the work's details.
+ * kept while it is read, so what comes after it stays where it is. `inTurn`: the card stands in its turn, at its top
+ * and over the words it is for, so its way to the whole work is the work's details.
  */
 export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: string; words: string } | null; inTurn?: boolean }) {
   const { t, clock } = useTurnWords();

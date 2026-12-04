@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -233,18 +233,53 @@ test("a turn's rail: your answer stands where you gave it, says which question i
   // The words stay in the turn they started, under the Coordinator's reply and what it passed on of them; both they and
   // the answer passed on name the question.
   const rail = turnRail(upper, self, false);
-  expect(rail.map(place => [place.row?.key, place.part === "record" ? place.answering : null])).toEqual([["done", null], ["a", "T1:q"], [replyKey("w"), null], ["w", "T1:q"]]);
+  expect(rail.map(place => [place.row?.key, place.part === "record" ? place.answering : null])).toEqual([["done", []], ["a", ["T1:q"]], [replyKey("w"), null], ["w", ["T1:q"]]]);
   expect(rail.at(-1)).toMatchObject({ part: "record", answers: true, row: { report: { description: null } } });
   // In its own turn the question has nothing over it that answers it, so it says who answered it.
   expect(turnRail(lower, self, false).map(place => [place.row?.key, place.part === "record" && place.endAbove])).toEqual([["q", false], ["ask", false]]);
   // Right under its answer (the foot of the turn above, FeedDays) it does not say it again.
   expect(endsAbove(asked, rail.at(-1))).toBe(true);
-  expect(endsAbove(asked, { row: done, answering: "T1:other" })).toBe(false);
+  expect(endsAbove(asked, { row: done, answering: ["T1:other"] })).toBe(false);
+  // There it hands up across the two turns and is ended by that answer; under anything else it stands as it is.
+  const lowerRail = turnRail(lower, self, false);
+  expect(meetAbove(lowerRail, rail.at(-1))).toMatchObject({ crosses: true, first: { row: { key: "q" }, hands: true, endAbove: true } });
+  expect(meetAbove(lowerRail, rail[0])).toEqual({ crosses: false, first: lowerRail[0] });
+  expect(meetAbove(lowerRail, undefined).crosses).toBe(false);
   // An answer given to the Task itself, right over its question: the question hands up to it and is ended there.
   const direct = said("direct", 4, "answer", you, owner, { answers: "q" });
   expect(turnRail({ ...lower, above: [direct, asked] }, self, false).map(place => [place.row?.key, place.hands, place.part === "record" && place.endAbove])).toEqual([["direct", false, false], ["q", true, true], ["ask", true, false]]);
   // A confirmation right above an answered question is not its answer: the question still says who answered it.
   expect(turnRail({ ...lower, above: [said("c", 4, "confirm", you, owner), asked] }, self, false)[1]).toMatchObject({ row: { key: "q" }, endAbove: false });
+});
+
+test("one message answering several questions ends each of them, whichever order its answers were passed on in", () => {
+  const you = { party: "you" } as const, coordinator = { party: "coordinator", modelId: "m" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, more: object = {}) =>
+    ({ ...row(key, minute, kind, undefined, more), flow: { from, to } }) as unknown as HistoryRow;
+  const self = { from: owner, to: owner };
+  const question = (id: string, minute: number) => ({ ...said(id, minute, "question", owner, you), outcome: { kind: "answered", who: "you", at: at(9) } }) as HistoryRow;
+  const asking: FeedTurn = { key: "t", at: 0, head: head("a"), above: [question("qb", 4), question("qa", 3)], work: [], asks: [said("ask", 1, "request", you, owner)], passed: new Map(), told: [] };
+  const answering = (order: string[]): FeedTurn => ({ key: "w", at: 1, head: head("b"), above: [], work: [], asks: [said("w", 9, "dialogue", you, coordinator)],
+    passed: new Map([["w", order.map((id, minute) => said(`a${id}`, 10 + minute, "answer", coordinator, owner, { answers: id }))]]), told: [] });
+  const lower = turnRail(asking, self, false);
+  for (const order of [["qa", "qb"], ["qb", "qa"]]) {
+    const foot = turnRail(answering(order), self, false).at(-1)!;
+    expect(foot).toMatchObject({ row: { key: "w" }, answering: expect.arrayContaining(["T1:qa", "T1:qb"]) });
+    expect(meetAbove(lower, foot)).toMatchObject({ crosses: true, first: { row: { key: "qb" }, endAbove: true } });
+  }
+});
+
+test("an answer you gave the Task itself opens a turn of its own, and the question right under it hands up to it", () => {
+  const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, more: object = {}) =>
+    ({ ...row(key, minute, kind, undefined, more), flow: { from, to } }) as unknown as HistoryRow;
+  const self = { from: owner, to: owner };
+  const asked = { ...said("q", 3, "question", owner, you), outcome: { kind: "answered", who: "you", at: at(5) } } as HistoryRow;
+  const asking: FeedTurn = { key: "t", at: 0, head: head("a"), above: [asked], work: [], asks: [said("ask", 1, "request", you, owner)], passed: new Map(), told: [] };
+  const answering: FeedTurn = { key: "d", at: 5, head: head("b"), above: [said("done", 8, "report", owner, you)], work: [], asks: [said("direct", 5, "answer", you, owner, { answers: "q" })], passed: new Map(), told: [] };
+  const foot = turnRail(answering, self, false).at(-1)!;
+  expect(foot).toMatchObject({ row: { key: "direct" }, answering: ["T1:q"] });
+  expect(meetAbove(turnRail(asking, self, false), foot)).toMatchObject({ crosses: true, first: { row: { key: "q" }, hands: true, endAbove: true } });
 });
 
 test("a turn's rail: work going on now is the newest of its turn, at its top, whatever it has said already", () => {

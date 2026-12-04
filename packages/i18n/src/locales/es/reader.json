@@ -546,7 +546,8 @@
     "head": {
       "since": "Desde la solicitud: {{time}}",
       "toQuestion": "De la solicitud a la pregunta: {{time}}",
-      "toReport": "De la solicitud al informe: {{time}}"
+      "toReport": "De la solicitud al informe: {{time}}",
+      "working": "Trabajando"
     },
     "instructionWork": "Ver el trabajo que siguió",
     "list": {
