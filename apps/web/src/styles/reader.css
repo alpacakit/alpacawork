@@ -34,7 +34,7 @@
  * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
  * so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn: once
  * drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would cut off
- * the rail line and hand-over head standing just outside a row, so rows are drawn whole there. */
+ * the rail mark standing just outside a row, so rows are drawn whole there. */
 @supports (overflow-clip-margin: 1rem) {
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
 }
@@ -61,11 +61,14 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 6px in from the column's edge (ReportFeed's RECORD). */
-  padding-left: calc(var(--gutter) + 0.375rem);
+  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; ReportFeed's INSET). */
+  padding-left: calc(var(--gutter) + 1rem);
+  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); }
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
+/* A headed day's first row stands a step under its divider, so a row with a ground of its own never sits on its line. */
+.day-head + ol { padding-top: 0.25rem; }
 .day-words > * { transition: color var(--motion-base) var(--ease-out); }
 .day-words::before, .day-words::after {
   content: "";
@@ -93,9 +96,6 @@
  * a phone with the reading header, as the divider does. */
 .lane-head { position: sticky; top: calc(var(--day-over) - 0.5rem - 1px); z-index: 1; @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
 .reader-reading:has([data-reader-header="hidden"]) .lane-head { @variant narrow { top: calc(var(--day-over) - var(--reader-header-h, 0px) - 0.5rem - 1px); transition-timing-function: var(--ease-in-out); } }
-/* The part of a turn's long list that is folded: the head of its first row fades out, and comes whole as it unfolds. */
-.turn-rest > * > * > ul > li:first-child > [data-turn-seat] { mask: linear-gradient(to bottom, black 8%, transparent 58%) top / 100% 100% no-repeat; transition: mask-size var(--motion-base) var(--ease-in-out); }
-.turn-rest[data-turn-rest="true"] > * > * > ul > li:first-child > [data-turn-seat] { mask-size: 100% 1250%; }
 /* The work box and its sticky header share the same lane centers. */
 .turn-lines {
   --lane-inset: 8px;

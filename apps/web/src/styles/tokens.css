@@ -223,9 +223,9 @@
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
   --party-coordinator: oklch(78% 0.11 320);
-  /* Bluer and a step lighter than the work's box (--hover), so the two never read as one. */
-  --you-ground: oklch(31.5% 0.038 200);
-  --you-hover: oklch(34% 0.045 200);
+  /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
+  --you-ground: oklch(28.5% 0.022 202);
+  --you-hover: oklch(31% 0.03 202);
   --row-words-share: 70%;
   --trail-share: 75%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
