@@ -71,6 +71,38 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   });
 }
 
+test("the column's rule runs on beside a day divider stuck at the top", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Two days of reports, enough for the older day's divider to stick while its rows pass under it.
+  patchTask(runtime.root, 'T111', { logs: Array.from({ length: 24 }, (_, at) => ({ id: `rule-${at}`, kind: 'reported',
+    at: `2026-09-2${at < 12 ? 4 : 3}T03:${String(at).padStart(2, '0')}:00.000Z`, actor: { kind: 'human' }, fromState: null, toState: null,
+    title: `Report ${at}`, description: 'Checked the originals.' })) });
+  await open(page, runtime, '?task=T111');
+  const reader = page.getByRole('complementary');
+  const head = reader.locator('[data-day-head]').filter({ hasText: '9/23' });
+  await expect(head).toHaveCount(1);
+  await head.evaluate(element => {
+    const scroller = element.closest('[data-reader-content]')!;
+    scroller.scrollTop += element.closest('[data-day]')!.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 200;
+  });
+  await settleMotion(page, reader);
+  const { x, y, top } = await head.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return { x: element.closest('[data-report-feed] > ol')!.getBoundingClientRect().left, y: box.top + box.height / 2, top: element.closest('[data-reader-content]')!.getBoundingClientRect().top };
+  });
+  expect(y - top).toBeLessThan(20);
+  // One pixel row from the rule to the divider's ground beside it: the rule is drawn, not covered by that ground.
+  const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 4, height: 1 } });
+  const [rule, ground] = await page.evaluate(async png => {
+    const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
+    const paint = Object.assign(document.createElement('canvas'), { width: 4, height: 1 }).getContext('2d')!;
+    paint.drawImage(image, 0, 0);
+    const data = paint.getImageData(0, 0, 4, 1).data;
+    return [[...data.slice(0, 3)], [...data.slice(12, 15)]];
+  }, shot.toString('base64'));
+  expect(rule).not.toEqual(ground);
+});
+
 for (const [width, height, full] of [[1440, 900, false], [390, 844, false]] as const) {
   test(`the title scrolls while the close band and input stay put at ${width}px${full ? " full width" : ""}`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
