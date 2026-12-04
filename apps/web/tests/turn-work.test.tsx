@@ -142,6 +142,12 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(alone.container.querySelector("[data-lane-head]")).toBeNull();
   expect(alone.container.querySelectorAll("[data-turn-job]")).toHaveLength(2);
   alone.unmount();
+  // A reason and a job that only used tokens: "requests and results" would leave no request or result, so it is not offered.
+  const used = { ...own("u", 2), request: null, requests: [] };
+  const reason = { kind: "placed" as const, id: "p", at: at(1), seat: "o", code: "exception" as const, note: "why", modelId: null, effort: null };
+  const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
+  expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
+  quiet.unmount();
   // Two seats, each with their own rows, and more than a glance of them: each seat is a choice, the order turns, and both lanes are marked.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
   const options = [...two.container.querySelectorAll("option")].map(option => option.getAttribute("value"));

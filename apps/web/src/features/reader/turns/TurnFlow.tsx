@@ -112,9 +112,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   // What the band over the work offers is only what changes it. A choice that leaves every row, or none, is not offered;
   // with nothing left to choose there is no filter, and a few rows are read at a glance in either order. Who each lane is
   // the list of seats over it and each row's own names say: the band marks the lanes only where there are two or more.
+  // Requests and results are offered only where one is left to show: a job that only used tokens is neither.
   const choices = useMemo(() => {
     const changes = (keep: (item: WorkItem) => boolean) => { const kept = items.filter(keep).length; return kept > 0 && kept < items.length; };
-    return { jobs: changes(item => item.kind === "job"), seats: work.seats.filter(seat => seat.role !== "user" && eligible.has(seat.key) && changes(item => touches(item, seat.key))) };
+    const says = items.some(item => item.kind === "job" && (item.job.request !== null || item.job.report !== null));
+    return { jobs: says && changes(item => item.kind === "job"), seats: work.seats.filter(seat => seat.role !== "user" && eligible.has(seat.key) && changes(item => touches(item, seat.key))) };
   }, [items, work.seats, eligible]);
   const filters = close || filter !== "" || choices.jobs || choices.seats.length > 0;
   const orders = items.length > FEW;
