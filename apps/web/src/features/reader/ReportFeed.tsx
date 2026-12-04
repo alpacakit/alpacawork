@@ -1334,7 +1334,7 @@ function WorkingCard({ task, turn, asks, onFollow, place }: { task: TaskDetail; 
   // down (the middle of the lead's head line), where its line starts (--dot, RailLine), so nothing that opens inside
   // the card moves it off the rail's line.
   return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${place ? `pb-3.5 ${place.apart ? APART : ""} ${TINT.live} ${RAIL_INK} [--dot:23px]` : "pb-3 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-9.5 first:before:w-px first:before:bg-lit"}`}>
-    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-hover [--card-hover:color-mix(in_oklab,var(--ink)_6%,transparent)] [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
+    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className="relative rounded-md bg-work-box [--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]">
     <LiveFlow live={live} ask={ask} inTurn={!!place} />
     {lead && <WorkingLead key={lead.id} run={lead} live={live} task={task} onFollow={onFollow} onRail={!!place} />}
     {others.map(run => <LivePerson key={run.id} run={run} live={live} words={run.activity?.note?.text ?? ""} {...personParts(run)}>

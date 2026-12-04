@@ -120,7 +120,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at.
   // Its ground is the well's colour laid on the page's, not see-through: pointed at, its row takes a ground of its
   // own (WorkRow) and the box stays the step lighter it is. The room under it is its row's.
-  const frame = "mt-2 overflow-clip rounded-md bg-[color-mix(in_oklab,var(--hover)_70%,var(--lit))] text-xs";
+  const frame = "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
       : offline ? <div className="px-4 py-3 narrow:px-3"><ReadNote kind="absent" /></div>

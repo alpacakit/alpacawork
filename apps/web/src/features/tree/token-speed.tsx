@@ -118,8 +118,9 @@ const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
   return JSON.stringify({ rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) } satisfies RowShown);
 };
 
-/** A number in ink while output is counted now, the same ink faded while the latest rate is held, and quiet at 0. */
-const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-muted/50" : live ? "text-ink" : "text-ink/55";
+/** A number in ink while output is counted now, and a step quieter while the latest rate is held or at 0: on the light
+ * ground the soft grey, which keeps 7:1, as a faded ink there falls under it. */
+const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55";
 /** A number in its fixed slot, right-aligned. */
 function RateNumber({ rate, live, className }: { rate: number; live: boolean; className?: string }) {
   return <span className={cn("inline-block w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
@@ -277,7 +278,7 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
     {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">
       {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} className="size-[1.05em]" />}
-      {(count > 1 || agent === null) && <span className="font-medium text-ink/70 cap-box">{count}</span>}
+      {(count > 1 || agent === null) && <span className="font-medium text-muted dark:text-ink/70 cap-box">{count}</span>}
     </span>)}
     {rest > 0 && <span aria-hidden="true" className="text-muted cap-box">+{rest}</span>}
   </span></CapCentred>;

@@ -41,7 +41,7 @@ export function SearchField({ className }: { className?: string }) {
   }), []);
   useEffect(() => cancel, []);
   return (
-    <label className={cn("flex h-control-md min-w-0 items-center gap-2 rounded-md border border-lit-line px-2 text-muted focus-within:border-ink", className)}>
+    <label className={cn("flex h-control-md min-w-0 items-center gap-2 rounded-md border border-lit-line bg-field px-2 text-muted focus-within:border-ink", className)}>
       <Icon name="search" />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
  */
 export function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimitive.Root>) {
   return <SwitchPrimitive.Root data-slot="switch" className={cn(
-    'relative inline-flex h-5.5 w-9.5 shrink-0 cursor-pointer items-center rounded-full border border-soft bg-transparent transition-colors data-[state=checked]:border-ink data-[state=checked]:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-3 narrow:after:content-[\'\']', className)} {...props}>
-    <SwitchPrimitive.Thumb className="block size-4 rounded-full bg-soft transition-transform data-[state=checked]:translate-x-4.5 data-[state=checked]:bg-bg data-[state=unchecked]:translate-x-0.5" />
+    'relative inline-flex h-5.5 w-9.5 shrink-0 cursor-pointer items-center rounded-full border border-control-off bg-transparent transition-colors data-[state=checked]:border-ink data-[state=checked]:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-3 narrow:after:content-[\'\']', className)} {...props}>
+    <SwitchPrimitive.Thumb className="block size-4 rounded-full bg-control-off transition-transform data-[state=checked]:translate-x-4.5 data-[state=checked]:bg-bg data-[state=unchecked]:translate-x-0.5" />
   </SwitchPrimitive.Root>;
 }
