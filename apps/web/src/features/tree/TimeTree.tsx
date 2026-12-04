@@ -21,7 +21,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { SentArc } from "./SentArc";
-import { useClosedCounts, useListPlace, useHomeList, usePeople, usePeopleFor, useReadIdsFor, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useClosedCounts, useListPlace, useHomeList, usePeople, useReadIdsFor, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
@@ -730,7 +730,6 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
   const selected = useViewStore(state => state.reader.open && state.selected === task.id);
   const picked = !narrow && selected;
   const ground = picked ? "bg-row-picked-solid" : narrow ? "bg-bg" : "bg-bg group-hover:bg-row-hover-solid";
-  const people = usePeopleFor(task.id, true);
   const displayLook = look;
   // A dot for what changed since it was read. It hangs left of the row's first line, centred on the
   // list's mark line as a heading's square is, so the state icons start on one vertical line whether a row is read or not.
@@ -763,7 +762,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visibleRows }: TaskRowProp
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
           columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
-          {narrow ? <RowLines task={task} people={people} unread={unread}
+          {narrow ? <RowLines task={task} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}
             counts={progress && <span data-row-progress className="flex-none">{pt("line.children", { done: progress.done, total: progress.total })}</span>}
             // On a phone the whole row is the title's press (44px and more), under the fold box.

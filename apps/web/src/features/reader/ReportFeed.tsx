@@ -71,7 +71,7 @@ import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { LiveFlow, LiveOutcome, LivePerson, LiveRest, OpenTask, partAim, personKey, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
-import { TaskPeople, WorkingView } from "./working-context";
+import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
@@ -685,8 +685,7 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
  * taken as handed up to it, and does not say again who answered it (meetAbove).
  */
 function FeedDays({ days, placed, self, firstScreen, children }: { days: readonly FeedDay[]; placed?: string; self: Flow; firstScreen: boolean; children: (layout: FeedLayout) => ReactNode }) {
-  const { runs, work } = useContext(WorkingView)!;
-  const active = runs.length > 0 || work.length > 0 ? placed : undefined;
+  const active = useContext(HasWorkingRows) ? placed : undefined;
   const plan = useMemo((): FeedLayout => days.map(({ key, at, rows }) => {
     const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded) }; });
     return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => ({ turn, carded, places: meetAbove(places, rails[turnAt - 1]?.places.at(-1)) })) };
@@ -1264,9 +1263,11 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
   const view = { runs, work, unfolded, unfold };
-  return <TaskPeople.Provider value={people}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
-    {children}
-  </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>;
+  return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
+    <TaskPeople.Provider value={people}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
+      {children}
+    </AgentNames.Provider></WorkingView.Provider></TaskPeople.Provider>
+  </HasWorkingRows.Provider>;
 }
 /**
  * The card of the work going on, here or below, and the turn it is for: one place for the same work. It stands at the top
@@ -1280,8 +1281,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
  */
 function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
-  const { runs, work } = useContext(WorkingView)!;
-  return runs.length || work.length ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
+  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
 }
 
 /**
@@ -1605,8 +1605,8 @@ const headEnd = (open: boolean, least: string) => open ? "pb-3 narrow:min-h-11" 
  */
 function EmptyHistoryNote({ task, owned }: { task: TaskDetail; owned: boolean }) {
   const { t } = useTranslation("reader");
-  const { runs, work } = useContext(WorkingView)!;
-  if (beforeWork(task, owned) !== "unassigned" || runs.length || work.length) return null;
+  const hasWork = useContext(HasWorkingRows);
+  if (beforeWork(task, owned) !== "unassigned" || hasWork) return null;
   return <Message data-empty-history="unassigned" tone="empty" icon="history" live
     title={t("reportFeed.empty.unassigned.title")} description={t("reportFeed.empty.unassigned.next")} />;
 }
@@ -1617,13 +1617,16 @@ function EmptyHistoryNote({ task, owned }: { task: TaskDetail; owned: boolean })
  * Work going on below is the working row's to say; a task waiting for others to finish first says so in its own row.
  */
 function AssignedRow({ task }: { task: TaskDetail }) {
+  return useContext(HasWorkingRows) ? null : <AssignedOwner task={task} />;
+}
+
+function AssignedOwner({ task }: { task: TaskDetail }) {
   const { t } = useTranslation("reader");
-  const { runs, work } = useContext(WorkingView)!;
   const people = useTaskPeople();
   const names = useContext(AgentNames);
   const duration = useDuration();
   const owner = people ? crewOf(task.id, people).responsible : null;
-  if (!people || !owner || runs.length || work.length || beforeWork(task, true) !== "assigned") return null;
+  if (!people || !owner || beforeWork(task, true) !== "assigned") return null;
   // Before its first Run the owner has no effort yet: it is named alone, not "not started" beside "at work".
   const model = modelLabel(people.runsByPlacement.get(owner.id)?.length ? placementAgentLabel(owner, people) : owner.profileKey, names);
   return <li data-assigned-row data-motion-key="working" className="relative pl-(--gutter)"><div className="border-b border-rule py-1">

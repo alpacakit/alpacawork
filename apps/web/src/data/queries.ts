@@ -14,7 +14,7 @@ import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
-import { indexPeople, samePeopleApartFromWork } from "@/domain/people";
+import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
 import { markRead, useReadStore } from "../state/read-store";
@@ -311,19 +311,39 @@ export function useTaskIndexFor(id: string): TaskIndex {
 
 /** Placement changes elsewhere do not redraw a card or its descendant marks. */
 export function usePeopleFor(id: string, includeDescendants = false): PeopleIndex {
+  return useScopedPeople(id, includeDescendants, Object.is, Object.is);
+}
+
+/** Estimates and elapsed time depend on changes to the Tasks, placements and Run lifetimes. */
+export function usePeopleStatusFor(id: string) {
+  return useScopedPeople(id, true, sameCrewApartFromWork, sameRunsApartFromWork);
+}
+
+function useScopedPeople(id: string, includeDescendants: boolean,
+  sameCrew: typeof sameCrewApartFromWork, sameRuns: typeof sameRunsApartFromWork) {
   const readerPeople = useContext(ReaderPeopleContext);
   const select = useMemo(() => {
-    let prior: { values: unknown[]; people: PeopleIndex } | undefined;
+    let prior: { ids: string[]; people: PeopleIndex } | undefined;
+    let tasks: Task[] | undefined;
+    let ids: string[] = [];
     return (data: { tasks: Task[]; people: PeopleIndex }) => {
-      const members = includeDescendants ? subtree(id, data.tasks).members : [taskIndex(data.tasks).byId.get(id)];
+      if (tasks !== data.tasks) {
+        tasks = data.tasks;
+        ids = includeDescendants ? subtree(id, tasks).members.map(task => task.id)
+          : taskIndex(tasks).byId.has(id) ? [id] : [];
+      }
       const people = readerPeople ?? data.people;
-      const values = members.flatMap((task) => task ? [task.id, people.tasks.get(task.id), people.crews.get(task.id),
-        people.runsByTask.get(task.id), ...(includeDescendants ? [people.children.get(task.id)] : [])] : []);
-      if (prior && sameItems(prior.values, values)) return prior.people;
-      prior = { values, people };
+      if (prior && (prior.ids === ids || sameItems(prior.ids, ids))) {
+        const before = prior.people;
+        if (before === people || ids.every(taskId => before.tasks.get(taskId) === people.tasks.get(taskId)
+          && sameCrew(before.crews.get(taskId), people.crews.get(taskId))
+          && sameRuns(before.runsByTask.get(taskId), people.runsByTask.get(taskId))
+          && (!includeDescendants || before.children.get(taskId) === people.children.get(taskId)))) return before;
+      }
+      prior = { ids, people };
       return people;
     };
-  }, [id, includeDescendants, readerPeople]);
+  }, [id, includeDescendants, readerPeople, sameCrew, sameRuns]);
   return useWorkspaceSelector(select);
 }
 

@@ -46,9 +46,6 @@ export function useWorkspace() {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState(0);
   const [serverBuild, setServerBuild] = useState<string | null>(null);
-  // The disabled query has no fetch to notify this hook. Receipt time makes a new
-  // index visible after setQueryData, while Workspace's child store selects its slices.
-  const lastReceivedAt = useConnection((state) => state.lastReceivedAt);
   const setConnection = (next: Omit<Connection, "failures">) => {
     if (next.state === "live" && !onlineManager.isOnline()) return;
     const before = useConnection.getState().state;
@@ -332,7 +329,6 @@ export function useWorkspace() {
   }, [queryClient]);
   return {
     ...query,
-    lastReceivedAt,
     serverBuild,
     reconnect: () => setAttempt((value) => value + 1),
   };

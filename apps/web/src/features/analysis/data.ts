@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
+import { useWorkspaceStore } from "@/data/workspace-store";
 import { tasksBreakdownSchema, tasksViewSchema, unitListSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
@@ -167,17 +168,18 @@ export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: bo
  */
 export function useAnalysisFreshness() {
   const client = useQueryClient();
-  const rev = useWorkspaceInfo(info => info.rev);
-  const first = useRef(rev);
-  const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const workspace = useWorkspaceStore();
   useEffect(() => {
-    if (rev === first.current || waiting.current) return;
-    waiting.current = setTimeout(() => {
-      waiting.current = null;
-      for (const kind of ["analysis", "analysis-view"]) void client.invalidateQueries({ queryKey: [kind] });
-    }, FRESH_AFTER_MS);
-  }, [client, rev]);
-  useEffect(() => () => { if (waiting.current) clearTimeout(waiting.current); }, []);
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const stop = workspace.subscribe(({ info }, before) => {
+      if (info.rev === before.info.rev || waiting !== undefined) return;
+      waiting = setTimeout(() => {
+        waiting = undefined;
+        for (const kind of ["analysis", "analysis-view"]) void client.invalidateQueries({ queryKey: [kind] });
+      }, FRESH_AFTER_MS);
+    });
+    return () => { stop(); clearTimeout(waiting); };
+  }, [client, workspace]);
 }
 export const FRESH_AFTER_MS = 4000;
 
