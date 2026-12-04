@@ -185,9 +185,10 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const [due, setDue] = useState(false);
   useEffect(() => {
     if (deferred) return;
-    const timer = setTimeout(() => setDue(true), 150);
+    const remaining = Math.max(0, waitFrom + 150 - performance.now());
+    const timer = setTimeout(() => setDue(true), remaining);
     return () => clearTimeout(timer);
-  }, [deferred]);
+  }, [deferred, waitFrom]);
   // A History read for the first time is one wait, whatever of it comes first: the working row alone, then the figures'
   // line over it, then its turns under it moved what was there each time. Read once, it never goes back to the wait.
   const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));

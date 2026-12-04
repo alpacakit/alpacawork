@@ -46,8 +46,9 @@ function changesReads(event: QueryCacheNotifyEvent) {
   }
   return known;
 }
-const indexReadKey = ['index'] as const;
-export const readIndex = (client: QueryClient) => readQuery(client, indexReadKey)?.state.data as ProjectedIndexDTO | undefined;
+const indexReadKey = ['index'] as const, indexReadHash = hashKey(indexReadKey);
+const indexRead = (client: QueryClient) => client.getQueryCache().get(indexReadHash);
+export const readIndex = (client: QueryClient) => indexRead(client)?.state.data as ProjectedIndexDTO | undefined;
 
 export const READ_DAY = 86_400_000;
 export const READ_TASK_AGE = 7 * READ_DAY;
@@ -351,7 +352,7 @@ type Scope = { root: string; generation: string; era: number; anchored: boolean;
 const scopes = new WeakMap<QueryClient, { query: Query; scope: Scope }>();
 const indexScopes = new WeakMap<ProjectedIndexDTO, Scope>();
 export function readScope(client: QueryClient): Scope | undefined {
-  const query = readQuery(client, ['index']), index = readIndex(client);
+  const query = indexRead(client), index = query?.state.data as ProjectedIndexDTO | undefined;
   if (!query || !index) return;
   let held = scopes.get(client);
   if (!held || held.query !== query || held.scope.root !== index.root || held.scope.generation !== index.generation) {
@@ -374,13 +375,13 @@ export function cutReadScope(client: QueryClient) {
   const scope = readScope(client);
   if (!scope || !scope.anchored) return;
   scope.era++; scope.anchored = false;
-  readQuery(client, ['index'])?.setState({});
+  indexRead(client)?.setState({});
 }
 export function anchorReadScope(client: QueryClient, started: ReturnType<typeof captureReadBoundary>) {
   const scope = readScope(client);
   if (!scope || !started || scope.session !== started.session || scope.era !== started.era) return;
   scope.anchored = true;
-  const query = readQuery(client, ['index'])!;
+  const query = indexRead(client)!;
   recordReadProof(query, captureReadProof(readIndex(client)!, query.queryKey));
 }
 export function admitsRead(client: QueryClient, key: QueryKey, started: ReturnType<typeof captureReadBoundary>) {
@@ -407,7 +408,7 @@ export function recordReadProof(query: Query, proof: ReadProof, usedAt = Date.no
 }
 /** Index publication records transport evidence in the same proof Owner. It never certifies a written union as a GET. */
 export function recordIndexProof(client: QueryClient, index: ProjectedIndexDTO) {
-  const indexQuery = readQuery(client, ['index'])!;
+  const indexQuery = indexRead(client)!;
   recordReadProof(indexQuery, captureReadProof(index, ['index']));
   if (object(indexQuery.state.data)) stateFor(indexQuery).acquisition = { source: 'index-publication', id: crypto.randomUUID(),
     issued: ++issuedSequence, target: new WeakRef(indexQuery.state.data), canStartCheckpointSlot: true };
@@ -462,7 +463,7 @@ export function beginResourceGet(client: QueryClient, query: Query) {
 }
 /** Index reception is a publication of an actual full GET, not a competing manual receipt. */
 export function recordIndexGetResult(client: QueryClient, query: Query, ticket: GetTicket | undefined, raw: ProjectedIndexDTO): boolean {
-  if (!ticket?.started || ticket.settled || stateFor(query).pending !== ticket || readQuery(client, ['index']) !== query) return false;
+  if (!ticket?.started || ticket.settled || stateFor(query).pending !== ticket || indexRead(client) !== query) return false;
   ticket.serial = readSerial(query); ticket.boundary = captureReadBoundary(client);
   ticket.proof = captureReadProof(raw, ['index']); ticket.receivedAt = getReadProof(query)?.acquiredAt ?? Date.now();
   results.set(raw, ticket); return true;
@@ -846,8 +847,12 @@ export function listedRun(run: TaskViewRunDTO): ControlRunDTO {
 /** The versions this screen's writes reached, by Task: no row older than one of them is a current fact (the version floor). */
 export function writtenFloors(client: QueryClient, root: string): Map<string, number> {
   const floor = new Map<string, number>();
-  for (const query of client.getQueryCache().findAll({ queryKey: ['task', root] }))
-    if (query.queryKey.length === 3 && minimumTaskVersion(query)) floor.set(String(query.queryKey[2]), minimumTaskVersion(query));
+  for (const query of client.getQueryCache().getAll()) {
+    const [kind, workspace, task] = query.queryKey;
+    if (kind !== 'task' || workspace !== root || query.queryKey.length !== 3) continue;
+    const version = minimumTaskVersion(query);
+    if (version) floor.set(String(task), version);
+  }
   return floor;
 }
 /** The list's numbers a view does not carry, for a Task the list does not hold (a closed one opened directly). */
@@ -871,7 +876,7 @@ const serverFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: Project
 const displayFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: ProjectedIndexDTO }>();
 function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO | undefined {
   readScope(client);
-  const indexQuery = readQuery(client, ['index']), index = readIndex(client);
+  const indexQuery = indexRead(client), index = indexQuery?.state.data as ProjectedIndexDTO | undefined;
   if (!index || !evaluateRead(index, readEntry(indexQuery!))[display ? 'display' : 'project']) return;
   const reads = client.getQueryCache().getAll().filter(query => query.queryKey[0] === 'task' || holdsRowPages(query.queryKey));
   const refused = new Set(reads.filter(query => readRefused(query) && query.queryKey[0] === 'task' && query.queryKey[1] === index.root).map(query => String(query.queryKey[2])));
@@ -884,14 +889,16 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
     // Obsolete lists are shown only by their own dated rows, never as current workspace facts.
     return display ? assessment.display && (assessment.state !== 'obsolete' || query.queryKey[0] === 'task') : assessment.project;
   }).map(query => query.state.data as object);
-  const inputs = [index, ...values, ...refused, ...reads.flatMap(query => [query, query.state.data, minimumTaskVersion(query)])];
+  const floor = writtenFloors(client, index.root);
+  // Only admitted data, refusals and write floors can affect the projection. An unqualified read becoming
+  // pending or acquiring another payload is not a change to any of these inputs.
+  const inputs = [index, ...values, null, ...refused, null, ...[...floor].flat()];
   const cache = display ? displayFacts : serverFacts, previous = cache.get(client);
   if (previous && inputs.length === previous.inputs.length && inputs.every((input, i) => input === previous.inputs[i])) return previous.facts;
   const listed = new Set(index.projects.map(project => project.id));
   // A view newer than the list does not take the Task's row out of the facts: a write's last word is the server's
   // hash and revision, and the list catches up by its own patch. A write's receipt does: a row older than what this
   // screen wrote never comes back (the version floor).
-  const floor = writtenFloors(client, index.root);
   const blocked = (row: TaskRowDTO) => !listed.has(row.projectId) || refused.has(row.id) || index.staleIds.includes(row.id)
     || row.version < (floor.get(row.id) ?? 0);
   const rows = new Map(index.tasks.filter(row => listed.has(row.projectId) && (display || !blocked(row))).map(row => [row.id, row]));
