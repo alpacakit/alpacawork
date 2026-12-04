@@ -14,8 +14,12 @@ export function configureCoordinator(root: string) {
   const path = installAgentStub(root, 'claude', [process.execPath, fake]);
   const setting = fixtureAgentSetting('claude');
   setting.params.model = ['opus', 'sonnet']; setting.params.effort = ['medium', 'high'];
-  // The fake goes first: with no tasks' or input's stack saved, the input runs on the first enabled agent.
-  writeFixtureConfig(root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }, { lineWidth: 0 }));
+  // The coordinator must send to the stub even when built-in task profiles take precedence.
+  writeFixtureConfig(root, stringify({
+    ...existing,
+    agents: { fake: setting, ...existing.agents },
+    coordinatorAiStack: [{ agent: 'fake', values: {} }],
+  }, { lineWidth: 0 }));
   return path;
 }
 
