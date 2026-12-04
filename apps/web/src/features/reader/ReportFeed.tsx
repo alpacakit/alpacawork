@@ -60,6 +60,7 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { fenceLabel } from "./embeds";
+import { feedNews } from "./feed-news";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
@@ -538,21 +539,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion). The questions bar above the
   // list moves its own height (QuestionsBar).
-  // An arriving row fades in where it lands when it is news: a row drawn above every report drawn before it, in
-  // History's own order (a report at the same time as the newest is news too), whether written just now or while the
-  // saved History stood here. Only reports are counted: neither a day's divider (one arriving above every report,
-  // yesterday's when the day turns over the rows it now heads, is news) nor the rows standing above the reports. What
-  // fills an empty feed, older pages and a report folding into another are not news; a group of reports answers to every
-  // report it holds, so one joining it is no new row. While reading below, the Reader retains the position instead: a
-  // second reflow animation would move the same rows twice.
+  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
+  // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
+  // sight there only fades in.
   const feedList = useRef<HTMLOListElement>(null);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
-    (item, { stayed }) => {
-      // The retained nodes are already in document order, so the first report bounds the new ones.
-      const first = stayed.find(other => other.hasAttribute("data-report-key"));
-      return !!first && !!(item.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
-    },
+    (item, { stayed }) => feedNews(item, stayed),
     list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
@@ -653,23 +646,22 @@ function opened(now: ReadonlyMap<string, boolean>, row: HistoryRow): ReadonlyMap
 }
 
 /**
- * Each party's colour on the rail: you and the Coordinator their own, as their tags have it; the open Task's owner, its
- * members and other Tasks one grey (--muted), which is as light as those two colours in either theme, so the three
- * read as one family and none is heavier than the others (the ink was near black on a light ground); the record that
- * finished the Task its check's green. The Coordinator's line is grey all the same (`--line-tint`): it mostly passes
- * your words on, and its purple ran the whole rail louder than the rows it is read for; its mark keeps its colour.
+ * Each party's colour on the rail: you and the Coordinator their own, as their tags and marks have it, so a row's line
+ * says whose it is as its mark does; the open Task's owner, its members and other Tasks one grey (--muted), which is as
+ * light as those two colours in either theme, so the three read as one family and none is heavier than the others (the
+ * ink was near black on a light ground); the record that finished the Task its check's green.
  */
-const TINT = { you: "[--tint:var(--party-you)]", coordinator: "[--tint:var(--party-coordinator)] [--line-tint:var(--muted)]", self: "[--tint:var(--muted)]", member: "[--tint:var(--muted)]",
+const TINT = { you: "[--tint:var(--party-you)]", coordinator: "[--tint:var(--party-coordinator)]", self: "[--tint:var(--muted)]", member: "[--tint:var(--muted)]",
   child: "[--tint:var(--muted)]", parent: "[--tint:var(--muted)]", other: "[--tint:var(--muted)]", done: "[--tint:var(--done)]", live: "[--tint:var(--working)]" } as const;
 type Tint = keyof typeof TINT;
 const tintOf = (row: HistoryRow): Tint => row.report.finish ? "done" : row.flow.from.role === "member" ? "member" : row.flow.from.party;
 /** Where a row's mark stands on the rail, from its top: its head's room above the time and half the time's line (RECORD_HEAD). */
 const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
 /**
- * The colour of a row's line, set once on the row: its party's (`--line-tint`, else `--tint`) a little faint over the
- * ground, mixed opaque. It stays so when the row is pointed at: what a pointer changes is the row's ground and words.
+ * The colour of a row's line, set once on the row: its party's (`--tint`) a little faint over the ground, mixed opaque.
+ * It stays so when the row is pointed at: what a pointer changes is the row's ground and words.
  */
-const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--line-tint,var(--tint))_55%,var(--lit))]";
+const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
 /**
  * A row's line on the rail: from its top to its foot, the room after it included, so the rows of a turn make one line
  * and the colour changes where one row ends and the next begins. Its mark stands on it. `state`: a text colour it takes

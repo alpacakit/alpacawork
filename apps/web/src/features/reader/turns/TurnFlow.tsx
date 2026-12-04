@@ -66,10 +66,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
   const { tracks, unmet } = useMemo(() => {
     const at = new Map(columns.map((seat, index) => [seat.key, index]));
     const { acts, bands } = workThreads(rows, key => key ? at.get(key) ?? -1 : -1);
-    // Work asked for again after a send-back runs in the sent-back colour, from the request to what came of it.
+    // A row's dot and arrow are its sender's colour, and a lane's line its seat's (threadLanes). Work asked for again
+    // after a send-back runs in the sent-back colour, from the request to what came of it.
     const lanes = acts.map((act, index) => {
-      const row = rows[index]!;
-      return { ...act, ink: row.kind === "request" && row.request.again ? "redo" as const : seatInk(bySeat.get(row.seat ?? "")) };
+      const row = rows[index]!, again = row.kind === "request" && row.request.again;
+      return { ...act, ink: again ? "redo" as const : seatInk(bySeat.get(row.seat ?? "")), ...again && { line: "redo" as const } };
     });
     // Where the lines cannot show who received a hand-over, its row names them: the sender or the receiver has no lane
     // here, or no later row here took it up, so its line ends on an empty stretch of the receiver's lane.
@@ -77,9 +78,10 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, onl
       const { seat, to } = rows[index]!;
       return !!to && to !== seat && (act.lane === null || act.to === undefined || act.taken === undefined);
     });
-    // A shared mark column does not connect different people, or stack their verdict bands.
-    if (folded) return { unmet, tracks: threadLanes(lanes.map(({ lane, ink }) => ({ lane: lane === null ? null : 0, ink }))) };
-    return { unmet, tracks: threadLanes(lanes, bands.map(band => ({ ...band, tone: band.verdict ? verdictTone(band.verdict) : "var(--error)" }))) };
+    // A shared mark column does not connect different people, or stack their verdict bands: its line is nobody's.
+    if (folded) return { unmet, tracks: threadLanes(lanes.map(({ lane, ink, line }) => ({ lane: lane === null ? null : 0, ink, line })), () => "task" as const) };
+    return { unmet, tracks: threadLanes(lanes, lane => seatInk(columns[lane]),
+      bands.map(band => ({ ...band, tone: band.verdict ? verdictTone(band.verdict) : "var(--error)" }))) };
   }, [bySeat, columns, folded, rows]);
   const ordered = useMemo(() => rows.map((row, index) => ({ row, track: tracks[index]!, unmet: unmet[index]! })), [rows, tracks, unmet]);
   const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
