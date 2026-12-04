@@ -107,8 +107,6 @@ const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-non
 const WORK = "turn:", WORK_PART = "\n";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
-/** Allow a yielded first render without leaving the feed pending under continuous live updates. */
-const FIRST_DRAW_GRACE_MS = 80;
 /** The first paint includes a screen of rail places, even if one turn contains all of them. */
 const FIRST_SCREEN_PLACES = 18;
 
@@ -172,21 +170,13 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const task = useDeferredValue(props.task), people = useDeferredValue(props.people);
   const [mounted] = useState(() => performance.now());
   const waitFrom = props.waitFrom ?? mounted;
-  // The read's notification is synchronous. Keep it from pulling the row render into that same task.
-  // A History read for the first time is one wait, whatever of it comes first: the working row alone, then the figures'
-  // line over it, then its turns under it moved what was there each time. Read once, it never goes back to the wait.
+  // The first History window ends the wait. Draw its first screen immediately; the rest of its rows can yield
+  // without holding the visible records behind a deferred render restarted by live updates.
   const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
   const offline = useConnection(state => state.offline), read = useRef(false);
   if (!history.isPending || offline) read.current = true;
   const ready = read.current;
-  const deferred = useDeferredValue(ready, false);
-  const [due, setDue] = useState(false);
-  useEffect(() => {
-    if (!ready || deferred || due) return;
-    const timer = setTimeout(() => setDue(true), FIRST_DRAW_GRACE_MS);
-    return () => clearTimeout(timer);
-  }, [ready, deferred, due]);
-  if (!deferred && !due) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
+  if (!ready) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" figures={hasFigures(props.task)} waitFrom={waitFrom} /></div>;
   return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));

@@ -16,7 +16,7 @@ vi.mock("react", async (actual) => {
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-test("an opened feed shows History within a second after its read even while its deferred render never ends", async () => {
+test("opening a held History shows its content without a loading placeholder even when deferred rendering is busy", () => {
   vi.useFakeTimers();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value);
@@ -24,9 +24,6 @@ test("an opened feed shows History within a second after its read even while its
   queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events: [], nextBefore: null }], pageParams: [null] } as never);
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  expect(document.querySelector('[data-report-feed] [data-skeleton="reports"]')).not.toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(1000));
-  // The drawn feed says whether History is still being read; the placeholder it stood in for is gone.
   expect(document.querySelector("[data-report-feed][data-history-exhausted]")).not.toBeNull();
   expect(document.querySelector('[data-skeleton="reports"]')).toBeNull();
 });
