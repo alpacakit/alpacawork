@@ -10,6 +10,12 @@ function List({ rows }: { rows: string[] }) {
   useListMotion(box, [rows.join()]);
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
+/** A list in a column whose width is drawn as told (a scrollbar coming and going). */
+function Column({ rows, wide }: { rows: string[]; wide: number }) {
+  const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join(), wide], undefined, undefined, { within: column });
+  return <div ref={column} data-wide={wide}><div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div></div>;
+}
 /** A list read in a column, itself wider than it by what it holds (the time strip). */
 function WideList({ rows }: { rows: string[] }) {
   const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
@@ -46,6 +52,7 @@ test("a row on its way keeps its one move when another change leaves where it la
   const first = moves.splice(0);
   expect(first.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
   for (const move of first) move.startTime = 2000;
+  at(2100);
   // Halfway, a row arrives at the end and "c" leaves: "b" lands where it did, "d" a row higher.
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
@@ -61,4 +68,17 @@ test("rows glide though the list's own width changed with what it holds", () => 
   at(2000);
   rerender(<WideList rows={["b", "c"]} />);
   expect(moves.map(({ key }) => key)).toEqual(["b", "c"]);
+});
+
+test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return 800 + Number((this as HTMLElement).dataset.wide ?? 0);
+  });
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<Column rows={["a", "b", "c", "d"]} wide={0} />);
+  at(2000);
+  // In one frame, "a" leaves while the column is briefly wider, which moves nothing, then the column is as it was.
+  rerender(<Column rows={["b", "c", "d"]} wide={1} />);
+  rerender(<Column rows={["b", "c", "d"]} wide={0} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
 });

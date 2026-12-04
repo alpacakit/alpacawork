@@ -843,6 +843,10 @@ function fadeOut(root: HTMLElement, item: HTMLElement, spot: Spot, base: number,
   // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
   item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
 }
+/** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
+ * moves under way, how much of each item's foot was hidden and the reveals running. */
+type Painted = { frame: number; was: Map<string, Spot> | null; width: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+  hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
 /** A list's change, as its `news` reads it: whether the list has settled, and the items that were there before it. */
@@ -855,7 +859,9 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * list's foot as the rows above close up), so it neither covers that one nor moves against it; with nothing moving
  * before it, it settles from a little above into where it lands. A later change takes over a move where it is drawn when
  * it changes where that item lands; a move to the same place goes on as it was, and what arrives after it comes in on its
- * clock, so one move is seen when another change comes while it goes. The fade runs to its end. An item that is
+ * clock, so one move is seen when another change comes while it goes. Every change starts from what the last painted
+ * frame showed: changes drawn before a frame is painted all start from the frame before, so none starts from places no
+ * frame showed. A move starts from rest and settles long (ease-move); a fade runs on ease-out, to its end. An item that is
  * taller than it was drawn (one arriving grew from nothing) shows its new part
  * only where the first item under it that was there has gone by, on the glides' step and curve, so no new words are
  * drawn over old ones however many items arrive or grow at once. A change is each change of `deps`, and each change
@@ -881,6 +887,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0), tall = useRef(0);
+  // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
+  // from it (React drawing twice, a change that moved nothing in between), never from places no frame showed.
+  const painted = useRef<Painted | null>(null);
   const drawnAt = useRef(0);
   const decide = useRef(news);
   decide.current = news;
@@ -920,19 +929,25 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // How much of each item still showing its new part is hidden now. Every reveal ends here and is planned again from
     // what is drawn, so none outlives the change: an item that shrank, or a change that moves nothing, keeps no clip.
     // One whose item and the item under it land where they did goes on with their moves.
-    const hidden = new Map<string, number>(), revealing = new Map<string, Reveal & { started: Animation["startTime"] }>();
+    const hiding = new Map<string, number>(), revealsOn = new Map<string, Reveal & { started: Animation["startTime"] }>();
     for (const [key, reveal] of reveals) {
-      for (const each of [key, ...keysOf(reveal.item)]) hidden.set(each, clipped(reveal.item));
-      if (reveal.animation.playState !== "finished") revealing.set(key, { ...reveal, started: reveal.animation.startTime });
+      for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, clipped(reveal.item));
+      if (reveal.animation.playState !== "finished") revealsOn.set(key, { ...reveal, started: reveal.animation.startTime });
     }
     for (const { animation } of reveals.values()) animation.cancel();
     reveals.clear();
     // A list that does not reflow by motion now (read below its top) moves nothing, so where its items stand is not
     // read: a long list would read every item on every change. Its next change starts afresh, as a first draw does.
-    if (!reflow.current(root)) { spots.current = null; return; }
-    let { items, offsets, underWay, now, base } = measure(root, true);
-    const was = spots.current;
-    const room = (within.current ?? root).clientWidth, sameWidth = width.current === room;
+    if (!reflow.current(root)) { spots.current = null; painted.current = null; return; }
+    let { items, offsets: drawnNow, underWay: goingNow, now, base } = measure(root, true);
+    // A frame is told by the page's timeline time, which moves on as each frame starts (before its animation callbacks)
+    // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
+    // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
+    const frame = Number(document.timeline?.currentTime ?? performance.now());
+    if (painted.current?.frame !== frame)
+      painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn };
+    const { was, offsets, underWay, hidden, revealing } = painted.current;
+    const room = (within.current ?? root).clientWidth, sameWidth = painted.current.width === room;
     spots.current = now;
     width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.
@@ -972,7 +987,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const wait = surfaceMoving(root);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
-    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("out"), fill: "backwards" };
+    // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
+    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("move"), fill: "backwards" };
+    const fade: KeyframeAnimationOptions = { ...timing, easing: easing("out") };
     if (glide) for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
     const shift = glide ? arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise)
       : new Map(arriving.map(item => [item, { by: -rise, on: null }]));
@@ -1006,12 +1023,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const spot of was.values()) if (!spot.item.isConnected && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
-      if (gone.size <= MOST_ARRIVING) for (const [item, spot] of gone) fadeOut(root, item, spot, base, timing);
+      if (gone.size <= MOST_ARRIVING) for (const [item, spot] of gone) fadeOut(root, item, spot, base, fade);
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
     // like the glides that a later change takes over from where it is drawn.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1019,7 +1036,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useLayoutEffect(() => {
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
-    if (!root) { spots.current = null; return; }
+    if (!root) { spots.current = null; painted.current = null; return; }
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
