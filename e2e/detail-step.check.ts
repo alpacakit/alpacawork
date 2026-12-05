@@ -1,7 +1,7 @@
 import { projectRows, questionRow } from './fixture/list-rows.ts';
 import { patchTask } from './fixture/task-state.ts';
 import { labelLayer } from './editor-surface.ts';
-import { test, expect, open, keepShot, settleMotion, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, keepShot, openAbout, settleMotion, writeCoordinator } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { commandPost } from './command-post.ts';
@@ -164,6 +164,85 @@ for (const [lang, width] of [['en', 1440]] as ['en' | 'ja', number][]) test.desc
       await previous(page).click(); await shown(page, order[order.length - 2]!);
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
     }
+  });
+});
+
+for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => {
+  const phone = width === 390;
+  test.use({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone });
+
+  const row = (page: Page, id: string) => page.locator(`[data-read="${id}"]:visible`).first();
+  const tab = (page: Page) => new URL(page.url()).searchParams.get('tab');
+  const expectContext = async (page: Page, id: string) => {
+    await shown(page, id);
+    await expect.poll(() => tab(page)).toBe('about');
+    await expect(reader(page).locator('[data-task-about]')).toBeVisible();
+  };
+  const expectHistory = async (page: Page, id: string) => {
+    await shown(page, id);
+    await expect.poll(() => tab(page)).toBeNull();
+    await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
+  };
+  const close = (page: Page) => head(page).getByRole('button', { name: 'Close details' }).click();
+  const back = (page: Page) => head(page).locator('[data-reader-back]').click();
+
+  test('Context follows task selections while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await row(page, 'T112').click();
+    await shown(page, 'T112');
+    await openAbout(reader(page));
+    const order = await ids(page);
+    const target = phone ? order[order.indexOf('T112') + 1]! : 'T114';
+    if (phone) await next(page).click();
+    else await row(page, target).click();
+    await expectContext(page, target);
+    await keepShot(page, `task-tab-context-${width}`);
+    await page.goBack();
+    await expectContext(page, 'T112');
+    await page.goForward();
+    await expectContext(page, target);
+    await back(page);
+    await expectContext(page, 'T112');
+    await page.reload();
+    await expectContext(page, 'T112');
+    // The service worker delivers a notification click to the already open page.
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'open-task', task: 'T114' },
+    })));
+    await expectContext(page, 'T114');
+  });
+
+  test('closing detail resets the next opening but Forward restores the tab from history', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await row(page, 'T112').click();
+    await openAbout(reader(page));
+    await close(page);
+    await expect(reader(page)).toHaveCount(0);
+    const toggle = page.locator('[data-search-toggle]');
+    if (await toggle.isVisible()) await toggle.click();
+    await page.getByRole('searchbox').fill('Invoice reconciliation');
+    await page.locator('[data-result="T111"]').click();
+    await expectHistory(page, 'T111');
+
+    await openAbout(reader(page));
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+    await page.goForward();
+    await expectHistory(page, 'T111');
+    await page.goForward();
+    await expectContext(page, 'T111');
+
+    // The reader's Back and browser Forward also restore the tabs in the two entries.
+    await back(page);
+    await expectHistory(page, 'T111');
+    await page.goForward();
+    await expectContext(page, 'T111');
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+    await page.getByRole('searchbox').fill('Expense classification');
+    await page.locator('[data-result="T113"]').click();
+    await expectHistory(page, 'T113');
+    await keepShot(page, `task-tab-reset-${width}`);
   });
 });
 

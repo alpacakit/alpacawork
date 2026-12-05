@@ -27,6 +27,12 @@ export const isSearchShown = (state: { searchOpen: boolean; query: string }) => 
  */
 export type ReaderPane = "task" | "files" | "about" | "stats";
 
+/** Inherit the pane only when switching between tasks in an open reader. */
+export function openingPane({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
+  from?: { task: string | null; pane: ReaderPane }): ReaderPane {
+  return pane ?? (event || image || !from?.task || task === from.task ? "task" : from.pane);
+}
+
 /**
  * What the URL shows. A task it names that is still being looked up is kept as the URL names it
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
@@ -82,7 +88,7 @@ type ViewState = {
   /** The report row open in the task's column, as the URL's `event` names it: a time mark, a link or the row itself. */
   event: string | null;
   setEvent: (event: string | null) => void;
-  /** The full text: whether it is shown and its pane. */
+  /** The full text: whether it is shown and which pane it shows. */
   reader: { open: boolean; pane: ReaderPane;
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
     /** Counts the reader's openings by hand (not its moving on to the next question): each is a card of its own. */
@@ -128,7 +134,7 @@ type ViewState = {
   /** Shows the analysis at a place, closing the task open; null goes back to the list of tasks. */
   showAnalysis: (place: AnalysisPlace | null) => void;
   /** Apply a validated URL as one transition, without the side effects of the individual navigation actions. */
-  applyNavigation: (navigation: Navigation) => void;
+  applyNavigation: (navigation: Navigation, whole?: boolean) => void;
 };
 
 /**
@@ -148,7 +154,7 @@ function endReaderInput(next: string | null) {
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
   useTimeView.getState().pick("", null);
-  return { ...reader, open: false, returnTo: null, whole: false };
+  return { ...reader, open: false, pane: "task", returnTo: null, whole: false };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -248,7 +254,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: intent((id, { pane = "task", reader = false, whole, returnTo, turnSequence = false, event, } = {}) => {
+  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
@@ -256,10 +262,12 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
+      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane;
       return {
         selected: id,
         ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
+        filePath: here ? state.filePath : null,
         reader: reader ? { ...state.reader, open: true, pane, turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
@@ -280,7 +288,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     }));
     focusReturn(returnTo?.element ?? null, [`[data-read="${CSS.escape(shown)}"]`, `[data-unit-row="${CSS.escape(shown)}"]`]);
   }),
-  openReader: (id) => get().openTask(id, { pane: "task", reader: true, event: null }),
+  openReader: (id) => get().openTask(id, { reader: true, event: null }),
   closeReader: intent(() => {
     const focus = readerFocusReturn();
     const { reader } = get();
@@ -305,7 +313,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     : { analysis, searchOpen: false, query: "", ...state.query ? queryEdit(state) : {},
       ...state.reader.open && !otherLookOnly(state.analysis, analysis) ? { selected: null, ...NO_SURFACE, event: null, reader: closedReader(state.reader) } : {} })),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
-  applyNavigation: (navigation) => {
+  applyNavigation: (navigation, whole) => {
     const { project, task, taskAddress, full, pane, path, query, image, view, event, turnSequence, analysis } = navigation;
     endReaderInput(task); openedByPress = false;
     if (task) markRead(task);
@@ -316,12 +324,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        // A URL with no task says nothing of the reader's width (full belongs to the task): going back to the list from
-        // a task opened full keeps it for the next one, as closing it does.
+        // The reader keeps its width when the list comes back. The pane belongs to the entry being shown.
         project, query, analysis, readerFull: shown ? full : state.readerFull, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane, returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
-          whole: !!shown && state.reader.open && state.reader.whole },
+          whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
     });
