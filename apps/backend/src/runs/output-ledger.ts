@@ -28,7 +28,9 @@ export class OutputLedger {
 
     const previous = event.id === undefined ? undefined : this.calls.get(event.id);
     if (previous?.tokens === event.tokens) return false;
-    const to = Math.max(second, previous?.to ?? second);
+    // The agent may say when the call ended; it cannot have ended after we read it.
+    const readEnd = event.endedSecond === undefined ? second : Math.min(second, event.endedSecond);
+    const to = Math.max(readEnd, previous?.to ?? readEnd);
     // A tool's end moves the start only where the count comes before the call's own tools: after them, the tool that
     // just ended is this call's, and starting there would squeeze the whole call into that second.
     const start = event.startedSecond

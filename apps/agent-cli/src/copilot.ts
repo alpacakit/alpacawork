@@ -1,4 +1,4 @@
-import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
+import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -6,7 +6,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
-import { CallUsageReports, measuredUsage, ModelOutput, usageRecord } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -149,13 +149,24 @@ export class CopilotRuntime implements Runtime {
     }
   }
 
-  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean, event: SessionEvent): void {
+  /** The call's own interval: the SDK says when it ended and how long it took; a missing, invalid or zero duration cannot place it. */
+  private static span(timestamp: unknown, duration: unknown) {
+    const endedAt = usageTimestamp(timestamp);
+    return endedAt !== null && typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+      ? outputSpan(Date.parse(endedAt) - duration, endedAt) : null;
+  }
+
+  private observeUsage(key: string, usage: { outputTokens?: number; duration?: number }, reportOutput: boolean, event: SessionEvent): void {
     const previous = this.calls.get(key);
     // A count of 0 leaves the call open, as ModelOutput does: a later count for it replaces it.
     if (previous && (callTokens(previous.outputTokens) || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
     this.observations.report(row => this.io.emit(row), copilotCallCounters(usage), { id: key, parentId: event.agentId, at: event.timestamp });
-    if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
+    // A call without a positive duration cannot be told apart from a parallel one, so it stays out of the speed: counting
+    // it at the read second would squeeze it. Its usage and the conversation's fill still count.
+    const span = CopilotRuntime.span(event.timestamp, usage.duration);
+    if (reportOutput && span !== null)
+      this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key, span);
   }
 
   private receive(event: SessionEvent): void {

@@ -34,11 +34,13 @@ export type LimitsProbe = { args: readonly string[]; input: string | null; read(
 /**
  * A cumulative model update can revise a previous count for the same call. Bridges send new calls.
  * `followsTools`: this agent says a call's count only after the tools that call asked for have run.
+ * `startedSecond`/`endedSecond`: the call's own span when the agent said it; without a span the ledger infers the start
+ * and takes the read second as the end.
  */
 export type ModelOutputEvent =
   | { kind: 'turn_started' }
   | { kind: 'turn_ended' }
-  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; followsTools?: boolean };
+  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; endedSecond?: number; followsTools?: boolean };
 export type AgentAdapter = {
   input: InputProtocol;
   read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;
