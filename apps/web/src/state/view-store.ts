@@ -134,7 +134,7 @@ type ViewState = {
   /** Shows the analysis at a place, closing the task open; null goes back to the list of tasks. */
   showAnalysis: (place: AnalysisPlace | null) => void;
   /** Apply a validated URL as one transition, without the side effects of the individual navigation actions. */
-  applyNavigation: (navigation: Navigation) => void;
+  applyNavigation: (navigation: Navigation, whole?: boolean) => void;
 };
 
 /**
@@ -313,7 +313,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     : { analysis, searchOpen: false, query: "", ...state.query ? queryEdit(state) : {},
       ...state.reader.open && !otherLookOnly(state.analysis, analysis) ? { selected: null, ...NO_SURFACE, event: null, reader: closedReader(state.reader) } : {} })),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
-  applyNavigation: (navigation) => {
+  applyNavigation: (navigation, whole) => {
     const { project, task, taskAddress, full, pane, path, query, image, view, event, turnSequence, analysis } = navigation;
     endReaderInput(task); openedByPress = false;
     if (task) markRead(task);
@@ -324,11 +324,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        // A list entry leaves the reader’s width and pane available for the next task opening.
+        // A list entry leaves the reader's width and pane available for the next task opening.
         project, query, analysis, readerFull: shown ? full : state.readerFull, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane: shown ? pane : state.reader.pane, returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
-          whole: !!shown && state.reader.open && state.reader.whole },
+          whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
     });

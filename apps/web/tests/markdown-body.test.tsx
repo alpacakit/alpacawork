@@ -7,7 +7,7 @@ import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { indexTasks, resolveReference } from "../src/domain/tasks";
 import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { useViewStore } from "../src/state/view-store";
-import { useUrlBootstrap } from "../src/state/bootstrap";
+import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
 
@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState(useView
 function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
 function show(text: string, { urlOwner = false } = {}) {
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child" }), dto({ id: "T3", title: "Other" })] }));
-  const follow = vi.fn();
+  const follow = vi.fn(urlOwner ? openTaskLink : undefined);
   const view = render(<TestWorkspace data={data}>{urlOwner && <Bootstrap />}<MarkdownBody task={data.tasks[0]!} text={text} onFollow={follow} /></TestWorkspace>);
   return { ...view, follow, data };
 }
@@ -373,7 +373,9 @@ test("bare web addresses of another origin open in a new tab, this screen's in t
   openReference(screen.getByRole("button", { name: "T2" }));
   openReference(screen.getByRole("button", { name: "Child" }));
   openReference(screen.getByRole("button", { name: "T3" }));
-  expect(follow.mock.calls).toEqual([["T2"], ["T2"]]);
+  expect(follow.mock.calls).toEqual([
+    ["T2", `${origin}/?task=T2`], ["T2", `${origin}/?task=T2`], ["T3", `${origin}/?task=T3&tab=about`],
+  ]);
   expect(new URL(location.href).searchParams.get("task")).toBe("T3");
   expect(new URL(location.href).searchParams.get("tab")).toBe("about");
   fireEvent.click(screen.getByRole("link", { name: "bare-url.png" }));

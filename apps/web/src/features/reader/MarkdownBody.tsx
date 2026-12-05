@@ -22,7 +22,7 @@ import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, Vi
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
-import { namesReaderPlace, openScreenLink } from "@/state/bootstrap";
+import { openScreenLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { followReference } from "@/state/reader-position";
 import { textClip, writeClip } from "@/lib/clipboard";
@@ -184,7 +184,7 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
 export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
-  text: string; task: MarkdownTask | null; onFollow: (id: string) => void;
+  text: string; task: MarkdownTask | null; onFollow: (id: string, href?: string) => void;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
   underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; files?: MarkdownFile[];
 }) {
@@ -415,7 +415,7 @@ const TASK_ID = new RegExp(
  */
 function InlineMarkdown({ content, html: block, scope, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
-  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
 }) {
   const { t } = useTranslation("reader");
   // A text may name a task outside the project in view; opening it widens the list to every project.
@@ -439,7 +439,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     if (managed) return place(managed, label);
     const found = target.task && taskAtAddress(target.task.address, index);
     if (found) return <TaskReference id={found.id} label={label ?? found.id}
-      onFollow={namesReaderPlace(href) ? () => openScreenLink(href) : onFollow} />;
+      onFollow={target.screen ? id => onFollow(id, href) : onFollow} />;
     return <a href={href} onClick={target.screen ? (event) => {
       if (!plainPress(event)) return;
       event.preventDefault();

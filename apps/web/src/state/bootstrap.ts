@@ -21,20 +21,20 @@ import { attachScreen, navigate, onPersonMove, replaceStep, showScreen, type Wri
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 
 /** The same screen showing another URL of it (a link pressed), for the intent applying it to write as its step. */
-let showAt: ((url: URL) => void) | null = null;
+let showAt: ((url: URL, whole?: boolean) => void) | null = null;
 
 /** Looks the URL's waited-for task up again, after the lookup failed (the reader's retry). */
 export const lookUpAgain = () => navigate(showScreen);
 
 /** A link to another state of this screen (`/?q=…`) opens in it as one history step, without loading the page again. */
-export function openScreenLink(href: string) {
+export function openScreenLink(href: string, whole?: boolean) {
   // Where it goes is fixed when it is pressed, whatever is shown when it applies. The screen shows it, and the one
   // decision of a step (`change`) writes it, as any other move: inside the reader it keeps what Back comes back to.
   const url = new URL(href, location.href);
   // The agent view (`?agent=1`) belongs to this visit: following an internal screen link must not begin marking news read.
   const visit = new URL(location.href);
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
-  navigate(() => showAt?.(url), { write: "step" });
+  navigate(() => showAt?.(url, whole), { write: "step" });
 }
 
 /** Decode the tab a link names; omission leaves the opening to choose its pane. */
@@ -101,8 +101,11 @@ function linkedReaderPlace(url: URL) {
   };
 }
 
-/** A task link naming a particular reader place goes through the URL navigation. */
-export const namesReaderPlace = (href: string) => Object.values(linkedReaderPlace(new URL(href))).some(value => value != null);
+/** Follow a task reference in the reader layout chosen by its opener. A named place uses the screen URL. */
+export function openTaskLink(id: string, href?: string, whole?: boolean) {
+  if (href && Object.values(linkedReaderPlace(new URL(href))).some(value => value != null)) openScreenLink(href, whole);
+  else useViewStore.getState().openTask(id, { reader: true, whole });
+}
 
 /**
  * Whether a task a URL names that the index does not hold may still be found: the address is a Task ID (`T14`; an
@@ -244,7 +247,7 @@ export function useUrlBootstrap(index: TaskIndex) {
      * task found is shown, one the server does not know is left out, and a failure leaves it waited for until it is
      * asked again (`lookUpAgain`).
      */
-    const showNavigation = (url: URL, fresh = false): Navigation => {
+    const showNavigation = (url: URL, { fresh = false, whole }: { fresh?: boolean; whole?: boolean } = {}): Navigation => {
       const { index, root, projects } = current.current;
       for (const address of unresolved(url, index).filter((address) => !pending.has(address))) {
         pending.add(address);
@@ -264,7 +267,7 @@ export function useUrlBootstrap(index: TaskIndex) {
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
-      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation));
+      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, whole));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
       if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useTimeView.getState().pick(navigation.task, navigation.event);
       return navigation;
@@ -359,7 +362,11 @@ export function useUrlBootstrap(index: TaskIndex) {
       showNavigation(launch);
       resume.check();
     } else applyUrl();
-    const showLink = (url: URL) => { linkTarget = url; applyTimeViewUrl(url); showNavigation(url, true); };
+    const showLink = (url: URL, whole?: boolean) => {
+      linkTarget = url;
+      applyTimeViewUrl(url);
+      showNavigation(url, { fresh: true, whole });
+    };
     showAt = showLink;
     // What the reader shows: its task, or the address it waits for (a bound intent given meanwhile acts on that).
     const detach = attachScreen({ change, show, shown: () => readerShows(useViewStore.getState()) });

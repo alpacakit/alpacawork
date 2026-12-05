@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Locator as PageLocator, Page } from '@playwright/test';
 import { test, expect, open, openCoordinator, openReference, writeCoordinator, settleMotion } from './fixtures.ts';
 import { configureCoordinator, revealReplies } from './coordinator-fixture.ts';
 
@@ -6,12 +8,14 @@ const panel = (page: Page) => page.locator('[data-coordinator-panel]');
 const reader = (page: Page) => page.locator('aside[data-reader-mode]');
 const heightKey = 'alpacawork.coordinatorExtent';
 
-async function talking(page: Page, runtime: { root: string; origin: string }) {
+async function talking(page: Page, runtime: { root: string; origin: string }, answer?: string) {
   configureCoordinator(runtime.root);
   const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+  const sample = join(runtime.root, 'task-links-answer.md');
+  if (answer) writeFileSync(sample, answer);
   const sent = await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: {
     // Longer than half a phone's screen, so the conversation scrolls as a real one does.
-    conversationId: conversation.id, id: crypto.randomUUID(), text: `T11 markdown-answer${'\n\nA line of the message.'.repeat(12)}`, attachments: [],
+    conversationId: conversation.id, id: crypto.randomUUID(), text: `${answer ? `answer-from:${sample}` : 'T11 markdown-answer'}${'\n\nA line of the message.'.repeat(12)}`, attachments: [],
   } });
   expect(sent.ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,
@@ -34,11 +38,13 @@ for (const screen of [
   test.use({ isolated: true, viewport: { width: screen.width, height: screen.height }, isMobile: screen.phone, hasTouch: screen.phone });
   // Both open through followTask (follow-task.ts); the answer's link is pressed here, the sent label's own press is not run.
   for (const source of ['answer'] as const) test(`${source} opens detail behind the conversation and keeps ordinary close and Back`, async ({ page, runtime }, testInfo) => {
-    await talking(page, runtime);
-    const link = panel(page).locator('[data-ask-answer] [data-task-reference="T11"]');
-    await expect(link).toHaveCount(1);
+    await talking(page, runtime, `Please see **T11** or [its context](${runtime.origin}/?task=T11&tab=about).`);
+    const references = panel(page).locator('[data-ask-answer] [data-task-reference="T11"]');
+    const link = references.filter({ hasText: /^T11$/ });
+    const context = references.filter({ hasText: 'its context' });
+    await expect(references).toHaveCount(2);
     let pressedAt: number | undefined;
-    const follow = async () => {
+    const follow = async (link: PageLocator) => {
       await link.scrollIntoViewIfNeeded();
       pressedAt = (await link.boundingBox())!.y;
       if (screen.phone) await openReference(link, { tap: true });
@@ -51,7 +57,7 @@ for (const screen of [
       await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
       await settleMotion(page);
     };
-    await follow();
+    await follow(link);
     const geometry = await page.evaluate(() => {
       const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
       return { reader: bounds('aside[data-reader-mode]'), panel: bounds('[data-coordinator-panel]'), input: bounds('[data-coordinator-card]') };
@@ -96,7 +102,14 @@ for (const screen of [
     // Peeking records no read; reopening still shows the latest answer directly.
     if (screen.phone) { await openCoordinator(page); await revealReplies(page); }
     await settleMotion(page);
-    await follow();
+    await follow(context);
+    await expect(reader(page).locator('[data-reader-entry="about"][aria-current="page"]')).toBeVisible();
+    if (screen.phone) {
+      await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
+      expect(Math.abs((await panel(page).boundingBox())!.y - screen.height / 2)).toBeLessThanOrEqual(1);
+    } else {
+      await expect(reader(page)).toHaveAttribute('data-reader-mode', 'docked');
+    }
     // Browser Back closes the detail; on a phone it folds the conversation too.
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
@@ -108,6 +121,9 @@ for (const screen of [
     if (screen.phone) await openCoordinator(page);
     await settleMotion(page);
     expect(await page.evaluate(key => localStorage.getItem(key), heightKey)).toBe(saved);
+    await page.goForward();
+    await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
+    await expect(reader(page).locator('[data-reader-entry="about"][aria-current="page"]')).toBeVisible();
   });
 
 });
