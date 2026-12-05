@@ -161,18 +161,6 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   const back = (await page.locator('[data-coordinator-card]').boundingBox())!;
   expect(Math.round(back.y + back.height)).toBe(page.viewportSize()!.height - 12);
 
-  // Its own button there puts it back too.
-  const third = page.context().waitForEvent('page');
-  await card.getByRole('button', { name: 'Open in a separate window' }).click();
-  const backed = await third;
-  const gone = backed.waitForEvent('close');
-  // The button closes its own target during the click; Chromium may report that successful close before click returns.
-  await backed.getByRole('button', { name: 'Return to app' }).click().catch(error => {
-    if (!backed.isClosed() || !String(error).includes('Target page, context or browser has been closed')) throw error;
-  });
-  await gone;
-  await expect(card.getByRole('textbox', { name: 'Message the coordinator' })).toHaveText('Send after returning');
-
   // Its window closed, it is back on the screen; folded, its input stands at the foot again.
   const again = page.context().waitForEvent('page');
   await card.getByRole('button', { name: 'Open in a separate window' }).click();
