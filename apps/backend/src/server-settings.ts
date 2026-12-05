@@ -37,7 +37,8 @@ function view(bytes: Buffer, root: string): ServerSettings {
   const agentsText = text.slice(block.start, block.end);
   return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
     ...(config.aiStack === undefined ? {} : { aiStack: config.aiStack }),
-    ...(config.coordinatorAiStack === undefined ? {} : { coordinatorAiStack: config.coordinatorAiStack }), catalog: adapterCatalog(),
+    ...(config.coordinatorAiStack === undefined ? {} : { coordinatorAiStack: config.coordinatorAiStack }),
+    automaticModelSelection: config.automaticModelSelection === true, catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
 }
 export async function readServerSettings(root: string): Promise<ServerSettings> {
@@ -82,7 +83,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       let rewrite = false;
       for (const [key, value] of Object.entries(edit.limits))
         if (value !== current.limits[key as keyof typeof current.limits]) { document.setIn(['limits', key], value); rewrite = true; }
-      for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
+      for (const key of ['aiStack', 'coordinatorAiStack', 'automaticModelSelection'] as const) {
         const edited = edit[key];
         if (edited === undefined || isDeepStrictEqual(edited, current[key])) continue;
         document.set(key, edited);

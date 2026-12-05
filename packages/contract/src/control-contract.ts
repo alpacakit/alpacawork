@@ -1,3 +1,4 @@
+import { requestStageSchema } from './model-selection.js';
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextViewSchema } from './agent-context.js';
@@ -698,6 +699,7 @@ export function taskRowFields(task: ControlTaskDTO) {
 
 export const requestInputSchema = z.object({
   taskId: taskIdSchema, mode: requestModeSchema.optional(), body: z.string().min(1),
+  stage: requestStageSchema.optional(),
   title: reportTitleSchema.optional(), description: descriptionSchema.optional(),
   cwd: z.string().min(1).optional(),
   requestId: z.string().min(1), expectedTaskHash: digestSchema,

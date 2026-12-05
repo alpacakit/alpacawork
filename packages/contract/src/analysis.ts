@@ -1,3 +1,5 @@
+import { selectionSchema } from './agent-settings.js';
+import { modelPassesSchema, modelSelectionSchema, requestStageSchema } from './model-selection.js';
 import type { TokenCounters } from './run-contract.js';
 import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
@@ -627,3 +629,38 @@ export type AnalysisTraceView = z.infer<typeof analysisTraceViewSchema>;
 export type AnalysisFinding = z.infer<typeof analysisFindingSchema>;
 export type AnalysisFindingsView = z.infer<typeof analysisFindingsViewSchema>;
 export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
+
+export const analysisModelsInput = z.strictObject({
+  changes: z.boolean().optional(), json: z.boolean().optional(),
+});
+const rungIdentity = z.strictObject({ model: z.string(), effort: z.string() });
+const modelRung = rungIdentity.extend({ agent: z.string(), values: selectionSchema, cost: z.number(), assumed: z.boolean() });
+const catalogModel = z.strictObject({
+  id: z.string(), cost: z.object({ input: z.number().optional(), output: z.number().optional(),
+    cache_read: z.number().optional(), cache_write: z.number().optional() }).optional(),
+  maxInput: z.number().optional(), maxOutput: z.number().optional(), efforts: z.array(z.string()).optional(),
+});
+export const analysisModelsViewSchema = z.strictObject({
+  enabled: z.boolean(),
+  catalog: z.strictObject({ version: z.number().nullable(), fetchedAt: z.string().nullable(), checking: z.boolean(),
+    checkedAt: z.string().nullable(), failure: z.string().nullable() }),
+  ladder: z.array(modelRung),
+  excluded: z.array(z.strictObject({ agent: z.string(), model: z.string(), id: z.string().nullable(), reason: z.string() })),
+  reviewChecks: z.strictObject({ since: z.string().nullable(), checklistNg: z.number(), fixes: z.number() }),
+  stages: z.array(z.strictObject({
+    stage: requestStageSchema, current: rungIdentity.nullable(), reason: modelSelectionSchema.shape.reason,
+    recent: modelPassesSchema, startingPoint: modelPassesSchema,
+    rungs: z.array(rungIdentity.extend({ evidence: modelPassesSchema })),
+    areas: z.array(z.strictObject({ area: z.enum(['ui','logic','data','docs','ops','other']), evidence: modelPassesSchema })),
+    jobs: z.number(), pending: z.number(), fixes: z.number(), redos: z.number(),
+    acceptedJobs: z.number(), elapsedMs: z.number(), costUsd: z.number(), pricedJobs: z.number(),
+  })),
+  changes: z.strictObject({
+    selections: z.array(z.strictObject({ stage: requestStageSchema, request: z.string(), at: z.string(),
+      model: z.string(), effort: z.string().nullable(), reason: modelSelectionSchema.shape.reason,
+      before: z.strictObject({ model: z.string(), effort: z.string().nullable() }), direction: z.enum(['up','down','unknown']) })),
+    catalog: z.array(z.strictObject({ version: z.number(), at: z.string(), id: z.string(), before: catalogModel.nullable(), after: catalogModel.nullable() })),
+  }).optional(),
+});
+export type AnalysisModelsInput = z.infer<typeof analysisModelsInput>;
+export type AnalysisModelsView = z.infer<typeof analysisModelsViewSchema>;

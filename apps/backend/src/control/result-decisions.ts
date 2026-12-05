@@ -61,14 +61,18 @@ export function projectDecisions(db: DatabaseSync, logs: Map<string, TaskLog[]>)
 export const decisionAt = (entry: TaskLog) => entry.decisions?.find(decision => decision.source === entry.id);
 export const decisionsOf = (log: readonly TaskLog[]) => log.flatMap(entry => entry.decisions ?? []);
 
+export function isResultReport(entry: TaskLog): boolean {
+  return isReviewMark(entry) || entry.kind === 'reported' && entry.toState === 'done' &&
+    (entry.stage?.action === 'report_done' || entry.stage === undefined);
+}
+
 /** The Task owns its result. Changing or releasing any placement leaves the report it already made intact. */
 export function latestResult(log: readonly TaskLog[]): TaskLog | undefined {
   for (let index = log.length - 1; index >= 0; index--) {
     const entry = log[index]!;
     if (entry.kind === 'moved' || entry.startsEstimateRound ||
         entry.toState === 'doing' && (entry.kind === 'linked' || entry.stage?.action === 'report_doing')) return undefined;
-    if (isReviewMark(entry) || entry.kind === 'reported' && entry.toState === 'done' &&
-        (entry.stage?.action === 'report_done' || entry.stage === undefined)) return entry;
+    if (isResultReport(entry)) return entry;
   }
   return undefined;
 }

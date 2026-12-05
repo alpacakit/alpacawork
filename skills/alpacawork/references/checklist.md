@@ -55,7 +55,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | Way to verify | Who sends OK | How |
 |---|---|---|
 | `test` | owner or member | Wrap the command: `task checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `task checklist ok` is refused for a test item. |
-| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
+| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. For a new conversation without a named AI, add `--stage review`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.

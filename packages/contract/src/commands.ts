@@ -10,7 +10,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
-import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
+import { analysisModelsInput, analysisModelsViewSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -360,6 +360,10 @@ const definitions = {
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
+  'analysis/models': command('read', 'Read automatic model choices and their recorded results', analysisModelsInput, [
+    boolean('changes', 'Include changes in model choices and catalog versions'),
+    boolean('json', 'Write the full result as JSON'),
+  ], { output: analysisModelsViewSchema }),
   'analysis/turns': command('read', 'List user turns, break down their usage, or read one turn’s original words and work',
     analysisTurnsInput, [
       ...analysisScope, ...analysisPeriodOptions, text('task', 'Restrict work to this task; its default period is all time'),
@@ -492,6 +496,7 @@ const definitions = {
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
     text('agent', 'Member placement receiving the instruction'),
     list('review', 'Independent review item IDs for that member'),
+    text('stage', 'Work in a new conversation (research, design, build, fix, review, write). Required when AI asks without naming model or launch choices'),
     boolean('newConversation', 'Begin a new conversation'),
     boolean('compact', 'Compact the conversation before this instruction (it spends tokens; see below)'),
     text('compactFocus', 'What the compaction\'s summary should keep in focus (Claude, Copilot and pi)'),
@@ -513,8 +518,9 @@ const definitions = {
     'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
       'including when a custom resume command cannot pass the new values.',
     'For fields omitted from --selected, use the starting row of --ai-stack if one is named. Otherwise a continuation keeps the previous values.',
-    'If a request used values outside the placement and server AI order, the next request returns to configured starting values ' +
-      'after --ai-stack or a fallback. It also does so after --selected when Settings > Server has an AI order for tasks.',
+    'A continuation of a server-selected conversation keeps its launch choices and remaining fallback order.',
+    'An explicit request override outside the placement and server AI order expires on the next request. ' +
+      'This applies to --ai-stack and, when the server has a task AI order, to --selected.',
     'A fresh conversation starts with its configured row or first candidates. An implicit first request can also use the placement’s initial choices.',
     'With --compact the agent summarizes this conversation with its own model before the instruction and goes on from the summary; --compact-focus names what the summary must keep. As with --new-conversation, it is refused for an unfinished Run; a first request has no conversation to compact.',
     COMPACTION_COST, COMPACTION_REFUSALS,
@@ -688,7 +694,8 @@ const definitions = {
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),
+      'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.',
+      'automaticModelSelection defaults to false. Use analysis models to read the catalog and choices.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
     { output: serverSettingsSchema, help: help(
@@ -696,7 +703,7 @@ const definitions = {
       'With --adapter codex --command /absolute/path/to/codex, inspected gives a version-only observation.',
       'A lost response leaves the execution result unknown. The command is never resent automatically.') }),
   'config/set': command('write', 'Save the screen\'s part of config.yaml', configSetShape, [
-    text('config', 'Limits and optional aiStack and coordinatorAiStack as YAML'), text('agents', 'The agents block as written'),
+    text('config', 'Limits and optional aiStack, coordinatorAiStack and automaticModelSelection as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
     'The agents block is saved as written. Delete a setting to follow the defaults in future updates.',

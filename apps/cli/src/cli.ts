@@ -1,3 +1,4 @@
+import { formatModels } from './analysis-models.js';
 import { z } from 'zod';
 import { checklistIdSchema, checklistTestInput, testArgvSchema } from '@alpacawork/contract';
 import { runChecklistTest } from './checklist-test.js';
@@ -357,7 +358,8 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       const { server: origin } = await selectedServer();
       const input = parsed ?? spec.parse(await prepareCheckWrite(spec, fields, testArgv, origin));
       const result = await spec.handler(input, { origin, options, opId });
-      if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
+      if (result !== undefined) process.stdout.write(spec.id === 'analysis/models' && options.json !== true
+        ? formatModels(result) + '\n' : JSON.stringify(result) + '\n');
       process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });
   }

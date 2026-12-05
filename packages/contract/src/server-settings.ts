@@ -45,6 +45,7 @@ export const DEFAULT_PROJECT_NAME = 'alpacawork';
 /** The part of config.yaml a config/set writes besides the agents block. */
 export const configEditSchema = z.object({
   limits: z.object(limitsShape).strict(), aiStack: aiStackSchema.optional(), coordinatorAiStack: aiStackSchema.optional(),
+  automaticModelSelection: z.boolean().optional(),
   /* jev: jevSettingsSchema.optional() */
 }).strict();
 
@@ -161,6 +162,7 @@ export const serverSettingsSchema = z.object({
   /** The saved AI stack, absent until it has been configured. */
   aiStack: aiStackSchema.optional(),
   coordinatorAiStack: aiStackSchema.optional(),
+  automaticModelSelection: z.boolean().optional(),
   catalog: adapterCatalogSchema,
   /** What agents have reported of their models' windows, by kind and model (agents/context-limits). */
   reportedContext: z.record(z.string(), z.record(z.string(), modelContextSchema)).optional(),

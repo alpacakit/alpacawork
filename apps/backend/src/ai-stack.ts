@@ -59,7 +59,7 @@ export function standingAiRows(config: AgentsSettings, placement: AiStackPrefix 
 }
 
 /** Snapshot the first launch and following rows, ignoring duplicated effective selections. */
-export function freezeAiStack(config: AgentsSettings, first: AiRow, following = defaultAiStack(config)): AiRow[] | undefined {
+export function freezeAiStack(config: AgentsSettings, first: AiRow, following: readonly AiRow[] = defaultAiStack(config)): AiRow[] | undefined {
   if (!following.length) return undefined;
   return distinctSelections(config, [first, ...following]).map(({ row, selection }) => ({ agent: row.agent, values: selection.values }));
 }
