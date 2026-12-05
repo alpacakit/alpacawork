@@ -101,7 +101,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
   grok: bridge('grok', { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
-    { compaction: { instructions: false, needsModel: false } }),
+    { limits: true, compaction: { instructions: false, needsModel: false } }),
   agy: bridge('agy', {
     model: ['gemini-4-hydrogen', 'gemini-4-neon'], effort: ['medium', 'low', 'high', 'xhigh'],
   }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],

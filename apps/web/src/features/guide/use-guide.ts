@@ -24,7 +24,7 @@ import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { closing, doneOnLeaving, hasClose, stillReads, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
+import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
   type GuideRead, type GuideScreen } from "./guide-definition";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
@@ -198,7 +198,7 @@ export function useGuideStart() {
  * is the person's turn or being worked on. Only
  * mounted while the guide goes on: it opens the input's draft.
  */
-export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: ReadonlySet<string>, reads: ReadonlySet<GuideRead>): { entry: GuideEntry | null; again: boolean; facts: GuideFacts; fresh: readonly string[]; ready: boolean } {
+export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: ReadonlySet<string>, reads: ReadonlySet<GuideRead>): { entry: GuideEntry | null; again: boolean; held: boolean; facts: GuideFacts; fresh: readonly string[]; ready: boolean } {
   const index = useEveryTaskIndex();
   const rows = useWorkspaceInfo((info) => info.home);
   const home = useWorkspaceInfo((info) => info.counts.home.root);
@@ -265,14 +265,14 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const settling = rows.some(row => { const task = row.section === "review" ? index.byId.get(row.taskId) : undefined; return !!task && finishing(task); });
   // The step standing on this page in its first words, as it was last chosen: it goes on in them while it holds.
   const standing = useRef<string | null>(null);
-  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, unowned, ...coordinator, soon, conversationOpen, labelled, drafting, open,
+  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, unowned, ...coordinator, soon, conversationOpen, labelled, drafting, reading: selected !== null, open,
     pushOff: pushOffHere, apps, seen, skipped, standing: standing.current };
   // Until the conversation is read, what the coordinator has and what the input holds are not known: no step is chosen.
   const ready = useConversation(state => state.conversation !== null);
   const entry = ready ? guideEntry(facts) : null;
   const again = !!entry && saidBefore(entry, facts);
   if (ready) standing.current = entry && !again ? entry.id : null;
-  return { entry, again, facts, fresh, ready };
+  return { entry, again, held: heldOnly(entry, facts), facts, fresh, ready };
 }
 
 /**

@@ -79,8 +79,8 @@ test("an agent nothing holds (an API key, or one that reports no limits) is wher
     .toEqual({ kind: "unlimited", agent: "claude", percent: null });
   expect(shownOf(barLimit(response([spentClaude, agent("codex", "ok")], [row("claude"), row("codex")]), NOW)))
     .toEqual({ kind: "unlimited", agent: "codex", percent: null });
-  expect(shownOf(barLimit(response([spentClaude, agent("grok", "unsupported")], [row("claude"), row("grok")]), NOW)))
-    .toEqual({ kind: "unlimited", agent: "grok", percent: null });
+  expect(shownOf(barLimit(response([spentClaude, agent("pi", "unsupported")], [row("claude"), row("pi")]), NOW)))
+    .toEqual({ kind: "unlimited", agent: "pi", percent: null });
 });
 
 test("a plan's limits hold no row that names a model outside it", () => {
@@ -107,7 +107,7 @@ test("an agent whose limits are unknown shows none in its place, and no bar unti
   expect(shownOf(barLimit(response([agent("claude", "ok", [week(100)]), agent("codex", "unavailable"), agent("copilot", "ok", [week(5)])],
     [row("claude"), row("codex"), row("copilot")]), NOW)))
     .toEqual({ kind: "unknown", agent: "codex", percent: null });
-  expect(barLimit(response([agent("claude", "unavailable"), agent("grok", "unsupported")], [row("claude")]), NOW)).toBeNull();
+  expect(barLimit(response([agent("claude", "unavailable"), agent("pi", "unsupported")], [row("claude")]), NOW)).toBeNull();
 });
 
 test("the bar shows two agents in the stack's order, always with the one work goes on with, then the others whose limits are read", () => {
@@ -123,7 +123,7 @@ test("the bar shows two agents in the stack's order, always with the one work go
   expect(shown([agent("claude", "ok", [week(40), week(100, "Fable")]), codex], [row("claude", "fable"), row("claude", "opus"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 40 }, { kind: "limited", agent: "codex", percent: 8 }]);
   // Beyond the stack: one whose limits are read fills the room; one whose limits are not, does not.
-  expect(shown([claude, agent("grok", "unsupported"), codex], [row("claude")]))
+  expect(shown([claude, agent("pi", "unsupported"), codex], [row("claude")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "limited", agent: "codex", percent: 8 }]);
   expect(shown([claude, agent("codex", "unavailable")], [row("claude")])).toEqual([{ kind: "limited", agent: "claude", percent: 37 }]);
   // Listed in the stack, an unknown one keeps its place: work may go there.

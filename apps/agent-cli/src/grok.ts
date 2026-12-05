@@ -9,7 +9,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolArgumentText, toolResultText } from '@alpacawork/contract/run';
+import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import type { RuntimeIO } from './run.js';
+import { readJsonRpc } from './json-rpc.js';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
@@ -30,6 +32,52 @@ export function grokContext(value: unknown): ContextUpdate | null {
   const usage = usageRecord(value);
   const used = callTokens(usage.input_tokens, usage.cache_read_input_tokens, usage.cache_creation_input_tokens, usage.output_tokens);
   return used === null ? null : { usedTokens: used, compacted: false };
+}
+
+const INITIALIZE = { protocolVersion: 1, clientCapabilities: {} };
+const PERIOD_KINDS: Readonly<Record<string, LimitWindow['kind']>> = {
+  USAGE_PERIOD_TYPE_WEEKLY: 'weekly', USAGE_PERIOD_TYPE_MONTHLY: 'monthly',
+};
+
+/**
+ * The account's credit use and who it is, read over the CLI's JSON-RPC (`agent --no-leader stdio`) without a
+ * conversation or a model call. `--no-auto-update` keeps opening the limits from updating the user's CLI. An API key
+ * alone has no plan limits to read.
+ */
+export function grokLimits(command: string): Promise<LimitsReport> {
+  return readJsonRpc({
+    command, args: ['--no-auto-update', 'agent', '--no-leader', 'stdio'], initialize: INITIALIZE, jsonrpc: true,
+    async exchange(peer, initialized) {
+      if (usageRecord(usageRecord(initialized)._meta).defaultAuthMethodId === 'xai.api_key')
+        return { windows: [], account: null };
+      // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
+      const [billing, auth] = await Promise.all([
+        peer.request('_x.ai/billing', {}),
+        peer.request('_x.ai/auth/info', {}).catch(() => null),
+      ]);
+      return { windows: grokLimitWindows(billing), account: grokAccount(auth) };
+    },
+  });
+}
+
+/** The one account-wide window: the current period's credit use and its end. A missing config or period is a failed
+ * read; an omitted percent inside a period the provider sent is its zero. */
+export function grokLimitWindows(value: unknown): LimitWindow[] {
+  const config = usageRecord(usageRecord(value).config), period = usageRecord(config.currentPeriod);
+  if (!Object.keys(config).length || !Object.keys(period).length)
+    throw new Error('grok did not report a billing period');
+  const percent = config.creditUsagePercent;
+  if (percent !== undefined && (typeof percent !== 'number' || !Number.isFinite(percent)))
+    throw new Error('grok reported an unusable credit use');
+  const window = limitWindow({ kind: PERIOD_KINDS[String(period.type)] ?? 'other', usedPercent: percent ?? 0, resetsAt: period.end });
+  if (!window) throw new Error('grok did not report a usable billing window');
+  return [window];
+}
+
+/** The signed-in email from the auth answer; a failed answer or another shape names no one. */
+export function grokAccount(value: unknown): string | null {
+  const email = usageRecord(value).email;
+  return typeof email === 'string' && email ? email : null;
 }
 
 export class GrokRuntime extends OneProcessRuntime<Active> {

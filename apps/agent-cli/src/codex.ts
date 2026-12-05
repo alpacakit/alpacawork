@@ -13,6 +13,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { unknownOption, withUsage } from './options.js';
+import { readJsonRpc } from './json-rpc.js';
 import { defaultCodexHome, originalCodexThread, prepareCodexHome } from './codex-home.js';
 
 const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, version: '0.1.11' },
@@ -357,39 +358,19 @@ function codexTokenCounters(value: unknown) {
 /** The account's own limit windows (`account/rateLimits/read`) and who it is (`account/read`); no thread is opened and
  * no model is called. */
 export async function codexLimits(command: string): Promise<LimitsReport> {
-  const server = spawn(command, ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] });
-  try {
-    const [limits, account] = await new Promise<[unknown, unknown]>((resolve, reject) => {
-      // The two answers may come in either order.
-      const answers = new Map<number, unknown>();
-      let buffered = '';
-      const write = (message: object) => server.stdin.write(`${JSON.stringify(message)}\n`);
-      server.once('error', reject);
-      server.once('exit', code => reject(new Error(`codex app-server ended (${code})`)));
-      server.stdout.setEncoding('utf8');
-      server.stdout.on('data', (chunk: string) => {
-        buffered += chunk;
-        for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
-          let message: Message;
-          try { message = JSON.parse(buffered.slice(0, end)); } catch { message = {}; }
-          buffered = buffered.slice(end + 1);
-          if (message.error && (message.id === 1 || message.id === 2)) reject(new Error(message.error.message ?? 'app-server error'));
-          else if (message.id === 1) {
-            write({ method: 'initialized', params: {} });
-            write({ id: 2, method: 'account/rateLimits/read', params: {} });
-            write({ id: 3, method: 'account/read', params: { refreshToken: false } });
-          } else if (message.id === 2 || message.id === 3) {
-            // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
-            answers.set(message.id, message.error ? null : message.result);
-            if (answers.size === 2) resolve([answers.get(2), answers.get(3)]);
-          }
-        }
-      });
-      write({ id: 1, method: 'initialize', params: INITIALIZE });
-    });
-    const email = usageRecord(usageRecord(account).account).email;
-    return { windows: codexLimitWindows(limits), account: typeof email === 'string' && email ? email : null };
-  } finally { server.kill('SIGTERM'); }
+  return readJsonRpc({
+    command, args: ['app-server'], initialize: INITIALIZE,
+    async exchange(peer) {
+      peer.notify('initialized', {});
+      // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
+      const [limits, account] = await Promise.all([
+        peer.request('account/rateLimits/read', {}),
+        peer.request('account/read', { refreshToken: false }).catch(() => null),
+      ]);
+      const email = usageRecord(usageRecord(account).account).email;
+      return { windows: codexLimitWindows(limits), account: typeof email === 'string' && email ? email : null };
+    },
+  });
 }
 
 /** Primary and secondary are positions, not lengths: each window says its own length. */

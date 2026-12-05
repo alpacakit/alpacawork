@@ -221,6 +221,43 @@
   56% { translate: 74px 64px; opacity: 1; }
   62%, 100% { translate: 80px 64px; opacity: 0; }
 }
+/* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
+   comes on at its step; a dot runs along each line in turn (::before) and the line stays lit behind it (::after, the
+   line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
+[data-roles-flow], [data-roles-flow-line]::before, [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
+[data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--color-bg); }
+[data-roles-flow-line]::before { content: ""; position: absolute; z-index: 1; width: 7px; height: 7px; border-radius: 9999px; background: var(--color-bg); }
+[data-roles-flow-way="down"]::before { left: -4px; }
+[data-roles-flow-way="up"]::before { left: -4px; }
+[data-roles-flow-way="right"]::before { top: -4px; }
+[data-roles-flow="1"] { animation-name: roles-flow-1; }
+[data-roles-flow-line="2"]::after { animation-name: roles-flow-2; }
+[data-roles-flow-line="2"]::before { animation-name: roles-flow-dot-2, roles-flow-run-2; }
+[data-roles-flow="3"] { animation-name: roles-flow-3; }
+[data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
+[data-roles-flow-line="4"]::before { animation-name: roles-flow-dot-4, roles-flow-run-4; }
+[data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
+[data-roles-flow-line="5"]::before { animation-name: roles-flow-dot-5, roles-flow-run-5; }
+[data-roles-flow-line="6"]::after { animation-name: roles-flow-6; }
+[data-roles-flow-line="6"]::before { animation-name: roles-flow-dot-6, roles-flow-run-6; }
+[data-roles-flow="7"] { animation-name: roles-flow-7; }
+@keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-3 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-4 { 0%, 31% { opacity: 0; } 33%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-5 { 0%, 41% { opacity: 0; } 43%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-6 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-7 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-2 { 0%, 5.5% { opacity: 0; } 6%, 16% { opacity: 1; } 16.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-run-2 { 0%, 6% { top: -4px; } 16%, 100% { top: calc(100% - 3px); } }
+@keyframes roles-flow-run-4 { 0%, 28% { left: -4px; } 33%, 100% { left: calc(100% - 3px); } }
+@keyframes roles-flow-run-5 { 0%, 33% { top: calc(100% - 3px); } 43%, 100% { top: -4px; } }
+@keyframes roles-flow-run-6 { 0%, 43% { left: -4px; } 48%, 100% { left: calc(100% - 3px); } }
 @media (prefers-reduced-motion: reduce) {
   [data-guide-phone-swipe] * { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
+  [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
+  [data-roles-flow-line]::before { animation: none !important; opacity: 0; }
 }
