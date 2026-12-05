@@ -337,7 +337,7 @@
       "answerTo": "Question: {{question}}",
       "between": "From {{from}} to {{to}}",
       "carriedOn": {
-        "limit": "a limit",
+        "error": "an error",
         "next": "Stopped on {{reason}}; the next AI in the stack took over",
         "to": "Stopped on {{reason}}; {{next}} took over"
       },

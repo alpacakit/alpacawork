@@ -319,7 +319,7 @@
       "answerTo": "質問: {{question}}",
       "between": "{{from}}から{{to}}へ",
       "carriedOn": {
-        "limit": "上限",
+        "error": "エラー",
         "next": "{{reason}}で止まったため、並び順で次の AI に引き継ぎました",
         "to": "{{reason}}で止まったため、{{next}} に引き継ぎました"
       },

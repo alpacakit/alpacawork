@@ -221,6 +221,9 @@ function claudeRateLimitInfo(row: Record<string, unknown>, rejected: Record<stri
     ? { rateLimitType: rejected.rateLimitType, resetsAt: info.resetsAt ?? rejected.resetsAt } : info;
 }
 
+const claudeErrorText = (apiError: unknown) =>
+  typeof apiError === 'string' && apiError ? `Claude reported an error: ${apiError.slice(0, 200)}` : 'Claude reported an error';
+
 /** Combine the assistant's error and a result already matched to it by the reader. */
 function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | undefined): RunFailure | undefined {
   if (!next || !next.cause && previous?.cause) return previous;
@@ -235,7 +238,7 @@ export const claudeAdapter: AgentAdapter = {
   skillCatalogContext: input => catalogContext('claude', input),
   read(invocation, folder, exit, collect) {
     let completion: { result: string; is_error: boolean } | null = null;
-    let usage: AgentUsage | null = null, failure: RunFailure | undefined;
+    let usage: AgentUsage | null = null, failure: RunFailure | undefined, turnCompleted = false;
     let rejected: Record<string, unknown> = {};
     let assistantError: { apiError: unknown; rateLimitType: unknown } | undefined;
     const tools = new ToolResults(), compaction = new ClaudeCompaction(invocation.compaction);
@@ -265,13 +268,14 @@ export const claudeAdapter: AgentAdapter = {
         const message = diagnosticMessage(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
           .map(part => object(part).text).join('\n') : undefined);
         const limit = claudeLimit(row.api_error, info);
-        failure = limit ? { ...limit, message: message ?? 'Claude usage limit reached' } : message ? { message } : undefined;
+        // An API error is the AI's own failure even when it carries no text.
+        failure = limit ? { ...limit, message: message ?? 'Claude usage limit reached' } : { message: message ?? claudeErrorText(row.api_error) };
       }
       if (row.type !== 'result') return;
       usage = claudeUsage(row.modelUsage);
       if (typeof row.is_error !== 'boolean') return;
       completion = typeof row.result === 'string' ? { result: row.result, is_error: row.is_error } : null;
-      if (!row.is_error) failure = undefined;
+      if (!row.is_error) { failure = undefined; turnCompleted = true; }
       else {
         const info = claudeRateLimitInfo(row, rejected);
         // An unqualified failed result can close the assistant error. Explicit codes or windows can identify a different one.
@@ -281,7 +285,8 @@ export const claudeAdapter: AgentAdapter = {
         const prior = sameError ? failure : undefined;
         const limit = claudeLimit(row.api_error, { ...info, rateLimitType: info.rateLimitType ?? (sameError ? assistantError?.rateLimitType : undefined) });
         const message = diagnosticMessage(row.result);
-        const next = limit ? { ...limit, message: message ?? prior?.message ?? 'Claude usage limit reached' } : message ? { message } : undefined;
+        const next = limit ? { ...limit, message: message ?? prior?.message ?? 'Claude usage limit reached' }
+          : { message: message ?? prior?.message ?? claudeErrorText(row.api_error) };
         failure = sameError ? mergeTurnFailure(prior, next) : next;
       }
       rejected = {};
@@ -292,7 +297,7 @@ export const claudeAdapter: AgentAdapter = {
     const usageEvidence = calls?.finish(usageScan?.rejection ?? null);
     const result = completion as { result: string; is_error: boolean } | null;
     const base = { session: invocation.session, usage, usageEvidence, compaction: compaction.outcome,
-      ...(!rejection && failure ? { failure, toolsSettled: tools.complete } : {}) };
+      ...(!rejection ? { toolsSettled: tools.complete, turnCompleted, ...failure ? { failure } : {} } : {}) };
     const text = result?.result;
     const tooLarge = text !== undefined && Buffer.byteLength(text) > RUN_RESULT_LIMIT;
     if (exit.code !== 0 || exit.signal !== null) return { ...base, outcome: { state: 'failed', reason: 'exit',

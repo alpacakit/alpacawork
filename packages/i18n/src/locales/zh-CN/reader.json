@@ -319,7 +319,7 @@
       "answerTo": "提问：{{question}}",
       "between": "{{from}} 发给 {{to}}",
       "carriedOn": {
-        "limit": "上限",
+        "error": "错误",
         "next": "因{{reason}}而停止，由列表中的下一个 AI 接手",
         "to": "因{{reason}}而停止，由 {{next}} 接手"
       },

@@ -100,6 +100,29 @@ test('Codex overload cannot hand off an unfinished tool', t => {
   }
 });
 
+test('any error the AI ends with goes to the next AI, unless a tool was cut off or alpacawork ended the Run', () => {
+  const failed = { code: 1, signal: null }, error = { message: 'Something broke' };
+  const observed = (fields: object) => ({ session: 'session', usage: null, compaction: null, toolsSettled: true,
+    outcome: { state: 'failed' as const, reason: 'exit' as const }, ...fields });
+  const cases = [
+    { name: 'an error without a known cause', observed: observed({ failure: error }), handoff: true },
+    { name: 'an exit code without an error message', observed: observed({}), handoff: true },
+    { name: 'a known limit', observed: observed({ failure: { ...error, cause: 'session_limit' } }), handoff: true, cause: 'session_limit' },
+    { name: 'a tool cut off', observed: observed({ failure: error, toolsSettled: false }), handoff: false },
+    { name: 'a process killed by a signal', observed: observed({ failure: error }), exit: { code: null, signal: 'SIGKILL' }, handoff: false },
+    { name: 'a launch failure', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'launch' }, handoff: false },
+    { name: 'the time limit', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'timeout' }, handoff: false },
+    { name: 'a clean exit without a reply or an error', observed: observed({ outcome: { state: 'failed', reason: 'output' } }),
+      exit: { code: 0, signal: null }, handoff: false },
+  ] as const;
+  for (const { name, observed, handoff, ...rest } of cases) {
+    const outcome = 'outcome' in rest ? rest.outcome : observed.outcome;
+    const end = readEnd({ observed, outcome, exit: 'exit' in rest ? rest.exit : failed, measured: true });
+    assert.equal(end.handoffSafe, handoff ? true : undefined, name);
+    assert.equal(end.availability?.cause, 'cause' in rest ? rest.cause : undefined, name);
+  }
+});
+
 test('adapter receipts preserve uncertainty, delayed taken and the existing single-attempt owner', t => {
   const f = fixture(t), stdin = new PassThrough();
   const channel = new AgentInputChannel<string>(stdin, adapters.codex.input), sent: string[] = [];

@@ -16,6 +16,7 @@ import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/messa
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { coordinatorLaunchFor } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { assignResponsible, currentTaskHash, currentTaskLog, seedFixtureTask } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { receipts, setup, until } from './runs-runtime.fixture.ts';
@@ -211,6 +212,43 @@ test('an exhausted owner gives the same request to another agent and the parent 
     assert.equal(row.recipient.profileKey, 'codex');
     assert.equal(receipts(h.root).filter(item => item.branch === 'agent').length, 3);
   } finally { await app.close(); }
+});
+
+test('a limit one task hits sends the coordinator and other tasks to the next AI from the start', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const parent = h.create('claude', { gate: h.gate('parent') });
+  await h.tick();
+  await h.waitState(parent, 'running');
+  const ask = async (title: string, plan: object) => {
+    const child = seedFixtureTask(h.root, h.taskId, title);
+    const placement = await assignResponsible(h.root, child, 'claude');
+    const admitted = await new TaskRequestService(h.root).request({ task: child.id, opId: randomUUID(), body: JSON.stringify(plan),
+      expectedTaskHash: currentTaskHash(h.root, child.id), expectedPlacementRevision: placement.revision },
+    { kind: 'placement', placementId: h.ownerPlacementId },
+    { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
+    return admitted.outcome.request.runId;
+  };
+  const limited = await ask('Limited work', { sessionLimit: true, fallbackGate: h.gate('fallback') });
+  await h.tick();
+  const importer = new RunEventImporter(h.store);
+  await until(() => { importer.pass([limited]); return h.store.get(limited)?.state === 'failed'; }, 'the task hits its limit');
+  assert.equal(h.store.get(limited)?.availability?.cause, 'session_limit');
+
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  assert.equal(coordinatorLaunchFor(h.store.connection, settings.config, randomUUID()).row?.agent, 'codex');
+  const other = await ask('Other work', { output: 'Other result' });
+  assert.equal(h.store.get(other)?.agent, 'claude');
+  await h.tick();
+  const started = h.store.get(other)!;
+  assert.equal(started.agent, 'codex');
+  assert.equal(started.state, 'running');
+  h.release('fallback');
 });
 
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {

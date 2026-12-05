@@ -12,6 +12,7 @@ import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from
 import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
+import { aiHolds, heldAi, holdFor, rowsToTry, type AiHold } from './ai-holds.js';
 
 /** Previous answers come from the conversation's stored Requests and Runs, never a provider transcript. */
 function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
@@ -110,10 +111,16 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
   return bindings;
 }
 
+/** The rows after this Run's own in its Request's order, with their positions, held AIs left out while others remain. */
+function laterRows(rows: readonly AiRow[], run: Pick<RunRecord, 'attempt'>, holds: readonly AiHold[]) {
+  const later = rows.map((row, attempt) => ({ attempt, row, agent: row.agent, values: row.values })).slice((run.attempt ?? 0) + 1);
+  return rowsToTry(later, holds).map(({ attempt, row }) => ({ attempt, row }));
+}
+
 /** Called only by the importer, in the transaction that commits the previous Run's terminal result. */
 export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord,
   end: EndObservation, attemptId: string): RuntimeRunRecord['id'] | undefined {
-  if (!end.availability || !end.handoffSafe || run.stop_requested || run.state !== 'running' ||
+  if (!end.handoffSafe || run.stop_requested || run.state !== 'running' ||
       end.finalResult.state === 'unreadable' || end.finalResult.state === 'too_large') return;
   const db = store.connection;
   const saved = db.prepare(`SELECT q.ai_stack,q.placement_revision,q.delivery_state,
@@ -124,8 +131,11 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   const settings = readAgentsSettings(store.root);
   if (!settings.ok) return;
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack));
+  // This Run's own failure is already committed with this transaction's end, so it holds its AI here too.
+  const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
+  const cause = end.availability?.cause ?? 'an error the AI reported';
   if (run.role === 'coordinator')
-    return reserveCoordinatorFallback(store, tx, run, settings.config, rows, end.availability.cause);
+    return reserveCoordinatorFallback(store, tx, run, settings.config, laterRows(rows, run, holds), cause);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
   const placement = tx.getPlacement(run.placementId);
   if (!placement?.active || placement.revision !== saved.placement_revision || queuedStart(store, tx, run).kind !== 'go') return;
@@ -134,11 +144,10 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
     JOIN runs r ON r.id=CAST(substr(json_extract(l.entry,'$.runId'),2) AS INTEGER)
     WHERE t.external_id=? AND r.request_id=? AND json_extract(l.entry,'$.toState') IN ('done','stopped','error')
     LIMIT 1`).get(run.task, run.requestId)) return;
-  const prompt = nextPrompt(db, run, end.availability.cause);
+  const prompt = nextPrompt(db, run, cause);
   if (prompt === undefined) return;
   const lane = tx.conversationRuns(run.placementId);
-  for (let attempt = (run.attempt ?? 0) + 1; attempt < rows.length; attempt++) {
-    const { agent, values } = rows[attempt]!;
+  for (const { attempt, row: { agent, values } } of laterRows(rows, run, holds)) {
     let prepared;
     try {
       prepared = launchSnapshot(settings.config, agent, 'start', run.launch.path, values);
@@ -167,7 +176,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
 
 /** The replacement owns the same Request and takes already-received inputs exactly once in its first prompt. */
 function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: CoordinatorRunRecord,
-  config: AgentsSettings, rows: readonly AiRow[], cause: string) {
+  config: AgentsSettings, rows: readonly { attempt: number; row: AiRow }[], cause: string) {
   const db = store.connection;
   if (!db.prepare('SELECT 1 FROM coordinator_conversations WHERE id=? AND cleared_at IS NULL').get(run.conversationId)) return;
   const input = coordinatorInput(db, run.requestId);
@@ -175,8 +184,7 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
   const prompt = prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
     [input, ...otherInputs], { run: run.id, cause });
   if (prompt === undefined) return;
-  for (let attempt = (run.attempt ?? 0) + 1; attempt < rows.length; attempt++) {
-    const row = rows[attempt]!;
+  for (const { attempt, row } of rows) {
     let next;
     try { next = coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values); }
     catch (error) {
@@ -188,4 +196,39 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
       agent: row.agent, resumes: null, session: assignedSession(next.launch, row.agent), cwd: run.cwd, launch: next.launch,
       conversationId: run.conversationId, message: run.message }, prompt).id;
   }
+}
+
+/**
+ * Before a queued Task Run starts, move it off an AI that another Run found at its limit, to the first AI after it in its
+ * Request's order that is not held, as the coordinator's next turn chooses. Called only by the scheduler, at launch.
+ */
+export function bindUnheldAi(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: RunRecord,
+  holds: readonly AiHold[]): RunRecord {
+  if (run.state !== 'queued' || !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
+  const db = store.connection;
+  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(run.id));
+  if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
+    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id))) return run;
+  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = run.attempt ?? 0;
+  const lane = tx.conversationRuns(run.placementId);
+  for (const { attempt, row } of laterRows(rows, run, holds)) {
+    if (heldAi(holds, row)) return run;
+    let prepared;
+    try { prepared = launchSnapshot(config, row.agent, 'start', run.launch.path, row.values); }
+    catch (error) {
+      if (error instanceof Problem) continue;
+      throw error;
+    }
+    if (prepared.ok === false || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
+    const launch = prepared.launch, session = assignedSession(launch, row.agent);
+    const bindings = rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
+    if (!bindings) continue;
+    const bound: RunRecord = { ...run, agent: row.agent, launch, session, resumes: null,
+      ...run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
+    tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)],
+      prompt: run.resumes ? newConversationText(saved.prompt) : undefined });
+    for (const binding of bindings) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
+    return bound;
+  }
+  return run;
 }

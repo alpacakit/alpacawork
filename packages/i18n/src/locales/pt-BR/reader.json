@@ -356,7 +356,7 @@
       "answerTo": "Pergunta: {{question}}",
       "between": "De {{from}} para {{to}}",
       "carriedOn": {
-        "limit": "um limite",
+        "error": "um erro",
         "next": "Parou por {{reason}}; a próxima IA da lista assumiu",
         "to": "Parou por {{reason}}; {{next}} assumiu"
       },
