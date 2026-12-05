@@ -17,21 +17,18 @@ import type { GuideStage } from "./guide-state";
  * How a step is chosen: the first entry of GUIDE, from the top, that is looked at and holds. A computer's entries come
  * in phases, in this order:
  * - `first`: the first step (or it shown again), before anything is written or sent;
- * - `now`: what the person has just done: a message the coordinator is still on, words waiting to be sent, a message
- *   just answered in the conversation itself;
+ * - `now`: what the person has just done: a message the coordinator is still on, words waiting to be sent;
  * - `turn`: the person's turn: what is open in the detail (a question, a report, a Task being worked on), then the rows
  *   awaiting them;
  * - `close`: while the server says a Task they pressed Done on since the guide began is finished and no words wait to
  *   be sent (`closing`), what is left to know;
- * - `work`: other work going on in the list;
- * - `idle`: nothing going on.
+ * - `work`: other work going on in the list.
  * A phone's come in one phase, `phone`: each is said once, and the guide is never over by being read.
- * Once `closing`, the `work` and `idle` phases are not looked at, so the guide is over when the close is read: then, and
+ * Once `closing`, the `work` phase is not looked at, so the guide is over when the close is read: then, and
  * only then, nothing holds while closing (nextStage). Otherwise, when nothing holds, nothing is shown and the guide waits.
  * The detail is explained the first time a Task is seen in it, before what is done there (`turn`). Words waiting to be
  * sent sit between a question's answer and the label (`turn`) and the rest of `turn`; an answer to a question open in the
- * detail is sent from its own step, which says where it goes; a message answered in the conversation, after the rows
- * awaiting the person.
+ * detail is sent from its own step, which says where it goes.
  *
  * What a step says is said once; the guide itself goes on until it is over. A step explains its part the first time it
  * is the step (`say`). When what it holds under comes round again, it says only what is going on now and what to do
@@ -116,8 +113,6 @@ export const PARTS = {
   detailOver: 'aside[data-reader-mode]:not([data-reader-mode="docked"])',
   /** Done, which accepts a report, once it can be pressed. */
   finish: "[data-task-done]:not(:disabled)",
-  /** The project's name at the top left, which opens the projects' menu. */
-  project: "[data-project-trigger]",
   /** Change state in the detail, where a Task (and the AI on it) is stopped. */
   taskState: "[data-task-state]:not(:disabled)",
   /** A label in that box, at its left end: the project or Task a message goes to. */
@@ -156,8 +151,6 @@ export type GuideFacts = {
   questions: number; results: number;
   /** Rows still being worked on or about to be, in the workspace (In progress, Not started, Waiting). */
   working: number;
-  /** Among them, rows not started with no AI put on them: nothing goes on there until the person says what to do. */
-  unowned: number;
   /** The input holds a label (a project's or a Task's). */
   labelled: boolean;
   /** The server says a Task the person pressed Done on since the guide began is finished (finishedHere). */
@@ -166,8 +159,6 @@ export type GuideFacts = {
   settling: boolean;
   /** The conversation with the coordinator holds messages (it has not been cleared). */
   talked: boolean;
-  /** The latest message to the coordinator was answered in the conversation itself, writing to no Task, unread. */
-  direct: boolean;
   /** A request went to the coordinator after the guide started. */
   sent: boolean;
   /** The conversation with the coordinator is open over the foot. */
@@ -193,6 +184,8 @@ export type GuideFacts = {
   seen: ReadonlySet<string>;
   /** The step whose balloon stands on this page now in its first words: said or not, it goes on in them while it holds. */
   standing: string | null;
+  /** A step just put away by "Got it" here whose facts have held ever since (justRead): not said again until they stop. */
+  justRead: string | null;
   /** Steps passed over while what they point at is not seen (`passable`). */
   skipped: ReadonlySet<string>;
 };
@@ -204,7 +197,7 @@ export type GuideFacts = {
 export type GuideRole = "coordinator" | "owner" | "sent";
 
 /** Where a step belongs in the order steps are chosen in (see the top). */
-export type GuidePhase = "first" | "now" | "turn" | "close" | "work" | "idle" | "phone";
+export type GuidePhase = "first" | "now" | "turn" | "close" | "work" | "phone";
 
 /** The kinds of screen with a guide of their own: a computer's (a wide screen), and a phone's (a narrow one, touched). */
 export type GuideScreen = "computer" | "phone";
@@ -225,7 +218,7 @@ export const shownAgainAt = (t: TFunction) => ({ settings: t("chrome:appBar.sett
 export const SCREENS: Record<GuideScreen, { phases: readonly GuidePhase[]; starts: (at: GuideOpening) => boolean; closed: (t: TFunction) => string }> = {
   // A new person's first look: on the welcome, with no Task in the whole workspace (not someone with work elsewhere
   // opening an empty project). Shown again from settings.
-  computer: { phases: ["first", "now", "turn", "close", "work", "idle"], starts: at => at.welcome && at.tasks === 0,
+  computer: { phases: ["first", "now", "turn", "close", "work"], starts: at => at.welcome && at.tasks === 0,
     closed: t => t("tree:guide.closed", shownAgainAt(t)) },
   // The first look on a phone, whatever was done on a computer.
   phone: { phases: ["phone"], starts: at => at.screen === "phone", closed: t => t("tree:guide.closedPhone") },
@@ -306,8 +299,9 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: "detail", phase: "turn", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading && !f.drafting,
     say: t => t("tree:guide.say.detail") },
   // A question open in the detail with its answer in the input (a choice picked, or words written): the send button,
-  // and where the answer goes. Above the question's own step, which said how to answer.
-  { id: "send-answer", phase: "turn", turn: true, part: "send", clear: ["input", "panel", "detail"], side: "top", align: "end",
+  // and where the answer goes. Above the question's own step, which said how to answer. Right over the button, over an
+  // open conversation's foot too, so its arrow lands on the button rather than on the conversation's top.
+  { id: "send-answer", phase: "turn", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
     when: f => openTurn(f, "question") && f.drafting, roles: "sent",
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   // A question open in the detail, until its answer is sent: right beside the questions' box, over the detail's margin;
@@ -342,25 +336,14 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "result", phase: "turn", turn: true, part: "resultRow", side: "bottom", when: f => f.results > 0 && f.open !== "result",
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
-  // A message just answered in the conversation itself, with no Task for it: where its reply is, while the
-  // conversation is folded (opened, the reply is there to read, and the step is done). Said once: after it, the
-  // input is where the guide goes on.
-  { id: "direct", phase: "now", passable: true, part: "coordinator", side: "top", align: "start", when: f => f.direct && !f.conversationOpen,
-    say: t => t("tree:guide.say.direct") },
   // The close: the conversation with the coordinator is for throwing away (what is to be kept goes into a Task;
-  // pointed at by its button folded, by Clear conversation open, and done once cleared); where another repository is
-  // taken on; and where settings hold the steps to answering from a phone (installing the app is asked as setup ends).
+  // pointed at by its button folded, by Clear conversation open, and done once cleared); and where settings hold the steps to answering from a phone (installing the app is asked as setup ends).
   { id: "conversation", phase: "close", passable: true, part: "conversation", ...AT_CONVERSATION, next: true, when: f => f.talked,
     say: t => t("tree:guide.say.conversation", { clear: t("ui:coordinatorCard.clear") }) },
-  { id: "another-repository", phase: "close", passable: true, part: "project", side: "right", align: "start", next: true, when: () => true,
-    say: t => t("tree:guide.say.anotherRepository", { create: t("chrome:projects.new") }) },
   { id: "phone", phase: "close", passable: true, part: "settings", side: "bottom", align: "end", next: true, picture: "phone-swipe",
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
-  // Other work: a Task left with no AI on it waits for the person, nothing there is the AI's yet.
-  { id: "unassigned", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.unowned === f.working,
-    say: t => t("tree:guide.say.unassigned"), again: t => t("tree:guide.say.unassigned") },
   // Once the Task is explained, its row is to be opened, while no Task is seen in the detail and the detail has not
   // been explained yet (opened some other way). Said once: opened (or pushed aside by the person's turn), the detail's
   // step goes on from it.
@@ -368,12 +351,6 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.openRow") },
   { id: "working", phase: "work", part: "workingRow", side: "bottom", next: true, when: f => f.working > 0, roles: "owner",
     say: t => t("tree:guide.say.working", { section: turnSection(t) }), again: t => t("tree:guide.again.working", { section: turnSection(t) }) },
-  // Nothing going on and nothing written: a request is to be written, with the request to try the whole flow with (as
-  // on the first step). Not while what the person just sent or finished is on its way: the screen says so itself, and
-  // what follows it is said next.
-  { id: "send-again", phase: "idle", part: "input", ...AT_INPUT, align: "end", when: f => !f.drafting && !f.busy && !f.settling,
-    action: { label: t => t("tree:guide.tryExample"), run: t => exampleInDraft(t("tree:guide.example")) },
-    say: t => t("tree:guide.say.sendAgain"), again: t => t("tree:guide.say.sendAgain") },
   // A phone: a question or a report open in its sheet, the first time: its grip sets its height, shown by the sheet
   // growing and coming back; then what a swipe of the card does, shown by the card going right and left. The swipe's
   // stands over the buttons, clear of the input, the conversation's button, what closes the sheet and a question's
@@ -399,7 +376,7 @@ export const GUIDE: readonly GuideEntry[] = [
  * nothing going on.
  */
 const looked = (phase: GuidePhase, f: GuideFacts) => SCREENS[f.screen].phases.includes(phase)
-  && (phase === "close" ? closing(f) : phase === "work" || phase === "idle" ? !closing(f) : true);
+  && (phase === "close" ? closing(f) : phase === "work" ? !closing(f) : true);
 
 /**
  * The steps of a screen's guide still to be said, by what it keeps (`seen`): those not said yet, and those with words
@@ -446,9 +423,18 @@ export const heldOnly = (entry: GuideEntry | null, facts: GuideFacts) => !!entry
 
 function chosen(facts: GuideFacts): GuideEntry | null {
   const again = !closing(facts);
-  const holding = GUIDE.filter(entry => looked(entry.phase, facts) && (!saidBefore(entry, facts) || again && !!entry.again) && entry.when(facts) === true);
+  const holding = GUIDE.filter(entry => looked(entry.phase, facts) && (!saidBefore(entry, facts) || again && !!entry.again && entry.id !== facts.justRead) && entry.when(facts) === true);
   return holding.find(entry => !facts.skipped.has(entry.id)) ?? holding[0] ?? null;
 }
+
+/**
+ * The step "Got it" was just pressed on here (the one standing, now said), or the one it was before (`before`), while
+ * its facts still hold: its words for coming round again would only repeat what was just read, so they wait until its
+ * facts stop holding (the coordinator done with what was sent, say) and hold anew.
+ */
+export const justRead = (facts: GuideFacts, before: string | null) => [facts.standing, before]
+  .map(id => GUIDE.find(entry => entry.id === id))
+  .find(entry => !!entry?.next && facts.seen.has(entry.id) && entry.when(facts) === true)?.id ?? null;
 
 /** Whether a step waits for a press of its own: "Got it", or what it offers to do. */
 export const hasButton = (entry: GuideEntry) => !!entry.next || !!entry.action;

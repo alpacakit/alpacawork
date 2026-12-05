@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
-import { useEveryTaskIndex, useListPlace, usePeople, useWorkspaceInfo } from "@/data/queries";
+import { useEveryTaskIndex, useListPlace, useWorkspaceInfo } from "@/data/queries";
 import { ApiError } from "@/data/client";
 import { api } from "@/data/resources";
-import { beforeWork } from "@/domain/before-work";
-import { crewOf } from "@/domain/people";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
@@ -24,7 +22,7 @@ import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
+import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, justRead, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
   type GuideRead, type GuideScreen } from "./guide-definition";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
@@ -32,8 +30,8 @@ const NO_TASKS: readonly string[] = [];
 /** A message of the conversation not answered yet: waiting its turn, being handed over, or being worked on. */
 const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
 
-/** What the guide reads of one message of the conversation: what its answer wrote on Tasks once it ended, and whether its answer has been read. */
-export type CoordinatorTurn = { id: string; at: string; status: string; result?: { writes: readonly unknown[] } | null; seen?: boolean };
+/** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
+export type CoordinatorTurn = { id: string; at: string; status: string };
 
 /**
  * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
@@ -41,19 +39,15 @@ export type CoordinatorTurn = { id: string; at: string; status: string; result?:
  * - `sent`: a message is in the conversation from after `since` (the guide's start), or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
  *   one more alike);
- * - `talked`: the conversation holds messages;
- * - `direct`: nothing is under way and the latest message was answered there, its answer writing to no Task and not
- *   read yet (read with the conversation open, there is nothing to point at).
+ * - `talked`: the conversation holds messages.
  */
 export function coordinatorFacts({ since, turns, sending }: {
   since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[];
-}): Pick<GuideFacts, "sent" | "busy" | "talked" | "direct"> {
+}): Pick<GuideFacts, "sent" | "busy" | "talked"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
-  const latest = turns.at(-1);
   return {
     sent: since !== null && (sending.length > 0 || turns.some(turn => Date.parse(turn.at) >= since)),
     busy, talked: turns.length > 0,
-    direct: !busy && latest?.status === "succeeded" && !!latest.result && latest.result.writes.length === 0 && !latest.seen,
   };
 }
 
@@ -223,13 +217,6 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const awaited = awaiting(rows, index.byId, submitted, selected);
   const { questions, results } = awaited;
   let { open } = awaited;
-  let unowned = 0;
-  const people = usePeople();
-  for (const row of rows) {
-    const task = index.byId.get(row.taskId);
-    // A row not started with no AI on it (as its History says it): the guide never calls it the AI's.
-    if (row.section === "todo" && task && beforeWork(task, !!crewOf(task.id, people).responsible) === "unassigned") unowned++;
-  }
   const working = (home?.doing ?? 0) + (home?.todo ?? 0) + (home?.awaited ?? 0);
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
@@ -265,13 +252,15 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const settling = rows.some(row => { const task = row.section === "review" ? index.byId.get(row.taskId) : undefined; return !!task && finishing(task); });
   // The step standing on this page in its first words, as it was last chosen: it goes on in them while it holds.
   const standing = useRef<string | null>(null);
-  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, unowned, ...coordinator, soon, conversationOpen, labelled, drafting, reading: selected !== null, open,
-    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current };
+  const read = useRef<string | null>(null);
+  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, ...coordinator, soon, conversationOpen, labelled, drafting, reading: selected !== null, open,
+    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current, justRead: null };
+  facts.justRead = justRead(facts, read.current);
   // Until the conversation is read, what the coordinator has and what the input holds are not known: no step is chosen.
   const ready = useConversation(state => state.conversation !== null);
   const entry = ready ? guideEntry(facts) : null;
   const again = !!entry && saidBefore(entry, facts);
-  if (ready) standing.current = entry && !again ? entry.id : null;
+  if (ready) { standing.current = entry && !again ? entry.id : null; read.current = facts.justRead; }
   return { entry, again, held: heldOnly(entry, facts), facts, fresh, ready };
 }
 
