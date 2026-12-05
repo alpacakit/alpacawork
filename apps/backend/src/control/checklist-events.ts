@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -83,7 +84,7 @@ export function checklistView(events: readonly ChecklistEvent[], runs: readonly 
     return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
   }));
   const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
-    modelId: run.launch.values.model?.trim() || null, effort: run.launch.values.effort?.trim() || null }]));
+    ...launchModelAndEffort(run.launch) }]));
   return { summary: checklistSummary(items), groups, senders };
 }
 

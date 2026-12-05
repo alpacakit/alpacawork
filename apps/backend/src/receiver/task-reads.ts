@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
@@ -269,8 +270,7 @@ function historyCrew(bundle: TaskBundle, oldest: string, newest: string): Histor
     for (const run of bundle.runs) {
       let list = byPlacement.get(run.placementId);
       if (!list) { list = []; byPlacement.set(run.placementId, list); }
-      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
-        effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at });
+      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, ...launchModelAndEffort(run.launch), at: run.started_at ?? run.created_at });
     }
     for (const list of byPlacement.values()) list.sort((a, b) => a.at.localeCompare(b.at));
     index = byPlacement;

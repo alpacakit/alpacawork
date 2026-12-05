@@ -20,13 +20,15 @@ import { placeAgentReceiptSchema, setResponsibleReceiptSchema, releaseAgentRecei
   type PlaceAgentInput, type SetResponsibleInput, type ReleaseAgentInput,
   type PlaceMemberInput, type ReleaseMemberInput } from '@alpacawork/contract/control';
 
+type PlacementLaunch = { adapter: string; values: Selection };
+
 /** What one write gives a command: the placements, and the records of their changes on the Task. */
 type Write = {
   store: PlacementStore;
   take(logId: string, input: DecisionOptions, actorRun?: string, worker?: string): boolean;
   /** Records a placement change on the Task by the command's actor; returns the record's ID. */
   record(kind: 'responsible_changed' | 'placement_changed', placement: PlacementRecord,
-    effect: 'responsible' | 'member' | 'released', launchValues?: Selection, prefix?: AiStackPrefix, reason?: ActionReason): string;
+    effect: 'responsible' | 'member' | 'released', launch?: PlacementLaunch, prefix?: AiStackPrefix, reason?: ActionReason): string;
   /** A replaced or handed-over responsible: a Task at work tells its new one, caused by the record `logId`. */
   handover(logId: string): void;
 };
@@ -34,7 +36,7 @@ type Write = {
 export class PlacementCommands {
   private readonly transition = new TaskTransition();
   constructor(readonly root: string) {}
-  private requireProfile(requested: string | undefined, selected: Selection = {}, prefix?: AiStackPrefix): string {
+  private requireProfile(requested: string | undefined, selected: Selection = {}, prefix?: AiStackPrefix) {
     const settings = readAgentsSettings(this.root);
     if (!settings.ok) throw settings.error;
     const rows = prefix ? aiRows(settings.config, prefix) : defaultAiStack(settings.config);
@@ -43,8 +45,8 @@ export class PlacementCommands {
     if (key === undefined || !Object.hasOwn(settings.config.agents, key))
       throw new Problem(PROBLEM_CODE.invalidInput, 'Responsible placement requires a configured launch profile', undefined,
         { reason: { kind: 'responsible_placement_requires_configured_launch_profile' }, issues: [{ path: 'profile', code: 'unknown_profile', message: 'A configured launch profile is required' }] });
-    validateAgentSelection(settings.config, key, selected);
-    return key;
+    const adapter = validateAgentSelection(settings.config, key, selected);
+    return { profileKey: key, launch: { adapter, values: selected } };
   }
   /** One write about the active task `id` at `expectedTaskHash`, recorded as `actor`. */
   private async write<T>(id: string, expectedTaskHash: string, actor: TaskActor,
@@ -61,7 +63,7 @@ export class PlacementCommands {
       if (task.hash !== expectedTaskHash)
         throw new Problem(PROBLEM_CODE.conflict, 'Task changed; reload before retrying', { hash: task.hash }, { reason: { kind: 'task_changed' } });
       const store = new PlacementStore(this.root, false, db);
-      const record: Write['record'] = (kind, placement, effect, launchValues, prefix, reason) => {
+      const record: Write['record'] = (kind, placement, effect, launch, prefix, reason) => {
         if (prefix) db.prepare('UPDATE placements SET ai_prefix=? WHERE id=?').run(JSON.stringify(prefix), placement.id);
         // After the Task's last record, so its log keeps its order.
         const latestAt = task.meta.log.reduce((latest, entry) => Math.max(latest, Date.parse(entry.at)), 0);
@@ -70,7 +72,7 @@ export class PlacementCommands {
           at: new Date(Math.max(Date.now(), latestAt + 1)).toISOString(),
           title: null, description: null, actor, fromState: null, toState: null,
           placementId: placement.id, placementRevision: placement.revision, placementEffect: effect, ...(reason && { reason }),
-          ...(launchValues === undefined ? {} : { launchValues: { ...launchValues } }) });
+          ...(launch && { launchAdapter: launch.adapter, launchValues: { ...launch.values } }) });
         return logId;
       };
       const handover = (logId: string) => {
@@ -98,15 +100,15 @@ export class PlacementCommands {
   placeNewResponsible(input: PlaceAgentInput & PlacementOptions, actor: TaskActor) {
     return this.write(input.taskId, input.expectedTaskHash, actor, ({ store, record, handover }) => {
       const placed = placementReason(input, actor, { given: givesLaunchValues(input), asked: true });
-      const profileKey = this.requireProfile(input.profileKey, input.selected, input.aiStack);
+      const { profileKey, launch } = this.requireProfile(input.profileKey, input.selected, input.aiStack);
       return placeAgentReceiptSchema.parse(input.replacePlacementId === undefined
         ? { ...store.createAndPlace({ taskId: input.taskId,
           profileKey, responsible: true }, result =>
-          record('responsible_changed', result.placement, 'responsible', input.selected ?? {}, input.aiStack, placed && { placed })), previousPlacement: null }
+          record('responsible_changed', result.placement, 'responsible', launch, input.aiStack, placed && { placed })), previousPlacement: null }
         : store.createAndReplaceResponsible({ taskId: input.taskId,
           profileKey, replacePlacementId: input.replacePlacementId,
           expectedPlacementRevision: input.expectedPlacementRevision! }, result =>
-          handover(record('responsible_changed', result.placement, 'responsible', input.selected ?? {}, input.aiStack, placed && { placed }))));
+          handover(record('responsible_changed', result.placement, 'responsible', launch, input.aiStack, placed && { placed }))));
     });
   }
   setResponsible(input: SetResponsibleInput & PlacementOptions, actor: TaskActor) {
@@ -135,15 +137,15 @@ export class PlacementCommands {
   placeMember(input: PlaceMemberInput & PlacementOptions, actor: TaskActor) {
     return this.withResponsibleAt(input, actor, ({ store, record }) => {
       const placed = placementReason(input, actor, { given: givesLaunchValues(input), asked: true });
-      const profileKey = this.requireProfile(input.profileKey, input.selected, input.aiStack);
+      const { profileKey, launch } = this.requireProfile(input.profileKey, input.selected, input.aiStack);
       if (input.agentId === undefined)
         return placeMemberReceiptSchema.parse(store.createAndPlace({ taskId: input.taskId,
           profileKey, responsible: false }, result =>
-          record('placement_changed', result.placement, 'member', input.selected ?? {}, input.aiStack, placed && { placed })));
+          record('placement_changed', result.placement, 'member', launch, input.aiStack, placed && { placed })));
       const agent = store.agents().find(item => item.id === input.agentId);
       if (!agent) throw new Problem(PROBLEM_CODE.notFound, 'Agent does not exist', undefined, { reason: { kind: 'agent_does_not_exist' } });
       const placement = store.place({ taskId: input.taskId, agentId: agent.id,
-        profileKey, responsible: false }, result => record('placement_changed', result, 'member', input.selected ?? {}, input.aiStack, placed && { placed }));
+        profileKey, responsible: false }, result => record('placement_changed', result, 'member', launch, input.aiStack, placed && { placed }));
       return placeMemberReceiptSchema.parse({ agent, placement });
     });
   }

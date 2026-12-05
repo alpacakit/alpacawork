@@ -820,15 +820,26 @@ const endInside = (items: HTMLElement[]) => {
 };
 
 /**
- * The id of a reveal: an item's new part shown from its foot down as the item under it makes room. It moves a clip, not
- * a height: nothing is laid out again on the way, though each frame is drawn on the main thread, not by the compositor.
- * A frame the main thread is late with shows the glides (on the compositor) ahead of the clip, and the room they made
- * drawn empty for that frame. Opening the clip a frame early instead draws the new rows over the old ones' words.
+ * The id of a reveal: an item's foot drawn where it stood as the item under it moves, from there to where it now stands.
+ * Grown, its new part shows from its foot down as the item under it makes room; shrunk, its ground (below) is drawn on
+ * past its foot until the item under it has closed up. Neither moves a height, so nothing is laid out again on the way.
+ * A clip is drawn on the main thread, not by the compositor: a frame the main thread is late with shows the glides (on
+ * the compositor) ahead of the foot, and the room they made drawn empty for that frame. Opening the clip a frame early
+ * instead draws the new rows over the old ones' words. A shrunk ground's foot moves as the glides do (a transform).
  */
 const REVEAL = "list-reveal";
-/** How much of an item's foot its reveal hides now, as drawn (its clip is `inset(top sides foot)`). */
-const clipped = (item: HTMLElement) => {
-  const inset = /inset\(([^)]*)\)/.exec(getComputedStyle(item).clipPath)?.[1]?.split(/\s+/);
+/**
+ * What an item's height is drawn in: the ground it stands on (`data-motion-ground`, a box with a background of its own
+ * inside the item's room), or the item itself. A ground's foot is what is seen moving, so it is that foot which keeps
+ * its distance from the item under it, rather than the item's room under the ground (which would let the ground's new
+ * part show at once over that room, and its old foot go at once when it shrinks). A ground draws nothing past its sides.
+ */
+const groundOf = (item: HTMLElement) => item.querySelector<HTMLElement>(":scope > [data-motion-ground]");
+/** How far an item's drawn foot stands above where it is (its clip `inset(top sides foot …)`), or below it (a ground drawn on past it, `footUnder`), now. */
+const footOff = (box: HTMLElement) => {
+  const style = getComputedStyle(box);
+  if (box.dataset.motionFoot) return -(Number(box.dataset.motionFoot) + (Number(/matrix\(([^)]*)\)/.exec(style.transform)?.[1]?.split(",")[5]) || 0));
+  const inset = /inset\(([^)]*)\)/.exec(style.clipPath)?.[1]?.split(" round")[0]?.trim().split(/\s+/);
   return inset ? Number.parseFloat(inset[inset.length >= 3 ? 2 : 0]!) || 0 : 0;
 };
 /**
@@ -838,18 +849,58 @@ const clipped = (item: HTMLElement) => {
  */
 const REVEAL_ROOM = 24;
 /**
- * A reveal's frames, or none when nothing is hidden. Over a move's progress p (the glides' step and curve), the item's
- * foot is drawn `closing * (1 - p) - gap` past the top of the item under it: `closing` is how much further the item is
- * drawn down than that one at the start, and `gap` how far apart the two stand once still. That much of its new part
- * (`grown`, at most) is hidden, and the rest shows.
+ * A reveal's frames, or none when the foot is drawn where it stands. Over a move's progress p (the glides' step and
+ * curve), the item under it is drawn `closing * (1 - p)` further from where it stands than the item is, and `gap` is how
+ * far apart the two stand once still (items arriving between them). The foot is drawn as far off where it stands, the
+ * same way, less that gap and at most by what the item `changed` (grew, or shrank when negative), so a grown one's new
+ * part shows only past what arrived under it. A shrunk one with anything arrived under it is drawn where it stands at
+ * once: what arrived shows there at once, so there is no room for its old foot. `draw` makes the frame for a foot
+ * drawn that far off.
  */
-function revealFrames(closing: number, gap: number, grown: number): Keyframe[] | null {
-  const hidden = (p: number) => Math.min(grown, Math.max(0, closing * (1 - p) - gap));
-  if (hidden(0) < 1) return null;
-  // Where the hidden part stops being all of the new part and where it reaches none, between which it shrinks evenly.
-  const turns = closing > 0 ? [1 - (gap + grown) / closing, 1 - gap / closing] : [];
+function revealFrames(closing: number, gap: number, changed: number, draw: (off: number) => Keyframe): Keyframe[] | null {
+  if (changed < 0 && gap >= 1) return null;
+  const way = Math.sign(changed) * closing, most = Math.abs(changed);
+  const off = (p: number) => Math.min(most, Math.max(0, way * (1 - p) - gap));
+  if (off(0) < 1) return null;
+  // Where the foot stops being off by all it changed and where it reaches none, between which it closes evenly.
+  const turns = way > 0 ? [1 - (gap + most) / way, 1 - gap / way] : [];
   const offsets = [...new Set([0, ...turns.filter(at => at > 0 && at < 1), 1])].sort((a, b) => a - b);
-  return offsets.map(offset => ({ offset, clipPath: `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px ${hidden(offset)}px -${REVEAL_ROOM}px)` }));
+  return offsets.map(offset => ({ offset, ...draw(off(offset)) }));
+}
+/**
+ * How a foot drawn `off` from where it stands is drawn. Grown, the new part under it is clipped: an item's past where
+ * it reaches (REVEAL_ROOM), a ground's at its sides, its corners rounded as its own are. Shrunk, a ground is drawn on
+ * past its foot by a block of its colour under it (`footUnder`), moved that much lower.
+ */
+function footDrawn(box: HTMLElement, ground: boolean, changed: number): (off: number) => Keyframe {
+  if (changed < 0) return off => ({ transform: `translateY(${off + changed}px)` });
+  if (!ground) return off => ({ clipPath: `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px ${off}px -${REVEAL_ROOM}px)` });
+  const style = getComputedStyle(box);
+  return off => ({ clipPath: `inset(-${REVEAL_ROOM}px 0px ${off}px 0px round 0px 0px ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius})` });
+}
+/**
+ * A ground drawn on past its foot as it shrinks: a block of its colour, under it and behind it in the item, reaching
+ * `by` px past its foot, its foot's corners rounded as the ground's are. It moves up behind the ground (a transform,
+ * as the items under it do) inside a still room cut to the ground and the `by` px under it, so however far the ground
+ * shrank it never shows above the ground. Both are taken away when its move ends or is taken over. Returns the block
+ * that moves; none in an item it cannot stand in (one not positioned).
+ */
+function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
+  if (getComputedStyle(item).position === "static") return null;
+  const style = getComputedStyle(ground), at = ground.getBoundingClientRect(), from = item.getBoundingClientRect();
+  // It starts inside the ground's rounded foot, so no corner of the ground shows a notch over it.
+  const round = Math.max(Number.parseFloat(style.borderBottomLeftRadius) || 0, Number.parseFloat(style.borderBottomRightRadius) || 0);
+  const room = document.createElement("div"), foot = document.createElement("div");
+  room.setAttribute("aria-hidden", "true");
+  room.dataset.motionFootRoom = "";
+  Object.assign(room.style, { position: "absolute", left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`,
+    height: `${at.height + by}px`, overflow: "clip", borderRadius: `${style.borderTopLeftRadius} ${style.borderTopRightRadius} ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}`, pointerEvents: "none" });
+  foot.dataset.motionFoot = String(by);
+  Object.assign(foot.style, { position: "absolute", left: "0px", right: "0px", top: `${at.height - round}px`, height: `${by + round}px`,
+    background: style.backgroundColor, borderRadius: `0 0 ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}` });
+  room.append(foot);
+  item.insertBefore(room, ground);
+  return foot;
 }
 /** The boxes whose height moves by itself inside `at` now: a height transition, or an animation that draws one. */
 const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).filter(each => each.playState === "running"
@@ -917,6 +968,8 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
 function pictureOf(item: HTMLElement): HTMLElement {
   const copy = item.cloneNode(true) as HTMLElement;
   for (const each of [copy, ...copy.querySelectorAll("[id]")]) each.removeAttribute("id");
+  // A ground's foot drawn on past it is no part of the item (its move does not come with the copy).
+  for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
   return copy;
 }
 /** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
@@ -924,7 +977,7 @@ function pictureOf(item: HTMLElement): HTMLElement {
 type Painted = { frame: number; was: Map<string, Spot> | null; width: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
-type Reveal = { item: HTMLElement; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
+type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
 /** A list's change, as its `news` reads it: whether the list has settled, and the items that were there before it. */
 type ListChange = { settled: boolean; stayed: HTMLElement[] };
 
@@ -938,9 +991,11 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * clock, so one move is seen when another change comes while it goes. Every change starts from what the last painted
  * frame showed: changes drawn before a frame is painted all start from the frame before, so none starts from places no
  * frame showed. A move starts from rest and settles long (ease-move); a fade runs on ease-out, to its end. An item that is
- * taller than it was drawn (one arriving grew from nothing) shows its new part
- * only where the first item under it that was there has gone by, on the glides' step and curve, so no new words are
- * drawn over old ones however many items arrive or grow at once. A change is each change of `deps`, and each change
+ * taller than it was drawn (one arriving grew from nothing) shows its new part as the first item under it that was
+ * there moves, on the glides' step and curve, its foot keeping the distance it stood from that item, so no new words are
+ * drawn over old ones however many items arrive or grow at once. An item standing on a ground of its own
+ * (`data-motion-ground`) moves that ground's foot so: grown or shrunk, the ground's edge and the item under it move as
+ * one. A change is each change of `deps`, and each change
  * drawn into the list that adds or takes away an item or redraws one at another height than a box inside it moved it
  * by itself (a row appearing at its top, a row's words growing): either is measured and moves alike. A height moving
  * by itself (a disclosure opening) or the window resizing is taken quietly, as no move. Only a list that asks for it
@@ -1015,7 +1070,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // One whose item and the item under it land where they did goes on with their moves.
     const hiding = new Map<string, number>(), revealsOn = new Map<string, Reveal & { started: Animation["startTime"] }>();
     for (const [key, reveal] of reveals) {
-      for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, clipped(reveal.item));
+      const off = reveal.animation.playState === "finished" ? 0 : footOff(reveal.box);
+      for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, off);
       if (reveal.animation.playState !== "finished") revealsOn.set(key, { ...reveal, started: reveal.animation.startTime });
     }
     for (const { animation } of reveals.values()) animation.cancel();
@@ -1071,7 +1127,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const plan = () => {
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];
       const leaving: [HTMLElement, Spot][] = [];
-      const grow = (item: HTMLElement, by: number) => { if (by >= 1 && by < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
+      // Grown, it shows its new part as the items under it make room; shrunk, its ground (if any) closes up with them.
+      const grow = (item: HTMLElement, by: number) => { if ((by >= 1 || (by <= -1 && groundOf(item))) && Math.abs(by) < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
       for (const item of items) {
         // Its place and the part of a move it was drawn off by, both under the key it came from.
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
@@ -1085,7 +1142,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
             glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
           else if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
         }
-        // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other.
+        // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other;
+        // shorter, its ground's foot goes up with them.
         if (!stuck && seen(to.top)) grow(item, to.height - (from.height - (hidden.get(key) ?? 0)));
       }
       return { arriving, glides, grows, leaving };
@@ -1122,13 +1180,19 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // On one clock with the move it comes in with, unless the item under it moves on another.
       const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
       const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
-      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown);
-      if (!frames) continue;
+      // Shrunk, what moves is the ground's foot drawn on past it; one going on keeps the foot it had.
+      const ground = groundOf(item), shrunk = goesOn ? goesOn.shrunk : Math.max(0, -grown);
+      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, footDrawn(ground ?? item, ground !== null, grown));
+      const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
+      if (!frames || !box) continue;
       const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
-      const animation = item.animate(frames, { ...pace, id: REVEAL });
+      const animation = box.animate(frames, { ...pace, id: REVEAL });
       if (started !== null) animation.startTime = started;
-      reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
+      if (shrunk) { const gone = () => box.parentElement?.remove(); void animation.finished.then(gone, gone); }
+      reveals.set(key, { item, box, shrunk, under: underKey, frames, timing: pace, animation });
     }
+    // A ground's foot put in its item is no change to plan for.
+    watcher.current?.takeRecords();
     // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
     // of what moved too far to be seen going.
     if (glides.length || leaving.length) {

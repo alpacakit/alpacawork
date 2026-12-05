@@ -1,4 +1,5 @@
 /** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
@@ -129,8 +130,8 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       this.session = sessionID;
       this.announce(sessionID);
       this.started(active);
-      if (this.options.model)
-        this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model: this.options.model.split('#')[0] } });
+      const { modelId: model } = launchModelAndEffort({ adapter: 'opencode', values: this.options });
+      if (model) this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model } });
     }
     const part = record(event.part), messageId = part.messageID;
     if (event.type === 'text' && typeof messageId === 'string' && typeof part.text === 'string') {

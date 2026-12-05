@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { AnalysisReader, warmAnalysisWhenIdle } from '../analysis/reads.js';
 import { startTallyJob } from '../analysis/tally-job.js';
 import { openTallyScope } from '../analysis/tally-scope.js';
@@ -538,7 +539,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
       runId: run.id, taskId: run.task, title: run.task === null ? '' : records?.bundle(run.task)?.task.meta.title ?? '', role: run.role,
-      model: run.launch.values.model?.trim() || null, pid: run.pids.agent }] : []);
+      model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);
   };
   const host = new HostMonitor({ root, runs: runningRoots, source: options.hostSource,
     parallel: () => { const settings = readAgentsSettings(root); return settings.ok ? settings.config.limits.parallel : null; },
