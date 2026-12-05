@@ -191,18 +191,20 @@ function ConsentLoading() {
 
 function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string; pending: boolean }) {
   const { t } = useTranslation("setup");
-  // Size the pending line with the same words that can wrap after the check.
-  const expected = row.status === "checking" ? row.configured ? "ready" : "found" : row.status;
-  const detail = expected === "missing" ? t("agents.missing", { command: row.command ?? row.name })
-    : t(expected === "ready" ? "agents.ready" : expected === "found" ? "agents.found" : "agents.signedOut");
+  const status = pending ? "checking" : row.status;
+  const statusText = (value: StartAgent["status"]) => value === "missing"
+    ? t("agents.missing", { command: row.command ?? row.name }) : t(`agents.${value}`);
+  // Either result can use the same switch. Keep the space both translations need at this width.
+  const variants: readonly StartAgent["status"][] = row.status === "checking" || canWork(row) ? ["ready", "found"] : [row.status];
   return <span className="min-w-0">
     <span className="block font-semibold">{name}</span>
     <span className={cn("flex items-baseline gap-1.5 text-sm text-muted",
       !pending && row.status === "ready" && "text-done", (pending || row.status === "missing") && "text-soft")}>
       <TextMark><i className={cn("size-1.5 rounded-full bg-current", pending && "animate-pulse")} /></TextMark>
       <span className="grid min-w-0 [word-break:auto-phrase]">
-        <span aria-hidden={pending || undefined} className={cn("col-start-1 row-start-1", pending && "invisible")}>{detail}</span>
-        {pending && <span className="col-start-1 row-start-1">{t("agents.checking")}</span>}
+        <span className="col-start-1 row-start-1">{statusText(status)}</span>
+        {variants.filter(value => value !== status).map(value =>
+          <span key={value} aria-hidden className="invisible col-start-1 row-start-1">{statusText(value)}</span>)}
       </span>
     </span>
   </span>;

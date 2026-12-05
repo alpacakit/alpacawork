@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { stringify } from "yaml";
-import { initialFirstRun, PROJECT_POLICY } from "@alpacawork/contract";
+import { initialFirstRun, PROJECT_POLICY, type ServerSettings } from "@alpacawork/contract";
 import { fixtureAgentSetting } from "../tests/helpers/agent-stub.ts";
 import { archiveFixtureProject, writeFixtureConfig } from "./fixture-writes.ts";
 import { test, expect } from "./fixtures.ts";
@@ -132,6 +132,69 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.screenshot({ path: test.info().outputPath(`welcome-${width}.png`) });
   });
 }
+
+test("agent rows and navigation keep their place when a setup status wraps", async ({ page, runtime }, testInfo) => {
+  await enroll(page, runtime);
+  writeFixtureConfig(runtime.root, stringify({ agents: {
+    "claude-work": fixtureAgentSetting("claude"),
+    "codex-work": fixtureAgentSetting("codex"),
+  } }));
+  let releaseInspection!: () => void;
+  const inspection = new Promise<void>(resolve => { releaseInspection = resolve; });
+  await page.route("**/api/commands/config/inspect", async route => {
+    const response = await route.fetch();
+    const result = await response.json() as ServerSettings;
+    for (const observations of [result.availability, result.detected]) {
+      for (const agent of Object.values(observations ?? {})) {
+        if (agent.command) agent.status = "unknown";
+      }
+    }
+    await inspection;
+    await route.fulfill({ response, json: result });
+  }, { times: 1 });
+  await page.route("**/api/telemetry/status", route => route.fulfill({
+    json: { state: "not_asked", blockedBy: null, digest: null, id: null },
+  }));
+
+  const setup = page.locator("[data-setup-screen]");
+  const panel = setup.locator('[data-setup-panel="agents"]');
+  const next = panel.locator("[data-setup-next]");
+  const list = panel.getByRole("list");
+  const rows = list.getByRole("listitem");
+  const measured = panel.locator("[data-setup-agent], [data-setup-next]");
+  const geometry = () => measured.evaluateAll(elements => elements.map(element => {
+    const { y, height } = element.getBoundingClientRect();
+    const panelTop = element.closest("[data-setup-panel]")!.getBoundingClientRect().top;
+    return { agent: element.getAttribute("data-setup-agent"), y: y - panelTop, height };
+  }));
+  const capture = async (phase: string) => {
+    const sizes = [];
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      sizes.push(await geometry());
+      await list.screenshot({ path: testInfo.outputPath(`agents-${width}-${phase}.png`), animations: "disabled" });
+    }
+    return sizes;
+  };
+  let pending;
+  try {
+    await page.goto(runtime.origin);
+    await setup.locator("[data-setup-language]").selectOption("ja");
+    await setup.locator('[data-theme-option="dark"]').click();
+    await setup.locator("[data-setup-next]").click();
+    await expect(rows.filter({ hasText: "codex-work" }).getByText("確認中…", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("checkbox")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    pending = await capture("checking");
+  } finally {
+    releaseInspection();
+  }
+  for (const name of ["claude-work", "codex-work"]) {
+    await expect(panel.getByRole("switch", { name })).toBeVisible();
+  }
+  await expect(next).toBeEnabled();
+  expect(await capture("ready")).toEqual(pending);
+});
 
 test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {
   await enroll(page, runtime);
