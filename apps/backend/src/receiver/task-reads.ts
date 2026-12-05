@@ -177,7 +177,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       by: actor === null || actor.kind === 'placement' ? null : actor.kind, ...(actor ? { author: authorOf(actor, runId) } : {}), title, summary,
       ...(actor && actor.kind !== 'placement' && 'message' in actor && actor.message ? { message: actor.message } : {}),
       ...(actor?.kind === 'main' ? { quote: actor.quote, ...coordinatorOf(actor.message) } : {}),
-      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received) } }
+      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received),
+        ...(kind === 'answer' && !fromChild ? { runId: received.id } : {}) } }
         : kind === 'answer' ? { recipient: null } : {}),
       ...(runId ? { runId } : {}), ...(fromChild && consumedBy.length ? { consumedBy } : {}), ...(fromChild && causes.length ? { causes } : {}) };
   };

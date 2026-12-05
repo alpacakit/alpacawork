@@ -43,8 +43,8 @@
 [data-placing] [data-report-feed] li.history-row { content-visibility: visible; }
 /* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any,
  * and the fade under it (--day-clear), so the ring of a row jumped to stands whole under it. */
-[data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
-.reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {
+[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
+.reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) {
   @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-clear)); }
 }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
