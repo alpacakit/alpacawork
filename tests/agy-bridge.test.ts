@@ -104,9 +104,9 @@ test('Antigravity keeps failed exits, foreign conversations and signed-out start
   }
 });
 
-test('Antigravity hands over a spent quota as a usage limit, but not another failure or an unfinished tool', async t => {
+test('Antigravity hands over a spent quota as a usage limit and any other failure, but not an unfinished tool', async t => {
   for (const [prompt, cause, safe] of [['rejected', 'usage_limit', true], ['rejected-mid-tool', 'usage_limit', undefined],
-    ['rejected-otherwise', undefined, undefined]] as const) {
+    ['rejected-otherwise', undefined, true]] as const) {
     const h = setup(t);
     h.send('one', prompt);
     h.child.stdin.end();
