@@ -216,6 +216,11 @@ for (const phone of [false, true]) {
           const row = area.locator("[data-live-person]").first();
           await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThanOrEqual(await visibleReaderContentTop(reader(page)) - 1);
           await expect(lastParagraph).toBeVisible();
+          const heading = area.locator("[data-head-title]");
+          await expect.poll(async () => {
+            const line = await heading.evaluate(node => node.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(node).borderBottomWidth));
+            return Math.abs(line - await visibleReaderContentTop(reader(page)));
+          }, { message: "the title divider reaches the visible top of History" }).toBeLessThanOrEqual(1);
           await keepShot(page, `${phone ? "phone" : "computer"}-auto-swipe-off`);
         }
       });

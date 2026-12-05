@@ -39,9 +39,11 @@ export function showWorkAfterSend(taskId: string, events: readonly HistoryEvent[
     if (!run) continue;
     const row = feed.querySelector<HTMLElement>(`[data-working-run="${CSS.escape(run.id)}"]`);
     if (!row) continue;
+    const divider = feed.closest("[data-reader-content]")?.querySelector<HTMLElement>(":scope > [data-head-title] > [data-reader-divider]");
+    if (!divider) return;
     const line = row.querySelector<HTMLElement>("[data-work-line]") ?? row;
     waiting.messages = new Set([event.message]);
-    waiting.stop = scrollReport(row, { revealThrough: line }, () => { if (reveal === waiting) reveal = undefined; });
+    waiting.stop = scrollReport(divider, { revealFrom: row, revealThrough: line }, () => { if (reveal === waiting) reveal = undefined; });
     return;
   }
 }
