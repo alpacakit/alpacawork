@@ -79,6 +79,8 @@ function useLastWords(): LastWords {
   const read = useConversation(state => state.read);
   return lastWords(shown, now, read, working, t);
 }
+/** A finger's press just under the pill still lands, as on the tools beside it. */
+const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']";
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
@@ -94,19 +96,20 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
   // Within the grace it says that the message goes soon, as the open conversation's line does, and only the word
-  // beside it takes the message back: the rest of the pill opens the conversation as at any other time. Short of room,
-  // its words give way and the word that takes it back stays whole; nothing that only waits stands beside it (useSoon).
+  // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
+  // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
+  // only waits stands beside it (useSoon).
   if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style}
     className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
     <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
-      className="flex h-full min-w-0 items-center gap-2 rounded-l-full pr-1 pl-3 text-muted hover:bg-hover">
+      className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
       <SoonRing until={soon.due} /><span role="status" className="min-w-0 truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, 'ml-1 flex h-full flex-none items-center rounded-r-full pr-3.5 pl-1')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
+    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pr-3.5')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
   </div>;
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float hover:bg-hover pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']")}>
+    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float hover:bg-hover", TOUCH_BELOW)}>
     {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
       : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
       : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} />
