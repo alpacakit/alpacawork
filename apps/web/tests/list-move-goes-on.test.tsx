@@ -160,6 +160,24 @@ test("a row taking in two rows moves from the first, and the second fades where 
   expect(fades.sort()).toEqual(["gone", "new"]);
 });
 
+test("an arriving row's reveal reaches only a little past its top and sides: a clip as large as a screen is drawn so", () => {
+  const { at } = stubMotion();
+  const clips: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    for (const frame of frames) if (frame.clipPath) clips.push(String(frame.clipPath));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "b"]} />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} />);
+  expect(clips.length).toBeGreaterThan(0);
+  for (const clip of clips) {
+    const [top, right, , left] = /inset\(([^)]*)\)/.exec(clip)![1]!.split(/\s+/).map(Number.parseFloat);
+    expect(Math.max(-top!, -right!, -left!)).toBeLessThanOrEqual(24);
+  }
+});
+
 test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
   const { at } = stubMotion();
   const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;

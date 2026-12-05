@@ -835,13 +835,19 @@ const clipped = (item: HTMLElement) => {
  * drawn down than that one at the start, and `gap` how far apart the two stand once still. That much of its new part
  * (`grown`, at most) is hidden, and the rest shows.
  */
+/**
+ * How far past an item's top and sides its reveal still draws it: what a row draws past its edges (a rail above it, a
+ * ring, a shadow; History's rows clip at 1rem). The clip is drawn as large as it reaches on every frame: reaching a
+ * screen past the item, twelve rows arriving at once missed 16 frames instead of 3 at 4× CPU.
+ */
+const REVEAL_ROOM = 24;
 function revealFrames(closing: number, gap: number, grown: number): Keyframe[] | null {
   const hidden = (p: number) => Math.min(grown, Math.max(0, closing * (1 - p) - gap));
   if (hidden(0) < 1) return null;
   // Where the hidden part stops being all of the new part and where it reaches none, between which it shrinks evenly.
   const turns = closing > 0 ? [1 - (gap + grown) / closing, 1 - gap / closing] : [];
   const offsets = [...new Set([0, ...turns.filter(at => at > 0 && at < 1), 1])].sort((a, b) => a - b);
-  return offsets.map(offset => ({ offset, clipPath: `inset(-100vh -100vw ${hidden(offset)}px -100vw)` }));
+  return offsets.map(offset => ({ offset, clipPath: `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px ${hidden(offset)}px -${REVEAL_ROOM}px)` }));
 }
 /** The boxes whose height moves by itself inside `at` now: a height transition, or an animation that draws one. */
 const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).filter(each => each.playState === "running"
