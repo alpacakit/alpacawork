@@ -81,7 +81,7 @@
     "failedRequest": "Couldn't start the installation.",
     "from": {
       "repo": "From GitHub (<repo>{{repo}}</repo>)",
-      "tool": "Also installs the tool the AI operates with on your PC"
+      "tool": "Also installs a tool on your PC for the AI to use"
     },
     "guide": "Cautions and removal",
     "install_one": "Install {{count}} skill",
