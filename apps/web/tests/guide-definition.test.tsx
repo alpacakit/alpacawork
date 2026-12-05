@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "../src/data/types";
-import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
+import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, heldOnly, guideScreen, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 
@@ -432,4 +432,28 @@ test("notifications are off only when this browser made sure: it can have them, 
   expect([pushOff(true, read(false)), pushOff(true, read(false, "granted"))]).toEqual([true, true]);
   expect([pushOff(false, read(false)), pushOff(true, read(false, "denied")), pushOff(true, read(true, "granted")), pushOff(true, "reading"), pushOff(true, "failed")])
     .toEqual([false, false, false, false, false]);
+});
+
+test("a step that only tells something stays until Got it is pressed, whatever changes on the screen meanwhile", () => {
+  // The coordinator done and a question come while its step is read: the step stays, held only by Got it.
+  const done = facts({ tasks: 1, questions: 1, sent: true, standing: "received" });
+  expect(shown({ sent: true, busy: true })).toBe("received");
+  expect(guideEntry(done)?.id).toBe("received");
+  expect(heldOnly(guideEntry(done), done)).toBe(true);
+  // Pressed, the screen says what is next.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", seen: read("received") })).toBe("question");
+  // An AI put on the Task while it is read, a question come while the Task is explained, a choice picked while the detail is.
+  expect(shown({ tasks: 1, working: 1, unowned: 0, standing: "unassigned" })).toBe("unassigned");
+  expect(shown({ tasks: 1, working: 1, questions: 1, seen: read("received"), standing: "working" })).toBe("working");
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true, standing: "detail" })).toBe("detail");
+  // Passed over (its part gone), it no longer holds the guide, and is not done.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", skipped: read("received") })).toBe("question");
+  // A step that asks the person to do something moves on as they do it.
+  expect(shown({ tasks: 1, working: 1, seen: read("working"), standing: "open-row", reading: true, open: "working" })).toBe("detail");
+  // Words said again have no Got it, and hold nothing.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: null, seen: read("received", "working") })).toBe("question");
+});
+
+test("what is sent is drawn going from the person to the coordinator and on to a Task", () => {
+  expect(GUIDE.filter(entry => entry.roles === "sent").map(entry => entry.id)).toEqual(["received", "send-answer"]);
 });

@@ -9,29 +9,37 @@ import type { GuideRole } from "./guide-definition";
  * seen together. The same picture stands in the guide's balloon (`tone` "balloon", drawn in its inverted colours) and in
  * the card the bar's How it works opens ("page"). The words beside it say the same, so the picture is hidden from a
  * screen reader. The names are the ones the detail's history shows (reader's party tags).
+ *
+ * `lit` "sent" lights no one role but the way what you send goes, played over and over: you light, a dot runs down the
+ * line to the coordinator, which lights, then on along the lines to the first Task's owner, which lights; each part
+ * stays lit as the dot leaves it, then all go out together (styles/parts.css). With motion reduced the whole way stands
+ * lit, with no dot.
  */
 export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?: "balloon" | "page" }) {
   const { t } = useTranslation(["tree", "reader"]);
   const name = (role: "you" | "coordinator" | "self" | "member" | "child") => t(`reader:reportFeed.row.tag.${role}`);
   const c = TONES[tone];
-  const owner = <Box c={c} lit={lit === "owner"} title={name("self")} />;
+  const sent = lit === "sent";
+  // Where what is sent has got to, in order (1 first), on the way it goes; none when it is not played.
+  const at = (step: number) => sent ? step : undefined;
+  const owner = (step?: number) => <Box c={c} lit={lit === "owner"} title={name("self")} flow={step} />;
   // You over the coordinator, with an unseen copy under it, so the line on to the Tasks leaves the coordinator's middle.
   const you = (hidden: boolean) => <div className={cn("flex flex-col items-center", hidden && "invisible")}>
     {hidden && <span className={cn("h-3 border-l", c.line)} />}
-    <Box c={c} title={name("you")} />
-    {!hidden && <span className={cn("h-3 border-l", c.line)} />}
+    <Box c={c} title={name("you")} flow={hidden ? undefined : at(1)} />
+    {!hidden && <span data-roles-flow-line={at(2)} data-roles-flow-way="down" className={cn("relative h-3 border-l", c.line)} />}
   </div>;
   return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={lit} className="flex items-center justify-center py-1.5 text-xs">
     <div className="flex flex-none flex-col items-center">
       {you(false)}
-      <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} />
+      <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} flow={at(3)} />
       {you(true)}
     </div>
-    <Line c={c} className="@max-[24rem]/roles:w-2" />
+    <Line c={c} flow={at(4)} className="@max-[24rem]/roles:w-2" />
     <div className="flex min-w-0 flex-col gap-2">
-      <Branch c={c} at="first">
+      <Branch c={c} at="first" flow={at(5)}>
         <Frame c={c} title={t("tree:guide.roles.task")}>
-          <div className="flex items-center gap-1.5">{owner}<Line c={c} dashed grow /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
+          <div className="flex items-center gap-1.5">{owner(at(7))}<Line c={c} dashed grow /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
         </Frame>
       </Branch>
       <Branch c={c} at="last">
@@ -40,9 +48,9 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
               narrow card (a phone's sheet) the child Task stands under the owner instead, so the longer names still fit. */}
           <div className="flex items-end gap-1.5 @max-[24rem]/roles:flex-col @max-[24rem]/roles:items-start">
             <div className="mb-[calc(0.5rem+1px)] flex flex-1 items-center gap-1.5 @max-[24rem]/roles:mb-0">
-              {owner}<Line c={c} grow className="@max-[24rem]/roles:hidden" />
+              {owner()}<Line c={c} grow className="@max-[24rem]/roles:hidden" />
             </div>
-            <Frame c={c} title={name("child")}>{owner}</Frame>
+            <Frame c={c} title={name("child")}>{owner()}</Frame>
           </div>
         </Frame>
       </Branch>
@@ -59,11 +67,16 @@ export const TONES: Record<"balloon" | "page", Tone> = {
     frame: "border-line bg-well", frameTitle: "text-muted" },
 };
 
-export function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean }) {
-  return <span className={cn("flex flex-none flex-col items-center rounded-md border px-2 py-0.5 text-center", dashed && "border-dashed",
-    lit ? c.lit : c.box)}>
+/** A role's box; with `flow`, a lit copy over it lights at that step of the way what is sent goes (RolesPicture). */
+export function Box({ c, title, under, lit = false, dashed = false, flow }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number }) {
+  const shape = "flex flex-none flex-col items-center rounded-md border px-2 py-0.5 text-center";
+  const words = (on: boolean) => <>
     <span className="text-sm font-semibold whitespace-nowrap">{title}</span>
-    {under && <span className={cn("max-w-[7em] text-balance", lit ? c.litUnder : c.under)}>{under}</span>}
+    {under && <span className={cn("max-w-[7em] text-balance", on ? c.litUnder : c.under)}>{under}</span>}
+  </>;
+  return <span className={cn(shape, "relative", dashed && "border-dashed", lit ? c.lit : c.box)}>
+    {words(lit)}
+    {flow !== undefined && <span data-roles-flow={flow} className={cn(shape, "absolute -inset-px", c.lit)}>{words(true)}</span>}
   </span>;
 }
 
@@ -79,18 +92,18 @@ function Frame({ c, title, children }: { c: Tone; title: string; children: React
  * A short line on to the next box; dashed to one that may not be there. Inside a Task it may `grow`, so what it leads to
  * stands at the Task's end and both Tasks end alike.
  */
-function Line({ c, dashed = false, grow = false, className }: { c: Tone; dashed?: boolean; grow?: boolean; className?: string }) {
-  return <span className={cn("border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)} />;
+function Line({ c, dashed = false, grow = false, flow, className }: { c: Tone; dashed?: boolean; grow?: boolean; flow?: number; className?: string }) {
+  return <span data-roles-flow-line={flow} data-roles-flow-way="right" className={cn("relative border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)} />;
 }
 
 /**
  * A Task on the line the coordinator's splits into: a tick to its middle, and the upright from the first Task's middle to
  * the last's (each draws its half, across half the gap between them).
  */
-function Branch({ c, at, children }: { c: Tone; at: "first" | "last"; children: React.ReactNode }) {
+function Branch({ c, at, flow, children }: { c: Tone; at: "first" | "last"; flow?: number; children: React.ReactNode }) {
   return <div className="relative ps-3">
-    <span className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)} />
-    <span className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)} />
+    <span data-roles-flow-line={flow && flow + 1} data-roles-flow-way="right" className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)} />
+    <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)} />
     {children}
   </div>;
 }
