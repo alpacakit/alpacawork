@@ -419,7 +419,6 @@
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
-      "autoSave": "更改会自动保存。",
       "awayAfter": "无操作时视为离开",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "入门指引",
@@ -456,7 +455,7 @@
       "pushHost": "主机高负载时",
       "pushQuestion": "任务向你提问时",
       "pushReview": "任务待验收时",
-      "pushScope": "这些选择适用于所有已注册的设备。",
+      "pushScope": "通知类型和时段会自动保存，并应用于所有已注册的设备。",
       "pushStopped": "任务被停止时",
       "pushTiming": "免打扰",
       "quiet": "每日免打扰时段",

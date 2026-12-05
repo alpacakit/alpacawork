@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { guardDialogLeave } from "@/state/dialog-store";
+import { guardDialogLeave, type SettingsTab } from "@/state/dialog-store";
 
-type Draft = { dirty: boolean; busy: boolean; discard: () => void };
+type Draft = { dirty: boolean; busy: boolean; tabs?: readonly SettingsTab[]; discard: () => void };
 type ReadDraft = () => Draft;
 
 const SettingsLeave = createContext<{
   register: (read: ReadDraft) => () => void;
-  leave: (move: () => void) => void;
+  leave: (move: () => void, tab?: SettingsTab) => void;
 } | null>(null);
 
 export const useSettingsLeave = () => useContext(SettingsLeave);
@@ -33,28 +33,31 @@ export function useSettingsDraft(draft: Draft) {
 export function SettingsDraftNavigation({ kind, children }: { kind: "settings" | "project"; children: ReactNode }) {
   const { t } = useTranslation("panels");
   const drafts = useRef(new Set<ReadDraft>());
-  const [next, setNext] = useState<(() => void) | null>(null);
+  const [next, setNext] = useState<{ move: () => void; leaving: ReadDraft[] } | null>(null);
   const register = useCallback((read: ReadDraft) => {
     drafts.current.add(read);
     return () => { drafts.current.delete(read); };
   }, []);
-  const leave = useCallback((move: () => void) => {
+  const leave = useCallback((move: () => void, tab?: SettingsTab) => {
     if (next) return;
-    const current = Array.from(drafts.current, read => read());
-    if (current.some(draft => draft.busy)) return;
-    if (!current.some(draft => draft.dirty)) { move(); return; }
-    setNext(held => held ?? move);
+    // A move within a draft's tabs retains that draft, even when its fields are split across tabs.
+    const leaving = [...drafts.current].filter(read => !tab || !read().tabs?.includes(tab));
+    if (leaving.some(read => read().busy)) return;
+    if (!leaving.some(read => read().dirty)) { move(); return; }
+    setNext(held => held ?? { move, leaving });
   }, [next]);
   useLayoutEffect(() => guardDialogLeave(kind, leave), [kind, leave]);
 
   const dismiss = () => setNext(null);
   const discard = () => {
+    if (!next) return;
     dismiss();
-    for (const read of drafts.current) {
+    for (const read of next.leaving) {
+      if (!drafts.current.has(read)) continue;
       const draft = read();
       if (draft.dirty) draft.discard();
     }
-    next?.();
+    next.move();
   };
   return <SettingsLeave.Provider value={{ register, leave }}>
     {children}

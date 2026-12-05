@@ -33,9 +33,12 @@ import { WorkspaceFolderLine } from "./WorkspaceFolderLine";
 import { YamlTab } from "./YamlTab";
 import { configYaml, serverDraft, type ServerDraft } from "./settings-draft";
 import { settingsWrites } from "./settings-writes";
+import type { SettingsTab } from "@/state/dialog-store";
 
 /** The settings tabs that show a part of the config.yaml draft: AI its stacks and agents, General its limits. */
-export type ServerDraftTab = "ai" | "general";
+const SERVER_DRAFT_TABS = ["ai", "general"] as const;
+type ServerDraftTab = typeof SERVER_DRAFT_TABS[number];
+export const showsServerDraft = (tab: SettingsTab): tab is ServerDraftTab => SERVER_DRAFT_TABS.some(value => value === tab);
 
 type ConfigPayload = { yaml: string; agents: string; expected: string };
 function readableSettings(settings?: ServerSettings): settings is ServerSettings & { hash: string } {
@@ -209,7 +212,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const save = () => void form.save().then(saved => { if (!saved) showRefusal(); });
   // A stale baseline or an unknown write still needs recovery after its local edits are discarded.
   const discard = () => form.reset(undefined, { keepErrors: form.blocked });
-  useSettingsDraft({ dirty: isDirty, busy: !actions.reread, discard });
+  useSettingsDraft({ dirty: isDirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
   const reload = async () => {

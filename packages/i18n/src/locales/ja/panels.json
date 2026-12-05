@@ -419,7 +419,6 @@
     },
     "personal": {
       "aiLanguage": "AI とのやり取りの言語",
-      "autoSave": "変更は自動で保存されます。",
       "awayAfter": "操作がないと離席に",
       "awayAfterHelp": "離席中にだけ通知を送ります",
       "guide": "はじめかたの案内",
@@ -456,7 +455,7 @@
       "pushHost": "PC の負荷が高いとき",
       "pushQuestion": "タスクがあなたに質問したとき",
       "pushReview": "タスクが確認待ちになったとき",
-      "pushScope": "この選択は登録したすべての端末に適用されます。",
+      "pushScope": "通知の種類や時間帯は自動で保存され、登録したすべての端末に適用されます。",
       "pushStopped": "タスクが中止になったとき",
       "pushTiming": "送らない時間",
       "quiet": "毎日止める時間帯",

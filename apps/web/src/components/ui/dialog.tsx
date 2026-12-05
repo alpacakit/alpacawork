@@ -113,7 +113,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-size={size}
         className={cn(
-          "fixed inset-0 z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(100dvh-56px)] w-dialog max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
+          "dialog-pane-inset fixed inset-0 z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(100dvh-56px)] w-dialog max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
           // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
           "data-[size=large]:h-[min(50rem,calc(100dvh-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(100dvh-28px)]",
           // The pages one moves among (the large ones: Settings, a project's settings; and any opened from another,
@@ -257,7 +257,7 @@ function DialogBody({ className, onScroll, ref, ...props }: React.ComponentProps
     <div
       ref={measure}
       data-slot="dialog-body"
-      className={cn("pane-scroll min-h-0 flex-1 border-t border-transparent pb-3 [--pane-side:--spacing(6)] data-scrolled:border-line narrow:[--pane-side:--spacing(4.5)]", className)}
+      className={cn("pane-scroll min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
       onScroll={(event) => {
         onScroll?.(event);
         event.currentTarget.toggleAttribute("data-scrolled", event.currentTarget.scrollTop > 0);

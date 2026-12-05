@@ -67,7 +67,7 @@ const behindOf = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialo
 };
 const show = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog) => ({ dialog: next, behind: behindOf(state, next) });
 
-type LeaveGuard = (leave: () => void) => void;
+type LeaveGuard = (leave: () => void, tab?: SettingsTab) => void;
 type DialogKind = OpenDialog["kind"];
 const leaveGuards = new Map<DialogKind, LeaveGuard>();
 
@@ -79,10 +79,9 @@ export function guardDialogLeave(kind: DialogKind, guard: LeaveGuard) {
 
 export const useDialogStore = create<DialogState>((set, get) => {
   const leaveDialog = (leave: () => void, next?: OpenDialog) => {
-    const { dialog, settingsTab } = get();
-    const staysInTab = dialog?.kind === "settings" && next?.kind === "settings" && next.tab === settingsTab;
-    const guard = dialog && !staysInTab ? leaveGuards.get(dialog.kind) : undefined;
-    if (guard) guard(leave);
+    const { dialog } = get();
+    const guard = dialog && leaveGuards.get(dialog.kind);
+    if (guard) guard(leave, next?.kind === "settings" ? next.tab : undefined);
     else leave();
   };
   const openDialog = (next: OpenDialog) => leaveDialog(() => set(state => show(state, next)), next);

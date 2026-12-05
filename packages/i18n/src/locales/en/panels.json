@@ -426,7 +426,6 @@
     },
     "personal": {
       "aiLanguage": "Language for AI conversations",
-      "autoSave": "Changes save automatically.",
       "awayAfter": "Away when idle",
       "awayAfterHelp": "Notifications are sent only while you are away.",
       "guide": "Getting-started guide",
@@ -463,7 +462,7 @@
       "pushHost": "When this machine is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "These choices apply to all registered devices.",
+      "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "Quiet times",
       "quiet": "Daily quiet hours",

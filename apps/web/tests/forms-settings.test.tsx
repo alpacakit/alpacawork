@@ -251,6 +251,26 @@ const openAdvanced = () => { fireEvent.click(limitsFold().querySelector('summary
 const issueRefusal = (path: string) => new Response(JSON.stringify({ error: { code: 'invalid_input', message: 'Server refusal', retry: 'fix',
   issues: [{ path, code: 'custom', message: 'Refused by the server' }] } }), { status: 400 });
 
+test('AI and Advanced options share a draft and can be saved together', async () => {
+  const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
+  await openServer();
+  fireEvent.change(agentsField(), { target: { value: 'opus, sonnet, new-model' } });
+  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
+  showTab('General');
+  openAdvanced();
+  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
+  fireEvent.change(parallel(), { target: { value: '3' } });
+  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI, General → Advanced options)');
+  showTab('AI');
+  expect(agentsField().value).toBe('opus, sonnet, new-model');
+  fireEvent.click(save());
+  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
+  const body = saveBody(fetcher);
+  expect(parse(body.config).limits.parallel).toBe(3);
+  expect(parse(body.agents).agents.claude.params.model).toEqual(['opus', 'sonnet', 'new-model']);
+  await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
+});
+
 test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;
   const fetcher = serverFetch([new Promise<Response>(resolve => { answerFirst = resolve; }), answer(serverSettings(SAVED_2))]);
@@ -259,13 +279,14 @@ test('while a save is out, departure waits for the answer and the next save send
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   showTab('General');
-  expect(screen.getByRole('tab', { name: 'AI', selected: true })).toBeTruthy();
+  openAdvanced();
+  expect(parallel().matches(':disabled')).toBe(true);
+  showTab('Notifications');
+  expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
   expect((shownFoot().getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement).disabled).toBe(true);
   answerFirst(answer(serverSettings(SAVED_1)));
   await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
-  showTab('General');
-  openAdvanced();
   expect(parallel().matches(':disabled')).toBe(false);
   fireEvent.change(parallel(), { target: { value: '3' } });
   await waitFor(() => expect(save().disabled).toBe(false));

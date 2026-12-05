@@ -433,7 +433,6 @@
     },
     "personal": {
       "aiLanguage": "Idioma de las conversaciones con la IA",
-      "autoSave": "Los cambios se guardan automáticamente.",
       "awayAfter": "Ausente tras inactividad",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Guía de primeros pasos",
@@ -470,7 +469,7 @@
       "pushHost": "Cuando este equipo tiene mucha carga",
       "pushQuestion": "Cuando una tarea te hace una pregunta",
       "pushReview": "Cuando una tarea queda por revisar",
-      "pushScope": "Estas opciones se aplican a todos los dispositivos registrados.",
+      "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
       "pushTiming": "No molestar",
       "quiet": "Horas de silencio diarias",

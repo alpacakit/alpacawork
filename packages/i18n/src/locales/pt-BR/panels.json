@@ -433,7 +433,6 @@
     },
     "personal": {
       "aiLanguage": "Idioma das conversas com a IA",
-      "autoSave": "As alterações são salvas automaticamente.",
       "awayAfter": "Ausente por inatividade",
       "awayAfterHelp": "As notificações só são enviadas enquanto você está ausente.",
       "guide": "Guia de primeiros passos",
@@ -470,7 +469,7 @@
       "pushHost": "Quando este PC está com carga alta",
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
-      "pushScope": "Estas opções valem para todos os dispositivos registrados.",
+      "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
       "pushStopped": "Quando uma tarefa é parada",
       "pushTiming": "Não perturbe",
       "quiet": "Horário de silêncio diário",

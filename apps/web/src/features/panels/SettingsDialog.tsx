@@ -9,7 +9,7 @@ import { HostTab } from "./HostTab";
 import { DialogBody, DialogCloseButton, DialogTitle } from "@/components/ui/dialog";
 import { PanelDialog } from "./PanelDialog";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
-import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines } from "./ServerSettingsTab";
+import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab } from "@/features/snippets/SnippetsTab";
@@ -85,7 +85,10 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
     <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} activationMode="manual"
-      onValueChange={value => navigation.leave(() => setTab(value as SettingsTab))}
+      onValueChange={value => {
+        const destination = value as SettingsTab;
+        navigation.leave(() => setTab(destination), destination);
+      }}
       className={cn("min-h-0 flex-1", !narrow && "flex-row")}>
       {/* A computer lists the sections down a tinted side, the dialog's title on its top line; a phone keeps them in a
           row that scrolls sideways, under the title. */}
@@ -104,13 +107,13 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
         </div>
         {!narrow && <div className="mt-auto px-2 pb-5"><VersionLine /></div>}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !narrow && "[--pane-side:--spacing(8)]")}>
       {/* The section's name on the title's line, at the title's size, with the close button at its end. */}
       {!narrow && <div className={cn(HEAD_ROW, "gap-1 px-8 pe-5")}>
         {/* Opened from another dialog, Back leads to it, as every dialog's head does. */}
         {inDialog && back && <BackButton data-dialog-back label={tt("dialog.back")} onClick={back} className="-ms-2 me-1" />}
         <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
-      <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1 [--pane-side:--spacing(8)]")}>
+      <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1")}>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
         <AiSettingsTab />
@@ -143,7 +146,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
       {/* On a phone at the foot of the box when the tab shown is short, after its last line when it is long; a computer keeps it under the side list. */}
       {narrow && <div className="mt-auto"><VersionLine /></div>}
       </DialogBody>
-      {(tab === "ai" || tab === "general") && <ServerDraftFooter tab={tab} />}
+      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
       {tab === "snippets" && <div ref={setSnippetActions} className="flex-none" />}
       </div>
     </Tabs>
