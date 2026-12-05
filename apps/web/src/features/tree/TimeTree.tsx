@@ -131,7 +131,7 @@ type Part = { day: Day<Listed>; nodes: Node[] };
 type Earlier = NonNullable<SectionDays<Listed>["earlier"]> & { open: boolean; parts: Part[] };
 /** `open` and `hidden` as sectionFold says. `count` is the server's. `nodes`: its rows right under its heading, of a section
  *  not divided by day; `days` and `earlier`: those of an open one that is (sectionDays). */
-type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; nodes: Node[]; days: Part[]; earlier: Earlier | null };
+type Section = { section: HomeSection; count: number; open: boolean; hidden: number | null; nodes: Node[]; days: Part[]; earlier: Earlier | null; workingTops: Task[] | null };
 type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 const partNodes = (section: Section) =>
   [...section.nodes, ...[...section.days, ...section.earlier?.parts ?? []].flatMap((part) => part.nodes)];
@@ -267,7 +267,8 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       const partOf = (day: Day<Listed>): Part => ({ day, nodes: day.rows.map((row) => nodeOf(row, day.at)) });
       const before = split?.earlier, beforeOpen = !!before && isOpen(before.fold, { stored, opened });
       const earlier = before ? { ...before, open: beforeOpen, parts: beforeOpen ? before.days.map(partOf) : [] } : null;
-      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier };
+      const workingTops = section === "doing" ? sectionTops(all, index) : null;
+      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
     });
     // What the strips' time is laid out for: the rows drawn, and those of an open section's days folded away, so that
     // opening or closing the days before moves rows up and down, not the time beside them.
@@ -585,7 +586,7 @@ const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "
 function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
   const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
-  const tops = section.section === "doing" ? sectionTops(section) : null;
+  const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
   return <div data-section={section.section} data-motion-key={`section:${section.section}`} className="flex border-b border-rule">
     <div style={frozen(shared)} className={cn("sticky left-0 flex h-8 bg-bg pl-list-text items-baseline-last pb-1.5 text-base font-semibold text-ink narrow:h-11 narrow:items-center narrow:pb-0",
@@ -676,11 +677,10 @@ function DayLine({ section, day, shared }: { section: HomeSection; day: Day<List
   </SectionLine>;
 }
 
-/** The section's rows that no other row in it holds. */
-function sectionTops(section: Section) {
-  const nodes = partNodes(section);
-  const ids = new Set(nodes.map(({ task }) => task.id));
-  return nodes.filter(({ task, path }) => !path.some((id) => id !== task.id && ids.has(id))).map(listedTask);
+/** The full section's rows that no other row in it already summarizes, whether their rows are visible or folded. */
+function sectionTops(rows: readonly Listed[], index: TaskIndex) {
+  const ids = new Set(rows.map(({ task }) => task.id));
+  return rows.filter(({ task }) => !pathTo(task.id, index).some(({ id }) => id !== task.id && ids.has(id))).map(listedTask);
 }
 
 /**
@@ -845,7 +845,7 @@ function pressOutsideControls(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /** A node's task as its row in the home list is drawn: with the section the row is listed in. */
-const listedTask = (node: Node): Task => node.row ? { ...node.task, homeRow: node.row } : node.task;
+const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
 /** A row's end words on its strip: none on an Awaiting review row (saysRuns), whose icon says the review. */
 const stripFinish = (node: Node, finish: FinishWords | null) => saysRuns(listedTask(node)) ? finish : null;

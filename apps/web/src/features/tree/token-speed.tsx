@@ -45,10 +45,10 @@ function rowRunIds(task: Task, data: WorkspaceData): string[] {
 }
 
 /**
- * The agents running on rows and under them, by agent name, most first (then by name). The server counts them, so a
- * Run no read has brought yet still counts: the count its Runs do not name stands under null.
+ * The agents running on rows and under them, grouped by the kind of logo they use. Profiles without a known logo
+ * keep their names. Runs the server counts but the client has not read yet stand under null.
  */
-export function runningAgents(tasks: readonly Task[], data: WorkspaceData): [string | null, number][] {
+export function runningAgents(tasks: readonly Task[], data: WorkspaceData, settings?: Readonly<Record<string, { adapter?: string }>>): [string | null, number][] {
   const counts = new Map<string | null, number>();
   for (const task of tasks) {
     let named = 0;
@@ -56,7 +56,8 @@ export function runningAgents(tasks: readonly Task[], data: WorkspaceData): [str
       const agent = data.people.runs.get(id)?.agent;
       if (!agent) continue;
       named++;
-      counts.set(agent, (counts.get(agent) ?? 0) + 1);
+      const kind = agentKind(agent, settings?.[agent]?.adapter) ?? agent;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     const unnamed = runningRunsSaid(task) - named;
     if (unnamed > 0) counts.set(null, (counts.get(null) ?? 0) + unnamed);
@@ -271,14 +272,14 @@ const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilo
 export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const settings = useServerSettings().data?.agents;
-  const key = useWorkspaceSelector((data) => JSON.stringify(runningAgents(tasks, data)));
+  const key = useWorkspaceSelector((data) => JSON.stringify(runningAgents(tasks, data, settings)));
   const agents = JSON.parse(key) as [string | null, number][];
   if (!agents.length) return null;
   const total = agents.reduce((sum, [, count]) => sum + count, 0);
   const words = agents.map(([agent, count]) => `${agent ?? "?"} ${count}`).join(", ");
   const place = (agent: string | null) => {
     if (agent === null) return KIND_ORDER.length + 1;
-    const at = KIND_ORDER.indexOf(agentKind(agent, settings?.[agent]?.adapter) ?? "");
+    const at = KIND_ORDER.indexOf(agent);
     return at < 0 ? KIND_ORDER.length : at;
   };
   const ordered = [...agents].sort(([a], [b]) => place(a) - place(b));
@@ -288,7 +289,7 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
     <span className="sr-only">{`${t("status.runningRuns", { count: total })}: ${words}`}</span>
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
     {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">
-      {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} className="size-[1.05em]" />}
+      {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} kind={agent} className="size-[1.05em]" />}
       {(count > 1 || agent === null) && <span className="font-medium text-muted dark:text-ink/70 cap-box">{count}</span>}
     </span>)}
     {rest > 0 && <span aria-hidden="true" className="text-muted cap-box">+{rest}</span>}
