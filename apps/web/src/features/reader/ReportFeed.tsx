@@ -70,7 +70,7 @@ import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, 
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
-import { CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, RowEnd as CardEnd, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
@@ -1343,13 +1343,14 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
   // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
   // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
   // inside the card moves it off the rail's line.
-  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK} [--dot:calc(var(--ground-room)+23px)]` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-lit"}`}>
-    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
-    {runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} onRail={inTurn} mark={at === 0} />)}
+  return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK}` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-lit"}`}>
+    {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li. */}
+    <div ref={live.box} data-turn-work={turn?.turnKey} onClickCapture={held} className={`relative overflow-clip rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
+    {runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}
     {first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-rule" : ""}`}>
-      <li><ChildWorkLine item={first} mark={!lead} onRail={inTurn} onFollow={onFollow} /></li>
+      <li><ChildWorkLine item={first} onFollow={onFollow} /></li>
       {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
-        {more.map(item => <li key={item.id} className="border-t border-rule"><ChildWorkLine item={item} mark={false} onFollow={onFollow} /></li>)}
+        {more.map(item => <li key={item.id} className="border-t border-rule"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
       </ul></DisclosureBody></li>}
       {more.length > 0 && <li className="border-t border-rule"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
@@ -1357,7 +1358,7 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
     <LiveRest live={live} />
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
-    {inTurn && <><RailLine />{LIVE_DOT}</>}
+    {inTurn ? <><RailLine />{LIVE_DOT}</> : WORK_DOT}
   </li>;
 }
 
@@ -1408,9 +1409,9 @@ function IdleWorkWords({ activity }: { activity: RunActivity | null }) {
  * a pointer's press, never at the keys', so the links in the words stay their own. What went to and from them is in
  * the turn's exchanges at the card's foot (LiveFlow).
  */
-function WorkingLead({ run, live, task, onFollow, onRail, mark }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void; /** The card stands in its turn, on the rail. */ onRail: boolean;
-  /** The first person in the card: the lead the page finds it by, whose time carries the working mark where the card stands off the rail. */ mark: boolean }) {
-  const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
+function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void;
+  /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
+  const { t } = useTranslation("reader");
   const key = personKey(run.placementId), open = live.people.has(key);
   const people = useTaskPeople();
   const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
@@ -1428,10 +1429,7 @@ function WorkingLead({ run, live, task, onFollow, onRail, mark }: { run: Control
   const opens = hides || open;
   const toggle = (from: Element) => live.toggle(key, from.closest<HTMLElement>("[data-live-person]")!);
   const who = <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
-    {/* The time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */}
-    <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live>
-      <span className="text-sm font-semibold text-ink">{ui("state.doing")} · <PersonTime since={run.startedAt} /></span>
-    </RailTime></span>
+    <WorkTime since={run.startedAt} />
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 text-xs text-soft">
       <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
       <AgentLabel data-working-model label={model} mark={false} />
@@ -1442,7 +1440,7 @@ function WorkingLead({ run, live, task, onFollow, onRail, mark }: { run: Control
       // A pointer's press anywhere on the row opens it, but not on a press or link of its own, nor when it ends a selection.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
     } : undefined}
-    className={`${CARD_ROW} border-t border-rule first:rounded-t-md first:border-t-0 ${opens ? "group/row cursor-pointer hover:bg-(--card-hover)" : ""}`}>
+    className={`${CARD_ROW} border-t border-rule first:border-t-0 ${opens ? CARD_HOVER : ""}`}>
     <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       {opens ? <button type="button" data-working-head aria-expanded={open} onClick={event => toggle(event.currentTarget)}
         className="flex min-w-0 flex-1 items-baseline rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">{who}</button> : who}
@@ -1499,14 +1497,21 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   </DisclosureBody>;
 }
 
+/** How long one has been at work, first on a working row's head. Its time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */
+function WorkTime({ since }: { since: string | null }) {
+  const { t: ui } = useTranslation("ui");
+  return <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime>
+    <span className="text-sm font-semibold text-ink">{ui("state.doing")} · <PersonTime since={since} /></span></RailTime></span>;
+}
+
 /**
  * One child at work, in it or below it, in the shape every row of the card has: how long, then which child and the model
  * its own people work on (none when only the work below it goes on: who that is is the child's to show), then what it
- * is. Only its first line (the one with the mark, when this Task itself does not work) says it is work going on. A Task
- * has nothing to open in the card: the whole row leads to it, its one press. What went to and from it is in the turn's exchanges.
+ * is. A Task has nothing to open in the card: the whole row leads to it, its one press. What went to and from it is in
+ * the turn's exchanges.
  */
-function ChildWorkLine({ item, mark, onRail, onFollow }: { item: ChildWork; mark: boolean; onRail?: boolean; onFollow: (id: string) => void }) {
-  const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
+function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: string) => void }) {
+  const { t } = useTranslation("reader");
   const run = item.runs[0]!, names = useContext(AgentNames);
   const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
   const others = item.runs.length - 1;
@@ -1514,8 +1519,7 @@ function ChildWorkLine({ item, mark, onRail, onFollow }: { item: ChildWork; mark
     onClick={event => followReference(event.currentTarget, item.id, () => onFollow(item.id))} className={`${CARD_ROW} ${CARD_PRESS}`}>
     <span className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
-        <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live>
-          <span className="text-sm font-semibold text-ink">{ui("state.doing")} · <PersonTime since={run.startedAt} /></span></RailTime></span>
+        <WorkTime since={run.startedAt} />
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
           <span data-row-end="child" className="inline-flex items-baseline gap-1 font-medium text-muted">
             <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
@@ -1604,6 +1608,8 @@ function HeadCopy({ text }: { text: () => string }) {
 /** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */
 const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNullable<ReportEvent["mark"]>;
 /** The same on the rail, where the card stands in its turn: the dot every row has, in the colour of work going on, pulsing, on the row's own line (--dot). */
+/** Off the rail's turns, the working mark at the card's first line, standing where a row's time puts its own. */
+const WORK_DOT = <TimelineMark kind="start" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2`} />;
 const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2 bg-transparent ring-0 text-(--tint)`} />;
 
 /**

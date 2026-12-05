@@ -72,23 +72,25 @@ const NOBODY: ReadonlySet<string> = new Set();
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
 /** Every row of the card has one frame: the same room round it, pressed or still. Its rule above is its list's. */
 export const CARD_ROW = "flex w-full min-w-0 flex-col px-4 py-3 text-left narrow:px-3";
-/** A row that presses lights whole as it is pointed at, and is ringed inside its edges where the keys reach it. */
-export const CARD_PRESS = "group/row cursor-pointer hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
-/** The press that shows more of a list of the card, under its last row. */
-const CARD_MORE = "group/row flex min-h-9 w-full items-center gap-2 px-4 text-left text-xs text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3";
+/** A row that opens or leads somewhere lights whole as it is pointed at. */
+export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--card-hover)";
+/** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
+export const CARD_PRESS = `${CARD_HOVER} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`;
+/** The one-line press under a list of the card that shows the rest of it. */
+const CARD_MORE = `${CARD_PRESS} flex min-h-10 w-full items-center gap-2 px-4 text-left text-xs text-soft hover:text-ink narrow:min-h-11 narrow:px-3`;
 const WORDS = "text-row-words";
+
+/** The card's row that shows the rest of a list and folds it again, with the end every row has. */
+export function MoreRow({ open, onToggle, children, ...rest }: { open: boolean; onToggle: (from: HTMLElement) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
+  return <button type="button" {...rest} aria-expanded={open} onClick={event => onToggle(event.currentTarget)} className={CARD_MORE}>
+    <span className="cap-box min-w-0 flex-1">{children}</span><CardEnd open={open} /></button>;
+}
 
 /**
  * Where every row of the card ends: its ⌄ where it opens (`open`), its → where it leads to a Task (`task`), else nothing.
  * One width and one edge for both, so every meter before it ends on one line.
  */
-/** The card's row that shows the rest of a list and folds it again, with the end every row has. */
-export function MoreRow({ open, onToggle, children, ...rest }: { open: boolean; onToggle: () => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
-  return <button type="button" {...rest} aria-expanded={open} onClick={onToggle} className={CARD_MORE}>
-    <span className="cap-box min-w-0 flex-1">{children}</span><RowEnd open={open} /></button>;
-}
-
-export function RowEnd({ open, task }: { open?: boolean; task?: string }) {
+export function CardEnd({ open, task }: { open?: boolean; task?: string }) {
   const { t } = useTurnWords();
   return <CapCentred data-working-chevron className="w-[calc(--spacing(4)*20/24)] flex-none justify-end text-xs">
     {task ? <><Icon name="right" className="press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted group-hover/row:text-ink" />
@@ -115,9 +117,9 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   if (!turn || read.isError && !work) return null;
   const foot = inTurn ? <span className="min-w-0 flex-1">{t("turns.live.exchanges")}</span>
     : <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className={`min-w-0 truncate ${WORDS}`}>{ask.words}</span>}</span>;
-  return <div data-live-flow className="overflow-clip rounded-b-md text-xs">
+  return <div data-live-flow className="text-xs">
     <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />
-      : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
+      : any && <div className="border-t border-rule"><MoreRow data-turn-everyone open={all} onToggle={pickAll}>{foot}</MoreRow></div>}</div>
     <DisclosureBody release open={all} className="mr-0 overflow-clip border-t border-rule pr-0">{flow()}</DisclosureBody>
   </div>;
 }
@@ -162,7 +164,7 @@ function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFoll
     <span className="flex min-w-0 items-baseline gap-2">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
         <span className="whitespace-nowrap font-medium text-muted">{role(seat)}</span>{!task && <span className="whitespace-nowrap">{seatModel(seat)}</span>}</span>
-      <RowEnd task={task} open={opens ? open : undefined} /></span>
+      <CardEnd task={task} open={opens ? open : undefined} /></span>
     {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
     <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
