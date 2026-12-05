@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
-import { AiAddedMark } from '@/components/ui/ai-added-mark';
+import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -18,7 +18,7 @@ import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
 import { useWriteDisabled } from '@/data/queries';
 import { useDeleteSnippet, useSaveSnippet, useSnippetMarks, useSnippets } from '@/data/snippets';
-import { categoriesOf, inUseOrder } from '@/domain/snippets';
+import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
@@ -144,15 +144,15 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
   };
   const erase = (held: Snippet) => remove.mutateAsync(held).then(() => {
     write(null);
-    // Put back as the person's own: what the lists counted and marked is not part of what is written.
-    const { key, text, category } = held, again = { key, text, category }, name = key ?? snippetLine(text);
+    const again = restoredSnippet(held), name = held.key ?? snippetLine(held.text);
     offerBack(DELETED, 'success', t('settings.snippets.deleted', { name: name.length > 30 ? `${name.slice(0, 29)}…` : name }), t('settings.snippets.undo'), () => {
       save.mutateAsync({ before: null, change: again }).catch(error => notify.failure(error, { about: 'restore snippet' }));
     });
   }, error => fail(error, false));
   return <form ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 mb-2" onClick={leave} />
-    <h2 className="mt-0 mb-4 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    <h2 className={cn('mt-0 text-base font-semibold', before?.auto ? 'mb-1' : 'mb-4')}>{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
     <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
       <Field label={t('settings.snippets.text')} htmlFor="snippet-text" hint={t('settings.snippets.textHint', { open: '{{', close: '}}' })}>
         <Textarea id="snippet-text" className="min-h-32 [field-sizing:content] max-h-[45dvh]" autoFocus={!before && !now.text} aria-invalid={problem?.at === 'text'} maxLength={SNIPPET_LIMITS.text} value={now.text} onChange={event => change({ text: event.target.value })} />

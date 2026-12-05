@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "r
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
-import { AiAddedMark } from "@/components/ui/ai-added-mark";
+import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { Caret } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -119,11 +119,13 @@ function CheckRow({ project, check, focus, flat }: { project: string; check: Sum
   return <li className={cn("border-b border-line last:border-b-0", open && "bg-bg")} data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={ROW} style={indent(flat ? 0 : depth(check.path))}>
       <Caret open={open} />
-      <span className="flex min-w-0 flex-1 flex-col">
+      {/* The words and where the check comes from give way to each other by their lengths, the project's name shortened
+          before the words are squeezed; the ID stays whole. */}
+      <span className="flex min-w-0 flex-auto flex-col">
         <span className={cn("break-words", !open && "line-clamp-2")}>{check.text}</span>
         {flat && check.path && <span className="truncate text-xs text-soft">{check.path}</span>}</span>
       {check.auto && <AiAddedMark />}
-      <span className="flex-none text-xs tabular-nums text-soft">{from && <span className="mr-2">{from}</span>}{check.id}</span></button>
+      <span className="flex min-w-0 text-xs tabular-nums text-soft">{from && <span className="mr-2 truncate">{from}</span>}<span className="flex-none">{check.id}</span></span></button>
     {open && <CheckDetail project={project} check={check} flat={flat} />}
   </li>;
 }
@@ -142,6 +144,7 @@ function CheckDetail({ project, check, flat }: { project: string; check: Summary
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
   return <div className="flex flex-col gap-3 pr-3 pb-3 text-sm" style={indent((flat ? 0 : depth(check.path)) + 1)} data-check-detail>
+    {full.auto && <AiAddedNote className="m-0 text-soft" />}
     <Part label={t("checkCatalog.when")}>{full.when}</Part>
     <Part label={t("turns.checklist.pass")}>{full.pass}</Part>
     <Part label={t("turns.checklist.howLabel")}>{t(`turns.checklist.how.${full.how}`)}

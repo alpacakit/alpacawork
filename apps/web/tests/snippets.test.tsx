@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { searchSnippets } from '@alpacawork/contract';
-import { callsSnippet, findSnippets, inUseOrder } from '@/domain/snippets';
+import { searchSnippets, snippetSetInput } from '@alpacawork/contract';
+import { callsSnippet, findSnippets, inUseOrder, restoredSnippet } from '@/domain/snippets';
 
 const list = [
   { id: 'prerelease', key: 'prerelease', text: 'then ship it', category: 'GitHub' },
@@ -42,4 +42,8 @@ test('the lists show what is new first, then what is put into the input most, an
   expect(findSnippets(inUseOrder(used), 'r').map(each => each.id)).toEqual(['reply', 'review', 'prerelease']);
   // Put in as often, the latest added leads.
   expect(inUseOrder(list).map(each => each.id)).toEqual(['reply', 'ux', 'review', 'prerelease']);
+});
+test('a deleted snippet the lists counted and marked can be put back', () => {
+  const held = { id: 'ai', key: 'pr', text: 'open a PR', category: null, uses: 2, unseen: true, auto: true } as const;
+  expect(snippetSetInput.safeParse({ ...restoredSnippet(held), expectedRevision: 'r' }).success).toBe(true);
 });

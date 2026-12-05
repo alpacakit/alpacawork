@@ -150,7 +150,7 @@ const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}).
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
   `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key. ' +
-  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added without --source instruction. The lists show unseen ones first, then by uses, then the latest added first.';
+  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so. The lists show unseen ones first, then by uses, then the latest added first.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {
@@ -716,12 +716,13 @@ const definitions = {
   'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
     [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions,
-      text('source', 'instruction when the user\'s words asked for the new check; left out, an AI\'s check is marked auto'), checkRevision], { output: checkWriteResultSchema,
+      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision], { output: checkWriteResultSchema,
       help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
   'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
   'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
     [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
-      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'), checkRevision],
+      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'),
+      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision],
     { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
       'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
@@ -759,7 +760,7 @@ const definitions = {
     text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
     file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
     text('category', 'Category, or null for none', { nullable: true }),
-    text('source', 'instruction when the user\'s words asked for the new snippet; left out, an AI\'s snippet is marked auto'),
+    text('source', 'instruction when the user asked for the new snippet; left out, the user\'s lists show an AI\'s snippet as added on its own judgment'),
     text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help(snippetHelp,
     'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),

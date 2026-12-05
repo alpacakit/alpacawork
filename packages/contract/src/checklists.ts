@@ -41,6 +41,7 @@ export const checkUnfollowInput = checkDeleteInput;
 export const checkPromoteInput = z.strictObject({ project, expectedRevision, checks: z.array(checkIdSchema).min(1).max(50),
   fit: z.array(z.string().trim().max(550).regex(/^K[1-9][0-9]*@[1-9][0-9]*=\S[^\r\n]*$/u)).min(1).max(50),
   path: checkPathSchema.optional(), text: line, when: line, pass: text, how: checkMethodSchema.optional(),
+  source: z.enum(['instruction']).optional(),
 }).refine(value => value.checks.length >= 2, 'Supply two or more project checks that say the same');
 /**
  * Following a global check: `to` starts it, with `check` the project's own check that comes to follow it; `check` alone

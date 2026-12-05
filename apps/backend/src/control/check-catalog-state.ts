@@ -12,12 +12,12 @@ export type CatalogEvent =
   | { kind: 'folder'; detail: Folder }
   | { kind: 'added'; detail: Definition & { auto?: true } }
   | { kind: 'changed'; detail: Definition }
-  | { kind: 'promoted'; detail: Definition & { sources: { check: string; revision: number }[] } }
+  | { kind: 'promoted'; detail: Definition & { sources: { check: string; revision: number }[]; auto?: true } }
   | { kind: 'followed'; detail: Link }
   | { kind: 'overridden'; detail: Method & { global: string } }
   | { kind: 'deleted'; detail: null }
   | { kind: 'unfollowed'; detail: { global: string } };
-/** `auto`: kept from the `added` event alone, so later changes do not touch it. */
+/** `auto`: kept from the event that made the check (`added`, or `promoted` for a global one) alone, so later changes do not touch it. */
 export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method; auto?: true };
 
 export const globalScope: Scope = { uuid: null, id: null, name: 'Global' };
@@ -61,17 +61,13 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
     const entry = entries.get(id) ?? { id, scope, revision };
     entry.revision = revision;
     switch (kind) {
-      case 'added': {
-        const { auto, ...definition } = detail;
+      case 'added': case 'promoted': {
+        const { auto, sources: _sources, ...definition } = detail as Definition & { auto?: true; sources?: unknown };
         entry.definition = definition;
         if (auto) entry.auto = auto;
         break;
       }
       case 'changed': entry.definition = detail; break;
-      case 'promoted': {
-        const { sources: _sources, ...definition } = detail;
-        entry.definition = definition; break;
-      }
       case 'followed': entry.link = detail; entry.method = detail; break;
       case 'overridden': entry.method = detail; break;
       case 'unfollowed': delete entry.link; delete entry.method; break;
@@ -106,7 +102,8 @@ export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
     const own = entry.definition;
     if (global?.definition && entry.method) {
       const { how, command, howText } = entry.method;
-      const check = storedCheck(entry, { ...global.definition, path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
+      // A following check is the global one, made by whoever made that: its mark is the global check's.
+      const check = storedCheck({ ...entry, auto: global.auto }, { ...global.definition, path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
       checked.set(global.id, { ...check, global: { check: global.id, revision: global.revision } });
       aliases.set(entry.id, global.id);
     } else if (own) {

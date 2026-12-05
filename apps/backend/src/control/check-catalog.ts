@@ -216,7 +216,7 @@ function promote(db: DatabaseSync, change: CatalogChange, project: Scope, input:
       saveFolders(change, globalScope, globalDefinition.path, globals, path => origin.get(path)!.when);
     }
     globalId = change.append(globalScope, { kind: 'promoted', detail: { ...globalDefinition,
-      sources: sources.map(source => ({ check: source.id, revision: source.revision })) } });
+      sources: sources.map(source => ({ check: source.id, revision: source.revision })), ...addedByAi(caller, input.source) && { auto: true as const } } });
   }
   for (const source of sources) {
     const { how, command } = source.definition;
