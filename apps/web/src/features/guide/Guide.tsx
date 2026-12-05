@@ -12,10 +12,10 @@ import { showHowReach, useShowHow } from "@/lib/show-how";
 import { notify } from "@/lib/notify";
 import { useDeviceValue } from "@/lib/device-storage";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { GUIDE, PARTS, SCREENS, doneOnShowing, shownAgainAt, stepsLeft, type GuideAlign, type GuideEntry, type GuideFacts, type GuideScreen, type GuideSide } from "./guide-definition";
+import { PARTS, SCREENS, shownAgainAt, stepsLeft, type GuideAlign, type GuideEntry, type GuideFacts, type GuideScreen, type GuideSide } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { useGoingGuide, useGuide, useGuideScreen, useGuideStage, useGuideStart } from "./use-guide";
+import { useGoingGuide, useGuide, useGuideScreen, useGuideStart } from "./use-guide";
 
 /**
  * Says that the computer's guide is over when it is read to its end: it never just stops showing (no other guide is
@@ -56,8 +56,6 @@ type Placed = { target: Box; x: number; y: number; side: GuideSide; arrow: numbe
 const MARGIN = 8, GAP = 12, ARROW_ROOM = 16;
 /** How far the ring is drawn outside its part: its offset and its line (ring-offset-2, ring-2). */
 const RING = 4;
-/** How long a balloon is on the screen before it has stood there: one that came and went within a blink was not shown. */
-const STOOD_MS = 150;
 /** How long a balloon stands before the motion of its step (`show`) begins: its words are read first. */
 const SHOW_AFTER_MS = 1000;
 /** How much of a part's top counts as its head: where a tall part is looked for when its middle is out of sight. */
@@ -294,45 +292,16 @@ export function GuideBalloon() {
   return stage && screen && stepsLeft(screen, stage.seen).length > 0 && <GoingBalloon key={screen} screen={screen} stage={stage} />;
 }
 
-/**
- * The steps passed over while what they point at is not seen (`passable` and `skipped`, guide-definition.ts): one is
- * passed over when its part has not been seen for a moment (`pass`), and comes back as soon as its part is seen.
- */
-function useSkipped() {
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
-  const pass = (id: string) => setSkipped(was => was.has(id) ? was : new Set(was).add(id));
-  useEffect(() => {
-    if (!skipped.size) return;
-    const look = () => {
-      const back = [...skipped].filter(id => { const part = GUIDE.find(each => each.id === id)?.part; return !part || shownPart(PARTS[part]); });
-      if (back.length) setSkipped(was => new Set([...was].filter(id => !back.includes(id))));
-    };
-    const timer = setInterval(look, 250);
-    return () => clearInterval(timer);
-  }, [skipped]);
-  return { skipped, pass };
-}
-
 function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
-  const { skipped, pass } = useSkipped();
-  // What the steps left read besides the screen (`reads`), and nothing else.
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
-  const { entry, again, held, facts, fresh, ready } = useGuide(screen, stage, skipped, reads);
-  // Whether the step stands only as it waits for "Got it" (heldOnly): passed over, like a passable one, once its part is gone.
-  const heldNow = useRef(held);
-  heldNow.current = held;
-  // The steps whose balloon has stood on this page, in this guide (begun again, none has): one stands once it has been
-  // on the screen for a moment without a break (STOOD_MS).
-  const began = stage.stage === "started" ? stage.at : null;
-  const stood = useRef({ began, ids: new Set<string>() });
-  if (began !== null && stood.current.began !== began) stood.current = { began, ids: new Set() };
-  useGuideStage(screen, stage, entry, facts, fresh, ready, id => stood.current.ids.has(id));
+  const [placement, setPlaced] = useState<(Placed & { step: string }) | null>(null);
+  const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, placement?.step ?? null);
+  const placed = placement && placement.step === entry?.id ? placement : null;
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
-  const [placed, setPlaced] = useState<Placed | null>(null);
   // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
-  const showing = useShowStep(entry, placed !== null);
+  const showing = useShowStep(entry ?? null, placed !== null);
   useLayoutEffect(() => {
     if (!part || !entry) { setPlaced(null); return; }
     // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
@@ -343,16 +312,6 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
     let settled = false;
     // The box the balloon stands over and scrolls (its room, below).
     let roomed: HTMLElement | null = null;
-    // Looks in a row that did not see the part: a passable step is passed over after two (half a second).
-    let missed = 0;
-    // Counts the balloon as having stood once it has been on the screen, in a tab the person is looking at, for a
-    // moment without a break.
-    let standing: ReturnType<typeof setTimeout> | null = null;
-    const stoodNow = () => {
-      standing = null;
-      stood.current.ids.add(entry.id);
-      if (doneOnShowing(entry, true)) putAway(screen, entry.id);
-    };
     // A part still on its way in (the sheet rising) is stood beside once it rests.
     let over = false;
     const update = () => {
@@ -365,8 +324,6 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
         if (away) { bringIn(away); target = shownPart(part); }
         settled = !!away || !!target;
       }
-      missed = target ? 0 : missed + 1;
-      if ((entry.passable || heldNow.current) && missed >= 2 && !skipped.has(entry.id)) pass(entry.id);
       const own = balloon.current?.getBoundingClientRect();
       // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
       const clear = target ? (entry.clear ?? []).flatMap(name => {
@@ -378,10 +335,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       const seen = target ? seenBoxOf(target) : null, reach = entry.show ? showHowReach(entry.show) : 0;
       const next = seen && own ? { ...placeBalloon({ ...seen, top: seen.top - reach, height: seen.height + 2 * reach }, { width: own.width, height: own.height },
         { width: innerWidth, height: innerHeight }, entry.side ?? "top", entry.align, clear), target: seen } : null;
-      const looked = !!next && document.visibilityState === "visible";
-      if (!looked && standing) { clearTimeout(standing); standing = null; }
-      if (looked && !standing && !stood.current.ids.has(entry.id)) standing = setTimeout(stoodNow, STOOD_MS);
-      if (!same(last, next)) { last = next; setPlaced(next); }
+      if (!same(last, next)) { last = next; setPlaced(next && { ...next, step: entry.id }); }
       roomed = keepRoom(roomed, next && own ? own : null);
     };
     update();
@@ -395,10 +349,9 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       over = true;
       clearInterval(timer); removeEventListener("resize", update); removeEventListener("scroll", update, true);
       document.removeEventListener("visibilitychange", update);
-      if (standing) clearTimeout(standing);
       keepRoom(roomed, null);
     };
-  }, [part, entry?.id, entry?.side, entry?.align, skipped]);
+  }, [part, entry?.id, entry?.side, entry?.align]);
   if (!entry || !part) return null;
   return createPortal(<>
     {placed && <div aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg transition-[left,top,width,height] duration-(--motion-fast) motion-reduce:transition-none"
@@ -406,7 +359,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
     <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
       className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
       style={placed ? { left: placed.x, top: placed.y } : { left: 0, top: 0 }}>
-      <BalloonBody screen={screen} entry={entry} facts={facts} again={again} placed={placed} />
+      <BalloonBody screen={screen} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed} />
     </div>
   </>, document.body);
 }
@@ -463,11 +416,11 @@ export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DO
   balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
 
 /** The balloon's words and buttons, under the step's picture of who does what the first time: the step's first words, or (`again`) its words for coming round again, which wait for no "Got it". */
-function BalloonBody({ screen, entry, facts, again, placed }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; placed: Placed | null }) {
+function BalloonBody({ screen, entry, facts, again, acknowledge, placed }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null }) {
   const { t } = useTranslation("tree");
   const side = placed?.side ?? "top";
   const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
-  const next = !!entry.next && !again;
+  const next = (!!entry.next || acknowledge) && !again;
   // The balloon is as wide as its longest line: words broken at a sentence's or a phrase's end (Sentences) leave no
   // empty room at their right.
   const words = useRef<HTMLParagraphElement>(null);
