@@ -52,10 +52,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
     if (!open || !box || !inside || typeof ResizeObserver === "undefined") return;
     const follow = () => {
       if (!shown.current || !moves(box)) return;
-      const from = box.getBoundingClientRect().height, to = whole();
+      const to = whole();
       if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
-      box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
-      box.style.height = `${to}px`;
+      glide(box, box.getBoundingClientRect().height, to);
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(inside);
@@ -108,18 +107,42 @@ const moves = (box: HTMLElement) => box.getAnimations().some(move => move.playSt
 /**
  * Moves a disclosure's height from `from` (as drawn now) to `to`. It starts at once and settles (the unfold curve), so a
  * press is answered on its first frame, and it is as long as the way it goes (base for a few lines, up to slow for a
- * window's height), so a long body does not rush and a short one does not drag. False when it would not move.
+ * window's height), so a long body does not rush and a short one does not drag. Sent on while it moves the same way (its
+ * body grew on the way), it goes on at the speed it had rather than starting again from rest. False when it would not move.
  */
 function glide(box: HTMLElement, from: number, to: number) {
   if (Math.abs(to - from) < 1) return false;
+  const time = unfoldTime(Math.abs(to - from), duration("base"), duration("slow")), was = going.get(box);
+  const run = box.getAnimations().find(move => move.playState === "running");
+  const speed = was && run ? (was.to - was.from) * slope(was.curve, Number(run.currentTime ?? performance.now() - was.at) / was.time) / was.time : 0;
+  // Its speed at the start, as the curve's slope: the speed it had toward `to`, none if it went the other way.
+  const unfold = easing("unfold"), [x1, , x2, y2] = bezier(unfold) ?? [];
+  const start = Math.max(0, speed * Math.sign(to - from)) * time / Math.abs(to - from);
+  const curve = start > 0 && x1 !== undefined ? `cubic-bezier(${x1}, ${Math.min(1, x1 * start).toFixed(3)}, ${x2}, ${y2})` : unfold;
   box.style.transition = "none";
   box.style.height = `${from}px`;
   void box.offsetHeight;
   box.style.transition = "";
-  box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
-  box.style.transitionTimingFunction = easing("unfold");
+  box.style.transitionDuration = `${time}ms`;
+  box.style.transitionTimingFunction = curve;
   box.style.height = `${to}px`;
+  going.set(box, { from, to, at: performance.now(), time, curve });
   return true;
+}
+/** Each disclosure's last move: from and to what height, when it started, how long, on which curve. */
+const going = new WeakMap<HTMLElement, { from: number; to: number; at: number; time: number; curve: string }>();
+/** The four numbers of a cubic-bezier() curve, if it is one. */
+const bezier = (curve: string) => /^cubic-bezier\(([^)]+)\)$/.exec(curve.trim())?.[1]!.split(",").map(Number);
+/** How steep `curve` is `x` of the way through its time: 1 is the pace of a move at one speed. */
+function slope(curve: string, x: number) {
+  const [x1, y1, x2, y2] = bezier(curve) ?? [];
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || x >= 1) return 0;
+  const at = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+  const rate = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * a + 6 * (1 - t) * t * (b - a) + 3 * t ** 2 * (1 - b);
+  let low = 0, high = 1, t = Math.max(0, x);
+  for (let step = 0; step < 24; step++) { t = (low + high) / 2; if (at(x1, x2, t) < x) low = t; else high = t; }
+  const dx = rate(x1, x2, t);
+  return dx > 1e-6 ? rate(y1, y2, t) / dx : 0;
 }
 /**
  * Runs `then` once no disclosure moves in `scope` (itself and those inside it), on the next frame when none moves: how

@@ -810,7 +810,9 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
-  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
+  // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
+  // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
+  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
     <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />

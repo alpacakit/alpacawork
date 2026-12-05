@@ -130,6 +130,38 @@ test("a row arriving where a row went appears as that fades, so the place is nev
   expect(fades.sort()).toEqual([["gone", 0], ["new", 0], ["reply", 0]]);
 });
 
+test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "c"]} />);
+  at(2000);
+  // The reply comes and holds the request it passed on, under a new row at the top.
+  rerender(<List rows={["new", "a", "reply request", "c"]} />);
+  expect(fades).toEqual(["new"]);
+  expect(moves.filter(({ key }) => key === "reply request").map(({ from }) => from)).toEqual(["translateY(-30px)"]);
+});
+
+test("many rows arriving at once fade in together where they stand, and none glides", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "b"]} />);
+  at(2000);
+  const many = Array.from({ length: 12 }, (_, at) => `n${at}`);
+  rerender(<List rows={[...many, "a", "b"]} />);
+  expect(fades).toEqual(many);
+  expect(moves).toEqual([]);
+});
+
 /** A short list of a work's rows (the work going on, its seats). */
 function Rows({ rows }: { rows: string[] }) {
   const list = useRef<HTMLDivElement>(null);

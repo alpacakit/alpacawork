@@ -757,7 +757,7 @@ export function sink(element: HTMLElement | null): Animation | null {
     { duration: duration("base"), easing: easing("in-out"), fill: "forwards" });
 }
 
-/** More items than this appearing at once is the view being redrawn (a filter, a group opened), not news. */
+/** More items than this appearing at once are not moved one by one: they fade in together where they stand. */
 const MOST_ARRIVING = 8;
 /** A list still filling in after it is first drawn (its later pages, its notices) is settling, not changing. */
 const SETTLING_MS = 1000;
@@ -927,7 +927,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * wider than it is read in, its width changing with what it holds (the time strip), is read `within` its column.
  * A change is shown moving when it brings news, or once the list has settled; `news` says which arriving items are
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
- * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade); while the
+ * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade, together); while the
  * surface the list stands in is still moving, the change waits for it to end.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
@@ -1021,10 +1021,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let was = seenFrom(now);
     if (!sameWidth || !canAnimate(root)) return;
     const seen = (top: number) => top + screen > -120 && top + screen < window.innerHeight + 120;
-    // An item laid out only once in sight (content-visibility) stands at a stand-in height in the frame it arrives and
-    // takes its own a frame later, which no change tells: one arriving in sight is laid out now, so the items under it
-    // make room for what it is. It is left to the browser again once it has been drawn.
-    const unseen = items.filter(item => !keysOf(item).some(key => was.has(key)) && seen(now.get(keysOf(item)[0]!)!.top)
+    // An item laid out only once in sight (content-visibility) stands at a stand-in height in the frame it is drawn and
+    // takes its own a frame later, which no change tells: one drawn anew in sight (arriving, or taking another's place) is
+    // laid out now, so the items under it make room for what it is. It is left to the browser again once it has been drawn.
+    const unseen = items.filter(item => !keysOf(item).some(key => was.get(key)?.item === item) && seen(now.get(keysOf(item)[0]!)!.top)
       && getComputedStyle(item).contentVisibility === "auto");
     if (unseen.length && unseen.length <= MOST_ARRIVING) {
       for (const item of unseen) item.style.contentVisibility = "visible";
@@ -1054,7 +1054,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       return { arriving, glides, grows };
     };
     let { arriving, glides, grows } = plan();
-    if (!change.settled && !arriving.length || arriving.length > MOST_ARRIVING) return;
+    if (!change.settled && !arriving.length) return;
+    // Too many to move one by one, they come in together where they stand, as one step: nothing glides.
+    if (arriving.length > MOST_ARRIVING) {
+      const together = { duration: duration("base"), delay: surfaceMoving(root), easing: easing("out"), fill: "backwards" as const };
+      for (const item of arriving) item.animate([{ opacity: 0 }, { opacity: 1 }], together);
+      return;
+    }
     const glide = !reducedMotion();
     if (glide && endInside(glides.map(([item]) => item))) {
       // Measured again where the ended changes left them; a move already under way keeps where it was drawn from.
@@ -1098,8 +1104,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     // What has gone stays drawn where it stood, fading as the items under it close up into its place.
     if (glide && glides.length) {
+      // An item another now answers for under one of its keys (taken into a group, a reply taking in what it passed on)
+      // has not gone: that one moves from where it stood.
+      const taken = new Set([...was].filter(([key]) => now.has(key)).map(([, spot]) => spot.item));
       const gone = new Map<HTMLElement, Spot>();
-      for (const spot of was.values()) if (!spot.item.isConnected && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
+      for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       if (gone.size && gone.size <= MOST_ARRIVING) {

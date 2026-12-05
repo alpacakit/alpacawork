@@ -58,3 +58,27 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   view.rerender(shown(true));
   expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("58px");
 });
+
+// Its body growing just after the press (rows laid out once in sight), the move goes on at the speed it had: starting
+// again from rest stalled it for a frame between two faster ones.
+test("a disclosure sent on to a taller body goes on at the speed it had", () => {
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
+  document.documentElement.style.setProperty("--ease-unfold", "cubic-bezier(0.2, 0, 0, 1)");
+  let now = 0, height = 600;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: now ? 60 : 0 } as DOMRect));
+  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
+  const view = render(shown(false));
+  view.rerender(shown(true));
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  expect(body.style.transitionTimingFunction).toBe("cubic-bezier(0.2, 0, 0, 1)");
+  now = 33; height = 700;
+  act(() => resized());
+  expect(body.style.height).toBe("700px");
+  const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(body.style.transitionTimingFunction)![1]!.split(",").map(Number);
+  expect(speed).toBeGreaterThan(0);
+  document.documentElement.style.removeProperty("--ease-unfold");
+});
