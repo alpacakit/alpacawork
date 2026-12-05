@@ -10,7 +10,7 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, limitTone, readWords, resetWords, stackPlaces, stoppedWords, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, stackPlaces, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -62,9 +62,10 @@ function placeWords(agent: AgentLimits, stack: AgentLimitsResponse["stack"], t: 
   }).join(" · ");
 }
 
-/** An agent's windows under its name and its place in the stack; one with none to show says why on its name's line (under it when the words are long). */
+/** An agent's windows under its name and its place in the stack; one with none to show says why on its name's line (under it when the words are long),
+ *  and one whose latest read failed says from when its windows are. */
 function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: AgentLimitsResponse["stack"]; now: number; shown: LimitWindow | null }) {
-  const { t } = useTranslation("chrome");
+  const { t, i18n } = useTranslation("chrome");
   const name = AGENT_NAMES[agent.adapter].short;
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
@@ -76,6 +77,8 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
       {agent.account && <span data-limit-account className="min-w-0 max-w-full truncate text-xs text-muted" title={agent.account}>{agent.account}</span>}
       {note && <p className="m-0 text-sm text-muted">{note}</p>}
     </div>
+    {/* The latest read failed: the windows are the older ones, and say from when. */}
+    {agent.failedAt && agent.observedAt && <p data-limit-stale className="m-0 text-xs text-warn">{staleWords(agent.observedAt, now, i18n.language, t)}</p>}
     {!note && <ul className="m-0 flex list-none flex-col gap-5 p-0 text-sm">{agent.windows.map((window, at) =>
       <WindowRow key={at} window={window} now={now} scoped={besideModelWindow(window, agent.windows)} shown={window === shown} />)}</ul>}
   </section>;
@@ -129,7 +132,7 @@ export function LimitsMenu() {
   const bar = stopped ? [shown] : barLimits(limits.data, now);
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
   const stackLabel = t("limits.openStack", { title: t("panels:agentSettings.aiStack.title") });
-  const read = readWords(agents.map(agent => agent.observedAt).filter(at => at !== null).sort()[0] ?? null, now, t);
+  const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger

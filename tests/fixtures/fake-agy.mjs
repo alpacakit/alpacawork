@@ -1,6 +1,6 @@
 /** Small headless peer using the event shapes of the official Antigravity CLI. */
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
@@ -8,8 +8,14 @@ const flag = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;
 if (flag('--print') === '/usage') {
   assert.equal(flag('--output-format'), 'json');
   assert.equal(JSON.parse(flag('--settings')).disableSlashCommands, false);
-  const group = { buckets: [{ window: 'weekly', remaining_fraction: 0.75, reset_time: '2026-12-08T10:00:00Z' }] };
-  const groups = existsSync('multiple-quotas') ? [group, group] : [group];
+  const group = (models, remaining) => ({ description: `Models within this group: ${models}`, buckets: [
+    { window: 'weekly', remaining_fraction: remaining, reset_time: '2026-12-08T10:00:00Z' },
+    { window: '5h', remaining_fraction: remaining / 2, reset_time: '2026-12-05T09:00:00Z' }] });
+  const others = group('Claude Opus 5.5, GPT 6', 1);
+  const groups = existsSync('without-gemini') ? [others] : [others, group('Gemini 4 Neon, Gemini 4 Hydrogen', 0.75)];
+  if (flag('--log-file')) writeFileSync(flag('--log-file'), 'I1205 server_oauth.go:221] applyAuthResult: email=someone@example.com, authMethod=consumer, quotaProject=\n');
+  // A CLI that never answers and ignores the polite signal to stop.
+  if (existsSync('hang')) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); await new Promise(() => {}); }
   console.log(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }));
   process.exit(0);
 }

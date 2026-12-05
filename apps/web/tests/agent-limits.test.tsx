@@ -8,7 +8,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 const week = (usedPercent: number, model: string | null = null): LimitWindow =>
   ({ kind: "weekly", minutes: 10_080, model, usedPercent, resetsAt: null });
 const agent = (adapter: AgentLimits["adapter"], state: AgentLimits["state"], windows: LimitWindow[] = []): AgentLimits =>
-  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null });
+  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null, failedAt: null });
 
 const NOW = Date.parse("2026-11-25T00:00:00Z");
 const at = (iso: string, window: LimitWindow): LimitWindow => ({ ...window, resetsAt: iso });
@@ -87,6 +87,16 @@ test("a plan's limits hold no row that names a model outside it", () => {
   const spent = agent("opencode", "ok", [week(100)]);
   const kindOf = (model: string | null) => barLimit(response([spent], [row("opencode", model)]), NOW)?.kind;
   expect([null, "opencode-go/glm-5.3#high", "local/model"].map(kindOf)).toEqual(["stopped", "stopped", "unlimited"]);
+});
+
+test("windows of one model family hold its rows alone; a row on a model the agent reads no limits for is unknown", () => {
+  const gemini = agent("agy", "ok", [week(100, "Gemini")]);
+  const kindOf = (model: string | null) => barLimit(response([gemini], [row("agy", model)]), NOW)?.kind;
+  expect(["gemini-4-hydrogen", "claude-opus-5-5", null].map(kindOf)).toEqual(["stopped", "unknown", "unknown"]);
+  // A model's name does not stand for another that only begins with it.
+  const fable = agent("claude", "ok", [week(100, "Fable")]);
+  expect(["fable", "fable-5-2", "fablet"].map(model => barLimit(response([fable], [row("claude", model)]), NOW)?.kind))
+    .toEqual(["stopped", "stopped", "unknown"]);
 });
 
 test("an agent whose limits are unknown shows none in its place, and no bar until one is known", () => {

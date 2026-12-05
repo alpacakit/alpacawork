@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
-import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
@@ -38,12 +38,15 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 
 /** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
  * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
- * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. */
+ * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics.
+ *
+ * The account stays unnamed on purpose: the only official answer that names it (`credential.list`) returns every
+ * sign-in's tokens with it, and alpacawork does not take OpenCode's tokens into its processes to show an email. */
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
   let go: Record<string, unknown>;
   try {
     const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
-      { timeout: 8000, maxBuffer: 256 * 1024 });
+      { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
     go = record(record(record(JSON.parse(stdout)).data).go);
   } catch { throw new Error('Cannot read OpenCode usage limits'); }
   const windows = GO_WINDOWS.map(([name, kind]) => {

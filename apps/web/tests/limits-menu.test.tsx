@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); queryClient.clear(); });
 const week = (usedPercent: number, model: string | null = null): LimitWindow =>
   ({ kind: "weekly", minutes: 10_080, model, usedPercent, resetsAt: null });
 const agent = (adapter: AgentLimits["adapter"], windows: LimitWindow[]): AgentLimits =>
-  ({ adapter, state: "ok", windows, account: null, observedAt: new Date().toISOString() });
+  ({ adapter, state: "ok", windows, account: null, observedAt: new Date().toISOString(), failedAt: null });
 
 function open(limits: AgentLimitsResponse) {
   queryClient.setQueryData(resources.agentLimits("/fixture").queryKey, limits);
@@ -41,7 +41,7 @@ test("with every agent stopped, the bar shows only the one that works again firs
   expect([...trigger.querySelectorAll("[data-limits-agent]")].map(slot => slot.getAttribute("data-limits-agent"))).toEqual(["codex"]);
   expect(trigger.textContent).toMatch(/\d/);
   cleanup(); queryClient.clear();
-  const unknown: AgentLimits = { adapter: "codex", state: "unavailable", windows: [], account: null, observedAt: null };
+  const unknown: AgentLimits = { adapter: "codex", state: "unavailable", windows: [], account: null, observedAt: null, failedAt: null };
   const second = open({ agents: [agent("claude", [week(30)]), unknown], stack: [{ adapter: "claude", model: "opus" }, { adapter: "codex", model: null }] });
   expect(second.trigger.getAttribute("aria-label")).toMatch(/Codex.*could not be read/);
 });
@@ -54,4 +54,17 @@ test("the menu says which agents tasks use, and drops a reset window's old figur
   expect(block("codex").querySelector("[data-limit-place]")?.textContent).toBe("Not in “AI for tasks”");
   expect(block("claude").textContent).not.toMatch(/100%/);
   expect(block("claude").textContent).toMatch(/Reset · the new usage is not read yet/);
+});
+
+test("an agent whose latest read failed is unknown in the bar, and the menu says from when its figures are; the read time is the others'", () => {
+  const old = new Date(Date.now() - 12 * 60_000);
+  const failed: AgentLimits = { ...agent("codex", [week(100)]), observedAt: old.toISOString(), failedAt: new Date().toISOString() };
+  const { trigger } = open({ agents: [agent("claude", [week(30)]), failed], stack: [{ adapter: "codex", model: null }, { adapter: "claude", model: "opus" }] });
+  expect(trigger.querySelector("[data-limits-agent=codex]")?.getAttribute("data-limit-kind")).toBe("unknown");
+  const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(old);
+  const stale = document.querySelector("[data-limit-agent=codex] [data-limit-stale]")?.textContent ?? "";
+  expect(stale).toMatch(/^Could not read again: these are from /);
+  expect(stale).toContain(time);
+  expect(document.querySelector("[data-limit-agent=claude] [data-limit-stale]")).toBeNull();
+  expect(document.querySelector("[aria-live=polite]")?.textContent).toBe("Updated just now");
 });

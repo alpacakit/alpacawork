@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { builtinAdapterIdSchema } from './agent-adapters.js';
+import { AGENT_CHECK_MS } from './server-settings.js';
 
 export const LIMIT_KINDS = ['session', 'weekly', 'monthly', 'other'] as const;
 export const limitWindowSchema = z.object({
@@ -11,7 +12,8 @@ export const limitWindowSchema = z.object({
   kind: z.enum(LIMIT_KINDS),
   /** The window's length when the provider says it. */
   minutes: z.number().int().positive().nullable(),
-  /** The model a window applies to alone ("Fable"); null for the whole account. */
+  /** The model a window applies to alone ("Fable"), or the family whose model IDs begin with it and a hyphen ("Gemini" for
+   *  `gemini-4-neon`); null for the whole account. */
   model: z.string().min(1).max(64).nullable(),
   usedPercent: z.number().min(0).max(100),
   resetsAt: z.iso.datetime({ offset: true }).nullable(),
@@ -19,6 +21,9 @@ export const limitWindowSchema = z.object({
 export type LimitWindow = z.infer<typeof limitWindowSchema>;
 /** The signed-in account as the agent names it (an email, a login); null when it says none. */
 const accountSchema = z.string().min(1).max(256).nullable();
+/** How long a bridge's `--limits` waits on each call to its CLI before killing it: short enough that the bridge answers,
+ * and removes what it made, before the server stops it at `AGENT_CHECK_MS`. */
+export const LIMITS_CALL_MS = AGENT_CHECK_MS - 2_000;
 /** What one read of an agent gives: its windows and whose they are. A bridge's `--limits` prints it as one JSON line. */
 export const limitsReportSchema = z.object({ windows: z.array(limitWindowSchema), account: accountSchema }).strict();
 export type LimitsReport = z.infer<typeof limitsReportSchema>;
@@ -30,6 +35,8 @@ export const agentLimitsSchema = z.object({
   windows: z.array(limitWindowSchema),
   account: accountSchema,
   observedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** When the latest read failed, so the windows are the older ones read at `observedAt`; null when the latest read gave them. */
+  failedAt: z.iso.datetime({ offset: true }).nullable(),
 }).strict();
 export type AgentLimits = z.infer<typeof agentLimitsSchema>;
 /** One row of the stack tasks run on: the kind of agent and the model the row launches, if it names one. */

@@ -100,19 +100,21 @@ test('one entry per kind of agent, the task stack\'s first, then the other enabl
   assert.deepEqual([codex.state, codex.account, codex.windows.length], ['ok', null, 1]);
 });
 
-test('a failed read keeps the last windows and their time; an agent never read says it could not be', async t => {
+test('a failed read keeps the last windows and their time and says when it failed; an agent never read says it could not be', async t => {
   const f = fixture(t);
   const before = (await f.monitor.read()).agents.find(agent => agent.adapter === 'codex')!;
+  assert.equal(before.failedAt, null);
   writeFileSync(join(f.root, 'fail'), '');
   f.advance(2000);
-  await f.monitor.read(); // Returns what it knows and asks again behind it.
-  while (f.calls().filter(call => call.startsWith('codex')).length < 2) await new Promise(resolve => setTimeout(resolve, 20));
-  await new Promise(resolve => setTimeout(resolve, 100)); // The failed answer is in.
-  assert.deepEqual((await f.monitor.read()).agents.find(agent => agent.adapter === 'codex'), before);
+  // The screen's refresh waits for the failed answer: the old windows come back marked as not read again.
+  assert.deepEqual((await f.monitor.read({ fresh: true })).agents.find(agent => agent.adapter === 'codex'),
+    { ...before, failedAt: new Date(2000).toISOString() });
+  rmSync(join(f.root, 'fail'));
+  assert.deepEqual((await f.monitor.read({ fresh: true })).agents.find(agent => agent.adapter === 'codex')!.failedAt, null);
   const fresh = fixture(t);
   appendFileSync(join(fresh.root, 'fail'), '');
   assert.deepEqual((await fresh.monitor.read()).agents.find(agent => agent.adapter === 'codex'),
-    { adapter: 'codex', state: 'unavailable', windows: [], account: null, observedAt: null });
+    { adapter: 'codex', state: 'unavailable', windows: [], account: null, observedAt: null, failedAt: null });
 });
 
 test('the stack the screen gets is the rows tasks run on: enabled agents in order with their models', () => {

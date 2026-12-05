@@ -45,7 +45,7 @@ for (const operation of ['config', 'lifecycle', 'stop'] as const)
 
 test('a saved config reads the plan limits again, so an agent turned off leaves the bar at once', async () => {
   let saved = false;
-  const agent = (adapter: 'claude' | 'codex') => ({ adapter, state: 'ok', windows: [], account: null, observedAt: '2026-11-24T00:00:00.000Z' });
+  const agent = (adapter: 'claude' | 'codex') => ({ adapter, state: 'ok', windows: [], account: null, observedAt: '2026-11-24T00:00:00.000Z', failedAt: null });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     if (String(url).includes('/api/limits')) return new Response(JSON.stringify({ agents: saved ? [agent('claude')] : [agent('claude'), agent('codex')], stack: [] }));
     saved = true;

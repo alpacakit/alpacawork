@@ -45,6 +45,7 @@
       "inMinutes_other": "Resets in {{count}} min",
       "inWholeHours": "Resets in {{hours}}h"
     },
+    "stale": "Could not read again: these are from {{time}}",
     "stopped": "Stopped",
     "stoppedUntil": "Stopped until {{when}}",
     "stoppedUntilShort": "Until {{when}}",

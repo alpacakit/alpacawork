@@ -48,6 +48,7 @@
       "inMinutes_other": "Se restablece en {{count}} min",
       "inWholeHours": "Se restablece en {{hours}} h"
     },
+    "stale": "No se pudo volver a leer: valores de {{time}}",
     "stopped": "Detenido",
     "stoppedUntil": "Detenido hasta el {{when}}",
     "stoppedUntilShort": "Hasta el {{when}}",

@@ -42,6 +42,7 @@
       "inMinutes_other": "あと{{count}}分でリセット",
       "inWholeHours": "あと{{hours}}時間でリセット"
     },
+    "stale": "読み直せませんでした。{{time}} 時点の値です",
     "stopped": "停止中",
     "stoppedUntil": "{{when}} まで停止",
     "stoppedUntilShort": "{{when}} まで",
