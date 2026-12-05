@@ -59,7 +59,7 @@ export function CoordinatorStatus({ next }: { next: CoordinatorNextLaunch | null
   </>;
 }
 
-const launchLabel = (next: CoordinatorNextLaunch) => modelLabel(launchName(next.agent, next.values).full);
+const launchLabel = (next: CoordinatorNextLaunch) => modelLabel(launchName(next).full);
 
 /**
  * The coordinator's surface, arranged as the plan limits' one is (LimitsMenu): whose it is, one figure with its bar (a

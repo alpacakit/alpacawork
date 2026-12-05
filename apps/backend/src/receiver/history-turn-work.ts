@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
@@ -30,8 +31,7 @@ const latest = (a: string, b: string) => Date.parse(a) < Date.parse(b) ? b : a;
 export const turnLaunch = (run: TurnRun) => runUsage(runUsageSource(run));
 export const sumRuns = (runs: readonly TurnRun[]) => sumRunUsage(runs.map(turnLaunch), null);
 export const tokenTotal = (total: Pick<UsageTotal, 'tokens'>) => total.tokens ? totalTokenCounters(total.tokens) : null;
-export const runModel = (run: TurnRun | undefined) => run?.launch.values.model?.trim() || null;
-export const runEffort = (run: TurnRun | undefined) => run?.launch.values.effort?.trim() || null;
+const noLaunchModel = { modelId: null, effort: null };
 
 function recorded(index: HistoryTurnRecords, run: TurnRun | undefined) {
   if (!run || run.state === 'failed' || run.state === 'cancelled') return undefined;
@@ -178,8 +178,10 @@ const childEnd = (index: HistoryTurnRecords, run: TurnRun, to: string | null) =>
     ? to : cappedAt(ended ?? duration(run), to);
 };
 const emptyUses = () => ({ skills: [], mcp: [] });
-const seatKey = (role: Lane, task: string | null, run?: TurnRun, profile?: string) =>
-  JSON.stringify([role, task, ...(role === 'child' ? [] : [run?.agent ?? profile ?? null, runModel(run), runEffort(run)])]);
+function seatKey(role: Lane, task: string | null, run?: TurnRun, profile?: string,
+  model = run ? launchModelAndEffort(run.launch) : noLaunchModel) {
+  return JSON.stringify(role === 'child' ? [role, task] : [role, task, run?.agent ?? profile ?? null, model.modelId, model.effort]);
+}
 
 /** The direct child of `home` that `task` is or is under; null when it is not below `home`. */
 function childOf(index: HistoryTurnRecords, home: string, task: string): string | null {
@@ -390,7 +392,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
       if (caller.job) dependencies.add(caller.job.id);
       if (caller.run) {
         addSeat(workerRole(index, id, caller.run.task, caller.run.role === 'worker'), caller.run.task, caller.run);
-        mark([caller.run.agent, runModel(caller.run), runEffort(caller.run)]);
+        mark([caller.run.agent, launchModelAndEffort(caller.run.launch)]);
       } else {
         const parent = placementTask(index, request);
         const role = parent && workerRole(index, id, parent, false);
@@ -435,12 +437,12 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
   const seat = (role: Lane, task: string | null, run?: TurnRun, profile?: string): Seat => {
     if (role === 'inside') { const child = childOf(index, id, task!)!; return laneAt('child', child) ?? seat('child', child); }
-    const modelId = role === 'child' ? null : runModel(run), effort = role === 'child' ? null : runEffort(run);
-    const key = seatKey(role, task, run, profile);
+    const model = role === 'child' || !run ? noLaunchModel : launchModelAndEffort(run.launch);
+    const key = seatKey(role, task, run, profile, model);
     let value = seats.get(key);
     if (!value) {
       value = { row: { key, role, task, title: task ? titleOf(task) : null, agent: role === 'child' ? null : run?.agent ?? profile ?? null,
-        modelId, effort, agents: 0, ms: 0, tokens: null, aim: role === 'child' && task ? titleOf(task) : null,
+        ...model, agents: 0, ms: 0, tokens: null, aim: role === 'child' && task ? titleOf(task) : null,
         ...emptyUses(), anew: 0, compacted: 0 }, runs: [], placements: new Set(), here: new Set() };
       seats.set(key, value);
     }
