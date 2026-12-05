@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
-import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderPosition } from "./history-step";
+import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
 import { readerPlace, screenNavigation, shownInReader, useViewStore, type ReaderPane, type ReaderPlace } from "./view-store";
 
@@ -126,11 +126,11 @@ export function takeFollowedReference() {
 /**
  * The reader's place before and after a step written, and what its Back goes back to: a step that moves the reader
  * (another task, tab, folder or file) keeps the place it left, and writes into the step left where the reader was in it.
- * A step over the same place (a picture opened on it) keeps what was behind; one opening or closing the reader has
- * nothing behind it.
+ * A step over the same place (a picture opened on it) keeps what was behind. An opening keeps the list as its origin.
  */
 export function leavePlace(prior: HistoryEntry | null, from: ReaderPlace | null, to: ReaderPlace | null, push: boolean,
-  followed: ReturnType<typeof takeFollowedReference>, url: URL): ReaderPlace | null {
+  followed: ReturnType<typeof takeFollowedReference>, url: URL): ReaderBehind {
+  if (push && !from && to) return "list";
   const leaving = push && from && to && !samePlace(from, to) ? from : null;
   if (leaving && prior) keepPlaceLeft(prior, leaving, followed, url);
   return leaving ?? (!push || from && to && samePlace(from, to) ? prior?.behind ?? null : null);
@@ -156,11 +156,11 @@ function keepPlaceLeft(prior: HistoryEntry, leaving: ReaderPlace, followed: Retu
 /**
  * The reader's one Back: to the place the step left (`behind`), whatever it was — a report a file link was
  * pressed in, a list a file was opened from, another task, another tab. A reader opened straight on a tab or a file
- * (a link, a reload) has nothing behind it in this reader: its Back goes to the task's reports instead. A reader opened
- * over the analysis face has the face (and its list) behind it: its Back closes it there.
+ * (a link, a reload) has nothing behind it in this reader: its Back goes to the task's reports. A reader opened from
+ * the list or over analysis closes back to that surface.
  */
-const readerBehind = (): ReaderPlace | null => currentEntry()?.behind ?? null;
-export const useReaderBehind = (): ReaderPlace | null => useSyncExternalStore(subscribeStep, readerBehind, () => null);
+const readerBehind = () => currentEntry()?.behind ?? null;
+export const useReaderBehind = () => useSyncExternalStore(subscribeStep, readerBehind, () => null);
 /** The browser's Back asked for from the reader (a sideways swipe over it): the place read is kept first, as the
  * reader's own Back keeps it, so Forward comes back to it. */
 export function browserBack() {
@@ -169,8 +169,9 @@ export function browserBack() {
 }
 export function readerBack() {
   keepReaderPosition();
-  if (readerBehind()) navigate(goBack, { bound: true });
-  else if (useViewStore.getState().analysis) closeReaderStep();
+  const behind = readerBehind();
+  if (behind === "list" || !behind && useViewStore.getState().analysis) closeReaderStep();
+  else if (behind) navigate(goBack, { bound: true });
   // Nothing behind it in this reader: the reports take this step's place, so no Back leads back to what was left.
   else navigate(() => useViewStore.getState().setReaderPane("task"), { bound: true, write: "over" });
 }

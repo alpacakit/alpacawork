@@ -22,7 +22,7 @@ import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, Vi
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
-import { openScreenLink } from "@/state/bootstrap";
+import { namesReaderPlace, openScreenLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { followReference } from "@/state/reader-position";
 import { textClip, writeClip } from "@/lib/clipboard";
@@ -438,7 +438,8 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     const managed = addressTarget(href, scope);
     if (managed) return place(managed, label);
     const found = target.task && taskAtAddress(target.task.address, index);
-    if (found) return <TaskReference id={found.id} label={label ?? found.id} onFollow={onFollow} />;
+    if (found) return <TaskReference id={found.id} label={label ?? found.id}
+      onFollow={namesReaderPlace(href) ? () => openScreenLink(href) : onFollow} />;
     return <a href={href} onClick={target.screen ? (event) => {
       if (!plainPress(event)) return;
       event.preventDefault();

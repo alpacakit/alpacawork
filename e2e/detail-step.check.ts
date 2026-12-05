@@ -1,7 +1,7 @@
 import { projectRows, questionRow } from './fixture/list-rows.ts';
 import { patchTask } from './fixture/task-state.ts';
 import { labelLayer } from './editor-surface.ts';
-import { test, expect, open, keepShot, settleMotion, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, keepShot, openAbout, settleMotion, writeCoordinator } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { commandPost } from './command-post.ts';
@@ -164,6 +164,65 @@ for (const [lang, width] of [['en', 1440]] as ['en' | 'ja', number][]) test.desc
       await previous(page).click(); await shown(page, order[order.length - 2]!);
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
     }
+  });
+});
+
+for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => {
+  const phone = width === 390;
+  test.use({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone });
+
+  test('Context follows list selections, and each task remains one history step', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    const row = (id: string) => page.locator(`[data-read="${id}"]:visible`).first();
+    const tab = () => new URL(page.url()).searchParams.get('tab');
+    const expectContext = async (id: string) => {
+      await shown(page, id);
+      await expect.poll(tab, { timeout: 2_000 }).toBe('about');
+      await expect(reader(page).locator('[data-task-about]')).toBeVisible();
+    };
+    const close = () => head(page).getByRole('button', { name: 'Close details' }).click();
+    await row('T112').click();
+    await shown(page, 'T112');
+    await openAbout(reader(page));
+    if (phone) {
+      // The sheet covers the list. Close it, then choose another row.
+      await close();
+      await expect(reader(page)).toHaveCount(0);
+    }
+    await row('T114').click();
+    await expectContext('T114');
+    if (phone) {
+      await head(page).locator('[data-reader-back]').click();
+      await expect(reader(page)).toHaveCount(0);
+      await page.goForward();
+      await expectContext('T114');
+    }
+    await keepShot(page, `task-tab-context-${width}`);
+    await page.goBack();
+    if (phone) await expect(reader(page)).toHaveCount(0);
+    else await expectContext('T112');
+    await page.goForward();
+    await expectContext('T114');
+    const order = await ids(page);
+    const nextTask = order[order.indexOf('T114') + 1]!;
+    await next(page).click();
+    await expectContext(nextTask);
+    await head(page).locator('[data-reader-back]').click();
+    await expectContext('T114');
+    await page.reload();
+    await expectContext('T114');
+    // The service worker delivers a notification click to the already open page.
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'open-task', task: 'T112' },
+    })));
+    await expectContext('T112');
+    await close();
+    await expect(reader(page)).toHaveCount(0);
+    const toggle = page.locator('[data-search-toggle]');
+    if (await toggle.isVisible()) await toggle.click();
+    await page.getByRole('searchbox').fill('Invoice reconciliation');
+    await page.locator('[data-result="T111"]').click();
+    await expectContext('T111');
   });
 });
 

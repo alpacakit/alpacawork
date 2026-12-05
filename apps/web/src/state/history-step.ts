@@ -17,11 +17,12 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
  */
 type Opened = { key: string | null; here: boolean };
+export type ReaderBehind = ReaderPlace | "list" | null;
 /**
  * What this page keeps in a step of the browser's. Each step taken while the reader stays open keeps the place it left
- * (`behind`): the reader's Back goes back to it.
+ * (`behind`): the reader's Back goes back to it. An opening from the list records that as its place.
  */
-export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderPlace | null; readerPosition?: ReaderPosition; turnSequence?: boolean; opened?: Opened[] };
+export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; turnSequence?: boolean; opened?: Opened[] };
 /** The step the browser stands on, when this page wrote it. */
 export function currentEntry(): HistoryEntry | null {
   const entry = history.state as Partial<HistoryEntry> | null;

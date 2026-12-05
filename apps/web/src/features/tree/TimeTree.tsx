@@ -830,7 +830,7 @@ function RowTitle({ title, className }: { title: string; className?: string }) {
 
 function openDetail(id: string, key?: string, returnTo?: HTMLElement) {
   useTimeView.getState().pick(id, key ?? null);
-  useViewStore.getState().openTask(id, { reader: true, pane: "task", event: key ?? null, returnTo });
+  useViewStore.getState().openTask(id, { reader: true, event: key ?? null, returnTo });
 }
 
 /**

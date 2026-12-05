@@ -58,7 +58,7 @@ export function useTitleKeys(task: Task) {
     // S: open the detail with its input focused.
     if (event.key.toLowerCase() === "s") {
       event.preventDefault();
-      useViewStore.getState().openTask(task.id, { reader: true, pane: "task" });
+      useViewStore.getState().openTask(task.id, { reader: true });
       focusComposer();
       return;
     }

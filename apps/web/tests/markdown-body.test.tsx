@@ -373,7 +373,9 @@ test("bare web addresses of another origin open in a new tab, this screen's in t
   openReference(screen.getByRole("button", { name: "T2" }));
   openReference(screen.getByRole("button", { name: "Child" }));
   openReference(screen.getByRole("button", { name: "T3" }));
-  expect(follow.mock.calls).toEqual([["T2"], ["T2"], ["T3"]]);
+  expect(follow.mock.calls).toEqual([["T2"], ["T2"]]);
+  expect(new URL(location.href).searchParams.get("task")).toBe("T3");
+  expect(new URL(location.href).searchParams.get("tab")).toBe("about");
   fireEvent.click(screen.getByRole("link", { name: "bare-url.png" }));
   expect(useViewStore.getState()).toMatchObject({ selected: "T1" });
   expect(new URL(location.href).searchParams.get("agent")).toBe("1");

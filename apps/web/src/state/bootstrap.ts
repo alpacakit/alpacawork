@@ -11,7 +11,7 @@ import { resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { NARROW_QUERY, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { NARROW_QUERY, openingPane, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
 import { leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -37,12 +37,10 @@ export function openScreenLink(href: string) {
   navigate(() => showAt?.(url), { write: "step" });
 }
 
-/**
- * A rule tab is kept when the task shows it. That is known once the task's view has been read;
- * before (a link opened afresh), the tab is kept and the reader shows the task pane if it is empty.
- */
-function validPane(value: string | null, task: string | null): ReaderPane {
-  return task && (value === "files" || value === "about" || value === "stats") ? value : "task";
+/** Decode the tab a link names; omission leaves the opening to choose its pane. */
+function linkedPane(value: string | null): ReaderPane | undefined {
+  if (value === null) return undefined;
+  return value === "files" || value === "about" || value === "stats" ? value : "task";
 }
 
 function validPath(value: string | null, task: string | null, pane: ReaderPane, detail: TaskDetail | undefined, root: string): string | null {
@@ -94,6 +92,18 @@ function validEvent(value: string | null): string | null {
   return value && value.length <= 512 ? value : null;
 }
 
+function linkedReaderPlace(url: URL) {
+  return {
+    pane: linkedPane(urlValue("tab", url)),
+    event: validEvent(urlValue("event", url)),
+    image: urlValue("image", url),
+    view: urlValue("view", url),
+  };
+}
+
+/** A task link naming a particular reader place goes through the URL navigation. */
+export const namesReaderPlace = (href: string) => Object.values(linkedReaderPlace(new URL(href))).some(value => value != null);
+
 /**
  * Whether a task a URL names that the index does not hold may still be found: the address is a Task ID (`T14`; an
  * address of any other form, an old link's included, names no task) the server has not said it does not know.
@@ -135,7 +145,7 @@ function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | u
  * name no task. A Task ID neither in the index nor missing is waited for.
  */
 function readNavigation(url: URL, index: TaskIndex, root: string, projects: Projects, missing: ReadonlySet<string>,
-  turnSequence = isTurnSequenceNavigation()): Navigation {
+  { turnSequence = isTurnSequenceNavigation(), from }: { turnSequence?: boolean; from?: Navigation } = {}): Navigation {
   // A task the URL names beside the analysis face is the reader over it.
   const analysis = readAnalysis(url.searchParams);
   const requestedTask = urlValue("task", url);
@@ -151,12 +161,13 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const detail = detailOf(task, row, root);
   // What the reader shows of a task waited for is kept as the URL says it, and checked once the task is known.
   const shown = task ?? taskAddress;
-  const pane = validPane(urlValue("tab", url), shown);
+  const target = linkedReaderPlace(url);
+  const pane = shown ? openingPane({ task: shown, ...target }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
   const opening = shown && pane === "files" && named !== null ? fileOpening(shown, named) : null;
-  const image = urlValue("image", url) ?? opening?.image ?? null, view = shown ? urlValue("view", url) ?? opening?.view ?? null : null;
+  const image = target.image ?? opening?.image ?? null, view = shown ? target.view ?? opening?.view ?? null : null;
   const folder = opening ? opening.path : named;
   // A URL opens the file its path names (fileOpening), and a picture; a file read beside a folder the URL names stays so.
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
@@ -164,7 +175,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   return { project, task, taskAddress, full: !!shown && urlValue("width", url) === "full", pane, path,
     image: shown ? validImage(image, pane, path, detail, root) : null,
     view: validView(view),
-    event: shown && pane === "task" ? validEvent(urlValue("event", url)) : null,
+    event: shown && pane === "task" ? target.event : null,
     query: urlValue("q", url) ?? "", turnSequence, analysis };
 }
 
@@ -248,7 +259,8 @@ export function useUrlBootstrap(index: TaskIndex) {
           if (live) navigate(refresh.current);
         });
       }
-      const navigation = readNavigation(url, index, root, projects, missing, fresh ? false : undefined);
+      const navigation = readNavigation(url, index, root, projects, missing, fresh
+        ? { turnSequence: false, from: screenNavigation() } : undefined);
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
