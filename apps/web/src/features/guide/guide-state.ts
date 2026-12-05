@@ -8,15 +8,17 @@ import type { GuideScreen } from "./guide-definition";
  * another step holds), got as far as the person's turn (with the steps read and put away
  * since: `seen`), or over (`read` to its end, or closed by hand). `finished`: the Tasks the person pressed Done on since it began. Nothing stored is a browser that has never seen it.
  */
-export type GuideStage = { stage: "started"; at: number; seen: readonly string[]; intro?: true; finished?: readonly string[] }
-  | { stage: "turn"; seen: readonly string[]; finished?: readonly string[] } | { stage: "done"; read?: true };
+type Progress = { seen: readonly string[]; cursor?: string; active?: string; finished?: readonly string[] };
+export type GuideStage = ({ stage: "started"; at: number; intro?: true } & Progress)
+  | ({ stage: "turn" } & Progress) | { stage: "done"; read?: true };
 
 const check = (value: unknown): GuideStage | null => {
   if (typeof value !== "object" || value === null) return null;
   const { stage, at, seen, intro, finished, read: readToEnd } = value as { stage?: unknown; at?: unknown; seen?: unknown; intro?: unknown; finished?: unknown; read?: unknown };
   const ids = (list: unknown) => Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
   const read = ids(seen), done = ids(finished);
-  const kept = done.length ? { finished: done } : {};
+  const { cursor, active } = value as Partial<Progress>;
+  const kept = { ...typeof cursor === "string" ? { cursor } : {}, ...typeof active === "string" ? { active } : {}, ...done.length ? { finished: done } : {} };
   if (stage === "started" && typeof at === "number") return { stage, at, seen: read, ...intro === true ? { intro } : {}, ...kept };
   if (stage === "turn") return { stage, seen: read, ...kept };
   return stage === "done" ? { stage, ...readToEnd === true ? { read: readToEnd } : {} } : null;
@@ -26,7 +28,7 @@ export const guideStages: Record<GuideScreen, DeviceValue<GuideStage | null>> = 
   computer: deviceValue<GuideStage | null>("alpacawork.guide", jsonCodec<GuideStage | null>(check), null),
   phone: deviceValue<GuideStage | null>("alpacawork.guide.phone", jsonCodec<GuideStage | null>(check), null),
 };
-/** Ends a screen's guide for good on this browser, closed by hand (read to its end, it is stored over as `read`: nextStage). */
+/** Ends a screen's guide for good on this browser, closed by hand (read to its end, it is stored over as `read`: advanceGuide). */
 export const closeGuide = (screen: GuideScreen) => { guideStages[screen].set({ stage: "done" }); };
 /**
  * Settings' "Show again": the computer's guide starts over from its first step, whatever the work, with nothing it
@@ -50,5 +52,5 @@ export function moveGuide(screen: GuideScreen, from: GuideStage | null, to: Guid
 /** A step of a screen's guide read and put away ("Got it"): the guide goes on to the next one that holds. */
 export const putAway = (screen: GuideScreen, id: string) => {
   const stage = guideStages[screen].get();
-  if (stage && stage.stage !== "done" && !stage.seen.includes(id)) guideStages[screen].set({ ...stage, seen: [...stage.seen, id] });
+  if (stage && stage.stage !== "done" && stage.cursor === id && !stage.seen.includes(id)) guideStages[screen].set({ ...stage, seen: [...stage.seen, id] });
 };

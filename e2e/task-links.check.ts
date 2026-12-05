@@ -71,7 +71,7 @@ test("at 390px a file link is pressed on its own line only: stacked links keep t
 });
 
 test("a bare address of this screen opens in the same tab without loading again, and Back returns", async ({ page, runtime }) => {
-  patchTask(runtime.root, "T113", { values: { notes: `Search: ${runtime.origin}/?q=Invoice and related: ${runtime.origin}/?task=T111&tab=about and prototype: https://other.test:10000/?agent=1` } });
+  patchTask(runtime.root, "T113", { values: { notes: `Search: ${runtime.origin}/?q=Invoice and related: ${runtime.origin}/?task=T111 and files: ${runtime.origin}/?task=T114&tab=files and prototype: https://other.test:10000/?agent=1` } });
   await page.goto(`${runtime.origin}/?task=T113`);
   await openAbout(page.locator("aside[data-reader-mode]"));
   await expect(page.locator('[data-task-reference="T111"]').filter({ hasText: /^T111$/ })).toBeVisible();
@@ -84,6 +84,21 @@ test("a bare address of this screen opens in the same tab without loading again,
   await page.goBack();
   await expect.poll(() => page.url()).toBe(before);
   expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  const target = () => {
+    const query = new URL(page.url()).searchParams;
+    return [query.get("task"), query.get("tab")];
+  };
+  await openReference(page.locator('[data-task-reference="T111"]').filter({ hasText: /^T111$/ }));
+  await expect.poll(target).toEqual(["T111", "about"]);
+  await page.goBack();
+  await expect.poll(() => page.url()).toBe(before);
+  await openReference(page.locator('[data-task-reference="T114"]').filter({ hasText: /^T114$/ }));
+  await expect.poll(target).toEqual(["T114", "files"]);
+  await expect(page.locator('[data-reader-entry="files"][aria-current=page]')).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => page.url()).toBe(before);
+  await page.goForward();
+  await expect.poll(target).toEqual(["T114", "files"]);
 });
 
 

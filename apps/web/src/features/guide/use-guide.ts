@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
-import { useEveryTaskIndex, useListPlace, useWorkspaceInfo } from "@/data/queries";
+import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
 import { ApiError } from "@/data/client";
 import { api } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
@@ -21,8 +21,8 @@ import { useSitting } from "@/features/reader/next-question";
 import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
-import { going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, justRead, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
+import { going, guideStages, moveGuide, type GoingStage } from "./guide-state";
+import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, startsGuide, turnKind, type GuideFacts,
   type GuideRead, type GuideScreen } from "./guide-definition";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
@@ -118,8 +118,8 @@ export function awaiting(rows: readonly { taskId: string; section: string }[], b
   for (const row of rows) {
     if (row.section !== "review") continue;
     const task = byId.get(row.taskId);
-    if (task && submitted(task)) continue;
-    const kind = task ? turnKind(task) : "result";
+    if (!task || submitted(task)) continue;
+    const kind = turnKind(task);
     if (kind === "question") questions++; else results++;
     if (row.taskId === selected) open = kind;
   }
@@ -192,10 +192,9 @@ export function useGuideStart() {
  * is the person's turn or being worked on. Only
  * mounted while the guide goes on: it opens the input's draft.
  */
-export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: ReadonlySet<string>, reads: ReadonlySet<GuideRead>): { entry: GuideEntry | null; again: boolean; held: boolean; facts: GuideFacts; fresh: readonly string[]; ready: boolean } {
+export function useGuide(screen: GuideScreen, stage: GoingStage, reads: ReadonlySet<GuideRead>, presented: string | null) {
   const index = useEveryTaskIndex();
-  const rows = useWorkspaceInfo((info) => info.home);
-  const home = useWorkspaceInfo((info) => info.counts.home.root);
+  const { rows, counts: home } = useHomeList();
   const tasks = useWorkspaceInfo((info) => info.counts.tasks.root ?? 0);
   // Done pressed on a Task here, as the reader keeps it (its next-question deck), since this guide began (doneSince),
   // with those the stage keeps; counted while the server says the Task is finished (finishedHere).
@@ -213,7 +212,7 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
   const selected = shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).
-  const { submitted, finishing } = useSubmittedTurns();
+  const { submitted } = useSubmittedTurns();
   const awaited = awaiting(rows, index.byId, submitted, selected);
   const { questions, results } = awaited;
   let { open } = awaited;
@@ -241,53 +240,18 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const apps = !useCoarsePointer();
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(screen, reads.has("push"));
-  const seen = useMemo(() => new Set(stage.seen), [stage]);
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
-  const conversationOpen = useConversation(state => state.expanded);
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
   const finished = finishedHere(pressed, useServerState(pressed, index.byId));
   const doneHere = finished.length > 0;
-  // Done pressed on a row still awaiting the person, as this device keeps that press (a load of the page does not lose
-  // it; taken back, it is no longer kept): on its way until the server says the Task is finished.
-  const settling = rows.some(row => { const task = row.section === "review" ? index.byId.get(row.taskId) : undefined; return !!task && finishing(task); });
-  // The step standing on this page in its first words, as it was last chosen: it goes on in them while it holds.
-  const standing = useRef<string | null>(null);
-  const read = useRef<string | null>(null);
-  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, ...coordinator, soon, conversationOpen, labelled, drafting, reading: selected !== null, open,
-    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current, justRead: null };
-  facts.justRead = justRead(facts, read.current);
-  // Until the conversation is read, what the coordinator has and what the input holds are not known: no step is chosen.
+  const facts: GuideFacts = { screen, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
+    pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
-  const entry = ready ? guideEntry(facts) : null;
-  const again = !!entry && saidBefore(entry, facts);
-  if (ready) { standing.current = entry && !again ? entry.id : null; read.current = facts.justRead; }
-  return { entry, again, held: heldOnly(entry, facts), facts, fresh, ready };
-}
-
-/**
- * Stores the stage as a guide going on moves (nextStage), only over the stage it was decided on (moveGuide): the Tasks
- * Done was pressed on since it began (`fresh`, kept as `finished` whatever step shows), and puts away a step with a
- * button as the guide moves on from it (doneOnLeaving; `stood`: its balloon has stood on this page). Nothing is stored
- * while the guide is not `ready`. Mounted once, beside the balloon, so a stage is written by one owner only.
- */
-export function useGuideStage(screen: GuideScreen, stage: GoingStage, entry: GuideEntry | null, facts: GuideFacts, fresh: readonly string[], ready: boolean, stood: (id: string) => boolean) {
-  const kept = stage.finished ?? [];
-  const adding = fresh.filter(id => !kept.includes(id));
-  const next = !ready ? undefined : adding.length ? { ...stage, finished: [...kept, ...adding] } : nextStage(stage, entry, closing(facts));
-  const key = next && JSON.stringify(next);
-  // Tried again whenever what is stored changes: a move refused because another tab stored something meanwhile is
-  // made over what that tab stored.
-  const from = JSON.stringify(stage);
-  useEffect(() => { if (next) moveGuide(screen, stage, next); }, [key, from]);
-  // The step held, and the start of the guide it was held in: one started again (settings' "Show again") reads nothing
-  // as done from before it.
-  const held = useRef<{ entry: GuideEntry | null; at: number | null }>({ entry: null, at: null });
-  const at = stage.stage === "started" ? stage.at : null;
-  useEffect(() => {
-    if (!ready) return;
-    const restarted = at !== null && held.current.at !== at;
-    const left = held.current.entry;
-    if (!restarted && left && doneOnLeaving(left, entry, facts, stood(left.id))) putAway(screen, left.id);
-    held.current = { entry, at: at ?? held.current.at };
-  }, [entry?.id, at, ready]);
+  const progress = ready ? advanceGuide(facts, presented) : null;
+  const next = progress?.next ?? stage;
+  const adding = fresh.filter(id => !stage.finished?.includes(id));
+  const saved = next.stage !== "done" && adding.length ? { ...next, finished: [...stage.finished ?? [], ...adding] } : next;
+  const from = JSON.stringify(stage), to = JSON.stringify(saved);
+  useEffect(() => { if (ready && from !== to) moveGuide(screen, stage, saved); }, [ready, from, to]);
+  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts };
 }

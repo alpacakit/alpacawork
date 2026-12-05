@@ -42,7 +42,7 @@ export function VerdictCompletion({ verdict }: { verdict: TurnVerdict }) {
   if (origin !== "own_done" || !source || !actorTask) return null;
   return <button type="button" className="whitespace-nowrap rounded-sm text-xs text-soft underline decoration-muted underline-offset-4 hover:text-ink"
     onClick={event => useViewStore.getState().openTask(actorTask, {
-      reader: true, pane: "task", event: logKey(actorTask, source), returnTo: event.currentTarget,
+      reader: true, event: logKey(actorTask, source), returnTo: event.currentTarget,
     })}>{t("turns.verdict.onCompletion")}</button>;
 }
 

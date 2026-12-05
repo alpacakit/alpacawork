@@ -9,6 +9,7 @@ import { ReaderSwipe } from './swipe-answer';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
+import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
 import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useReadState, useTaskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
@@ -81,7 +82,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const people = useReaderPeople(selected);
   const reader = useViewStore((state) => state.reader);
   const filePath = useViewStore((state) => state.filePath);
-  const openTask = useViewStore((state) => state.openTask);
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = reader.open && !!task;
@@ -194,7 +194,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   }), []);
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
   const awaited = useViewStore(readerShows);
-  const follow = useCallback((id: string) => openTask(id, { reader: true }), [openTask]);
+  const follow = openTaskLink;
   // Kept while `follow` is: the viewer reads its document again only when what it read changes.
   const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={follow} />, [follow]);
   // The same keyed panel survives moving through a task still being looked up.
