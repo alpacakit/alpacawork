@@ -57,7 +57,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
-    const live = (row: HTMLElement) => area.contains(row) && !row.closest("[inert]");
+    // What covers the whole column for a while (inert around it) leaves its rows read.
+    const live = (row: HTMLElement) => {
+      const gone = row.closest("[inert]");
+      return area.contains(row) && !(gone && area.contains(gone));
+    };
     const remember = (scrollTop: number) => {
       rememberedTop = scrollTop;
       anchors = []; pressed = null;
