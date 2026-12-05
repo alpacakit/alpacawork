@@ -161,7 +161,8 @@ function DesktopAppOffer({ to, way }: { to: URL; way: "prompt" | "menu" }) {
 
 /** The header, then the step's description on the left and its settings on the right. */
 function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
-  return <div data-setup-screen className="min-h-dvh bg-bg text-ink">
+  // It stands in the workbench's place (main.tsx), so it keeps clear of the screen's edges itself.
+  return <div data-setup-screen className="screen-cover min-h-dvh bg-bg text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
       <span className="inline-flex items-center gap-2 text-lg font-semibold">
         <img src={logo} alt="" className="size-7 rounded-full" />alpacawork</span>

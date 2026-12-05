@@ -7,8 +7,6 @@ import { turnResources, useKeptUp } from "@/data/turns";
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
 type Sent = Extract<Event, { kind: "ok" | "ng" }>;
-/** An item with the result that set where it stood: when it was sent and what was said with it. */
-export type Result = { item: Item; event: Sent };
 
 /**
  * The Task's checklist as History last read it, for the records that tell what a request checked. null: History says
@@ -28,38 +26,73 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
   return read;
 }
 
-/**
- * Where each item stood when a request ended (`from`: when it was asked; `to`: the record it ended with), each item in
- * one place: passed in it, NG, still to check, or passed in an earlier request and not checked again. What was set
- * aside, or added later, is in none.
- */
-export type TurnChecks = { ok: Result[]; ng: Result[]; unchecked: Item[]; kept: Item[] };
+/** The time a check is drawn as of: the record a request ended with (`at`), or now without it. */
+export const asOf = (at?: string) => at === undefined ? Infinity : Date.parse(at);
 
 /**
- * The event in effect on an item at `at` (inclusive): its last one then that counted. An event the server did not count
- * (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null before it was added.
+ * Where each item stood when a request ended (`at`: the record it ended with), each item in one place: passed in it, NG,
+ * still to check, or passed before it and not checked again (`kept`). What was set aside, or added later, is in none.
  */
-function standingAt(item: Item, at: number): Event | null {
+export type TurnChecks = { at: string; ok: Item[]; ng: Item[]; unchecked: Item[]; kept: Item[] };
+
+/**
+ * The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. An event the
+ * server did not count (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null
+ * before it was added. Where a check stood, its results up to then and what its opened part leads with are all cut here.
+ */
+export function standingAt(item: Item, at?: string): Event | null {
+  const until = asOf(at);
   let found: Event | null = null;
   for (const event of item.events) {
-    if (Date.parse(event.at) > at) break;
+    if (Date.parse(event.at) > until) break;
     if (!event.uncounted) found = event;
   }
   return found;
 }
 
 export function turnChecks(list: TaskChecklistView, from: string, to: string): TurnChecks | null {
-  const start = Date.parse(from), end = Date.parse(to);
-  const found: TurnChecks = { ok: [], ng: [], unchecked: [], kept: [] };
+  const start = Date.parse(from);
+  const found: TurnChecks = { at: to, ok: [], ng: [], unchecked: [], kept: [] };
   for (const group of list.groups) for (const item of group.items) {
-    const event = standingAt(item, end);
+    const event = standingAt(item, to);
     if (!event || event.kind === "excluded") continue;
     if (event.kind === "added" || event.kind === "reopened") found.unchecked.push(item);
-    else if (event.kind === "ng") found.ng.push({ item, event });
-    else if (Date.parse(event.at) >= start) found.ok.push({ item, event });
+    else if (event.kind === "ng") found.ng.push(item);
+    else if (Date.parse(event.at) >= start) found.ok.push(item);
     else found.kept.push(item);
   }
   return found.ok.length + found.ng.length + found.unchecked.length + found.kept.length ? found : null;
+}
+
+/**
+ * One result that counted on an item: which it was (`n`, from 1, as the item's checks came), and which round of checking
+ * it came in (a reopen starts the next one, so each new version is checked again).
+ */
+export type Try = { event: Sent; n: number; round: number };
+/** Every result that counted on an item, oldest first. One the server did not count changed nothing and is not among them. */
+export function tries(item: Item): Try[] {
+  const found: Try[] = [];
+  let round = 0;
+  for (const event of item.events) {
+    if (event.uncounted) continue;
+    if (event.kind === "reopened") round++;
+    else if (event.kind === "ok" || event.kind === "ng") found.push({ event, n: found.length + 1, round });
+  }
+  return found;
+}
+
+/** One result sent to an item, and how many times in a row: "NG ×2". */
+export type Run = { kind: Sent["kind"]; n: number };
+/** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
+export function resultRuns(item: Item, at?: string): Run[] {
+  const until = asOf(at), runs: Run[] = [];
+  for (const { event } of tries(item)) {
+    if (Date.parse(event.at) > until) break;
+    const last = runs.at(-1);
+    if (last?.kind === event.kind) last.n++;
+    else runs.push({ kind: event.kind, n: 1 });
+  }
+  return runs;
 }
 
 /** What the checklist said when a request ended; null without a checklist, or for a record that ended no request. */

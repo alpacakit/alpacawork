@@ -59,7 +59,7 @@
     "close": "閉じる",
     "commits_other": "コミット {{count}}件",
     "copyCommand": "コマンドをコピー",
-    "deletedFile": "このファイルは消されました",
+    "deletedFile": "このファイルは削除されました",
     "files_other": "{{count}}ファイル",
     "missing": "差分のファイルがありません: {{name}}",
     "moreCommits_other": "残り {{count}}件を表示",
@@ -128,12 +128,12 @@
     "work": "作業ファイル"
   },
   "frontMatter": {
-    "invalid": "冒頭のYAMLを解析できませんでした。以下に原文を表示します。",
+    "invalid": "冒頭のYAMLを解析できませんでした。原文をそのまま表示します。",
     "label": "YAMLのメタデータ",
-    "limit": "冒頭のYAMLが表の表示上限を超えています。以下に全文を表示します。",
+    "limit": "冒頭のYAMLが表の表示上限を超えています。全文をそのまま表示します。",
     "source": "元の YAML",
-    "unclosed": "冒頭のYAMLが閉じていません。以下に全文を表示します。",
-    "unsupported": "このYAMLは表にできません。以下に原文を表示します。"
+    "unclosed": "冒頭のYAMLが閉じていません。全文をそのまま表示します。",
+    "unsupported": "このYAMLは表にできません。原文をそのまま表示します。"
   },
   "gathered": {
     "position": "{{current}} / {{total}}"
@@ -191,9 +191,9 @@
   },
   "intent": {
     "continue": "{{id}} を続ける",
-    "retry": "{{id}} の続きを行ってください。",
+    "retry": "{{id}} の続きを進めてください。",
     "sendback": "{{id}} を差し戻す",
-    "switch": "他のモデル、またはエージェントを選んで、続きを行ってください。"
+    "switch": "別のモデルかエージェントを選んで、続きを進めてください。"
   },
   "markdownBody": {
     "copyCode": "コードをコピー",
@@ -280,7 +280,7 @@
     "confirmedSend": "<subject>「<title>{{title}}</title>」</subject>に送りました",
     "confirmedStop": "<subject>「<title>{{title}}</title>」</subject>を中止にしました",
     "latest": "開く",
-    "notCarriedOut": "依頼した処理が実行された記録がありません。タスクの状態とコーディネーターの返事を確認してください。",
+    "notCarriedOut": "依頼した処理の実行記録がありません。タスクの状態とコーディネーターの返事を確認してください。",
     "pending_one": "{{count}}件の結果を確認中",
     "pending_other": "{{count}}件の結果を確認中",
     "refusedDone": "<subject>「<title>{{title}}</title>」</subject>を完了にできませんでした",
@@ -329,7 +329,7 @@
         "closed": {
           "expired": "宛先が変わったため失効しました",
           "invalidated": "作業に戻りました",
-          "stopped": "タスクの中止により閉じました",
+          "stopped": "タスクの中止で閉じました",
           "withdrawn": "回答を待たずに取り下げました"
         },
         "confirmed": "{{who}}が {{at}} に確認しました",
@@ -424,7 +424,7 @@
   "turns": {
     "requestAnswer": "質問「{{title}}」に回答",
     "requestAt": "{{at}} の依頼",
-    "answerNotReceived": "まだ受け取られていません",
+    "answerNotReceived": "まだ届いていません",
     "runEnding": {
       "failed": "実行中にエラーが発生しました",
       "cancelled": "始める前に取り消されました",
@@ -681,7 +681,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
-      "others": "ほかのチェック（{{n}} 件）",
+      "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -703,10 +703,11 @@
       "howHere": "このプロジェクトでは、{{how}}",
       "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
-      "log": "履歴",
-      "more": "さらに {{n}} 件",
+      "times": "{{what}} {{n}}回",
+      "nth": "{{n}}回目の点検で {{what}}",
+      "tries": "点検の結果",
+      "afterThis": "この依頼の後",
       "ng": "NG {{n}}",
-      "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
       "ok": "OK {{ok}}/{{total}}",
       "made": "このタスク専用のチェック",
@@ -730,13 +731,9 @@
       "title": "チェック",
       "turn": {
         "ok": "OK {{n}}",
-        "none": "追加のチェックはありません"
+        "none": "チェックはすべてこの依頼の前から OK"
       },
       "unchecked": "未確認 {{n}}",
-      "uncounted": {
-        "earlier": "集計対象外: 前の回の確認に対する結果",
-        "excluded": "集計対象外: 対象外にした後の結果"
-      },
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "AI の報告（API）",

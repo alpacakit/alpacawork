@@ -53,7 +53,7 @@ test("the menu says which agents tasks use, and drops a reset window's old figur
   expect(block("claude").querySelector("[data-limit-place]")?.textContent).toBe("Primary (opus)");
   expect(block("codex").querySelector("[data-limit-place]")?.textContent).toBe("Not in “AI for tasks”");
   expect(block("claude").textContent).not.toMatch(/100%/);
-  expect(block("claude").textContent).toMatch(/Reset · the new usage is not read yet/);
+  expect(block("claude").textContent).toMatch(/Reset · new usage hasn't been read yet/);
 });
 
 test("an agent whose latest read failed is unknown in the bar, and the menu says from when its figures are; the read time is the others'", () => {
@@ -63,7 +63,7 @@ test("an agent whose latest read failed is unknown in the bar, and the menu says
   expect(trigger.querySelector("[data-limits-agent=codex]")?.getAttribute("data-limit-kind")).toBe("unknown");
   const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(old);
   const stale = document.querySelector("[data-limit-agent=codex] [data-limit-stale]")?.textContent ?? "";
-  expect(stale).toMatch(/^Could not read again: these are from /);
+  expect(stale).toMatch(/^Could not refresh; showing values from /);
   expect(stale).toContain(time);
   expect(document.querySelector("[data-limit-agent=claude] [data-limit-stale]")).toBeNull();
   expect(document.querySelector("[aria-live=polite]")?.textContent).toBe("Updated just now");

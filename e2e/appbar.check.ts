@@ -1,3 +1,4 @@
+import type { AgentLimits } from "@alpacawork/contract/agent-limits";
 import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
 
 // The compact bar, ⌘K and Escape are apps/web/tests/chrome-bar.test.tsx; a real page keeps the query and results it already had.
@@ -72,7 +73,7 @@ test.describe("phone", () => {
 
   // The limits sheet's gear closes it and opens the settings onto the order that decides the agent the bar shows.
   test("the limits sheet's gear opens the settings onto the tasks' AI", async ({ page, runtime }) => {
-    const ok = (adapter: string) => ({ adapter, state: "ok", account: null, observedAt: new Date().toISOString(),
+    const ok = (adapter: AgentLimits["adapter"]): AgentLimits => ({ adapter, state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
       windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] });
     await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [ok("claude"), ok("codex")] } }));
     await page.goto(runtime.origin);

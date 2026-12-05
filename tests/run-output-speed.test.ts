@@ -119,6 +119,29 @@ test('bridge live output reaches the screen payload independently of the termina
   assert.deepEqual(activity.output, { buckets: [[100, 5]], lastActivityAt: 100 });
 });
 
+test('a call counted only after its tool is not squeezed into the second the tool ended in', t => {
+  for (const adapter of [AGENT_RUNTIME_ADAPTERS.codex, AGENT_RUNTIME_ADAPTERS.opencode]) {
+    const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const stdout = join(folder, RUN_FILES.stdout);
+    writeFileSync(stdout, '');
+    let second = 100;
+    const reader = new OutputActivityReader(adapter, () => second * 1000);
+    const append = (at: number, row: object) => {
+      second = at;
+      appendFileSync(stdout, JSON.stringify(row) + '\n');
+      reader.poll(folder);
+    };
+    const item = { type: 'command_execution', id: 'tool', command: 'true' };
+    append(100, { type: 'turn.started' });
+    append(190, { type: 'item.started', item });
+    append(190, { type: 'item.completed', item });
+    append(190, { type: 'model.output', tokens: 4550 });
+    // 4550 tokens over the 91 seconds since the turn began, not in the one second the tool ended in.
+    assert.equal(runOutputSpeed([readRunActivity(folder)?.output], 190)?.rate, 50);
+  }
+});
+
 test('display sums Runs, holds the latest 5 seconds of output, steps bars with the clock, and ages out a minute', () => {
   const speed = (buckets: [number, number][], now: number, lastActivityAt = buckets.at(-1)![0]) =>
     runOutputSpeed([{ buckets, lastActivityAt }], now);

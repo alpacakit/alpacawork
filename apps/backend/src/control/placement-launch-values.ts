@@ -1,7 +1,12 @@
 /** A placement's initial choices are the immutable fact recorded by its creation, never a later role change. */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { TaskLog } from '@alpacawork/raw';
 import type { Selection } from '@alpacawork/contract/agent-settings';
 import { runsUnavailable } from '@alpacawork/runs';
+
+export function placedLaunchModel(entry: Pick<TaskLog, 'launchAdapter' | 'launchValues'>) {
+  return launchModelAndEffort({ adapter: entry.launchAdapter ?? null, values: entry.launchValues ?? {} });
+}
 
 export function placementLaunchValues(log: readonly TaskLog[], placementId: string): Selection {
   const creation = log.filter(entry => entry.placementId === placementId && entry.placementRevision === 1 &&

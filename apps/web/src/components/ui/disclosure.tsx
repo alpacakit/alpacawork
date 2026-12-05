@@ -7,11 +7,15 @@ import { cn } from "@/lib/utils";
  * One motion rule for every disclosure (History's reports, a Run's steps): its height goes from where it is drawn to its body's height, or
  * back to nothing, on the unfold curve, and open it follows its body's height. The height itself moves, so what
  * it shows is always all of its height: a grid row's fr did not, and left a band with nothing in it under the words on
- * the way. It moves as a transition, so the reader keeps its place by its events (reading-position). With `least`,
+ * the way. Moving a height lays the page out on every frame: an exception kept once its cost was measured against keeping
+ * the rows' nesting and reading position another way (e2e/perf/README.md). It moves as a transition, so the reader keeps
+ * its place by its events (reading-position). With `least`,
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
  * With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was read) moves its
  * height the same way, from the one to the other, rather than at once. With `release`, what it held goes once it has
- * folded (a long list, drawn only while it is looked at), never while it folds.
+ * folded (a long list, drawn only while it is looked at), never while it folds. What it holds stands in one box of its
+ * own (flow-root) whose height is the body's: a margin at its foot is inside it, so the move goes to all of it whatever
+ * the body clips with, rather than stopping short and growing by that margin once it ends.
  */
 export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number; swap?: string; release?: boolean; className?: string;
   children: ReactNode }) {
@@ -19,7 +23,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
   if (open && !seen) setSeen(true);
   const peeks = least !== undefined, hidden = !open && !peeks;
-  const body = useRef<HTMLDivElement>(null), shown = useRef(open);
+  const body = useRef<HTMLDivElement>(null), held = useRef<HTMLDivElement>(null), shown = useRef(open);
+  // The height of what it holds, however tall the body is drawn.
+  const whole = () => held.current?.offsetHeight ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
   const drawn = useRef<number | null>(null), swapped = useRef(swap);
   const swaps = swap !== undefined;
@@ -36,7 +42,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     swapped.current = swap;
     // Still unfolding, the move already goes on to the new height (below).
     if (!open || shown.current !== open || reducedMotion() || moves(box)) return;
-    const from = drawn.current, to = box.scrollHeight;
+    const from = drawn.current, to = whole();
     if (from === null || Math.abs(to - from) < 1) return;
     if (!glide(box, from, to)) box.style.height = "";
   }, [swap, open]);
@@ -44,23 +50,18 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // out only once in sight (rows drawn as they are seen, words measured for where they are cut) or comes in on the way
   // changes it, and the move then goes on from where it is to the new height rather than stopping short and jumping.
   useLayoutEffect(() => {
-    const box = body.current;
-    if (!open || !box || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const box = body.current, inside = held.current;
+    if (!open || !box || !inside || typeof ResizeObserver === "undefined") return;
     const follow = () => {
       if (!shown.current || !moves(box)) return;
-      const from = box.getBoundingClientRect().height, to = box.scrollHeight;
-      // Its body standing no taller than it is drawn, scrollHeight is the drawn height and not the body's: a move down
-      // (a swap to less) is left to go on to where it was sent.
-      if (to <= from + 0.5 || Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
-      box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
-      box.style.height = `${to}px`;
+      const to = whole();
+      if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
+      // Already drawn at it (its body shrank to where the move had got), it stops there, open.
+      if (!glide(box, box.getBoundingClientRect().height, to)) box.style.height = "";
     };
     const sizes = new ResizeObserver(follow);
-    const watch = () => { sizes.disconnect(); for (const part of box.children) sizes.observe(part); };
-    const parts = new MutationObserver(watch);
-    watch();
-    parts.observe(box, { childList: true });
-    return () => { sizes.disconnect(); parts.disconnect(); };
+    sizes.observe(inside);
+    return () => sizes.disconnect();
   }, [open]);
   useLayoutEffect(() => {
     const box = body.current;
@@ -82,7 +83,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       return;
     }
     // From where it is drawn, a move turned back on the way included.
-    const from = box.getBoundingClientRect().height, to = open ? box.scrollHeight : least ?? 0;
+    const from = box.getBoundingClientRect().height, to = open ? whole() : least ?? 0;
     if (reducedMotion() || !glide(box, from, to)) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); }
   }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
@@ -99,7 +100,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden} onTransitionEnd={arrived} onTransitionCancel={arrived}
     className={cn("-mr-3 overflow-hidden pr-3 transition-[height]", className)}>
-    {open || seen || peeks ? children : null}
+    <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
   </div>;
 }
 
@@ -109,18 +110,42 @@ const moves = (box: HTMLElement) => box.getAnimations().some(move => move.playSt
 /**
  * Moves a disclosure's height from `from` (as drawn now) to `to`. It starts at once and settles (the unfold curve), so a
  * press is answered on its first frame, and it is as long as the way it goes (base for a few lines, up to slow for a
- * window's height), so a long body does not rush and a short one does not drag. False when it would not move.
+ * window's height), so a long body does not rush and a short one does not drag. Sent on while it moves the same way (its
+ * body grew on the way), it goes on at the speed it had rather than starting again from rest. False when it would not move.
  */
 function glide(box: HTMLElement, from: number, to: number) {
   if (Math.abs(to - from) < 1) return false;
+  const time = unfoldTime(Math.abs(to - from), duration("base"), duration("slow")), was = going.get(box);
+  const run = box.getAnimations().find(move => move.playState === "running");
+  const speed = was && run ? (was.to - was.from) * slope(was.curve, Number(run.currentTime ?? performance.now() - was.at) / was.time) / was.time : 0;
+  // Its speed at the start, as the curve's slope: the speed it had toward `to`, none if it went the other way.
+  const unfold = easing("unfold"), [x1, , x2, y2] = bezier(unfold) ?? [];
+  const start = Math.max(0, speed * Math.sign(to - from)) * time / Math.abs(to - from);
+  const curve = start > 0 && x1 !== undefined ? `cubic-bezier(${x1}, ${Math.min(1, x1 * start).toFixed(3)}, ${x2}, ${y2})` : unfold;
   box.style.transition = "none";
   box.style.height = `${from}px`;
   void box.offsetHeight;
   box.style.transition = "";
-  box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
-  box.style.transitionTimingFunction = easing("unfold");
+  box.style.transitionDuration = `${time}ms`;
+  box.style.transitionTimingFunction = curve;
   box.style.height = `${to}px`;
+  going.set(box, { from, to, at: performance.now(), time, curve });
   return true;
+}
+/** Each disclosure's last move: from and to what height, when it started, how long, on which curve. */
+const going = new WeakMap<HTMLElement, { from: number; to: number; at: number; time: number; curve: string }>();
+/** The four numbers of a cubic-bezier() curve, if it is one. */
+const bezier = (curve: string) => /^cubic-bezier\(([^)]+)\)$/.exec(curve.trim())?.[1]!.split(",").map(Number);
+/** How steep `curve` is `x` of the way through its time: 1 is the pace of a move at one speed. */
+function slope(curve: string, x: number) {
+  const [x1, y1, x2, y2] = bezier(curve) ?? [];
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || x >= 1) return 0;
+  const at = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+  const rate = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * a + 6 * (1 - t) * t * (b - a) + 3 * t ** 2 * (1 - b);
+  let low = 0, high = 1, t = Math.max(0, x);
+  for (let step = 0; step < 24; step++) { t = (low + high) / 2; if (at(x1, x2, t) < x) low = t; else high = t; }
+  const dx = rate(x1, x2, t);
+  return dx > 1e-6 ? rate(y1, y2, t) / dx : 0;
 }
 /**
  * Runs `then` once no disclosure moves in `scope` (itself and those inside it), on the next frame when none moves: how

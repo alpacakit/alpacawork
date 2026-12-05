@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
+import { SettingsActions } from "@/components/settings/SettingsActions";
 import { Button } from "@/components/ui/button";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
-import { DialogFooter } from "@/components/ui/dialog";
 import { FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
@@ -19,26 +20,33 @@ import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
-import { FormError, SubmitButton } from "@/features/forms/server-form";
-import { SaveUnconfirmed } from "./SaveUnconfirmed";
+import { SubmitButton } from "@/features/forms/server-form";
+import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { draftValues, type ProjectDraft } from "./settings-draft";
+import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
 /**
  * The fields, in the order they are read: name, summary, colour, the project it is in (shown, not changed here), code location,
- * its values (field by field, with what the projects above it pass on folded under them), the fields its Tasks use;
- * then the save bar at
- * the end of the content, and under a divider, Archive project. What a save writes is `useProjectSave`'s.
+ * its values, the fields its Tasks use, and Archive project. The save row stays below the scrolling content.
  */
-export function ProjectSettings({ project, projects, onUnsaved, onArchived }: { project: Project; projects: WorkspaceInfo["projects"]; onUnsaved: (unsaved: boolean) => void; onArchived: () => void }) {
+export function ProjectSettings({ project, projects, actions, onUnsaved, onArchived }: {
+  project: Project; projects: WorkspaceInfo["projects"]; actions: HTMLDivElement | null;
+  onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
+}) {
   const { t } = useTranslation("panels");
-  const { form, base, task, query, tasksSchema, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
+  const { form, base, task, query, tasksSchema, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
-  const { isDirty, isSubmitting } = useFormState({ control: form.control });
-  /** One reading of the form for the save bar and the archive section alike: changes not saved, and a save under way. */
+  const { isDirty, isSubmitting, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
+  let status = "";
+  if (isSubmitting) status = t("settings.personal.saving");
+  else if (!unconfirmed && dirty) status = t("settings.status.dirty");
+  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
+  const discard = () => form.reset(undefined, { keepErrors: form.blocked });
+  useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
@@ -76,19 +84,19 @@ export function ProjectSettings({ project, projects, onUnsaved, onArchived }: { 
           : catalog.isError ? <ReadFailure error={catalog.error} retry={() => void catalog.refetch()} /> : <RegionSkeleton shape="text" />}
       </SettingSection>
       </fieldset>
-      <FormError form={form} onReread={unproven ? undefined : reread} rereadLabel={t("settings.server.reload")} />
-      {unconfirmed && <SaveUnconfirmed unproven={unproven} onReread={() => void reread()} />}
-      {/* In the content's flow, last: on a phone a bar kept in view would cover the field being typed in. */}
-      <DialogFooter data-project-save className="flex-wrap">
-        <FieldHint role="status" className="min-w-0 flex-1 basis-40 narrow:basis-full">{dirty ? t("settings.status.dirty") : t("settings.status.saved")}</FieldHint>
-        <Button variant="outline" disabled={!dirty || saving} onClick={() => form.reset()}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
-          label={t("settings.server.save")} onClick={() => void form.save()} />
-      </DialogFooter>
       <hr data-project-archive-divider className="mt-7 mb-5 border-0 border-t border-line" />
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>
+    {actions && createPortal(<div data-project-save>
+      <SettingsActions status={status}
+        issues={(errors.root?.server || unconfirmed) &&
+          <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
+        <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
+          label={t("settings.server.save")} onClick={() => void form.save()} />
+      </SettingsActions>
+    </div>, actions)}
   </FormProvider>;
 }
 

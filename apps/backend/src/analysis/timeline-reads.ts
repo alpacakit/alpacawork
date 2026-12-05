@@ -2,6 +2,7 @@
  * analysis trace | findings | at | changes: one load of a task's records (its whole subtree) at one read point, then the
  * answer counted from that load alone (timeline.ts, findings.ts). The caller has authorized reading the task.
  */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -133,13 +134,13 @@ async function traceSteps(root: string, run: RunRecord, canReadStepEvidence: boo
 }
 
 async function traceRun(root: string, record: RunRecord, tallySince: number | null): Promise<TraceRun> {
-  const values = record.launch.values as Record<string, unknown>, text = (key: string) => typeof values[key] === 'string' ? values[key] as string : null;
+  const { modelId: model, effort } = launchModelAndEffort(record.launch);
   const time = (value: string | null) => value === null ? null : Date.parse(value);
   const folder = runFolder(root, record.id);
   const { summary, canReadStepEvidence } = readRunSummaryFacts(root, record, tallySince);
   const { steps, missing, tests } = await traceSteps(root, record, canReadStepEvidence);
   return { id: record.id, task: record.task, placement: record.placementId, role: record.role === 'owner' ? 'owner' : 'member',
-    agent: record.agent, model: text('model'), effort: text('effort'), state: record.state, reason: record.reason,
+    agent: record.agent, model, effort, state: record.state, reason: record.reason,
     request: record.requestId, supersededBy: record.supersededBy ?? null,
     created: Date.parse(record.created_at), started: time(record.started_at), ended: time(record.ended_at),
     compactions: (record.compactions ?? []).map(({ at, windowTokens: _window, ...kept }) => ({ ...kept, at: Date.parse(at) })),

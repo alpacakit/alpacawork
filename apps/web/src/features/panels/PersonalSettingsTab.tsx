@@ -140,7 +140,7 @@ function GuideRow() {
   if (useGuideScreen() !== "computer") return null;
   return <SettingRow id="setting-guide" label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words ("Show again"), the row's name said after it: the row's label names the setting, not the press. */}
-    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => { restartGuide(); useDialogStore.getState().close(); }}>
+    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => useDialogStore.getState().close(restartGuide)}>
       {t('settings.personal.guideShow')}</Button>
   </SettingRow>;
 }
@@ -210,11 +210,12 @@ export function NotificationSettingsTab({ definitions = personalSettings, focusN
   const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
+    <FieldHint className="mb-6">{t('settings.personal.pushScope')}</FieldHint>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection focusHeading={focusNotifications} />
     </SettingSection>
-    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')} note={t('settings.personal.pushScope')}>
+    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
