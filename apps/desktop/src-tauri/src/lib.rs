@@ -10,6 +10,7 @@ mod pinch_zoom;
 use std::error::Error;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use connection::{Connection, Phase, ServerConnection, Target};
 use serde::{Deserialize, Serialize};
@@ -605,7 +606,7 @@ async fn save_server_url(
     window: WebviewWindow,
     connection: State<'_, Connection>,
     url: Option<String>,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     let change = window.state::<ConnectionChange>();
     let guard = change.begin()?;
     let preference = url
@@ -615,15 +616,19 @@ async fn save_server_url(
         .map_err(|_| "invalid")?;
     let app = window.app_handle();
     let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
+    if !confirm_connection_change(&main, &window).await? {
+        return Ok(false);
+    }
     persist_server(&connection, preference.as_ref())?;
     let target = preference.map_or(Target::Local, Target::Address);
     app.state::<ServerConnection>()
         .set_phase(Phase::Waiting(target));
     if !is_waiting(&main) {
-        return navigate_server(&main, waiting_url());
+        return navigate_server(&main, waiting_url()).map(|()| true);
     }
     drop(guard);
     main.eval("window.dispatchEvent(new Event('alpacawork:retry-connection'))")
+        .map(|()| true)
         .map_err(|error| {
             report_error("retry the selected connection", &error);
             "navigate"
@@ -632,12 +637,13 @@ async fn save_server_url(
 
 #[tauri::command]
 async fn use_local_server(
-    app: AppHandle,
+    window: WebviewWindow,
     connection: State<'_, Connection>,
     language: String,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
+        let app = window.app_handle();
         let change = app.state::<ConnectionChange>();
         let _guard = change.begin()?;
         let setup = app
@@ -654,31 +660,82 @@ async fn use_local_server(
         })
         .await
         .map_err(|_| "setupInstall")??;
-        open_prepared_server(&app, &connection, url).await
+        open_prepared_server(&window, &connection, url).await
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        let _ = (app, connection, language);
+        let _ = (window, connection, language);
         Err("localUnavailable")
     }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn open_prepared_server(
-    app: &AppHandle,
+    window: &WebviewWindow,
     connection: &Connection,
     url: Url,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
+    let app = window.app_handle();
     let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
     let active = app.state::<ServerConnection>();
     let server = active
         .identify_local(url.clone())
         .await
         .ok_or("localUnavailable")?;
+    if !confirm_connection_change(&main, window).await? {
+        return Ok(false);
+    }
     persist_server(connection, None)?;
     navigate_server(&main, url)?;
     active.set_phase(server.phase());
-    Ok(())
+    Ok(true)
+}
+
+async fn confirm_connection_change(
+    main: &WebviewWindow,
+    settings: &WebviewWindow,
+) -> Result<bool, &'static str> {
+    if is_waiting(main) {
+        return Ok(true);
+    }
+    let warning: String = evaluate_confirmation(
+        main,
+        "window.alpacaworkDesktop?.connectionChangeWarning?.()",
+    )
+    .await?;
+    if warning.is_empty() {
+        return Ok(true);
+    }
+    // Present the confirmation in the window the person is using.
+    let message = serde_json::to_string(&warning).expect("warning serializes as a string");
+    evaluate_confirmation(settings, format!("window.confirm({message})")).await
+}
+
+async fn evaluate_confirmation<T: serde::de::DeserializeOwned>(
+    window: &WebviewWindow,
+    script: impl Into<String>,
+) -> Result<T, &'static str> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    window
+        .eval_with_callback(script, move |value| {
+            let _ = sender.try_send(value);
+        })
+        .map_err(|error| {
+            report_error("confirm connection change", &error);
+            "save"
+        })?;
+    let Ok(Some(result)) = tokio::time::timeout(Duration::from_secs(120), receiver.recv()).await
+    else {
+        report_error(
+            "confirm connection change",
+            &std::io::Error::other("the webview did not respond"),
+        );
+        return Err("save");
+    };
+    serde_json::from_str(&result).map_err(|error| {
+        report_error("read connection confirmation", &error);
+        "save"
+    })
 }
 
 fn persist_server(connection: &Connection, url: Option<&Url>) -> Result<(), &'static str> {

@@ -17,8 +17,7 @@ import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
 import { notify, recordFailure, useToasts } from "@/lib/notify";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { draftIdentity, useDraftStore } from "@/features/forms/draft-store";
-import { composing } from "@/features/coordinator/editor/lifecycle";
+import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
 import { useReloadHolds } from "./reload-holds";
 
@@ -340,14 +339,8 @@ export function reloadByRequest(reload: () => void = () => location.reload()): v
 }
 
 /** A different port has its own browser storage, even for the same workspace. */
-export function reconnectByRequest(reconnect: () => void): void {
-  const drafts = Object.entries(useDraftStore.getState().entries);
-  const editing = drafts.some(([key, draft]) => draft.status === "editing"
-    && (draftIdentity(key)[1] !== "coordinator" || composing(draft.values)));
-  const sending = Object.values(useWriteIntentStore.getState().entries).some(intent => isLiveWrite(intent.status));
-  const workAtRisk = hasWorkAtRisk() || editing || sending;
-  if (workAtRisk && !window.confirm(i18n.t("panels:workspaceStop.reconnectDiscard"))) return;
-  reconnect();
+export function connectionChangeWarning(): string {
+  return hasWorkAtRisk() || hasOriginBoundInput() ? i18n.t("panels:workspaceStop.reconnectDiscard") : "";
 }
 
 /**

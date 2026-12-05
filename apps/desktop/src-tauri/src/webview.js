@@ -10,15 +10,24 @@
     zh: '要重新加载此页面吗？未保存的更改可能会丢失。',
   };
   const reconnectWarnings = {
-    en: 'The server is available on a new port. Reconnect? Drafts and attachments on this page may be left behind.',
-    ja: 'サーバーが別のポートで応答しています。つなぎ直すと、この画面の下書きや添付を引き継げないことがあります。接続しますか？',
-    es: 'El servidor está disponible en otro puerto. ¿Quieres reconectar? Los borradores y adjuntos de esta página podrían quedar atrás.',
-    pt: 'O servidor está disponível em outra porta. Reconectar? Os rascunhos e anexos desta página podem ficar para trás.',
-    zh: '服务器已在新端口恢复。是否重新连接？此页面的草稿和附件可能无法带到新端口。',
+    en: 'Switch the connection? Drafts and attachments on this page may be left behind.',
+    ja: '接続先を切り替えますか？ この画面の下書きや添付を引き継げないことがあります。',
+    es: '¿Cambiar la conexión? Es posible que los borradores y archivos adjuntos de esta página no se conserven.',
+    pt: 'Mudar a conexão? Os rascunhos e anexos desta página podem não ser mantidos.',
+    zh: '要切换连接吗？此页面的草稿和附件可能无法保留。',
   };
-  function confirmNavigation(warnings) {
+  function localizedWarning(warnings) {
     const language = (document.documentElement.lang || navigator.language).split('-')[0].toLowerCase();
-    return window.confirm(Object.prototype.hasOwnProperty.call(warnings, language) ? warnings[language] : warnings.en);
+    return Object.prototype.hasOwnProperty.call(warnings, language) ? warnings[language] : warnings.en;
+  }
+
+  function connectionChangeWarning() {
+    // Older servers cannot describe their pending work, so ask on their behalf.
+    let warning = localizedWarning(reconnectWarnings);
+    window.dispatchEvent(new CustomEvent('alpacawork:connection-change-warning', {
+      detail: text => { if (typeof text === 'string') warning = text; },
+    }));
+    return warning;
   }
 
   let checking = false;
@@ -43,9 +52,8 @@
         target.pathname = location.pathname;
         target.search = location.search;
         target.hash = location.hash;
-        const reconnect = () => location.replace(target.href);
-        const request = new CustomEvent('alpacawork:reconnect', { cancelable: true, detail: reconnect });
-        if (window.dispatchEvent(request) && confirmNavigation(reconnectWarnings)) reconnect();
+        const warning = connectionChangeWarning();
+        if (!warning || window.confirm(warning)) location.replace(target.href);
       }
     } else if (result?.status === 'serving') {
       offered = undefined;
@@ -57,6 +65,7 @@
 
   Object.defineProperty(window, 'alpacaworkDesktop', {
     value: Object.freeze({
+      connectionChangeWarning,
       requestReload: () => {
         if (offered) {
           void checkLocalConnection(true);
@@ -65,7 +74,7 @@
         // Let the page protect its drafts. Ask first if it cannot report
         // whether it is safe to lose the current document.
         const request = new Event('alpacawork:reload', { cancelable: true });
-        if (window.dispatchEvent(request) && confirmNavigation(reloadWarnings)) location.reload();
+        if (window.dispatchEvent(request) && window.confirm(localizedWarning(reloadWarnings))) location.reload();
       },
       openConnectionSettings: locale => invoke('open_connection_settings', {
         locale,

@@ -771,7 +771,7 @@
     "failedHint": "Wait a moment, then try again.",
     "reloadHint": "Reloading opens this same page again.",
     "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",
-    "reconnectDiscard": "The server is available on a new port. Reconnect? Drafts and attachments on this page may be left behind.",
+    "reconnectDiscard": "Switch the connection? Drafts and attachments on this page may be left behind.",
     "reloading": "Opening the page again…",
     "unreachable": "Waiting for alpacawork to respond.",
     "unreachableWait": "The screen comes back by itself once it does.",

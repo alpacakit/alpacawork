@@ -126,8 +126,9 @@ async function connect() {
   showIssue('');
   if (method === 'setup') say(message, 'preparing', 'info');
   try {
-    await invoke(request.command, request.args);
-    await close();
+    const changed = await invoke(request.command, request.args);
+    if (changed) await close();
+    else showIssue('');
   } catch (issue) {
     showIssue(failure(method, issue));
   } finally {

@@ -759,7 +759,7 @@
     "failedHint": "请稍等片刻后重试。",
     "reloadHint": "重新加载会重新打开当前页面。",
     "reloadDiscard": "重新加载可能会丢失未保存的内容。仍要重新加载吗？",
-    "reconnectDiscard": "服务器已在新端口恢复。是否重新连接？此页面的草稿和附件可能无法带到新端口。",
+    "reconnectDiscard": "要切换连接吗？此页面的草稿和附件可能无法保留。",
     "reloading": "正在重新打开页面…",
     "unreachable": "正在等待 alpacawork 响应。",
     "unreachableWait": "响应后界面会自动恢复。",

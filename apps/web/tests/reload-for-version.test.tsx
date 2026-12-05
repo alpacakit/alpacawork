@@ -2,14 +2,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
-import { reconnectByRequest, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
+import { connectionChangeWarning, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
+import { intentKey, useWriteIntentStore } from "@/data/write-intent";
 
 afterEach(() => {
   cleanup();
   useReloadHolds.setState({ holds: new Set() });
   useDraftStore.setState({ unavailable: false, entries: {} });
+  useWriteIntentStore.setState({ unavailable: false, entries: {} });
   document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
   sessionStorage.clear();
   vi.useRealTimers();
@@ -119,20 +121,21 @@ test("a manual reload checks current work at the moment it is requested", () => 
   expect(reload).toHaveBeenCalledTimes(2);
 });
 
-test("reconnecting to a new port protects drafts that survive an ordinary reload", () => {
-  const reconnect = vi.fn();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+test("changing the connection warns about drafts that survive an ordinary reload", () => {
   const key = draftKey("/workspace", "coordinator", null);
   useDraftStore.setState({ entries: { [key]: { status: "editing", values: { phase: "composing" } } } });
-
-  reconnectByRequest(reconnect);
-  expect(reconnect).not.toHaveBeenCalled();
-  expect(useDraftStore.getState().entries[key]).toBeDefined();
-  reconnectByRequest(reconnect);
-  expect(reconnect).toHaveBeenCalledOnce();
+  expect(connectionChangeWarning()).not.toBe("");
 
   useDraftStore.setState({ entries: { [key]: { status: "editing", values: { phase: "prepared" } } } });
-  reconnectByRequest(reconnect);
-  expect(confirm).toHaveBeenCalledTimes(2);
-  expect(reconnect).toHaveBeenCalledTimes(2);
+  expect(connectionChangeWarning()).toBe("");
+});
+
+test.each(["cancelled", "refused", "conflict"] as const)("a connection change warns about input retained by a %s write", status => {
+  const key = intentKey("/workspace", "report", "T1");
+  const entry = {
+    status, at: "2026-01-01T00:00:00Z", attempt: "attempt", operationId: "operation",
+    transport: "receipt" as const, payload: { state: "doing" }, draft: { description: "Unsent report" },
+  };
+  useWriteIntentStore.setState({ entries: { [key]: entry } });
+  expect(connectionChangeWarning()).not.toBe("");
 });

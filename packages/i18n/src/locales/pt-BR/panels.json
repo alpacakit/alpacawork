@@ -783,7 +783,7 @@
     "failedHint": "Aguarde um momento e tente novamente.",
     "reloadHint": "Ao recarregar, esta mesma página será aberta novamente.",
     "reloadDiscard": "Ao recarregar, você pode perder alterações não salvas. Recarregar mesmo assim?",
-    "reconnectDiscard": "O servidor está disponível em outra porta. Reconectar? Os rascunhos e anexos desta página podem ficar para trás.",
+    "reconnectDiscard": "Mudar a conexão? Os rascunhos e anexos desta página podem não ser mantidos.",
     "reloading": "Abrindo a página novamente…",
     "unreachable": "Aguardando a resposta do alpacawork.",
     "unreachableWait": "A tela volta sozinha assim que ele responder.",
