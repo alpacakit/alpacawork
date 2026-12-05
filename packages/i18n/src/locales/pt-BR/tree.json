@@ -40,14 +40,14 @@
       "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Abra esta linha para ver.",
       "received": "<b>A IA da recepção (o coordenador)</b> recebeu o pedido: é com ela que você conversa aqui. Se for um trabalho, ela o transforma em uma tarefa e a passa a uma IA que cuida dela (o responsável).",
       "result": "<b>Chegou um relatório.</b> Quer dizer que a IA responsável terminou o trabalho. Abra esta linha para ver.",
-      "send": "Este é o único campo de mensagem. <b>Escreva aqui todos os pedidos e instruções.</b> Quem recebe é a IA da recepção (o coordenador).",
+      "send": "Este é o único campo de mensagem; todos os pedidos vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para testar o fluxo.</b>",
       "sendAgain": "Escreva aqui <b>o que você quer que seja feito</b> e envie.",
       "sendReady": "Envie com este botão.",
       "stop": "Para parar a IA, escolha <b>“{{stop}}”</b> aqui ou peça no campo de mensagem. Ali também dá para pedir mudanças nas configurações.",
       "unassigned": "Esta tarefa ainda não tem uma IA responsável. Abra a linha e <b>peça no campo de mensagem para começar</b>; uma IA assume a tarefa.",
       "working": "Isto é uma <b>tarefa</b>. Cada tarefa tem sua própria IA (o responsável), que chama IAs de apoio (membros) quando precisa. <b>Quando uma pergunta ou um relatório depende de você, ela vai para “{{section}}”.</b>"
     },
-    "tryExample": "Inserir um prompt de demonstração"
+    "tryExample": "Inserir prompt de demonstração"
   },
   "home": {
     "awaited": "Aguardando",
