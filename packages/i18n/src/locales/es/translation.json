@@ -226,7 +226,7 @@
       "folder_chooser_only_on_this_pc": "El selector de carpetas de este equipo solo se abre desde una pantalla abierta en este equipo",
       "folder_chooser_unavailable": "Este equipo no tiene un selector de carpetas que mostrar",
       "has_open_questions_withdraw_them_before_finishing": "{{taskId}} tiene preguntas sin responder ({{ids}}). Retíralas antes de terminar",
-      "has_open_requests_finish_after_their_returns": "{{taskId}} todavía tiene solicitudes abiertas ({{count}}). Recibe sus respuestas antes de terminar",
+      "has_open_requests_finish_after_their_returns": "{{taskId}} sigue esperando {{count}} solicitudes que envió ({{tasks}}). Termina cuando lleguen sus respuestas, o cuando esas tareas estén completadas o detenidas",
       "held_review_sent_back_once_it_returns_waiting_task_report_state_waiting": "Antes de devolver una revisión en pausa, vuelve a poner la tarea en el estado En espera (task report --state waiting)",
       "history_past_unavailable": "No se pudo leer el Historial anterior",
       "history_revalidation_unavailable": "No se pudo recargar la información más reciente",

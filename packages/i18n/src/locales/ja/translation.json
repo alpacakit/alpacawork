@@ -226,7 +226,7 @@
       "folder_chooser_only_on_this_pc": "この PC のフォルダ選択画面は、この PC で開いた画面からだけ使えます",
       "folder_chooser_unavailable": "この PC ではフォルダ選択画面を出せません",
       "has_open_questions_withdraw_them_before_finishing": "{{taskId}}に未回答の問いがあります（{{ids}}）。終了する前に取り下げてください",
-      "has_open_requests_finish_after_their_returns": "{{taskId}}に未完了の依頼が{{count}}件あります。返事を受け取ってから終了してください",
+      "has_open_requests_finish_after_their_returns": "{{taskId}}が出した依頼{{count}}件の返事がまだです（依頼先: {{tasks}}）。返事が届くか、依頼先のタスクを完了か中止にしてから終了してください",
       "held_review_sent_back_once_it_returns_waiting_task_report_state_waiting": "保留中の確認はwaitingに戻してから差し戻してください（task report --state waiting）",
       "history_past_unavailable": "過去の履歴を読み取れません",
       "history_revalidation_unavailable": "最新の情報を読み直せません",

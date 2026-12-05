@@ -1571,9 +1571,10 @@
     "reason": {
       "kind": "has_open_requests_finish_after_their_returns",
       "taskId": "FACT_taskId",
-      "count": "FACT_count"
+      "count": "FACT_count",
+      "tasks": "FACT_tasks"
     },
-    "en": "FACT_taskId still has open requests (FACT_count). Receive their replies before finishing"
+    "en": "FACT_taskId is still waiting on FACT_count requests it sent (FACT_tasks). Finish after their replies arrive, or after those tasks are done or stopped"
   },
   {
     "reason": {
