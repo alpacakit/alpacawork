@@ -167,6 +167,10 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(document.querySelector('[data-report-key$=":R1"], [data-report-key$=":R2"]')).toBeNull();
   const slip = (id: string) => reply.querySelector<HTMLElement>(`[data-row-slips] [data-slip-records$=":${id}"]`)!;
   expect([...reply.querySelectorAll("[data-row-slips] [data-slip-records]")].map(each => each.getAttribute("data-slip-records")!.split(":").at(-1))).toEqual(["R2", "R1"]);
+  // The room under the slips is the reply's own, inside its ground, as deep as under a row's words (RECORD_HEAD's 10px
+  // and the line's own 2px): as a margin it left the ground, which ended on the slip's edge.
+  expect(reply.querySelector("[data-row-slips]")!.className).toContain("pb-3");
+  expect(reply.querySelector("[data-row-slips]")!.className).not.toContain("mb-");
   // One to the Task being read names its owner, as its rows do; one to another Task names that Task.
   expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
   expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T2");

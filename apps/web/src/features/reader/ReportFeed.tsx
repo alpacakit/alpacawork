@@ -66,7 +66,7 @@ import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
 import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
+import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
@@ -903,6 +903,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // The head's words are its open heading only where they stay in it; handed over, they are always the closed line.
   const heading = open && !handsOver;
   const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you", mine = row.flow.from.party === "you";
+  // Its result taken as it is: the row says so with a mark of its own (its rail's check, TakenWord), in place of a line under it (HeldVerdicts).
+  const taken = useTakenAsIs(task.id, verdicts?.key ?? null, verdicts?.head);
   // How it ended, unless what ended it stands right above it and says so.
   const ended = outcome && !endAbove ? outcome : null;
   // Closed, weight says what is yours to do; open, the words are the head of what is read under them. Your own words
@@ -918,8 +920,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // What its copy takes: a note's own words where it has one, else what the record says.
   const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
   const lines = <>
-    <RailTime tinted mark={report.finish ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} unmet={unmet} />
+    <RailTime tinted mark={report.finish || taken ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
+    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} />
     {/* Open, its copy stands just left of its ⌃ (HeadCopy): the head keeps that room free, so who said it and on which
         model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). */}
     <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${open && copy ? "pl-7 narrow:pl-6" : ""} ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
@@ -984,8 +986,10 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</div>
   </article>
     {/* How the turn's result was taken stands under the record it was taken on, its words on the record's own left
-        edge (INSET): outside the record, so pointing at it does not point at the record. */}
-    {verdicts?.head && <div className="[--gutter:--spacing(4)] narrow:[--gutter:--spacing(3)]"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
+        edge (INSET): outside the record, so pointing at it does not point at the record, and a ground's room below it
+        (--ground-room), so the record's ground, pointed at or lit, never sits on its words. A result taken as it is
+        has no line here: its record says so (useTakenAsIs). */}
+    {verdicts?.head && <div className="[--gutter:--spacing(4)] narrow:[--gutter:--spacing(3)] has-[[data-turn-verdicts]]:pt-(--ground-room)"><HeldVerdicts task={task.id} turn={verdicts.key} head={verdicts.head} result={verdicts.above[0]?.key} /></div>}
   </>;
 }
 
@@ -993,13 +997,15 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
  * A reply's slips: the records passed on to each Task (a repeat folded under one with it), newest first, on one slip, so
  * a request and the answer it carried read as the one thing handed over, as the conversation's slip says it. The slip
  * is where each of its records lands (`data-slip-records`); open, it is the place of its newest record, and each other
- * record's words the place of their own (`data-folded-report`).
+ * record's words the place of their own (`data-folded-report`). They are the last thing in the reply's row, so the room
+ * under them is the row's own (padding, inside its ground), as deep as under a row's last line of words: a margin there
+ * left the row, and its ground, pointed at, ended on the slip's edge.
  */
 function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = new Set(open.split(" "));
   const slips = new Map<string, HistoryRow[]>();
   for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
-  return <div data-row-slips className="mb-(--ground-room) flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="pb-3 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
@@ -1149,7 +1155,7 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * (`unmet`: nobody's row took it up, so its line ends at its own mark), who a report went to
  * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
  */
-function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; unmet: boolean }) {
+function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean }) {
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
@@ -1163,6 +1169,9 @@ function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; 
     <span data-row-said className="sr-only">{said}</span>
     <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}
+    {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
+        set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
+    {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
     {/* The whole head is one size of text at every width: where two ends do not fit, their agents' names are cut (PartyTag). */}
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
     <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">

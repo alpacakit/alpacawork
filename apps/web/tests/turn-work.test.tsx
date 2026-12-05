@@ -19,7 +19,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
-import { TurnWork } from "@/features/reader/turns/TurnWork";
+import { HeldVerdicts, plainlyAdopted, TurnWork } from "@/features/reader/turns/TurnWork";
 import { LivePerson, LiveRest, useLiveTurn } from "@/features/reader/turns/LiveWork";
 import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 
@@ -51,6 +51,24 @@ test("adopting says only that, however more work was asked after it; asking to g
   expect(container.textContent).toBe("adopted");
   rerender(ui("continue", "request"));
   expect(container.textContent).not.toContain("adopted");
+});
+
+test("a result taken as it is says so on its own row: no line of who took it stands under it, while a result sent back keeps its line", () => {
+  const taken = (more: Partial<TurnVerdict> = {}): TurnVerdict => ({ code: "adopted", at: at(4), by: "coordinator", origin: "review", cause: null, aspects: [], note: null, next: null, ...more });
+  expect(plainlyAdopted([taken(), taken({ by: "user" })])).toBe(true);
+  expect(plainlyAdopted([])).toBe(false);
+  expect(plainlyAdopted(undefined)).toBe(false);
+  // Taken by a done report it leads on to: the line is the way there.
+  expect(plainlyAdopted([taken({ origin: "own_done", source: "L1", actorTask: "T0" })])).toBe(false);
+  expect(plainlyAdopted([taken(), taken({ code: "fix" })])).toBe(false);
+  const held = (verdicts: TurnVerdict[]) => {
+    const queries = client();
+    queries.setQueryData(["turn", "root", "T1", "t"], { work: { ...work([]), verdicts } });
+    return render(page(queries, <HeldVerdicts task="T1" turn="t" head={head("1", 1)} />)).container;
+  };
+  expect(held([taken()]).querySelector("[data-turn-verdicts]")).toBeNull();
+  cleanup();
+  expect(held([taken({ code: "fix" })]).querySelector("[data-turn-verdicts]")).not.toBeNull();
 });
 
 test("a row opened stays open and the same when work arrives above it", () => {

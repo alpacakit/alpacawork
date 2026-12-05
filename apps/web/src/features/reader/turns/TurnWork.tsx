@@ -8,7 +8,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
-import { listedSeats, notUsed, workItems } from "@/domain/history-turns";
+import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import { reducedMotion, useFadeIn } from "@/lib/motion";
 import { Rising } from "@/components/ui/rising";
@@ -52,11 +52,23 @@ export function useHeldTurnWork(task: string, turn: string, worked: boolean) {
   return !worked || held.isError ? null : held.data === undefined ? undefined : held.data.work;
 }
 
+/**
+ * A turn's result taken as it is, with nothing more to say of it: every verdict adopted it, and none leads on to the
+ * record it was taken on (VerdictCompletion). Its record says so itself, as a mark (ReportFeed's TakenWord and the check
+ * on its rail), and no line of who took it stands under it: whoever pressed it, the result is the one taken.
+ */
+export const plainlyAdopted = (verdicts: readonly TurnVerdict[] | undefined) => !!verdicts?.length
+  && verdicts.every(verdict => adopted(verdict) && !(verdict.origin === "own_done" && verdict.source && verdict.actorTask));
+/** Whether the result of the turn a record ended is plainly adopted (plainlyAdopted), as far as its work is held. */
+export function useTakenAsIs(task: string, turn: string | null, head: TurnHead | null | undefined) {
+  return plainlyAdopted(useHeldTurnWork(task, turn ?? "", !!turn && !!head && head.seats > 0)?.verdicts);
+}
+
 /** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
 export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result }: { task: string; turn: string; head: TurnHead; result?: string }) {
   const { t } = useTurnWords();
   const verdicts = useHeldTurnWork(task, turn, head.seats > 0)?.verdicts;
-  return verdicts?.length ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
+  return verdicts?.length && !plainlyAdopted(verdicts) ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
 });
 const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
 
