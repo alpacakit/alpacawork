@@ -8,7 +8,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 const week = (usedPercent: number, model: string | null = null): LimitWindow =>
   ({ kind: "weekly", minutes: 10_080, model, usedPercent, resetsAt: null });
 const agent = (adapter: AgentLimits["adapter"], state: AgentLimits["state"], windows: LimitWindow[] = []): AgentLimits =>
-  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null });
+  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null, failedAt: null });
 
 const NOW = Date.parse("2026-11-25T00:00:00Z");
 const at = (iso: string, window: LimitWindow): LimitWindow => ({ ...window, resetsAt: iso });

@@ -48,6 +48,7 @@
       "inMinutes_other": "Reinicia em {{count}} min",
       "inWholeHours": "Reinicia em {{hours}}h"
     },
+    "stale": "Não foi possível ler de novo: são os valores das {{time}}",
     "stopped": "Parado",
     "stoppedUntil": "Parado até {{when}}",
     "stoppedUntilShort": "Até {{when}}",

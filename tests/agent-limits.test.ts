@@ -7,6 +7,7 @@ import { AgentLimitsMonitor, limitsStack } from '@alpacawork/backend/test-dist/a
 import { claudeLimits } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { codexLimitWindows } from '../apps/agent-cli/test-dist/codex.js';
 import { copilotLimitWindows, copilotUsage } from '../apps/agent-cli/test-dist/copilot.js';
+import { agyLimitsReport } from '../apps/agent-cli/test-dist/agy.js';
 
 const reset = '2026-11-29T15:00:00.000Z';
 
@@ -47,6 +48,24 @@ test('Copilot: the plan\'s limited monthly allowance; a reset that is not ahead 
   assert.deepEqual(copilotUsage([{ inputTokens: 8682, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
     { inputTokens: 8725, cacheReadTokens: 7680, cacheWriteTokens: 0, outputTokens: 6 }]),
   { scope: 'run', counters: { input: 9727, cacheRead: 7680, cacheWrite: 0, output: 11 } });
+});
+
+test('Antigravity: an account whose models split into groups reports the group of the models tasks run on', () => {
+  const bucket = (window: string, remaining: number, reset: string) => ({ window, remaining_fraction: remaining, reset_time: reset });
+  const usage = (groups: unknown[]) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } });
+  const gemini = { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Gemini 4 Hydrogen',
+    buckets: [bucket('weekly', 0.75, '2026-12-12T04:00:00Z'), bucket('5h', 0.5, '2026-12-05T09:00:00Z')] };
+  const others = { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5',
+    buckets: [bucket('weekly', 0, '1970-01-01T00:00:00Z'), bucket('5h', 0, '1970-01-01T00:00:00Z')] };
+  const windows = [
+    { kind: 'weekly', minutes: null, model: null, usedPercent: 25, resetsAt: '2026-12-12T04:00:00.000Z' },
+    { kind: 'session', minutes: null, model: null, usedPercent: 50, resetsAt: '2026-12-05T09:00:00.000Z' },
+  ];
+  assert.deepEqual(agyLimitsReport(usage([others, gemini])), { windows, account: null });
+  // An account with one group shares it across its models.
+  assert.deepEqual(agyLimitsReport(usage([{ ...gemini, description: undefined }])), { windows, account: null });
+  // Of several groups, none for the models tasks run on: no quota stands for the account.
+  assert.throws(() => agyLimitsReport(usage([others, { ...others, description: 'Models within this group: GPT 6' }])));
 });
 
 function fixture(t: TestContext) {
@@ -100,19 +119,21 @@ test('one entry per kind of agent, the task stack\'s first, then the other enabl
   assert.deepEqual([codex.state, codex.account, codex.windows.length], ['ok', null, 1]);
 });
 
-test('a failed read keeps the last windows and their time; an agent never read says it could not be', async t => {
+test('a failed read keeps the last windows and their time and says when it failed; an agent never read says it could not be', async t => {
   const f = fixture(t);
   const before = (await f.monitor.read()).agents.find(agent => agent.adapter === 'codex')!;
+  assert.equal(before.failedAt, null);
   writeFileSync(join(f.root, 'fail'), '');
   f.advance(2000);
-  await f.monitor.read(); // Returns what it knows and asks again behind it.
-  while (f.calls().filter(call => call.startsWith('codex')).length < 2) await new Promise(resolve => setTimeout(resolve, 20));
-  await new Promise(resolve => setTimeout(resolve, 100)); // The failed answer is in.
-  assert.deepEqual((await f.monitor.read()).agents.find(agent => agent.adapter === 'codex'), before);
+  // The screen's refresh waits for the failed answer: the old windows come back marked as not read again.
+  assert.deepEqual((await f.monitor.read({ fresh: true })).agents.find(agent => agent.adapter === 'codex'),
+    { ...before, failedAt: new Date(2000).toISOString() });
+  rmSync(join(f.root, 'fail'));
+  assert.deepEqual((await f.monitor.read({ fresh: true })).agents.find(agent => agent.adapter === 'codex')!.failedAt, null);
   const fresh = fixture(t);
   appendFileSync(join(fresh.root, 'fail'), '');
   assert.deepEqual((await fresh.monitor.read()).agents.find(agent => agent.adapter === 'codex'),
-    { adapter: 'codex', state: 'unavailable', windows: [], account: null, observedAt: null });
+    { adapter: 'codex', state: 'unavailable', windows: [], account: null, observedAt: null, failedAt: null });
 });
 
 test('the stack the screen gets is the rows tasks run on: enabled agents in order with their models', () => {

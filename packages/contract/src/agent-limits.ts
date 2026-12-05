@@ -30,6 +30,8 @@ export const agentLimitsSchema = z.object({
   windows: z.array(limitWindowSchema),
   account: accountSchema,
   observedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** When the latest read failed, so the windows are the older ones read at `observedAt`; null when the latest read gave them. */
+  failedAt: z.iso.datetime({ offset: true }).nullable(),
 }).strict();
 export type AgentLimits = z.infer<typeof agentLimitsSchema>;
 /** One row of the stack tasks run on: the kind of agent and the model the row launches, if it names one. */

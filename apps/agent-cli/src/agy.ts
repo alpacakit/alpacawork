@@ -1,6 +1,7 @@
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -188,19 +189,34 @@ export async function agyLimits(command: string): Promise<LimitsReport> {
   const { stdout } = await promisify(execFile)(command, [
     '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
   ], { timeout: 8000, maxBuffer: 256 * 1024 });
+  return agyLimitsReport(stdout);
+}
+
+/** A model group's display names as model IDs: "Gemini 4 Neon" is `gemini-4-neon`. */
+const groupModels = (group: Record<string, unknown>): string[] => typeof group.description === 'string'
+  ? group.description.split(/[:,]/).map(name => name.trim().toLowerCase().replace(/\s+/g, '-')) : [];
+
+/**
+ * The quota of the models tasks run on Antigravity. An account can split its models into groups with quotas of their
+ * own (Gemini, and the Claude and GPT models); the common limits contract has no model ID for a group, so the one group
+ * that lists a model the adapter offers stands for the account, or the account's only group.
+ */
+export function agyLimitsReport(stdout: string): LimitsReport {
   const result = usageRecord(JSON.parse(stdout));
   const report = usageRecord(result.command);
   const groups = usageRecord(report.data).groups;
-  if (result.status !== 'SUCCESS' || report.name !== 'usage' || !Array.isArray(groups) || groups.length !== 1)
-    throw new Error('Antigravity did not report a single shared quota');
-  // The common limits contract can represent an account or a model. Several native model groups
-  // have different quotas and do not carry structured model IDs, so none can stand for the account.
-  const buckets = usageRecord(groups[0]).buckets;
+  if (result.status !== 'SUCCESS' || report.name !== 'usage' || !Array.isArray(groups))
+    throw new Error('Antigravity did not report its quota');
+  const offered = AGENT_ADAPTERS.agy.defaultParams.model ?? [];
+  const used = groups.length === 1 ? groups
+    : groups.filter(group => groupModels(usageRecord(group)).some(model => offered.includes(model)));
+  if (used.length !== 1) throw new Error('Antigravity did not report one quota for the models tasks run on');
+  const buckets = usageRecord(used[0]).buckets;
   const windows = (Array.isArray(buckets) ? buckets : []).flatMap(value => {
     const bucket = usageRecord(value);
     const fraction = bucket.remaining_fraction;
     if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0 || fraction > 1) return [];
-    const kind = bucket.window === 'weekly' ? 'weekly' : bucket.window === 'session' ? 'session' : 'other';
+    const kind = bucket.window === 'weekly' ? 'weekly' : bucket.window === 'session' || bucket.window === '5h' ? 'session' : 'other';
     const window = limitWindow({ kind, usedPercent: (1 - fraction) * 100, resetsAt: bucket.reset_time });
     return window ? [window] : [];
   });

@@ -133,6 +133,23 @@ export function stoppedWords(window: LimitWindow, now: number, locale: string, t
     : t("chrome:limits.stoppedUntilShort", { when: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(at) });
 }
 
+/** When the menu's figures were read: the oldest of the agents whose latest read worked (one that failed says so
+ *  itself, `staleWords`), or of them all when none worked. */
+export function limitsReadAt(agents: readonly AgentLimits[]): string | null {
+  const read = agents.filter(agent => agent.observedAt !== null);
+  const worked = read.filter(agent => agent.failedAt === null);
+  return (worked.length ? worked : read).map(agent => agent.observedAt!).sort()[0] ?? null;
+}
+
+/** An agent whose latest read failed: "Could not read again: these are from 13:02" (with the day when not today). */
+export function staleWords(observedAt: string, now: number, locale: string, t: T): string {
+  const at = Date.parse(observedAt);
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  const time = new Intl.DateTimeFormat(locale, today ? { hour: "numeric", minute: "2-digit" }
+    : { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at);
+  return t("chrome:limits.stale", { time });
+}
+
 /** "Updated 3 min ago", or "Updated just now". */
 export function readWords(observedAt: string | null, now: number, t: T): string | null {
   if (!observedAt) return null;
