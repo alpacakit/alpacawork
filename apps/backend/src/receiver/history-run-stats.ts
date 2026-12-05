@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { requestHeading, RESULT_HEAD_LENGTH, runUsage, runUsageSource, type FiguresVersions, type RunId, type TaskRunStats, type ReadRunRecord } from '@alpacawork/contract';
 import { isRunEnded } from '@alpacawork/contract/run';
@@ -6,7 +7,7 @@ import { listedTurnBundle, turnFamily } from './history-turn-causes.js';
 import { resultHeadOf } from './workspace-records.js';
 import { countUses, rankedUses, type RunTallyCache } from './history-turn-tallies.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
-import { runEffort, runMark, runModel, sumRuns, tokenTotal } from './history-turn-work.js';
+import { runMark, sumRuns, tokenTotal } from './history-turn-work.js';
 
 /** What an ended Run brings to the figures is fixed, but for when its tally is here. */
 const counted = (run: ReadRunRecord) => isRunEnded(run.state) && !!runUsage(runUsageSource(run));
@@ -46,7 +47,7 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
       if (!counted(run)) continue;
       ended.push(run);
       const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
-      const model = { role, agent: run.agent, modelId: runModel(run), effort: runEffort(run) } as const;
+      const model = { role, agent: run.agent, ...launchModelAndEffort(run.launch) } as const;
       const key = JSON.stringify(model);
       const group: Group = groups.get(key) ?? { model, runs: [], words: [] };
       group.runs.push(run);

@@ -95,6 +95,8 @@ export const taskLogSchema = z.object({
   placementEffect: z.enum(['responsible', 'member', 'released']).optional(),
   /** Explicit launch choices fixed when this placement was created; defaults remain settings policy. */
   launchValues: selectedValuesSchema.optional(),
+  /** The adapter that interprets the recorded choices, or null when the historical adapter is unknown. */
+  launchAdapter: nonempty(128).nullable().optional(),
   /** Who must answer a question, fixed when it is asked: the asking Task's requester, or null for the user. */
   askedTo: taskId.nullable().optional(),
   /** The question as it was asked: the asking Task's `decide` value, fixed here when it asked. */
@@ -175,6 +177,8 @@ export const taskLogSchema = z.object({
       entry.placementId === undefined || !['responsible_changed', 'placement_changed'].includes(entry.kind) ||
       entry.placementEffect !== 'responsible' && entry.placementEffect !== 'member'))
     issue('launchValues', 'Launch choices belong only to a placement creation record');
+  if ((entry.launchAdapter === undefined) !== (entry.launchValues === undefined))
+    issue('launchAdapter', 'Placement launch choices and their adapter must be recorded together');
 });
 export type TaskLog = z.infer<typeof taskLogSchema>;
 

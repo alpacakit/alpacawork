@@ -66,7 +66,7 @@ const updateCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
 const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse(String((updateCalls(fetcher)[index]?.[1] as RequestInit).body));
 
 /** The save in the foot of the tab shown (AI's, or the one in General's Advanced options). */
-const save = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [data-settings-foot]')!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
 
 /** The screen with the fixture's project holding this goal at the `OPEN` hash. */
 const openServer = async () => {
@@ -82,7 +82,7 @@ const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInput
 /** General's Advanced options, where the limits stand. */
 const limitsFold = () => document.getElementById("server-advanced") as HTMLDetailsElement;
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
-const shown = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!);
+const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
 
@@ -196,12 +196,12 @@ test("loading server settings again leaves changes typed while the read was pend
   await waitFor(() => expect(parallel().value).toBe("6"));
 });
 
-test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and cannot resend until reopened", async (status) => {
+test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and offers a check before another save", async (status) => {
   const fetcher = serverFetch([status ? refusal(status) : new TypeError("No answer")]);
   await openServer();
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
-  await shown().findByText(/Check whether the change was saved/);
+  await shown().findByRole("button", { name: "Check save result" });
   expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "server-settings", null)]?.status).toBe("unconfirmed");
   expect(save().disabled).toBe(true);
   expect(parallel().value).toBe("3");
@@ -244,14 +244,14 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
 });
 
 /** The foot of the tab shown, and a tab chosen as a person would. */
-const shownFoot = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [data-settings-foot]')!);
+const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
 const openAdvanced = () => { fireEvent.click(limitsFold().querySelector('summary')!); if (!limitsFold().open) { limitsFold().open = true; fireEvent(limitsFold(), new Event('toggle')); } };
 /** serve refusing a save for the field it names. */
 const issueRefusal = (path: string) => new Response(JSON.stringify({ error: { code: 'invalid_input', message: 'Server refusal', retry: 'fix',
   issues: [{ path, code: 'custom', message: 'Refused by the server' }] } }), { status: 400 });
 
-test('one draft, two save rows: each says where the unsaved changes stand, and either saves them all', async () => {
+test('AI and Advanced options share a draft and can be saved together', async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
   await openServer();
   fireEvent.change(agentsField(), { target: { value: 'opus, sonnet, new-model' } });
@@ -261,6 +261,8 @@ test('one draft, two save rows: each says where the unsaved changes stand, and e
   expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
   fireEvent.change(parallel(), { target: { value: '3' } });
   expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI, General → Advanced options)');
+  showTab('AI');
+  expect(agentsField().value).toBe('opus, sonnet, new-model');
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   const body = saveBody(fetcher);
@@ -269,7 +271,7 @@ test('one draft, two save rows: each says where the unsaved changes stand, and e
   await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
 });
 
-test('while a save is out, the other place holds still too, and the next save sends the hash it returned', async () => {
+test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;
   const fetcher = serverFetch([new Promise<Response>(resolve => { answerFirst = resolve; }), answer(serverSettings(SAVED_2))]);
   await openServer();
@@ -279,12 +281,14 @@ test('while a save is out, the other place holds still too, and the next save se
   showTab('General');
   openAdvanced();
   expect(parallel().matches(':disabled')).toBe(true);
+  showTab('Notifications');
+  expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
   expect((shownFoot().getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement).disabled).toBe(true);
   answerFirst(answer(serverSettings(SAVED_1)));
   await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
   expect(parallel().matches(':disabled')).toBe(false);
   fireEvent.change(parallel(), { target: { value: '3' } });
-  // After a save the form checks a change before it counts it.
   await waitFor(() => expect(save().disabled).toBe(false));
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
@@ -312,7 +316,8 @@ test('loading latest after a lost server save preserves an actual restore refusa
   const key = intentKey('/fixture', 'server-settings', null);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
   const original = useWriteIntentStore.getState().entries[key]!;
-  fireEvent.click(screen.getAllByRole('button', { name: 'Load the latest' })[0]!);
+  expect(screen.queryByRole("button", { name: "Load the latest" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('refused'));
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ operationId: original.operationId, payload: original.payload, failure: { code: 'restore_changed' } });
@@ -327,7 +332,7 @@ test('loading latest after a lost server save preserves an actual restore refusa
   expect(headers[2]!.get('X-Alpacawork-Op-Id')).not.toBe(original.operationId);
 });
 
-test('a server form check refused by storage keeps its input and original attempt and removes both ineffective reread entrances', async () => {
+test('a server form check refused by storage keeps its input and original attempt and removes the unavailable check', async () => {
   const fetcher = serverFetch([refusal(503)]);
   await openServer(); fireEvent.change(parallel(), { target: { value: '3' } }); fireEvent.click(save());
   const key = intentKey('/fixture', 'server-settings', null);
@@ -335,8 +340,8 @@ test('a server form check refused by storage keeps its input and original attemp
   const original = useWriteIntentStore.getState().entries[key]!;
   const bytes = sessionStorage.getItem('alpacawork-write-intents-v5');
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('synthetic full storage'); });
-  fireEvent.click(screen.getAllByRole('button', { name: 'Load the latest' })[0]!);
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Load the latest' })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Check save result' })).toBeNull());
   expect(saveCalls(fetcher)).toHaveLength(1); expect(useWriteIntentStore.getState().entries[key]).toBe(original);
   expect(sessionStorage.getItem('alpacawork-write-intents-v5')).toBe(bytes); expect(parallel().value).toBe('3');
 });

@@ -12,7 +12,7 @@
     "firstHint": "This AI is used both when you talk in the input box and when tasks are worked on. You can change it later in the settings.",
     "found": "Installed. Works with a sign-in or an API key",
     "how": "Run this command in a terminal and follow the prompts to sign in.",
-    "lead": "alpacawork hands the work to the AI agents already on this PC, such as Claude Code and Codex. The ones you enable become the choices for who to ask.",
+    "lead": "alpacawork hands work to the AI agents already on this PC, such as Claude Code and Codex. The ones you enable become available to assign.",
     "missing": "The {{command}} command was not found. Install it to use this agent",
     "noneOn": "Enable at least one agent.",
     "noneOnTitle": "No agent is enabled",
@@ -43,7 +43,7 @@
       "notSentKey": "Never sent",
       "sent": "The alpacawork version, OS and device type, feature usage counts, screen load times, error types, the kinds of agents used, and approximate task counts",
       "sentKey": "Sent",
-      "stop": "In Settings → General → Usage data, you can see what will be and was sent, stop sending, and delete the data already sent",
+      "stop": "In Settings → General → Usage data, you can view upcoming and sent data, stop sending, and delete previously sent data",
       "stopKey": "See, stop, delete"
     }
   },
@@ -103,7 +103,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed can run on a lighter model or a lower effort first. When you ask, it also surveys past turns for work whose setting looks wrong, replays a few in an isolated copy to check, and keeps what it found in the project for next time. When the lighter side holds up, the AI proposes the rule to change in the project policy."
+        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",

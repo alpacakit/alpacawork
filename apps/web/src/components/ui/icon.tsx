@@ -251,13 +251,6 @@ const paths = {
       <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
     </>
   ),
-  popIn: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
-      <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
-      <path d="M11 11 7.5 7.5M7.5 7.5v3.25M7.5 7.5h3.25" />
-    </>
-  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

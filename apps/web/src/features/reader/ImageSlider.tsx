@@ -147,7 +147,7 @@ export function ImageSlider({ images, active, select, close }: {
     }
   };
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div data-image-slider-modal className="fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();

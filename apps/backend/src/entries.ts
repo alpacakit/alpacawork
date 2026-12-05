@@ -415,9 +415,9 @@ export const checklistCommands = {
   'checklist/list': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => listChecks(db, project, input)) },
   'checklist/get': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check)) },
   'checklist/folder/set': catalogCommand('checklist/folder/set', () => true, input => ({ kind: 'folder', ...input })),
-  'checklist/set': catalogCommand('checklist/set', input => input.check === undefined, ({ check, sourceTasks, ...definition }) => {
+  'checklist/set': catalogCommand('checklist/set', input => input.check === undefined, ({ check, sourceTasks, source, ...definition }) => {
     const sources = sourceTasks === undefined ? {} : { from: sourceTasks };
-    return check === undefined ? { kind: 'added', definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } } }
+    return check === undefined ? { kind: 'added', definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } }, source }
       : { kind: 'changed', check, definition: { ...definition, ...sources } };
   }),
   'checklist/delete': catalogCommand('checklist/delete', () => false, input => ({ kind: 'deleted', ...input })),

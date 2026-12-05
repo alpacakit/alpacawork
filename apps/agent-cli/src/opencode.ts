@@ -1,4 +1,5 @@
 /** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
@@ -9,7 +10,7 @@ import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/cont
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, ModelOutput, usageRecord as record } from './usage.js';
+import { measuredUsage, ModelOutput, outputSpan, usageRecord as record } from './usage.js';
 
 const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
 const permissionRejected = 'This non-interactive run cannot ask the user for permission';
@@ -17,7 +18,7 @@ const PERMISSION_HELP = 'Review the tool permission in OpenCode’s configuratio
 const PROMPT_EVENTS = new Set(['step_start', 'step_finish', 'text', 'tool_use', 'retry', 'background_wait']);
 
 type Options = { output?: string; session?: string; model?: string };
-type Active = Turn & { message: string | null; text: string; finished: Set<string>; error: string | null };
+type Active = Turn & { message: string | null; text: string; finished: Set<string>; stepStarts: Map<string, unknown>; error: string | null };
 
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
@@ -106,7 +107,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       ...(this.options.model ? ['--model', this.options.model] : []),
       ...(this.session ? ['--session', this.session] : []),
     ], { stdio: ['pipe', 'pipe', 'inherit'] });
-    return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), error: null };
+    return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), stepStarts: new Map(), error: null };
   }
 
   protected override stdinLine(purpose: Purpose): string | null {
@@ -129,21 +130,25 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       this.session = sessionID;
       this.announce(sessionID);
       this.started(active);
-      if (this.options.model)
-        this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model: this.options.model.split('#')[0] } });
+      const { modelId: model } = launchModelAndEffort({ adapter: 'opencode', values: this.options });
+      if (model) this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model } });
     }
     const part = record(event.part), messageId = part.messageID;
     if (event.type === 'text' && typeof messageId === 'string' && typeof part.text === 'string') {
       if (active.message !== messageId) { active.message = messageId; active.text = ''; }
       active.text += part.text;
       this.emit(active, { type: 'item.completed', item: { type: 'agent_message', text: part.text } });
+    } else if (event.type === 'step_start' && typeof messageId === 'string') {
+      // A step not printed live is printed at the end with the time it began: keep that for the count's span.
+      active.stepStarts.set(messageId, event.timestamp);
     } else if (event.type === 'step_finish' && typeof messageId === 'string' && !active.finished.has(messageId)) {
       active.finished.add(messageId);
-      this.measure(active, record(part.tokens));
+      this.measure(active, record(part.tokens), active.stepStarts.get(messageId), event.timestamp);
+      active.stepStarts.delete(messageId);
     } else if (event.type === 'tool_use') this.tool(active, part);
   }
 
-  private measure(active: Active, tokens: Record<string, unknown>): void {
+  private measure(active: Active, tokens: Record<string, unknown>, startedAt: unknown, endedAt: unknown): void {
     const cache = record(tokens.cache);
     const step = measuredUsage('run', { input: tokens.input, cacheRead: cache.read, cacheWrite: cache.write,
       output: callTokens(tokens.output, tokens.reasoning) });
@@ -154,7 +159,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     } else this.usage = null;
     if (step) {
       const { input, cacheRead, cacheWrite, output } = step.counters;
-      this.output.report(event => this.emit(active, event), output);
+      this.output.report(event => this.emit(active, event), output, null, outputSpan(startedAt, endedAt));
       this.emit(active, { type: 'context.updated', context: { usedTokens: input + cacheRead + cacheWrite + output, compacted: false } });
     }
   }

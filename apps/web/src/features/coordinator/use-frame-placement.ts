@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
-import { readerEdgeHeld } from "@/state/screen-settings";
+import { readerEdgeHeld, screenEdge } from "@/state/screen-settings";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { useConversation } from "./coordinator";
@@ -28,12 +28,13 @@ function setLength(style: CSSStyleDeclaration, name: string, value: number) {
 /**
  * The room the coordinator may cover on a computer (frame.ts): the whole window, the panel at its right edge too,
  * less `ceiling` at the top for the input (the conversation open over it reaches EDGE under the window's top), less the keyboard (what the visual viewport does not show at the foot; not while
- * pinch-zoomed, when the page is the browser's to pan). What of it a frame stands in left of that panel is besidePanel's.
+ * pinch-zoomed, when the page is the browser's to pan), less the screen's edges a phone held sideways keeps for itself
+ * (surfaces.css). What of it a frame stands in left of that panel is besidePanel's.
  */
 function workingRoom(ceiling: number, widest: number): Room {
   const view = window.visualViewport;
   const seen = view && view.scale <= 1.01 ? Math.min(innerHeight, view.offsetTop + view.height) : innerHeight;
-  return { left: 0, right: innerWidth, top: ceiling, reach: EDGE, bottom: seen, widest };
+  return { left: screenEdge("left"), right: innerWidth - screenEdge("right"), top: ceiling, reach: EDGE, bottom: seen - screenEdge("foot"), widest };
 }
 /**
  * The panels docked on a computer's page: the reader, a file or diff read beside it (not a still copy leaving), and what

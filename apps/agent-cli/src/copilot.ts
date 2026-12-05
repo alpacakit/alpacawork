@@ -1,4 +1,4 @@
-import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
+import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -6,7 +6,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
-import { CallUsageReports, measuredUsage, ModelOutput, usageRecord } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -149,13 +149,24 @@ export class CopilotRuntime implements Runtime {
     }
   }
 
-  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean, event: SessionEvent): void {
+  /** The call's own interval: the SDK says when it ended and how long it took; a missing, invalid or zero duration cannot place it. */
+  private static span(timestamp: unknown, duration: unknown) {
+    const endedAt = usageTimestamp(timestamp);
+    return endedAt !== null && typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+      ? outputSpan(Date.parse(endedAt) - duration, endedAt) : null;
+  }
+
+  private observeUsage(key: string, usage: { outputTokens?: number; duration?: number }, reportOutput: boolean, event: SessionEvent): void {
     const previous = this.calls.get(key);
     // A count of 0 leaves the call open, as ModelOutput does: a later count for it replaces it.
     if (previous && (callTokens(previous.outputTokens) || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
     this.observations.report(row => this.io.emit(row), copilotCallCounters(usage), { id: key, parentId: event.agentId, at: event.timestamp });
-    if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
+    // A call without a positive duration cannot be told apart from a parallel one, so it stays out of the speed: counting
+    // it at the read second would squeeze it. Its usage and the conversation's fill still count.
+    const span = CopilotRuntime.span(event.timestamp, usage.duration);
+    if (reportOutput && span !== null)
+      this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key, span);
   }
 
   private receive(event: SessionEvent): void {
@@ -299,15 +310,18 @@ export function copilotUsage(calls: readonly unknown[]): AgentUsage | null {
 }
 
 /** The monthly allowance a limit applies to: premium requests when the plan has them, otherwise chat. Completions are the editor's. */
-export function copilotLimitWindows(value: unknown, now = Date.now()): LimitWindow[] {
+export function copilotLimitWindows(value: unknown, resetsAt: unknown): LimitWindow[] {
   const snapshots = usageRecord(usageRecord(value).quotaSnapshots);
   const limited = ['premium_interactions', 'chat'].map(key => usageRecord(snapshots[key]))
     .find(quota => quota.isUnlimitedEntitlement === false && typeof quota.entitlementRequests === 'number' && quota.entitlementRequests > 0);
   if (!limited || typeof limited.remainingPercentage !== 'number') return [];
-  // A plan without a monthly cycle reports the moment of the read as its reset: that is no reset.
-  const reset = typeof limited.resetDate === 'string' && Date.parse(limited.resetDate) > now ? limited.resetDate : null;
-  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt: reset });
+  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt });
   return read ? [read] : [];
+}
+
+/** The account's next quota reset from the auth answer, which also carries its token: only this field is read. */
+export function copilotQuotaReset(value: unknown): unknown {
+  return usageRecord(usageRecord(usageRecord(value).authInfo).copilotUser).quota_reset_date_utc;
 }
 
 /** No conversation/session is created by these model-free checks. Exit 2 means uncheckable. */
@@ -331,9 +345,15 @@ export async function copilotLimits(): Promise<LimitsReport> {
   const client = new CopilotClient({ workingDirectory: process.cwd() });
   try {
     await client.start();
-    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
-    const [quota, auth] = await Promise.all([client.rpc.account.getQuota({}), client.getAuthStatus().catch(() => null)]);
-    return { windows: copilotLimitWindows(quota), account: auth?.login || null };
+    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread. The quota
+    // snapshots' resetDate is the moment GitHub made the answer; the account's own next reset comes from the auth
+    // answer, and its failure leaves only the reset unread.
+    const [quota, auth, resetsAt] = await Promise.all([
+      client.rpc.account.getQuota({}),
+      client.getAuthStatus().catch(() => null),
+      client.rpc.account.getCurrentAuth().then(copilotQuotaReset).catch(() => null),
+    ]);
+    return { windows: copilotLimitWindows(quota, resetsAt), account: auth?.login || null };
   } finally { await client.stop().catch(() => {}); }
 }
 

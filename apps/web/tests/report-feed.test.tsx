@@ -270,7 +270,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   const show = (event: string | null) => {
     cleanup();
     act(() => useViewStore.getState().setEvent(event));
-    const base = screenData(tree({ tasks: [dto()] }));
+    const base = screenData(tree({ tasks: [dto()], placements: [idle()], runs: [run("R9", { modelId: "opus", effort: "high" })] }));
     const data = { ...base, seed: () => { base.seed();
       queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
       queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
@@ -284,8 +284,12 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   expect(box()!.closest("[data-report-key]")).toBeNull();
   expect(row.previousElementSibling?.getAttribute("data-report-key")).toBe("log:T1:E1");
   expect(row.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
-  expect(said(row)).toBe("Owner: · Work");
+  expect(said(row)).toBe("Owner opus(high): · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
+  // Its head names the owner's model folded and open alike: what it opens names each seat's model too, but the head
+  // never drops it.
+  const headModel = () => box()?.closest("li[data-work-row]")?.querySelector("[data-row-name] [data-row-end] [data-row-agent]")?.textContent ?? null;
+  expect(headModel()).toBe("opus(high)");
   // Folded, a press anywhere on the work's row opens it, so pointed at anywhere its box's head lights, as it does
   // pointed at open: no ground of the row's own half behind the box, no layer. Its box keeps its own ground.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
@@ -316,6 +320,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  expect(headModel()).toBe("opus(high)");
   // Open, the row keeps its ground when pointed at: what is in it is read, not pressed.
   expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
   // A press on the row's head words, not only on the box's head line, opens it.
@@ -743,7 +748,7 @@ test("the working row heads the report column with the responsible person's time
     run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
     // It has taken steps to list, so its row has more to open whatever the words measure here.
     run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 2 } }),
-    run("R2", { placementId: "P2", state: "running", endedAt: null, modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
+    run("R2", { placementId: "P2", state: "running", endedAt: null, agent: "opencode", modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
@@ -772,6 +777,8 @@ test("the working row heads the report column with the responsible person's time
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
+  // Each person's model wears the mark of the agent that runs it, not one guessed from the model's name.
+  expect(people()[1]!.querySelector("[data-working-model] [data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("opencode");
   // A person whose words are whole and who has run nothing has nothing more to open: their row is not pressable.
   expect(people()[1]!.querySelector("button[aria-expanded]")).toBeNull();
   expect(people()[1]!.className).not.toContain("cursor-pointer");
@@ -1515,10 +1522,10 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
-  expect(rows[2]!.textContent).toContain("owner's break");
+  expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation starts again from the task's records (what its Context tab shows)"));
+  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {

@@ -8,7 +8,7 @@
     "wording": "Redacción"
   },
   "breakdown": {
-    "all_one": "Mostrar las {{count}} filas",
+    "all_one": "Mostrar {{count}} fila",
     "all_many": "Mostrar las {{count}} filas",
     "all_other": "Mostrar las {{count}} filas",
     "since": "Desde el {{date}}",
@@ -49,8 +49,8 @@
     "postFinishedAll_one": "Hasta ahora, la IA ha terminado {{value}} tarea que le encargué",
     "postFinishedAll_many": "Hasta ahora, la IA ha terminado {{value}} tareas que le encargué",
     "postFinishedAll_other": "Hasta ahora, la IA ha terminado {{value}} tareas que le encargué",
-    "postHintCopy": "La imagen se copia al portapapeles. Pégala en la pantalla de publicación antes de publicar.",
-    "postHintSave": "La imagen se guarda. Adjúntala en la pantalla de publicación antes de publicar.",
+    "postHintCopy": "La imagen se copia al portapapeles. Pégala en la pantalla de publicación.",
+    "postHintSave": "La imagen se guarda. Adjúntala en la pantalla de publicación.",
     "postPreparing": "Preparando la imagen…",
     "postOpensIn_one": "Abriendo {{name}} en {{count}} segundo",
     "postOpensIn_many": "Abriendo {{name}} en {{count}} segundos",
@@ -88,13 +88,13 @@
     "firstRoundTip": "Tokens usados hasta la primera revisión de cada tarea y su respuesta",
     "laterRound": "Rondas tras la primera revisión",
     "laterRoundTip": "Tokens usados tras la primera revisión de cada tarea: el trabajo rehecho",
-    "laterTime": "De las {{total}}, las rondas tras la primera revisión llevaron {{time}} ({{share}})",
+    "laterTime": "De {{total}}, las rondas tras la primera revisión llevaron {{time}} ({{share}})",
     "laterTip": "El trabajo rehecho y esperado tras la primera revisión de cada tarea",
     "meant": "Como querías",
-    "noFixes": "No hay arreglos clasificados en este periodo.",
+    "noFixes": "No hay arreglos clasificados en este período.",
     "noQuestions": "Aceptadas sin preguntas ni arreglos",
-    "none": "Nada que mostrar en este periodo.",
-    "ofFixes_one": "Del {{count}} arreglo que pediste, por tipo",
+    "none": "Nada que mostrar en este período.",
+    "ofFixes_one": "De {{count}} arreglo que pediste, por tipo",
     "ofFixes_other": "De los {{count}} arreglos que pediste, por tipo",
     "ofItems_one": "De {{count}} elemento respondido",
     "ofItems_other": "De {{count}} elementos respondidos",
@@ -104,9 +104,9 @@
     "ofRecommendable_other": "De {{count}} elementos respondidos con opción recomendada",
     "ofTasks_one": "De {{count}} tarea sin preguntas aparte de la revisión",
     "ofTasks_other": "De {{count}} tareas sin preguntas aparte de la revisión",
-    "ofTime": "De las {{time}} entre la solicitud y la aceptación",
+    "ofTime": "De {{time}} entre la solicitud y la aceptación",
     "ofTokens": "De los {{tokens}} tokens usados por tareas aceptadas",
-    "recommended": "Eligió la opción recomendada",
+    "recommended": "Elegiste la opción recomendada",
     "replaced": "Retiradas con una instrucción en vez de respuesta",
     "time": "Tiempo",
     "title": "Causas principales",
@@ -161,7 +161,7 @@
     "modelName": "Modelo",
     "modelText": "El primer modelo al que se encargó",
     "one": "Enviada a revisión una vez como máximo",
-    "otherText": "Tiempo en espera, con error o sin empezar, y tiempo en curso sin ninguna IA trabajando",
+    "otherText": "Tiempo en pausa, con error o sin empezar, y tiempo en curso sin ninguna IA trabajando",
     "outputText": "Lo que escribió la IA",
     "perFinishedName": "Por tarea terminada",
     "perFinishedText": "Cantidad del intervalo ÷ tareas terminadas en él. Incluye el trabajo en tareas sin terminar, así que varía por día",
@@ -249,7 +249,7 @@
     "owner-working": "Responsable trabajando",
     "queued": "Esperando para empezar",
     "waiting-answer": "Esperando respuesta",
-    "waiting-review": "Esperando revisión"
+    "waiting-review": "Por revisar"
   },
   "period": {
     "28d": "Últimos 28 días",
@@ -294,12 +294,12 @@
   "sep": " · ",
   "state": {
     "doing": "En curso",
-    "done": "Hecha",
+    "done": "Completada",
     "failed": "Fallida",
     "held": "En pausa",
     "stopped": "Detenida",
-    "todo": "Por hacer",
-    "waiting": "Esperando revisión"
+    "todo": "Sin iniciar",
+    "waiting": "Por revisar"
   },
   "table": {
     "head": "{{name}} ({{unit}})"
@@ -326,7 +326,7 @@
     "grassTip_one": "{{day}}  {{count}} tarea terminada",
     "grassTip_many": "{{day}}  {{count}} tareas terminadas",
     "grassTip_other": "{{day}}  {{count}} tareas terminadas",
-    "howCounted": "Cómo contamos",
+    "howCounted": "Cómo se cuenta",
     "noAgent": "Sin IA asignada",
     "passed": "Sin correcciones",
     "reworked": "Necesitaron correcciones",

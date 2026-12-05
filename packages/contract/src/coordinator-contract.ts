@@ -116,6 +116,7 @@ export const coordinatorResultSchema = z.object({
   refused: z.array(recordedProblemSchema.extend({ task: taskIdSchema })),
 }).strict();
 export type CoordinatorResult = z.infer<typeof coordinatorResultSchema>;
+const coordinatorLaunchRowSchema = aiRowSchema.extend({ adapter: z.string().min(1).optional() });
 /**
  * One message and its answer. `sending`: being handed to the agent at work; `joined`: that agent took it into its work
  * (the message it answers is `into`). `deliveryError`: handing it over did not happen; it waits its turn. `intent` and
@@ -142,7 +143,7 @@ export const coordinatorTurnSchema = z.object({
   /** The failed Run's resolved cause, when known, and its redacted diagnostic text, when available. */
   errorCause: runAvailabilitySchema.optional(),
   failure: runFailureSchema.pick({ message: true }).optional(),
-  attempts: z.array(aiRowSchema.extend({ availability: runAvailabilitySchema.optional() })).optional(),
+  attempts: z.array(coordinatorLaunchRowSchema.extend({ availability: runAvailabilitySchema.optional() })).optional(),
   seen: z.boolean(),
   answerFiles: z.array(answerFileSchema).optional(),
   filesExpired: z.literal(true).optional(),
@@ -151,7 +152,7 @@ export const coordinatorTurnSchema = z.object({
   workedBy: runIdSchema.optional(),
 });
 /** The agent and selected values actually passed in the next message's launch arguments. */
-export const coordinatorNextLaunchSchema = z.object({ agent: aiRowSchema.shape.agent, values: launchArgumentValuesSchema }).strict();
+export const coordinatorNextLaunchSchema = coordinatorLaunchRowSchema.extend({ values: launchArgumentValuesSchema }).strict();
 export type CoordinatorNextLaunch = z.infer<typeof coordinatorNextLaunchSchema>;
 const coordinatorMessageId = z.string().min(1).max(256);
 export const COORDINATOR_RECENT_TURNS = 20;
@@ -162,7 +163,7 @@ export const coordinatorResetReasonSchema = z.object({
   kind: z.enum(['asked', 'context', 'another_ai', 'fallback', 'recovered', 'unresumable']),
   over: z.union([z.object({ tokens: z.number().int().nonnegative() }).strict(),
     z.object({ percent: z.number().nonnegative() }).strict()]).optional(),
-  from: aiRowSchema.optional(), to: aiRowSchema.optional(),
+  from: coordinatorLaunchRowSchema.optional(), to: coordinatorLaunchRowSchema.optional(),
 }).strict();
 export type CoordinatorResetReason = z.infer<typeof coordinatorResetReasonSchema>;
 export const coordinatorResetSchema = z.object({

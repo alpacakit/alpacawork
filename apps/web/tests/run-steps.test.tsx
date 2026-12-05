@@ -89,7 +89,7 @@ test('a step opens to all it ran and got back, read then, a failed one marked an
   await waitFor(() => expect(document.querySelector('[data-run-step-input]')?.textContent).toBe('pnpm build\n  && pnpm test'));
   expect(server.asked).toContain('R7 step 0');
   expect(document.querySelector('[data-run-step-output]')?.textContent).toContain('FAIL amount.test.ts\n  expected 2');
-  expect(document.querySelector('[data-run-step-output]')?.textContent).toMatch(/1,?200 more characters left out as too long$/);
+  expect(document.querySelector('[data-run-step-output]')?.textContent).toMatch(/1,?200 more characters omitted \(too long\)$/);
 });
 
 test('a change of any step reads only what changed, keeping how far the list was gone back and the step opened', async () => {
@@ -242,14 +242,14 @@ test('a step whose outcome could not be read is not shown done, and opened says 
   fireEvent.click(await screen.findByRole('button', { name: /pnpm test/ }));
   expect(screen.getByText('Outcome unknown')).toBeTruthy();
   expect(screen.queryByText('Done')).toBeNull();
-  expect(await screen.findByText(/whether this step went well is not known/)).toBeTruthy();
+  expect(await screen.findByText(/it is unknown whether this step succeeded/)).toBeTruthy();
 });
 
 test('steps that cannot be read say so', async () => {
   server.refuse = true;
   render(<AnswerSteps run="R7" />);
   fireEvent.click(screen.getByRole('button'));
-  expect((await screen.findByRole('alert')).textContent).toBe('The steps could not be read');
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not load steps');
 });
 
 test('the work mark moves its own boxes by rotate and translate alone, so its motion neither lays out nor paints', () => {

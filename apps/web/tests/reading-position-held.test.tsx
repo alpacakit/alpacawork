@@ -1,0 +1,75 @@
+import { useRef } from "react";
+import { act, render } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { heldReport, useReaderReportPosition } from "../src/features/reader/reading-position";
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+const rebase = () => {};
+/** Each row's own key leads the keys it moves by; a row taking others in names theirs after it ("reply b"). */
+function Column({ rows }: { rows: string[] }) {
+  const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+  useReaderReportPosition(content, "T1", placing, rebase);
+  return <div ref={content} data-reader-content><ul data-report-feed>
+    {rows.map(row => <li key={row} data-report-key={row.split(" ")[0]} data-motion-key={row} />)}</ul></div>;
+}
+
+/** Each report is 100px, one under the other; the column shows 300px of 1000 and is scrolled by `scroll.top`. */
+function stubLayout() {
+  const scroll = { top: 150 };
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.matches("li") ? [...this.parentElement!.children].indexOf(this) * 100 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches("li") ? 100 : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => 1000);
+  return scroll;
+}
+
+test("a held report that goes, drawn on only as it fades out, leaves the next report in view held", async () => {
+  const scroll = stubLayout();
+  const { container } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
+  // b, read from its middle, is held.
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("b");
+  await act(async () => {
+    // Two reports arrive at the top while b goes: it is put back at the list's end, out of the flow, as it fades out.
+    const b = feed.querySelector<HTMLElement>('[data-report-key="b"]')!;
+    b.toggleAttribute("inert", true);
+    feed.append(b);
+    for (const key of ["y", "x"]) { const row = document.createElement("li"); row.dataset.reportKey = key; feed.prepend(row); }
+    expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("c");
+    await Promise.resolve();
+  });
+  // c stood 50px down the screen and still does: the column moved by the 100px the reports above it added.
+  expect(scroll.top).toBe(250);
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("c");
+});
+
+test("a report that moved under the held one is held where it moved to once that one goes", async () => {
+  const scroll = stubLayout();
+  const { container } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
+  const report = (key: string) => { const row = document.createElement("li"); row.dataset.reportKey = key; return row; };
+  // A report arrives under b, which is held: c moves 100px down the screen, to 150px.
+  await act(async () => { feed.querySelector('[data-report-key="c"]')!.before(report("y")); await Promise.resolve(); });
+  expect(scroll.top).toBe(150);
+  expect(heldReport(area)).toMatchObject({ shift: 0 });
+  // Then b goes: c is held at 150px down the screen, where it is now, not where it was when the column last moved.
+  await act(async () => { feed.querySelector('[data-report-key="b"]')!.remove(); await Promise.resolve(); });
+  expect(heldReport(area)?.row).toBe(feed.querySelector('[data-report-key="c"]'));
+  expect(scroll.top).toBe(50);
+});
+
+test("a held report taken into another (a reply taking in the request it passed on) holds that one where it stood", async () => {
+  const scroll = stubLayout();
+  const { container, rerender } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("b");
+  // A report arrives at the top as the reply takes b's place: the reply, not c, is held, 50px up the screen as b was.
+  await act(async () => { rerender(<Column rows={["x", "a", "reply b", "c", "d", "e"]} />); await Promise.resolve(); });
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("reply");
+  expect(scroll.top).toBe(250);
+});

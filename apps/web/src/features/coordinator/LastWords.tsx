@@ -1,6 +1,8 @@
 import { useDeliverySurface } from './delivery-notice';
 import { ROW_GIVES_WAY, useToolsHere } from './task-action-slot';
 import { CancelUnsent } from './LocalOutcome';
+import { LINE_ACTION } from './delivery-presentation';
+import { i18n } from '@alpacawork/i18n';
 import { SoonRing } from './SoonRing';
 import { isOutgoingIn, latestOutgoing, outgoingFinished, useOutbox } from './editor/outbox';
 import { localDeliveryText } from './delivery-copy';
@@ -77,6 +79,8 @@ function useLastWords(): LastWords {
   const read = useConversation(state => state.read);
   return lastWords(shown, now, read, working, t);
 }
+/** A finger's press just under the pill still lands, as on the tools beside it. */
+const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']";
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
@@ -91,20 +95,21 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
-  // What can be done and to what are one phrase, said whole: it never gives way, and nothing that only waits stands in
-  // the row with it (useSoon). The phrase is pressed over the pill's height; its ring opens the conversation.
+  // Within the grace it says that the message goes soon, as the open conversation's line does, and only the word
+  // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
+  // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
+  // only waits stands beside it (useSoon).
   if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style}
-    className="pointer-events-auto relative flex h-9 flex-none items-center rounded-full border border-lit-line bg-raised pl-3 text-sm shadow-float">
-    <button type="button" data-coordinator-expand aria-label={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)} className="absolute inset-0 rounded-full" />
-    <span role="status" className="sr-only">{t('coordinatorCard.soon')}</span>
-    <span className="pointer-events-none flex"><SoonRing until={soon.due} /></span>
-    <CancelUnsent turn={soon} className="relative flex h-full items-center rounded-full pr-3 pl-1.5 text-muted hover:text-ink">
-      <span className="underline decoration-line underline-offset-3">{t('coordinatorCard.undoSend')}</span></CancelUnsent>
+    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
+    <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
+      className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
+      <SoonRing until={soon.due} /><span role="status" className="min-w-0 truncate">{t('coordinatorCard.soon')}</span></button>
+    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pr-3.5')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
   </div>;
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float hover:bg-hover pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']")}>
+    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float hover:bg-hover", TOUCH_BELOW)}>
     {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
       : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
       : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} />

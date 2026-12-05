@@ -18,10 +18,10 @@
         "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
         "value": "{{row}} “{{value}}” is not a value of {{agent}}. Choose again."
       },
-      "lead": "Fallbacks take over in order if an AI’s executable cannot start or the model hits a usage limit or capacity. If they all stop, the work stops and you are told.",
+      "lead": "Fallbacks take over in order if an AI’s executable cannot start or the model hits a usage limit or capacity. If they all stop, the work stops and you are notified.",
       "remove": "Remove {{role}}",
       "repeated": "Same as {{role}}, so this row is never used.",
-      "saveRefused": "Not saved: “{{list}}” has something to fix. Fix what is marked in red, then save again.",
+      "saveRefused": "Not saved: “{{list}}” has errors to fix. Fix the items marked in red, then save again.",
       "showRow": "Go to the row",
       "title": "AI for tasks",
       "up": "Move {{role}} up",
@@ -33,13 +33,13 @@
     "authNeededEnv": "Authentication required. Sign in to {{adapter}} on the server's PC, or add the line {{env}}=your-key to {{path}} on the server's PC and restart the server",
     "automatic": "Automatic",
     "cancel": "Cancel",
-    "cannotRun": "This path cannot be run",
+    "cannotRun": "This path is not executable",
     "choices": "Values available when requesting work",
     "choicesHint": "The values offered in the AI lists and in requests.",
     "collapse": "Collapse {{name}}",
     "context": {
       "from": "{{value}} ({{source}})",
-      "hint": "The 100% of the ring that shows a conversation's use in a task's detail, in tokens. Left empty, the figure the AI reported or the default is used.",
+      "hint": "Token limit for the conversation usage ring in task details. If left empty, the limit reported by the AI or the default is used.",
       "noModel": "No model chosen",
       "source": {
         "default": "default",
@@ -51,8 +51,8 @@
       "windowOf": "Context window of {{model}} (tokens)"
     },
     "coordinatorStack": {
-      "lead": "Takes what you send from the input, turns it into tasks and hands them to the AI for tasks.",
-      "title": "AI you talk to in the input (coordinator)"
+      "lead": "Takes requests sent from the input box, turns them into tasks, and hands them to the AI for tasks.",
+      "title": "AI for the input box (coordinator)"
     },
     "defaultsChanged": "This adapter's default launch options have been updated",
     "disabled": "Disabled",
@@ -67,7 +67,7 @@
     "envNames": "Additional environment variables",
     "envPlaceholder": "e.g. ANTHROPIC_API_KEY",
     "errors": {
-      "contextModel": "A context limit names a model this agent no longer lists. Empty that field.",
+      "contextModel": "A context limit names a model this agent no longer lists. Clear that field.",
       "dashFirst": "“-” can only go first. Move it to the start.",
       "duplicateAgent": "{{name}} already exists. Choose another name.",
       "duplicateEnv": "{{name}} appears more than once. Keep one copy.",
@@ -248,14 +248,14 @@
       "maxChars": "Target characters",
       "maxItems": "Target items",
       "members": "Fields inside (field IDs in order, separated by commas)",
-      "membersHint": "The first field heads each item.",
+      "membersHint": "The first field becomes each item's heading.",
       "required": "Required",
       "requiredHelp": "When on, the agent can't send its final report while this field is empty.",
       "save": "Save for every project",
       "savedAll": "Saved “{{title}}” for every project",
       "shared": "Changes here apply to every project that uses this field.",
-      "sharedBy_one": "A change here reaches the {{count}} project that uses this field.",
-      "sharedBy_other": "A change here reaches all {{count}} projects that use this field.",
+      "sharedBy_one": "Changes here apply to the {{count}} project that uses this field.",
+      "sharedBy_other": "Changes here apply to all {{count}} projects that use this field.",
       "sharedNew": "Other projects can add the field you create, too.",
       "shipped": "This field comes with the app, so only whether it is required can be changed. To use other wording or sizes, add your own field.",
       "sizeHelp": "The writing instructions given to agents start with this size: “{{note}}” Up to about 1.3× that can be saved ({{limits}}).",
@@ -372,7 +372,7 @@
   },
   "settings": {
     "apps": {
-      "askBody": "On the PC that runs alpacawork, open an AI agent such as Claude Code or Codex in a terminal and paste this instruction (written for Tailscale). It prepares the HTTPS URL your phone opens.",
+      "askBody": "On the PC that runs alpacawork, open an AI agent such as Claude Code or Codex in a terminal and paste this instruction (written for Tailscale). It prepares the HTTPS URL to open on your phone.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill’s setup guide (references/setup.md: “Connect”, and the part for this PC’s OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
       "askReady": "The connection is set up. Go on to step 3.",
       "askTitle": "Ask an AI on your PC to set up the connection",
@@ -405,7 +405,7 @@
       "openInstalled": "Open the app from the icon you added to your Home Screen.",
       "openLater": "When step 2 is done, a QR code appears here. Scan it with your phone’s camera and open it in the browser recommended below.",
       "openQr": "Scan the QR code with your phone’s camera, or enter the URL, and open it in the browser recommended below.",
-      "phoneLead": "Your phone opens the alpacawork that runs on your PC, over a VPN.",
+      "phoneLead": "Open alpacawork running on your PC from your phone over a VPN.",
       "phoneTitle": "Use from your phone",
       "qrLabel": "QR code to open this app on your phone",
       "readError": "Could not check the configured URL.",
@@ -417,7 +417,12 @@
     "discard": "Discard changes",
     "down": "Down",
     "global": {
-      "readError": "Could not read the project settings."
+      "readError": "Could not load project settings."
+    },
+    "leave": {
+      "description": "If you leave now, your unsaved changes will be lost.",
+      "keepEditing": "Keep editing",
+      "title": "Discard unsaved changes?"
     },
     "personal": {
       "aiLanguage": "Language for AI conversations",
@@ -457,7 +462,7 @@
       "pushHost": "When this machine is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "These choices apply to all registered devices.",
+      "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "Quiet times",
       "quiet": "Daily quiet hours",
@@ -477,11 +482,12 @@
       "howItWorksHelp": "Shows a button at the top of the screen that explains who does what. Applies to this browser only."
     },
     "scope": {
-      "server": "Applies to everyone using this server."
+      "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
-      "advancedNote": "Meant for whoever runs the server. Usually left unchanged.",
+      "advancedNote": "Server settings. Changes take effect when you save.",
+      "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "commandSecondsHint": "Stops commands that run longer. Owner and member runs are not affected · default {{value}}",
       "defaultHint": "Default {{value}}",
@@ -507,11 +513,11 @@
         "attachment_mib": "Max size per attachment (MiB)",
         "automatic_per_placement": "Max automatic requests to one agent on a task",
         "children_per_run": "Max requests per run",
-        "coordinator_command_seconds": "Command limit of the AI you talk to in the input (seconds)",
+        "coordinator_command_seconds": "Command limit for the input box AI (seconds)",
         "context_compaction_tokens": "Conversation compaction threshold (tokens)",
         "context_compaction_percent": "Conversation compaction threshold (%)",
         "coordinator_attachment_days": "Coordinator file retention (days)",
-        "coordinator_run_minutes": "Run limit of the AI you talk to in the input (minutes)",
+        "coordinator_run_minutes": "Run limit for the input box AI (minutes)",
         "depth": "Max request depth",
         "parallel": "Max concurrent runs",
         "run_minutes": "Time limit per run (minutes)"
@@ -522,6 +528,9 @@
         "range": "Use a whole number from {{min}} to {{max}}"
       },
       "readError": "Cannot read config.yaml. Fix it by hand.",
+      "checkSave": "Check save result",
+      "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
+      "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
       "reload": "Load the latest",
       "runMinutesHint": "0 means no limit · default {{value}}",
       "save": "Save",
@@ -571,18 +580,17 @@
       "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
       "delete": "Delete this snippet",
       "deleted": "Deleted {{name}}",
-      "discarded": "Discarded the unsaved changes",
       "edit": "Edit the snippet",
       "example": "Example",
-      "exampleNote": "Not saved yet. Open it and save, changed as you like, to make it yours.",
+      "exampleNote": "Not saved yet. Open it, edit it as you like, and save to add it.",
       "key": "Key",
-      "keyHint": "What you type after {{mark}} in the input. Without a key, the start of the text calls it",
-      "keyInvalid": "A key has no spaces and no ;",
-      "lead": "Type {{mark}} in the input, then a key or the start of a text, to put in the text saved here.",
+      "keyHint": "What you type after {{mark}} in the input box. Without a key, type the start of the text instead",
+      "keyInvalid": "Keys cannot contain spaces or ;",
+      "lead": "Type {{mark}} in the input box, followed by a key or the start of a snippet, to insert saved text.",
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
-      "text": "Text put into the input",
-      "textHint": "Write {{open}}topic{{close}} for a part to fill in each time. Once the text is in the input, Tab selects these parts in turn, and pressing one selects it",
+      "text": "Text to insert",
+      "textHint": "Write {{open}}topic{{close}} for placeholders to fill in each time. Once inserted, press Tab to move between them or click one to select it",
       "textNeeded": "Enter the text",
       "uncategorized": "No category",
       "undo": "Undo"
@@ -639,12 +647,12 @@
       "shape_tasks": "Number of tasks",
       "shape_open": "Number of unfinished tasks",
       "shape_depth": "Deepest level of the task tree",
-      "shape_children": "Most child tasks under one task",
+      "shape_children": "Most subtasks under one task",
       "shape_top": "Most tasks directly under one project",
       "shape_turns": "Most times AI worked on one task",
       "shape_talk": "Longest conversation (number of exchanges)",
       "shape_parallel": "Most AIs running at the same time",
-      "times": "Time the screen took to show (rough range)",
+      "times": "Screen load time (rough range)",
       "times_open": "From opening the screen to its list (typical, slowest)",
       "times_task": "From opening a task to its contents (typical, slowest)",
       "agents": "Kinds of AI used (only fixed names such as claude and codex)"
@@ -731,8 +739,8 @@
       "attentionBody": "Continue picks up where it stopped.",
       "available": "A new version is available",
       "done": "You're on the new version",
-      "doneBody": "Reload to bring this screen to it too. If you paused agents for the update, ask the coordinator to resume them.",
-      "doneHeld": "This page reloads into the new version. It is waiting because something typed is not saved yet: save or discard it, then reload.",
+      "doneBody": "Reload to update this page too. If you paused agents for the update, ask the coordinator to resume them.",
+      "doneHeld": "This page will reload into the new version. Auto-reload is paused because you have unsaved changes: save or discard them, then reload.",
       "failed": "The update didn't go through",
       "fetching": "Downloading…",
       "latest": "You're on the latest version",
@@ -741,8 +749,8 @@
       "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the pause instruction, then retry once it stops. You can keep using this version.",
       "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the pause instruction, then retry once they stop. You can keep using this version.",
       "waiting": "Waiting for agents to finish",
-      "waitingBody_one": "It switches by itself once the working agent finishes.",
-      "waitingBody_other": "It switches by itself once the {{count}} working agents finish.",
+      "waitingBody_one": "It will switch automatically once the working agent finishes.",
+      "waitingBody_other": "It will switch automatically once the {{count}} working agents finish.",
       "withdrawn": "{{version}} was withdrawn, so this version stays.",
       "withdrawnBefore": "The earlier {{version}} was withdrawn.",
       "failedBody": {
@@ -765,9 +773,9 @@
     "failedHint": "Wait a moment, then try again.",
     "reloadHint": "Reloading opens this same page again.",
     "reloadDiscard": "Reloading may lose your unsaved work. Reload anyway?",
-    "reloading": "Opening the page again…",
+    "reloading": "Reloading…",
     "unreachable": "Waiting for alpacawork to respond.",
-    "unreachableWait": "The screen comes back by itself once it does.",
+    "unreachableWait": "The screen will return automatically once it responds.",
     "updated": "A screen update is available."
   },
   "yaml": {

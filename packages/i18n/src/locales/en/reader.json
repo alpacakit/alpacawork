@@ -13,9 +13,8 @@
     "title": "List of checks",
     "open": "Open the list of checks",
     "back": "Back",
-    "scope": "Checks {{project}} can use, global ones included",
-    "note": "When an AI starts a task, it picks the checks that apply from here and puts them on the task's checklist. AIs register them; to change one, ask the coordinator.",
-    "search": "Filter by words",
+    "scope": "Checks {{project}} can use",
+    "search": "Filter by keyword",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
@@ -23,7 +22,7 @@
     "when": "Applies when",
     "global": "Global",
     "sources": "Source tasks",
-    "noMatch": "No check has these words.",
+    "noMatch": "No checks match these keywords.",
     "follows": "The global check {{check}}"
   },
   "delimited": {
@@ -323,16 +322,16 @@
       }
     },
     "jumpToLatest": "Jump to latest",
-    "questionsUnavailable": "Could not read the questions",
+    "questionsUnavailable": "Could not load questions",
     "received": "Received by this task",
-    "reviewsUnavailable": "Could not read the items awaiting review",
+    "reviewsUnavailable": "Could not load items awaiting review",
     "row": {
       "answerTo": "Question: {{question}}",
       "between": "From {{from}} to {{to}}",
       "carriedOn": {
         "error": "an error",
-        "next": "Stopped on {{reason}}; the next AI in the stack took over",
-        "to": "Stopped on {{reason}}; {{next}} took over"
+        "next": "Stopped due to {{reason}}; the next AI in the stack took over",
+        "to": "Stopped due to {{reason}}; {{next}} took over"
       },
       "cause": "Received “{{title}}” · {{at}}",
       "changedTo": "Set to {{state}}",
@@ -343,7 +342,7 @@
         },
         "answered": "{{who}} answered · {{at}}",
         "closed": {
-          "expired": "Expired when the addressee changed",
+          "expired": "Expired because the recipient changed",
           "invalidated": "Back to work",
           "stopped": "Closed when the task was stopped",
           "withdrawn": "Withdrawn without an answer"
@@ -410,7 +409,7 @@
     "working": {
       "others_one": "+{{count}} more",
       "others_other": "+{{count}} more",
-      "tookOver": "took over from {{agent}}, stopped on {{reason}}"
+      "tookOver": "took over from {{agent}} (stopped due to {{reason}})"
     }
   },
   "ruleTab": {
@@ -420,13 +419,13 @@
   },
   "sheet": {
     "grip": "Change the height (flick up for full screen, down to close)",
-    "toShare": "Back to a sheet",
+    "toShare": "Return to sheet",
     "toWhole": "Open full screen"
   },
   "swipe": {
     "choose": "Choose an option to send",
     "hold": "Hold",
-    "notAnswered": "Can't send: nothing answered yet",
+    "notAnswered": "Can't send: not answered yet",
     "notSaid": "Can't send: no instruction after Other",
     "notWritten": "Can't send: no answer written",
     "otherWords": "Write an instruction after Other to send",
@@ -445,14 +444,14 @@
     "runEnding": {
       "failed": "An error occurred while it ran",
       "cancelled": "Cancelled before it started",
-      "timeout": "Stopped at the set run time",
+      "timeout": "Stopped at the time limit",
       "launch": "The agent could not start",
       "busy": "Could not start: the same conversation was in use",
       "unconfirmed": "Could not confirm the agent received it",
-      "replaced": "handed to another owner",
+      "replaced": "handed over to another owner",
       "stopped": {
-        "child": "The child task's owner stopped it",
-        "coordinator": "The Coordinator stopped it",
+        "child": "The subtask's owner stopped it",
+        "coordinator": "The coordinator stopped it",
         "member": "A member stopped it",
         "other": "Stopped from another task",
         "parent": "The parent task's owner stopped it",
@@ -470,9 +469,9 @@
       "asked": "asked to fix it",
       "label": "Then",
       "later": "in the next request at {{at}}",
-      "report": "report fixed at {{at}}",
-      "reported": "fixed report received",
-      "result": "result fixed at {{at}}"
+      "report": "reported again at {{at}}",
+      "reported": "revised report received",
+      "result": "revised result reported at {{at}}"
     },
     "and": ", ",
     "anew": "Started a new conversation",
@@ -490,7 +489,7 @@
       "asked": " (on request)",
       "askedBy": " ({{who}} asked for it)",
       "handoff": " (at a breakpoint)",
-      "unresumable": " (the last one could not go on)"
+      "unresumable": " (could not continue previous one)"
     },
     "close": "Close",
     "columns": {
@@ -619,7 +618,7 @@
         "out": "Answered {{who}}"
       },
       "onward": {
-        "between": "{{from}} <b>{{took}}</b> of {{who}}",
+        "between": "{{from}} to {{who}}: <b>{{took}}</b>",
         "in": "{{who}} <b>{{took}}</b>",
         "out": "To {{who}}: <b>{{took}}</b>"
       },
@@ -654,7 +653,7 @@
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
-      "ended": "The work time counts Runs under way too. The rest counts Runs that have ended.",
+      "ended": "Work time includes active Runs too. Other figures count finished Runs only.",
       "fewer": "Show fewer",
       "input": "Input",
       "models": "Models used",
@@ -669,7 +668,7 @@
       "runsTimes_one": "{{count}} Run",
       "runsTimes_other": "{{count}} Runs",
       "self": "This task only",
-      "subtree": "With the tasks under it",
+      "subtree": "With tasks below",
       "times_one": "{{count}} use",
       "times_other": "{{count}} uses",
       "title": "Figures",
@@ -677,7 +676,7 @@
       "tokensUnknown_one": "{{count}} Run has no token record.",
       "tokensUnknown_other": "{{count}} Runs have no token record.",
       "total": "Total",
-      "unread": "Could not read the figures",
+      "unread": "Could not load the figures",
       "usesUnknown_one": "{{count}} Run has no record of skills and MCP.",
       "usesUnknown_other": "{{count}} Runs have no record of skills and MCP."
     },
@@ -720,10 +719,10 @@
     },
     "within": " ({{what}})",
     "work": "Work details",
-    "workUnread": "Could not read the work details",
+    "workUnread": "Could not load work details",
     "you": "you",
     "checklist": {
-      "others": "Other checks ({{n}})",
+      "passedBefore": "Passed before this request ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -745,10 +744,11 @@
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
-      "log": "History",
-      "more": "{{n}} more",
+      "times": "{{what}} ×{{n}}",
+      "nth": "Result {{n}}: {{what}}",
+      "tries": "Results",
+      "afterThis": "After this request",
       "ng": "Failed {{n}}",
-      "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
       "ok": "Passed {{ok}}/{{total}}",
       "made": "Only for this task",
@@ -760,7 +760,7 @@
         "migration": "Earlier done conditions",
         "instruction": "Your instructions",
         "policy": "The project policy",
-        "none": "Made new for this task"
+        "none": "Created for this task"
       },
       "sourceLabel": "Source",
       "status": {
@@ -772,13 +772,9 @@
       "title": "Checks",
       "turn": {
         "ok": "Passed {{n}}",
-        "none": "No new checks"
+        "none": "All checks passed before this request"
       },
       "unchecked": "Not checked yet {{n}}",
-      "uncounted": {
-        "earlier": "Not counted: a result for an earlier round",
-        "excluded": "Not counted: sent after it was excluded"
-      },
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Reported by the AI (API)",
@@ -817,8 +813,8 @@
     "connecting": "Connecting to the microphone…",
     "failure": {
       "audio": "Could not start the microphone audio",
-      "lost": "Speech recognition stopped partway",
-      "noSpeech": "No speech was heard",
+      "lost": "Speech recognition was interrupted",
+      "noSpeech": "No speech detected",
       "permission": "Microphone access is blocked. Allow it in your browser settings",
       "refused": "Could not start voice input. Check the voice settings",
       "tooLarge": "The recording is too long. Split it into shorter parts",

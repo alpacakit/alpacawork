@@ -392,6 +392,57 @@ test('what a Run, the coordinator and a person write, and what a Run reads', asy
   assert.equal((await h.call('F', get(`/api/commands/task/get?task=${F.id}`))).status, 200);
 });
 
+test('a snippet or check an AI adds on its own judgment is marked for good; one the user asked for, or a person adds, is not', async t => {
+  const h = await actors(t);
+  const send = async (who: Who, path: string, body: Record<string, unknown>) => {
+    const result = await h.call(who, post(path, body));
+    assert.equal(result.status, 200, result.text);
+    return JSON.parse(result.text);
+  };
+  const snippet = (body: Record<string, unknown>) => async (who: Who) => {
+    const { revision } = JSON.parse((await h.call('human', get('/api/commands/snippet/get'))).text);
+    return send(who, '/api/commands/snippet/set', { ...body, expectedRevision: revision });
+  };
+  await snippet({ text: 'AI own' })('coordinator');
+  await snippet({ text: 'Asked for', source: 'instruction' })('coordinator');
+  const added = await snippet({ text: 'Mine' })('human');
+  const own = added.snippets[0].id;
+  assert.equal((await h.call('human', post('/api/commands/snippet/set', { snippet: own, source: 'instruction', expectedRevision: added.revision }))).status, 400);
+  await h.call('human', post('/api/person/snippets/mark', { seen: [own] }));
+  const edited = await snippet({ snippet: own, text: 'AI own, edited' })('human');
+  assert.deepEqual(edited.snippets.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
+    [['AI own, edited', true], ['Asked for', undefined], ['Mine', undefined]]);
+
+  const project = h.f.project;
+  const listed = async () => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${project}&under=Code`))).text);
+  const check = (text: string, extra: Record<string, unknown> = {}) => async (who: Who) => send(who, '/api/commands/checklist/set', {
+    project, path: 'Code', text, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [h.C.id], ...extra,
+    expectedRevision: (await listed()).projects.at(-1).revision });
+  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const auto = await check('Run on its own')('C');
+  await check('Run asked', { source: 'instruction' })('C');
+  await check('Person')('human');
+  await send('human', '/api/commands/checklist/set', { project, check: auto.entry, text: 'Run on its own, edited',
+    expectedRevision: (await listed()).projects.at(-1).revision });
+  assert.deepEqual((await listed()).checks.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
+    [['Run on its own, edited', true], ['Run asked', undefined], ['Person', undefined]]);
+
+  // A global check an AI makes on its own from checks the user asked for is the AI's, as every project sees it.
+  const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
+  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const sources: { entry: string; revision: number }[] = [];
+  for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
+    project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],
+    source: 'instruction', expectedRevision: (await revisions(scope)).at(-1).revision }));
+  const global = await send('coordinator', '/api/commands/checklist/promote', { project, checks: sources.map(each => each.entry),
+    fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds',
+    expectedRevision: (await revisions(project))[0].revision });
+  for (const scope of [project, h.other]) {
+    const { checks } = JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}&under=Code`))).text);
+    assert.equal(checks.find((each: { global?: { check: string } }) => each.global?.check === global.entry)?.auto, true, scope);
+  }
+});
+
 test('the services write as the actor authorize decided: who may act is decided there alone', async t => {
   const f = await taskFlow(t);
   const A = await f.task('A'), a = await f.work(A);

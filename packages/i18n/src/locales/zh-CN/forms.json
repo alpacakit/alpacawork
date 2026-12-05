@@ -1,7 +1,7 @@
 {
   "agentPicker": {
     "next": {
-      "anew": "需要开始新对话"
+      "anew": "请开始新对话"
     },
     "none": "无",
     "problem": {
@@ -13,12 +13,12 @@
   },
   "draft": {
     "checking": "正在检查…",
-    "closeKeep": "关闭 · 保留草稿",
+    "closeKeep": "保留草稿并关闭",
     "discard": "放弃草稿",
     "discardConfirm": "要放弃这份草稿吗？此操作无法撤销。",
     "reviewLatest": "查看最新版本后继续编辑",
     "saving": "正在保存…",
-    "storageUnavailable": "无法使用草稿存储。为避免重复发送，已暂停发送。请保持此页面打开，并复制你的草稿。"
+    "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。请不要关闭此页面，先复制输入的内容。"
   },
   "folderInput": {
     "cancel": "取消新建文件夹",
@@ -58,7 +58,7 @@
   },
   "moveForm": {
     "adopt": "采用最新版本并重新选择",
-    "changedElsewhere": "此表单打开后，父任务已在别处更改（当时：{{opened}}，现在：{{current}}）。现在移动会被拒绝。",
+    "changedElsewhere": "此表单打开后，父任务已在别处更改（当时：{{opened}}，现在：{{current}}）。现在无法移动。",
     "note": "任务的 ID、文件夹和运行都会保留；正在进行的工作不会停止，今后的报告会发给新的父任务",
     "parent": "新的父任务",
     "refused": "未移动：任务已在别处更改（父任务当时：{{opened}}，现在：{{current}}）。你的选择已保留。",

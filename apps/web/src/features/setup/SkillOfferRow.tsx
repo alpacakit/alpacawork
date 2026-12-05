@@ -3,7 +3,8 @@ import { Trans, useTranslation } from "react-i18next";
 import { documentUrl, type SKILL_OFFERS } from "@alpacawork/contract";
 import { uiLocaleOrDefault } from "@alpacawork/core/ui-language";
 import { RecommendedMark } from "./parts";
-import { BetaMark, QuietMark } from "@/components/ui/beta-mark";
+import { BetaMark } from "@/components/ui/beta-mark";
+import { Tag } from "@/components/ui/tag";
 import { CapCentred } from "@/components/ui/text-mark";
 
 type Offer = typeof SKILL_OFFERS[number];
@@ -23,7 +24,7 @@ export function SkillOfferText({ offer, state, marked = false }: { offer: Offer;
     <span className="flex flex-wrap items-baseline gap-x-3">
       <span className="font-semibold [word-break:auto-phrase]">{t(`skills.items.${offer.name}.title`)}</span>
       {marked && offer.recommended && <CapCentred><RecommendedMark /></CapCentred>}
-      {"maker" in offer.from && <CapCentred><QuietMark data-skill-maker>{t("skills.maker", { maker: offer.from.maker })}</QuietMark></CapCentred>}
+      {"maker" in offer.from && <CapCentred><Tag data-skill-maker>{t("skills.maker", { maker: offer.from.maker })}</Tag></CapCentred>}
       {offer.beta && <CapCentred><BetaMark /></CapCentred>}
       {state}
     </span>

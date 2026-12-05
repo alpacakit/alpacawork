@@ -1,4 +1,4 @@
-import { CallUsageReports, ModelOutput, nativeTokenCounters, tokenUsage, usageRecord } from './usage.js';
+import { CallUsageReports, ModelOutput, nativeTokenCounters, outputSpan, tokenUsage, usageRecord, type OutputSpan } from './usage.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 /** Grok Build's native streaming-json is one prompt per process.
  * https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
@@ -15,7 +15,11 @@ import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
 type Options = { output: string | null; session: string | null; model: string | null; effort: string | null };
-type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null };
+type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null;
+  /** Spawn calls still running, by call ID, with the moment the bridge read their start. */
+  openSpawns: Map<string, number>;
+  /** Spawns have run side by side, and no count has been read since only one was left. */
+  spawnsOverlapped: boolean };
 const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT]';
 
 /**
@@ -74,13 +78,24 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       { stdio: ['ignore', 'pipe', 'inherit'] });
     } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
     child.once('close', () => rmSync(directory, { recursive: true, force: true }));
-    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null };
+    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null,
+      openSpawns: new Map(), spawnsOverlapped: false };
   }
   private begin(active: Active): void {
     // Native streams are projected from the root session. Fresh IDs are assigned before launch.
     this.established = true;
     this.announce(this.session);
     this.started(active);
+  }
+  /**
+   * Counts do not say which subagent they are from. While spawns run side by side, the call before a count may belong
+   * to another one, so the count covers the time since the earliest open spawn. A spawn running alone reports its calls
+   * in turn, and so needs no interval: only its first count after others ran beside it does.
+   */
+  private sharedSpawnSpan(active: Active): OutputSpan | null {
+    const { openSpawns, spawnsOverlapped } = active;
+    active.spawnsOverlapped = openSpawns.size > 1;
+    return spawnsOverlapped && openSpawns.size > 0 ? outputSpan(Math.min(...openSpawns.values()), Date.now()) : null;
   }
   protected receive(active: Active, value: unknown): void {
     const event = value as Record<string, unknown>;
@@ -106,7 +121,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         id: event.messageId, outsideTurn: active.purpose.kind === 'compaction',
       });
       this.output.report(output => this.emit(active, output), callTokens(usage.output_tokens),
-        typeof event.messageId === 'string' && event.messageId ? event.messageId : null);
+        typeof event.messageId === 'string' && event.messageId ? event.messageId : null, this.sharedSpawnSpan(active));
       const context = grokContext(usage);
       if (context) this.emit(active, { type: 'context.updated', context });
     } else if (event.type === 'auto_compact_completed' && active.purpose.kind === 'instruction') {
@@ -115,9 +130,14 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     } else if (event.type === 'tool_call') {
       if (typeof event.toolCallId !== 'string') throw new Error('Invalid Grok tool call');
       this.begin(active);
+      if (event.toolName === 'spawn_subagent') {
+        active.openSpawns.set(event.toolCallId, Date.now());
+        active.spawnsOverlapped ||= active.openSpawns.size > 1;
+      }
       // Through the turn's own emit, so a compaction's turn says nothing of its tools.
       emitToolStart({ emit: value => this.emit(active, value) }, 'command_execution', event.toolCallId, event.toolName, event.rawInput);
     } else if (event.type === 'tool_call_update' && (event.status === 'completed' || event.status === 'failed')) {
+      if (typeof event.toolCallId === 'string') active.openSpawns.delete(event.toolCallId);
       const output = event.rawOutput, data = usageRecord(output);
       const content = Array.isArray(event.content) ? event.content.map(part => usageRecord(part).content) : [];
       const result = toolResultText(output) || toolResultText(data.output) || toolResultText(data.text) ||

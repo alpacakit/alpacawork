@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
-import { RUN_FILES } from '@alpacawork/contract/run';
+import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
+import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { spawnBridge } from './helpers/bridge-process.ts';
 
@@ -54,6 +55,21 @@ test('OpenCode takes queued instructions in order and records the final answer a
   const activity = events.flatMap(event => adapter.activity(event, '2026-01-01T00:00:00Z'));
   assert.equal(activity.find(event => event.kind === 'tool_end')?.outcome?.failed, true);
   assert.match(activity.find(event => event.kind === 'tool_end')?.outcome?.output?.text ?? '', /Review the tool permission in OpenCode/);
+});
+
+test('OpenCode keeps the times of steps printed together at the end, so their counts are not squeezed', { timeout: 15_000 }, async t => {
+  const h = launch(t);
+  h.send('one', 'batched');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  writeFileSync(join(h.root, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.opencode).poll(h.root);
+  const speed = runOutputSpeed([readRunActivity(h.root)?.output], Math.floor(Date.now() / 1000) + 1);
+  assert.equal(speed?.rate, 91);
+  const rows = h.events().filter(event => event.type === 'model.output');
+  assert.deepEqual(rows.map(row => row.tokens), [1000, 1000]);
+  // Each count covers its own ten seconds, not the single read that printed both at the end.
+  assert.equal(rows[0]!.span.endedAt, rows[1]!.span.startedAt);
 });
 
 test('OpenCode saves the response after background work ends', { timeout: 15_000 }, async t => {

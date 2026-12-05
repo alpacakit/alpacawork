@@ -138,12 +138,6 @@ function ThreadEnd({ area, active }: { area: React.RefObject<HTMLDivElement | nu
   </div>;
 }
 
-/** In its own window, the way back to the screen: where the pane's own controls stand on it (PaneHeadControls), its mark. */
-function PopIn({ own }: { own: Window }) {
-  const { t } = useTranslation("ui");
-  return <HeadControls><HeadButton data-coordinator-pop-in icon="popIn" label={t("coordinatorCard.popIn")} onPress={() => own.close()} /></HeadControls>;
-}
-
 /**
  * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
  * at its right end; the foot holds the end row's tools at the right, and on a phone the sheet's own (SheetControls) at
@@ -168,11 +162,13 @@ const END_ROW = "min-w-0 flex-1";
 const PANE_SCROLL = "flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
 const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
+/** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
+const NO_HEAD = "[--pane-head:0px]";
 
 /**
  * The conversation's head line, as low as what it holds so the conversation starts as high as it can. On a phone it
- * is only what holds the sheet by the hand (pulled down past its least it is let go and closes). On a computer and in
- * its own window it holds the pane's own controls (`children`, HeadControls) with as much room under them as over them,
+ * is only what holds the sheet by the hand (pulled down past its least it is let go and closes). On a computer it holds
+ * the pane's own controls (`children`, HeadControls) with as much room under them as over them,
  * so the first line read is not pressed against them. On a computer its ground moves the frame, with the grip shown
  * near its top, by the pane's edge it moves. Its height is the surface's (--pane-head: on what scrolls on a computer,
  * on the whole sheet on a phone, whose grip reads it too), so what is placed under it in the thread reads it from there.
@@ -464,7 +460,7 @@ function Card() {
       {/* The conversation's area, over the input: what opens over the conversation is placed from it (ThreadQueue). */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
-          <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><PanelHead><PopIn own={own} /></PanelHead><div ref={drawn.holdBody} /></div>
+          <div data-card-scroll className={cn(PANE_SCROLL, NO_HEAD)}><div ref={drawn.holdBody} /></div>
         </div>
         <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </div>
@@ -478,7 +474,7 @@ function Card() {
         // phone it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top
         // (or the open conversation's foot) down: what scrolls ends at its top, not showing in the slips beside and under it.
         className={cn("group/frame pointer-events-none fixed z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
-          narrow ? "inset-x-0 bottom-0 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] before:pointer-events-auto before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
+          narrow ? "inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:bg-(--foot-ground) before:content-['']"
             : "max-h-[85dvh]", narrow && shown && "before:-top-2")}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}

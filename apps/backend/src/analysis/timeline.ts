@@ -1,3 +1,4 @@
+import { placedLaunchModel } from '../control/placement-launch-values.js';
 import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
@@ -394,11 +395,11 @@ export function marks(records: TraceRecords): AnalysisMark[] {
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });
       else if (entry.kind === 'reported')
         result.push({ ...base, kind: 'report', log: entry.id, state: stateAfter(entry), title: entry.title, taken: decisionAt(entry)?.taken ?? null });
-      else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed')
+      else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed') {
+        const { modelId: model, effort } = placedLaunchModel(entry);
         result.push({ ...base, kind: 'assigned', log: entry.id, role: entry.placementEffect === 'responsible' ? 'owner' : entry.placementEffect ?? null,
-          model: entry.launchValues?.model ?? null, effort: entry.launchValues?.effort ?? null,
-          placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
-      else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });
+          model, effort, placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
+      } else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });
       const trigger = entry.reason?.trigger ?? null;
       const { fields, direction } = records.valueChanges.get(entry.id) ?? { fields: [], direction: false };
       if (fields.length || entry.kind === 'body_updated' && entry.changedFields?.some(field => field === 'values' || field === 'body'))

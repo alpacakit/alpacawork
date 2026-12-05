@@ -19,6 +19,7 @@ import { APP_VERSION } from "@/lib/app-version";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
+import { Tag } from "@/components/ui/tag";
 import { textClip } from "@/lib/clipboard";
 import { approveStart, continueUpdate, postponeUpdate, pressUpdate, reloadByRequest, retryUpdate, updateHasNews, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
   type Confirmation, type UpdateStatus } from "./update-state";
@@ -187,7 +188,7 @@ export function UpdateSettingsTab() {
             <span className="block text-sm [word-break:auto-phrase]">{item.title}</span>
             {item.isSkill && <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {item.name && <code data-update-skill-name className="font-mono text-xs text-soft [overflow-wrap:anywhere]">{item.name}</code>}
-              <span className="flex-none rounded-full border border-line px-1.5 text-xs text-muted">{t("update.page.skill")}</span>
+              <Tag>{t("update.page.skill")}</Tag>
             </span>}
           </span>
           <span className="w-28 flex-none text-end text-xs text-soft tabular-nums">

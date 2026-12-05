@@ -1,4 +1,7 @@
 {
+  "aiAdded": {
+    "title": "AI 自行判断后添加"
+  },
   "allRead": {
     "done": "已全部标为已读",
     "failed": "无法标为已读。请重新加载后确认。",
@@ -14,7 +17,7 @@
     },
     "attached": "仅附件",
     "attempts": {
-      "stopped": "{{agent}} — 因{{reason}}而停止",
+      "stopped": "{{agent}} 因{{reason}}而停止",
       "title": "尝试过的 AI",
       "tookOver": "{{agent}} 接手了"
     },
@@ -31,7 +34,7 @@
       "auto": "达到 {{tokens}} 时自动重置",
       "noWindow": "上限未知",
       "title": "对话用量",
-      "tokens": "{{used}} / {{window}} token",
+      "tokens": "{{used}} / {{window}} 令牌",
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
@@ -57,7 +60,7 @@
       "interrupted": "已中断",
       "launch": "无法启动智能体",
       "output": "无法读取回复",
-      "server": "无法读取服务器连接",
+      "server": "无法读取服务器连接信息",
       "timeout": "超过时限，已停止",
       "tooLarge": "回复过大",
       "unreadable": "回复已损坏"
@@ -89,7 +92,6 @@
     "notReached": "检查时无法连接服务器",
     "open": "与协调员对话",
     "openExchange": "展开 {{time}} 的这轮对话",
-    "popIn": "放回应用内",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
     "popOutHint": "在独立窗口中打开（始终显示在其他应用上方）",
@@ -128,7 +130,7 @@
         "anotherAiNamed": "AI 从 {{from}} 换成了 {{to}}",
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
-        "contextTokens": "用量超过了 {{tokens}} token",
+        "contextTokens": "用量超过了 {{tokens}} 令牌",
         "fallback": "切换到了备用 AI",
         "recovered": "回到了主 AI",
         "unresumable": "无法继续之前的对话"
@@ -175,7 +177,7 @@
           "words": "请告诉我现在有哪些事在等我回答或验收。"
         }
       },
-      "greeting": "你好，有什么可以帮你？"
+      "greeting": "有什么可以帮你？"
     },
     "takeBack": "放回输入框",
     "takeBackHint": "清空输入框后可放回",
@@ -184,7 +186,6 @@
     "title": "协调员",
     "unconfirmed": "无法确认是否送达。",
     "unconfirmedToast": "无法确认是否送达。请在对话中重新发送或撤回。",
-    "undoSend": "撤销发送",
     "unknown": "原因不明",
     "viewImage": "放大查看 {{name}}",
     "waitingCount_other": "{{count}} 条待发送",
@@ -360,7 +361,7 @@
   "run": {
     "cause": {
       "agentUnavailable": "无法启动 AI 的可执行文件。请选择换用其他 AI、重试或停止",
-      "modelCapacity": "模型容量已满，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或停止",
+      "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或停止",
       "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
       "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
       "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
@@ -368,7 +369,7 @@
     },
     "causeReason": {
       "agentUnavailable": "无法启动 AI 的可执行文件",
-      "modelCapacity": "模型容量已满",
+      "modelCapacity": "模型繁忙",
       "modelLimit": "已达到模型用量上限",
       "sessionLimit": "已达到 5 小时用量上限",
       "usageLimit": "已达到用量上限",
@@ -377,7 +378,7 @@
     "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
     "limitName": {
       "agentUnavailable": "启动失败",
-      "modelCapacity": "模型容量不足",
+      "modelCapacity": "模型繁忙",
       "modelLimit": "模型用量上限",
       "sessionLimit": "5 小时用量上限",
       "usageLimit": "用量上限",

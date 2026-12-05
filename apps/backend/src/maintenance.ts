@@ -8,6 +8,7 @@ import { AGENT_SETTINGS_MIGRATION, applyAgentSettingsMigration, resumeAgentSetti
 import { applyTaskValuesMigration, planTaskValues, TASK_VALUES_MIGRATION } from './control/task-values-migration.js';
 import { migrateResultDecisions, RESULT_DECISIONS_MIGRATION } from './control/result-decisions-migration.js';
 import { migrateChecklistConditions, CHECKLIST_MIGRATION } from './control/checklist-migration.js';
+import { migratePlacementAdapters, PLACEMENT_ADAPTERS_MIGRATION } from './control/placement-adapters-migration.js';
 import type { DatabaseSync } from 'node:sqlite';
 
 /** The data step a packaged control migration names, run inside its SQL transaction. */
@@ -21,6 +22,7 @@ export function applyDataMigration(name: string, db: DatabaseSync, config: Buffe
       .run(JSON.stringify(['goal', 'policy', 'forbidden', 'conditions']));
     return;
   }
+  if (name === PLACEMENT_ADAPTERS_MIGRATION) { migratePlacementAdapters(db, config); return; }
   if (name === CHECKLIST_MIGRATION) { migrateChecklistConditions(db); return; }
   if (name === RESULT_DECISIONS_MIGRATION) { migrateResultDecisions(db); return; }
   if (name === TASK_VALUES_MIGRATION) { applyTaskValuesMigration(name, db); return; }

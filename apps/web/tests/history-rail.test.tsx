@@ -7,7 +7,7 @@ import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { dto, historyFixture, screenData, TestWorkspace, tree } from "./fixtures";
+import { decideItem, dto, historyFixture, questionFixture, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -20,14 +20,15 @@ async function inEnglish() {
 
 /**
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
- * newer one's work (1.2M tokens) hangs folded under its report.
+ * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
+ * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
   onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
@@ -36,13 +37,15 @@ async function twoTurns({ live = false, reading = false } = {}) {
   const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
-  const base = screenData(tree({ tasks: [dto()] }));
+  const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+    if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
+  if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -117,6 +120,37 @@ test("a record that ended a request keeps the room of its check count and tokens
   await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
+});
+
+test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {
+  // One check sent back (NG) while the newer turn worked: the same checklist under the same turn, the record a report or a question.
+  const summary = { unchecked: 0, ok: 0, ng: 1, excluded: 0 };
+  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "ng", ngs: 1, events: [
+      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } },
+      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ng",
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng" } }] };
+  const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] };
+  const fold = async (row: HTMLElement) => waitFor(() => { const found = row.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
+  const expanded = (found: HTMLElement) => found.querySelector(":scope > button")?.getAttribute("aria-expanded");
+
+  // A report: its checks close what the record says, last in it, and open to the NG.
+  const reported = await twoTurns({ checklist });
+  const record = reported.row("E1"), last = await fold(record);
+  expect(record.querySelector("[data-waiting-report-actions]")).toBeNull();
+  expect(last.parentElement?.lastElementChild).toBe(last);
+  expect(expanded(last)).toBe("true");
+  cleanup();
+
+  // A question that waits: its checks stand between what the record says and the question, and stay closed for the NG,
+  // which would push the question down; the NG still counts on the line.
+  const asked = await twoTurns({ asks: true, checklist });
+  const question = asked.row("E1"), before = await fold(question);
+  const card = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-waiting-report-actions]"); expect(found).not.toBeNull(); return found!; });
+  expect(before.nextElementSibling).toBe(card);
+  expect(expanded(before)).toBe("false");
+  expect(before.querySelector(":scope > button")?.textContent).toBe("ChecksFailed 1");
 });
 
 test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {
