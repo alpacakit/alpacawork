@@ -23,6 +23,8 @@ const HELD_ROWS = 3;
 const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 /** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just braced back. */
 const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
+/** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
+const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
 
 /**
  * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any, and by how much
@@ -35,10 +37,27 @@ export function heldReport(area: HTMLElement): Held | null {
 
 /**
  * Restores a scroll position that the browser transiently clamped while a shrinking content box had not yet had its
- * starting height braced by motion. Only acts when the drop matches a bottom clamp within `restored` pixels.
+ * starting height braced by motion. Only acts when the drop matches a bottom clamp within `restored` pixels and no
+ * explicit scroll move owns the column.
  */
 export function restoreClampedScroll(area: HTMLElement, restored: number): void {
   restoredIn.get(area)?.(restored);
+}
+
+/**
+ * Marks an explicit programmatic scroll animation (such as a History link jump) as active in `area` until the returned
+ * release function is called. While active, transient bottom-clamp restoration yields to the explicit move.
+ */
+export function holdExplicitScroll(area: HTMLElement): () => void {
+  return explicitIn.get(area)?.begin() ?? (() => {});
+}
+
+/**
+ * Records an explicit programmatic scroll move in `area`, discarding any pending clamp snapshot so a coinciding height
+ * restoration never rewinds the explicit destination.
+ */
+export function noteExplicitScroll(area: HTMLElement): void {
+  explicitIn.get(area)?.note();
 }
 
 /**
@@ -62,6 +81,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // A sudden scrollTop drop seen in settle() before any scroll event: kept through the current frame in case a
     // sibling MutationObserver (useListMotion) runs right after and braces the shrunken content back to its prior height.
     let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
+    // Count of active explicit programmatic scrolls (e.g. scrollReport glide) owning this column.
+    let explicitMoves = 0;
     // Room lent under the column's end, over its own bottom padding.
     let lent = 0;
     let padding: string | undefined;
@@ -129,7 +150,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (rememberedTop === 0 && !anchors.length && lent === 0) return;
       const top = area.scrollTop, anchor = holding();
       if (!anchor) {
-        if (top < rememberedTop) {
+        if (!explicitMoves && top < rememberedTop) {
           const snapshot = { top: rememberedTop, to: top, anchors: [...anchors] };
           dropped = snapshot;
           requestAnimationFrame(() => { if (dropped === snapshot) dropped = null; });
@@ -157,7 +178,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchor && { row: anchor.row, shift: topIn(anchor.row) - area.scrollTop - anchor.offset, key: anchor.key };
     });
     restoredIn.set(area, restored => {
-      if (placing.current || restored <= 0) return;
+      if (placing.current || explicitMoves > 0 || restored <= 0) return;
       const top = area.scrollTop;
       const prior = dropped && dropped.to === top ? dropped : null;
       const was = prior ? prior.top : rememberedTop;
@@ -168,6 +189,26 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (prior) { anchors = prior.anchors; dropped = null; }
         rebaseDirection();
       }
+    });
+    explicitIn.set(area, {
+      begin() {
+        explicitMoves++;
+        dropped = null;
+        pressed = null;
+        let active = true;
+        return () => {
+          if (!active) return;
+          active = false;
+          explicitMoves = Math.max(0, explicitMoves - 1);
+          dropped = null;
+          remember(area.scrollTop);
+        };
+      },
+      note() {
+        dropped = null;
+        pressed = null;
+        remember(area.scrollTop);
+      },
     });
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
@@ -217,7 +258,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); lend(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }

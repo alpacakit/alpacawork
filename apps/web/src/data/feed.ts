@@ -2,7 +2,7 @@ import { readIndex, serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, streamedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
@@ -117,10 +117,10 @@ export function useWorkspace() {
       if (controller.signal.aborted || !onlineManager.isOnline()) return;
       let index: ProjectedIndexDTO | null;
       if (event === "index") {
-        const parsed = projectedIndexSchema.safeParse(value);
+        const parsed = streamedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
-        index = parsed.data;
-        index = receiveFullIndex(queryClient, index);
+        const { settledTurns, ...indexData } = parsed.data;
+        index = receiveFullIndex(queryClient, indexData, settledTurns);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);

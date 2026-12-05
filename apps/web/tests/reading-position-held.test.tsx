@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { heldReport, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { scrollReport } from "../src/features/reader/scroll-report";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -14,9 +15,9 @@ function Column({ rows }: { rows: string[] }) {
     {rows.map(row => <li key={row} data-report-key={row.split(" ")[0]} data-motion-key={row} />)}</ul></div>;
 }
 
-/** Each report is 100px, one under the other; the column shows 300px of 1000 and is scrolled by `scroll.top`. */
+/** Each report is 100px, one under the other; the column shows 300px of `height` (default 1000) and is scrolled by `scroll.top`. */
 function stubLayout() {
-  const scroll = { top: 150 };
+  const scroll = { top: 150, height: 1000 };
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
     return this.matches("li") ? [...this.parentElement!.children].indexOf(this) * 100 : 0;
   });
@@ -24,7 +25,7 @@ function stubLayout() {
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => 1000);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
   return scroll;
 }
 
@@ -101,17 +102,35 @@ test("restoreClampedScroll recovers scrollTop clamped by a transient shrink with
   scroll.top = 700;
   const { container } = render(<Column rows={["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]} />);
   const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
-  // Browser clamps scrollTop down by 300px while content briefly shrinks, even if settle() runs before motion braces it back.
+  // Browser clamps scrollTop down by 300px while content briefly shrinks to 700px, even if settle() runs before motion braces it back.
   await act(async () => {
+    scroll.height = 700;
     scroll.top = 400;
     feed.append(document.createElement("span"));
     await Promise.resolve();
   });
   expect(scroll.top).toBe(400);
+  scroll.height = 1000;
   restoreClampedScroll(area, 300);
   expect(scroll.top).toBe(700);
-  // Explicit jump near the top is not within the bottom clamp window, so restoring height leaves it alone.
-  scroll.top = 50;
+
+  // Explicit link jump via scrollReport to 400px (coinciding with a 300px bottom-clamp window) must never be rewound.
+  const target = feed.querySelector<HTMLElement>('[data-report-key="e"]')!;
+  vi.spyOn(area, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: 300, left: 0, right: 400, width: 400, height: 300, x: 0, y: 0, toJSON: () => {} }));
+  vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => ({ top: 400 - scroll.top, bottom: 500 - scroll.top, left: 0, right: 400, width: 400, height: 100, x: 0, y: 400 - scroll.top, toJSON: () => {} }));
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { frames.push(cb); return frames.length; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query.includes("reduced-motion"), media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }));
+  const stop = scrollReport(target, "start");
+  // Step 1 lands at 400px while the explicit jump still owns the column.
+  frames.shift()!(16);
+  expect(scroll.top).toBe(400);
   restoreClampedScroll(area, 300);
-  expect(scroll.top).toBe(50);
+  expect(scroll.top).toBe(400);
+  // Even after the jump completes and settles, a subsequent height restoration does not rewind 400 -> 700.
+  frames.shift()!(32);
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(400);
+  stop?.();
 });

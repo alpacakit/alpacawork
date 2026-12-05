@@ -340,15 +340,18 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
 
       let holdHistory = true, holdTurns = true;
       const heldHistory: Array<() => void> = [], heldTurns: Array<() => void> = [];
+      const pendingHistory: Promise<void>[] = [], pendingTurns: Promise<void>[] = [];
       const historyHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
         if (!holdHistory) return route.continue();
-        await new Promise<void>(resolve => heldHistory.push(resolve));
-        await route.continue();
+        const done = new Promise<void>(resolve => heldHistory.push(resolve)).then(() => route.continue().catch(() => {}));
+        pendingHistory.push(done);
+        await done;
       };
       const turnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
         if (!holdTurns) return route.continue();
-        await new Promise<void>(resolve => heldTurns.push(resolve));
-        await route.continue();
+        const done = new Promise<void>(resolve => heldTurns.push(resolve)).then(() => route.continue().catch(() => {}));
+        pendingTurns.push(done);
+        await done;
       };
       await page.route('**/task/history?*', historyHandler);
       await page.route('**/task/turns?*', turnsHandler);
@@ -404,11 +407,12 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         holdHistory = false; holdTurns = false;
         while (heldHistory.length) heldHistory.shift()!();
         while (heldTurns.length) heldTurns.shift()!();
+        await Promise.allSettled([...pendingHistory, ...pendingTurns]);
         await page.unroute('**/task/history?*', historyHandler);
         await page.unroute('**/task/turns?*', turnsHandler);
       }
 
-      // 2. Last active Run ends with no other running Runs while details are held: WorkRow renders settled data with no skeleton or stale reversion.
+      // 2. Last active Run ends with an open member report while details are held: WorkRow and that report stay expanded with no skeleton.
       const ending = await makeOwnedTask(`Last run ending ${width}`);
       await page.goto(`${runtime.origin}/?agent=1&task=${ending.id}`);
       await expect(workingRow).toBeVisible();
@@ -417,19 +421,25 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
 
       let holdEndingTurns = true;
       const heldEndingTurns: Array<() => void> = [];
+      const pendingEndingTurns: Promise<void>[] = [];
       const endingTurnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
         if (!holdEndingTurns) return route.continue();
-        await new Promise<void>(resolve => heldEndingTurns.push(resolve));
-        await route.continue();
+        const done = new Promise<void>(resolve => heldEndingTurns.push(resolve)).then(() => route.continue().catch(() => {}));
+        pendingEndingTurns.push(done);
+        await done;
       };
       await page.route('**/task/turns?*', endingTurnsHandler);
       try {
         const endingMember = await ending.placeMember();
         const endingMemberRun = await ending.askMember(endingMember, ending.ownerRunId, 'Finish check before last run');
         await scene.start(endingMemberRun);
-        const settledReply = `Settled member reply while held ${width}`;
+        const settledReply = `Settled member reply while held ${width}. ` + 'Detailed summary that wraps past one line on wide screens as well as phones. '.repeat(3).trimEnd()
+          + '\n\nSecond paragraph of the member report body.';
         await scene.end(endingMemberRun, settledReply);
-        await expect(workingRow).toContainText(settledReply);
+        const memberDoneBtn = workingRow.locator('[data-live-person] button[aria-expanded]').first();
+        await expect(memberDoneBtn).toContainText(`Settled member reply while held ${width}`);
+        await memberDoneBtn.click();
+        await expect(memberDoneBtn).toHaveAttribute('aria-expanded', 'true');
 
         const skeletonProbe = await page.evaluateHandle(() => {
           let skeletons = 0;
@@ -444,23 +454,72 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           const workRow = page.locator('li[data-work-row]').first();
           await expect(workRow).toBeVisible();
           const head = workRow.locator('[data-turn-work-head]');
-          await head.click();
+          // TurnWork and the opened member report must already stand expanded without clicking again.
           await expect(head).toHaveAttribute('aria-expanded', 'true');
-          await expect(workRow).toContainText(settledReply);
+          const reportToggle = workRow.locator('[data-turn-open="report"]').first();
+          await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
+          await expect(workRow).toContainText('Second paragraph of the member report body.');
+          await settleMotion(page, workRow, true);
           const headYBeforeRelease = Math.round((await head.boundingBox())!.y);
           expect(await skeletonProbe.evaluate(p => p.stop()), `${width}px: no skeleton during last-Run handoff`).toBe(0);
 
           holdEndingTurns = false;
           while (heldEndingTurns.length) heldEndingTurns.shift()!();
           await page.waitForTimeout(300);
-          await expect(workRow).toContainText(settledReply);
+          await expect(head).toHaveAttribute('aria-expanded', 'true');
+          await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
+          await expect(workRow).toContainText('Second paragraph of the member report body.');
           expect(Math.abs(Math.round((await head.boundingBox())!.y) - headYBeforeRelease),
             `${width}px: releasing held details leaves WorkRow in place`).toBeLessThanOrEqual(1);
         } finally { await skeletonProbe.dispose(); }
       } finally {
         holdEndingTurns = false;
         while (heldEndingTurns.length) heldEndingTurns.shift()!();
+        await Promise.allSettled(pendingEndingTurns);
         await page.unroute('**/task/turns?*', endingTurnsHandler);
+      }
+
+      // 3. Last active Run ends with a report expanded inside "this turn's exchanges": both TurnWork and that report stay expanded.
+      const flowEnding = await makeOwnedTask(`Last run flow ending ${width}`);
+      await page.goto(`${runtime.origin}/?agent=1&task=${flowEnding.id}`);
+      await expect(workingRow).toBeVisible();
+      await page.waitForTimeout(300);
+      let holdFlowTurns = true;
+      const heldFlowTurns: Array<() => void> = [];
+      const pendingFlowTurns: Promise<void>[] = [];
+      const flowTurnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+        if (!holdFlowTurns) return route.continue();
+        const done = new Promise<void>(resolve => heldFlowTurns.push(resolve)).then(() => route.continue().catch(() => {}));
+        pendingFlowTurns.push(done);
+        await done;
+      };
+      await page.route('**/task/turns?*', flowTurnsHandler);
+      try {
+        const flowMember = await flowEnding.placeMember();
+        const flowMemberRun = await flowEnding.askMember(flowMember, flowEnding.ownerRunId, 'Flow check before last run');
+        await scene.start(flowMemberRun);
+        await scene.end(flowMemberRun, `Flow member reply ${width}.\n\nFull flow report body preserved.`);
+        const flowToggle = workingRow.locator('[data-turn-everyone]');
+        await expect(flowToggle).toBeVisible();
+        await flowToggle.click();
+        await expect(flowToggle).toHaveAttribute('aria-expanded', 'true');
+        const flowReport = workingRow.locator('[data-turn-open="report"]').first();
+        await expect(flowReport).toBeVisible();
+        await flowReport.click();
+        await expect(flowReport).toHaveAttribute('aria-expanded', 'true');
+        await expect(workingRow).toContainText('Full flow report body preserved.');
+
+        await scene.end(flowEnding.ownerRunId, 'Final owner result from flow');
+        const workRow = page.locator('li[data-work-row]').first();
+        await expect(workRow).toBeVisible();
+        await expect(workRow.locator('[data-turn-work-head]')).toHaveAttribute('aria-expanded', 'true');
+        await expect(workRow.locator('[data-turn-open="report"]').first()).toHaveAttribute('aria-expanded', 'true');
+        await expect(workRow).toContainText('Full flow report body preserved.');
+      } finally {
+        holdFlowTurns = false;
+        while (heldFlowTurns.length) heldFlowTurns.shift()!();
+        await Promise.allSettled(pendingFlowTurns);
+        await page.unroute('**/task/turns?*', flowTurnsHandler);
       }
     }
   } finally {

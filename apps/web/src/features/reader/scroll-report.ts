@@ -1,4 +1,5 @@
 import { frameClock, reducedMotion } from "@/lib/motion";
+import { holdExplicitScroll, noteExplicitScroll } from "./reading-position";
 
 /** How fast a moved goal is caught up with (per second): a critically damped approach, soft and never overshooting. */
 const CATCH = 20;
@@ -76,6 +77,7 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
   const area = target.closest<HTMLElement>("[data-reader-content]");
   if (!area) { landed?.(); return; }
   pending.get(area)?.();
+  const releaseExplicit = holdExplicitScroll(area);
   let path: ReturnType<typeof glide> | null = null, written = area.scrollTop, stood = Number.NaN, frame = 0, over = false, clock: ((stamp: number) => number) | null = null, began = 0;
   const stop = () => {
     if (over) return;
@@ -83,6 +85,7 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     cancelAnimationFrame(frame);
     for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) area.removeEventListener(event, stop);
     pending.delete(area);
+    releaseExplicit();
     landed?.();
   };
   const step = (time: number) => {
@@ -104,6 +107,7 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     const next = path.at(goal, now);
     stood = next.over ? goal : Number.NaN;
     area.scrollTop = next.at;
+    noteExplicitScroll(area);
     written = area.scrollTop;
     frame = requestAnimationFrame(step);
   };

@@ -581,6 +581,7 @@ function acceptGet(client: QueryClient, raw: unknown, query: Query) {
  */
 const sourceOfHistory = new WeakMap<object, { generation: string; sourcePv: number }>();
 export function recordHistorySource(window: object, source: { generation: string; sourcePv: number }) { sourceOfHistory.set(window, source); }
+export function getHistorySource(window: object): { generation: string; sourcePv: number } | undefined { return sourceOfHistory.get(window); }
 type Source = { generation: string; sourcePv: number };
 const ownSource = (value: unknown): Source | undefined => object(value) && typeof (value as Source).generation === 'string'
   && typeof (value as Source).sourcePv === 'number' ? { generation: (value as Source).generation, sourcePv: (value as Source).sourcePv } : undefined;

@@ -977,6 +977,11 @@ export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).ex
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
+/** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
+export const streamedIndexSchema = projectedIndexSchema.extend({
+  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
+}).strict();
+export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
 
 /** Read resources use the same projection proof as an opened Task; cursors stay opaque pagination positions. */
 export const taskProjectedPageSchema = taskPageSchema.omit({ scopeVersion: true }).extend(projectionSourceFields).strict();

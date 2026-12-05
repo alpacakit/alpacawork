@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -21,9 +21,12 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
-import { EVERYONE, HeldVerdicts, plainlyAdopted, TurnWork } from "@/features/reader/turns/TurnWork";
-import { recordStreamedTurns, resolveTurnWork } from "@/data/turns";
-import { LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveTurn } from "@/features/reader/turns/LiveWork";
+import { EVERYONE, HeldVerdicts, plainlyAdopted, TurnWork, type WorkOpen } from "@/features/reader/turns/TurnWork";
+import { recordStreamedTurns, resolveTurnWork, useStreamedTurn } from "@/data/turns";
+import { LiveFlow, LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
+import { receiveFullIndex } from "@/data/resources";
+import { projectedIndexSchema, type ProjectionVersion } from "@alpacawork/contract/control";
+import { indexOf, tree } from "./fixtures";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 
 vi.stubGlobal("IntersectionObserver", undefined);
@@ -672,4 +675,173 @@ test("settled streamed turns bridge TurnWork without skeleton or stale reversion
   const { container } = render(page(queries, <TurnWork turnKey="t1" head={v2Head} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
   expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
   expect(container.textContent).toContain("settled member reply");
+});
+
+test("disclosure ownership preserves open member reports and flow details across last-Run handoff while honoring explicit fold and turn isolation", async () => {
+  const memberJob: TurnJob = {
+    ...job("j-rep", 1),
+    placement: "P1",
+    runs: ["R1"] as never,
+    report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "Detailed member finding ".repeat(6).trim(), more: true, failure: null },
+  };
+  const settledWork = work([memberJob], "v2");
+  const liveHead: TurnHead = { ...head("v2", 2), live: true };
+  const finishedHead: TurnHead = { ...head("v2", 2), live: false };
+  read.work.mockImplementation(() => new Promise(() => {}));
+
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-working-said") ? 48 : 0;
+  });
+  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 20);
+  try {
+    function Harness({ active, turnKey }: { active: boolean; turnKey: string }) {
+      const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+      const workKey = (tKey: string) => `turn:${tKey}\n${EVERYONE}`;
+      const rowKey = (tKey: string, rKey: string) => `turn-row:${tKey}\n${rKey}`;
+      const personKeyOf = (tKey: string, pKey: string) => `live-person:${tKey}\n${pKey}`;
+      const explicit = chosen.get(workKey(turnKey));
+      const rowStates = useMemo(() => {
+        const prefix = `turn-row:${turnKey}\n`;
+        const map = new Map<string, boolean>();
+        for (const [k, v] of chosen) if (k.startsWith(prefix)) map.set(k.slice(prefix.length), v);
+        return map;
+      }, [chosen, turnKey]);
+      const openPeople = useMemo(() => {
+        const prefix = `live-person:${turnKey}\n`;
+        const set = new Set<string>();
+        for (const [k, v] of chosen) if (v && k.startsWith(prefix)) set.add(k.slice(prefix.length));
+        return set;
+      }, [chosen, turnKey]);
+      const setOpen = (tKey: string, next: WorkOpen) => setChosen(now => {
+        const copy = new Map(now);
+        copy.set(workKey(tKey), next !== null);
+        return copy;
+      });
+      const onRowOpenChange = (tKey: string, rKey: string, nextOpen: boolean) => setChosen(now => {
+        const copy = new Map(now);
+        copy.set(rowKey(tKey, rKey), nextOpen);
+        if (!nextOpen && copy.get(workKey(tKey)) === undefined) copy.set(workKey(tKey), true);
+        if (nextOpen && copy.get(workKey(tKey)) === false) copy.delete(workKey(tKey));
+        return copy;
+      });
+      const disclosure: LiveDisclosure = {
+        people: () => openPeople,
+        togglePerson: (tKey, key) => setChosen(now => {
+          const copy = new Map(now);
+          const full = personKeyOf(tKey, key);
+          if (copy.get(full)) copy.delete(full); else copy.set(full, true);
+          return copy;
+        }),
+        rowStates: () => rowStates,
+        toggleReport: (tKey, rKey, person, currentlyOpen) => setChosen(now => {
+          const copy = new Map(now);
+          if (currentlyOpen) { copy.set(rowKey(tKey, rKey), false); copy.delete(personKeyOf(tKey, person)); }
+          else { copy.set(rowKey(tKey, rKey), true); if (copy.get(workKey(tKey)) === false) copy.delete(workKey(tKey)); }
+          return copy;
+        }),
+        moreDone: () => false,
+        toggleMoreDone: () => {},
+      };
+      const live = useLiveTurn(
+        active ? { turnKey, head: liveHead, historyPv: 2, records, open: explicit === true ? EVERYONE : null, rowStates, openPeople, onRowOpenChange, named: null, setOpen, task, onFollow: none } : null,
+        active ? settledWork : null, [], [], disclosure,
+      );
+      if (active) return <><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></>;
+      return <TurnWork turnKey={turnKey} head={finishedHead} historyPv={2} records={records}
+        open={explicit === true ? EVERYONE : null} explicitClosed={explicit === false}
+        rowStates={rowStates} openPeople={openPeople} onRowOpenChange={onRowOpenChange}
+        named={null} setOpen={setOpen} task={task} onFollow={none} />;
+    }
+
+    const queries = client();
+    recordStreamedTurns(queries, "root", 2, [["T1", { key: "t1", head: finishedHead, work: settledWork }]]);
+    const { container, rerender } = render(page(queries, <Harness active turnKey="t1" />));
+    const doneBtn = container.querySelector<HTMLButtonElement>("[data-turn-seat]")!;
+    expect(doneBtn.getAttribute("aria-expanded")).toBe("false");
+    // Open member report in the working card: LiveFlow itself stays folded while still working.
+    fireEvent.click(doneBtn);
+    expect(doneBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("[data-turn-everyone]")!.getAttribute("aria-expanded")).toBe("false");
+
+    // Last Run finishes -> WorkingCard swaps to TurnWork: both TurnWork and the corresponding report remain open.
+    rerender(page(queries, <Harness active={false} turnKey="t1" />));
+    const workHead = container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!;
+    const reportToggle = container.querySelector<HTMLButtonElement>('[data-turn-open="report"]')!;
+    expect(workHead.getAttribute("aria-expanded")).toBe("true");
+    expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
+
+    // Closing the report row inside TurnWork keeps TurnWork itself open.
+    fireEvent.click(reportToggle);
+    expect(reportToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(workHead.getAttribute("aria-expanded")).toBe("true");
+
+    // Reopen the report row, then explicitly fold TurnWork: explicit fold wins and stays folded.
+    fireEvent.click(reportToggle);
+    expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(workHead);
+    expect(workHead.getAttribute("aria-expanded")).toBe("false");
+
+    // Another turn remains isolated (folded) despite t1 disclosures.
+    recordStreamedTurns(queries, "root", 2, [["T1", { key: "t2", head: finishedHead, work: settledWork }]]);
+    rerender(page(queries, <Harness active={false} turnKey="t2" />));
+    expect(container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!.getAttribute("aria-expanded")).toBe("false");
+  } finally {
+    tall.mockRestore();
+    high.mockRestore();
+  }
+});
+
+test("atomic historyPv prevents TurnWork from reverting to stale v1 when history query proof advances ahead of deferred pages", () => {
+  const v1Job: TurnJob = { ...job("j1", 1), report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "older report v1", more: false, failure: null } };
+  const v2Job: TurnJob = { ...job("j1", 1), report: { run: "R1" as never, at: at(3), receivedAt: at(3), words: "final settled report v2", more: false, failure: null } };
+  const v1 = work([v1Job], "v1"), v2 = work([v2Job], "v2");
+  const v1Head = head("v1", 2), v2Head = head("v2", 2);
+  read.work.mockImplementation(() => new Promise(() => {}));
+
+  const queries = client();
+  // Detail cache still holds v1, while settledTurns patch already delivered v2 at pv=2.
+  queries.setQueryData(["turn", "root", "T1", "t1"], { work: v1 });
+  recordStreamedTurns(queries, "root", 2, [["T1", { key: "t1", head: v2Head, work: v2 }]]);
+  // Even if /api/task/history already resolved to pv=2 in QueryCache, the deferred frame renders v1 pages paired with historyPv=1.
+  const { container, rerender } = render(page(queries, <TurnWork turnKey="t1" head={v1Head} historyPv={1} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  expect(container.textContent).toContain("final settled report v2");
+  expect(container.textContent).not.toContain("older report v1");
+
+  // Once deferred pages catch up atomically (head=v2, historyPv=2), TurnWork still keeps v2 until /api/task/turns arrives.
+  rerender(page(queries, <TurnWork turnKey="t1" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  expect(container.textContent).toContain("final settled report v2");
+  expect(container.textContent).not.toContain("older report v1");
+
+  // When /api/task/turns finally delivers v2, the display remains seamless on v2.
+  queries.setQueryData(["turn", "root", "T1", "t1"], { work: v2 });
+  rerender(page(queries, <TurnWork turnKey="t1" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  expect(container.textContent).toContain("final settled report v2");
+});
+
+test("receiveFullIndex ingests same-generation settledTurns without storing them on the cached index and drops them across generation changes", () => {
+  const queries = client();
+  const base = indexOf(tree());
+  const settledWork = work([job("j-rec", 1)], "v-rec");
+  const settledHead = head("v-rec", 2);
+  receiveFullIndex(queries, base);
+  receiveFullIndex(queries, { ...base, rev: base.rev + 1, sourcePv: (base.sourcePv + 1) as ProjectionVersion }, { T2: { key: "t-rec", head: settledHead, work: settledWork } });
+  const cached = queries.getQueryData(["index"]);
+  expect(projectedIndexSchema.safeParse(cached).success).toBe(true);
+  expect("settledTurns" in (cached as object)).toBe(false);
+
+  function Probe({ turn }: { turn: string }) {
+    const streamed = useStreamedTurn(base.root, "T2", turn);
+    return <span data-probe>{streamed ? streamed.work.version : "none"}</span>;
+  }
+  const { container, rerender } = render(<QueryClientProvider client={queries}><Probe turn="t-rec" /></QueryClientProvider>);
+  expect(container.querySelector("[data-probe]")!.textContent).toBe("v-rec");
+
+  // Switching generation clears streamed turns and ignores any settledTurns from an older generation.
+  receiveFullIndex(queries, { ...base, generation: "next-gen", rev: 1, sourcePv: 1 as ProjectionVersion }, { T2: { key: "t-old", head: settledHead, work: settledWork } });
+  const afterReset = queries.getQueryData(["index"]);
+  expect(projectedIndexSchema.safeParse(afterReset).success).toBe(true);
+  rerender(<QueryClientProvider client={queries}><Probe turn="t-rec" /></QueryClientProvider>);
+  expect(container.querySelector("[data-probe]")!.textContent).toBe("none");
+  rerender(<QueryClientProvider client={queries}><Probe turn="t-old" /></QueryClientProvider>);
+  expect(container.querySelector("[data-probe]")!.textContent).toBe("none");
 });

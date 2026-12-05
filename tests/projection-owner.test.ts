@@ -405,3 +405,50 @@ test('stopped admission avoids ordinary catch-up diagnostics until the one final
   assert.equal(admissions, 1);
   assert.equal(faults, 0);
 });
+
+test('reconnect index attaches settledTurns only for turns that finished after a same-generation cursor', async t => {
+  const h = workspace(t, 'projection-reconnect-settled');
+  const at = '2026-11-16T00:00:00.000Z';
+  const taskId = 'T3';
+  const runRow = h.db.prepare("SELECT id, record FROM runs WHERE json_extract(record, '$.task')=? LIMIT 1").get(taskId) as { id: number; record: string } | undefined;
+  assert.ok(runRow, 'fixture task has a run');
+  const runId = `R${runRow.id}`;
+  h.db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(taskId);
+  h.db.prepare(`UPDATE runs
+    SET record=json_set(record,'$.state','running','$.started_at',?,'$.ended_at',NULL,'$.exit',NULL),result=NULL,result_state='pending'
+    WHERE id=?`).run(at, runRow.id);
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'gen-live', locations: () => ({}), published: () => {} }));
+  await owner.start();
+
+  const before = JSON.parse(owner.index());
+  const activeTurn = before.workingTurns[taskId];
+  assert.ok(activeTurn, 'running task publishes active workingTurn');
+  assert.equal(before.settledTurns, undefined, 'fresh index never attaches settledTurns');
+  const cursorBeforeFinish = { generation: before.generation, rev: before.rev };
+
+  // Last Run finishes while a client is disconnected.
+  h.db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(taskId);
+  h.db.prepare(`UPDATE runs
+    SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final settled output',result_state='present'
+    WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
+  const floor = h.log.append([{ kind: 'task', id: taskId }, { kind: 'run', id: runId }]);
+  const frame = await owner.read(floor);
+
+  const fresh = JSON.parse(owner.index());
+  assert.equal(fresh.workingTurns[taskId], undefined);
+  assert.equal(fresh.settledTurns, undefined, 'fresh connect omits historical settled turns');
+
+  const reconnected = JSON.parse(owner.index(cursorBeforeFinish));
+  assert.equal(reconnected.workingTurns[taskId], undefined);
+  assert.ok(reconnected.settledTurns?.[taskId], 'same-generation reconnect delivers the turn that settled during disconnect');
+  assert.equal(reconnected.settledTurns[taskId].key, activeTurn.key);
+  assert.equal(reconnected.settledTurns[taskId].head.live, false);
+  const canonical = new ProjectedHistory().turnSnapshot(frame, taskId, activeTurn.key);
+  assert.deepEqual(reconnected.settledTurns[taskId], canonical);
+
+  const upToDate = JSON.parse(owner.index({ generation: reconnected.generation, rev: reconnected.rev }));
+  assert.equal(upToDate.settledTurns, undefined, 'cursor already at latest rev gets no settledTurns');
+
+  const oldGeneration = JSON.parse(owner.index({ generation: 'gen-older', rev: cursorBeforeFinish.rev }));
+  assert.equal(oldGeneration.settledTurns, undefined, 'stale generation cursor never resurrects settledTurns');
+});
