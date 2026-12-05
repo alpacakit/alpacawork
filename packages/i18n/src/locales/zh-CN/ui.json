@@ -92,7 +92,6 @@
     "notReached": "检查时无法连接服务器",
     "open": "与协调员对话",
     "openExchange": "展开 {{time}} 的这轮对话",
-    "popIn": "放回应用内",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
     "popOutHint": "在独立窗口中打开（始终显示在其他应用上方）",

@@ -98,7 +98,6 @@
     "notReached": "the check could not reach the server",
     "open": "Talk to the coordinator",
     "openExchange": "Expand the exchange at {{time}}",
-    "popIn": "Return to app",
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
     "popOutHint": "Open in a separate window (stays on top of other apps)",

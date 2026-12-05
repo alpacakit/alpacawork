@@ -104,7 +104,6 @@
     "notReached": "a verificação não conseguiu acessar o servidor",
     "open": "Falar com o coordenador",
     "openExchange": "Expandir a troca ({{time}})",
-    "popIn": "Voltar para o app",
     "popOut": "Abrir em outra janela",
     "popOutFailed": "Não foi possível abrir outra janela",
     "popOutHint": "Abrir em outra janela (fica por cima dos outros apps)",
