@@ -3,7 +3,7 @@ import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
 import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
-import { unreachable } from "@/data/client";
+import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
 import { api } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
@@ -152,13 +152,15 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
   const reads = useQueries({ queries: ids.map(id => ({
     queryKey: ["guide-task-state", root, id] as const,
     queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(({ task }) => task.lifecycle === "deleted" ? null : task.state),
-    enabled: !byId.has(id), staleTime: 0, retry: (_: number, error: Error) => unreachable(error), refetchOnWindowFocus: false, refetchOnReconnect: false,
+    enabled: !byId.has(id), staleTime: 0,
+    retry: (count: number, error: Error) => count < READ_RETRIES && (unreachable(error) || error instanceof ApiError && error.code === "unavailable"),
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
   })) });
   return finishedHere(ids.map((id, index) => {
     const listed = byId.get(id);
     if (listed) return listed.state;
     const read = reads[index]!;
-    if (read.isFetching) return undefined;
+    if (read.fetchStatus !== "idle") return undefined;
     return read.isError ? null : read.data;
   }));
 }
