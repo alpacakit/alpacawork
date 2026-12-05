@@ -1574,7 +1574,7 @@
       "count": "FACT_count",
       "tasks": "FACT_tasks"
     },
-    "en": "The AI on FACT_taskId is waiting for replies to work it requested (FACT_count pending: FACT_tasks). Wait for the work to finish, or take a subtask off hold or mark it Done or Stopped"
+    "en": "The AI on FACT_taskId is waiting for replies to work it requested (FACT_count pending: FACT_tasks). Wait for the work to finish, or mark a subtask Done or Stopped. If a subtask is on hold, you can also take it off hold and wait for it to finish"
   },
   {
     "reason": {
@@ -1582,7 +1582,7 @@
       "count": "FACT_count",
       "taskId": "FACT_taskId"
     },
-    "en": "The AI on FACT_taskId hasn't yet received the replies that arrived (FACT_count pending). It receives them automatically, so wait a moment and mark it Done again"
+    "en": "The AI on FACT_taskId hasn't yet received the replies that arrived (FACT_count pending). If this task is on hold, take it off hold first. Wait a moment for the AI to receive them automatically, then try marking it Done again"
   },
   {
     "reason": {
