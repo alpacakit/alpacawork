@@ -51,7 +51,8 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
     [name("member"), t("howItWorks.member")]] as const;
   return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t("howItWorks.title")} heading={t("howItWorks.title")}
     align={align} className="w-[27rem] p-4" anchorRef={anchorRef}>
-    <div data-how-it-works-card className="flex flex-col gap-3 text-sm">
+    {/* Named, so the picture can tell a narrow card (a phone's sheet) by its width. */}
+    <div data-how-it-works-card className="@container/roles flex flex-col gap-3 text-sm">
       <RolesPicture tone="page" />
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
         {roles.map(([role, words]) => <div key={role} className="contents">

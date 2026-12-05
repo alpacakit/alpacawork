@@ -27,18 +27,21 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
       <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} />
       {you(true)}
     </div>
-    <Line c={c} />
+    <Line c={c} className="@max-[24rem]/roles:w-2" />
     <div className="flex min-w-0 flex-col gap-2">
       <Branch c={c} at="first">
         <Frame c={c} title={t("tree:guide.roles.task")}>
-          <div className="flex items-center gap-1.5">{owner}<Line c={c} dashed /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
+          <div className="flex items-center gap-1.5">{owner}<Line c={c} dashed grow /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
         </Frame>
       </Branch>
       <Branch c={c} at="last">
         <Frame c={c} title={t("tree:guide.roles.task")}>
-          {/* The owner level with the child's owner: as far up from the bottom as the child Task's padding and edge. */}
-          <div className="flex items-end gap-1.5">
-            <div className="mb-[calc(0.5rem+1px)] flex items-center gap-1.5">{owner}<Line c={c} /></div>
+          {/* The owner level with the child's owner: as far up from the bottom as the child Task's padding and edge. In a
+              narrow card (a phone's sheet) the child Task stands under the owner instead, so the longer names still fit. */}
+          <div className="flex items-end gap-1.5 @max-[24rem]/roles:flex-col @max-[24rem]/roles:items-start">
+            <div className="mb-[calc(0.5rem+1px)] flex flex-1 items-center gap-1.5 @max-[24rem]/roles:mb-0">
+              {owner}<Line c={c} grow className="@max-[24rem]/roles:hidden" />
+            </div>
             <Frame c={c} title={name("child")}>{owner}</Frame>
           </div>
         </Frame>
@@ -66,15 +69,18 @@ function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title:
 
 /** A Task as the box that holds who works in it, its kind named at its top. */
 function Frame({ c, title, children }: { c: Tone; title: string; children: React.ReactNode }) {
-  return <div className={cn("rounded-lg border px-2 pt-0.5 pb-2", c.frame)}>
+  return <div className={cn("rounded-lg border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
     <div className={cn("mb-1", c.frameTitle)}>{title}</div>
     {children}
   </div>;
 }
 
-/** A short line on to the next box; dashed to one that may not be there. */
-function Line({ c, dashed = false }: { c: Tone; dashed?: boolean }) {
-  return <span className={cn("w-3 flex-none border-t", dashed && "border-dashed", c.line)} />;
+/**
+ * A short line on to the next box; dashed to one that may not be there. Inside a Task it may `grow`, so what it leads to
+ * stands at the Task's end and both Tasks end alike.
+ */
+function Line({ c, dashed = false, grow = false, className }: { c: Tone; dashed?: boolean; grow?: boolean; className?: string }) {
+  return <span className={cn("border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)} />;
 }
 
 /**
