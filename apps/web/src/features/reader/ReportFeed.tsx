@@ -1289,7 +1289,7 @@ const useTaskPeople = () => useContext(TaskPeople);
 function rowEnds(row: HistoryRow): HistoryRow["name"] {
   const { carriedOn, recipient } = row.report;
   return carriedOn && recipient && "ends" in row.name
-    ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient) }] } : row.name;
+    ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient), by: recipient.profileKey }] } : row.name;
 }
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });

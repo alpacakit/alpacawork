@@ -13,7 +13,7 @@ import { turnResources } from "@/data/turns";
 import type { HistoryRow, NameEnd } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
 import { tokenText } from "@/domain/tokens";
-import { agentLabel, modelLabel, type ModelLabel } from "@/domain/agent-label";
+import { agentLabel, agentModelName, modelLabel, type ModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
@@ -72,7 +72,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const more = !failed && (request?.more || report?.more);
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);
   const about = request?.again?.at || request?.answers?.title ? <RequestContext again={request.again?.at} answers={request.answers?.title} /> : undefined;
-  return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} receiverVisible={namedSeats} lines={lines}
+  return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} initialAgent={request?.initialAgent} receiverVisible={namedSeats} lines={lines}
     text={text} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
@@ -99,10 +99,11 @@ function sameContent(a: WorkRow, b: WorkRow) {
 type Address = { job?: string; piece?: string; run?: string; record?: string; open?: "request" | "report" };
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
-function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
+function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
   expanded, renderText, replacesPreview }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   senderName?: NameEnd; receiverName?: NameEnd; receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
+  initialAgent?: NonNullable<TurnJob["request"]>["initialAgent"];
   text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
   expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
@@ -128,7 +129,11 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
     return { word: shown && seat ? role(seat) : word, model: shown, agent: model ? seat?.agent : recorded?.by, ordinal: shown ? named?.ordinal : undefined };
   };
   const author = labelOf(sender, senderName, sender ? own(sender)?.label ?? role(sender) : from);
-  const to = toShown ? labelOf(receiver, receiverName, recipient) : undefined;
+  let to = toShown ? labelOf(receiver, receiverName, recipient) : undefined;
+  if (to && receiver && initialAgent) {
+    const name = agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent);
+    to = { word: role(receiver), model: modelLabel(name.full, [name]), agent: initialAgent.agent, ordinal: undefined };
+  }
   const lead = <>
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>

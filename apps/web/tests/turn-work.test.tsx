@@ -316,8 +316,10 @@ test("a row's sender and receiver show the models and marks of their own agents"
     { ...seat("o", "owner"), agent: "claude", modelId: "opus", effort: "high" },
     { ...seat("m", "member"), agent: "codex", modelId: "anthropic/claude-opus-5", effort: "medium" },
   ];
-  const { container } = render(page(client(), <TurnFlow work={{ ...work([job("1", 1)]), seats }} records={records} named={null}
-    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
+  const queries = client();
+  const flow = (piece: TurnJob) => page(queries, <TurnFlow work={{ ...work([piece]), seats }} records={records} named={null}
+    task={task} taskId={task.id} turnKey="t" onFollow={none} />);
+  const { container, rerender } = render(flow(job("1", 1)));
   const row = container.querySelector('[data-turn-job="1"]')!;
   expect(row.querySelector("[data-turn-model] [data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("claude");
   const recipient = row.querySelector("[data-turn-to]");
@@ -325,6 +327,13 @@ test("a row's sender and receiver show the models and marks of their own agents"
   expect(recipient?.querySelector("[data-agent-name]")?.textContent).toBe("claude-opus-5");
   expect(recipient?.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
   expect(recipient?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
+  const retried = job("1", 1);
+  retried.requests[0]!.initialAgent = { agent: "agy", modelId: "gemini-4-neon", effort: "high" };
+  rerender(flow(retried));
+  const original = container.querySelector("[data-turn-to]");
+  expect(original?.querySelector("[data-agent-name]")?.textContent).toBe("gemini-4-neon");
+  expect(original?.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
+  expect(original?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("agy");
 });
 
 test("a worker report and a worker error show their own selections, with the owner at the time of the error as its visible recipient", () => {

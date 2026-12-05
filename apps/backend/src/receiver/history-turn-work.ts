@@ -319,6 +319,13 @@ export function turnFacts(index: HistoryTurnRecords, id: string, turn: IndexedTu
     runs, decisions, reasons: [...reasons].sort() };
 }
 
+/** The work's lane follows the successful attempt, but the request's label still names the accepting Run. */
+function initialAgent(index: HistoryTurnRecords, role: Lane, request: StoredRequest, run?: TurnRun) {
+  if (role !== 'member') return undefined;
+  const accepted = index.recipient(request);
+  return accepted && accepted.id !== run?.id ? { agent: accepted.agent, ...launchModelAndEffort(accepted.launch) } : undefined;
+}
+
 /** Heads reserve the work rows and version their sources, without extracting text or reading tallies. */
 export function turnSummary(index: HistoryTurnRecords, id: string, key: string, generation: string): Summary | undefined {
   const turn = index.turns.get(key);
@@ -381,7 +388,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     const inherited = !job.requests.length && run ? index.requestFor(run.id) : undefined;
     for (const request of inherited ? [inherited] : job.requests) {
       const judgment = index.verdicts.bySource.get(request.id);
-      mark([request.id, request.submittedAt, request.body, request.reason, index.answeredQuestion(request), judgment?.fact]);
+      mark([request.id, request.submittedAt, request.body, request.reason, index.answeredQuestion(request), judgment?.fact, initialAgent(index, role, request, run)]);
       const subject = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment) : undefined;
       if (subject) {
         dependencies.add(subject.id);
@@ -555,8 +562,9 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       const judgment = index.verdicts.bySource.get(instruction.id);
       const earlier = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment)?.run : undefined;
       const raw = requestHeading(instruction.body);
+      const accepted = initialAgent(index, role, instruction, run);
       return { id: instruction.id, at: instruction.submittedAt, ...excerpt(raw.words, historyRequestLength, raw.more),
-        asker: askerOf(instruction), answers: index.answeredQuestion(instruction),
+        asker: askerOf(instruction), answers: index.answeredQuestion(instruction), ...(accepted && { initialAgent: accepted }),
         again: sentBack(judgment?.taken) ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null };
     });
     const log = run ? index.reportOf(run) : undefined;

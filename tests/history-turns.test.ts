@@ -18,6 +18,7 @@ import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-tu
 import { reportWords } from '@alpacawork/backend/test-dist/receiver/history-turn-words.js';
 import { affected } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { ProjectedHistory, type HistoryEvent } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { inertFixtureLaunch } from './helpers/agent-stub.ts';
 import { at, bundle, entry, FakeRecords, frame, pv } from './helpers/projection-read-fixture.ts';
 import { coordinatorRecord, record } from './runs-fixtures.ts';
 
@@ -406,17 +407,20 @@ test('a record stands in the turn of the work its Run was at, as the work itself
 
   // A correction another request joined is answered by the Run that took both in.
   const joined = await read({ ...bundle('T2', 'P1', [decision('w2', 8, 'w1', 'fix'), decision('take', 14, 'w3', 'adopted')]),
-    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    placements: [place('T2', 'owner'), place('T2', 'other-worker'), place('T2', 'worker')],
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('w1', 'T2', 'worker', 4, owner, 'R2'),
       request('w2', 'T2', 'worker', 8, owner, 'R3'), request('w3', 'T2', 'worker', 9, owner, 'R4')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 30), run('R2', 'T2', 'worker', 'w1', 4, 6, { caller: { run: 'R1' } }),
-      run('R3', 'T2', 'worker', 'w2', 8, 10, { caller: { run: 'R1' }, state: 'failed', reason: 'exit', supersededBy: 'R5' }),
+      run('R3', 'T2', 'worker', 'w2', 8, 10, { caller: { run: 'R1' }, state: 'failed', reason: 'exit', supersededBy: 'R5', agent: 'claude', launch: inertFixtureLaunch('claude', { model: 'opus', effort: 'high' }) }),
       run('R4', 'T2', 'worker', 'w3', 9, 9, { state: 'joined', into: 'R3', caller: { run: 'R1' } }),
-      run('R5', 'T2', 'worker', 'w2', 10, 12, { caller: { run: 'R1' } })] });
+      run('R5', 'T2', 'other-worker', 'w2', 10, 12, { caller: { run: 'R1' }, agent: 'codex', launch: inertFixtureLaunch('codex', { model: 'gpt-6.2-sol', effort: 'medium' }) })] });
   assert.deepEqual(joined.turns.start!.jobs.find(job => job.id === 'w1')?.verdicts[0]?.next?.last, { end: 'adopted', at: at(14) });
   const joinedJobs = joined.turns.start!.jobs.filter(job => job.requests.some(request => ['w2', 'w3'].includes(request.id)));
   assert.deepEqual(joinedJobs.map(job => [job.requests.map(request => request.id), job.report?.run]), [[['w2', 'w3'], 'R5']]);
   assert.deepEqual(joinedJobs[0]?.verdicts.map(verdict => verdict.code), ['adopted']);
+  assert.deepEqual(joinedJobs[0]?.requests.map(request => request.initialAgent), [
+    { agent: 'claude', modelId: 'opus', effort: 'high' }, { agent: 'claude', modelId: 'opus', effort: 'high' },
+  ]);
 });
 
 test('two questions from one Run are counted separately and name their original recipient', async () => {
