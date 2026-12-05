@@ -327,3 +327,79 @@ test("a row redrawn as the disclosure in it starts to open moves none of the row
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(moves).toEqual([]);
 });
+
+/** A card standing on a ground of its own, `tall` px high, over a row; with `news`, a 40px row arrived between them. */
+function Grounded({ tall, news = false }: { tall: number; news?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [tall, news]);
+  return <div ref={box} data-news={news}>
+    <div data-motion-key="card" data-tall={tall} style={{ position: "relative" }}><div data-motion-ground /></div>
+    {news && <div data-motion-key="new" />}
+    <div data-motion-key="row" />
+  </div>;
+}
+
+/** Renders `Grounded`, with each element's place read from its marks, and the moves started on each element. */
+function watchGrounded() {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const list = this.closest("[data-news]"), tall = Number(list?.querySelector("[data-tall]")?.getAttribute("data-tall") ?? 0);
+    const news = list?.getAttribute("data-news") === "true" ? 40 : 0;
+    const [top, height] = this.matches("[data-motion-key=row]") ? [tall + news, 30] : this.matches("[data-motion-key=new]") ? [tall, 40]
+      : this.matches("[data-tall], [data-motion-ground]") ? [0, tall] : [0, 0];
+    return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const drawn: { on: string; frames: Keyframe[] }[] = [], runs: { playState: string }[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push({ on: this.dataset.motionKey ?? (this.hasAttribute("data-motion-ground") ? "ground" : this.dataset.motionFoot ? "foot" : "?"), frames });
+    const run = { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}), effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } };
+    runs.push(run);
+    return run as unknown as Animation;
+  } as Element["animate"];
+  const view = render(<Grounded tall={30} />);
+  const next = (props: { tall: number; news?: boolean }) => {
+    for (const run of runs) run.playState = "finished";
+    drawn.splice(0);
+    now += 2000;
+    view.rerender(<Grounded {...props} />);
+  };
+  /** The first move on `on` that draws `what`. */
+  const move = (on: string, what: "transform" | "clipPath") => drawn.find(each => each.on === on && each.frames[0]![what] !== undefined)?.frames;
+  return { next, move };
+}
+/** How much of a box's foot a clip `inset(top sides foot …)` hides. */
+const hides = (frame: Keyframe) => Number.parseFloat(String(frame.clipPath).replace(/^inset\(/, "").split(/\s+/)[2]!);
+const moved = (frame: Keyframe) => Number.parseFloat(String(frame.transform).replace(/^translateY\(/, ""));
+
+test("a ground's foot moves with the row under it as the card grows or shrinks, rather than at once", () => {
+  const { next, move } = watchGrounded();
+  // Grown by 20px: the row starts where it stood, and the ground's new 20px are hidden until the row has moved.
+  next({ tall: 50 });
+  expect(moved(move("row", "transform")![0]!)).toBe(-20);
+  expect([hides(move("ground", "clipPath")![0]!), hides(move("ground", "clipPath")!.at(-1)!)]).toEqual([20, 0]);
+  // Shrunk by 20px: the ground is drawn on to where its foot stood (a foot under it), closing up with the row.
+  next({ tall: 30 });
+  expect(moved(move("row", "transform")![0]!)).toBe(20);
+  expect(move("foot", "transform")!.map(moved)).toEqual([0, -20]);
+  // Grown again once that has ended: the foot it had is no part of what is drawn now.
+  next({ tall: 50 });
+  expect(hides(move("ground", "clipPath")![0]!)).toBe(20);
+});
+
+test("a row arriving under a card at the same time is neither held behind an empty gap nor drawn over by the card", () => {
+  const { next, move } = watchGrounded();
+  // Grown by 20px as a 40px row arrives under it: the row under both comes down 60px.
+  next({ tall: 50, news: true });
+  const ground = move("ground", "clipPath")!;
+  expect(hides(ground[0]!)).toBe(20);
+  // All of it shows once the row under has come the arriving row's 40px of its 60px, not only as that row lands.
+  expect(ground.find(frame => hides(frame) === 0)!.offset).toBeCloseTo(1 - 40 / 60);
+  // Shrunk by 100px as that row arrives anew: the row shows at once under the card, so no foot is drawn behind it.
+  next({ tall: 130 });
+  next({ tall: 30, news: true });
+  expect(move("foot", "transform")).toBeUndefined();
+});
