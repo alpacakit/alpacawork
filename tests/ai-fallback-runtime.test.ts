@@ -350,21 +350,26 @@ test('a waiting worker request keeps its own stack when the preceding request na
     if (request.outcome.kind !== 'request_accepted') throw new Error('Worker request must be accepted');
     return h.store.get(request.outcome.request.runId)!;
   };
+  const first = await ask({ gate: h.gate('start'), sessionLimit: true },
+    [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'claude', values: { model: 'fable' } }, 'stop']);
+  await h.tick();
+  await h.waitState(first, 'running');
+  const pending = await ask({ output: 'Separate result' });
+  assert.equal(pending.resumes, first.id);
+  h.release('start');
+  const importer = new RunEventImporter(h.store);
+  await until(() => { importer.pass([first.id]); return h.store.get(first.id)?.state === 'failed'; }, 'the first request moves on');
+  const replacement = h.store.get(h.store.get(first.id)!.supersededBy!)!;
+  assert.equal(replacement.launch.values.model, 'fable');
+  const resumed = h.store.get(pending.id)!;
+  assert.equal(resumed.launch.values.model, 'opus');
+  assert.equal(resumed.resumes, replacement.id);
+  assert.deepEqual(resumed.session, replacement.session);
+  // The replacement meets the same five-hour limit, so the waiting request starts on the next AI of its own stack.
   const app = await startServer(h.root, 0);
   try {
-    const first = await ask({ gate: h.gate('start'), sessionLimit: true },
-      [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'claude', values: { model: 'fable' } }, 'stop']);
-    await h.waitState(first, 'running');
-    const pending = await ask({ output: 'Separate result' });
-    assert.equal(pending.resumes, first.id);
-    h.release('start');
     await h.waitState(pending, 'succeeded');
-    const replacement = h.store.get(h.store.get(first.id)!.supersededBy!)!;
-    assert.equal(replacement.launch.values.model, 'fable');
-    const resumed = h.store.get(pending.id)!;
-    assert.equal(resumed.launch.values.model, 'opus');
-    assert.equal(resumed.resumes, replacement.id);
-    assert.deepEqual(resumed.session, replacement.session);
+    assert.equal(h.store.get(pending.id)!.agent, 'codex');
   } finally { await app.close(); }
 });
 
