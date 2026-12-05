@@ -77,9 +77,8 @@ test('working words share Markdown, bounded display and file actions at PC and p
     }
     for (const { name, text, id } of shapes) {
       await page.goto(`${runtime.origin}/?agent=1&task=${id}`);
-      await expect(row).toHaveAttribute('aria-expanded', 'false');
       await expect(note).toContainText(text.includes('```') ? 'const a' : text.split('\n')[0]!.replace(/^# /, ''));
-      const geometry = await note.evaluate(element => {
+      const measure = () => note.evaluate(element => {
         const box = element.getBoundingClientRect();
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         const partial: string[] = [], visible: number[] = [];
@@ -95,10 +94,17 @@ test('working words share Markdown, bounded display and file actions at PC and p
         }
         return { height: box.height, line: parseFloat(getComputedStyle(element).lineHeight), partial, visible };
       });
+      // Its fold is measured once the words are laid out: read it after they are drawn.
+      await expect.poll(async () => (await measure()).visible.length).toBeGreaterThan(0);
+      const geometry = await measure();
       expect(geometry.partial, `${width}px ${name}: no partial letters`).toEqual([]);
       expect(geometry.visible.length).toBeGreaterThan(0);
       expect(geometry.height).toBeLessThanOrEqual(Math.ceil(geometry.line * 2.5 + 1));
       await page.screenshot({ path: info.outputPath(`${width}-${name}-folded.png`), animations: 'disabled' });
+      // A row opens only where it hides some of its words; one that hides none is not pressable.
+      const hides = await note.evaluate(element => element.scrollHeight > element.clientHeight + 1);
+      if (!hides) { await expect(row).not.toHaveAttribute('aria-expanded'); continue; }
+      await expect(row).toHaveAttribute('aria-expanded', 'false');
       await row.locator('[data-working-model]').first().click();
       await expect(row).toHaveAttribute('aria-expanded', 'true');
     }

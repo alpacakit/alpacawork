@@ -1483,7 +1483,8 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     if (!box || !content) return;
     const measure = () => {
       const lines = wholeLinesHeight(box);
-      const more = content.getBoundingClientRect().height > lines + 1;
+      // Folded, what the clamp hides still overflows the box; open, the words are taller than the lines shown folded.
+      const more = box.scrollHeight > box.clientHeight + 1 || content.getBoundingClientRect().height > lines + 1;
       setLeast(lines);
       cut(more);
     };
