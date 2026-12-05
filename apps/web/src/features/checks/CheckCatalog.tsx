@@ -152,7 +152,7 @@ function CheckDetail({ project, check, when }: { project: string; check: Summary
       {full.global && <p className="m-0 text-ink">{t("checkCatalog.follows", { check: full.global.check })}</p>}
       {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:gap-x-4"><span className="text-soft">{t("checkCatalog.sources")}</span>
         {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
-          className="-mx-1 rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:-my-3 narrow:py-3"><TaskId id={task} /></button>)}</p>}</Part>}
+          className="-mx-1 inline-flex items-center rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:min-h-11"><TaskId id={task} /></button>)}</p>}</Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
   </div>;
 }
