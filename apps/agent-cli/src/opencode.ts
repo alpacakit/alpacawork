@@ -38,20 +38,17 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 
 /** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
  * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
- * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. The account is read beside it from
- * the sign-ins at the same time; when they cannot be read in time, the limits come without it. */
+ * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics.
+ *
+ * The account stays unnamed on purpose: the only official answer that names it (`credential.list`) returns every
+ * sign-in's tokens with it, and alpacawork does not take OpenCode's tokens into its processes to show an email. */
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
-  const read = (operation: string) => promisify(execFile)(command, ['api', '--standalone', operation],
-    { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 }).then(({ stdout }) => record(JSON.parse(stdout)).data);
-  const [usage, credentials] = await Promise.allSettled([read('experimental.usage.limits'), read('credential.list')]);
-  if (usage.status === 'rejected') throw new Error('Cannot read OpenCode usage limits');
-  return openCodeLimitsReport(usage.value, credentials.status === 'fulfilled' ? credentials.value : null);
-}
-
-/** The Go windows of a usage answer, and who they belong to: the email of the active OpenCode sign-in to the same workspace.
- *  The sign-ins come with their tokens; only the email is kept. */
-export function openCodeLimitsReport(usage: unknown, credentials: unknown): LimitsReport {
-  const workspace = record(record(usage).workspace).id, go = record(record(usage).go);
+  let go: Record<string, unknown>;
+  try {
+    const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
+      { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    go = record(record(record(JSON.parse(stdout)).data).go);
+  } catch { throw new Error('Cannot read OpenCode usage limits'); }
   const windows = GO_WINDOWS.map(([name, kind]) => {
     const { percent, limited, resetsAt } = record(go[name]);
     const window = typeof percent === 'number' && percent >= 0 && percent <= 100 && typeof limited === 'boolean' &&
@@ -59,9 +56,7 @@ export function openCodeLimitsReport(usage: unknown, credentials: unknown): Limi
     if (!window) throw new Error('OpenCode did not report the Go usage limits');
     return window;
   });
-  const email = (Array.isArray(credentials) ? credentials : []).map(record).filter(credential => credential.integrationID === 'opencode' && credential.active === true)
-    .map(credential => record(record(credential.value).metadata)).find(metadata => typeof workspace === 'string' && metadata.orgID === workspace)?.email;
-  return { windows, account: typeof email === 'string' && email ? email : null };
+  return { windows, account: null };
 }
 
 export class OpenCodeRuntime extends OneProcessRuntime<Active> {

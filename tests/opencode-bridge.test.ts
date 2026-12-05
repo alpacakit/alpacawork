@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
-import { AGENT_CHECK_MS, compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
+import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { spawnBridge } from './helpers/bridge-process.ts';
@@ -79,7 +79,7 @@ test('OpenCode stops before transfer for a missing session and records failures 
   }
 });
 
-test('OpenCode reports the Go allowance of the signed-in workspace and the email of its active sign-in, and no figures for any other answer', { timeout: 30_000 }, t => {
+test('OpenCode reports the Go allowance of the signed-in workspace, and no figures for any other answer', { timeout: 30_000 }, t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-limits-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const binary = join(root, 'opencode'), answer = join(root, 'usage.json');
@@ -87,7 +87,7 @@ test('OpenCode reports the Go allowance of the signed-in workspace and the email
   const read = (data?: unknown) => {
     if (data === undefined) rmSync(answer, { force: true });
     else writeFileSync(answer, JSON.stringify({ location: { directory: root }, data }));
-    return spawnSync(process.execPath, [entry, 'opencode', '--command', binary, '--limits'], { cwd: root, encoding: 'utf8', timeout: AGENT_CHECK_MS });
+    return spawnSync(process.execPath, [entry, 'opencode', '--command', binary, '--limits'], { cwd: root, encoding: 'utf8', timeout: 10_000 });
   };
   const workspace = { id: 'wrk_fixture', name: 'Synthetic workspace', usageURL: 'https://example.invalid/usage' };
   const meter = (percent: number, limited = false) => ({ percent, limited, resetsAt: Date.parse('2026-12-08T10:00:00Z') });
@@ -95,15 +95,7 @@ test('OpenCode reports the Go allowance of the signed-in workspace and the email
   const known = read({ workspace, go, budgets: [] });
   assert.equal(known.status, 0, known.stderr);
   const window = (kind: string, usedPercent: number) => ({ kind, minutes: null, model: null, usedPercent, resetsAt: '2026-12-08T10:00:00.000Z' });
-  assert.deepEqual(JSON.parse(known.stdout), { account: 'someone@example.com',
-    windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
-  assert.doesNotMatch(known.stdout, /fixture-token/);
-  // Sign-ins that hang are given up in time for the server to get the limits.
-  writeFileSync(join(root, 'hang-credentials'), '');
-  const alone = read({ workspace, go, budgets: [] });
-  assert.equal(alone.signal, null);
-  assert.deepEqual(JSON.parse(alone.stdout), { account: null, windows: JSON.parse(known.stdout).windows });
-  rmSync(join(root, 'hang-credentials'));
+  assert.deepEqual(JSON.parse(known.stdout), { account: null, windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
   // Signed out, without Go, a damaged meter, and a CLI without the endpoint.
   for (const data of [null, { workspace, budgets: [] }, { workspace, go: { ...go, weekly: meter(-1) }, budgets: [] }, undefined]) {
     const unknown = read(data);
