@@ -378,8 +378,7 @@ function ReaderMoves({ box, mode }: { box: RefObject<HTMLElement | null>; mode: 
     stood.current = { beside: viewingBeside, mode };
     if (!element || mode !== "docked" || was.mode !== "docked" || was.beside === viewingBeside) return;
     // From the other side it stood on: its right edge at the screen's (opening), its left edge at the screen's (closing).
-    const margin = windowMargin();
-    moveAcross(element, viewingBeside ? innerWidth - margin - element.offsetWidth : margin);
+    moveAcross(element, viewingBeside ? innerWidth - windowMargin("right") - element.offsetWidth : windowMargin("left"));
   }, [viewingBeside, mode, box]);
   return null;
 }
@@ -393,7 +392,7 @@ function ReaderMoves({ box, mode }: { box: RefObject<HTMLElement | null>; mode: 
 export function readerBox(mode: ReaderMode) {
   if (mode === "sheet") return `group/reader ${SHEET_SURFACE}`;
   return mode === "overlay" ? `group/reader ${windowBox(mode)}`
-    : `group/reader ${windowBox(mode)} in-data-view-beside:right-auto in-data-view-beside:left-window`;
+    : `group/reader ${windowBox(mode)} in-data-view-beside:right-auto in-data-view-beside:left-(--window-left)`;
 }
 
 /** The reader's edge: while a diff or a file stands beside it, it widens only as far as leaves that its place. */

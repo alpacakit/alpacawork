@@ -90,7 +90,7 @@ export function OrderList({ task, form, onFollow, onClose }: {
     {form === "sheet" && <div data-card-grab className="h-8 flex-none touch-none" />}
     <div ref={list} data-order-scroll onScroll={event => { setScrolled(event.currentTarget.scrollTop > 0); position.scroll = event.currentTarget.scrollTop; }}
       className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-3 pb-1.5 text-sm narrow:text-base narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
-        form === "sheet" && "pb-[max(0.5rem,env(safe-area-inset-bottom))]")}>
+        form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
       <PanelFirstRow data-order-head scrolled={scrolled} closeLabel={t("readerHeader.closeShort")} onClose={onClose}>
         <h3 className="m-0 flex h-7.5 items-center px-1.5 text-xs font-medium text-muted narrow:h-10">{t(after.length ? "entries.after" : "entries.waiters")} {t("family.count", { count: after.length || waiters.length })}</h3>
       </PanelFirstRow>

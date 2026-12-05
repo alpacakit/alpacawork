@@ -174,7 +174,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     <div ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
       onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!restoring.current) shape.position.scroll = event.currentTarget.scrollTop; }}
       className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
-        form === "sheet" && "pb-[max(0.5rem,env(safe-area-inset-bottom))]")}>
+        form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
       <ul aria-label={t("family.tree", { title: root.title })}>{branch(root)}</ul>
     </div>
   </div>;
