@@ -30,7 +30,8 @@ export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
   return name.split("-").filter(part => /^[a-z]{2,}$/i.test(part)).at(-1) ?? name;
 }
-export const seatModel = (seat: TurnSeat) => !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
+export const seatModelName = (seat: TurnSeat) => seat.modelId ? agentModelName(seat.modelId, seat.effort, seat.agent ?? "") : undefined;
+export const seatModel = (seat: TurnSeat) => seatModelName(seat)?.full ?? "";
 
 /** What a verdict is to the eye: sent back, set aside, used, or neither (asked to go on, held). */
 export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--ink)"
