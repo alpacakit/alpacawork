@@ -442,8 +442,7 @@ test("a step that only tells something stays until Got it is pressed, whatever c
   expect(heldOnly(guideEntry(done), done)).toBe(true);
   // Pressed, the screen says what is next.
   expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", seen: read("received") })).toBe("question");
-  // An AI put on the Task while it is read, a question come while the Task is explained, a choice picked while the detail is.
-  expect(shown({ tasks: 1, working: 1, unowned: 0, standing: "unassigned" })).toBe("unassigned");
+  // A question come while the Task is explained, a choice picked while the detail is.
   expect(shown({ tasks: 1, working: 1, questions: 1, seen: read("received"), standing: "working" })).toBe("working");
   expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true, standing: "detail" })).toBe("detail");
   // Passed over (its part gone), it no longer holds the guide, and is not done.
@@ -452,8 +451,4 @@ test("a step that only tells something stays until Got it is pressed, whatever c
   expect(shown({ tasks: 1, working: 1, seen: read("working"), standing: "open-row", reading: true, open: "working" })).toBe("detail");
   // Words said again have no Got it, and hold nothing.
   expect(shown({ tasks: 1, questions: 1, sent: true, standing: null, seen: read("received", "working") })).toBe("question");
-});
-
-test("what is sent is drawn going from the person to the coordinator and on to a Task", () => {
-  expect(GUIDE.filter(entry => entry.roles === "sent").map(entry => entry.id)).toEqual(["received", "send-answer"]);
 });

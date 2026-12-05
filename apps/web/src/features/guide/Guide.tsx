@@ -498,8 +498,8 @@ function BalloonBody({ screen, entry, facts, again, placed }: { screen: GuideScr
   return <div role="status" className="relative rounded-lg bg-ink py-2 pr-1 pl-3 text-bg shadow-float">
     <i aria-hidden="true" style={arrow} className={cn("absolute size-3 rotate-45 bg-ink",
       side === "top" || side === "bottom" ? "-translate-x-1/2" : "-translate-y-1/2", side === "top" ? "-translate-y-1/2" : side === "bottom" ? "translate-y-1/2" : side === "left" ? "-translate-x-1/2" : "translate-x-1/2")} />
-    {/* A press on the picture stops there, never reaching what it stands over (the buttons over the input, at Send). */}
-    {entry.roles && !again && <div className="pointer-events-auto"><RolesPicture lit={entry.roles} /></div>}
+    {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
+    {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
     <div className="flex items-start gap-1">
       {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
           stands a little further apart. */}

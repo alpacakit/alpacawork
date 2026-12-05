@@ -359,7 +359,7 @@ export const GUIDE: readonly GuideEntry[] = [
     when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
   // Other work: a Task left with no AI on it waits for the person, nothing there is the AI's yet.
-  { id: "unassigned", phase: "work", part: "workingRow", side: "bottom", next: true, when: f => f.working > 0 && f.unowned === f.working,
+  { id: "unassigned", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.unowned === f.working,
     say: t => t("tree:guide.say.unassigned"), again: t => t("tree:guide.say.unassigned") },
   // Once the Task is explained, its row is to be opened, while no Task is seen in the detail and the detail has not
   // been explained yet (opened some other way). Said once: opened (or pushed aside by the person's turn), the detail's
@@ -434,7 +434,7 @@ export function guideEntry(facts: GuideFacts): GuideEntry | null {
 
 /**
  * A step with "Got it" (`next`) standing in its first words, until it is pressed: what changes on the screen meanwhile
- * (the coordinator done, a question come, an AI put on a Task, even its own facts over) never takes its place, as the
+ * (the coordinator done, a question come, even its own facts over) never takes its place, as the
  * person reads at their own pace. Only once its part is no longer seen is it passed over (heldOnly), so the guide does
  * not wait on what is gone; it is not done then, and is said again as first said if it holds again.
  */

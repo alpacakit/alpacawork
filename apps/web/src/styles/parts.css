@@ -227,8 +227,6 @@
 [data-roles-flow], [data-roles-flow-line]::before, [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
 [data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--color-bg); }
 [data-roles-flow-line]::before { content: ""; position: absolute; z-index: 1; width: 7px; height: 7px; border-radius: 9999px; background: var(--color-bg); }
-[data-roles-picture="page"] [data-roles-flow-line]::after { border-color: var(--color-ink); }
-[data-roles-picture="page"] [data-roles-flow-line]::before { background: var(--color-ink); }
 [data-roles-flow-way="down"]::before { left: -4px; }
 [data-roles-flow-way="up"]::before { left: -4px; }
 [data-roles-flow-way="right"]::before { top: -4px; }
