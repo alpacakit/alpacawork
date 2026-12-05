@@ -31,8 +31,8 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   // An install still running when the step opens (left and come back to, or reloaded) is followed, not offered again.
   const running = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;
   useEffect(() => { if (running && install.phase === "idle") void follow(running); }, [running?.id]);
-  // The rows' install state: the job running, or the one just finished.
-  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : null;
+  // The rows' install state: the job running or just finished here, else the server's last one (a failure outlives a reload).
+  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data?.job ?? null;
   const installing = install.phase === "running" || install.phase === "sending" || !!running;
   // Every chosen skill went in: said once, as the setup moves on (a failure stays here, on its row).
   useEffect(() => {
@@ -44,22 +44,22 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   if (!statuses || !ticked) return <RegionSkeleton shape="skills" />;
   const installed = (name: SkillName) => !!statuses.find(status => status.name === name)?.installed;
   const selectable = (name: SkillName) => { const status = statuses.find(each => each.name === name); return !!status && canSelectSkill(status); };
-  const failed = (name: SkillName) => job?.items.find(each => each.name === name)?.state === "failed";
-  const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && (!installed(name) || failed(name)) && selectable(name));
+  // A row the last job did not finish (waiting, installing or failed) is not done, even when its files are already there.
+  const done = (name: SkillName) => installed(name) && (job?.items.find(each => each.name === name)?.state ?? "done") === "done";
+  const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && !done(name) && selectable(name));
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
   return <div data-setup-panel="skills">
     <ul className="m-0 -mt-3 list-none p-0">
       {SKILL_OFFERS.map(offer => {
         const item = job?.items.find(each => each.name === offer.name);
-        // A row that just failed is offered again even when its files are already there.
-        const done = installed(offer.name) && item?.state !== "failed";
+        const finished = done(offer.name);
         return <li key={offer.name} data-setup-skill={offer.name} className="border-b border-line">
-          <label className={cn("grid cursor-pointer grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3", (done || installing) && "cursor-default")}>
+          <label className={cn("grid cursor-pointer grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3", (finished || installing) && "cursor-default")}>
             {/* The box centres on the capitals of the skill's name (CapCentred), on its first line when it wraps. */}
-            <CapCentred><input type="checkbox" checked={done || ticked.has(offer.name)} disabled={done || installing || !selectable(offer.name)}
+            <CapCentred><input type="checkbox" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
               onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" /></CapCentred>
             <SkillOfferText offer={offer} marked
-              state={done ? <span className="ml-auto text-sm whitespace-nowrap text-done">{t("skills.installed")}</span>
+              state={finished ? <span className="ml-auto text-sm whitespace-nowrap text-done">{t("skills.installed")}</span>
                 : item?.state === "installing" && installing ? <span className="ml-auto text-sm whitespace-nowrap text-muted">{t("skills.installing")}</span> : null} />
           </label>
           {/* Under the row's words, outside its label: a failure is read, not part of what the checkbox names. */}
@@ -74,7 +74,7 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     <StepButtons back={{ onClick: onBack, disabled: installing }}
       failure={install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
       other={toInstall.length ? <Button variant="outline" data-setup-skip disabled={installing} className="min-h-11 narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
-      {toInstall.length
+      {toInstall.length || installing
         ? <Button data-setup-install className="min-h-11 px-6 narrow:w-full" disabled={installing} onClick={() => void start(toInstall)}>
           {installing ? t("skills.installing") : t("skills.install", { count: toInstall.length })}</Button>
         : <Button data-setup-next className="min-h-11 px-6 narrow:w-full" onClick={onNext}>{t("next")}</Button>}

@@ -32,7 +32,8 @@ export function SkillsSettingsTab() {
   useEffect(() => { if (server && install.phase === "idle") void follow(server); }, [server?.id]);
   if (skills.isError) return <ReadFailure what={t("settings.tabs.skills")} error={skills.error} retry={() => void skills.refetch()} />;
   if (!skills.data) return <RegionSkeleton shape="skills" />;
-  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : server;
+  // The server's last job, finished too: a failure outlives reopening the page.
+  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data.job ?? null;
   const busy = install.phase === "running" || install.phase === "sending" || !!server;
   return <div data-settings-skills>
     <p className="mt-0 mb-2 text-sm text-muted [word-break:auto-phrase]">{setup("skills.lead")}</p>
