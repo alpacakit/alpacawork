@@ -187,7 +187,6 @@
     "title": "コーディネーター",
     "unconfirmed": "届いたか分かりません。",
     "unconfirmedToast": "届いたか分かりません。会話で送り直すか取り消してください。",
-    "undoSend": "送信を取り消す",
     "unknown": "原因不明",
     "viewImage": "{{name}} を大きく見る",
     "waitingCount_other": "待ち {{count}}",
