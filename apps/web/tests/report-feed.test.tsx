@@ -741,7 +741,8 @@ test("the working row heads the report column with the responsible person's time
   const long = "Fixed the parser so a long note is read in full when the row is opened. ".repeat(4).trim();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2"), workingPlacement("P3")], runs: [
     run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
-    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: note(long) }),
+    // It has taken steps to list, so its row has more to open whatever the words measure here.
+    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 2 } }),
     run("R2", { placementId: "P2", state: "running", endedAt: null, modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
@@ -758,46 +759,46 @@ test("the working row heads the report column with the responsible person's time
   expect(words.textContent).toBe(long);
   expect(words.className).toContain("line-clamp-2");
   expect(people()[0]!.querySelector("[data-working-model]")?.textContent).toBe("opus(high)");
-  expect(people()[1]!.querySelector("[data-working-said]")?.textContent).toBe("member words");
+  expect(people()[1]!.querySelector("[data-working-note]")?.textContent).toBe("member words");
   // Under the words, one work line says what the lead is at; tokens and stop are left to other places.
   expect(people()[0]!.querySelectorAll("[data-work-line]")).toHaveLength(1);
   expect(row.textContent).not.toMatch(/tokens|1\.2k/);
   expect(within(row).queryByRole("button", { name: /Stop/ })).toBeNull();
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  // Its head is the press; a pointer's press on its words opens it too.
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   // Open: the words whole; nobody else's open with them.
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
-  expect(people()[1]!.querySelector("[data-working-note]")).toBeNull();
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
-  fireEvent.click(people()[1]!.querySelector<HTMLElement>("button[aria-expanded]")!);
-  expect(people()[1]!.querySelector("[data-working-note]")?.textContent).toBe("member words");
-  expect(people()[1]!.querySelector("[data-working-said]")).toBeNull();
-  fireEvent.keyDown(toggle, { key: "Enter" });
+  // A person whose words are whole and who has run nothing has nothing more to open: their row is not pressable.
+  expect(people()[1]!.querySelector("button[aria-expanded]")).toBeNull();
+  expect(people()[1]!.className).not.toContain("cursor-pointer");
+  fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("the working row keeps a selection of its words, opens on Space, and lists the others by person", async () => {
+test("the working row keeps a selection of its words and lists the others by person", async () => {
   await inEnglish();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2")], runs: [
-    run("R1", { state: "running", endedAt: null, activity: note("lead words") }),
+    run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), stepsStarted: 2 } }),
     // Two moving Runs of one member are one person.
     run("R2", { placementId: "P2", state: "running", endedAt: null }),
     run("R3", { placementId: "P2", state: "queued", endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   expect([...row.querySelectorAll<HTMLElement>("[data-working-person]")].map(person => person.dataset.workingPerson)).toEqual(["P1", "P2"]);
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   const words = row.querySelector<HTMLElement>("[data-working-note]")!;
   const range = document.createRange();
   range.selectNodeContents(words);
   window.getSelection()!.removeAllRanges();
   window.getSelection()!.addRange(range);
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   window.getSelection()!.removeAllRanges();
-  fireEvent.keyDown(toggle, { key: " " });
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
@@ -855,21 +856,19 @@ test("the working row goes on with the children at work, a grandchild's work on 
   expect(row.querySelector("[data-working-person]")).not.toBeNull();
   expect(lines()).toEqual(["T4"]);
   const more = row.querySelector<HTMLElement>("[data-working-more]")!;
-  expect(more.textContent).toBe("1 more below");
+  expect(more.textContent).toBe("Show 1 more subtask");
   fireEvent.click(more);
   expect(lines()).toEqual(["T4", "T2"]);
   expect(row.querySelector('[data-child-work="T2"] [data-child-work-others]')).not.toBeNull();
   expect(row.querySelector('[data-child-work="T4"] [data-child-work-model]')?.textContent).toBe("opus(high)");
-  // A press opens the line in place, as every other row of the card; only the way to the Task inside it leaves.
+  // A Task has nothing to open in the card: its line is the way to it, and a press goes there.
   const line = row.querySelector<HTMLElement>('[data-child-work="T2"] > button')!;
+  expect(line.hasAttribute("aria-expanded")).toBe(false);
   fireEvent.click(line);
-  expect(line.getAttribute("aria-expanded")).toBe("true");
-  expect(followed).toEqual([]);
-  fireEvent.click(row.querySelector<HTMLElement>('[data-child-work="T2"] [data-open-task="T2"]')!);
   await waitFor(() => expect(followed).toEqual(["T2"]));
 });
 
-test("each working person's steps open from their own work line, read only then; the others stay on their latest one's line", async () => {
+test("each working person's steps open with their own row, read only then; the others stay on their latest one's line", async () => {
   await inEnglish();
   const steps = (who: string) => [1, 2].map(n => ({ id: `${who}${n}`, at, tool: "Bash", kind: "command" as const, text: `${who} step ${n}`,
     more: 0, about: null, state: n === 2 ? "running" as const : "done" as const, result: null }));
@@ -879,20 +878,17 @@ test("each working person's steps open from their own work line, read only then;
     run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), steps: steps("lead"), stepsStarted: 2 } }),
     run("R2", { placementId: "P2", state: "running", endedAt: null, activity: { ...note("member words"), steps: steps("member"), stepsStarted: 2 } })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const lead = document.querySelector('[data-working-person="P1"]')!;
+  const lead = document.querySelector<HTMLElement>('[data-working-person="P1"]')!, member = document.querySelector<HTMLElement>('[data-working-person="P2"]')!;
+  // Folded, each says their latest step; no one's steps are read until their own row is opened.
   expect(lead.querySelector("[data-work-line]")?.textContent).toContain("lead step 2");
-  // A person's row opens to their latest step; no one's steps are read until their own work line is pressed.
-  const member = document.querySelector('[data-working-person="P2"]')!;
-  fireEvent.click(member.querySelector<HTMLElement>("button[aria-expanded]")!);
   expect(member.querySelector("[data-work-line]")?.textContent).toContain("member step 2");
   expect(asked).toEqual([]);
-  fireEvent.click(lead.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(lead);
   await waitFor(() => expect(lead.querySelector("[data-run-steps=open]")?.textContent).toContain("lead step 1"));
   expect(lead.querySelector("[data-work-line]")?.textContent).toContain("2 steps so far");
   expect(asked).toEqual(["R1"]);
   expect(member.querySelector("[data-run-steps=open]")).toBeNull();
-  expect(member.textContent).not.toContain("member step 1");
-  fireEvent.click(member.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(member);
   await waitFor(() => expect(member.querySelector("[data-run-steps=open]")?.textContent).toContain("member step 1"));
   expect(asked).toEqual(["R1", "R2"]);
   // Each person's steps open on their own: the lead's stay open beside the member's.
@@ -902,13 +898,13 @@ test("each working person's steps open from their own work line, read only then;
 test("an opened list stays while the latest steps the activity carries are none, as long as the Run has taken steps", async () => {
   await inEnglish();
   runSteps.of = async () => listedSteps([{ id: "a", tool: "Bash", kind: "command", text: "pnpm test", state: "running" }]);
-  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 1, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
+  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 2, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
     text: "pnpm test", more: 0, about: null, state: "running" as const, result: null }] : [] });
   const data = (steps: number) => screenData(tree({ placements: [workingPlacement("P1")], runs: [
     run("R1", { state: "running", endedAt: null, activity: activity(steps) })] }));
   const first = data(1);
   const { rerender } = render(<TestWorkspace data={first}><ReportFeed task={first.tasks[0]!} people={first.people} onFollow={() => {}} /></TestWorkspace>);
-  fireEvent.click(document.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(document.querySelector<HTMLElement>("[data-working-person]")!);
   await waitFor(() => expect(document.querySelector("[data-run-steps=open]")?.textContent).toContain("pnpm test"));
   // An unreadable line left the activity's latest steps empty; the Run's steps are still there to read.
   const after = data(0);
@@ -1217,7 +1213,6 @@ test("the reading column owns the title; the working row shows progress without 
   expect(header.textContent).not.toContain(task.title);
   expect(within(header).queryByRole("button", { name: "Context" })).toBeNull();
   const row = content.querySelector<HTMLElement>("[data-working-row]")!;
-  fireEvent.click(within(row).getByRole("button"));
   expect(within(row).queryByRole("button", { name: "Stop…" })).toBeNull();
   // Nor anywhere else on the reader (its corner of moves shows only while a review is awaited).
   expect(within(header).queryByRole("button", { name: "Stop…" })).toBeNull();

@@ -297,7 +297,7 @@
   "reportFeed": {
     "childWorking": {
       "fold": "收起",
-      "others_other": "下方还有 {{count}} 个"
+      "others_other": "显示其他子任务（{{count}}）"
     },
     "copy": "复制",
     "empty": {
@@ -543,6 +543,8 @@
       "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
+      "asked": "受托内容",
+      "exchanges": "本轮工作的往来经过",
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },

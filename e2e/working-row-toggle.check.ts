@@ -78,14 +78,13 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
-    const row = page.locator('[data-working-here]');
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    const row = page.locator('[data-working-here]'), head = row.locator('[data-working-head]');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
     await expect(row.locator('[data-working-note]').first()).toContainText('調査をまとめました');
     await expect(row.locator('[data-work-line]')).toContainText('pnpm vitest run');
     await settleMotion(page, row, true);
     if (width === 390) {
-      const steps = row.locator('[data-working-steps]');
-      expect((await steps.boundingBox())!.height, 'the phone keeps a full touch target for steps').toBeGreaterThanOrEqual(44);
+      expect((await row.boundingBox())!.height, 'the phone keeps a full touch target for the row').toBeGreaterThanOrEqual(44);
     }
     const chevron = row.locator('[data-working-chevron] svg');
     const headerFits = await chevron.evaluate(icon => {
@@ -101,7 +100,7 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
     }
     for (const opening of [true, false]) {
       const seen = await frames(row);
-      await expect(row).toHaveAttribute('aria-expanded', String(opening));
+      await expect(head).toHaveAttribute('aria-expanded', String(opening));
       await settleMotion(page, row, true);
       expect(between(seen.heights), `${width}px ${opening ? 'opening' : 'closing'} moves over frames`).toBeGreaterThanOrEqual(2);
       expect(against(seen.heights, opening)).toBeLessThanOrEqual(0.5);

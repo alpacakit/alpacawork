@@ -20,7 +20,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { HeldVerdicts, plainlyAdopted, TurnWork } from "@/features/reader/turns/TurnWork";
-import { LivePerson, LiveRest, useLiveTurn } from "@/features/reader/turns/LiveWork";
+import { LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 
 vi.stubGlobal("IntersectionObserver", undefined);
@@ -455,6 +455,13 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(loose.container.querySelector("[data-turn-work-head]")?.textContent).toContain("turns.untilResult");
 });
 
+/** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */
+function Person({ run, live }: { run: { id: string; placementId: string }; live: LiveTurn }) {
+  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part);
+  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={live.people.has(key)} onClick={event => live.toggle(key, event.currentTarget)}>
+    {aim && <span data-turn-aim>{aim}</span>}{part && <LiveOutcome part={part} />}</button></div>;
+}
+
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
@@ -463,7 +470,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   const below: never[] = [];
   function Card() {
     const live = useLiveTurn(turn, runs, below);
-    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} /></>;
+    return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   const { container } = render(page(client(), <Card />));
   await waitFor(() => expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]));
@@ -485,7 +492,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
   function Card({ done }: { done: boolean }) {
     const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
     const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs as never, none_);
-    return <>{(runs as { id: string }[]).map(each => <LivePerson key={each.id} run={each as never} live={live} name="n" time="t" context={null} words="">whole</LivePerson>)}<LiveRest live={live} /></>;
+    return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   read.work.mockImplementation(async () => value(false));
   const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
@@ -502,20 +509,34 @@ test("in the card, a person keeps what was sent back of them on another model, a
   expect(container.querySelector("[data-turn-flow]")).toBeNull();
 });
 
-test("in the card, work with nothing said of it yet is held, and a Task below that is done opens to the way to it", async () => {
-  const bare = { ...job("1", 1), placement: "P1", request: null }, child = { ...job("2", 1), seat: "c", asker: "o", report: { run: "R2" as never, at: at(3), receivedAt: at(3), words: "done 2", more: false, failure: null } };
-  read.work.mockImplementation(async () => ({ ...work([bare, child]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("c", "child"), task: "T2" }] }));
+test("in the card, a person done opens to their whole report only when it is cut, and a Task below that is done leads to it", async () => {
+  const bare = { ...job("1", 1), placement: "P1", request: null }, report = (n: string) => ({ run: `R${n}` as never, at: at(3), receivedAt: at(3), words: `done ${n}`, more: false, failure: null });
+  const child = { ...job("2", 1), seat: "c", asker: "o", report: report("2") }, member = { ...job("3", 1), seat: "m2", placement: "P3", report: report("3") };
+  read.work.mockImplementation(async () => ({ ...work([bare, child, member]), seats: [seat("o", "owner"), seat("m", "member"), seat("m2", "member"), { ...seat("c", "child"), task: "T2" }] }));
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
+  const followed: string[] = [];
   function Card() {
-    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs, below);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, runs, below);
     return <LiveRest live={live} />;
   }
-  const { container } = render(page(client(), <Card />));
-  await waitFor(() => expect(container.textContent).toContain("done 2"));
-  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
-  // Its report's first sentence stays where it was, above what came of it, whole now; nothing repeats it below.
-  expect(container.querySelector("[data-working-said]")?.className).not.toContain("line-clamp-1");
-  expect(container.textContent!.split("done 2")).toHaveLength(2);
-  expect(container.querySelector("[data-open-task]")?.getAttribute("data-open-task")).toBe("T2");
-  expect(container.querySelector("[data-turn-flow]")).toBeNull();
+  // The member's report is drawn two lines high where one is shown.
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.textContent === "done 3" ? 40 : 0; });
+  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 20);
+  try {
+    const { container } = render(page(client(), <Card />));
+    await waitFor(() => expect(container.textContent).toContain("done 3"));
+    const said = () => [...container.querySelectorAll<HTMLElement>("[data-working-said]")].find(each => each.textContent === "done 3")!;
+    const row = said().closest<HTMLElement>("[data-turn-seat]")!;
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    // Its report's first sentence stays where it was, whole now; nothing repeats it below.
+    expect(said().className).not.toContain("line-clamp-1");
+    expect(container.textContent!.split("done 3")).toHaveLength(2);
+    // The Task's row has nothing to open: it is the way to the Task.
+    const way = container.querySelector<HTMLElement>('[data-open-task="T2"]')!;
+    expect(way.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.click(way);
+    await waitFor(() => expect(followed).toEqual(["T2"]));
+    expect(container.querySelector("[data-turn-flow]")).toBeNull();
+  } finally { tall.mockRestore(); high.mockRestore(); }
 });
