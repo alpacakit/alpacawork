@@ -57,7 +57,6 @@ export type TraceRecords = {
   /** The root first, then every task under it: the breakdown, the waits and the findings read them all whatever the scope. */
   tasks: readonly TraceTask[]; runs: readonly TraceRun[]; requests: ReadonlyMap<string, TraceRequest>;
   answerRuns?: ReadonlyMap<string, string>;
-  placementProfiles?: ReadonlyMap<string, string>;
   valueChanges: ReadonlyMap<string, TraceValueChange>;
   deliverables: readonly AnalysisDeliverable[];
   deliveredFiles: ReadonlyMap<string, ReadonlySet<string>>;
@@ -397,8 +396,7 @@ export function marks(records: TraceRecords): AnalysisMark[] {
       else if (entry.kind === 'reported')
         result.push({ ...base, kind: 'report', log: entry.id, state: stateAfter(entry), title: entry.title, taken: decisionAt(entry)?.taken ?? null });
       else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed') {
-        const profile = entry.placementId ? records.placementProfiles?.get(entry.placementId) : undefined;
-        const { modelId: model, effort } = placedLaunchModel(entry, profile);
+        const { modelId: model, effort } = placedLaunchModel(entry);
         result.push({ ...base, kind: 'assigned', log: entry.id, role: entry.placementEffect === 'responsible' ? 'owner' : entry.placementEffect ?? null,
           model, effort, placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
       } else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });

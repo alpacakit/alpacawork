@@ -4,8 +4,8 @@ import type { TaskLog } from '@alpacawork/raw';
 import type { Selection } from '@alpacawork/contract/agent-settings';
 import { runsUnavailable } from '@alpacawork/runs';
 
-export function placedLaunchModel(entry: Pick<TaskLog, 'launchAdapter' | 'launchValues'>, profile = '') {
-  return launchModelAndEffort({ adapter: entry.launchAdapter ?? profile, values: entry.launchValues ?? {} });
+export function placedLaunchModel(entry: Pick<TaskLog, 'launchAdapter' | 'launchValues'>) {
+  return launchModelAndEffort({ adapter: entry.launchAdapter ?? null, values: entry.launchValues ?? {} });
 }
 
 export function placementLaunchValues(log: readonly TaskLog[], placementId: string): Selection {

@@ -600,9 +600,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         placed: placed ? { code: placed.code, note: placed.note ?? null } : null });
     } else if (log.reason?.placed) {
       const { code, note } = log.reason.placed;
-      const profile = log.placementId ? index.placements.get(log.placementId)?.profileKey : undefined;
       notes.push({ kind: 'placed', id: log.id, at: log.at, seat: lane.row.key, code, note: note ?? null,
-        ...placedLaunchModel(log, profile) });
+        ...placedLaunchModel(log) });
     }
   }
   for (const value of seats.values()) {

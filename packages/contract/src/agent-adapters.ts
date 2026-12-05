@@ -142,8 +142,9 @@ Object.freeze(AGENT_ADAPTERS);
 export const defaultParamKeys = (id: BuiltinAdapterId): string[] => Object.keys(AGENT_ADAPTERS[id].defaultParams);
 
 /** Display facts derived from a launch snapshot, without changing the choices sent to the agent. */
-export function launchModelAndEffort({ adapter, values }: { adapter: string; values: LaunchValues }): LaunchModel {
-  const read = Object.hasOwn(AGENT_ADAPTERS, adapter) ? AGENT_ADAPTERS[adapter as BuiltinAdapterId].readLaunchModel : undefined;
+export function launchModelAndEffort({ adapter, values }: { adapter: string | null; values: LaunchValues }): LaunchModel {
+  const read = adapter !== null && Object.hasOwn(AGENT_ADAPTERS, adapter)
+    ? AGENT_ADAPTERS[adapter as BuiltinAdapterId].readLaunchModel : undefined;
   return (read ?? selectedModel)(values);
 }
 

@@ -202,9 +202,9 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
   now = Date.now()): Promise<TraceRecords> {
   const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true);
   let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>,
-    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>, placementProfiles: Map<string, string>;
+    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>;
   try {
-    ({ family, logs, runs, requests, valueChanges, refs, answerRuns, placementProfiles } = store.read(db => {
+    ({ family, logs, runs, requests, valueChanges, refs, answerRuns } = store.read(db => {
       const family = familyOf(db, task), ids = family.map(row => row.id);
       const valueChanges = new Map<string, TraceValueChange>(), catalog = readFieldCatalog(db);
       for (const change of readValueChanges(db, { tasks: family.map(row => row.internal) })) {
@@ -217,12 +217,7 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       const internal = family.map(row => row.internal), logs = taskLogs(db, root, internal);
       const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
         .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
-      const placementIds = new Set([...logs.values()].flat().flatMap(entry =>
-        entry.launchValues && entry.placementId && !entry.launchAdapter ? [entry.placementId] : []));
-      const placementProfiles = new Map(placementIds.size === 0 ? [] : db.prepare(
-        'SELECT id, profile_key FROM placements WHERE id IN (SELECT value FROM json_each(?))')
-        .all(JSON.stringify([...placementIds])).map(row => [String(row.id), String(row.profile_key)] as const));
-      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs, placementProfiles,
+      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
         answerRuns: runsAfterAnswers(root, db, logs.values(), runs) };
     }));
   } finally { store.close(); }
@@ -243,7 +238,7 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       deliveredFiles.set(run, files);
     }
   }
-  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns, placementProfiles,
+  return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns,
     deliverables, deliveredFiles, rootState: family[0]!.state,
     activity, version: versionOf(tasks, traced, answerRuns), now };
 }
