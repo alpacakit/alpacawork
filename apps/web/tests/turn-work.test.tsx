@@ -334,6 +334,11 @@ test("a row's sender and receiver show the models and marks of their own agents"
   expect(original?.querySelector("[data-agent-name]")?.textContent).toBe("gemini-4-neon");
   expect(original?.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
   expect(original?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("agy");
+  expect(original?.getAttribute("title")).toBe("reportFeed.row.party.member gemini-4-neon(high)");
+
+  rerender(flow({ ...retried, report: { at: at(2), run: "R1" as never, words: "Checked", more: false, failure: null } }));
+  const connected = container.querySelector('[data-turn-job="1"] [data-turn-to]');
+  expect(connected?.textContent).toContain("gemini-4-neon(high)");
 });
 
 test("a worker report and a worker error show their own selections, with the owner at the time of the error as its visible recipient", () => {

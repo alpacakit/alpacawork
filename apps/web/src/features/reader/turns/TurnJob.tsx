@@ -114,8 +114,11 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
   const button = useRef<HTMLButtonElement>(null);
   const canOpen = !!more || cut;
   const shown = canOpen && open;
-  // A recipient the record names, with no seat here, is told even where the lines are drawn.
-  const toShown = !!recipient && (receiver ? receiverVisible && receiver !== sender : true);
+  const original = initialAgent && receiver && (initialAgent.agent !== receiver.agent ||
+    initialAgent.modelId !== receiver.modelId || initialAgent.effort !== receiver.effort)
+    ? { ...agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent), agent: initialAgent.agent } : undefined;
+  // Name the recipient where a line can't identify them, including a request connected to a later attempt.
+  const toShown = !!recipient && (!receiver || receiver !== sender && (receiverVisible || !!original));
   const hasTail = !!outcome || toShown;
   const preview = useCallback((node: HTMLSpanElement | null) => {
     if (node && !more && !shown) return watchCut(node, setCut);
@@ -129,11 +132,9 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
     return { word: shown && seat ? role(seat) : word, model: shown, agent: model ? seat?.agent : recorded?.by, ordinal: shown ? named?.ordinal : undefined };
   };
   const author = labelOf(sender, senderName, sender ? own(sender)?.label ?? role(sender) : from);
-  let to = toShown ? labelOf(receiver, receiverName, recipient) : undefined;
-  if (to && receiver && initialAgent) {
-    const name = agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent);
-    to = { word: role(receiver), model: modelLabel(name.full, [name]), agent: initialAgent.agent, ordinal: undefined };
-  }
+  const to = original && receiver ? { word: role(receiver), model: modelLabel(original.full, [original]), agent: original.agent, ordinal: undefined }
+    : labelOf(receiver, receiverName, recipient);
+  const toText = [to.word, to.model?.full, to.ordinal].filter(part => part !== undefined).join(" ");
   const lead = <>
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>
@@ -164,7 +165,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
         : <div className={trigger}>{lead}</div>}
       {hasTail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-soft">
         {outcome}
-        {to && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1 whitespace-nowrap">
+        {toShown && <span data-turn-to title={toText} className="flex max-w-full flex-none items-center gap-1 whitespace-nowrap">
           {/* History's arrow, drawn: the glyph → stands below the words' middle. */}
           <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" /><span className="sr-only">→ </span>
           {receiver && <SeatMark role={receiver.role} />}
@@ -172,7 +173,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
           <DetailAgent {...to} className="ms-0.5" />
         </span>}
       </div>}
-      {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {recipient}</span>}
+      {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {toText}</span>}
       {action}
     </div>
     {canOpen && <DisclosureBody release open={shown} swap={arrival} className="mr-0 overflow-clip pr-0">
