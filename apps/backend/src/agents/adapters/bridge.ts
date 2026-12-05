@@ -56,21 +56,23 @@ export function bridgeContext(value: unknown): ContextUpdate | null {
   const parsed = contextUpdateSchema.safeParse(row.context);
   return parsed.success ? parsed.data : null;
 }
-function bridgeModelOutput(value: unknown): ModelOutputEvent | null {
+function bridgeModelOutput(value: unknown, followsTools: boolean): ModelOutputEvent | null {
   const row = object(value);
   if (row.type === 'turn.started') return { kind: 'turn_started' };
   if (row.type === 'turn.completed' || row.type === 'turn.failed') return { kind: 'turn_ended' };
   if (row.type !== 'model.output') return null;
   const parsed = bridgeModelOutputSchema.safeParse(row);
-  return parsed.success ? { kind: 'call', tokens: parsed.data.tokens } : null;
+  return parsed.success ? { kind: 'call', tokens: parsed.data.tokens, followsTools } : null;
 }
 /** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
   // These bridges report every tool call's start as it begins and its end, so a failed turn shows whether one was left
   // unfinished: Codex and Antigravity as items, Copilot, Pi and Grok as tool events. OpenCode reports a tool only once done.
   const toolEvents = id === 'codex' || id === 'agy' ? 'item' : id === 'copilot' || id === 'pi' || id === 'grok' ? 'tool' : null;
+  // Codex and OpenCode say a call's output count after the call's tools have run, so a tool that just ended is the call's own.
+  const countsFollowTools = id === 'codex' || id === 'opencode';
   return {
-    input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => bridgeModelOutput,
+    input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
     skillCatalogContext: input => catalogContext(id, input),
     earlySession(invocation, folder) {
