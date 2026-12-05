@@ -305,12 +305,11 @@
   --color-diff-del-word: var(--diff-del-word);
   --color-diff-add-number: color-mix(in oklab, var(--diff-add) 55%, var(--diff-add-word));
   --color-diff-del-number: color-mix(in oklab, var(--diff-del) 55%, var(--diff-del-word));
-  /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. A surface
-     still lifting (the answered card on its way to its chip) says how far with --lift, 0 to 1; one at rest is 1. */
+  /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. */
   --shadow-*: initial;
   --inset-shadow-*: initial;
   --drop-shadow-*: initial;
-  --shadow-float: 0 2px 6px 2px color-mix(in oklab, var(--shade) calc(var(--lift, 1) * 100%), transparent);
+  --shadow-float: 0 2px 6px 2px var(--shade);
   /* Over another colour, mixed where it is drawn, so a held row's grey turn (below) reaches them too. */
   --color-dim: color-mix(in oklab, var(--scrim) 20%, transparent);
   --color-dim-dialog: color-mix(in oklab, var(--scrim) 33%, transparent);
