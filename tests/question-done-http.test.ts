@@ -125,12 +125,12 @@ test('authorization reads question history only for the report target, never unr
   });
 });
 
-test('question completion retains the open sent Request guard before unfinished children', async t => {
+test('question completion retains the open sent Request guard before unfinished children, naming the child', async t => {
   const f = await taskFlow(t), parent = await f.task('Waiting for child'), seat = await f.work(parent);
   const child = await f.task('Requested child', { parentId: parent.id }); await f.request(child, seat);
   const question = await f.ask(seat, 'user'); f.end(seat);
   await assert.rejects(f.person(parent.id, 'done'), (error: any) =>
-    error.reason?.kind === 'has_open_requests_finish_after_their_returns');
+    error.reason?.kind === 'has_open_requests_finish_after_their_returns' && error.reason.tasks === child.id);
   assert.equal((await f.get(parent.id)).meta.baseState, 'doing');
   assert.deepEqual(openQuestions((await f.get(parent.id)).meta.log).map(row => row.id), [question]);
 });

@@ -355,7 +355,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('unfinished_tasks_below_make_them_done_or_stopped_first'), taskId: z.string(), issueTasks: z.string() }).strict(),
   z.object({ kind: z.literal('nothing_unfinished_goes_below_finished_task'), task: z.string(), state: z.string() }).strict(),
   z.object({ kind: z.literal('has_open_questions_withdraw_them_before_finishing'), taskId: z.string(), ids: z.string() }).strict(),
-  z.object({ kind: z.literal('has_open_requests_finish_after_their_returns'), taskId: z.string(), count: z.string() }).strict(),
+  z.object({ kind: z.literal('has_open_requests_finish_after_their_returns'), taskId: z.string(), count: z.string(), tasks: z.string() }).strict(),
   z.object({ kind: z.literal('returns_not_taken_yet_finish_after_taking_them'), count: z.string(), taskId: z.string() }).strict(),
   z.object({ kind: z.literal('runs_on_or_below_unfinished'), taskId: z.string(), ids: z.string() }).strict(),
   z.object({ kind: z.literal('path_must_absolute_path') }).strict(),

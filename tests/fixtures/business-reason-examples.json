@@ -1571,9 +1571,10 @@
     "reason": {
       "kind": "has_open_requests_finish_after_their_returns",
       "taskId": "FACT_taskId",
-      "count": "FACT_count"
+      "count": "FACT_count",
+      "tasks": "FACT_tasks"
     },
-    "en": "FACT_taskId still has open requests (FACT_count). Receive their replies before finishing"
+    "en": "The AI on FACT_taskId is waiting for replies to work it requested (FACT_count pending: FACT_tasks). Wait for the work to finish, or mark a subtask Done or Stopped. If a subtask is on hold, you can also take it off hold and wait for it to finish"
   },
   {
     "reason": {
@@ -1581,7 +1582,7 @@
       "count": "FACT_count",
       "taskId": "FACT_taskId"
     },
-    "en": "Replies to FACT_taskId not yet received: FACT_count. Receive them before finishing"
+    "en": "The AI on FACT_taskId hasn't yet received the replies that arrived (FACT_count pending). If this task is on hold, take it off hold first. Wait a moment for the AI to receive them automatically, then try marking it Done again"
   },
   {
     "reason": {

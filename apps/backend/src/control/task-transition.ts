@@ -152,7 +152,7 @@ type DocumentChange = {
 /** What caused a linked state change: when (a Run's start or end time, for its boundary) and whose record it was. */
 type Cause = { id: string; at: string; actor: TaskActor };
 type BelowChange = { taskId: string; kind: 'none' | 'state' | 'values' | 'created' | 'restored' } | { taskId: string; kind: 'moved'; formerParentId: string };
-type FinishRefusal = { questions: string[]; requests: number; undelivered: number; unfinished: string[]; runs: string[] };
+type FinishRefusal = { questions: string[]; requests: number; requestTasks: string[]; undelivered: number; unfinished: string[]; runs: string[] };
 type OwnerRunBoundary = { runState: 'running' | 'succeeded' | 'failed' | 'cancelled'; started: boolean; endedByReport: boolean; openQuestionAtEnd: boolean; awaitingAtEnd: boolean; responsibleAtEnd: boolean; baseState: TaskBaseState };
 
 /** A Task's next document in one write, with what its record changes besides the log. */
@@ -504,12 +504,14 @@ function finishable(read: ReadPoint, task: ControlTask, runId: RunId | null): vo
   const questionTasks = questionSnapshot(read.tasks);
   const questions = [...questionTasks.values()].flatMap(node => openQuestions(node.log).filter(q =>
     (node.id !== task.id && q.askedTo === task.id) && questionApplicable(node.id, q, questionTasks)).map(q => q.id));
-  const requests = read.openRequests(task.id).length, undelivered = read.unreceived(task.id, runId ?? undefined);
+  const open = read.openRequests(task.id), requests = open.length, undelivered = read.unreceived(task.id, runId ?? undefined);
+  // Where the open Requests went: a held child never replies, so the refusal names it rather than only counting.
+  const requestTasks = [...new Set(open.map(request => request.taskId))];
   const unfinished = below.filter(item => !terminal(read.task(item.id).meta.baseState)).map(item => item.id);
   const runs = [...read.unfinishedRuns([task.id, ...below.map(item => item.id)], runId ?? undefined)];
   const decision = evaluate(TASK_POLICY.finish, { known: true, questions: questions.length, requests, undelivered,
     unfinishedBelow: unfinished.length, otherRuns: runs.length, needsReview: false, reviewFresh: true, reviewRunEnded: true });
-  if (decision.kind === 'reject') throw finishProblem(task.id, decision.code, { questions, requests, undelivered, unfinished, runs });
+  if (decision.kind === 'reject') throw finishProblem(task.id, decision.code, { questions, requests, requestTasks, undelivered, unfinished, runs });
 }
 /** A report's or a decision's record, under the operation's ID and words, with the state it leads to. */
 function report(task: ControlTask, meta: ControlMetadata, transition: Transition, ruleId: string): void {
@@ -605,8 +607,8 @@ function finishProblem(taskId: string, code: string, facts: FinishRefusal): Prob
   switch (code) {
     case 'open_question': return new Problem(PROBLEM_CODE.conflict, `${taskId} has open questions (${facts.questions.join(', ')}): withdraw them before finishing`, { questions: facts.questions },
       { reason: { kind: 'has_open_questions_withdraw_them_before_finishing', taskId: String(taskId), ids: String(facts.questions.join(', ')) } });
-    case 'open_request': return new Problem(PROBLEM_CODE.conflict, `${taskId} has ${facts.requests} open Requests: finish after their returns`, { requests: facts.requests },
-      { reason: { kind: 'has_open_requests_finish_after_their_returns', taskId: String(taskId), count: String(facts.requests) } });
+    case 'open_request': return new Problem(PROBLEM_CODE.conflict, `${taskId} has ${facts.requests} open Requests to ${facts.requestTasks.join(', ')}: finish after their returns`, { requests: facts.requests, tasks: facts.requestTasks },
+      { reason: { kind: 'has_open_requests_finish_after_their_returns', taskId: String(taskId), count: String(facts.requests), tasks: facts.requestTasks.join(', ') } });
     case 'undelivered_result': return new Problem(PROBLEM_CODE.conflict, `${facts.undelivered} returns to ${taskId} are not taken yet: finish after taking them`, { returns: facts.undelivered },
       { reason: { kind: 'returns_not_taken_yet_finish_after_taking_them', count: String(facts.undelivered), taskId: String(taskId) } });
     case 'unfinished_below': return branchProblem(taskId, { kind: 'below', tasks: facts.unfinished });
