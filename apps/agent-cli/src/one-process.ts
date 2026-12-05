@@ -8,9 +8,13 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
-/** What a turn's failure says: its own reason, and why alpacawork stopped reading its output when that is another reason. */
+/**
+ * A turn's failure: why reading its output stopped, then what the agent itself reported. The stored message keeps its
+ * first RUN_FAILURE_MESSAGE_LIMIT characters, so the reason comes first; the agent's words fill the rest and are cut
+ * where they no longer fit.
+ */
 const failureWithBrokenOutput = (failure: string, broken: string): string =>
-  failure === broken ? failure : `${failure} (its output could not be read: ${broken})`;
+  failure === broken ? failure : `Could not read the agent's output: ${broken}. ${failure}`;
 
 /** What one process is for: an instruction's turn, or compacting the conversation before one, which is no turn. */
 export type Purpose = { kind: 'instruction'; input: Instruction }

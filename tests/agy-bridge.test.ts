@@ -3,6 +3,7 @@ import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/reg
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { RUN_FILES } from '@alpacawork/contract/run';
+import { RUN_FAILURE_MESSAGE_LIMIT } from '@alpacawork/contract/run-failure';
 import { AGENT_CHECK_MS } from '@alpacawork/contract';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,6 +78,8 @@ test('Antigravity keeps a failed tool step and an unknown step state from stoppi
     const events = h.events();
     assert.equal(events.some(event => event.type === 'turn.failed'), false, prompt);
     assert.equal(events.some(event => event.type === 'turn.completed'), true, prompt);
+    // A tool first seen in an unknown state is still a started call, so a failed turn cannot count its tools settled.
+    assert.equal(events.filter(event => event.type === 'item.started' && event.item?.id === 'agy-1').length, 1, prompt);
     const completed = events.filter(event => event.type === 'item.completed' && event.item?.id === 'agy-1');
     if (failed) {
       assert.deepEqual(completed.map(event => [event.item.status, event.item.error]),
@@ -148,6 +151,20 @@ test('Antigravity hands over a spent quota as a usage limit and any other failur
       assert.match(message, /incomplete JSON line/);
     }
   }
+});
+
+test('Antigravity keeps why its output was cut off inside the stored failure message', async t => {
+  // The agent's own failure is longer than the stored limit: the reason must not be cut away with its tail.
+  const h = setup(t);
+  h.send('one', 'long-broken');
+  h.child.stdin.end();
+  const exit = { code: await h.exited, signal: null };
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  const observed = AGENT_RUNTIME_ADAPTERS.agy.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
+  const message = observed.failure?.message ?? '';
+  assert.ok(message.length <= RUN_FAILURE_MESSAGE_LIMIT, `${message.length}`);
+  assert.match(message, /incomplete JSON line/);
+  assert.match(message, /Synthetic backend failure/);
 });
 
 test('Antigravity reads the quota of its Gemini models and the account its log names, without a turn', t => {

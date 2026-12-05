@@ -82,10 +82,15 @@ if (text === 'auth') {
         error: { type: 'TOOL_ERROR', message: 'file does not exist' } } });
     }
     if (text === 'unknown-step-state') {
-      const tool_info = { name: 'read_file', parameters: {} };
-      step(start + 1, 'tool', 'ACTIVE', { tool_info });
-      // A state this adapter has not seen yet: the step stays unfinished and the turn goes on.
-      step(start + 1, 'tool', 'CANCELED', { tool_info });
+      // First seen in a state this adapter does not know: still a started tool, never a completed one.
+      step(start + 1, 'tool', 'CANCELED', { tool_info: { name: 'read_file', parameters: {} } });
+    }
+    if (text === 'long-broken') {
+      // The agent's own failure fills the stored message; the reason must still survive its limit.
+      emit({ event: 'result', result: { conversation_id: session, status: 'ERROR',
+        error: 'Synthetic backend failure. '.repeat(100) } });
+      process.stdout.write('{"event":');
+      process.exit(3);
     }
     step(start + 2, 'agent_response', 'DONE', { usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens: 4 } });
     const checkpoint = { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } };
