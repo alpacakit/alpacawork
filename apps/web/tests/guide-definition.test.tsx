@@ -33,6 +33,29 @@ test("opening the task releases the row instruction, even if its row has already
   expect(advanceGuide(facts({ ...rows, stage: before.next, reading: true, open: "question" })).entry?.id).toBe("detail");
 });
 
+test("waiting instructions keep their position and point back to a completed action", () => {
+  // Both opening a row early and following its instruction give the person a way back.
+  const opened = step("open-row", { working: 1, reading: true }).next;
+  if (opened.stage === "done") throw Error("guide ended before the detail explanation");
+  const closed = advanceGuide(facts({ stage: opened, questions: 1 }));
+  expect([closed.entry?.id, closed.again, closed.next]).toEqual(["open-row", true, opened]);
+  expect(advanceGuide(facts({ stage: opened, questions: 1, reading: true })).entry?.id).toBe("detail");
+
+  const working = { ...turn, cursor: "question", seen: ["received", "working"] };
+  const answered = advanceGuide(facts({ stage: working, questions: 1, open: "question" }), "answer").next;
+  if (answered.stage === "done") throw Error("guide ended while answering");
+  for (const [change, reminder] of [
+    [{ questions: 1 }, "question"], [{ busy: true }, "received"], [{ working: 1 }, "working"],
+  ] as const) {
+    const waiting = advanceGuide(facts({ stage: answered, ...change }));
+    expect([waiting.entry?.id, waiting.again, waiting.next]).toEqual([reminder, true, answered]);
+  }
+
+  const draft = step("send", { drafting: true }).next;
+  if (draft.stage === "done") throw Error("guide ended before sending");
+  expect(advanceGuide(facts({ stage: draft })).entry?.id).toBe("send");
+});
+
 test("a draft entered while reading the detail cannot preempt the answer explanation", () => {
   const choice = { open: "question", questions: 1, drafting: true, reading: true } as const;
   expect(step("detail", choice).entry?.id).toBe("detail");

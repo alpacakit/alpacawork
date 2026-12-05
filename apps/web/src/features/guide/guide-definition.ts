@@ -113,7 +113,7 @@ export type GuideFacts = {
  */
 export type GuideRole = "coordinator" | "owner" | "sent";
 
-/** Where a step belongs in the order steps are chosen in (see the top). */
+/** The part of a walkthrough that a step belongs to. The table itself sets presentation order. */
 export type GuidePhase = "task" | "close" | "phone";
 
 /** The kinds of screen with a guide of their own: a computer's (a wide screen), and a phone's (a narrow one, touched). */
@@ -147,17 +147,19 @@ export type GuideRead = "push";
 export type GuideEntry = {
   id: string;
   phase: GuidePhase;
+  /** The head can be shown now. Otherwise it stays pending. */
   when: (facts: GuideFacts) => boolean;
   part?: GuidePart;
   clear?: readonly GuidePart[];
   side?: GuideSide;
   align?: GuideAlign;
   turn?: boolean;
-  /** The action is already complete, or this branch cannot apply to this task. */
+  /** The person performed this action, even if they did it before its explanation. */
+  completed?: (facts: GuideFacts) => boolean;
+  /** This branch no longer applies. Skipping it never unlocks a reminder. */
   past?: (facts: GuideFacts) => boolean;
-  /** Familiar instructions while waiting for another turn, after their first presentation. */
+  /** When this completed instruction can help the person return to the pending one. */
   repeatWhen?: (facts: GuideFacts) => boolean;
-  reminders?: boolean;
   /** A goal reached while this step is active. If already reached on arrival, offer Got it. */
   goal?: (facts: GuideFacts) => boolean;
   next?: boolean;
@@ -205,30 +207,31 @@ const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 
 /** First-time presentation order. Only a completed action or an inapplicable branch can release a waiting step. */
 export const GUIDE: readonly GuideEntry[] = [
   { id: "send", phase: "task", part: "input", ...AT_INPUT, align: "end",
-    past: f => f.drafting || f.sent || existingWork(f), when: f => !f.drafting && !f.sent,
+    completed: f => f.drafting || f.sent, past: existingWork,
+    repeatWhen: f => f.stage.stage === "started" && !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
     action: { label: t => t("tree:guide.tryExample"), run: t => exampleInDraft(t("tree:guide.example")) },
     say: t => t("tree:guide.say.send") },
-  { id: "send-ready", phase: "task", part: "send", clear: ["words", "overInput", "panel"], side: "right", past: f => f.sent || (existingWork(f) && !f.drafting), repeatWhen: f => f.drafting, when: f => f.drafting,
+  { id: "send-ready", phase: "task", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: t => t("tree:guide.say.sendReady"), again: t => t("tree:guide.say.sendReady") },
   { id: "received", phase: "task", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy && !f.soon, when: f => (f.sent || f.busy || f.talked) && !f.soon, roles: "sent",
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
   { id: "working", phase: "task", part: "workingRow", side: "bottom", next: true, repeatWhen: f => f.working > 0 && !f.busy && !f.questions && !f.results, when: hasRow, roles: "owner",
     say: t => t("tree:guide.say.working", { section: turnSection(t) }), again: t => t("tree:guide.again.working", { section: turnSection(t) }) },
-  { id: "open-row", phase: "task", part: "workingRow", side: "bottom", past: f => f.reading, when: hasRow,
+  { id: "open-row", phase: "task", part: "workingRow", side: "bottom", completed: f => f.reading, repeatWhen: f => f.stage.stage === "started" && hasRow(f) && !f.reading && !f.busy, when: hasRow,
     say: t => t("tree:guide.say.openRow") },
   { id: "detail", phase: "task", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading,
     say: t => t("tree:guide.say.detail") },
   { id: "stop", phase: "task", part: "taskState", side: "top", align: "end", next: true,
     past: f => f.stage.stage === "turn" || f.questions > 0 || f.results > 0, when: f => f.open === "working",
     say: t => t("tree:guide.say.stop", { stop: t("forms:reportForm.stopTitle") }) },
-  { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", reminders: true, repeatWhen: f => f.questions > 0 && f.open !== "question", past: f => f.open === "question" || reportInstead(f), when: f => f.questions > 0,
+  { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detailOver", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
   { id: "send-answer", phase: "task", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
-    repeatWhen: f => openTurn(f, "question") && f.drafting, past: f => reportInstead(f) || (f.busy && !f.drafting && f.open !== "question"), when: f => openTurn(f, "question") && f.drafting, roles: "sent",
+    repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead, completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
-  { id: "result", phase: "task", turn: true, part: "resultRow", side: "bottom", reminders: true, repeatWhen: f => f.results > 0 && f.open !== "result", past: f => f.open === "result", when: f => f.results > 0,
+  { id: "result", phase: "task", turn: true, part: "resultRow", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "more", phase: "task", turn: true, part: "input", ...OVER_INPUT,
     goal: f => f.drafting, when: f => openTurn(f, "result"),
@@ -237,7 +240,7 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: "label", phase: "task", turn: true, part: "label", ...OVER_INPUT,
     past: f => f.open === "result" && !f.labelled || f.busy && !f.drafting, when: f => f.open === "result" && f.drafting && f.labelled,
     say: t => t("tree:guide.say.label") },
-  { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", reminders: true, repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
+  { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept", { finish: finish(t) }), again: t => t("tree:guide.again.accept", { finish: finish(t) }) },
   { id: "conversation", phase: "close", part: "conversation", ...AT_CONVERSATION, next: true, past: f => !f.talked, when: f => f.talked,
     say: t => t("tree:guide.say.conversation", { clear: t("ui:coordinatorCard.clear") }) },
@@ -263,7 +266,7 @@ export const GUIDE: readonly GuideEntry[] = [
  * computer's always has some until it is over).
  */
 export const stepsLeft = (screen: GuideScreen, seen: readonly string[]) =>
-  GUIDE.filter(entry => SCREENS[screen].phases.includes(entry.phase) && (!seen.includes(entry.id) || !!entry.again));
+  GUIDE.filter(entry => SCREENS[screen].phases.includes(entry.phase) && (!seen.includes(entry.id) || !!entry.repeatWhen));
 
 /**
  * Whether a screen's guide, as `stage` stores it, still has a step left that reads `read` (stepsLeft): asked again just
@@ -289,10 +292,11 @@ export function advanceGuide(f: GuideFacts, presented: string | null = null): Gu
     const step = steps[index]!;
     if (seen.has(step.id) || (close && step.phase !== "close")) continue;
     if (step.phase === "close" && (!close || f.drafting)) break;
-    if (step.past?.(f)) {
-      if (stage.active === step.id && !step.next) seen.add(step.id);
+    if (step.completed?.(f)) {
+      seen.add(step.id);
       continue;
     }
+    if (step.past?.(f)) continue;
     const goal = !!step.goal?.(f);
     if (goal && stage.active === step.id) {
       seen.add(step.id);
@@ -303,7 +307,7 @@ export function advanceGuide(f: GuideFacts, presented: string | null = null): Gu
     const active = engaged ? step.id : undefined;
     const next = progressAt(stage, step, active, [...seen]);
     if (ready) return { entry: step, again: false, acknowledge: goal, next };
-    const prior = step.reminders ? reminder(index) : null;
+    const prior = reminder(index);
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
   if (close && index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
