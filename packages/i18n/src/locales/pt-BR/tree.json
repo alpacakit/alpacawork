@@ -43,7 +43,7 @@
       "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Abra esta linha para ver.",
       "received": "<b>A IA da recepção (o coordenador)</b> recebeu o pedido: é com ela que você conversa aqui. Se for um trabalho, ela o transforma em uma tarefa e a passa a uma IA que cuida dela (o responsável).",
       "result": "<b>Chegou um relatório.</b> Quer dizer que a IA responsável terminou o trabalho. Abra esta linha para ver.",
-      "send": "Este é o único campo de mensagem. <b>Escreva aqui todos os pedidos e instruções.</b> Quem recebe é a IA da recepção (o coordenador).",
+      "send": "Este é o único campo de mensagem; todos os pedidos e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
       "sendAgain": "Escreva aqui <b>o que você quer que seja feito</b> e envie.",
       "sendAnswer": "Use este botão para <b>enviar sua resposta para o coordenador.</b>",
       "sendReady": "Envie com este botão.",

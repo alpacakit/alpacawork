@@ -68,7 +68,7 @@
     "failed": "Não foi possível concluir a configuração inicial. Tente novamente.",
     "finish": "Concluir configuração",
     "gone": "O projeto criado durante a configuração inicial não existe mais. Conclua a configuração e depois crie um projeto pelo menu de projetos.",
-    "lead": "Um projeto reúne a pasta em que a IA trabalha e as regras para trabalhar nela (a política do projeto).",
+    "lead": "Um projeto reúne suas tarefas. Você pode filtrar as tarefas por projeto e escrever instruções só para ele na política do projeto. Você pode alterar ou excluir o projeto depois.",
     "policyNote": "Escreva aqui as regras deste projeto. Pode deixar em branco.",
     "reread": "Carregar dados atuais",
     "title": "Primeiro projeto"
@@ -127,7 +127,7 @@
     },
     "skip": "Continuar sem instalar",
     "title": "Skills para instalar",
-    "where": "Local de instalação: {{place}}. Elas também valem quando você usa o Claude Code fora do alpacawork."
+    "where": "As skills são instaladas em {{place}} e também valem quando você usa o Claude Code, o Codex ou outros agentes fora do alpacawork."
   },
   "steps": {
     "agents": "Agentes",

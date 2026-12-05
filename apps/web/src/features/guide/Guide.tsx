@@ -511,7 +511,12 @@ function BalloonBody({ screen, entry, facts, again, placed }: { screen: GuideScr
     {entry.picture === "phone-swipe" && !again && <PhoneSwipePicture />}
     {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
     {(next || entry.action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {entry.action && <Button variant="outline" data-guide-action className="pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15"
+      {/* The balloon's own words colour on a tint of it, so the words stand out from the balloon in either theme; a lone
+          action (no "Next" beside it) is the step's one thing to do, so its edge is full and its words heavier. */}
+      {entry.action && <Button variant="outline" data-guide-action
+        className={cn("pointer-events-auto text-bg", next
+          ? "border-bg/40 bg-transparent hover:bg-bg/15"
+          : "border-bg bg-bg/10 font-semibold hover:bg-bg/20")}
         onClick={() => { read(); entry.action!.run(t as TFunction); }}>{entry.action.label(t as TFunction)}</Button>}
       {next && <Button variant="outline" data-guide-next className="pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15" onClick={read}>{t("guide.next")}</Button>}
     </div>}

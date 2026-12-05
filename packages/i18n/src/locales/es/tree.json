@@ -43,7 +43,7 @@
       "question": "<b>Te toca.</b> La IA asignada tiene una pregunta. Pulsa esta fila para abrirla.",
       "received": "<b>La IA de recepción (el coordinador)</b> lo recibió: es con quien hablas aquí. Si es un trabajo, lo convierte en una tarea y se la pasa a una IA que se encarga de ella (el responsable).",
       "result": "<b>Llegó un informe.</b> Significa que la IA asignada terminó su trabajo. Pulsa esta fila para abrirlo.",
-      "send": "Este es el único cuadro de texto. <b>Todas las peticiones e instrucciones se escriben aquí.</b> Las recibe la IA de recepción (el coordinador).",
+      "send": "Este es el único cuadro de texto; todas las peticiones e instrucciones van desde aquí a la IA de recepción (el coordinador). <b>Primero, pulsa el botón de abajo para insertar un prompt de demostración y envíalo para probar el recorrido.</b>",
       "sendAgain": "Escribe aquí <b>lo que quieres que se haga</b> y envíalo.",
       "sendAnswer": "Pulsa este botón para <b>enviar tu respuesta al coordinador.</b>",
       "sendReady": "Envíalo con este botón.",
