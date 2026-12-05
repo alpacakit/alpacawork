@@ -1515,10 +1515,10 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
-  expect(rows[2]!.textContent).toContain("owner's break");
+  expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation starts again from the task's records (what its Context tab shows)"));
+  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {

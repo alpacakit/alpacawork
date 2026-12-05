@@ -3,11 +3,11 @@
     "menu": "Menú",
     "settings": "Configuración",
     "settingsUpdate": {
-      "attention": "Configuración — la actualización requiere atención",
-      "available": "Configuración — {{version}} está disponible",
-      "busy": "Configuración — actualizando",
-      "done": "Configuración — recarga para usar la nueva versión",
-      "failed": "Configuración — la actualización falló"
+      "attention": "Configuración (la actualización requiere atención)",
+      "available": "Configuración ({{version}} disponible)",
+      "busy": "Configuración (actualizando)",
+      "done": "Configuración (recarga para usar la nueva versión)",
+      "failed": "Configuración (la actualización falló)"
     }
   },
   "documentTitle": {
@@ -36,12 +36,12 @@
     "readAgo_many": "Actualizado hace {{count}} min",
     "readAgo_other": "Actualizado hace {{count}} min",
     "readNow": "Actualizado ahora",
-    "refresh": "Leer de nuevo ahora",
-    "refreshFailed": "No se pudieron leer de nuevo los límites de uso de la IA",
-    "refreshing": "Leyendo…",
+    "refresh": "Actualizar ahora",
+    "refreshFailed": "No se pudieron actualizar los límites de uso de la IA",
+    "refreshing": "Actualizando…",
     "reset": {
       "at": "Se restablece el {{when}}",
-      "done": "Restablecido · aún no se ha leído el nuevo uso",
+      "done": "Restablecido (aún no se ha leído el nuevo uso)",
       "inHours": "Se restablece en {{hours}} h {{minutes}} min",
       "inMinutes_one": "Se restablece en {{count}} min",
       "inMinutes_many": "Se restablece en {{count}} min",
@@ -55,7 +55,7 @@
     "stoppedUntilTimeShort": "Hasta las {{when}}",
     "title": "Límites de uso de la IA",
     "unavailable": "No se pudo leer. Comprueba el inicio de sesión",
-    "unsupported": "No da sus límites",
+    "unsupported": "No se pueden obtener los límites",
     "window": {
       "allModels": "{{period}} (todos)",
       "hours_one": "{{count}} hora",

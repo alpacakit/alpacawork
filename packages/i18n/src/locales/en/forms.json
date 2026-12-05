@@ -5,7 +5,7 @@
     },
     "none": "None",
     "problem": {
-      "invalid_value": "The previous {{row}}, {{previous}}, is no longer offered. Choose again",
+      "invalid_value": "The previous {{row}}, {{previous}}, is no longer available. Choose again",
       "null_required": "{{row}} can no longer be None. Choose a value",
       "removed": "{{row}} (previously {{previous}}) was removed from the settings, so this conversation can't be continued. {{next}}",
       "unused": "{{row}} (previously {{previous}}) is no longer used by the launch options, so this conversation can't be continued. {{next}}"
@@ -37,7 +37,7 @@
     "name": "New folder name",
     "offered": "Suggested folders",
     "openExisting": "Open that folder",
-    "path": "Where you are",
+    "path": "Current path",
     "placeholder": "Folder name",
     "problem": {
       "dots": "A name cannot be \".\" or \"..\".",
@@ -46,7 +46,7 @@
       "taken": "A folder with this name already exists."
     },
     "reading": "Loading…",
-    "truncated": "Showing the first {{limit}}. Type a name in the field to narrow them.",
+    "truncated": "Showing the first {{limit}}. Type a name in the field to filter the list.",
     "up": "Up",
     "use": "Use this folder"
   },
@@ -89,7 +89,7 @@
     "reportDescription": "Description in History",
     "reportDescriptionHint": "Details and images in Markdown",
     "reportTitle": "Title in History",
-    "reportTitleHint": "The point of the report, in one line",
+    "reportTitleHint": "One-line summary of the report",
     "restoreChoice": "Take off hold (state: {{state}})",
     "restoreDescription": "If results or answers arrived during the hold, work continues with them.",
     "restoreTitle": "Off hold",
@@ -125,7 +125,7 @@
     "checkWhich": "Couldn't confirm the result of “{{subject}}”",
     "conflict": "Nothing was saved. Review the latest content before continuing.",
     "operationUnconfirmed": "Couldn't confirm the result. Sending again reuses the same ID: if it hasn't arrived, it runs now; an operation already received won't run twice.",
-    "readLatest": "Read the latest",
+    "readLatest": "Load the latest",
     "unconfirmed": "Couldn't confirm whether it was sent. Resending is paused to prevent duplicates. Close with your input kept, then check the latest content or run records.",
     "unproven": "Sending it again could run it twice, so it won't be sent. Copy what you need and continue in a new tab."
   },

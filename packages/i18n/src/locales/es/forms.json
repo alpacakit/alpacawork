@@ -1,7 +1,7 @@
 {
   "agentPicker": {
     "next": {
-      "anew": "Se necesita una conversación nueva"
+      "anew": "Inicia una conversación nueva"
     },
     "none": "Ninguno",
     "problem": {
@@ -13,7 +13,7 @@
   },
   "draft": {
     "checking": "Comprobando…",
-    "closeKeep": "Cerrar · conservar borrador",
+    "closeKeep": "Cerrar y conservar borrador",
     "discard": "Descartar borrador",
     "discardConfirm": "¿Descartar este borrador? No se puede deshacer.",
     "reviewLatest": "Revisar la versión más reciente y seguir editando",
@@ -21,7 +21,7 @@
     "storageUnavailable": "El almacenamiento de borradores no está disponible. El envío está en pausa para evitar duplicados. Mantén esta página abierta y copia tu borrador."
   },
   "folderInput": {
-    "cancel": "Cancelar la carpeta nueva",
+    "cancel": "Cancelar la creación de la carpeta",
     "choose": "Elegir",
     "chooseHere": "Elegir aquí",
     "chooserTitle": "Elegir la carpeta de trabajo",
@@ -58,7 +58,7 @@
   },
   "moveForm": {
     "adopt": "Usar la versión más reciente y elegir de nuevo",
-    "changedElsewhere": "La tarea superior cambió en otro lugar después de abrirse este formulario (entonces: {{opened}}, ahora: {{current}}). Si la mueves ahora, se rechazará.",
+    "changedElsewhere": "La tarea superior cambió en otro lugar después de abrir este formulario (entonces: {{opened}}, ahora: {{current}}). Así no se puede mover.",
     "note": "La tarea conserva su ID, su carpeta y sus ejecuciones; el trabajo en ejecución no se detiene y, a partir de ahora, sus informes van a la nueva tarea superior",
     "parent": "Nueva tarea superior",
     "refused": "No se movió: la tarea cambió en otro lugar (tarea superior entonces: {{opened}}, ahora: {{current}}). Tu elección se conserva.",
@@ -130,6 +130,6 @@
     "unproven": "Reenviarlo podría ejecutarlo dos veces, así que no se enviará. Copia lo que necesites y continúa en una pestaña nueva."
   },
   "writeResult": {
-    "confirmed": "{{subject}}: se confirmó que la operación se completó."
+    "confirmed": "{{subject}}: la operación ya se completó."
   }
 }

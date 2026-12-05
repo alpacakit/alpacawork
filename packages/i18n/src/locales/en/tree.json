@@ -2,7 +2,7 @@
   "awaitedCount": "{{word}} ({{count}})",
   "guide": {
     "again": {
-      "accept": "<b>A report came.</b> If you are happy with it, finish the task with “{{finish}}”.",
+      "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with “{{finish}}”.",
       "answer": "The AI carried on and has a question for you. Answer it as before.",
       "question": "<b>The AI on the task has a question for you.</b> Press this row to open it.",
       "received": "The front-desk AI has it, and is passing it to the AI on the task.",
@@ -32,19 +32,19 @@
       "direct": "The front-desk AI answers short questions right here. <b>Ask for a job, like “make …”, and it becomes a task in the list.</b> The front-desk AI decides which it is.",
       "label": "This label tells the AI <b>which task or project you mean</b>. Without it, the AI works it out from the conversation. Try removing it and sending your request.",
       "more": "Once you have looked over the report, <b>you can keep asking.</b> Try having it make one more version to compare.",
-      "phone": "<b>We also recommend using it from your phone.</b> You can send instructions from anywhere, and answer a question by picking a choice and swiping. The steps are in {{settings}} under “{{apps}}”.",
+      "phone": "<b>We also recommend using it from your phone.</b> You can send instructions from anywhere, and answer a question by picking an option and swiping. The steps are in {{settings}} under “{{apps}}”.",
       "phoneGrip": "Drag the handle up or down to change the height.",
       "phoneNotify": "Notifications are off on this phone. Turn them on to be notified when a question or a report arrives.",
       "phoneQuestion": "Choose an answer, then swipe right to send it, or left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "phoneResult": "Swipe right for “{{finish}}”, left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
-      "received": "<b>The front-desk AI (the coordinator)</b> has it: it is the one you talk to here. When it is a job, it turns it into a task and passes it to an AI to own it (the owner).",
-      "result": "<b>A report came.</b> It means the AI on the task has finished its work. Press this row to open it.",
+      "received": "<b>The front-desk AI (the coordinator)</b> received it. It's the AI you talk to here. When it's a job, it turns it into a task and hands it to the AI that will own it (the owner).",
+      "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
       "send": "This is the only input box. <b>Every request and instruction goes here.</b> The front-desk AI (the coordinator) receives it.",
       "sendAgain": "Write <b>what you want done</b> here and send it.",
       "sendReady": "Send it with this button.",
       "stop": "To stop the AI, choose <b>“{{stop}}”</b> here, or ask in the input box. You can ask there to change settings, too.",
-      "unassigned": "No AI is on this task yet. Open the row and <b>ask in the input box to start it</b>, and an AI takes it on.",
+      "unassigned": "No AI is assigned to this task yet. Open the row and <b>ask to start it in the input box</b>, and an AI will take it on.",
       "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>"
     },
     "tryExample": "Insert a demo prompt"
@@ -80,7 +80,7 @@
     "help": "How to read the output speed",
     "helpBars": "The bars show the last minute in 5-second steps.",
     "helpSpeed": "How fast the working agents output tokens (the average of the latest 5 seconds they were outputting). Counts arrive as each reply ends, so the last speed stays, faded, for up to a minute until the next.",
-    "helpZero": "A 0 that stays may mean the agent is waiting for a command or the like to finish (a screen recording, a GitHub run). Open the task to see what it waits on.",
+    "helpZero": "If it stays at 0, the agent may be waiting for a command or similar process to finish (such as a screen recording or a GitHub run). Open the task to see what it's waiting for.",
     "perSecond": "/s",
     "rowTip": "Output speed {{rate}} tok/s (average of the latest 5 seconds of output)\nLast minute's average, waits included: {{mean}}",
     "totalTip_one": "Total output speed of {{count}} task in progress (average of the latest 5 seconds of output)",
@@ -145,8 +145,8 @@
       "input": "Input",
       "output": "Output",
       "scope": "Finished runs only.",
-      "unknown_one": "{{count}} more run has no count.",
-      "unknown_other": "{{count}} more runs have no count."
+      "unknown_one": "{{count}} other run has no token count.",
+      "unknown_other": "{{count}} other runs have no token count."
     },
     "turn": {
       "children": "Request limit",
@@ -180,7 +180,7 @@
       "todo": "Not started · from {{time}}",
       "turn": "{{kind}} · from {{time}}"
     },
-    "help": "Scroll sideways to move through time. Zoom with ctrl (⌘) + wheel, a pinch, or two fingers. Double-click the time scale to see everything. Point at a line (tap on a phone) for details. Keys: + − 0 N; press → on a title to read its lines in turn.",
+    "help": "Scroll sideways to move through time. Zoom with ctrl (⌘) + wheel, pinch, or two fingers. Double-click the time scale to see everything. Hover over a line (tap on a phone) for details. Keys: + − 0 N; press → on a title to step through its lines.",
     "now": "Now {{clock}}",
     "scaleAll": "All time",
     "scaleLabel": "Time span",
