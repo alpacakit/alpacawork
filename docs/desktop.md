@@ -69,7 +69,7 @@ The app contains the alpacawork server from the same commit as the source, and t
 
 ## Use this computer (app with a bundled server)
 
-On first launch, the app opens “Connection settings” if this computer has no server installation. You can also open it from the waiting screen. Choose “Prepare a server on this computer” to get the server ready and connect to it:
+On first launch, the app opens “Connection settings” if this computer has no server installation. You can also open it from the waiting screen. Choose “Prepare a server on this computer,” then click “Prepare and connect”:
 
 - If a server is running, the app uses it as it is.
 - If a server installed before is stopped, the app starts it.
@@ -77,7 +77,7 @@ On first launch, the app opens “Connection settings” if this computer has no
 
 The server it installs is the same as one installed with `alpacawork setup` in [Install](../README.md#install). Where your data is ([Where your data is, and what is sent out](manage.md#where-your-data-is-and-what-is-sent-out)) and how the server starts are the same too. The server keeps running after you close the app.
 
-If setting up fails, read the message on the screen and choose "Prepare a server on this computer" again; it picks up where it stopped. To connect to a server on another PC instead, enter its URL in the same window (see "Connect" below).
+If setting up fails, read the message on the screen and click "Prepare and connect" again to resume. To connect to a server on another PC instead, enter its URL in the same window (see "Connect" below).
 
 The app doesn't do these:
 
@@ -99,10 +99,10 @@ When no URL is saved, the app looks for the server running on this PC. If it can
    ```
 
    To connect to a server on another PC, first set it up as in [Use it from your phone](remote.md#use-it-from-your-phone), then run the same command on that PC and use the URL in `publicUrl` (it is empty until that setup is done).
-2. Enter it in "Server URL" in "Connection settings", and choose "Save and connect". The URL must start with `http://` or `https://` and contain no username or password.
+2. Choose "Use a server URL" in "Connection settings", enter the address, and click "Save and connect". The URL must start with `http://` or `https://` and contain no username or password.
 3. The app uses the saved URL on later launches too.
 
-When the app finds your running local server, it opens the workspace automatically. Use these steps for a server on another computer or if the app cannot find your local server.
+When you use automatic connection, the app finds the running local workspace again if its port changes. It asks before switching if unsaved input could be lost. A manually entered URL stays fixed until you change it.
 
 ## After you start using it
 
@@ -116,8 +116,8 @@ You use the screen as in a browser. These are the differences:
 ## If it doesn't connect
 
 - You can open "Connection settings" at any time from the app's menu, "alpacawork → Connection Settings…" (`Ctrl+,`).
-- If you see “No running local alpacawork server was found,” start the server with `alpacawork start` and choose “Use local server,” or enter its URL.
-- If "Waiting for the server" persists, check that the server is running. To correct a saved URL, open "Connection settings" and enter the right address. To switch back to this PC, use "Use local server" or, in the bundled app, "Prepare a server on this computer".
+- If you see “No running local alpacawork server was found,” start the server with `alpacawork start` and choose “Connect to this computer automatically,” or enter its URL.
+- If "Waiting for the server" persists, check that the server is running. To correct a saved URL, open "Connection settings" and enter the right address. To switch back to this PC, choose "Connect to this computer automatically" and click "Save and connect".
 - If the app can’t prepare the bundled Node.js, rebuild it or enter a server URL.
 - If setup keeps failing, see `~/.local/share/alpacawork/desktop-setup/last-error.log` for the latest error. If the app finds an existing alpacawork skill, review the setup in a terminal or enter a server URL.
 - "Another setup is still in progress" (app with a bundled server): wait for the other setup to finish, then try again.

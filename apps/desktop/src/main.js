@@ -110,7 +110,7 @@ function failure(method, issue) {
   return method === 'setup' && issue !== 'save' ? 'setupInstall' : 'saveFailed';
 }
 
-/** Runs one connection change at a time; on failure the form stays open with the saved connection unchanged. */
+/** Runs one connection change at a time; the form stays open if the command fails. */
 async function connect() {
   if (busy) return;
   const method = chosen();

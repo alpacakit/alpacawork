@@ -69,7 +69,7 @@ La app incluye el servidor de alpacawork del mismo commit que el código fuente 
 
 ## Usar este equipo (app con servidor incluido)
 
-Al iniciar la app por primera vez, se abre «Configuración de conexión» si este equipo aún no tiene un servidor instalado. También puedes abrirla desde la pantalla de espera. Elige «Preparar un servidor en este equipo» para prepararlo y conectarte a él:
+Al iniciar la app por primera vez, se abre «Configuración de conexión» si este equipo aún no tiene un servidor instalado. También puedes abrirla desde la pantalla de espera. Elige «Preparar un servidor en este equipo» y pulsa «Preparar y conectar»:
 
 - Si hay un servidor en marcha, lo usa tal cual.
 - Si un servidor instalado antes está detenido, lo inicia.
@@ -77,7 +77,7 @@ Al iniciar la app por primera vez, se abre «Configuración de conexión» si es
 
 El servidor que instala es el mismo que se instala con `alpacawork setup` en [Instalar](../../README.es.md#instalar). Dónde se guardan los datos ([Dónde se guardan los datos y qué se envía fuera](manage.md#dónde-se-guardan-los-datos-y-qué-se-envía-fuera)) y cómo se inicia el servidor tampoco cambian. El servidor sigue en marcha después de cerrar la app.
 
-Si la preparación falla, lee el mensaje de la pantalla y vuelve a elegir “Preparar un servidor en este equipo”; continúa desde donde se detuvo. Para conectarte a un servidor de otro PC, introduce su URL en la misma ventana (ver “Conectar” más abajo).
+Si la preparación falla, lee el mensaje de la pantalla y vuelve a pulsar “Preparar y conectar”; continúa desde donde se detuvo. Para conectarte a un servidor de otro PC, introduce su URL en la misma ventana (ver “Conectar” más abajo).
 
 La app no hace lo siguiente:
 
@@ -99,10 +99,10 @@ Si no hay una URL guardada, la app busca el servidor en ejecución en este equip
    ```
 
    Para conectarte a un servidor de otro PC, configúralo primero como en [Usarlo desde tu teléfono](remote.md#usarlo-desde-tu-teléfono); luego ejecuta el mismo comando en ese PC y usa la URL de `publicUrl` (está vacía hasta hacer esa configuración).
-2. Introdúcela en “URL del servidor” de “Configuración de conexión” y elige “Guardar y conectar”. La URL debe empezar por `http://` o `https://` y no contener nombre de usuario ni contraseña. La ventana de configuración se muestra en el idioma del sistema operativo (en inglés, “Server URL” y “Save and connect”).
+2. En “Configuración de conexión”, elige “Usar una URL de servidor”, introduce la dirección y pulsa “Guardar y conectar”. La URL debe empezar por `http://` o `https://` y no contener nombre de usuario ni contraseña. La ventana de configuración se muestra en el idioma del sistema operativo (en inglés, “Use a server URL” y “Save and connect”).
 3. La app usa la URL guardada también en los siguientes inicios.
 
-Cuando la app encuentra el servidor local en ejecución, abre el espacio de trabajo automáticamente. Sigue estos pasos para conectarte a otro equipo o si la app no encuentra el servidor local.
+La conexión automática vuelve a encontrar el mismo espacio de trabajo cuando cambia el puerto. Si se pueden perder cambios sin guardar, la app pide confirmación antes de cambiar de conexión. Una URL introducida a mano se usa tal cual hasta que la cambies.
 
 ## Después de empezar a usarla
 
@@ -116,8 +116,8 @@ La pantalla se usa igual que en el navegador. Estas son las diferencias:
 ## Si no se conecta
 
 - Puedes abrir “Configuración de conexión” en cualquier momento desde el menú de la app, “alpacawork → Connection Settings…” (`Ctrl+,`).
-- Si ves “No se encontró un servidor local del alpacawork activo”, inicia el servidor con `alpacawork start` y elige “Usar servidor local”, o introduce su URL.
-- Si sigue apareciendo «Esperando al servidor», comprueba si el servidor está en marcha. Para corregir una URL guardada, abre «Configuración de conexión». Para volver a este equipo, elige «Usar servidor local» o, en la app con servidor incluido, «Preparar un servidor en este equipo».
+- Si ves “No se encontró un servidor local del alpacawork activo”, inicia el servidor con `alpacawork start` y elige “Conectar automáticamente a este equipo”, o introduce su URL.
+- Si sigue apareciendo «Esperando al servidor», comprueba si el servidor está en marcha. Para corregir una URL guardada, abre «Configuración de conexión». Para volver a este equipo, elige «Conectar automáticamente a este equipo» y pulsa «Guardar y conectar».
 - Si falla la preparación del Node.js incluido, vuelve a compilar la app o introduce la URL de un servidor.
 - Si la preparación falla, consulta el último error en `~/.local/share/alpacawork/desktop-setup/last-error.log`. Si ya existe una skill de alpacawork, revisa la instalación en una terminal o introduce la URL de un servidor.
 - “Otra preparación sigue en curso” (app con servidor incluido): espera a que termine la otra preparación y vuelve a intentarlo.

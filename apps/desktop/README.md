@@ -38,7 +38,7 @@ pnpm --filter @alpacawork/desktop tauri dev --no-dev-server -- -- http://127.0.0
 
 Without a saved address, the app finds the running server recorded by the local installation. The server's address and identity are verified over loopback. If there is no recorded installation, the app can also ask the installed CLI on its `PATH` via `alpacawork backend workspace url`. If the server is unavailable, the app keeps looking for it on the waiting screen. On a fresh macOS or Linux setup with no local installation, Connection settings opens automatically. Select **Try again now** to check immediately or **Connection settings** to switch servers. `alpacawork workspace url` prints the address to enter manually.
 
-In **Settings → General → Change server URL**, **Save and connect** switches to the entered server and saves that address for later launches. The URL must use HTTP or HTTPS and contain no username or password. **Use local server** finds and connects to the running local server and restores automatic discovery on later launches. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
+Open connection settings to choose a connection method. **Connect to this computer automatically** uses the running local server and finds the same workspace again if its port changes. When the move could discard unsaved input, the app asks first. **Use a server URL** connects to the exact address and saves it for later launches. The URL must use HTTP or HTTPS and contain no username or password. Click **Save and connect** to apply either choice. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
 
 **alpacawork → Reload** (⌘R on macOS, Ctrl+R on Linux) reloads the main window. If reloading could discard unsaved edits, the app asks first. On the waiting screen this action tries the connection again.
 
@@ -66,7 +66,7 @@ This makes, in Tauri's usual output directory, a Debian package on Linux x64 (gl
 
 The build needs network access to fetch dependencies and the Node.js archive. On the machine running the app, setup uses the archives inside the app and needs a user service manager (systemd on Linux or launchd on macOS). It does not require an existing installation of Node.js or npm.
 
-In connection settings, **Prepare a server on this computer** replaces **Use local server**. It goes through the server's own setup, so the data location and the service are the same as with `alpacawork setup`:
+In connection settings, Choose **Prepare a server on this computer**, then click **Prepare and connect**. It goes through the server's own setup, so the data location and the service are the same as with `alpacawork setup`:
 
 1. A running local server is used as it is.
 2. A recorded server that is stopped is started.
