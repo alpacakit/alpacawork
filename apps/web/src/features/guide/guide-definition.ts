@@ -78,8 +78,8 @@ export type GuideFacts = {
   working: number;
   /** The input holds a label (a project's or a Task's). */
   labelled: boolean;
-  /** The server says a Task the person pressed Done on since the guide began is finished (finishedHere). */
-  doneHere: boolean;
+  /** The server says a Task the person pressed Done on since the guide began is finished, or undefined while that confirmation is pending. */
+  doneHere: boolean | undefined;
   /** Listed review rows whose projection has not arrived yet. */
   unknownReviews: boolean;
   /** The conversation with the coordinator holds messages (it has not been cleared). */
@@ -274,6 +274,7 @@ export type GuideProgress = { entry: GuideEntry | null; again: boolean; acknowle
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
 export function advanceGuide(f: GuideFacts, presented: string | null = null): GuideProgress {
   const { stage } = f;
+  if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
   const steps = GUIDE.filter(step => SCREENS[f.screen].phases.includes(step.phase));
   const seen = new Set(stage.seen);
   const close = hasClose(f.screen) && f.doneHere;
@@ -320,10 +321,8 @@ function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideEn
 /** Whether a screen's guide starts by itself: on a browser that has never had it, by that screen's rule (SCREENS). */
 export const startsGuide = (screen: GuideScreen, stage: GuideStage | null, at: GuideOpening) => stage === null && SCREENS[screen].starts(at);
 
-/**
- * The Tasks pressed Done on since the guide began that the server says are finished: `state` is a Task's state as the
- * server says it now (the list's row, or the Task read again once the list lets it go), undefined while not known.
- * Nothing else counts: Done still on its way, taken back, a Task put on hold or let go by the list for another reason.
- */
-export const finishedHere = (ids: readonly string[], state: (id: string) => string | undefined) =>
-  ids.filter(id => state(id) === "done");
+/** One confirmed completion opens the close. Otherwise every pending read must settle before task steps resume. */
+export function finishedHere(states: readonly (string | null | undefined)[]): boolean | undefined {
+  if (states.includes("done")) return true;
+  return states.includes(undefined) ? undefined : false;
+}
