@@ -115,7 +115,11 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           return;
         }
         // A cut-off belongs to the Run, not to a conversation or a turn: keep it without waiting for either.
-        if (row.type === 'run.cut_off') { runFailure ??= bridgeFailure(row); return; }
+        if (row.type === 'run.cut_off') {
+          const message = diagnosticMessage(row.message);
+          if (message !== undefined) runFailure ??= { message };
+          return;
+        }
         // A bridge says how the compaction its first instruction carried ended, before that instruction's turn.
         if (invocation.compaction !== null && row.type === 'compaction.completed') compaction = { state: 'compacted', message: null };
         if (invocation.compaction !== null && row.type === 'compaction.failed')

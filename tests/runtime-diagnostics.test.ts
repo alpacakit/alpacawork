@@ -46,7 +46,9 @@ test('a session-less Run shows its own cut-off, never another conversation\'s di
     writeFileSync(join(folder, RUN_FILES.stdout), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
     return readRunFailure(root, { id, state: 'failed', reason: 'exit', resumes: null, session, launch: { adapter: 'agy' } });
   };
-  assert.deepEqual(check('R20', [thread, conversation, { type: 'run.cut_off', message: cutOff }], null), { message: cutOff });
+  // A cut-off explains only that reading stopped: it never names an availability cause.
+  assert.deepEqual(check('R20', [thread, conversation, { type: 'run.cut_off', message: cutOff, cause: 'usage_limit' }], null),
+    { message: cutOff });
   assert.equal(check('R21', [thread, conversation], null), undefined);
   assert.deepEqual(check('R22', [thread, conversation, { type: 'run.cut_off', message: cutOff }],
     { provider: 'agy', id: 'other-session' }), { message: 'A different conversation failed.' });

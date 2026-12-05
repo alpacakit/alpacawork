@@ -8,13 +8,15 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
+/** Why the bridge stopped reading, in its own words only. */
+const unreadableOutput = (broken: string): string => `Could not read the agent's output: ${broken}`;
 /**
  * A turn's failure: why reading its output stopped, then what the agent itself reported. The stored message keeps its
  * first RUN_FAILURE_MESSAGE_LIMIT characters, so the reason comes first; the agent's words fill the rest and are cut
  * where they no longer fit.
  */
 const failureWithBrokenOutput = (failure: string, broken: string): string =>
-  failure === broken ? failure : `Could not read the agent's output: ${broken}. ${failure}`;
+  failure === broken ? failure : `${unreadableOutput(broken)}. ${failure}`;
 
 /** What one process is for: an instruction's turn, or compacting the conversation before one, which is no turn. */
 export type Purpose = { kind: 'instruction'; input: Instruction }
@@ -151,8 +153,8 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
       ? { ...end, failed: failureWithBrokenOutput(end.failed, broken), unsettled: true }
       : { failed: broken, answered: true };
     // A cut-off is the Run's own fact, not its conversation's: say it for a compaction and before the conversation is
-    // known too. A conversation's own failure, when it has one, stays the Run's explanation (the reader prefers it).
-    if (broken !== null && 'failed' in end) this.io.emit({ type: 'run.cut_off', message: end.failed });
+    // known too. It is read without checking whose conversation it is, so it carries nothing the agent reported.
+    if (broken !== null) this.io.emit({ type: 'run.cut_off', message: unreadableOutput(broken) });
     const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.
