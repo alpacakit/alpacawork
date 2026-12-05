@@ -91,7 +91,7 @@
     "items": {
       "agent-browser": {
         "title": "The AI uses a browser",
-        "what": "The AI can check the web screens it built by itself, or do work on a site for you. It uses the Chrome on the PC; without one, a browser has to be downloaded separately."
+        "what": "The AI can check the web screens it built by itself, or do work on a site for you. It uses the Chrome on the PC, not signed in to your sites; without one, a browser has to be downloaded separately."
       },
       "agent-desktop": {
         "title": "The AI uses desktop apps",

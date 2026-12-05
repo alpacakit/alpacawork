@@ -44,7 +44,7 @@ export function SkillsSettingsTab() {
         const state = skillVersionState({ bundled, installed: status.installed, installedAt: status.installedAt, latestAt });
         const item = job?.items.find(each => each.name === offer.name);
         const working = busy && (item?.state === "waiting" || item?.state === "installing");
-        const failed = item?.state === "failed" && state.kind !== "current" ? item : null;
+        const failed = item?.state === "failed" ? item : null;
         const press = state.kind === "absent" || state.kind === "behind" || failed;
         return <li key={offer.name} data-settings-skill={offer.name} data-skill-state={state.kind} className="border-b border-line py-5 last:border-b-0">
           <div className="grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-x-6 narrow:grid-cols-1 narrow:gap-y-3">

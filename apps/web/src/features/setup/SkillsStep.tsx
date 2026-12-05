@@ -15,9 +15,8 @@ import { SkillOfferText } from "./SkillOfferRow";
 
 /**
  * Step 3: the offered skills, each by what it changes, those the contract ticks ticked at first, the recommended ones marked, a beta one marked. The button names what it installs, and pressing it is the
- * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row,
- * even when its files are already there (its Claude Code link can still fail), and stays ticked, so the same
- * button tries it again. Listing never contacts where a skill comes from.
+ * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row
+ * and stays ticked, so the same button tries it again, also when its files were already placed. Listing never contacts where a skill comes from.
  */
 export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const { t } = useTranslation("setup");
@@ -45,13 +44,15 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   if (!statuses || !ticked) return <RegionSkeleton shape="skills" />;
   const installed = (name: SkillName) => !!statuses.find(status => status.name === name)?.installed;
   const selectable = (name: SkillName) => { const status = statuses.find(each => each.name === name); return !!status && canSelectSkill(status); };
-  const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && !installed(name) && selectable(name));
+  const failed = (name: SkillName) => job?.items.find(each => each.name === name)?.state === "failed";
+  const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && (!installed(name) || failed(name)) && selectable(name));
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
   return <div data-setup-panel="skills">
     <ul className="m-0 -mt-3 list-none p-0">
       {SKILL_OFFERS.map(offer => {
-        const done = installed(offer.name);
         const item = job?.items.find(each => each.name === offer.name);
+        // A row that just failed is offered again even when its files are already there.
+        const done = installed(offer.name) && item?.state !== "failed";
         return <li key={offer.name} data-setup-skill={offer.name} className="border-b border-line">
           <label className={cn("grid cursor-pointer grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3", (done || installing) && "cursor-default")}>
             {/* The box centres on the capitals of the skill's name (CapCentred), on its first line when it wraps. */}

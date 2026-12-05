@@ -25,21 +25,21 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 
 Uma skill conta como instalada quando a skill e o comando dela estão presentes. “Atualizar” em Configurações → Habilidades recomendadas também atualiza o comando. A data da versão mais recente em Configurações é a da skill: se só o comando tiver uma versão nova, execute `npm install --global agent-browser` (ou `agent-desktop`) em um terminal.
 
-## Pedir à IA
-
-Depois de instalar, peça como de costume. A IA usa uma skill quando o trabalho precisa de um navegador ou de um app. Para garantir que ela use, escreva isso no pedido, por exemplo “Abra no navegador e confira”.
-
 ## Antes de usar
 
-- **O navegador que o agent-browser usa:** o Chrome que já está no PC. Se não houver, execute `agent-browser install` em um terminal: ele baixa um navegador próprio (Chrome for Testing) em `~/.agent-browser/browsers`, que passa a ser usado. No Ubuntu 23.10 e posteriores, o navegador baixado pode não abrir por uma restrição do sistema; nesse caso, instale o Chrome e apague `~/.agent-browser/browsers`. `agent-browser doctor` mostra por que ele não abre, e `agent-browser install --with-deps` instala também as bibliotecas do sistema de que ele precisa (usa sudo).
+- **O navegador que o agent-browser usa:** o Chrome que já está no PC. Se não houver, instale o Chrome. Exceto no Ubuntu 23.10 e posteriores, você também pode executar `agent-browser install` em um terminal para baixar um navegador próprio (Chrome for Testing) em `~/.agent-browser/browsers`. O navegador baixado é usado antes do Chrome do PC e, no Ubuntu 23.10 e posteriores, pode não abrir por uma restrição do sistema. Se o navegador não abrir, `agent-browser doctor` mostra o motivo.
 - **agent-desktop no Mac:** precisa da permissão de “Acessibilidade” em “Ajustes do Sistema → Privacidade e Segurança”, e também de “Gravação de Tela” para tirar capturas. A permissão vai para o app que iniciou o agent-desktop; por isso, em vez de usar um terminal, peça no campo de entrada do alpacawork “Mostre o guia de permissões do agent-desktop” e conceda como o guia que abrir indicar.
 - **agent-desktop no Linux:** só funciona enquanto você está com a sessão da área de trabalho aberta. Se `supported_surfaces` em `agent-desktop status` estiver vazio, ele não consegue ler as telas dos apps.
 - Não foram testadas no Windows (WSL2).
 
+## Pedir à IA
+
+Depois de instalar, peça como de costume. A IA usa uma skill quando o trabalho precisa de um navegador ou de um app. Para garantir que ela use, escreva isso no pedido, por exemplo “Abra no navegador e confira”.
+
 ## Cuidados
 
 - A IA do alpacawork age sem pedir permissão enquanto trabalha. Escreva na [política do projeto](projects.md#política-do-projeto) o que ela não deve fazer em um navegador ou app (comprar, enviar, apagar etc.).
-- O agent-browser abre um navegador separado do seu Chrome de sempre, sem os seus logins. Mas, se você pedir à IA que use um perfil do Chrome (`--profile`), ela consegue entrar em todos os sites em que esse perfil está logado.
+- O agent-browser abre o Chrome do PC com um perfil separado e vazio, então não usa os seus logins. Mas, se você pedir à IA que use um perfil do Chrome (`--profile`), ela consegue entrar em todos os sites em que esse perfil está logado.
 - O agent-desktop lê o que os apps abertos mostram.
 - As capturas e o que foi lido são enviados ao provedor da sua IA e ficam nos arquivos da tarefa e nos registros da conversa, inclusive conteúdo privado.
 

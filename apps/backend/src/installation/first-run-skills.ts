@@ -3,7 +3,7 @@ import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
@@ -96,6 +96,8 @@ export class FirstRunSkills {
       for (let at = 0; at < job.items.length; at++) {
         const name = job.items[at]!.name, tool = skillTool(name);
         job.items[at] = { name, state: 'installing' };
+        // A fetched skill's date is recorded only once it is usable, its links included, so a failure is offered again.
+        let installedAt: [RepositorySkillOffer['name'], string | null] | undefined;
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
@@ -110,7 +112,7 @@ export class FirstRunSkills {
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
             await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
-            if (this.placed(name)) this.installedVersions.record(repository.name, revision?.date ?? null);
+            installedAt = [repository.name, revision?.date ?? null];
           } else if (!this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
@@ -126,7 +128,10 @@ export class FirstRunSkills {
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(this.env.HOME!, this.env));
           if (this.linkStatus(name) === 'conflict' || this.linkStatus(name) === 'missing')
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill link could not be created.' };
-          else job.items[at] = { name, state: 'done' };
+          else {
+            if (installedAt) this.installedVersions.record(...installedAt);
+            job.items[at] = { name, state: 'done' };
+          }
         } catch (error) {
           if (error instanceof ToolStepFailure) { job.items[at] = { name, state: 'failed', reason: 'other', detail: error.message }; continue; }
           const detail = error instanceof FirstRunCommandFailure ? error.kind === 'missing' ? 'npx is not installed or is not on the server PATH.'

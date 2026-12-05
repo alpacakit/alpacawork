@@ -108,7 +108,7 @@
       },
       "agent-browser": {
         "title": "A IA usa um navegador",
-        "what": "A IA pode conferir sozinha as telas web que fez ou fazer trabalho em um site por você. Ela usa o Chrome do PC; se não houver, é preciso baixar um navegador à parte."
+        "what": "A IA pode conferir sozinha as telas web que fez ou fazer trabalho em um site por você. Ela usa o Chrome do PC, sem os seus logins; se não houver, é preciso baixar um navegador à parte."
       },
       "agent-desktop": {
         "title": "A IA usa apps do computador",

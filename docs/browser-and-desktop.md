@@ -25,21 +25,21 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 
 A skill counts as installed once both the skill and its command are there. "Update" in Settings → Recommended skills also brings the command up to date. The latest date in Settings is the skill's: when only the command has a new version, run `npm install --global agent-browser` (or `agent-desktop`) in a terminal.
 
-## Ask the AI
-
-Once they are installed, ask as usual. The AI uses a skill when the work needs a browser or an app. To make sure it does, write it in the request, for example "Open it in a browser and check it".
-
 ## Before you use them
 
-- **The browser agent-browser uses:** the Chrome already on the PC. Without one, run `agent-browser install` in a terminal: it downloads a browser for it (Chrome for Testing) into `~/.agent-browser/browsers`, which is used from then on. On Ubuntu 23.10 and later, the downloaded browser may not start because of an OS restriction; then install Chrome and delete `~/.agent-browser/browsers`. `agent-browser doctor` shows why the browser does not start, and `agent-browser install --with-deps` also installs the system libraries it needs (it uses sudo).
+- **The browser agent-browser uses:** the Chrome already on the PC. Without one, install Chrome. Except on Ubuntu 23.10 and later, you can instead run `agent-browser install` in a terminal to download a browser for it (Chrome for Testing) into `~/.agent-browser/browsers`. A downloaded browser is used before the PC's Chrome, and on Ubuntu 23.10 and later it may not start because of an OS restriction. If the browser does not start, `agent-browser doctor` shows why.
 - **agent-desktop on a Mac:** it needs the "Accessibility" permission in "System Settings → Privacy & Security", and "Screen Recording" as well to take screenshots. The permission goes to the app that started agent-desktop, so instead of a terminal, ask in alpacawork's input box, "Show the agent-desktop permission guide", and grant it as the guide that opens says.
 - **agent-desktop on Linux:** it works only while you are logged in to the desktop. If `supported_surfaces` in `agent-desktop status` is empty, it cannot read app screens.
 - They have not been tried on Windows (WSL2).
 
+## Ask the AI
+
+Once they are installed, ask as usual. The AI uses a skill when the work needs a browser or an app. To make sure it does, write it in the request, for example "Open it in a browser and check it".
+
 ## Cautions
 
 - alpacawork's AI acts without asking for permission while it runs. Write what it must not do in a browser or an app (buying, sending, deleting and the like) in the [project policy](projects.md#project-policy).
-- agent-browser opens a browser separate from your usual Chrome, without your usual logins. But if you ask the AI to use a Chrome profile (`--profile`), it can get into every site that profile is logged in to.
+- agent-browser opens the PC's Chrome with a separate, empty profile, so it does not use your usual logins. But if you ask the AI to use a Chrome profile (`--profile`), it can get into every site that profile is logged in to.
 - agent-desktop reads what the open apps show.
 - Screenshots and what was read are sent to your AI's provider and stay in the task's files and the conversation records, private content included.
 
