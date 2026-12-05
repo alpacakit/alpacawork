@@ -8,6 +8,7 @@ fn main() {
             "open_connection_settings",
             "open_waiting_connection_settings",
             "try_server_connection",
+            "probe_local_connection",
             "set_window_background",
             "set_window_theme",
             "read_server_url",

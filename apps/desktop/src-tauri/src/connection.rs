@@ -59,30 +59,85 @@ pub enum Target {
     Address(Url),
 }
 
-/// Present only while the bundled page owns navigation to a server. A connection
-/// change may replace the target while an earlier check is in flight.
-pub struct Connecting {
-    target: Mutex<Option<Target>>,
-    http: reqwest::Client,
+#[derive(Clone, PartialEq, Eq)]
+pub struct LocalServer {
+    pub url: Url,
+    workspace: PathBuf,
 }
 
-impl Connecting {
+#[derive(Clone, PartialEq, Eq)]
+pub enum Phase {
+    Waiting(Target),
+    Local {
+        server: LocalServer,
+        replacement: Option<Url>,
+    },
+    Manual,
+}
+
+/// The bundled page owns initial navigation. After a local connection is open,
+/// keep its verified workspace identity so a port change can be recovered.
+pub struct ServerConnection {
+    phase: Mutex<Phase>,
+    http: reqwest::Client,
+    loopback: reqwest::Client,
+}
+
+impl ServerConnection {
     pub fn new(target: Target) -> reqwest::Result<Self> {
-        Ok(Self {
-            target: Mutex::new(Some(target)),
-            http: reqwest::Client::builder()
+        let client = || {
+            reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(Duration::from_secs(3))
-                .build()?,
+        };
+        Ok(Self {
+            phase: Mutex::new(Phase::Waiting(target)),
+            http: client().build()?,
+            loopback: client().no_proxy().build()?,
         })
     }
 
-    pub fn target(&self) -> Option<Target> {
-        self.target.lock().expect("connection target lock").clone()
+    pub fn phase(&self) -> Phase {
+        self.phase.lock().expect("server connection lock").clone()
     }
 
-    pub fn set_target(&self, target: Option<Target>) {
-        *self.target.lock().expect("connection target lock") = target;
+    pub fn set_phase(&self, phase: Phase) {
+        *self.phase.lock().expect("server connection lock") = phase;
+    }
+
+    pub async fn identify_local(&self, url: Url) -> Option<LocalServer> {
+        #[derive(Deserialize)]
+        struct Identity {
+            root: PathBuf,
+        }
+        let url = loopback_origin(url.as_str())?;
+        let mut response = self
+            .loopback
+            .get(url.join("/api/identity").ok()?)
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            if body.len() + chunk.len() > 16_384 {
+                return None;
+            }
+            body.extend(chunk);
+        }
+        let identity: Identity = serde_json::from_slice(&body).ok()?;
+        identity.root.is_absolute().then_some(LocalServer {
+            url,
+            workspace: identity.root,
+        })
+    }
+
+    pub async fn still_serving(&self, server: &LocalServer) -> bool {
+        self.identify_local(server.url.clone())
+            .await
+            .is_some_and(|current| server.same_workspace(&current))
     }
 
     pub async fn responds(&self, url: &Url) -> bool {
@@ -95,6 +150,26 @@ impl Connecting {
             .send()
             .await
             .is_ok_and(|response| !response.status().is_server_error())
+    }
+}
+
+impl LocalServer {
+    pub fn phase(self) -> Phase {
+        Phase::Local {
+            server: self,
+            replacement: None,
+        }
+    }
+
+    pub fn same_workspace(&self, other: &Self) -> bool {
+        self.workspace == other.workspace
+    }
+
+    pub fn with_url(&self, url: Url) -> Self {
+        Self {
+            url,
+            workspace: self.workspace.clone(),
+        }
     }
 }
 
@@ -210,7 +285,7 @@ mod tests {
             )
         });
 
-        let connection = Connecting::new(Target::Address(url.clone()))?;
+        let connection = ServerConnection::new(Target::Address(url.clone()))?;
         let responds = tauri::async_runtime::block_on(connection.responds(&url));
         assert!(responds, "the server responds to a page request");
         server.join().expect("test server thread")?;

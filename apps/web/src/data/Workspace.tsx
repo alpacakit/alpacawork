@@ -17,7 +17,7 @@ import { conversationHeldByRelease, useConversation } from "@/features/coordinat
 import { Message } from "@/components/ui/message";
 import { readFailureReason } from "@/components/ui/loadable";
 import { HeldPage, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
-import { reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
+import { reconnectByRequest, reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
 import { fromOtherVersion, heldByRelease, unreachable } from "./client";
 
 const HELD_RETRY_MS = 10_000;
@@ -34,8 +34,17 @@ export function Workspace({ children }: { children: ReactNode }) {
       event.preventDefault();
       reloadByRequest();
     };
+    const reconnect = (event: Event) => {
+      if (!(event instanceof CustomEvent) || typeof event.detail !== "function") return;
+      event.preventDefault();
+      reconnectByRequest(event.detail);
+    };
     window.addEventListener("alpacawork:reload", reload);
-    return () => window.removeEventListener("alpacawork:reload", reload);
+    window.addEventListener("alpacawork:reconnect", reconnect);
+    return () => {
+      window.removeEventListener("alpacawork:reload", reload);
+      window.removeEventListener("alpacawork:reconnect", reconnect);
+    };
   }, []);
   const client = useQueryClient();
   const { t } = useTranslation("panels");

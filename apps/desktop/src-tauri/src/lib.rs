@@ -11,7 +11,7 @@ use std::error::Error;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use connection::{Connecting, Connection, Target};
+use connection::{Connection, Phase, ServerConnection, Target};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::Submenu;
@@ -41,6 +41,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             open_connection_settings,
             open_waiting_connection_settings,
             try_server_connection,
+            probe_local_connection,
             set_window_background,
             set_window_theme,
             read_server_url,
@@ -88,7 +89,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             let (target, issue) = start_address(&connection, args);
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             let issue = initial_connection_issue(app.handle(), &target, issue);
-            app.manage(Connecting::new(target)?);
+            app.manage(ServerConnection::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
             app.manage(ConnectionChange::default());
@@ -203,37 +204,120 @@ async fn try_server_connection(window: WebviewWindow) -> Result<bool, &'static s
     if !is_waiting(&window) {
         return Err("open");
     }
-    let connecting = window.state::<Connecting>();
+    let connection = window.state::<ServerConnection>();
     let change = window.state::<ConnectionChange>();
-    let Some(target) = connecting.target() else {
+    let Phase::Waiting(target) = connection.phase() else {
         return Ok(true);
     };
     if change.0.load(Ordering::Acquire) {
         return Ok(false);
     }
-    let url = match &target {
+    let (url, phase) = match &target {
         Target::Local => {
-            let app = window.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || discover_local(&app))
-                .await
-                .ok()
-                .flatten()
+            let Some(url) = find_local(window.app_handle()).await else {
+                return Ok(false);
+            };
+            let Some(server) = connection.identify_local(url.clone()).await else {
+                return Ok(false);
+            };
+            (url, server.phase())
         }
-        Target::Address(url) => connecting.responds(url).await.then(|| url.clone()),
-    };
-    let Some(url) = url else {
-        return Ok(false);
+        Target::Address(url) if connection.responds(url).await => (url.clone(), Phase::Manual),
+        Target::Address(_) => return Ok(false),
     };
     // Give an explicit connection change priority over a background check.
     let Ok(_guard) = change.begin() else {
         return Ok(false);
     };
-    if connecting.target().as_ref() != Some(&target) || !is_waiting(&window) {
+    if connection.phase() != Phase::Waiting(target) || !is_waiting(&window) {
         return Ok(false);
     }
     navigate_server(&window, url)?;
-    connecting.set_target(None);
+    connection.set_phase(phase);
     Ok(true)
+}
+
+async fn find_local(app: &AppHandle) -> Option<Url> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || discover_local(&app))
+        .await
+        .ok()
+        .flatten()
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", content = "url", rename_all = "camelCase")]
+enum LocalProbe {
+    Inactive,
+    Pending,
+    Serving,
+    Moved(Url),
+}
+
+/// Called only by the main window on loopback. Check the live origin before
+/// discovery, then allow the page to take the new address through its draft guard.
+#[tauri::command]
+async fn probe_local_connection(window: WebviewWindow) -> LocalProbe {
+    let connection = window.state::<ServerConnection>();
+    let change = window.state::<ConnectionChange>();
+    if change.0.load(Ordering::Acquire) {
+        return LocalProbe::Pending;
+    }
+    let previous = connection.phase();
+    let Phase::Local {
+        server,
+        replacement,
+    } = &previous
+    else {
+        return LocalProbe::Inactive;
+    };
+    let Ok(page) = window.url() else {
+        return LocalProbe::Inactive;
+    };
+    let same_origin = |url: &Url| page.origin() == url.origin();
+    if let Some(url) = replacement.as_ref().filter(|url| same_origin(url)) {
+        // A replacement is promoted only after the window actually reaches it.
+        let server = server.with_url(url.clone());
+        if let Ok(_guard) = change.begin()
+            && connection.phase() == previous
+            && window.url().is_ok_and(|url| url.origin() == page.origin())
+        {
+            connection.set_phase(server.phase());
+        }
+        return LocalProbe::Pending;
+    }
+    if !same_origin(&server.url) {
+        return LocalProbe::Inactive;
+    }
+    let serving = connection.still_serving(server).await;
+    let replacement = if serving {
+        None
+    } else if let Some(url) = find_local(window.app_handle()).await
+        && url != server.url
+        && let Some(found) = connection.identify_local(url).await
+        && server.same_workspace(&found)
+    {
+        Some(found.url)
+    } else {
+        None
+    };
+    let Ok(_guard) = change.begin() else {
+        return LocalProbe::Pending;
+    };
+    if connection.phase() != previous
+        || !window.url().is_ok_and(|url| url.origin() == page.origin())
+    {
+        return LocalProbe::Pending;
+    }
+    connection.set_phase(Phase::Local {
+        server: server.clone(),
+        replacement: replacement.clone(),
+    });
+    match replacement {
+        Some(url) => LocalProbe::Moved(url),
+        None if serving => LocalProbe::Serving,
+        None => LocalProbe::Pending,
+    }
 }
 
 fn discover_local(app: &AppHandle) -> Option<Url> {
@@ -530,31 +614,20 @@ async fn save_server_url(
         .transpose()
         .map_err(|_| "invalid")?;
     let app = window.app_handle();
-    if let Some(url) = preference {
-        let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
-        persist_server(&connection, Some(&url))?;
-        app.state::<Connecting>()
-            .set_target(Some(Target::Address(url)));
-        if is_waiting(&main) {
-            drop(guard);
-            return main
-                .eval("window.dispatchEvent(new Event('alpacawork:retry-connection'))")
-                .map_err(|error| {
-                    report_error("retry the saved server URL", &error);
-                    "navigate"
-                });
-        }
-        navigate_server(&main, waiting_url())
-    } else {
-        let app = app.clone();
-        let probe_app = app.clone();
-        let url = tauri::async_runtime::spawn_blocking(move || discover_local(&probe_app))
-            .await
-            .ok()
-            .flatten()
-            .ok_or("localUnavailable")?;
-        set_local_server(&app, &connection, url)
+    let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
+    persist_server(&connection, preference.as_ref())?;
+    let target = preference.map_or(Target::Local, Target::Address);
+    app.state::<ServerConnection>()
+        .set_phase(Phase::Waiting(target));
+    if !is_waiting(&main) {
+        return navigate_server(&main, waiting_url());
     }
+    drop(guard);
+    main.eval("window.dispatchEvent(new Event('alpacawork:retry-connection'))")
+        .map_err(|error| {
+            report_error("retry the selected connection", &error);
+            "navigate"
+        })
 }
 
 #[tauri::command]
@@ -581,7 +654,7 @@ async fn use_local_server(
         })
         .await
         .map_err(|_| "setupInstall")??;
-        set_local_server(&app, &connection, url)
+        open_prepared_server(&app, &connection, url).await
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -590,15 +663,21 @@ async fn use_local_server(
     }
 }
 
-fn set_local_server(
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+async fn open_prepared_server(
     app: &AppHandle,
     connection: &Connection,
     url: Url,
 ) -> Result<(), &'static str> {
     let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
+    let active = app.state::<ServerConnection>();
+    let server = active
+        .identify_local(url.clone())
+        .await
+        .ok_or("localUnavailable")?;
     persist_server(connection, None)?;
     navigate_server(&main, url)?;
-    app.state::<Connecting>().set_target(None);
+    active.set_phase(server.phase());
     Ok(())
 }
 
