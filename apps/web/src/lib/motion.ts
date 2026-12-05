@@ -850,22 +850,24 @@ const footOff = (box: HTMLElement) => {
 const REVEAL_ROOM = 24;
 /**
  * A reveal's frames, or none when the foot is drawn where it stands. Over a move's progress p (the glides' step and
- * curve), the item under it is drawn `closing * (1 - p)` further from where it stands than the item is: the foot is
- * drawn as far off where it stands, the same way, at most by what the item `changed` (grew, or shrank when negative),
- * so it keeps the distance it stood from the item under it. `draw` makes the frame for a foot drawn that far off.
+ * curve), the item under it is drawn `closing * (1 - p)` further from where it stands than the item is, and `gap` is how
+ * far apart the two stand once still (items arriving between them). The foot is drawn as far off where it stands, the
+ * same way, less that gap and at most by what the item `changed` (grew, or shrank when negative), so it never reaches
+ * past the item under it nor into what arrived above that one. `draw` makes the frame for a foot drawn that far off.
  */
-export function revealFrames(closing: number, changed: number, draw: (off: number) => Keyframe): Keyframe[] | null {
+function revealFrames(closing: number, gap: number, changed: number, draw: (off: number) => Keyframe): Keyframe[] | null {
   const way = Math.sign(changed) * closing, most = Math.abs(changed);
-  const off = (p: number) => Math.min(most, Math.max(0, way * (1 - p)));
+  const off = (p: number) => Math.min(most, Math.max(0, way * (1 - p) - gap));
   if (off(0) < 1) return null;
-  // Where the foot stops being off by all it changed, from which it closes evenly.
-  const turn = way > most ? 1 - most / way : 0;
-  return [...new Set([0, turn, 1])].map(offset => ({ offset, ...draw(off(offset)) }));
+  // Where the foot stops being off by all it changed and where it reaches none, between which it closes evenly.
+  const turns = way > 0 ? [1 - (gap + most) / way, 1 - gap / way] : [];
+  const offsets = [...new Set([0, ...turns.filter(at => at > 0 && at < 1), 1])].sort((a, b) => a - b);
+  return offsets.map(offset => ({ offset, ...draw(off(offset)) }));
 }
 /**
  * How a foot drawn `off` from where it stands is drawn. Grown, the new part under it is clipped: an item's past where
  * it reaches (REVEAL_ROOM), a ground's at its sides, its corners rounded as its own are. Shrunk, a ground is drawn on
- * past its foot by its shadow: itself, in its own colour and corners, that much lower, behind it.
+ * past its foot by a block of its colour under it (`footUnder`), moved that much lower.
  */
 function footDrawn(box: HTMLElement, ground: boolean, changed: number): (off: number) => Keyframe {
   if (changed < 0) return off => ({ transform: `translateY(${off + changed}px)` });
@@ -876,20 +878,25 @@ function footDrawn(box: HTMLElement, ground: boolean, changed: number): (off: nu
 /**
  * A ground drawn on past its foot as it shrinks: a block of its colour, under it and behind it in the item, reaching
  * `by` px past its foot, its foot's corners rounded as the ground's are. It moves up behind the ground (a transform,
- * as the items under it do) and is taken away when its move ends or is taken over. None in an item it cannot stand in
- * (one not positioned).
+ * as the items under it do) inside a still room cut to the ground and the `by` px under it, so however far the ground
+ * shrank it never shows above the ground. Both are taken away when its move ends or is taken over. Returns the block
+ * that moves; none in an item it cannot stand in (one not positioned).
  */
 function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   if (getComputedStyle(item).position === "static") return null;
   const style = getComputedStyle(ground), at = ground.getBoundingClientRect(), from = item.getBoundingClientRect();
   // It starts inside the ground's rounded foot, so no corner of the ground shows a notch over it.
   const round = Math.max(Number.parseFloat(style.borderBottomLeftRadius) || 0, Number.parseFloat(style.borderBottomRightRadius) || 0);
-  const foot = document.createElement("div");
-  foot.setAttribute("aria-hidden", "true");
+  const room = document.createElement("div"), foot = document.createElement("div");
+  room.setAttribute("aria-hidden", "true");
+  room.dataset.motionFootRoom = "";
+  Object.assign(room.style, { position: "absolute", left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`,
+    height: `${at.height + by}px`, overflow: "clip", borderRadius: `${style.borderTopLeftRadius} ${style.borderTopRightRadius} ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}`, pointerEvents: "none" });
   foot.dataset.motionFoot = String(by);
-  Object.assign(foot.style, { position: "absolute", left: `${at.left - from.left}px`, top: `${at.bottom - from.top - round}px`, width: `${at.width}px`,
-    height: `${by + round}px`, background: style.backgroundColor, borderRadius: `0 0 ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}`, pointerEvents: "none" });
-  item.insertBefore(foot, ground);
+  Object.assign(foot.style, { position: "absolute", left: "0px", right: "0px", top: `${at.height - round}px`, height: `${by + round}px`,
+    background: style.backgroundColor, borderRadius: `0 0 ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}` });
+  room.append(foot);
+  item.insertBefore(room, ground);
   return foot;
 }
 /** The boxes whose height moves by itself inside `at` now: a height transition, or an animation that draws one. */
@@ -958,6 +965,8 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
 function pictureOf(item: HTMLElement): HTMLElement {
   const copy = item.cloneNode(true) as HTMLElement;
   for (const each of [copy, ...copy.querySelectorAll("[id]")]) each.removeAttribute("id");
+  // A ground's foot drawn on past it is no part of the item (its move does not come with the copy).
+  for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
   return copy;
 }
 /** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
@@ -1161,7 +1170,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     for (const [item, grown, key] of grows) {
       const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
       if (!under) continue;
-      const underKey = keysOf(under)[0]!;
+      const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
       const same = (each: string) => Math.abs((was.get(each)?.top ?? Infinity) - now.get(each)!.top) < 1
         && Math.abs(was.get(each)!.height - now.get(each)!.height) < 1;
       const on = revealing.get(key), goesOn = on?.under === underKey && same(key) && same(underKey) ? on : null;
@@ -1170,13 +1179,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
       // Shrunk, what moves is the ground's foot drawn on past it; one going on keeps the foot it had.
       const ground = groundOf(item), shrunk = goesOn ? goesOn.shrunk : Math.max(0, -grown);
-      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), grown, footDrawn(ground ?? item, ground !== null, grown));
-      const box = !frames ? null : shrunk ? footUnder(item, ground!, shrunk) : ground ?? item;
+      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, footDrawn(ground ?? item, ground !== null, grown));
+      const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
       if (!frames || !box) continue;
       const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
       const animation = box.animate(frames, { ...pace, id: REVEAL });
       if (started !== null) animation.startTime = started;
-      if (shrunk) void animation.finished.then(() => box.remove(), () => box.remove());
+      if (shrunk) { const gone = () => box.parentElement?.remove(); void animation.finished.then(gone, gone); }
       reveals.set(key, { item, box, shrunk, under: underKey, frames, timing: pace, animation });
     }
     // A ground's foot put in its item is no change to plan for.
