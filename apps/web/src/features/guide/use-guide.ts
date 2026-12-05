@@ -22,7 +22,7 @@ import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
+import { closing, doneOnLeaving, heldOnly, hasClose, stillReads, finishedHere, guideEntry, guideScreen, justRead, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
   type GuideRead, type GuideScreen } from "./guide-definition";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
@@ -252,13 +252,15 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const settling = rows.some(row => { const task = row.section === "review" ? index.byId.get(row.taskId) : undefined; return !!task && finishing(task); });
   // The step standing on this page in its first words, as it was last chosen: it goes on in them while it holds.
   const standing = useRef<string | null>(null);
+  const read = useRef<string | null>(null);
   const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, ...coordinator, soon, conversationOpen, labelled, drafting, reading: selected !== null, open,
-    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current };
+    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current, justRead: null };
+  facts.justRead = justRead(facts, read.current);
   // Until the conversation is read, what the coordinator has and what the input holds are not known: no step is chosen.
   const ready = useConversation(state => state.conversation !== null);
   const entry = ready ? guideEntry(facts) : null;
   const again = !!entry && saidBefore(entry, facts);
-  if (ready) standing.current = entry && !again ? entry.id : null;
+  if (ready) { standing.current = entry && !again ? entry.id : null; read.current = facts.justRead; }
   return { entry, again, held: heldOnly(entry, facts), facts, fresh, ready };
 }
 

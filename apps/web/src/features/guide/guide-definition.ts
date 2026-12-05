@@ -184,6 +184,8 @@ export type GuideFacts = {
   seen: ReadonlySet<string>;
   /** The step whose balloon stands on this page now in its first words: said or not, it goes on in them while it holds. */
   standing: string | null;
+  /** A step just put away by "Got it" here whose facts have held ever since (justRead): not said again until they stop. */
+  justRead: string | null;
   /** Steps passed over while what they point at is not seen (`passable`). */
   skipped: ReadonlySet<string>;
 };
@@ -421,9 +423,18 @@ export const heldOnly = (entry: GuideEntry | null, facts: GuideFacts) => !!entry
 
 function chosen(facts: GuideFacts): GuideEntry | null {
   const again = !closing(facts);
-  const holding = GUIDE.filter(entry => looked(entry.phase, facts) && (!saidBefore(entry, facts) || again && !!entry.again) && entry.when(facts) === true);
+  const holding = GUIDE.filter(entry => looked(entry.phase, facts) && (!saidBefore(entry, facts) || again && !!entry.again && entry.id !== facts.justRead) && entry.when(facts) === true);
   return holding.find(entry => !facts.skipped.has(entry.id)) ?? holding[0] ?? null;
 }
+
+/**
+ * The step "Got it" was just pressed on here (the one standing, now said), or the one it was before (`before`), while
+ * its facts still hold: its words for coming round again would only repeat what was just read, so they wait until its
+ * facts stop holding (the coordinator done with what was sent, say) and hold anew.
+ */
+export const justRead = (facts: GuideFacts, before: string | null) => [facts.standing, before]
+  .map(id => GUIDE.find(entry => entry.id === id))
+  .find(entry => !!entry?.next && facts.seen.has(entry.id) && entry.when(facts) === true)?.id ?? null;
 
 /** Whether a step waits for a press of its own: "Got it", or what it offers to do. */
 export const hasButton = (entry: GuideEntry) => !!entry.next || !!entry.action;

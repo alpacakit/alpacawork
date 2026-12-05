@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "../src/data/types";
-import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, heldOnly, guideScreen, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
+import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, heldOnly, guideScreen, justRead, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 
@@ -8,7 +8,7 @@ const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
   ({ screen: "computer", stage: started, tasks: 0, doneHere: false, settling: false, soon: false, conversationOpen: false, skipped: new Set(), talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
-    open: null, reading: false, pushOff: false, apps: false, seen: new Set(), standing: null, ...over });
+    open: null, reading: false, pushOff: false, apps: false, seen: new Set(), standing: null, justRead: null, ...over });
 const shown = (over: Partial<GuideFacts>) => guideEntry(facts(over))?.id ?? null;
 const read = (...ids: string[]) => new Set(ids);
 
@@ -419,4 +419,21 @@ test("a step that only tells something stays until Got it is pressed, whatever c
   expect(shown({ tasks: 1, working: 1, seen: read("working"), standing: "open-row", reading: true, open: "working" })).toBe("detail");
   // Words said again have no Got it, and hold nothing.
   expect(shown({ tasks: 1, questions: 1, sent: true, standing: null, seen: read("received", "working") })).toBe("question");
+});
+
+test("a step put away by \"Got it\" is not said again at once in short while its facts still hold; once they stop, it is", () => {
+  const busy = { sent: true, busy: true } as const;
+  // "Got it" pressed on received while the coordinator is still on the request: nothing more is said meanwhile.
+  const pressed = facts({ ...busy, seen: read("received"), standing: "received" });
+  expect(justRead(pressed, null)).toBe("received");
+  expect(guideEntry({ ...pressed, justRead: "received" })).toBeNull();
+  // Still on it on the next look, as it was last read: still nothing.
+  const later = facts({ ...busy, seen: read("received") });
+  expect(justRead(later, "received")).toBe("received");
+  // The coordinator done, then sent to again: said again in short.
+  expect(justRead(facts({ sent: true, seen: read("received") }), "received")).toBeNull();
+  expect(shown({ ...busy, seen: read("received") })).toBe("received");
+  // On a Task being worked on, read with the detail already explained: no repeat either.
+  const working = facts({ tasks: 1, working: 1, sent: true, seen: read("received", "working", "detail"), standing: "working" });
+  expect(guideEntry({ ...working, justRead: justRead(working, null) })).toBeNull();
 });
