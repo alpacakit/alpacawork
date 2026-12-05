@@ -7,8 +7,6 @@ import { turnResources, useKeptUp } from "@/data/turns";
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
 type Sent = Extract<Event, { kind: "ok" | "ng" }>;
-/** An item with the result that set where it stood: when it was sent and what was said with it. */
-export type Result = { item: Item; event: Sent };
 
 /**
  * The Task's checklist as History last read it, for the records that tell what a request checked. null: History says
@@ -30,34 +28,35 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
 
 /**
  * Where each item stood when a request ended (`at`: the record it ended with), each item in one place: passed in it, NG,
- * still to check, or passed before it and not checked again (`kept`, with the result that passed it). What was set
- * aside, or added later, is in none.
+ * still to check, or passed before it and not checked again (`kept`). What was set aside, or added later, is in none.
  */
-export type TurnChecks = { at: string; ok: Result[]; ng: Result[]; unchecked: Item[]; kept: Result[] };
+export type TurnChecks = { at: string; ok: Item[]; ng: Item[]; unchecked: Item[]; kept: Item[] };
 
 /**
- * The event in effect on an item at `at` (inclusive): its last one then that counted. An event the server did not count
- * (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null before it was added.
+ * The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. An event the
+ * server did not count (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null
+ * before it was added. Where a check stood, its results up to then and what its log leads with are all cut here.
  */
-function standingAt(item: Item, at: number): Event | null {
+export function standingAt(item: Item, at?: string): Event | null {
+  const until = at === undefined ? Infinity : Date.parse(at);
   let found: Event | null = null;
   for (const event of item.events) {
-    if (Date.parse(event.at) > at) break;
+    if (Date.parse(event.at) > until) break;
     if (!event.uncounted) found = event;
   }
   return found;
 }
 
 export function turnChecks(list: TaskChecklistView, from: string, to: string): TurnChecks | null {
-  const start = Date.parse(from), end = Date.parse(to);
+  const start = Date.parse(from);
   const found: TurnChecks = { at: to, ok: [], ng: [], unchecked: [], kept: [] };
   for (const group of list.groups) for (const item of group.items) {
-    const event = standingAt(item, end);
+    const event = standingAt(item, to);
     if (!event || event.kind === "excluded") continue;
     if (event.kind === "added" || event.kind === "reopened") found.unchecked.push(item);
-    else if (event.kind === "ng") found.ng.push({ item, event });
-    else if (Date.parse(event.at) >= start) found.ok.push({ item, event });
-    else found.kept.push({ item, event });
+    else if (event.kind === "ng") found.ng.push(item);
+    else if (Date.parse(event.at) >= start) found.ok.push(item);
+    else found.kept.push(item);
   }
   return found.ok.length + found.ng.length + found.unchecked.length + found.kept.length ? found : null;
 }

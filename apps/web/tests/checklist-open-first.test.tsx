@@ -53,6 +53,8 @@ const passed = item("passed", "ok", [added("2026-12-04T09:00:00Z"), sent(3, "ok"
 const retried = item("retried", "ok", [added("2026-12-04T09:00:00Z"), sent(6, "ng", "2026-12-04T10:05:00Z"), sent(7, "ng", "2026-12-04T10:10:00Z"), sent(8, "ok", "2026-12-04T10:40:00Z")]);
 
 const kept = item("kept", "ok", [added("2026-12-04T09:00:00Z"), sent(4, "ok", "2026-12-04T09:30:00Z")]);
+// Passed before and again in the request: passes alone show no results on its line.
+const again = item("again", "ok", [added("2026-12-04T09:00:00Z"), sent(9, "ok", "2026-12-04T09:30:00Z"), sent(10, "ok", "2026-12-04T10:30:00Z")]);
 const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "ok", "2026-12-04T11:20:00Z")]);
 
 /** Each folder of a list of checks: its name, then each check's name and the results its line shows. */
@@ -64,8 +66,8 @@ const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li:not(
   })]);
 
 test("a record's count opens to the checks it counts under their folders, each with the results it had then", async () => {
-  const list = { summary: summary([passed, retried, kept, waiting, fixed]), senders: {},
-    groups: [group("Screen", [passed, retried]), group("Words", [kept, waiting, fixed])] };
+  const list = { summary: summary([passed, retried, again, kept, waiting, fixed]), senders: {},
+    groups: [group("Screen", [passed, retried, again]), group("Words", [kept, waiting, fixed])] };
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   const fold = container.querySelector("[data-turn-check-fold]")!;
   const count = fold.querySelector(":scope > button") as HTMLButtonElement;
@@ -75,7 +77,7 @@ test("a record's count opens to the checks it counts under their folders, each w
   // The folder with what it left NG or to check first, and in it the NG first. A check sent back once then shows no
   // results of its own, though it passed since; one sent back twice before it passed in the request says so.
   expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Words", "sentBack", "waiting"],
-    ["Screen", "passed", "retried: turns.checklist.times 2 > turns.checklist.status.ok"]]);
+    ["Screen", "passed", "retried: turns.checklist.times 2 > turns.checklist.status.ok", "again"]]);
   // Under them, what had passed before the request, under its folder too, opened in place rather than on another page.
   const before = fold.querySelector("[data-passed-before]") as HTMLButtonElement;
   expect(before.textContent).toBe("turns.checklist.passedBefore 1");
@@ -118,6 +120,22 @@ test("a record whose request added no check says so, and opens straight to every
   expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "kept"]]);
 });
 
+test("a check in a record opens to what set its mark then, what came after and before it folded apart", async () => {
+  const list = { summary: summary([fixed]), senders: {}, groups: [group("Screen", [fixed])] };
+  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
+  (container.querySelector("[data-turn-check-fold] > button") as HTMLButtonElement).click();
+  await waitFor(() => expect(container.querySelector("[data-turn-check-fold] ul ul > li > button")).not.toBeNull());
+  const row = container.querySelector("[data-turn-check-fold] ul ul > li > button") as HTMLButtonElement;
+  row.click();
+  const log = () => [...row.parentElement!.querySelectorAll("ol > li")].map(each => each.textContent!.match(/said at (\S+)/)?.[1] ?? "added");
+  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:10:00Z"]));
+  const later = row.parentElement!.querySelector("[data-log-fold=later]") as HTMLButtonElement;
+  expect(later.textContent).toBe("turns.checklist.later 1");
+  later.click();
+  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:10:00Z", "2026-12-04T11:30:00Z"]));
+  expect(row.parentElement!.querySelector("[data-log-fold=earlier]")!.textContent).toBe("turns.checklist.earlier 1");
+});
+
 test("a check opens to the last thing said of it, what came before folded under it", async () => {
   const list = { summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] };
   read.checklist.mockResolvedValueOnce(list);
@@ -128,7 +146,8 @@ test("a check opens to the last thing said of it, what came before folded under 
   row.click();
   const log = () => [...row.parentElement!.querySelectorAll("ol > li")].map(each => each.textContent!.match(/said at (\S+)/)?.[1] ?? "added");
   await waitFor(() => expect(log()).toEqual(["2026-12-04T10:40:00Z"]));
-  const earlier = row.parentElement!.querySelector("[data-earlier-log]") as HTMLButtonElement;
+  expect(row.parentElement!.querySelector("[data-log-fold=later]")).toBeNull();
+  const earlier = row.parentElement!.querySelector("[data-log-fold=earlier]") as HTMLButtonElement;
   expect(earlier.textContent).toBe("turns.checklist.earlier 3");
   earlier.click();
   await waitFor(() => expect(log()).toEqual(["2026-12-04T10:40:00Z", "2026-12-04T10:10:00Z", "2026-12-04T10:05:00Z", "added"]));

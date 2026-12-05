@@ -10,7 +10,7 @@ import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { resultRuns, useChecklistRead } from "./turn-checks";
+import { resultRuns, standingAt, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -120,21 +120,24 @@ const madeMarked = (list: TaskChecklistView) =>
 
 /**
  * One check as every list of them draws it: its mark, its words and the results it had, opened to what it holds. A
- * record draws it as it stood then (`at`): its mark and its results up to then; what it holds is the check as it is.
- * Drawn in a well (`inWell`), what it holds sits on the panel's own ground so it still stands apart.
+ * record draws it as it stood then (`at`): its mark, its results up to then, and its log led by what set its mark then;
+ * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
+ * ground so it still stands apart.
  */
 function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { senders: Senders; tagged: boolean; inWell: boolean }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
-  const [earlier, setEarlier] = useState(false);
-  // Newest first: the last thing said of it is what a reader opens it for; what came before waits under it.
-  const [latest, ...before] = [...item.events].reverse();
+  // Its log leads with what set its mark (now, or when the record ended); what came after it and what came before it
+  // wait under it, each folded and newest first.
+  const lead = standingAt(item, at) ?? item.events.at(-1);
+  const cut = lead ? item.events.indexOf(lead) : -1;
+  const later = item.events.slice(cut + 1).reverse(), earlier = item.events.slice(0, Math.max(cut, 0)).reverse();
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
-        its count where they were; the padding centres one line in the row's height. */}
+        its results where they were; the padding centres one line in the row's height. */}
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
@@ -145,17 +148,15 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
         <Runs item={item} at={at} /></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
-        line's and ends before the next line starts. Each part is named above what it says: first the last thing said of
-        it, the rest of its log folded under that; then what it asks and where it comes from. */}
+        line's and ends before the next line starts. Each part is named above what it says: first what set its mark, the
+        rest of its log folded under that; then what it asks and where it comes from. */}
     <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {latest && <Part label={t("turns.checklist.log")}>
-        {/* The times make a column of their own, one width in the last result and those folded under it, so each result
+      {lead && <Part label={t("turns.checklist.log")}>
+        {/* The times make a column of their own, one width in the lead and in the parts folded under it, so each result
             and its words start at one edge; a time with its date folds within the column rather than narrowing every line beside it. */}
-        <ol className={LOG}><Sent event={latest} senders={senders} /></ol>
-        {before.length > 0 && <div><button type="button" data-earlier-log aria-expanded={earlier} onClick={event => { keepPressedRow(event.currentTarget); setEarlier(!earlier); }}
-          className="group/row -mx-1 flex min-h-7 items-center gap-1 rounded-sm px-1 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
-          {t("turns.checklist.earlier", { n: before.length })}<DisclosureChevron open={earlier} /></button>
-          <DisclosureBody open={earlier}><ol className={`${LOG} pt-1`}>{before.map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></DisclosureBody></div>}</Part>}
+        <ol className={LOG}><Sent event={lead} senders={senders} /></ol>
+        <LogFold events={later} words="turns.checklist.later" senders={senders} />
+        <LogFold events={earlier} words="turns.checklist.earlier" senders={senders} /></Part>}
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
       {/* A check that follows a global one is checked its global way, and this project's own way under it, in one part. */}
@@ -174,19 +175,30 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
       {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}
     </div></DisclosureBody></li>;
 }
+/** Part of a check's log, folded under what set its mark: what came after it, or before it, newest first. */
+function LogFold({ events, words, senders }: { events: Event[]; words: "turns.checklist.later" | "turns.checklist.earlier"; senders: Senders }) {
+  const { t } = useTurnWords();
+  const [open, setOpen] = useState(false);
+  if (!events.length) return null;
+  return <div><button type="button" data-log-fold={words.slice("turns.checklist.".length)} aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }}
+    className="group/row -mx-1 flex min-h-7 items-center gap-1 rounded-sm px-1 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
+    {t(words, { n: events.length })}<DisclosureChevron open={open} /></button>
+    <DisclosureBody open={open}><ol className={`${LOG} pt-1`}>{events.map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></DisclosureBody></div>;
+}
 /** On a phone the times take a line of their own over each result, so what was said keeps the width it needs. */
 const LOG = "m-0 grid list-none grid-cols-[--spacing(18)_minmax(0,1fr)] gap-x-3 gap-y-2 p-0 narrow:grid-cols-1 narrow:gap-y-3";
 
 /** The last results a check's line shows; what came before them is in its log. */
 const SHOWN_RUNS = 3;
 /**
- * At the end of a check's line, once it had more than one result: each in its state's colour, in the order they came,
- * "NG ×2 → OK", so how many tries it took to pass reads without opening it. One result alone is its mark's already.
+ * At the end of a check's line, once it was sent back and had more than one result: each in its state's colour, in the
+ * order they came, "NG ×2 → OK", so how many tries it took to pass reads without opening it. One result alone is its
+ * mark's already, and passes alone ("OK ×2") would read as passing on the second try.
  */
 function Runs({ item, at }: { item: Item; at?: string }) {
   const { t } = useTurnWords();
   const runs = resultRuns(item, at);
-  if (runs.reduce((sum, run) => sum + run.n, 0) < 2) return null;
+  if (runs.reduce((sum, run) => sum + run.n, 0) < 2 || !runs.some(run => run.kind === "ng")) return null;
   const cut = Math.max(0, runs.length - SHOWN_RUNS);
   return <span data-check-runs className="flex min-h-lh flex-none items-center gap-x-1 text-xs whitespace-nowrap tabular-nums">
     {cut > 0 && <span aria-hidden className="text-muted">…</span>}

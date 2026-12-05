@@ -63,14 +63,14 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
   const list = useContext(ChecklistOf);
   // A record whose checks are still NG now opens to them; one whose NG was fixed or set aside since stays closed to its
   // count. Not when the checklist came while the record stood open (ngFirst false): what it opens would come unasked.
-  const [open, setOpen] = useState(() => ngFirst && checks.ng.some(each => each.item.status === "ng"));
+  const [open, setOpen] = useState(() => ngFirst && checks.ng.some(item => item.status === "ng"));
   const [before, setBefore] = useState(false);
   const { t } = useTurnWords();
   // Each check it counts in the state it was left in; what had passed before it and was not checked again, passed.
   const then = new Map<string, CheckStatus>([
-    ...checks.ng.map(each => [each.item.id, "ng"] as const), ...checks.unchecked.map(item => [item.id, "unchecked"] as const),
-    ...checks.ok.map(each => [each.item.id, "ok"] as const)]);
-  const kept = new Set(checks.kept.map(each => each.item.id));
+    ...checks.ng.map(item => [item.id, "ng"] as const), ...checks.unchecked.map(item => [item.id, "unchecked"] as const),
+    ...checks.ok.map(item => [item.id, "ok"] as const)]);
+  const kept = new Set(checks.kept.map(item => item.id));
   // One with nothing to open keeps the same room, so what is under it stands where it will whatever it says.
   if (!list || !then.size && !kept.size) return <p data-turn-check-fold className={`m-0 mt-3 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const counted = <Folders list={list} inWell shown={item => { const status = then.get(item.id); return status && { item, status, at: checks.at }; }} />;
@@ -85,7 +85,8 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
         {kept.size > 0 && <li className="border-t border-rule">
           <button type="button" data-passed-before aria-expanded={before} onClick={event => { keepPressedRow(event.currentTarget); setBefore(!before); }} className={WELL_FOOT}>
             {t("turns.checklist.passedBefore", { n: kept.size })}<DisclosureChevron open={before} /></button>
-          <DisclosureBody open={before}><ul className="m-0 list-none p-0">{earlier}</ul></DisclosureBody></li>}</>
+          {/* Stepped in under its row, as a folder's checks are under its name, so its folders read as this row's. */}
+          <DisclosureBody open={before}><ul className="m-0 list-none p-0 pl-3">{earlier}</ul></DisclosureBody></li>}</>
         : earlier}</ul></DisclosureBody>
   </div>;
 }
