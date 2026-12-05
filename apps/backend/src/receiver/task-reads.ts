@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
@@ -264,8 +265,7 @@ function questionViews(task: ControlTaskDTO, selected: ReturnType<typeof questio
  */
 const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
 const crewRun = (run: ReadRunRecord): HistoryCrewDTO['runs'][number] => ({
-  id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
-  effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at,
+  id: run.id, placementId: run.placementId, agent: run.agent, ...launchModelAndEffort(run.launch), at: run.started_at ?? run.created_at,
 });
 function historyCrew(bundle: TaskBundle, oldest: string, newest: string, linked: readonly ReadRunRecord[] = []): HistoryCrewDTO {
   let index = crewRuns.get(bundle.runs);

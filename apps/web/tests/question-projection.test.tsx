@@ -106,7 +106,7 @@ test('unreadable questions show a read failure rather than an empty success', ()
   const value = fixture({ open: false });
   value.userQuestions.T1 = null;
   render(feed(value).node);
-  expect(screen.getByRole('alert').textContent).toContain('Could not read the questions');
+  expect(screen.getByRole('alert').textContent).toContain('Could not load questions');
 });
 
 test('question projection keeps original keys when History is absent', () => {

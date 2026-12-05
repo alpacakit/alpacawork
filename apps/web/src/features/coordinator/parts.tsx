@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
@@ -233,7 +234,8 @@ export function Attempts({ turn }: { turn: Pick<CoordinatorTurn, "attempts"> }) 
   if (!attempts.some(attempt => attempt.availability)) return null;
   return <ol data-coordinator-attempts aria-label={t("coordinatorCard.attempts.title")} className="m-0 mt-type-close list-none p-0 text-xs text-muted">
     {attempts.map((attempt, at) => {
-      const label = `${attempt.agent} ${agentLabel(attempt.values.model, attempt.values.effort, attempt.agent)}`;
+      const { modelId, effort } = launchModelAndEffort({ adapter: attempt.adapter ?? attempt.agent, values: attempt.values });
+      const label = `${attempt.agent} ${agentLabel(modelId, effort, attempt.agent)}`;
       return <li key={at} data-attempt={attempt.availability ? "stopped" : "took-over"} className="flex gap-1.5">
         <span className="tabular-nums">{at + 1}.</span>
         <span>{attempt.availability ? t("coordinatorCard.attempts.stopped", { agent: label, reason: limitName(attempt.availability.cause, t) })

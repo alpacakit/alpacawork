@@ -8,7 +8,7 @@
     "wording": "Wording"
   },
   "breakdown": {
-    "all_one": "Show all {{count}} rows",
+    "all_one": "Show {{count}} row",
     "all_other": "Show all {{count}} rows",
     "since": "Since {{date}}",
     "title": "Breakdown",
@@ -30,7 +30,7 @@
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
     "drawFailed": "Couldn't make the image",
-    "grass": "Grass",
+    "grass": "Activity grid",
     "hero": "Lead number",
     "kicker": "Work handed to AI",
     "light": "Light",
@@ -44,8 +44,8 @@
     "postFinished_other": "In the last {{days}} days, AI finished {{value}} tasks I handed it",
     "postFinishedAll_one": "So far, AI has finished {{value}} task I handed it",
     "postFinishedAll_other": "So far, AI has finished {{value}} tasks I handed it",
-    "postHintCopy": "The image is copied to your clipboard. Paste it into the post screen before you post.",
-    "postHintSave": "The image is saved. Attach it on the post screen before you post.",
+    "postHintCopy": "Copies the image to your clipboard. Paste it into your post.",
+    "postHintSave": "Saves the image. Attach it to your post.",
     "postPreparing": "Getting the image ready…",
     "postOpensIn_one": "Opening {{name}} in {{count}} second",
     "postOpensIn_other": "Opening {{name}} in {{count}} seconds",
@@ -84,10 +84,10 @@
     "laterRoundTip": "Tokens used after each task's first review: the work redone",
     "laterTime": "Of the {{total}}, the rounds after the first review took {{time}} ({{share}})",
     "laterTip": "The work redone and waited on after each task's first review",
-    "meant": "As you meant",
-    "noFixes": "No fixes were labelled in this span.",
-    "noQuestions": "Taken as done with no question asked",
-    "none": "Nothing to show in this span.",
+    "meant": "As intended",
+    "noFixes": "No fixes were categorized in this period.",
+    "noQuestions": "Accepted with no questions",
+    "none": "Nothing to show for this period.",
     "ofFixes_one": "Of the {{count}} fix you asked for, by kind",
     "ofFixes_other": "Of the {{count}} fixes you asked for, by kind",
     "ofItems_one": "Of {{count}} answered item",
@@ -171,9 +171,9 @@
     "skillName": "Skills",
     "skillText": "Launches that called the skill or read its documents, each launch counted once per skill",
     "submitsText": "Times the task was sent for your review before acceptance",
-    "three": "No instruction after acceptance (one coming later takes it out)",
+    "three": "No instructions after acceptance (receiving one later excludes it)",
     "tokensName": "Tokens",
-    "tokensText": "Output + input + cache reads and writes, tasks still at work included",
+    "tokensText": "Output + input + cache reads and writes, including tasks in progress",
     "tokensUnknown_one": "Token totals exclude {{count}} launch without token data",
     "tokensUnknown_other": "Token totals exclude {{count}} launches without token data",
     "toolName": "Tools",
@@ -232,7 +232,7 @@
     "stopped": "Stopped"
   },
   "part": {
-    "child-working": "Only child tasks working",
+    "child-working": "Only subtasks working",
     "held": "On hold",
     "idle": "Nothing going on",
     "member-working": "Only members working",
@@ -254,7 +254,7 @@
   },
   "previous": {
     "day": "Previous day",
-    "days_one": "Previous {{count}} days",
+    "days_one": "Previous {{count}} day",
     "days_other": "Previous {{count}} days"
   },
   "range": "{{from}} – {{to}}",
@@ -264,7 +264,7 @@
   },
   "rule": {
     "failed-run": "Failed run",
-    "fan-out": "One at a time where one read could do",
+    "fan-out": "Repeated calls instead of one",
     "idle": "Nothing going on",
     "limit-hit": "Stopped at the time limit",
     "long-step": "Long step",
@@ -286,7 +286,7 @@
     "failed": "Failed",
     "held": "On hold",
     "stopped": "Stopped",
-    "todo": "To do",
+    "todo": "Not started",
     "waiting": "Awaiting review"
   },
   "table": {
@@ -382,7 +382,7 @@
     },
     "input": "Input",
     "inputTokens": "Input tokens",
-    "launchColor": "Colour by",
+    "launchColor": "Color by",
     "launchEffort": "Effort",
     "launches": "Launches",
     "launchModel": "Model",
@@ -402,11 +402,11 @@
   },
   "waits": {
     "away": "Away",
-    "awayTip": "Waits while you did nothing anywhere for 30 minutes or more",
+    "awayTip": "Waits while you were inactive everywhere for 30 minutes or more",
     "otherTasks": "On other tasks",
     "otherTasksTip": "Waits while you were answering or instructing other tasks",
     "thisTask": "Here, free",
-    "thisTaskTip": "Waits while you were here and busy with nothing else",
+    "thisTaskTip": "Waits while you were here and doing nothing else",
     "title": "Your turn, by where you were"
   },
   "window": {
@@ -427,7 +427,7 @@
     "fewer": "Show fewer",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
-    "title": "Being looked into or improved",
+    "title": "Investigating or improving",
     "yourTurn": "Your turn"
   },
   "models": {

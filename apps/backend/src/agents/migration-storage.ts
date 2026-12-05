@@ -129,9 +129,10 @@ export function applyAgentSettingsMigration(name: string, db: DatabaseSync, conf
   const changes: Change[] = [];
   source.runs.forEach((cell, i) => changes.push({ ...cell, table: 'runs', value: result.value.runs[i]!.value }));
   const selected = new Map(result.value.launchValues.map(item => [item.path, item.value]));
+  const adapters = new Map(choices.map(choice => [choice.path, choice.adapter ?? null]));
   for (const { cell, value } of logs) {
-    const path = location('task_log', cell), values = selected.get(path + '.launchValues');
-    const target = values ? { ...value, launchValues: values } : value;
+    const path = location('task_log', cell) + '.launchValues', values = selected.get(path);
+    const target = values ? { ...value, launchValues: values, launchAdapter: adapters.get(path) } : value;
     const checked = storedTaskLogSchema.safeParse(target);
     if (!checked.success) block(path, 'Invalid complete Task history: ' + checked.error.message);
     changes.push({ ...cell, table: 'task_log', value: target });

@@ -19,7 +19,8 @@ import { aiHolds, rowsToTry, type AiHold } from '../runs/ai-holds.js';
 const HANDOVER_BYTES = 8 * 1024;
 
 type CoordinatorAi = { agent: string; launch: Pick<CoordinatorRunRecord['launch'], 'adapter' | 'values'> };
-const rowOf = (run: CoordinatorAi): AiRow => ({ agent: run.agent, values: run.launch.values });
+const rowOf = (run: CoordinatorAi) => ({ agent: run.agent, values: run.launch.values,
+  ...(run.agent !== run.launch.adapter && { adapter: run.launch.adapter }) });
 
 function sameCoordinatorAi(config: AgentsSettings, left: CoordinatorAi, right: CoordinatorAi): boolean {
   return left.launch.adapter === right.launch.adapter &&
@@ -39,7 +40,7 @@ function configuredAi(config: AgentsSettings, row: AiRow): CoordinatorAi {
 
 function resetReason(config: AgentsSettings, rows: readonly AiRow[], head: CoordinatorRunRecord,
   selected: AiRow, same: boolean): CoordinatorResetReason {
-  const from = rowOf(head), to = selected;
+  const from = rowOf(head), to = rowOf(configuredAi(config, selected));
   if (same) return { kind: 'unresumable', from, to };
   const previousIndex = rows.findIndex(row => sameCoordinatorAi(config, head, configuredAi(config, row)));
   const selectedIndex = rows.indexOf(selected);

@@ -13,6 +13,7 @@ import { turnResources } from "@/data/turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
 import { tokenText } from "@/domain/tokens";
+import { agentLabel } from "@/domain/agent-label";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
@@ -286,7 +287,10 @@ function DetailNote({ at, note, seat }: { at: string; note: WorkNote; seat?: Tur
     if (each.kind === "conversation") words = conversation(each.change, t);
     else if (each.kind === "responsible") words = <>{t(`turns.responsible.${each.action}`)}
       {each.placed && <> · {t(`turns.placed.${each.placed.code}`)}{each.placed.note && t("turns.noted", { note: each.placed.note })}</>}</>;
-    else if (each.kind === "placed") words = <>{t("turns.placedFor", { model: each.modelId ?? "" })} {t(`turns.placed.${each.code}`)}{each.note && t("turns.noted", { note: each.note })}</>;
+    else if (each.kind === "placed") {
+      const model = each.modelId && each.effort ? agentLabel(each.modelId, each.effort, "") : each.modelId ?? "";
+      words = <>{t("turns.placedFor", { model })} {t(`turns.placed.${each.code}`)}{each.note && t("turns.noted", { note: each.note })}</>;
+    }
     else if (each.kind === "trigger") words = <>{t("turns.triggerOf", { fields: each.fields.map(field => t(`turns.field.${field}`, { defaultValue: field })).join(t("turns.and")) })} {t(`turns.trigger.${each.code}`)}{each.note && t("turns.noted", { note: each.note })}</>;
   }
   if (ended) words = <span className={meantEnding(ended.outcome) ? "" : "text-error"}>{endingWords(ended.outcome)}</span>;

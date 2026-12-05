@@ -12,9 +12,9 @@
   --toast-error: oklch(53% 0.19 27); --toast-line: oklch(63% 0.008 260); --toast-scheme: light; }
 /* One place for every screen and window. Symmetric safe-area padding keeps the cards centred and on screen. */
 [data-toaster] {
-  --toast-gutter: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --toast-gutter: max(14px, var(--screen-left), var(--screen-right));
   position: fixed;
-  top: calc(var(--toast-view-top, 0px) + env(safe-area-inset-top) + 8px);
+  top: calc(var(--toast-view-top, 0px) + var(--screen-top) + 8px);
   left: var(--toast-view-left, 0px);
   width: var(--toast-view-width, 100%);
   z-index: var(--layer-toast);

@@ -108,7 +108,7 @@ test('usage data is chosen in Settings, never by a dialog on the page; the switc
     await page.getByRole('button', { name: '送信内容を表示', exact: true }).click();
     await expect(preview).toContainText('送信していないため、これから送る分はありません。');
     // What was sent stays listed after sending stops.
-    await expect(preview.locator('[data-telemetry-log]')).toContainText('送信済みのデータの削除の依頼');
+    await expect(preview.locator('[data-telemetry-log]')).toContainText('送信済みデータの削除依頼');
     await page.setViewportSize({ width: 1440, height: 900 }); await shot('settings-preview-off-ja-pc');
     await page.setViewportSize({ width: 390, height: 844 }); await shot('settings-preview-off-ja-phone');
     await preview.locator('[data-slot=dialog-footer]').getByRole('button', { name: '閉じる', exact: true }).click();
@@ -123,7 +123,7 @@ test('usage data is chosen in Settings, never by a dialog on the page; the switc
     const reask = page.locator('[data-telemetry-reask]');
     // What it is and an example lead; the field's name follows in brackets.
     await expect(reask.locator('[data-telemetry-added] li')).toHaveCount(1);
-    await expect(reask.locator('[data-field="shape.parallel"]')).toContainText('同時に動いていた AI の最大の数例: 3-4(shape.parallel)');
+    await expect(reask.locator('[data-field="shape.parallel"]')).toContainText('同時に動いていた AI の最大数例: 3-4(shape.parallel)');
     await page.setViewportSize({ width: 1440, height: 900 }); await shot('settings-reask-ja-pc');
     await page.setViewportSize({ width: 390, height: 844 }); await shot('settings-reask-ja-phone');
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -91,7 +91,7 @@ test("a resolved cause replaces the general failure reason in both languages", a
   const general = { error: "exit" as const };
   await i18n.changeLanguage("ja");
   expect(coordinatorErrorReason(weekly)).toBe("週の利用上限に達しました");
-  expect(coordinatorErrorReason(capacity)).toBe("モデルが混み合っています（容量不足）");
+  expect(coordinatorErrorReason(capacity)).toBe("モデルが混み合っています");
   expect(coordinatorErrorReason(general)).toBe("エージェントが途中で終了しました");
   await i18n.changeLanguage("en");
   expect(coordinatorErrorReason(weekly)).toBe("Weekly usage limit reached");
@@ -114,7 +114,7 @@ test("a failed turn says its cause and then the Run's error words in full, and o
     setConversationState({ conversation: { ...empty, turns: [shown] }, open: true, expanded: true, read: true });
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
     const alert = await screen.findByRole("alert");
-    expect(alert.firstChild?.textContent).toBe(`Could not receive a reply: ${reason}`);
+    expect(alert.firstChild?.textContent).toBe(`Did not receive a reply: ${reason}`);
     expect(alert.querySelector("[data-coordinator-failure-message]")?.textContent ?? null).toBe(words);
     expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
     unmount();
@@ -129,8 +129,8 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: false, read: true });
   const pill = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
-  const words = (await screen.findByRole("button", { name: /Could not receive a reply/ })).textContent;
-  expect(words).toContain("Could not receive a reply: Weekly usage limit reached");
+  const words = (await screen.findByRole("button", { name: /Did not receive a reply/ })).textContent;
+  expect(words).toContain("Did not receive a reply: Weekly usage limit reached");
   expect(words).not.toContain("resets");
   pill.unmount();
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
@@ -138,7 +138,7 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
   await screen.findByRole("alert");
   fireEvent.click(container.querySelector('[data-coordinator-message="weekly"] [data-exchange-toggle]')!);
   const row = container.querySelector('[data-coordinator-message="weekly"][data-exchange="folded"]');
-  expect(row?.querySelector("[data-exchange-outcome]")?.textContent).toBe("Could not receive a reply: Weekly usage limit reached");
+  expect(row?.querySelector("[data-exchange-outcome]")?.textContent).toBe("Did not receive a reply: Weekly usage limit reached");
   expect(row?.querySelector("[data-coordinator-failure-message]")).toBeNull();
 });
 
@@ -244,7 +244,7 @@ test("an empty conversation greets with four examples, and nothing of it once it
   setConversationState({ conversation: empty, open: true, expanded: true, read: true });
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   const start = () => document.querySelector<HTMLElement>("[data-coordinator-start]");
-  expect(start()?.querySelector("h2")?.textContent).toBe("こんにちは。何をお手伝いしますか？");
+  expect(start()?.querySelector("h2")?.textContent).toBe(i18n.t("ui:coordinatorCard.start.greeting"));
   expect(start()?.querySelectorAll("[data-warm-example]")).toHaveLength(4);
   act(() => setConversationState({ conversation: { ...empty, turns: [{ ...turn, status: "succeeded", waiting: false, answer: "Done", answeredAt: new Date().toISOString() }] } }));
   await waitFor(() => expect(document.querySelector("[data-ask-answer]")?.textContent).toBe("Done"));

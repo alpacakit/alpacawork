@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { ControlRunDTO, PlacementDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import type { PeopleIndex } from "./people";
@@ -150,7 +151,10 @@ export function selectionAgentLabels(placements: readonly PlacementDTO[], people
  * left out (`-`) is not asked for, so it is left out with its brackets, never said "unknown" as a Run record says of an
  * effort nobody knows.
  */
-export function launchName(agent: string, values: Readonly<Record<string, string | null>>): Exclude<ModelName, string> {
-  const model = values.model ?? agent;
-  return values.effort == null ? { model, full: model } : agentModelName(values.model, values.effort, agent);
+export function launchName({ agent, values, adapter = agent }: {
+  agent: string; values: Readonly<Record<string, string | null>>; adapter?: string;
+}): Exclude<ModelName, string> {
+  const { modelId, effort } = launchModelAndEffort({ adapter, values });
+  const model = modelId ?? agent;
+  return effort === null ? { model, full: model } : agentModelName(modelId, effort, agent);
 }

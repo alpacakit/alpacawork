@@ -33,7 +33,7 @@ test('browser confirms after a manual skill edit, retries the same operation and
   try {
     await page.goto(origin + '/?agent=1');
     await expect(page.locator('[data-update-mark="available"]')).toBeVisible({ timeout: 30000 });
-    await page.getByRole('button', { name: /^Settings — .+ is available$/ }).click();
+    await page.getByRole('button', { name: /^Settings \(.+ available\)$/ }).click();
     await page.locator('[data-update-action]').click();
     await expect(page.locator('[data-update-confirm]')).toBeVisible();
     await expect(page.locator('[data-update-overwrite]')).toContainText('The alpacawork skill');
@@ -49,7 +49,7 @@ test('browser confirms after a manual skill edit, retries the same operation and
     assert.equal(accepted.status(), 200, await accepted.text());
     const confirmation = accepted.request().postDataJSON();
     await expect(page.locator('[data-update-confirm]')).toHaveCount(0);
-    await expect(page.locator('[data-update-state]')).toContainText('Could not download', { timeout: 45000 });
+    await expect(page.locator('[data-update-state]')).toContainText('The download failed', { timeout: 45000 });
     assert.equal(readFileSync(skill, 'utf8'), edited, 'failed acquisition has not placed skills');
     await f.awaitUpdateControllers(confirmation.opId);
 

@@ -11,6 +11,7 @@
  * `activity` key, from the watcher's observations when it has them. A coordinator's Runs are not Runs of the records;
  * the Tasks whose records name their messages are a change's owners.
  */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { runModelChoices } from '../runs/run-view.js';
@@ -768,8 +769,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (actual?.role !== 'coordinator') return undefined;
     let fact = coordinatorFacts.get(actual);
     if (!fact) {
-      fact = { agent: actual.agent, modelId: actual.launch.values.model?.trim() || null,
-        effort: actual.launch.values.effort?.trim() || null, execution: actual };
+      fact = { agent: actual.agent, ...launchModelAndEffort(actual.launch), execution: actual };
       coordinatorFacts.set(actual, fact);
     }
     return fact;

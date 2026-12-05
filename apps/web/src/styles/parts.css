@@ -109,6 +109,12 @@
   &[data-more~="end"] { --more-end: --spacing(6); }
 }
 
+/* The body and any actions outside its scroll area use the same side inset. */
+@utility dialog-pane-inset {
+  --pane-side: --spacing(6);
+  @variant narrow { --pane-side: --spacing(4.5); }
+}
+
 /* A pane's part that scrolls up and down inside it (a dialog's body). The bar is thin and in the pane's greys, and
    stands clear of the pane's edge and of its round corner below (the part ends short of both). Its room is always
    kept, so the words do not move when a longer page brings the bar, and it comes out of the side room (`--pane-side`)

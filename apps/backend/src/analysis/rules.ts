@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
 import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
@@ -47,9 +48,8 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
 }
 
 export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
-  const { model, effort } = run.launch.values;
-  return { id: run.id, agent: run.agent,
-    model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
+  const { modelId: model, effort } = launchModelAndEffort(run.launch);
+  return { id: run.id, agent: run.agent, model, effort };
 }
 
 export { prLinks } from '../references.js';

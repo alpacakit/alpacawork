@@ -180,6 +180,10 @@ function bindCommand(launch: RunRecord['launch'], setting: AgentSetting): Execut
 }
 
 /** Placement selects a profile; executable resolution belongs to Run admission. */
-export function validateAgentSelection(config: AgentsSettings, key: string, selected: Selection): void {
-  admission(() => prepareAgentLaunch(compileAgentSetting(key, config.agents[key]), { mode: 'start', path: process.env.PATH || '/bin', explicit: selected }));
+export function validateAgentSelection(config: AgentsSettings, key: string, selected: Selection) {
+  return admission(() => {
+    const compiled = compileAgentSetting(key, config.agents[key]);
+    prepareAgentLaunch(compiled, { mode: 'start', path: process.env.PATH || '/bin', explicit: selected });
+    return compiled.adapter;
+  });
 }
