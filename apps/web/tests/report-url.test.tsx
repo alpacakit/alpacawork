@@ -250,7 +250,7 @@ test('an old projected user question waits for History to reach its position, th
   let answer!: (response: Response) => void;
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
   await openAt('/?task=T1', data);
-  fireEvent.click(document.querySelector('[data-questions-bar] button')!);
+  act(() => useTimeView.getState().pick('T1', 'log:T1:Lold-question'));
   await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
   act(() => vi.advanceTimersByTime(500));
   expect(scrolled).toEqual([]);

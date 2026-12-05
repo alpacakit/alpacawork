@@ -306,12 +306,7 @@
         "title": "尚未开始"
       }
     },
-    "goAnswer": "回答",
-    "goQuestion": "回答：给你的 1 个提问，{{title}}",
-    "goQuestionAt": "回答：{{at}} {{title}}",
     "jumpToLatest": "跳到最新",
-    "listQuestions_other": "给你的 {{count}} 个提问的列表",
-    "questions_other": "给你的提问 · {{count}}",
     "questionsUnavailable": "无法读取提问",
     "received": "此任务已收到",
     "reviewsUnavailable": "无法读取待验收的内容",
