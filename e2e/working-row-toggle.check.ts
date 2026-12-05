@@ -125,48 +125,75 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
   }
 });
 
-runningRunsTest('the turn exchanges stay visible as the first working note and command arrive', async ({ page, runtime, scene }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
-  const row = page.locator('li[data-working-row]'), exchanges = row.locator('[data-turn-everyone]');
-  await expect(exchanges).toHaveAttribute('aria-expanded', 'false');
-  await expect(row.locator('[data-working-note]')).toHaveCount(0);
-  await settleMotion(page, row, true);
-
-  const observation = await exchanges.evaluateHandle(button => {
-    const row = button.closest('li[data-working-row]')!;
-    const sample = () => {
-      const { x, y, width, bottom } = button.getBoundingClientRect();
-      const middle = x + width / 2;
-      return { y: y - row.getBoundingClientRect().y, expanded: button.getAttribute('aria-expanded'),
-        visible: button.contains(document.elementFromPoint(middle, y + 2))
-          && button.contains(document.elementFromPoint(middle, bottom - 2)) };
-    };
-    const frames = [sample()];
-    let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
-    return { stop: () => { cancelAnimationFrame(next); return frames; } };
-  });
-  const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
-  const folder = store.folder(store.read().find(run => run.task === scene.busy && run.role === 'owner')!.id);
-  store.close();
-  const activity = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex);
-  const output = (...events: object[]) => {
-    appendFileSync(join(folder, 'stdout.log'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
-    activity.poll(folder);
+/** Sample the exchanges against the working row, even if the reader scrolls to keep its place. */
+const exchangeFrames = (exchanges: Locator) => exchanges.evaluateHandle(button => {
+  const row = button.closest('li[data-working-row]')!;
+  const sample = () => {
+    const { x, y, width, bottom } = button.getBoundingClientRect();
+    return { y: y - row.getBoundingClientRect().y, expanded: button.getAttribute('aria-expanded'),
+      visible: [y + 2, bottom - 2].every(edge => button.contains(document.elementFromPoint(x + width / 2, edge))) };
   };
-  output({ type: 'item.completed', item: { type: 'agent_message', text: words } });
-  await expect(row.locator('[data-working-note]')).toContainText('調査をまとめました');
-  await settleMotion(page, row, true);
-  output({ type: 'item.started', item: { id: 'first-command', type: 'command_execution', command: 'pnpm test:web' } },
-    { type: 'context.updated', context: { usedTokens: 28000, windowTokens: 100000 } });
-  await expect(row.locator('[data-working-here] [data-work-line]')).toContainText('pnpm test:web');
-  await expect(row.locator('[data-working-here] [data-context-meter]')).toContainText('28%');
-  await settleMotion(page, row, true);
-
-  const frames = await observation.evaluate(probe => probe.stop());
-  await observation.dispose();
-  expect(frames.filter(frame => !frame.visible || frame.expanded !== 'false'), 'the existing collapsed heading stays visible on every frame').toEqual([]);
-  const start = frames[0]!.y, end = frames.at(-1)!.y;
-  expect(end).toBeGreaterThan(start);
-  expect(frames.some(frame => frame.y > start + 1 && frame.y < end - 1), 'the heading moves with the space opening above it').toBe(true);
+  const frames = [sample()];
+  let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
+  return { stop: () => { cancelAnimationFrame(next); return [...frames, sample()]; } };
 });
+
+for (const width of [1440, 390]) {
+  runningRunsTest(`the turn exchanges stay visible as working notes and progress arrive at ${width}px`, async ({ page, runtime, scene }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 1020 : 900 });
+    await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
+    const row = page.locator('li[data-working-row]'), exchanges = row.locator('[data-turn-everyone]');
+    const lead = row.locator('[data-working-here]'), note = lead.locator('[data-working-note]');
+    const child = row.locator('[data-child-work]').first();
+    await expect(exchanges).toHaveAttribute('aria-expanded', 'false');
+    await expect(note).toHaveCount(0);
+    await exchanges.scrollIntoViewIfNeeded();
+    await settleMotion(page, row, true);
+    // Past the list's initial settling period, so an abrupt resize would clip the card's foot.
+    await page.waitForTimeout(1200);
+
+    const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
+    const runs = store.read(), folder = (task: string) => store.folder(runs.find(run => run.task === task && run.role === 'owner')!.id);
+    const leadFolder = folder(scene.busy), childFolder = folder((await child.getAttribute('data-child-work'))!);
+    store.close();
+    const output = (to: string) => {
+      const activity = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex);
+      return (...events: object[]) => {
+        appendFileSync(join(to, 'stdout.log'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+        activity.poll(to);
+      };
+    };
+    const leadOutput = output(leadFolder), childOutput = output(childFolder);
+    const watchUpdate = async (label: string, change: () => Promise<void>) => {
+      const probe = await exchangeFrames(exchanges);
+      try {
+        await change();
+        await settleMotion(page, row, true);
+        const frames = await probe.evaluate(seen => seen.stop());
+        expect(frames.filter(frame => !frame.visible || frame.expanded !== 'false'),
+          `${label}: the collapsed exchanges stay visible on every frame`).toEqual([]);
+        return frames.map(frame => frame.y);
+      } finally { await probe.dispose(); }
+    };
+    const short = 'Ready to test.';
+    for (const [label, text, direction] of [['first note', short, 1], ['longer plan', words, 1], ['shorter update', short, -1]] as const) {
+      const heights = await watchUpdate(label, async () => {
+        leadOutput({ type: 'item.completed', item: { type: 'agent_message', text } });
+        await expect(note).toHaveText(text);
+      });
+      expect(direction * (heights.at(-1)! - heights[0]!)).toBeGreaterThan(1);
+      expect(between(heights), `${label}: the exchanges move through intermediate positions`).toBeGreaterThan(0);
+      expect(against(heights, direction === 1)).toBeLessThanOrEqual(0.5);
+    }
+
+    const heights = await watchUpdate('first command and context readings', async () => {
+      leadOutput({ type: 'item.started', item: { id: 'first-command', type: 'command_execution', command: 'pnpm test:web' } },
+        { type: 'context.updated', context: { usedTokens: 28000, windowTokens: 100000 } });
+      await expect(lead.locator('[data-work-line]')).toContainText('pnpm test:web');
+      await expect(lead.locator('[data-context-meter]')).toContainText('28%');
+      childOutput({ type: 'context.updated', context: { usedTokens: 100000, windowTokens: 100000 } });
+      await expect(child.locator('[data-context-meter]')).toContainText('100%');
+    });
+    expect(Math.max(...heights) - Math.min(...heights), 'progress and the first readings leave the exchanges in place').toBeLessThanOrEqual(1);
+  });
+}

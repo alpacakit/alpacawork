@@ -1468,9 +1468,8 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
       <span className="font-medium text-muted">{t("turns.live.asked")}</span>{" "}{aim}</span>
       : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs narrow:mt-1.5"><Bar className="h-3 w-2/5" /></span>}</div>
     {part && <LiveOutcome part={part} />}
-    {/* Make room where the first note arrives. Revealing new height at the foot of the History row would clip the
-        exchanges already visible below the note. */}
-    <DisclosureBody open={!!words} release className="mr-0 overflow-clip pr-0">
+    {/* Move the height where the note arrives or changes, so the exchanges below it stay in sight. */}
+    <DisclosureBody open={!!words} swap={words} release className="mr-0 overflow-clip pr-0">
       <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
     </DisclosureBody>
     <PersonSteps run={run} open={open} />
@@ -1547,7 +1546,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
           {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
         </span>
       </span>
-      {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press={false} /></CapCentred>}
+      <CapCentred className="text-xs"><ContextMeter context={run.activity?.context ?? null} press={false} /></CapCentred>
       <CardEnd task={item.id} />
     </span>
     <span data-child-work-title className={`mt-1 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5`}>{item.title}</span>
