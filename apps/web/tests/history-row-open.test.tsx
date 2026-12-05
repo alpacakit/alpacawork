@@ -26,6 +26,14 @@ async function feed(events: Parameters<typeof historyFixture>[0]) {
   return { row, toggle: (key: string) => row(key).querySelector<HTMLButtonElement>("button[aria-expanded]") };
 }
 const LONG = "These words run on past the second line of the row they are said on. ".repeat(6).trim();
+/** The text colour an element is drawn in: its own colour class, or the nearest one it takes from above. */
+const colourOf = (element: Element | null) => {
+  for (let at = element; at; at = at.parentElement) {
+    const colour = /(?:^| )(text-(?:ink|muted|soft|aside|row-words))(?: |$)/.exec(at.getAttribute("class") ?? "")?.[1];
+    if (colour) return colour;
+  }
+  return null;
+};
 
 test("a row whose closed words are all it has to show does not open: no toggle, no chevron, the same head, and a press does nothing", async () => {
   fitting(() => true);
@@ -67,6 +75,8 @@ test("the same row opens while its words are cut at the width it is drawn in", a
   fireEvent.click(long);
   expect(long.getAttribute("aria-expanded")).toBe("true");
   expect(row("dialogue:T1:D2").querySelector("[data-row-said-words]")?.textContent).toBe(LONG);
+  // Opened, your words are read in the ink every opened row's body takes, not a step lighter than they were closed.
+  expect(colourOf(row("dialogue:T1:D2").querySelector("[data-row-said-words]"))).toBe("text-ink");
 });
 
 test("a row is measured on after it was told to fit: in a narrower column its words are cut, the chevron comes back and it opens; wider again, it stops opening", async () => {
