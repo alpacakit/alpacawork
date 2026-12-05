@@ -892,6 +892,14 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // Open while it was read, the record keeps the room of a closed count: its checks then come closed, not opened under the reader.
   const [heldOpen, setHeldOpen] = useState(false);
   if (open && checksHeld && !heldOpen) setHeldOpen(true);
+  // Open, the count stands again after what the record says, a press of its own away from the head, which is the row's:
+  // what was checked is read after what was done, and before a question that waits, which is answered last. While a
+  // question waits, its list does not open by itself for an NG, which would push the question down; the NG count stays
+  // on the line.
+  // Whether this record's body draws a waiting question: the one fact that places its checks before the question, and
+  // keeps them closed for an NG.
+  const asks = report.note?.description ? undefined : report.question;
+  const checkFold = <>{checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen && !asks} />}{checksHeld && <HeldCheckFold />}</>;
   // Watched from the words' own ref: the head is a button or not by this answer, so the words are drawn anew when it
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
   // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
@@ -967,11 +975,9 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
         ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
-          {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
+          {asks && <>{checkFold}<FeedWaitingActions question={asks} onFollow={onFollow} /></>}
         </RecordBody>}
-      {/* Open, the count stands again after what the record says, a press of its own away from the head, which is the
-          row's: what was checked is read after what was done. */}
-      {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
+      {!asks && checkFold}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
       {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
         {elsewhere.length > 0 && <RowWays elsewhere={elsewhere} onFollow={onFollow} />}</div>}

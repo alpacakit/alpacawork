@@ -11,6 +11,7 @@ import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
 import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
+import { addedByAi } from '../control/added-by-ai.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
@@ -454,9 +455,10 @@ const implementations = {
   },
   'snippet/set': {
     act: () => ({ action: { name: 'snippet.set' }, task: null }),
-    run: async (_root, { expectedRevision, ...change }, context) => {
+    run: async (_root, { expectedRevision, source, ...change }, context) => {
       // What an AI adds is new to the person; what the person adds, on the screen or in a terminal, is not.
-      const result = await context.snippets!.set(change, expectedRevision, requireCaller(context).kind !== 'human');
+      const caller = requireCaller(context);
+      const result = await context.snippets!.set(change, expectedRevision, { unseen: caller.kind !== 'human', auto: addedByAi(caller, source) });
       context.personChanged?.('snippets', result.revision);
       return result;
     },

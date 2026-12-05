@@ -25,6 +25,16 @@ const MARK = { ok: "done", ng: "failed", unchecked: "todo", excluded: "setAside"
 /** What is to be checked: everything but what was set aside. */
 const counted = (summary: ChecklistSummary) => summary.ok + summary.ng + summary.unchecked;
 const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
+/**
+ * A line of a list of checks (a Task's, or the list of checks to reuse), pressed whole to unfold: each part sits on the
+ * first line of the words, so a line that unfolds to its whole text keeps its marks where they were; the padding centres
+ * one line in the row's height.
+ */
+export const CHECK_LINE = `${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`;
+/** A mark at the head of a check's words, standing on their first line. */
+export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
+/** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
+export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
 /** The task a checklist is drawn for and its project, whose list of checks its items open. */
 const CatalogScope = createContext<{ task: string; project: string } | null>(null);
@@ -137,9 +147,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   return <li>
-    {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
-        its results where they were; the padding centres one line in the row's height. */}
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
+    {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={CHECK_LINE}>
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
@@ -151,7 +160,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
         result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
-    <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open}><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       {lead && <Said event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
       <Tries all={all} until={until} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
@@ -260,7 +269,7 @@ function CheckMark({ status }: { status: CheckStatus }) {
 /** The mark of a check made only for this task, not taken from the list of checks, at the head of its words. */
 function MadeMark() {
   const { t } = useTurnWords();
-  return <span className="mr-1 inline-flex h-lh items-center align-top text-soft" title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
+  return <span className={`${WORDS_MARK} text-soft`} title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
     <span className="sr-only">{t("turns.checklist.made")}</span></span>;
 }
 
@@ -274,7 +283,7 @@ function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>[
 }
 
 /** One part of an unfolded line: its name, then what it says. */
-function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-1"><p className="m-0 text-soft">{label}</p>{children}</div>;
 }
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
+import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { SettingsActions } from '@/components/settings/SettingsActions';
@@ -18,7 +19,7 @@ import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
 import { useWriteDisabled } from '@/data/queries';
 import { useDeleteSnippet, useSaveSnippet, useSnippetMarks, useSnippets } from '@/data/snippets';
-import { categoriesOf, inUseOrder } from '@/domain/snippets';
+import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify } from '@/lib/notify';
@@ -98,7 +99,7 @@ function Rows({ list, open, shown }: { list: Snippet[]; open: (snippet: Snippet)
       className="relative -mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
       <NewMark snippet={each} className="-left-1" shown={shown} />
       <SnippetFace snippet={each} />
-      <Icon name="right" aria-hidden className="size-4 flex-none text-soft" />
+      <span className="flex items-center gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>
     </button>
   </li>)}</ul>;
 }
@@ -143,14 +144,15 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   };
   const erase = (held: Snippet) => remove.mutateAsync(held).then(() => {
     write(null);
-    const { id: _, ...again } = held, name = held.key ?? snippetLine(held.text);
+    const again = restoredSnippet(held), name = held.key ?? snippetLine(held.text);
     offerBack(DELETED, 'success', t('settings.snippets.deleted', { name: name.length > 30 ? `${name.slice(0, 29)}…` : name }), t('settings.snippets.undo'), () => {
       save.mutateAsync({ before: null, change: again }).catch(error => notify.failure(error, { about: 'restore snippet' }));
     });
   }, error => fail(error, false));
   return <form id={formId} ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 mb-2" onClick={() => leave(() => write(null))} />
-    <h2 className="mt-0 mb-4 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    <h2 className={cn('mt-0 text-base font-semibold', before?.auto ? 'mb-1' : 'mb-4')}>{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
     <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
       <Field label={t('settings.snippets.text')} htmlFor="snippet-text" hint={t('settings.snippets.textHint', { open: '{{', close: '}}' })}>
         <Textarea id="snippet-text" className="min-h-32 [field-sizing:content] max-h-[45dvh]" autoFocus={!before && !now.text} aria-invalid={problem?.at === 'text'} maxLength={SNIPPET_LIMITS.text} value={now.text} onChange={event => change({ text: event.target.value })} />

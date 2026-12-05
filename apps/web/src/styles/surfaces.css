@@ -63,8 +63,9 @@ html:has([data-reader-mode="sheet"]) [data-coordinator-card] { --foot-ground: va
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-dock, 0px)) + var(--foot-gap));
 }
-[data-reader-mode]:not([data-reader-mode="docked"]) [data-reader-content],
-[data-view-beside] [data-reader-mode="docked"] [data-reader-content],
+/* The list of checks standing over a task (CheckCatalog) ends as the task's page under it does. */
+[data-reader-mode]:not([data-reader-mode="docked"]) :is([data-reader-content], [data-check-catalog-scroll]),
+[data-view-beside] [data-reader-mode="docked"] :is([data-reader-content], [data-check-catalog-scroll]),
 [data-viewer-place="reader"] [data-viewer-scroll] {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
@@ -79,7 +80,7 @@ html:has([data-reader-mode="sheet"]) [data-coordinator-card] { --foot-ground: va
   padding-bottom: 1.5rem;
 }
 /* A phone's task sheet closes from over the input's row (TaskActions SheetClose): its end comes clear of that too. */
-html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-content] {
+html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-content], [data-check-catalog-scroll]) {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }
