@@ -1343,6 +1343,11 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
   return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
 }
 
+/** A section that grows in place as the working card's contents change. */
+function WorkingSection({ children }: { children: ReactNode }) {
+  return <div data-motion-content className="flow-root overflow-clip"><div className="flow-root">{children}</div></div>;
+}
+
 /**
  * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
  * handed it on, at the top of the turn; the way to the whole work is then its details.
@@ -1367,15 +1372,15 @@ function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: Tas
   return <li data-working-row data-motion-key="working" className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK}` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-lit"}`}>
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li. */}
     <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground onClickCapture={held} className={`relative overflow-clip rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
-    {runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}
-    {first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-rule" : ""}`}>
+    <WorkingSection>{runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}</WorkingSection>
+    <WorkingSection>{first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-rule" : ""}`}>
       <li><ChildWorkLine item={first} onFollow={onFollow} /></li>
       {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
         {more.map(item => <li key={item.id} className="border-t border-rule"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
       </ul></DisclosureBody></li>}
       {more.length > 0 && <li className="border-t border-rule"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
-    </ul>}
+    </ul>}</WorkingSection>
     <LiveRest live={live} />
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
@@ -1512,7 +1517,7 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     observer?.observe(content);
     return () => observer?.disconnect();
   }, [words, cut]);
-  // Resize in place as words come in or change. A folded note reaches its new size after its lines are measured.
+  // Resize where the words sit, so the latest step immediately below them also moves without being covered.
   return <DisclosureBody open={!!words} swap={`${least}:${words}`} release className="mr-0 overflow-clip pr-0">
     <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
       {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}

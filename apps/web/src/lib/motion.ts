@@ -902,13 +902,20 @@ function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   item.insertBefore(room, ground);
   return foot;
 }
-/** The boxes whose height moves by itself inside `at` now: a height transition, or an animation that draws one. */
-const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).filter(each => each.playState === "running"
-  && ("transitionProperty" in each ? each.transitionProperty === "height" : sizing([each])))
-  .map(each => (each.effect as KeyframeEffect | null)?.target).filter((box): box is Element => !!box));
+const CONTENT_SIZE = "list-content-size";
+const contentStarts = new WeakMap<Element, number>();
+
+/** The boxes whose height moves by itself inside `at` now, including the room around content moving by its margin. */
+const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).flatMap(each => {
+  const box = (each.effect as KeyframeEffect | null)?.target;
+  if (!box) return [];
+  if (each.id === CONTENT_SIZE) return box.parentElement && at.contains(box.parentElement) ? [box.parentElement] : [];
+  return each.playState === "running" && ("transitionProperty" in each ? each.transitionProperty === "height" : sizing([each])) ? [box] : [];
+}));
 
 /** The height a box's move of its height started from, in px, if it is moving so. */
 const movedFrom = (box: Element) => {
+  if (contentStarts.has(box)) return contentStarts.get(box);
   for (const move of box.getAnimations()) {
     if (move.playState !== "running") continue;
     const from = (move.effect as KeyframeEffect | null)?.getKeyframes?.()[0]?.height;
@@ -916,6 +923,53 @@ const movedFrom = (box: Element) => {
   }
   return undefined;
 };
+
+const movingHeights = (scope: Element) => new Map([...heightMoving(scope)].map(box => [box, box.getBoundingClientRect().height]));
+
+/** A box moving inside another is counted in that one. Include both moves that began and moves that ended. */
+function ownHeightChange(at: Element, before: Map<Element, number>, after = movingHeights(at)) {
+  const inside = new Set([...after.keys(), ...[...before.keys()].filter(box => at.contains(box))]);
+  let own = 0;
+  for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected) {
+    const now = after.get(box) ?? box.getBoundingClientRect().height;
+    own += now - (before.get(box) ?? movedFrom(box) ?? now);
+  }
+  return own;
+}
+
+type ContentSpot = { height: number; width: number; moving: Map<Element, number> };
+const contentSpot = (body: Element): ContentSpot => {
+  const { height, width } = body.getBoundingClientRect();
+  return { height, width, moving: movingHeights(body) };
+};
+
+/**
+ * A list item can mark a room whose content grows above controls already drawn. Move that room in layout so its
+ * controls and the rows below it follow together. The content's margin offsets only its abrupt change in size:
+ * disclosures moving inside it still lay it out on every frame, and a later update keeps the current offset.
+ */
+function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot) {
+  if (before.width !== after.width || reducedMotion()) return;
+  const own = ownHeightChange(body, before.moving, after.moving);
+  const change = after.height - before.height - own;
+  if (Math.abs(change) < 0.5) return;
+  const active = body.getAnimations().find(each => each.id === CONTENT_SIZE);
+  const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
+  const from = margin - change;
+  if (!active) contentStarts.set(room, before.height + margin);
+  active?.cancel();
+  const move = body.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }],
+    { id: CONTENT_SIZE, duration: duration("base"), easing: easing("move"), fill: "backwards" });
+  // Keep the starting size until the first paint. A busy frame's rAF timestamp can predate the redraw, so use the
+  // current time on the default document timeline's clock when handing this offset to the animation.
+  move.pause();
+  const frame = requestAnimationFrame(() => { move.startTime = performance.now(); });
+  const forget = () => {
+    cancelAnimationFrame(frame);
+    if (!body.getAnimations().some(each => each.id === CONTENT_SIZE)) contentStarts.delete(room);
+  };
+  void move.finished.then(forget, forget);
+}
 
 /** Where a moving item is drawn off its place by now (`by`); a move that goes on runs as it was (`on`), from where it first started. */
 type Start = { by: number; on: UnderWay | null };
@@ -1041,6 +1095,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
+  const contents = useRef(new WeakMap<Element, ContentSpot>()).current;
+  const readContents = (root: HTMLElement, move: boolean) => {
+    for (const room of root.querySelectorAll("[data-motion-content]")) {
+      const body = room.firstElementChild;
+      if (!(body instanceof HTMLElement)) continue;
+      const before = contents.get(body), after = contentSpot(body);
+      if (move && before) moveContent(room, body, before, after);
+      contents.set(body, after);
+    }
+  };
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.
   const measure = (root: HTMLElement, stop: boolean) => {
@@ -1058,7 +1122,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
       for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
     }
-    if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
+    if (watchesDrawing) {
+      boxes.current = movingHeights(root);
+      readContents(root, false);
+    }
     return { items, offsets, underWay, now, base };
   };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
@@ -1227,6 +1294,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
     if (!root) { spots.current = null; painted.current = null; return; }
+    if (watchesDrawing) readContents(root, canAnimate(root));
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -1251,15 +1319,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const spot = spots.current?.get(keysOf(item)[0]!);
       if (!spot) return true;
       const height = item.getBoundingClientRect().height;
-      const inside = new Set([...heightMoving(item), ...[...boxes.current.keys()].filter(box => item.contains(box))]);
-      let own = 0;
-      for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected) {
-        const now = box.getBoundingClientRect().height;
-        own += now - (boxes.current.get(box) ?? movedFrom(box) ?? now);
-      }
-      return Math.abs(height - spot.height - own) >= 0.5;
+      return Math.abs(height - spot.height - ownHeightChange(item, boxes.current)) >= 0.5;
     };
     const observer = new MutationObserver((records) => {
+      readContents(root, canAnimate(root));
       const redrawn = new Set<HTMLElement>();
       for (const record of records) {
         const at = record.target instanceof Element ? record.target : record.target.parentElement;

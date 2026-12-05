@@ -139,12 +139,14 @@ const exchangeFrames = (exchanges: Locator) => exchanges.evaluateHandle(button =
 });
 
 for (const width of [1440, 390]) {
-  runningRunsTest(`the turn exchanges stay visible as working notes and progress arrive at ${width}px`, async ({ page, runtime, scene }) => {
+  runningRunsTest(`the turn exchanges stay visible as work starts and progresses at ${width}px`, async ({ page, runtime, scene }) => {
     await page.setViewportSize({ width, height: width === 390 ? 1020 : 900 });
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
     const row = page.locator('li[data-working-row]'), exchanges = row.locator('[data-turn-everyone]');
     const lead = row.locator('[data-working-here]'), note = lead.locator('[data-working-note]');
     const child = row.locator('[data-child-work]').first();
+    const memberRun = await scene.queueBusyMember();
+    const member = row.locator(`[data-working-run="${memberRun}"]`);
     await expect(exchanges).toHaveAttribute('aria-expanded', 'false');
     await expect(note).toHaveCount(0);
     await exchanges.scrollIntoViewIfNeeded();
@@ -195,5 +197,17 @@ for (const width of [1440, 390]) {
       await expect(child.locator('[data-context-meter]')).toContainText('100%');
     });
     expect(Math.max(...heights) - Math.min(...heights), 'progress and the first readings leave the exchanges in place').toBeLessThanOrEqual(1);
+
+    const arrival = await watchUpdate('member starts working', async () => {
+      await scene.start(memberRun);
+      await expect(member).toBeVisible();
+    });
+    expect(arrival.at(-1)! - arrival[0]!).toBeGreaterThan(1);
+    expect(between(arrival), 'the exchanges move through intermediate positions when a member joins').toBeGreaterThan(0);
+
+    await watchUpdate('member finishes working', async () => {
+      await scene.end(memberRun);
+      await expect(member).toHaveCount(0);
+    });
   });
 }
