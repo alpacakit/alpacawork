@@ -39,7 +39,7 @@
       "phoneQuestion": "Escolha uma resposta e deslize para a direita para enviá-la, ou para a esquerda para “{{hold}}”. Se voltar o dedo no meio do caminho, nada acontece.",
       "phoneResult": "Deslize para a direita para “{{finish}}” e para a esquerda para “{{hold}}”. Se voltar o dedo no meio do caminho, nada acontece.",
       "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Clique nesta linha para abrir a tarefa.",
-      "received": "<b>A IA da recepção (o coordenador)</b> recebeu sua mensagem. É com ela que você conversa aqui, e ela responde aqui mesmo as perguntas curtas. Se você pedir um trabalho, <b>ela cria uma tarefa e a repassa para a IA responsável.</b>",
+      "received": "<b>A IA da recepção (o coordenador)</b> recebeu sua mensagem. É com ela que você conversa, e ela responde a perguntas curtas aqui mesmo. Se você pedir um trabalho, <b>ela cria uma tarefa e a repassa para a IA responsável.</b>",
       "result": "<b>Chegou um relatório.</b> A IA responsável terminou o trabalho. Clique nesta linha para abrir a tarefa.",
       "send": "Este é o único campo de mensagem; todos os pedidos e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
       "sendAnswer": "Use este botão para <b>enviar sua resposta para o coordenador.</b>",
