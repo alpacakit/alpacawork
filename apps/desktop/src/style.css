@@ -10,21 +10,19 @@ body {
 }
 
 main {
-  padding: 24px;
+  padding: 20px 20px 0;
 }
 
 h1 {
-  margin: 0 0 20px;
+  margin: 0 0 12px;
   font-size: 1.25rem;
 }
 
 label {
-  display: block;
-  margin-bottom: 6px;
   font-weight: 600;
 }
 
-input {
+input[type='text'] {
   box-sizing: border-box;
   width: 100%;
   padding: 8px 10px;
@@ -39,21 +37,86 @@ p {
 }
 
 #notice:not(:empty) {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
-#local-section {
+fieldset {
   display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid light-dark(#d5d9e0, #2b3039);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
-#local-hint {
+/* The page title already names the choice; the legend is for screen readers. */
+legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One row per method: the radio, then its name, what it does and, for a URL, the address. */
+.method {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.method[hidden] {
+  display: none;
+}
+
+.method[data-chosen='true'] {
+  border-color: light-dark(#c3c9d2, #3a404b);
+  background: light-dark(#fff, #12151a);
+}
+
+.method > :not(input[type='radio']) {
+  grid-column: 2;
+}
+
+.method input[type='radio'] {
+  align-self: start;
+  margin: 0.3em 0 0;
+  accent-color: light-dark(#27354a, #e0e6ef);
+}
+
+.method label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.in-use {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: light-dark(#4b525d, #b3bac6);
+  border: 1px solid light-dark(#c3c9d2, #3a404b);
+}
+
+.in-use[hidden] {
+  display: none;
+}
+
+.hint {
   font-size: 0.875rem;
   color: light-dark(#4b525d, #b3bac6);
+}
+
+#address {
+  margin-top: 4px;
 }
 
 .message {
@@ -73,8 +136,18 @@ p {
   margin-top: 6px;
 }
 
+/* Kept in view, with the result of the last attempt, so a long form in a short window can still be saved or cancelled. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 12px 0 16px;
+  background: light-dark(#f4f6f9, #07090c);
+}
+
 .actions {
-  margin-top: 16px;
   display: flex;
   flex-wrap: wrap;
   justify-content: end;
@@ -97,7 +170,7 @@ button {
 }
 
 button:disabled,
-input:disabled {
+fieldset:disabled .method {
   opacity: 0.6;
 }
 

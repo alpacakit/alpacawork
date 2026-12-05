@@ -11,20 +11,35 @@
     <main>
       <h1 id="title" tabindex="-1">Connection settings</h1>
       <p id="notice" role="status"></p>
-      <section id="local-section">
-        <p id="local-hint" hidden></p>
-        <button id="local" type="button" aria-describedby="local-hint local-message" disabled>Use local server</button>
-        <p id="local-message" class="message" role="status"></p>
-      </section>
       <form id="connection-form">
-        <label for="address" id="address-label">Server URL</label>
-        <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
-          spellcheck="false" placeholder="http://192.168.1.20:5499" aria-describedby="address-message"
-          disabled />
-        <p id="address-message" class="message" role="alert"></p>
-        <div class="actions">
-          <button id="cancel" type="button">Cancel</button>
-          <button id="save" type="submit" disabled>Save and connect</button>
+        <fieldset id="methods" disabled>
+          <legend id="legend">Connection method</legend>
+          <div class="method" data-method="auto">
+            <input id="method-auto" type="radio" name="method" value="auto" aria-describedby="auto-hint" />
+            <label for="method-auto"><span id="auto">Connect to this computer automatically</span><span class="in-use" hidden></span></label>
+            <p id="auto-hint" class="hint"></p>
+          </div>
+          <div class="method" data-method="setup" hidden>
+            <input id="method-setup" type="radio" name="method" value="setup" aria-describedby="setup-hint" />
+            <label for="method-setup"><span id="setupLocal">Prepare a server on this computer</span></label>
+            <p id="setup-hint" class="hint"></p>
+          </div>
+          <div class="method" data-method="manual">
+            <input id="method-manual" type="radio" name="method" value="manual" aria-describedby="manual-hint" />
+            <label for="method-manual"><span id="manual">Use a server URL</span><span class="in-use" hidden></span></label>
+            <p id="manual-hint" class="hint"></p>
+            <input id="address" name="address" type="text" inputmode="url" autocomplete="off"
+              spellcheck="false" placeholder="http://192.168.1.20:5499" aria-labelledby="manual"
+              aria-describedby="address-message" />
+            <p id="address-message" class="message" role="alert"></p>
+          </div>
+        </fieldset>
+        <div class="footer">
+          <p id="message" class="message" role="status"></p>
+          <div class="actions">
+            <button id="cancel" type="button">Cancel</button>
+            <button id="save" type="submit" disabled>Save and connect</button>
+          </div>
         </div>
       </form>
     </main>

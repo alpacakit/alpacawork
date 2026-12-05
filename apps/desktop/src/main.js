@@ -1,25 +1,26 @@
+import { connectionRequest, initialMethod, savedMethod } from './connection.js';
 import { pageSettings } from './messages.js';
 
 const { invoke } = window.__TAURI__.core;
 const form = document.getElementById('connection-form');
+const methods = document.getElementById('methods');
 const address = document.getElementById('address');
 const notice = document.getElementById('notice');
-const localHint = document.getElementById('local-hint');
-const localMessage = document.getElementById('local-message');
+const message = document.getElementById('message');
 const addressMessage = document.getElementById('address-message');
-const local = document.getElementById('local');
 const save = document.getElementById('save');
 const cancel = document.getElementById('cancel');
 const params = new URLSearchParams(location.search);
 const { text, locale: setupLanguage } = pageSettings(params);
 
-for (const id of ['title', 'address-label', 'local', 'cancel', 'save']) {
+for (const id of ['title', 'legend', 'auto', 'manual', 'setupLocal', 'cancel']) {
   document.getElementById(id).textContent = text[id];
 }
+for (const id of ['auto', 'manual', 'setup']) {
+  document.getElementById(`${id}-hint`).textContent = text[`${id}Hint`];
+}
+for (const badge of document.querySelectorAll('.in-use')) badge.textContent = text.inUse;
 
-// Setting up this computer is only offered where the desktop side can do it;
-// elsewhere the button only reconnects to a local server that is already running.
-let localSetup = false;
 let busy = false;
 
 function say(element, key, tone = 'error') {
@@ -27,14 +28,32 @@ function say(element, key, tone = 'error') {
   element.dataset.tone = tone;
 }
 
-function showIssue(issue, target = 'address') {
-  address.setAttribute('aria-invalid', String(issue === 'invalid'));
-  say(localMessage, target === 'local' ? issue : '');
-  say(addressMessage, target === 'address' ? issue : '');
+// Address problems sit under the field; everything else under the choices, next to the button that caused it.
+function showIssue(issue) {
+  const addressIssue = issue === 'invalid' || issue === 'required';
+  address.setAttribute('aria-invalid', String(addressIssue));
+  say(addressMessage, addressIssue ? issue : '');
+  say(message, addressIssue ? '' : issue);
+}
+
+function chosen() {
+  return form.elements.method.value;
+}
+
+function radio(method) {
+  return document.getElementById(`method-${method}`);
+}
+
+// The button says what it will do: setup installs, the other choices only save.
+function showChoice() {
+  save.textContent = text[chosen() === 'setup' ? 'setupSave' : 'save'];
+  for (const option of methods.querySelectorAll('.method')) {
+    option.dataset.chosen = String(option.dataset.method === chosen());
+  }
 }
 
 function setEditable(enabled) {
-  address.disabled = local.disabled = save.disabled = cancel.disabled = !enabled;
+  methods.disabled = save.disabled = cancel.disabled = !enabled;
 }
 
 async function close() {
@@ -49,51 +68,35 @@ cancel.addEventListener('click', close);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !event.isComposing && !cancel.disabled) void close();
 });
+form.addEventListener('change', showChoice);
+// Clicking or typing in the address chooses it; passing through it with Tab does not.
+for (const type of ['click', 'input']) {
+  address.addEventListener(type, () => {
+    radio('manual').checked = true;
+    showChoice();
+  });
+}
 
 try {
-  const { current, readFailed, localSetupSupported } = await invoke('read_server_url');
-  localSetup = localSetupSupported === true;
-  local.textContent = text[localSetup ? 'setupLocal' : 'local'];
-  localHint.textContent = localSetup ? text.setupHint : '';
-  localHint.hidden = !localSetup;
-  address.value = current ?? '';
+  const settings = await invoke('read_server_url');
+  const localSetup = settings.localSetupSupported === true;
+  const issue = settings.readFailed ? 'read' : params.get('issue') ?? '';
+  methods.querySelector('[data-method="setup"]').hidden = !localSetup;
+  const saved = savedMethod(settings);
+  if (saved) methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
+  address.value = settings.current ?? '';
+  radio(initialMethod({ ...settings, localSetup, issue })).checked = true;
+  showChoice();
   setEditable(true);
-  const issue = readFailed ? 'read' : params.get('issue') ?? '';
   // On first launch no server is a starting point, not a failure.
   if (issue === 'localUnavailable') {
     say(notice, localSetup ? 'firstRun' : 'localUnavailable', 'info');
-    document.getElementById('title').focus();
   } else {
     showIssue(issue);
-    if (current) {
-      address.focus();
-      address.select();
-    } else {
-      document.getElementById('title').focus();
-    }
   }
+  document.getElementById('title').focus();
 } catch {
   showIssue('read');
-}
-
-/** Runs one connection change at a time; on failure the form stays open with the saved connection unchanged. */
-async function connect(target, request) {
-  if (busy) return;
-  busy = true;
-  setEditable(false);
-  say(notice, '');
-  showIssue('');
-  if (target === 'local' && localSetup) say(localMessage, 'preparing', 'info');
-  try {
-    await request();
-    await close();
-  } catch (issue) {
-    showIssue(failure(target, issue), target);
-  } finally {
-    busy = false;
-    setEditable(true);
-    (target === 'local' ? local : address).focus();
-  }
 }
 
 // What the desktop side may reject with; anything else, such as an IPC fault, gets the general message.
@@ -102,15 +105,39 @@ const failures = new Set([
   'setupRuntime', 'setupUnavailable', 'setupSkills', 'setupInstall', 'setupBackend', 'setupStart', 'setupBusy',
 ]);
 
-function failure(target, issue) {
+function failure(method, issue) {
   if (failures.has(issue)) return issue;
-  return target === 'local' && localSetup && issue !== 'save' ? 'setupInstall' : 'saveFailed';
+  return method === 'setup' && issue !== 'save' ? 'setupInstall' : 'saveFailed';
 }
 
-local.addEventListener('click', () => void connect('local', () => (localSetup
-  ? invoke('use_local_server', { language: setupLanguage })
-  : invoke('save_server_url', { url: null }))));
+/** Runs one connection change at a time; on failure the form stays open with the saved connection unchanged. */
+async function connect() {
+  if (busy) return;
+  const method = chosen();
+  const request = connectionRequest(method, address.value, setupLanguage);
+  say(notice, '');
+  if (request.issue) {
+    showIssue(request.issue);
+    address.focus();
+    return;
+  }
+  busy = true;
+  setEditable(false);
+  showIssue('');
+  if (method === 'setup') say(message, 'preparing', 'info');
+  try {
+    await invoke(request.command, request.args);
+    await close();
+  } catch (issue) {
+    showIssue(failure(method, issue));
+  } finally {
+    busy = false;
+    setEditable(true);
+    (method === 'manual' ? address : radio(method)).focus();
+  }
+}
+
 form.addEventListener('submit', event => {
   event.preventDefault();
-  void connect('address', () => invoke('save_server_url', { url: address.value }));
+  void connect();
 });
