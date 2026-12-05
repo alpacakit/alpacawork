@@ -29,7 +29,9 @@ export const bridgeToolEventSchema = z.discriminatedUnion('type', [
     output: runStepTextSchema.optional() }).strict(),
 ]);
 export type BridgeToolEvent = z.infer<typeof bridgeToolEventSchema>;
-export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative() }).strict();
+export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative(),
+  /** The span the agent said this count covers: both ends, or neither when it does not know them. */
+  span: z.object({ startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }) }).strict().optional() }).strict();
 
 export type BridgeEvent =
   | BridgeToolEvent

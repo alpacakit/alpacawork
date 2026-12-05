@@ -62,7 +62,12 @@ function bridgeModelOutput(value: unknown, followsTools: boolean): ModelOutputEv
   if (row.type === 'turn.completed' || row.type === 'turn.failed') return { kind: 'turn_ended' };
   if (row.type !== 'model.output') return null;
   const parsed = bridgeModelOutputSchema.safeParse(row);
-  return parsed.success ? { kind: 'call', tokens: parsed.data.tokens, followsTools } : null;
+  if (!parsed.success) return null;
+  const { tokens, span } = parsed.data;
+  const startedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.startedAt) / 1000);
+  const endedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.endedAt) / 1000);
+  return { kind: 'call', tokens, followsTools,
+    ...(startedSecond === undefined ? {} : { startedSecond, endedSecond }) };
 }
 /** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {

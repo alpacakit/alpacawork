@@ -28,7 +28,9 @@ export class OutputLedger {
 
     const previous = event.id === undefined ? undefined : this.calls.get(event.id);
     if (previous?.tokens === event.tokens) return false;
-    const to = Math.max(second, previous?.to ?? second);
+    // The agent may say when the call ended; it cannot have ended after we read it.
+    const readEnd = event.endedSecond === undefined ? second : Math.min(second, event.endedSecond);
+    const to = Math.max(readEnd, previous?.to ?? readEnd);
     // A tool's end moves the start only where the count comes before the call's own tools: after them, the tool that
     // just ended is this call's, and starting there would squeeze the whole call into that second.
     const start = event.startedSecond
@@ -74,14 +76,18 @@ export class OutputLedger {
     for (const bucket of this.buckets.keys()) if (bucket < cutoff) this.buckets.delete(bucket);
   }
 
-  /** Integer shares sum to the source count, including when it does not divide evenly. */
+  /**
+   * Integer shares sum to the source count, including when it does not divide evenly. A count smaller than its call's
+   * seconds takes only the latest of them: a gap inside a call would read as time between calls, and the speed would
+   * make up its seconds from older output.
+   */
   private apply(call: Call, direction: 1 | -1): void {
-    const seconds = call.to - call.from + 1;
+    const from = Math.max(call.from, call.to - call.tokens + 1);
+    const seconds = call.to - from + 1;
     const base = Math.floor(call.tokens / seconds), remainder = call.tokens % seconds;
-    for (let second = Math.max(call.from, this.cutoff); second <= call.to; second++) {
-      const offset = second - call.from;
+    for (let second = Math.max(from, this.cutoff); second <= call.to; second++) {
+      const offset = second - from;
       const extra = Math.floor((offset + 1) * remainder / seconds) - Math.floor(offset * remainder / seconds);
-      if (base + extra === 0) continue;
       const next = (this.buckets.get(second) ?? 0) + direction * (base + extra);
       if (next) this.buckets.set(second, next);
       else this.buckets.delete(second);

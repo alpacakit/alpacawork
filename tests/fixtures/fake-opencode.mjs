@@ -30,7 +30,7 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) text += chunk;
   appendFileSync('opencode-prompts.jsonl', JSON.stringify({ text, resumed }) + '\n');
-  const event = (type, part) => send({ type, sessionID, part });
+  const event = (type, part, timestamp) => send({ type, sessionID, part, ...(timestamp === undefined ? {} : { timestamp }) });
   if (text === 'disconnect') process.exit(2);
   if (text === 'failed') {
     send({ type: 'error', sessionID, error: { type: 'provider', message: 'Synthetic provider rejected the prompt' } });
@@ -47,8 +47,21 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
       event('background_wait');
       await new Promise(resolve => setTimeout(resolve, 25));
     }
-    message('answer', 'reply ');
-    message('answer', text);
-    finish('answer');
+    if (text === 'batched') {
+      // The CLI prints steps that were not sent live at the end, each with the time it began and ended.
+      const base = Math.floor(Date.now() / 1000) * 1000 - 20_000;
+      const start = (messageID, timestamp) => event('step_start', { messageID, type: 'step-start' }, timestamp);
+      const step = (messageID, timestamp) => event('step_finish', { messageID, type: 'step-finish', reason: 'stop',
+        tokens: { input: 10, output: 1000, reasoning: 0, cache: { read: 9, write: 0 } } }, timestamp);
+      start('first-step', base);
+      step('first-step', base + 10_000);
+      start('second-step', base + 10_000);
+      step('second-step', base + 20_000);
+      message('answer', 'reply batched');
+    } else {
+      message('answer', 'reply ');
+      message('answer', text);
+      finish('answer');
+    }
   }
 }
