@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 /**
  * The skills setup offers, most recommended first. `ticked` ones are selected at first; `recommended` ones carry the
- * mark in setup; a beta one is marked as such. Names, origins and how a skill is installed (fetched from its repo, or
+ * mark in setup; a beta one is marked as such. A skill made by someone other than alpacawork's makers names them in
+ * `from.maker`, shown beside its title wherever it is offered. Names, origins and how a skill is installed (fetched from its repo, or
  * copied from this release) are authoritative here; what each is for belongs to i18n. A skill that drives a command
  * names it in `tool`: the npm package that provides the command is installed before the skill is placed, and the skill
  * counts as installed only while the command is on the server's PATH. agent-browser uses a Chrome already on the PC and
@@ -13,9 +14,9 @@ import { z } from 'zod';
 export const SKILL_OFFERS = [
   { name: 'askmeclearly', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, ticked: true, recommended: true, beta: false },
   { name: 'doyourjob', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, ticked: true, recommended: true, beta: false },
-  { name: 'agent-browser', from: { kind: 'repo', repo: 'vercel-labs/agent-browser' }, ticked: false, recommended: true, beta: false,
+  { name: 'agent-browser', from: { kind: 'repo', repo: 'vercel-labs/agent-browser', maker: 'Vercel' }, ticked: false, recommended: true, beta: false,
     tool: { command: 'agent-browser', npm: 'agent-browser', guide: 'browser-and-desktop.md' } },
-  { name: 'agent-desktop', from: { kind: 'repo', repo: 'vercel-labs/agent-desktop' }, ticked: false, recommended: true, beta: false,
+  { name: 'agent-desktop', from: { kind: 'repo', repo: 'vercel-labs/agent-desktop', maker: 'Vercel' }, ticked: false, recommended: true, beta: false,
     tool: { command: 'agent-desktop', npm: 'agent-desktop', guide: 'browser-and-desktop.md' } },
   { name: 'alpacawork-betterquality', from: { kind: 'bundled' }, ticked: false, recommended: false, beta: true },
   { name: 'alpacawork-modelpickoptimizer', from: { kind: 'bundled' }, ticked: false, recommended: false, beta: true },

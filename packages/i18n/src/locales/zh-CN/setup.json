@@ -80,7 +80,7 @@
     "failedRequest": "无法开始安装。",
     "from": {
       "repo": "从 GitHub（<repo>{{repo}}</repo>）获取",
-      "tool": "还会从 npm 安装命令（<pkg>{{package}}</pkg>）"
+      "tool": "还会在电脑上安装操作工具"
     },
     "guide": "安装、卸载与注意事项",
     "install_other": "安装 {{count}} 个技能",
@@ -89,11 +89,11 @@
     "items": {
       "agent-browser": {
         "title": "让 AI 操作浏览器",
-        "what": "AI 可以自己检查做好的网页界面，或替你在网站上完成工作。操作时使用电脑上的 Chrome，不带你的登录状态；没有时需要另外下载浏览器。"
+        "what": "适合想把打开网页查找信息、输入内容等工作交给 AI 的用户。需要 Chrome。平时的登录状态不会带过去。"
       },
       "agent-desktop": {
         "title": "让 AI 操作电脑上的应用",
-        "what": "AI 可以自己检查做好的应用，或替你在应用中完成工作。在 Mac 上，使用前需要授予“辅助功能”权限。"
+        "what": "适合想让 AI 查看应用界面并进行点击、输入的用户。在 Mac 上，使用前需要先授权。"
       },
       "alpacawork-betterquality": {
         "title": "从计划到完成，提升成果质量",
@@ -113,6 +113,7 @@
       }
     },
     "lead": "安装技能后，AI 的工作方式和能做的事会改变。",
+    "maker": "{{maker}} 制作",
     "reason": {
       "link_conflict": "Claude Code 的技能文件夹（~/.claude/skills）中已有同名的其他内容。它保持原样，未作更改。",
       "npm": "安装程序失败。请确认 npm 可用且能访问 GitHub，然后重试。",

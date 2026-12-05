@@ -52,7 +52,7 @@ Go through the screen's four steps in order.
 
 1. Choose the screen's language and theme, and press "Next".
 2. Check that the AIs you will use are "On", and press "Next". Here you can also choose whether to send usage data to the developers ([what is sent](telemetry.md)).
-3. In the next step, keep the selections as they are and press "Install (number) skills". To let the AI use a browser or desktop apps, tick "The AI uses a browser" or "The AI uses desktop apps" too before pressing it ([details](browser-and-desktop.md)).
+3. In the next step, keep the selections as they are and press "Install (number) skills". To let the AI use a browser or desktop apps, tick "Let the AI operate a browser" or "Let the AI operate PC apps" too before pressing it ([details](browser-and-desktop.md)).
 4. Name the project, choose your repository's folder as the "Working folder" if you use an existing one (find it with "Choose", or type the path in the field), and press "Finish setup".
 
 Before turning on Antigravity, follow the [Antigravity setup](projects.md#ais-to-use) for sign-in and skills.

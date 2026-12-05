@@ -82,14 +82,23 @@
     "failedRequest": "Não foi possível iniciar a instalação.",
     "from": {
       "repo": "Do GitHub (<repo>{{repo}}</repo>)",
-      "tool": "Também instala um comando do npm (<pkg>{{package}}</pkg>)"
+      "tool": "Também instala uma ferramenta no PC"
     },
+    "guide": "Instalar, remover e cuidados",
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
     "install_other": "Instalar {{count}} skills",
     "installed": "Instalada",
     "installing": "Instalando…",
     "items": {
+      "agent-browser": {
+        "title": "Deixar a IA operar o navegador",
+        "what": "Para quando você quiser que a IA abra sites, pesquise ou digite informações por você. Precisa do Chrome. Seus logins habituais não são usados."
+      },
+      "agent-desktop": {
+        "title": "Deixar a IA operar apps do PC",
+        "what": "Para quando você quiser que a IA veja a tela dos apps, clique e digite por você. No Mac, é preciso dar permissão antes de usar."
+      },
       "alpacawork-betterquality": {
         "title": "Resultados melhores, do planejamento ao acabamento",
         "what": "Antes de construir, a IA define o propósito e o que conta como pronto, e nas decisões grandes compara versões preliminares antes de refinar. Depois, outra IA, que recebe só as suas palavras, verifica o resultado, e o que ela encontra é corrigido. Isso leva mais tempo e mais tokens (o trabalho leve é só conferido pela própria IA)."
@@ -105,17 +114,10 @@
       "doyourjob": {
         "title": "Menos perguntas para você",
         "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
-      },
-      "agent-browser": {
-        "title": "A IA usa um navegador",
-        "what": "A IA pode conferir sozinha as telas web que fez ou fazer trabalho em um site por você. Ela usa o Chrome do PC, sem os seus logins; se não houver, é preciso baixar um navegador à parte."
-      },
-      "agent-desktop": {
-        "title": "A IA usa apps do computador",
-        "what": "A IA pode conferir sozinha os apps que fez ou fazer trabalho em um app por você. No Mac, ela precisa da permissão de Acessibilidade antes do uso."
       }
     },
     "lead": "As skills mudam o jeito de a IA trabalhar e o que ela consegue fazer.",
+    "maker": "Por {{maker}}",
     "reason": {
       "link_conflict": "Já existe outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Ele foi mantido como estava.",
       "npm": "O instalador falhou. Verifique se o npm funciona e se o GitHub está acessível e tente novamente.",
@@ -125,8 +127,7 @@
     },
     "skip": "Continuar sem instalar",
     "title": "Skills para instalar",
-    "where": "Local de instalação: {{place}}. Elas também valem quando você usa o Claude Code fora do alpacawork.",
-    "guide": "Instalar, remover e cuidados"
+    "where": "Local de instalação: {{place}}. Elas também valem quando você usa o Claude Code fora do alpacawork."
   },
   "steps": {
     "agents": "Agentes",
