@@ -20,8 +20,10 @@ class AnswerCues {
   private fades = new Map<Animation, symbol>();
   private watching = false;
   private reduced: MediaQueryList | null = null;
-  // The editor may replace a chip at any time; its replacement is hidden too, before it is painted.
-  private replaced = new MutationObserver(() => { for (const session of this.sessions.values()) if (session.hiding) this.conceal(session, true); });
+  // The chips that carry the hiding mark. The editor may replace a chip, or reuse one for another question, at any
+  // time; the marks follow before it is painted.
+  private marked = new Set<Element>();
+  private replaced = new MutationObserver(() => this.mark());
 
   private watch() {
     if (this.watching) return;
@@ -30,7 +32,7 @@ class AnswerCues {
     document.addEventListener('visibilitychange', this.clear);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.reduced.addEventListener('change', this.clear);
-    this.replaced.observe(document.body, { childList: true, subtree: true });
+    this.replaced.observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-answer-task', 'data-answer-question', 'data-answer-n'] });
   }
 
   clear = () => {
@@ -100,8 +102,16 @@ class AnswerCues {
    */
   private conceal(session: Session, hide: boolean) {
     session.hiding = hide;
-    const { task, question, n } = session.press;
-    for (const chip of document.querySelectorAll(chipSelector(task, question, n))) chip.toggleAttribute('data-answer-cue-hidden', hide);
+    this.mark();
+  }
+
+  private mark() {
+    const hidden = new Set<Element>();
+    for (const { hiding, press: { task, question, n } } of this.sessions.values())
+      if (hiding) for (const chip of document.querySelectorAll(chipSelector(task, question, n))) hidden.add(chip);
+    for (const chip of this.marked) if (!hidden.has(chip)) chip.removeAttribute('data-answer-cue-hidden');
+    for (const chip of hidden) if (!this.marked.has(chip)) chip.setAttribute('data-answer-cue-hidden', '');
+    this.marked = hidden;
   }
 
   private step(key: string, session: Session, stamp: number) {

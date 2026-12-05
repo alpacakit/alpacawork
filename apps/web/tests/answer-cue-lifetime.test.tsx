@@ -71,3 +71,23 @@ it('a chip the editor puts back while its flight is pending is hidden before it 
   reader.unmount();
   expect(document.querySelector('[data-answer-cue-hidden]')).toBeNull();
 });
+
+it('a chip the editor reuses for another question is shown again', async () => {
+  const reader = render(<Reader />);
+  pending();
+  const chip = input.firstElementChild!;
+  chip.setAttribute('data-answer-question', 'Q2');
+  await Promise.resolve();
+  expect(chip.hasAttribute('data-answer-cue-hidden')).toBe(false);
+  chip.setAttribute('data-answer-question', 'Q1');
+  reader.unmount();
+});
+
+it('the copy of a replaced chip stays out of the body\'s own children, whose styles the whole page inherits', () => {
+  input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span class="label-line">Option1</span></span>';
+  const reader = render(<Reader />);
+  pending();
+  expect(document.querySelector('[data-cue-leaving] .label-line')).not.toBeNull();
+  expect(document.querySelector('body > .label-line')).toBeNull();
+  reader.unmount();
+});

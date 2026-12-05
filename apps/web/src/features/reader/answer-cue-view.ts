@@ -101,18 +101,25 @@ export function fly(view: Shape, samples: Sample[], start: number | null, span: 
   });
 }
 
-/** A still copy of the chip being replaced, where it is, above the hidden chip. */
+/**
+ * A still copy of the chip being replaced, where it is, above the hidden chip. The copy sits in a holder of its own: a
+ * chip's face is a `label-line`, and as a child of the body it would change a property the whole page inherits
+ * (parts.css), which WebKit restyles the page for, about 50 ms, when the copy comes and when it goes.
+ */
 export function stillOf(face: HTMLElement, key: string) {
   const copy = face.cloneNode(true) as HTMLElement;
   carry(copy, tokensOf(getComputedStyle(face)));
-  copy.setAttribute("aria-hidden", "true");
-  copy.dataset.cueLeaving = key;
-  copy.inert = true;
+  copy.style.margin = "0";
+  const holder = document.createElement("div");
+  holder.setAttribute("aria-hidden", "true");
+  holder.dataset.cueLeaving = key;
+  holder.inert = true;
   const box = face.getBoundingClientRect();
-  Object.assign(copy.style, { position: "fixed", left: "0px", top: "0px", margin: "0", zIndex: "25", pointerEvents: "none",
+  Object.assign(holder.style, { position: "fixed", left: "0px", top: "0px", display: "flex", zIndex: "25", pointerEvents: "none",
     transform: `translate3d(${box.left}px, ${box.top}px, 0)` });
-  document.body.append(copy);
-  return copy;
+  holder.append(copy);
+  document.body.append(holder);
+  return holder;
 }
 
 /** Replace the chip's words and measured look without replacing the travelling shape. */
