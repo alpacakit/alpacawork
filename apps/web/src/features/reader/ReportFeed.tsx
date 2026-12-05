@@ -1459,7 +1459,7 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
     <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       {opens ? <button type="button" data-working-head aria-expanded={open} onClick={event => toggle(event.currentTarget)}
         className="flex min-w-0 flex-1 items-baseline rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">{who}</button> : who}
-      {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
+      <CapCentred className="text-xs"><ContextMeter context={run.activity?.context ?? null} press conversations={task.conversations ?? undefined} /></CapCentred>
       <CardEnd open={opens ? open : undefined} />
     </div>
     <TookOver run={run} />
@@ -1468,7 +1468,11 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
       <span className="font-medium text-muted">{t("turns.live.asked")}</span>{" "}{aim}</span>
       : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs narrow:mt-1.5"><Bar className="h-3 w-2/5" /></span>}</div>
     {part && <LiveOutcome part={part} />}
-    {words && <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />}
+    {/* Make room where the first note arrives. Revealing new height at the foot of the History row would clip the
+        exchanges already visible below the note. */}
+    <DisclosureBody open={!!words} release className="mr-0 overflow-clip pr-0">
+      <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
+    </DisclosureBody>
     <PersonSteps run={run} open={open} />
   </div>;
 }

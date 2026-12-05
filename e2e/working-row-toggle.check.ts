@@ -7,7 +7,7 @@
  * are drawn where they are, not slid out as the page comes.
  */
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import { RunStore } from '@alpacawork/runs';
 import { OutputActivityReader } from '@alpacawork/backend/test-dist/runs/activity.js';
@@ -73,7 +73,10 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
   await page.addInitScript(() => {
     const seen = window as unknown as { disclosureMoves: number };
     seen.disclosureMoves = 0;
-    document.addEventListener('transitionrun', event => { if ((event.target as Element).matches?.('[data-working-here] [data-disclosure-body]')) seen.disclosureMoves++; }, true);
+    document.addEventListener('transitionrun', event => {
+      const note = document.querySelector('[data-working-here] [data-working-note]');
+      if (note && note.closest('[data-disclosure-body]') === event.target) seen.disclosureMoves++;
+    }, true);
   });
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
@@ -120,4 +123,50 @@ test('the Working row opens and closes on the shared disclosure motion at PC and
     });
     expect(Math.abs(room.over - room.under), `${width}px card's room over ${room.over} and under ${room.under}`).toBeLessThanOrEqual(1);
   }
+});
+
+runningRunsTest('the turn exchanges stay visible as the first working note and command arrive', async ({ page, runtime, scene }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
+  const row = page.locator('li[data-working-row]'), exchanges = row.locator('[data-turn-everyone]');
+  await expect(exchanges).toHaveAttribute('aria-expanded', 'false');
+  await expect(row.locator('[data-working-note]')).toHaveCount(0);
+  await settleMotion(page, row, true);
+
+  const observation = await exchanges.evaluateHandle(button => {
+    const row = button.closest('li[data-working-row]')!;
+    const sample = () => {
+      const { x, y, width, bottom } = button.getBoundingClientRect();
+      const middle = x + width / 2;
+      return { y: y - row.getBoundingClientRect().y, expanded: button.getAttribute('aria-expanded'),
+        visible: button.contains(document.elementFromPoint(middle, y + 2))
+          && button.contains(document.elementFromPoint(middle, bottom - 2)) };
+    };
+    const frames = [sample()];
+    let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
+    return { stop: () => { cancelAnimationFrame(next); return frames; } };
+  });
+  const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
+  const folder = store.folder(store.read().find(run => run.task === scene.busy && run.role === 'owner')!.id);
+  store.close();
+  const activity = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex);
+  const output = (...events: object[]) => {
+    appendFileSync(join(folder, 'stdout.log'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    activity.poll(folder);
+  };
+  output({ type: 'item.completed', item: { type: 'agent_message', text: words } });
+  await expect(row.locator('[data-working-note]')).toContainText('調査をまとめました');
+  await settleMotion(page, row, true);
+  output({ type: 'item.started', item: { id: 'first-command', type: 'command_execution', command: 'pnpm test:web' } },
+    { type: 'context.updated', context: { usedTokens: 28000, windowTokens: 100000 } });
+  await expect(row.locator('[data-working-here] [data-work-line]')).toContainText('pnpm test:web');
+  await expect(row.locator('[data-working-here] [data-context-meter]')).toContainText('28%');
+  await settleMotion(page, row, true);
+
+  const frames = await observation.evaluate(probe => probe.stop());
+  await observation.dispose();
+  expect(frames.filter(frame => !frame.visible || frame.expanded !== 'false'), 'the existing collapsed heading stays visible on every frame').toEqual([]);
+  const start = frames[0]!.y, end = frames.at(-1)!.y;
+  expect(end).toBeGreaterThan(start);
+  expect(frames.some(frame => frame.y > start + 1 && frame.y < end - 1), 'the heading moves with the space opening above it').toBe(true);
 });
