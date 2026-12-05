@@ -31,6 +31,8 @@ const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-
  * one line in the row's height.
  */
 export const CHECK_LINE = `${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`;
+/** A mark at the head of a check's words, standing on their first line. */
+export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 /** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
@@ -267,7 +269,7 @@ function CheckMark({ status }: { status: CheckStatus }) {
 /** The mark of a check made only for this task, not taken from the list of checks, at the head of its words. */
 function MadeMark() {
   const { t } = useTurnWords();
-  return <span className="mr-1 inline-flex h-lh items-center align-top text-soft" title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
+  return <span className={`${WORDS_MARK} text-soft`} title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
     <span className="sr-only">{t("turns.checklist.made")}</span></span>;
 }
 

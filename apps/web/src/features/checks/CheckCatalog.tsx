@@ -9,7 +9,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { useCatalogCheck, useCheckFolder } from "@/data/checks";
-import { CHECK_LINE, CHECK_WELL, Part } from "@/features/reader/turns/Checklist";
+import { CHECK_LINE, CHECK_WELL, Part, WORDS_MARK } from "@/features/reader/turns/Checklist";
 import { useProjects } from "@/data/queries";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
@@ -115,7 +115,7 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
       {/* The words take the line's width. An AI's own check leads its words with the mark, as a Task's own check does, so the
           mark stands at one place on every row; the number ends the line. */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("break-words text-ink", !open && "line-clamp-2")}>{check.auto && <span className="mr-1 inline-flex h-lh items-center align-top"><AiAddedMark /></span>}{check.text}</span>
+        <span className={cn("break-words text-ink", !open && "line-clamp-2")}>{check.auto && <span className={WORDS_MARK}><AiAddedMark /></span>}{check.text}</span>
         {flat && check.path && <span className="truncate text-xs">{check.path}</span>}</span>
       <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums">{check.id}</span></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
@@ -140,7 +140,7 @@ function CheckDetail({ project, check, when }: { project: string; check: Summary
   const from = check.project === project ? null : check.project === null ? t("checkCatalog.global") : owner?.title ?? check.project;
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
-  return <div className={cn(CHECK_WELL, "bg-well text-sm")} data-check-detail>
+  return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
     {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap text-ink">{full.when}</p></Part>}
     <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{full.pass}</p></Part>
     <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${full.how}`)}</p>
@@ -150,9 +150,9 @@ function CheckDetail({ project, check, when }: { project: string; check: Summary
     {(from || full.global || full.sourceTasks.length > 0) && <Part label={t("turns.checklist.sourceLabel")}>
       {from && <p className="m-0 text-ink">{from}</p>}
       {full.global && <p className="m-0 text-ink">{t("checkCatalog.follows", { check: full.global.check })}</p>}
-      {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2"><span className="text-soft">{t("checkCatalog.sources")}</span>
+      {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:gap-x-4"><span className="text-soft">{t("checkCatalog.sources")}</span>
         {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
-          className="-mx-1 rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:-my-2.5 narrow:py-2.5"><TaskId id={task} /></button>)}</p>}</Part>}
+          className="-mx-1 rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:-my-3 narrow:py-3"><TaskId id={task} /></button>)}</p>}</Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
   </div>;
 }

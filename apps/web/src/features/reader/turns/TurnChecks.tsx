@@ -62,7 +62,8 @@ const WELL_FOOT = "group/all flex w-full items-center gap-1 py-[calc((--spacing(
 export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; ngFirst?: boolean }) {
   const list = useContext(ChecklistOf);
   // A record whose checks are still NG now opens to them; one whose NG was fixed or set aside since stays closed to its
-  // count. Not when the checklist came while the record stood open (ngFirst false): what it opens would come unasked.
+  // count. Not when the checklist came while the record stood open, nor above a waiting question, which it would push
+  // down (ngFirst false): what it opens would come unasked.
   const [open, setOpen] = useState(() => ngFirst && checks.ng.some(item => item.status === "ng"));
   const [before, setBefore] = useState(false);
   const { t } = useTurnWords();
