@@ -390,7 +390,7 @@ test("a ground's foot moves with the row under it as the card grows or shrinks, 
   expect(hides(move("ground", "clipPath")![0]!)).toBe(20);
 });
 
-test("a ground's new part shows before a row arriving under it at the same time, not behind an empty gap", () => {
+test("a row arriving under a card at the same time is neither held behind an empty gap nor drawn over by the card", () => {
   const { next, move } = watchGrounded();
   // Grown by 20px as a 40px row arrives under it: the row under both comes down 60px.
   next({ tall: 50, news: true });
@@ -398,4 +398,8 @@ test("a ground's new part shows before a row arriving under it at the same time,
   expect(hides(ground[0]!)).toBe(20);
   // All of it shows once the row under has come the arriving row's 40px of its 60px, not only as that row lands.
   expect(ground.find(frame => hides(frame) === 0)!.offset).toBeCloseTo(1 - 40 / 60);
+  // Shrunk by 100px as that row arrives anew: the row shows at once under the card, so no foot is drawn behind it.
+  next({ tall: 130 });
+  next({ tall: 30, news: true });
+  expect(move("foot", "transform")).toBeUndefined();
 });

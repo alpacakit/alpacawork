@@ -852,10 +852,13 @@ const REVEAL_ROOM = 24;
  * A reveal's frames, or none when the foot is drawn where it stands. Over a move's progress p (the glides' step and
  * curve), the item under it is drawn `closing * (1 - p)` further from where it stands than the item is, and `gap` is how
  * far apart the two stand once still (items arriving between them). The foot is drawn as far off where it stands, the
- * same way, less that gap and at most by what the item `changed` (grew, or shrank when negative), so it never reaches
- * past the item under it nor into what arrived above that one. `draw` makes the frame for a foot drawn that far off.
+ * same way, less that gap and at most by what the item `changed` (grew, or shrank when negative), so a grown one's new
+ * part shows only past what arrived under it. A shrunk one with anything arrived under it is drawn where it stands at
+ * once: what arrived shows there at once, so there is no room for its old foot. `draw` makes the frame for a foot
+ * drawn that far off.
  */
 function revealFrames(closing: number, gap: number, changed: number, draw: (off: number) => Keyframe): Keyframe[] | null {
+  if (changed < 0 && gap >= 1) return null;
   const way = Math.sign(changed) * closing, most = Math.abs(changed);
   const off = (p: number) => Math.min(most, Math.max(0, way * (1 - p) - gap));
   if (off(0) < 1) return null;
