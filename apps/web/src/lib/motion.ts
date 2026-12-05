@@ -847,6 +847,16 @@ const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: tru
   && ("transitionProperty" in each ? each.transitionProperty === "height" : sizing([each])))
   .map(each => (each.effect as KeyframeEffect | null)?.target).filter((box): box is Element => !!box));
 
+/** The height a box's move of its height started from, in px, if it is moving so. */
+const movedFrom = (box: Element) => {
+  for (const move of box.getAnimations()) {
+    if (move.playState !== "running") continue;
+    const from = (move.effect as KeyframeEffect | null)?.getKeyframes?.()[0]?.height;
+    if (typeof from === "string" && from.endsWith("px")) return Number.parseFloat(from);
+  }
+  return undefined;
+};
+
 /** Where a moving item is drawn off its place by now (`by`); a move that goes on runs as it was (`on`), from where it first started. */
 type Start = { by: number; on: UnderWay | null };
 /**
@@ -945,9 +955,6 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
   const watcher = useRef<MutationObserver | null>(null);
-  // When what has gone from the list has faded (fadeOut), and where it stood (from the list's top): what arrives
-  // meanwhile in its place appears after it, however many times the change is drawn before a frame is painted.
-  const goneBy = useRef<{ until: number; spots: { top: number; bottom: number }[] }>({ until: 0, spots: [] });
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
@@ -1104,22 +1111,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           const moved = root.getBoundingClientRect().top - screen;
           if (Math.abs(moved) >= 0.5) for (const item of gone.keys()) item.style.top = `${Number.parseFloat(item.style.top) + moved}px`;
         });
-        goneBy.current = { until: performance.now() + Number(fade.delay ?? 0) + Number(fade.duration) / 2,
-          spots: [...gone.values()].map(spot => ({ top: spot.top, bottom: spot.top + spot.height })) };
       }
     }
-    const leaving = Math.max(0, goneBy.current.until - performance.now() - Number(fade.delay ?? 0));
-    // Where it is drawn on its way, from where its move starts to where it lands.
-    const inPlaceOfGone = (item: HTMLElement) => {
-      const { top, height } = now.get(keysOf(item)[0]!)!, from = top + (shift.get(item)?.by ?? 0);
-      return goneBy.current.spots.some(gone => Math.min(top, from) < gone.bottom && Math.max(top, from) + height > gone.top);
-    };
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn. One that lands where something went appears
-    // once that has faded, so it (a reply where the request it passed on stood) is never drawn over it; others at once.
+    // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
+    // went (a reply where the Coordinator's work stood): the two cross, so that place is never drawn empty.
     for (const item of arriving) {
-      const after = leaving && inPlaceOfGone(item) ? leaving : 0;
-      item.animate([{ opacity: 0 }, { opacity: 1 }], { ...fade, delay: Number(fade.delay ?? 0) + after });
+      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1146,17 +1144,18 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!watchesDrawing || !root || typeof MutationObserver === "undefined") return;
     const holdsItems = (node: Node) => node instanceof Element && (node.matches("[data-motion-key]") || !!node.querySelector("[data-motion-key]"));
     // What a box inside it moved by itself since it was measured (a disclosure's transition, words folding) is that
-    // motion's; the rest of its change of height is the redraw's. A box moving inside another is counted in that one.
+    // motion's; the rest of its change of height is the redraw's. A box moving inside another is counted in that one. A
+    // box that started moving after the measurement (a disclosure just pressed open) has moved from where its move started.
     const resized = (item: HTMLElement) => {
       const spot = spots.current?.get(keysOf(item)[0]!);
       if (!spot) return true;
       const height = item.getBoundingClientRect().height;
-      // Only a box present at the last measurement can contribute a height difference.
-      if (!boxes.current.size) return Math.abs(height - spot.height) >= 0.5;
       const inside = new Set([...heightMoving(item), ...[...boxes.current.keys()].filter(box => item.contains(box))]);
       let own = 0;
-      for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected)
-        own += box.getBoundingClientRect().height - (boxes.current.get(box) ?? box.getBoundingClientRect().height);
+      for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected) {
+        const now = box.getBoundingClientRect().height;
+        own += now - (boxes.current.get(box) ?? movedFrom(box) ?? now);
+      }
       return Math.abs(height - spot.height - own) >= 0.5;
     };
     const observer = new MutationObserver((records) => {

@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
  * With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was read) moves its
  * height the same way, from the one to the other, rather than at once. With `release`, what it held goes once it has
- * folded (a long list, drawn only while it is looked at), never while it folds.
+ * folded (a long list, drawn only while it is looked at), never while it folds. What it holds stands in one box of its
+ * own (flow-root) whose height is the body's: a margin at its foot is inside it, so the move goes to all of it whatever
+ * the body clips with, rather than stopping short and growing by that margin once it ends.
  */
 export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number; swap?: string; release?: boolean; className?: string;
   children: ReactNode }) {
@@ -19,7 +21,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
   if (open && !seen) setSeen(true);
   const peeks = least !== undefined, hidden = !open && !peeks;
-  const body = useRef<HTMLDivElement>(null), shown = useRef(open);
+  const body = useRef<HTMLDivElement>(null), held = useRef<HTMLDivElement>(null), shown = useRef(open);
+  // The height of what it holds, however tall the body is drawn.
+  const whole = () => held.current?.offsetHeight ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
   const drawn = useRef<number | null>(null), swapped = useRef(swap);
   const swaps = swap !== undefined;
@@ -36,7 +40,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     swapped.current = swap;
     // Still unfolding, the move already goes on to the new height (below).
     if (!open || shown.current !== open || reducedMotion() || moves(box)) return;
-    const from = drawn.current, to = box.scrollHeight;
+    const from = drawn.current, to = whole();
     if (from === null || Math.abs(to - from) < 1) return;
     if (!glide(box, from, to)) box.style.height = "";
   }, [swap, open]);
@@ -44,23 +48,18 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // out only once in sight (rows drawn as they are seen, words measured for where they are cut) or comes in on the way
   // changes it, and the move then goes on from where it is to the new height rather than stopping short and jumping.
   useLayoutEffect(() => {
-    const box = body.current;
-    if (!open || !box || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const box = body.current, inside = held.current;
+    if (!open || !box || !inside || typeof ResizeObserver === "undefined") return;
     const follow = () => {
       if (!shown.current || !moves(box)) return;
-      const from = box.getBoundingClientRect().height, to = box.scrollHeight;
-      // Its body standing no taller than it is drawn, scrollHeight is the drawn height and not the body's: a move down
-      // (a swap to less) is left to go on to where it was sent.
-      if (to <= from + 0.5 || Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
+      const from = box.getBoundingClientRect().height, to = whole();
+      if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
       box.style.transitionDuration = `${unfoldTime(Math.abs(to - from), duration("base"), duration("slow"))}ms`;
       box.style.height = `${to}px`;
     };
     const sizes = new ResizeObserver(follow);
-    const watch = () => { sizes.disconnect(); for (const part of box.children) sizes.observe(part); };
-    const parts = new MutationObserver(watch);
-    watch();
-    parts.observe(box, { childList: true });
-    return () => { sizes.disconnect(); parts.disconnect(); };
+    sizes.observe(inside);
+    return () => sizes.disconnect();
   }, [open]);
   useLayoutEffect(() => {
     const box = body.current;
@@ -82,7 +81,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       return;
     }
     // From where it is drawn, a move turned back on the way included.
-    const from = box.getBoundingClientRect().height, to = open ? box.scrollHeight : least ?? 0;
+    const from = box.getBoundingClientRect().height, to = open ? whole() : least ?? 0;
     if (reducedMotion() || !glide(box, from, to)) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); }
   }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
@@ -99,7 +98,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden} onTransitionEnd={arrived} onTransitionCancel={arrived}
     className={cn("-mr-3 overflow-hidden pr-3 transition-[height]", className)}>
-    {open || seen || peeks ? children : null}
+    <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
   </div>;
 }
 
