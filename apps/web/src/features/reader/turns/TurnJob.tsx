@@ -132,9 +132,13 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
-  // Its ∨ stands out past the words' room by as much as that room, under the work's head's ∨; the ground it is lit on
-  // stands out by as much again, so the ∨ keeps a little room from its edge.
-  return <li data-opens={canOpen && !shown || undefined} className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:hover:bg-(--card-hover)"
+  // Closed, a press anywhere on what is lit opens it, as on History's own rows (ReportFeed's WorkRow), but on a button or
+  // a link of its own; its button stays the way in from the keyboard. Its ∨ stands out past the words' room by as much
+  // as that room, under the work's head's ∨; the ground it is lit on stands out by as much again, so the ∨ keeps a little
+  // room from its edge.
+  const opens = canOpen && !shown;
+  return <li data-opens={opens || undefined} onClick={opens ? event => { if (!(event.target as Element).closest("button, a")) setOpen(true); } : undefined}
+    className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
