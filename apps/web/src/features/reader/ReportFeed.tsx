@@ -87,7 +87,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
-import { keepPressedRow } from "./reading-position";
+import { heldReport, keepPressedRow } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
@@ -540,14 +540,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion).
-  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
-  // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
-  // sight there only fades in.
+  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader keeps a row
+  // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
+  // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => feedNews(item, stayed),
-    list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
+    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
@@ -810,7 +810,9 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
-  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
+  // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
+  // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
+  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
     <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />
@@ -1478,7 +1480,7 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   const clip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open || shut) return;
-    return onArrival(clip.current?.parentElement, () => setShut(true));
+    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
   }, [open, shut, clip]);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
@@ -1559,7 +1561,10 @@ export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (i
  * the line is never gone from the row: the body's own copy stands under who it was between, and its unfolding reaches
  * it only after them. Taken away at once, the line left an empty band for that time and then came back lower, which
  * read as the words blinking. The row only grows as it opens and only shrinks as it closes: the line and the
- * body move on the same curve, and the body is taller than the line.
+ * body move on the same curve, and the body is taller than the line. The fold moves the words' height and margin, which
+ * lays the row out on every frame, as the body's own height does (DisclosureBody): measured opening and closing an
+ * instruction at 4× CPU (e2e/perf/history-flow.ts), each lays out about 15 times in 6–11ms and misses at most 1 frame,
+ * as it did before the rows around it moved this way.
  * `still`: the change is no move of the row (its first measure came, RecordRow), and is taken at once.
  * Returns `leaving`: the words are still drawn, folding, though the body already says them.
  */
