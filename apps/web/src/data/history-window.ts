@@ -32,6 +32,34 @@ export const historyWindow = (data: HistoryData | undefined): HistoryWindow | un
 const oldestKey = (events: TaskHistoryDTO['events']) => events.length ? historyCursor(events.at(-1)!) : null;
 const asData = (window: HistoryWindow): HistoryData => ({ pages: [window], pageParams: [null] });
 const named = (tasks: HistoryWindow['tasks']) => tasks && Object.keys(tasks).length ? { tasks } : {};
+/** Each page can name Runs of the same Task from a different period. Keep both sets for the combined window. */
+function widenNames(held: HistoryWindow['tasks'], incoming: HistoryWindow['tasks']): HistoryWindow['tasks'] {
+  const tasks = { ...held, ...incoming };
+  for (const [id, task] of Object.entries(incoming ?? {})) {
+    const prior = held?.[id]?.crew;
+    if (!prior) continue;
+    const runs = new Map([...prior.runs, ...(task.crew?.runs ?? [])].map(run => [run.id, run]));
+    tasks[id] = { ...task, crew: { placements: task.crew?.placements ?? prior.placements, runs: [...runs.values()] } };
+  }
+  return tasks;
+}
+/** Keep the Runs linked by the remaining events and the last Run before them for each placement. */
+function trimCrew(tasks: HistoryWindow['tasks'], events: HistoryWindow['events']): HistoryWindow['tasks'] {
+  const oldest = events.at(-1)?.at;
+  if (!tasks || !oldest) return tasks;
+  const linked = new Set(events.map(event => event.runId));
+  return Object.fromEntries(Object.entries(tasks).map(([id, task]) => {
+    if (!task.crew) return [id, task];
+    const before = new Map<string, typeof task.crew.runs[number]>();
+    for (const run of task.crew.runs) {
+      if (run.at >= oldest) continue;
+      const last = before.get(run.placementId);
+      if (!last || last.at <= run.at) before.set(run.placementId, run);
+    }
+    const runs = task.crew.runs.filter(run => run.at >= oldest || linked.has(run.id) || before.get(run.placementId) === run);
+    return [id, { ...task, crew: { ...task.crew, runs } }];
+  }));
+}
 const forEvents = (runs: HistoryWindow['modelRuns'], events: HistoryWindow['events']) => {
   if (!runs) return {};
   const entries = [...new Set(events.flatMap(event => event.runId ? [event.runId] : []))]
@@ -65,7 +93,7 @@ export function replaceHistory(response: TaskHistoryWindowDTO): HistoryData {
 export function widenHistory(held: HistoryWindow, response: TaskHistoryWindowDTO): HistoryData {
   const edge = oldestKey(held.events);
   const events = [...held.events, ...response.events.filter(event => edge === null || historyCursor(event) < edge)];
-  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named({ ...held.tasks, ...response.tasks }), ...forEvents({ ...response.modelRuns, ...held.modelRuns }, events), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
+  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named(widenNames(held.tasks, response.tasks)), ...forEvents({ ...response.modelRuns, ...held.modelRuns }, events), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
 }
 /** A closed History keeps only its newest HISTORY_WINDOW_SIZE events: a large window is not kept, read or saved. */
 export function trimHistory(data: HistoryData): HistoryData {
@@ -73,8 +101,8 @@ export function trimHistory(data: HistoryData): HistoryData {
   const kept = window ? historyCount(window.events, HISTORY_WINDOW_SIZE) : 0;
   if (!window || window.events.length <= kept) return data;
   const events = window.events.slice(0, kept);
-  const { modelRuns, ...rest } = window;
-  return asData({ ...rest, ...forEvents(modelRuns, events), events, nextBefore: oldestKey(events) });
+  const { modelRuns, tasks, ...rest } = window;
+  return asData({ ...rest, ...named(trimCrew(tasks, events)), ...forEvents(modelRuns, events), events, nextBefore: oldestKey(events) });
 }
 /**
  * The window's version is the lowest of the reads it was made from: a replacement's own, or, widened, the lower of

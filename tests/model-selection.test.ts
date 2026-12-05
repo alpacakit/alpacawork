@@ -182,6 +182,16 @@ test('a continuation inherits its model choice until a new conversation starts, 
   assert.deepEqual([...runModelChoices(runs, requests)], [['R1', modelChoice], ['R3', modelChoice]]);
 });
 
+test('a nested project summary uses its root evidence and an unknown project has no summary', async t => {
+  const f = await taskFlow(t);
+  const all = analysisModels(f.root, { summary: 'all' }, null);
+  assert.equal(all.projects.length, 1);
+  assert.notEqual(all.projects[0]!.project, f.project);
+  assert.deepEqual(analysisModels(f.root, { summary: f.project }, null), all);
+  assert.deepEqual(analysisModels(f.root, { summary: f.project }, f.project), all);
+  assert.throws(() => analysisModels(f.root, { summary: 'P999' }, null), { code: 'not_found' });
+});
+
 test('admission keeps named choices and learns only from the first result of an automatic job', async t => {
   const f = await taskFlow(t);
   const settings = {

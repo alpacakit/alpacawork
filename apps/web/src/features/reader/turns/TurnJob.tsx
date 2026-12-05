@@ -70,7 +70,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);
   const about = request?.again?.at || request?.answers?.title ? <RequestContext again={request.again?.at} answers={request.answers?.title} /> : undefined;
   return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} receiverVisible={namedSeats} lines={lines}
-    text={text} modelChoice={report && sender?.role !== "owner" ? modelRuns?.[report.run]?.modelChoice : undefined} outcome={used ? <Usage job={row.job} /> : undefined}
+    text={text} modelChoice={report && sender?.role !== "owner" ? modelRuns?.[report.run] : undefined} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!more || !!about} replacesPreview={!!more} expanded={more || about ? (close, settle) => <>

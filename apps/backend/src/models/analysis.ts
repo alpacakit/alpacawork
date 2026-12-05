@@ -24,6 +24,8 @@ export function analysisModels(root: string, input: AnalysisModelsInput, readSco
       if (requested && readScope && !db.prepare(`SELECT 1 FROM tasks WHERE external_id=?
         AND id IN (SELECT value FROM json_each(?))`).get(requested, modelProjectIds(db, readScope)))
         throw new Problem(PROBLEM_CODE.forbidden, 'The project is outside this read scope');
+      const scopedProject = requested ?? readScope;
+      const projectIds = scopedProject === null ? modelProjects(db) : [modelProject(root, db, scopedProject)];
       const version = latestCatalog(db), versions = summary ? [] : catalogVersions(db);
       const candidates = modelCandidates(root, db, config);
       const status = checkCatalog(root, enabled, version, candidates.flatMap(row => row.id ? [row.id] : []));
@@ -32,7 +34,6 @@ export function analysisModels(root: string, input: AnalysisModelsInput, readSco
       const evidenceLadder = !enabled && !ladder.length && configuredStart ? [configuredStart] : ladder;
       const open = ladder.map(() => true);
       const selections: NonNullable<AnalysisModelsView['history']>['selections'] = [];
-      const projectIds = requested ? [requested] : readScope === null ? modelProjects(db) : [modelProject(root, db, readScope)];
       const projects = projectIds.map(project => {
         const evidence = new ModelEvidence(root, db, project);
         const stages = requestStageSchema.options.map(stage => {

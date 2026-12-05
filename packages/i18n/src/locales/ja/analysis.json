@@ -441,7 +441,7 @@
       "other": "その他"
     },
     "chooseColumn": "表示する列",
-    "disabledModel": "自動選択は切。設定の順で {{model}} から起動しています",
+    "disabledModel": "自動で選ぶ設定は切。今は設定の順で {{model}} から起動しています",
     "definePass": "通過",
     "areaPass": "分野ごとの通過",
     "order": "モデルの順",

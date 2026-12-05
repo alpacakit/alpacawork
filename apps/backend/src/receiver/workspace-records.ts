@@ -83,15 +83,13 @@ export function modelChoicesOf(bundle: TaskBundle) {
   return choices;
 }
 
-/** Supply only the chosen Runs the History rows on this page can refer to. */
+/** Supply the model choices of the Runs the History rows on this page can refer to. */
 export function historyModelRuns(records: RecordsReader, ids: Iterable<string>) {
   const rows = [...new Set(ids)].flatMap(id => {
     const task = records.runOwner(id);
     const bundle = task && records.bundle(task);
     const modelChoice = bundle ? modelChoicesOf(bundle).get(id) : undefined;
-    const run = modelChoice && records.run(id);
-    return run && modelChoice ? [[id, { agent: run.agent, modelId: run.launch.values.model?.trim() || null,
-      effort: run.launch.values.effort?.trim() || null, modelChoice }]] as const : [];
+    return modelChoice ? [[id, modelChoice]] as const : [];
   });
   return rows.length ? { modelRuns: Object.fromEntries(rows) } : {};
 }

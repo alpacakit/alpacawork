@@ -1,5 +1,5 @@
 import type { ControlRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
-import { agentLabel } from './agent-label';
+import { agentLabel, runAgentLabel } from './agent-label';
 import type { FlowEnd } from './flow';
 import type { PeopleIndex } from './people';
 
@@ -67,19 +67,18 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     }
   };
   const after = (runs: readonly Ran[], at: string) => runs.find(run => begun(run) >= at);
-  const atEnd = (end: FlowEnd, at: string, side: 'from' | 'to') => {
-    if (!end.taskId || end.party === 'you' || end.party === 'coordinator') return {};
-    const placement = standing(end, at);
-    if (!placement) return {};
-    const runs = runsOf(placement.id);
-    const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
-    return { placement, run };
-  };
   const label: EndAgent = (end, at, side) => {
     const recorded = recordedAgent(end);
     if (recorded) return recorded;
-    const { placement, run } = atEnd(end, at, side);
-    return run ? agentLabel(run.modelId, run.effort, run.agent) : placement && agentLabel(null, null, placement.profileKey);
+    if (!end.taskId || end.party === 'you' || end.party === 'coordinator') return;
+    const placement = standing(end, at);
+    if (!placement) return;
+    const runs = runsOf(placement.id);
+    const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
+    return run ? runAgentLabel(run) : agentLabel(null, null, placement.profileKey);
   };
-  return label;
+  return Object.assign(label, { forRun: (id: string) => {
+    const run = runs.get(id);
+    return run && runAgentLabel(run);
+  } });
 }

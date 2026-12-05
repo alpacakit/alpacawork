@@ -633,6 +633,8 @@ export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
 export const analysisModelsInput = z.strictObject({
   history: z.boolean().optional(),
   summary: z.union([z.literal('all'), projectIdSchema]).optional(),
+}).refine(input => !input.history || input.summary === undefined, {
+  path: ['summary'], message: 'Summary cannot be used with history',
 });
 const rungIdentity = z.strictObject({ model: z.string(), effort: z.string().nullable() });
 const modelResult = modelPassesSchema.extend({ results: count });

@@ -260,18 +260,21 @@ function questionViews(task: ControlTaskDTO, selected: ReturnType<typeof questio
 /**
  * Who stood at each named Task over a History page's time: its placements, and their Runs from the last one
  * begun before the page's oldest event to the first one begun after its newest, so every end of a row on the page can
- * say its agent without the reader holding finished Tasks.
+ * say its agent without the reader holding finished Tasks. Include linked Runs even if they started outside this range.
  */
 const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
-function historyCrew(bundle: TaskBundle, oldest: string, newest: string): HistoryCrewDTO {
+const crewRun = (run: ReadRunRecord): HistoryCrewDTO['runs'][number] => ({
+  id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
+  effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at,
+});
+function historyCrew(bundle: TaskBundle, oldest: string, newest: string, linked: readonly ReadRunRecord[] = []): HistoryCrewDTO {
   let index = crewRuns.get(bundle.runs);
   if (!index) {
     const byPlacement = new Map<string, HistoryCrewDTO['runs']>();
     for (const run of bundle.runs) {
       let list = byPlacement.get(run.placementId);
       if (!list) { list = []; byPlacement.set(run.placementId, list); }
-      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
-        effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at });
+      list.push(crewRun(run));
     }
     for (const list of byPlacement.values()) list.sort((a, b) => a.at.localeCompare(b.at));
     index = byPlacement;
@@ -294,6 +297,8 @@ function historyCrew(bundle: TaskBundle, oldest: string, newest: string): Histor
     };
     crew.runs.push(...runs.slice(Math.max(0, bound(oldest, false) - 1), bound(newest, true) + 1));
   }
+  const included = new Set(crew.runs.map(run => run.id));
+  for (const run of linked) if (!included.has(run.id)) crew.runs.push(crewRun(run));
   return crew;
 }
 
@@ -725,9 +730,18 @@ export class ProjectedHistory {
     });
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
     if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
+    const runIds = new Set(events.flatMap(event => event.runId ? [event.runId] : []));
+    const linked = new Map<string, ReadRunRecord[]>();
+    for (const runId of runIds) {
+      const run = frame.records.run(runId);
+      if (!run || !named.has(run.task)) continue;
+      const list = linked.get(run.task);
+      if (list) list.push(run);
+      else linked.set(run.task, [run]);
+    }
     return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, ...order ? { figures: order.figures } : {}, ...checklist,
-      ...historyModelRuns(frame.records, events.flatMap(event => event.runId ? [event.runId] : [])),
+      ...historyModelRuns(frame.records, runIds),
       tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
-        ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
+        ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest, linked.get(bundle.task.id)) } : {}) }])) };
   }
 }

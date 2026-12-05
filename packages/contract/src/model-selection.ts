@@ -31,8 +31,6 @@ export const requestModelChoiceSchema = z.strictObject({
 });
 export type RequestModelChoice = z.infer<typeof requestModelChoiceSchema>;
 
-/** Runs referred to by History, without live activity or launch configuration. */
-export const historyModelRunsSchema = z.record(runIdSchema, z.strictObject({
-  agent: z.string(), modelId: z.string().nullable(), effort: z.string().nullable(), modelChoice: requestModelChoiceSchema,
-}));
+/** The model choice of each Run referred to by History. */
+export const historyModelRunsSchema = z.record(runIdSchema, requestModelChoiceSchema);
 export type HistoryModelRuns = z.infer<typeof historyModelRunsSchema>;

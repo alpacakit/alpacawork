@@ -36,7 +36,7 @@ import type { Task, TaskDetail, TaskState } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { ModelChoiceReason } from "./ModelChoiceReason";
-import { endAgents } from "@/domain/end-agent";
+import { endAgents, recordedAgent } from "@/domain/end-agent";
 import { firstReportLine, previewWords } from "@/domain/report-labels";
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
@@ -593,10 +593,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       if (place.part === "work") {
         if (carded) return <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} inTurn />;
         const runId = endRow?.report.wroteIn;
-        const run = runId && (modelRuns?.[runId] ?? people.runs.get(runId));
+        const agent = endRow && runId ? agentAt.forRun(runId) ?? recordedAgent(endRow.flow.from)
+          : agentAt(selfFlow.from, place.at, "from");
         return <WorkRow key={`work:${turn.key}`} at={place.at}
-          agent={run ? runAgentLabel(run) : agentAt(selfFlow.from, place.at, "from")}
-          ownerChoice={run ? run.modelChoice : undefined} {...work!} hang={end} />;
+          agent={agent} ownerChoice={runId ? modelRuns?.[runId] : undefined} {...work!} hang={end} />;
       }
       if (place.part === "reply") return item(place.row, { hands: place.hands, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { hands: place.hands, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
@@ -740,7 +740,7 @@ function FeedDays({ days, placed, self, firstScreen, children }: { days: readonl
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
-const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The agent of the Run that reported the result, when there is one. */ agent?: string }) {
+const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The reporting Run's agent, or the owner's at the work's start if no Run is linked. */ agent?: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
