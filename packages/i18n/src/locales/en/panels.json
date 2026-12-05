@@ -419,6 +419,11 @@
     "global": {
       "readError": "Could not read the project settings."
     },
+    "leave": {
+      "description": "If you leave now, your unsaved changes will be lost.",
+      "keepEditing": "Keep editing",
+      "title": "Discard unsaved changes?"
+    },
     "personal": {
       "aiLanguage": "Language for AI conversations",
       "awayAfter": "Away when idle",
@@ -457,7 +462,7 @@
       "pushHost": "When this machine is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "These choices apply to all registered devices.",
+      "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "Quiet times",
       "quiet": "Daily quiet hours",
@@ -477,11 +482,12 @@
       "howItWorksHelp": "Shows a button at the top of the screen that explains who does what. Applies to this browser only."
     },
     "scope": {
-      "server": "Applies to everyone using this server."
+      "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
-      "advancedNote": "Meant for whoever runs the server. Usually left unchanged.",
+      "advancedNote": "Server settings. Changes take effect when you save.",
+      "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "commandSecondsHint": "Stops commands that run longer. Owner and member runs are not affected · default {{value}}",
       "defaultHint": "Default {{value}}",
@@ -522,6 +528,9 @@
         "range": "Use a whole number from {{min}} to {{max}}"
       },
       "readError": "Cannot read config.yaml. Fix it by hand.",
+      "checkSave": "Check save result",
+      "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
+      "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
       "reload": "Load the latest",
       "runMinutesHint": "0 means no limit · default {{value}}",
       "save": "Save",
@@ -571,7 +580,6 @@
       "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
       "delete": "Delete this snippet",
       "deleted": "Deleted {{name}}",
-      "discarded": "Discarded the unsaved changes",
       "edit": "Edit the snippet",
       "example": "Example",
       "exampleNote": "Not saved yet. Open it and save, changed as you like, to make it yours.",

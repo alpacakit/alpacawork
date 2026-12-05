@@ -9,24 +9,16 @@ import { HostTab } from "./HostTab";
 import { DialogBody, DialogCloseButton, DialogTitle } from "@/components/ui/dialog";
 import { PanelDialog } from "./PanelDialog";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
-import { AdvancedServerOptions, AiSettingsTab, ServerDraftProvider, ServerFolderLines } from "./ServerSettingsTab";
+import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab } from "@/features/snippets/SnippetsTab";
+import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
 
-/**
- * Settings, in sections named for what they hold, in the order they are looked for: down a side list on a computer, in
- * a row of tabs on a phone. This PC's config.yaml is one draft for
- * the dialog, read with its hash when it opens: AI shows its AI and agents, General's Advanced options its limits, each
- * with the same save row, and General ends on the folder the server reads. Notifications and General's own values save
- * at once; Projects lists every project, archived ones marked, each opening its own settings, which are the project
- * dialog's, not here; App & phone guides installing the app and opening it from a phone; Resources is read-only.
- * Recommended skills installs and updates the skills setup offers; Update is where the app's update is read and done.
- */
 export function SettingsDialog({ initialTab = "ai", request, focus }: { initialTab?: SettingsTab; request?: number; focus?: SettingsFocus } = {}) {
   const { t } = useTranslation("panels");
   const narrow = useNarrow();
@@ -43,7 +35,15 @@ const HEAD_ROW = "flex h-16 flex-none items-center";
 
 const TABS = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
 
-export function SettingsBody({ initialTab = "ai", request, focus, inDialog = false }: { initialTab?: SettingsTab; request?: number; focus?: SettingsFocus; inDialog?: boolean }) {
+type SettingsBodyProps = { initialTab?: SettingsTab; request?: number; focus?: SettingsFocus; inDialog?: boolean };
+
+export function SettingsBody(props: SettingsBodyProps) {
+  return <SettingsDraftNavigation kind="settings"><SettingsTabs {...props} /></SettingsDraftNavigation>;
+}
+
+function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: SettingsBodyProps) {
+  const navigation = useSettingsLeave()!;
+  const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
@@ -55,7 +55,7 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
   // The guide is read at a computer: a phone that opens this is past every step of it.
   const availableTabs = TABS.filter((value) => value !== "apps" || !coarsePointer);
   const [selected, setTab] = useState<SettingsTab>(initialTab);
-  // A later request for a tab (a host push tapped while the dialog is open) moves there; drafts in the other tabs stay.
+  // A later request for a tab (for example, a host push) has already passed the dialog leave guard.
   const [seen, setSeen] = useState(request);
   const requested = request !== seen ? initialTab : selected;
   // A remembered tab, a later request and an input change all follow the same available-tab rule.
@@ -84,7 +84,12 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
   }, [tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
-    <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} onValueChange={(value) => setTab(value as SettingsTab)} className={cn("min-h-0 flex-1", !narrow && "flex-row")}>
+    <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} activationMode="manual"
+      onValueChange={value => {
+        const destination = value as SettingsTab;
+        navigation.leave(() => setTab(destination), destination);
+      }}
+      className={cn("min-h-0 flex-1", !narrow && "flex-row")}>
       {/* A computer lists the sections down a tinted side, the dialog's title on its top line; a phone keeps them in a
           row that scrolls sideways, under the title. */}
       <div className={cn("flex-none px-6 narrow:px-4.5", !narrow && "flex w-56 flex-col border-e border-line bg-side px-3")}>
@@ -102,19 +107,19 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
         </div>
         {!narrow && <div className="mt-auto px-2 pb-5"><VersionLine /></div>}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !narrow && "[--pane-side:--spacing(8)]")}>
       {/* The section's name on the title's line, at the title's size, with the close button at its end. */}
       {!narrow && <div className={cn(HEAD_ROW, "gap-1 px-8 pe-5")}>
         {/* Opened from another dialog, Back leads to it, as every dialog's head does. */}
         {inDialog && back && <BackButton data-dialog-back label={tt("dialog.back")} onClick={back} className="-ms-2 me-1" />}
         <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
-      <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1 [--pane-side:--spacing(8)]")}>
+      <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1")}>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
         <AiSettingsTab />
       </TabsContent>
       <TabsContent value="snippets">
-        <SnippetsTab />
+        <SnippetsTab actions={snippetActions} />
       </TabsContent>
       <TabsContent value="skills">
         <SkillsSettingsTab />
@@ -141,6 +146,8 @@ export function SettingsBody({ initialTab = "ai", request, focus, inDialog = fal
       {/* On a phone at the foot of the box when the tab shown is short, after its last line when it is long; a computer keeps it under the side list. */}
       {narrow && <div className="mt-auto"><VersionLine /></div>}
       </DialogBody>
+      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
+      {tab === "snippets" && <div ref={setSnippetActions} className="flex-none" />}
       </div>
     </Tabs>
     </ServerDraftProvider>

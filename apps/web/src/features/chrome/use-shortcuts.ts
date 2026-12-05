@@ -48,9 +48,8 @@ export function useGlobalShortcuts() {
         if (dialogs.dialog?.kind === "settings") return;
         countUse('key.settings');
         if (!dialogs.dialog) return openSettings();
-        dialogs.close();
         // As below: open after the closing dialog has handed focus back to its opener.
-        setTimeout(() => setTimeout(() => openSettings()));
+        dialogs.close(() => setTimeout(() => setTimeout(() => openSettings())));
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
@@ -65,10 +64,9 @@ export function useGlobalShortcuts() {
           return;
         }
         if (!dialogs.dialog) return focusSearch();
-        dialogs.close();
-        // The closing dialog hands focus back to its opener in a timeout of its
-        // own, scheduled when it unmounts; focus the search box after that.
-        setTimeout(() => setTimeout(focusSearch));
+        // Wait until the dialog actually closes, including any decision about its draft.
+        // Its own focus return runs before the search box takes focus.
+        dialogs.close(() => setTimeout(() => setTimeout(focusSearch)));
       }
     };
     // The other shortcuts keep their document capture behavior.

@@ -426,6 +426,11 @@
     "global": {
       "readError": "No se pudo leer la configuración del proyecto."
     },
+    "leave": {
+      "description": "Si sales ahora, perderás los cambios sin guardar.",
+      "keepEditing": "Seguir editando",
+      "title": "¿Descartar los cambios sin guardar?"
+    },
     "personal": {
       "aiLanguage": "Idioma de las conversaciones con la IA",
       "awayAfter": "Ausente tras inactividad",
@@ -464,7 +469,7 @@
       "pushHost": "Cuando este equipo tiene mucha carga",
       "pushQuestion": "Cuando una tarea te hace una pregunta",
       "pushReview": "Cuando una tarea queda por revisar",
-      "pushScope": "Estas opciones se aplican a todos los dispositivos registrados.",
+      "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
       "pushTiming": "No molestar",
       "quiet": "Horas de silencio diarias",
@@ -484,11 +489,12 @@
       "howItWorksHelp": "Muestra arriba un botón que explica quién hace qué. Solo se aplica a este navegador."
     },
     "scope": {
-      "server": "Se aplica a todos los que usan este servidor."
+      "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
     },
     "server": {
       "advanced": "Opciones avanzadas",
-      "advancedNote": "Pensadas para quien administra el servidor. Normalmente no se cambian.",
+      "advancedNote": "Configuración avanzada del servidor. Los cambios se aplican al guardar.",
+      "aiNote": "Al guardar, los cambios de IA se aplican a todos los usuarios de este servidor.",
       "attachmentHint": "{{min}}–{{max}} · predeterminado {{value}} · se aplica al siguiente archivo adjunto",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
@@ -529,6 +535,9 @@
         "range": "Usa un número entero entre {{min}} y {{max}}"
       },
       "readError": "No se puede leer config.yaml. Corrígelo a mano.",
+      "checkSave": "Comprobar el guardado",
+      "saveUnconfirmed": "No se pudo confirmar el guardado. Al comprobarlo, se guardarán los mismos cambios si aún no se han aplicado.",
+      "saveUnproven": "No se pudo comprobar el guardado. Copia el texto que necesites antes de cerrar esta configuración.",
       "reload": "Cargar lo más reciente",
       "runMinutesHint": "0 significa sin límite · predeterminado {{value}}",
       "save": "Guardar",
@@ -578,7 +587,6 @@
       "changedElsewhere": "Se cambió en otro lugar. Guarda de nuevo para reemplazarlo con este contenido",
       "delete": "Eliminar este fragmento",
       "deleted": "Se eliminó {{name}}",
-      "discarded": "Se descartaron los cambios sin guardar",
       "edit": "Editar el fragmento",
       "example": "Ejemplo",
       "exampleNote": "Aún no está guardado. Ábrelo, cámbialo a tu gusto y guárdalo.",

@@ -426,6 +426,11 @@
     "global": {
       "readError": "Não foi possível ler as configurações do projeto."
     },
+    "leave": {
+      "description": "Se você sair agora, as alterações não salvas serão perdidas.",
+      "keepEditing": "Continuar editando",
+      "title": "Descartar alterações não salvas?"
+    },
     "personal": {
       "aiLanguage": "Idioma das conversas com a IA",
       "awayAfter": "Ausente por inatividade",
@@ -464,7 +469,7 @@
       "pushHost": "Quando este PC está com carga alta",
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
-      "pushScope": "Estas opções valem para todos os dispositivos registrados.",
+      "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
       "pushStopped": "Quando uma tarefa é parada",
       "pushTiming": "Não perturbe",
       "quiet": "Horário de silêncio diário",
@@ -484,11 +489,12 @@
       "howItWorksHelp": "Mostra no topo da tela um botão que explica quem faz o quê. Vale só para este navegador."
     },
     "scope": {
-      "server": "Vale para todos que usam este servidor."
+      "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
     },
     "server": {
       "advanced": "Opções avançadas",
-      "advancedNote": "Destinadas a quem administra o servidor. Normalmente ficam como estão.",
+      "advancedNote": "Configurações avançadas do servidor. As alterações são aplicadas ao salvar.",
+      "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "commandSecondsHint": "Os comandos que passam desse tempo são interrompidos. As execuções de responsável e de membro não são afetadas · padrão {{value}}",
       "defaultHint": "Padrão {{value}}",
@@ -529,6 +535,9 @@
         "range": "Use um número inteiro de {{min}} a {{max}}"
       },
       "readError": "Não foi possível ler o config.yaml. Corrija-o manualmente.",
+      "checkSave": "Verificar o salvamento",
+      "saveUnconfirmed": "Não foi possível confirmar o salvamento. Ao verificar, as mesmas alterações serão salvas se ainda não tiverem sido aplicadas.",
+      "saveUnproven": "Não foi possível verificar o salvamento. Copie o texto de que precisar antes de fechar estas configurações.",
       "reload": "Carregar dados atuais",
       "runMinutesHint": "0 significa sem limite · padrão {{value}}",
       "save": "Salvar",
@@ -578,7 +587,6 @@
       "changedElsewhere": "Isto foi alterado em outro lugar. Salve de novo para substituir por este conteúdo",
       "delete": "Excluir este trecho",
       "deleted": "{{name}} foi excluído",
-      "discarded": "As alterações não salvas foram descartadas",
       "edit": "Editar o trecho",
       "example": "Exemplo",
       "exampleNote": "Ainda não está salvo. Abra, mude como quiser e salve.",

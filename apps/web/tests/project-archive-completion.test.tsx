@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { ProjectDialog } from '../src/features/panels/ProjectDialog';
@@ -167,7 +167,10 @@ test('same mount openProject replacement ends A’s draft and does not adopt its
   let pending!: Promise<unknown>;
   act(() => { pending = admit(() => new Promise<void>(resolve => { settle = resolve; })); });
   typeDraft();
-  await openAgain();
+  act(() => useDialogStore.getState().openProject(first.id));
+  const confirmation = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard changes' }));
+  await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   typeDraft();
   await act(async () => { settle(); await pending; });
   keptDraft();
