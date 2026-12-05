@@ -155,14 +155,16 @@ const speaks = (note: TurnNote) => noteSpeaks(note);
 /** Everything of the work, oldest first. */
 export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkItem[] {
   // A record's end is the one seat of its role (and Task) here, or among several, the one whose Run ran with the model
-  // and effort the end records. None is guessed: where that still leaves two, the row names the end in words.
+  // and effort the end records, with the recorded agent breaking a tie. If two seats still fit, the row names the end
+  // in words.
   const seatFor = (end: FlowEnd | null): string | null => {
     if (!end) return null;
     const role = end.party === "you" ? "user" : end.party === "self" ? end.role === "member" ? "member" : "owner" : end.party;
     const all = work.seats.filter(seat => seat.role === role && (role !== "child" && role !== "parent" || !seat.task || seat.task === end.taskId));
     if (all.length < 2) return all[0]?.key ?? null;
     const ran = all.filter(seat => (end.modelId == null || seat.modelId === end.modelId) && (end.effort == null || seat.effort === end.effort));
-    return ran.length === 1 ? ran[0]!.key : null;
+    const matched = ran.length > 1 && end.profileKey ? ran.filter(seat => seat.agent === end.profileKey) : ran;
+    return matched.length === 1 ? matched[0]!.key : null;
   };
   const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
   // A member's record is that member's whose work its Run was, or the one member's when the turn has one.

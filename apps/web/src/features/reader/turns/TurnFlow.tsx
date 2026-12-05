@@ -11,7 +11,7 @@ import { MOST_LANES_NARROW, PITCH, threadLanes } from "../lanes";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { Narrowing } from "./Narrowing";
-import { SeatNames, WorkDetailRow, seatInk, type WorkReading } from "./TurnJob";
+import { SeatNames, WorkDetailRow, seatInk, type SeatName, type WorkReading } from "./TurnJob";
 import { SeatMark, seatModel, shortModel, useTurnWords, verdictTone } from "./turn-words";
 
 type Column = { seat: TurnSeat; label: string };
@@ -107,7 +107,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     }));
   }, []);
 
-  const heads = columns.map(seat => ({ seat, label: names.get(seat.key) ?? plain(seat) }));
+  const heads = columns.map(seat => ({ seat, label: names.get(seat.key)?.label ?? plain(seat) }));
   // What the band over the work offers is only what changes it. A choice that leaves every row, or none, is not offered;
   // with nothing left to choose there is no filter, and a few rows are read at a glance in either order. Who each lane is
   // the list of seats over it and each row's own names say: the band marks the lanes only where there are two or more.
@@ -135,7 +135,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       {/* The last control's ground stands out past the band's edge, and its mark sits at the ground's right, under the ∨ above it. */}
       {filters && <Narrowing className="-mr-2" aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
           <option value="">{t("turns.filter.all")}</option>{(choices.jobs || filter === "@jobs") && <option value="@jobs">{t("turns.filter.jobs")}</option>}
-          {work.seats.filter(seat => choices.seats.includes(seat) || seat.key === filter).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key) ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
+          {work.seats.filter(seat => choices.seats.includes(seat) || seat.key === filter).map(seat => <option key={seat.key} value={seat.key}>{names.get(seat.key)?.label ?? `${role(seat)} ${seatModel(seat)}`.trim()}</option>)}
         </Narrowing>}
       </span>
     </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
@@ -156,15 +156,22 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
  * family is shared, then their place among them in lane order where that is shared too. A name says what tells the
  * seat apart in words a tap can read, with no pointer to rest on it. A seat its role alone tells apart is not in the map.
  */
-export function seatNames(seats: readonly TurnSeat[], plain: (seat: TurnSeat) => string): ReadonlyMap<string, string> {
+function seatNames(seats: readonly TurnSeat[], plain: (seat: TurnSeat) => string): ReadonlyMap<string, SeatName> {
   const ordered = [...seats].sort((a, b) => roles.indexOf(a.role) - roles.indexOf(b.role));
-  const told = (labels: readonly string[], more: (seat: TurnSeat, label: string, index: number) => string) =>
-    labels.map((label, index) => labels.filter(other => other === label).length > 1 ? more(ordered[index]!, label, index) : label);
+  const shared = (labels: readonly string[], label: string) => labels.indexOf(label) !== labels.lastIndexOf(label);
   const first = ordered.map(plain);
-  const models = told(first, (seat, label) => seat.modelId ? `${label} ${shortModel(seat.modelId)}` : label);
-  const efforts = told(models, (seat, label) => seat.effort ? `${label}(${seat.effort})` : label);
-  const places = told(efforts, (_, label, index) => `${label} ${efforts.slice(0, index + 1).filter(other => other === label).length}`);
-  return new Map(ordered.flatMap((seat, index) => places[index] !== first[index] ? [[seat.key, places[index]!]] : []));
+  const families = ordered.map((seat, index) => seat.modelId && shared(first, first[index]!) ? shortModel(seat.modelId) : undefined);
+  const models = first.map((label, index) => families[index] ? `${label} ${families[index]}` : label);
+  const efforts = models.map((label, index) => {
+    const effort = ordered[index]!.effort;
+    return effort && shared(models, label) ? `${label}(${effort})` : label;
+  });
+  return new Map(ordered.flatMap((seat, index) => {
+    const label = efforts[index]!;
+    const ordinal = shared(efforts, label) ? efforts.slice(0, index + 1).filter(other => other === label).length : undefined;
+    const full = ordinal ? `${label} ${ordinal}` : label;
+    return full === first[index] ? [] : [[seat.key, { label: full, family: families[index], ordinal }]];
+  }));
 }
 
 function Heads({ columns }: { columns: readonly Column[] }) {

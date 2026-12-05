@@ -36,7 +36,10 @@ export function reportFlow(report: ReportEvent, open: OpenTask, taskOf: TaskLook
           : home;
   const to = addressee(report, open, home, from, task, coordinator);
   // A record a Run took in names that Run at its Task end; a Request names the Run that accepted it (addressee).
-  return { from, to: to?.taskId && report.kind !== 'request' && report.recipient ? { ...to, ...ran(report.recipient) } : to };
+  // A failed Run's replacement can be a member even when its error goes to the owner.
+  const recipient = report.recipient;
+  const received = to?.taskId && report.kind !== 'request' && recipient && (!to.role || to.role === recipient.role);
+  return { from, to: received ? { ...to, ...ran(recipient) } : to };
 }
 
 function addressee(report: ReportEvent, open: OpenTask, home: FlowEnd, from: FlowEnd, task: (id: string) => FlowEnd, coordinator: FlowEnd): FlowEnd | null {
