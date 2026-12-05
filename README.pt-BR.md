@@ -49,6 +49,7 @@ O alpacawork reúne várias IAs para fazer o trabalho avançar. É uma ferrament
 - Use o mesmo campo de chat para fazer pedidos e mudanças em [vários projetos](docs/pt-BR/projects.md#criar-mais-projetos).
 - [Diga como trabalhar](docs/pt-BR/concept.md#diga-como-prosseguir-com-palavras). Exemplo: “Faça três propostas com modelos diferentes”.
 - Use o login de sempre, `CLAUDE.md`, as skills e o MCP. [Também funciona com Copilot e pi](docs/pt-BR/projects.md#as-ias-que-você-usa).
+- Com mais duas skills, a IA pode [usar um navegador e apps do computador](docs/pt-BR/browser-and-desktop.md), por exemplo para conferir as telas que fez.
 
 ### O trabalho avança
 

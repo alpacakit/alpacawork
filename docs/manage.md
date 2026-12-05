@@ -61,7 +61,7 @@ npm uninstall -g alpacawork
 
 Run the second only after the first has finished. In the other order, you can't run the first again.
 
-The data folder (`~/alpacawork`) stays. Delete it yourself if you don't need it. The settings and API key files, and the skills alpacawork installed, are removed.
+The data folder (`~/alpacawork`) stays. Delete it yourself if you don't need it. The settings and API key files, and the skills that come with alpacawork, are removed. Other skills installed from setup or Settings stay ([how to remove agent-browser and agent-desktop](browser-and-desktop.md#remove)).
 
 ## Where your data is, and what is sent out
 

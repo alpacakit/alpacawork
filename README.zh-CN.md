@@ -49,6 +49,7 @@ alpacawork 是一个以任务为单位的 AI 编排工具，让多个 AI 协作�
 - 新请求和中途变更都写在同一个输入框里，也可以跨[多个项目](docs/zh-CN/projects.md#增加项目)交办。
 - [用文字交代怎么做](docs/zh-CN/concept.md#用文字告诉-ai-怎么做)，比如“用不同的模型各做一个方案，一共做三个”。
 - 可以沿用现有登录、`CLAUDE.md`、技能和 MCP，[也支持 Copilot 和 pi](docs/zh-CN/projects.md#要使用的-ai)。
+- 再加装两个技能，AI 就能[操作浏览器和电脑上的应用](docs/zh-CN/browser-and-desktop.md)，例如自己检查做好的界面。
 
 ### 推进
 

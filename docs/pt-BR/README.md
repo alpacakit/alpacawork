@@ -9,6 +9,7 @@ Se é a primeira vez, comece por “Primeiros passos”, abaixo. Em uns 15 minut
 - [Primeiros passos](getting-started.md) — instalar, fazer uma solicitação e revisar o resultado
 - [Como usar](guide.md) — pedir, responder a perguntas, revisar relatórios, adiar e parar
 - [Adaptar ao seu trabalho](projects.md) — repositórios existentes, política do projeto, IAs e modelos
+- [Deixar a IA usar um navegador e apps do computador](browser-and-desktop.md) — agent-browser e agent-desktop: instalar, cuidados, remover
 - [Celular e notificações](remote.md)
 - [Solução de problemas](troubleshooting.md) — uma tarefa parou, a tela não abre
 - [Abrir de novo, parar e atualizar](manage.md) — URL, atualização, desinstalação, onde ficam os dados

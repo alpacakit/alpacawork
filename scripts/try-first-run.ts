@@ -135,7 +135,7 @@ async function runPreview() {
     for (const [name, status] of [['codex', 0], ['claude', 1]] as const) writeFileSync(join(bin, name),
       `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Synthetic ${name}"; exit 0; fi\nexit ${status}\n`, { mode: 0o700 });
     // No remote source fetch or provider status lookup can fall through to the caller's tools.
-    for (const command of ['git', 'npx', 'tailscale', 'tailscale.exe', 'gh', 'ssh', 'systemd-run']) writeFileSync(join(bin, command), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    for (const command of ['git', 'npm', 'npx', 'tailscale', 'tailscale.exe', 'gh', 'ssh', 'systemd-run']) writeFileSync(join(bin, command), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
     const { SKILL_OFFERS } = await import('@alpacawork/contract');
     const { skillInstallCommand } = await import('../apps/backend/test-dist/installation/first-run-skills.js');
     const remoteSkills = SKILL_OFFERS.filter(offer => offer.from.kind === 'repo').map(offer => ({ name: offer.name, args: skillInstallCommand(offer.name) }));
@@ -190,7 +190,7 @@ async function runPreview() {
     }
     const service = serviceDefinition(record, installationPath(env));
     // Check the service's actual search order before any installation or provider request.
-    for (const command of ['npx', 'git', 'tailscale', 'gh', 'ssh', 'systemd-run', 'claude', 'codex']) {
+    for (const command of ['npm', 'npx', 'git', 'tailscale', 'gh', 'ssh', 'systemd-run', 'claude', 'codex']) {
       const executable = service.environment.PATH!.split(':').map(directory => join(directory, command)).find(path => existsSync(path));
       if (!executable || !realpathSync(executable).startsWith(root + '/')) throw new Error(`Preview command escaped isolation: ${command}`);
     }

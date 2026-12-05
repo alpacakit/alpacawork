@@ -81,14 +81,24 @@
     "failed": "Não foi possível instalar. {{reason}}",
     "failedRequest": "Não foi possível iniciar a instalação.",
     "from": {
-      "repo": "Do GitHub (<repo>{{repo}}</repo>)"
+      "repo": "Do GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Também instala no PC a ferramenta com que a IA opera"
     },
+    "guide": "Cuidados e como remover",
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
     "install_other": "Instalar {{count}} skills",
     "installed": "Instalada",
     "installing": "Instalando…",
     "items": {
+      "agent-browser": {
+        "title": "Deixar a IA operar o navegador",
+        "what": "Para quando você quiser que a IA abra sites, pesquise ou digite informações por você. Precisa do Chrome. Seus logins habituais não são usados."
+      },
+      "agent-desktop": {
+        "title": "Deixar a IA operar apps do PC",
+        "what": "Para quando você quiser que a IA veja a tela dos apps, clique e digite por você. No Mac, é preciso dar permissão antes de usar."
+      },
       "alpacawork-betterquality": {
         "title": "Resultados melhores, do planejamento ao acabamento",
         "what": "Antes de construir, a IA define o propósito e o que conta como pronto, e nas decisões grandes compara versões preliminares antes de refinar. Depois, outra IA, que recebe só as suas palavras, verifica o resultado, e o que ela encontra é corrigido. Isso leva mais tempo e mais tokens (o trabalho leve é só conferido pela própria IA)."
@@ -106,7 +116,8 @@
         "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
       }
     },
-    "lead": "As skills mudam o jeito de a IA trabalhar.",
+    "lead": "As skills mudam o jeito de a IA trabalhar e o que ela consegue fazer.",
+    "maker": "Por {{maker}}",
     "reason": {
       "link_conflict": "Já existe outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Ele foi mantido como estava.",
       "npm": "O instalador falhou. Verifique se o npm funciona e se o GitHub está acessível e tente novamente.",

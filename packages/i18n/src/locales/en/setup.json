@@ -80,13 +80,23 @@
     "failed": "Couldn't install. {{reason}}",
     "failedRequest": "Couldn't start the installation.",
     "from": {
-      "repo": "From GitHub (<repo>{{repo}}</repo>)"
+      "repo": "From GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Also installs a tool on your PC for the AI to use"
     },
+    "guide": "Cautions and removal",
     "install_one": "Install {{count}} skill",
     "install_other": "Install {{count}} skills",
     "installed": "Installed",
     "installing": "Installing…",
     "items": {
+      "agent-browser": {
+        "title": "Let the AI operate a browser",
+        "what": "For when you want the AI to open sites, look things up, or enter information for you. Requires Chrome. Your usual logins are not carried over."
+      },
+      "agent-desktop": {
+        "title": "Let the AI operate PC apps",
+        "what": "For when you want the AI to read app screens, click, and type for you. On a Mac, you need to grant permission before using it."
+      },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
@@ -104,7 +114,8 @@
         "what": "The AI asks you only what you alone can decide, and finds out the rest itself."
       }
     },
-    "lead": "Skills change how the AI works.",
+    "lead": "Skills change how the AI works and what it can do.",
+    "maker": "By {{maker}}",
     "reason": {
       "link_conflict": "Another item with the same name is already in the Claude Code skills folder (~/.claude/skills). It was left unchanged.",
       "npm": "The installer failed. Check that npm works and that GitHub is reachable, then try again.",
