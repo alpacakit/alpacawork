@@ -1,5 +1,6 @@
 import type { ModelSelection, RequestModelChoice } from "@alpacawork/contract";
 import { expect, test } from "vitest";
+import { belowThresholdTrial } from "../src/features/analysis/ModelsSection";
 import { modelChoiceReason } from "../src/features/reader/ModelChoiceReason";
 
 test("a conversation's recorded model reason chooses the reason shown in History", () => {
@@ -16,4 +17,15 @@ test("a conversation's recorded model reason chooses the reason shown in History
   for (const reason of ["disabled", "no_ladder", "error"] as const) {
     expect(modelChoiceReason(choice(reason))).toBe("configured");
   }
+});
+
+test("a trial below the pass threshold supplies the result shown before the next trial", () => {
+  const next = { model: "anthropic/claude-opus-5-5", effort: "medium" };
+  const evidence = { rate: 4 / 7, count: 7 };
+  const current = { ...next, effort: "high", inLadder: true, evidence };
+  const trial = { ...next, inLadder: true, evidence };
+
+  expect(belowThresholdTrial([current, trial], next)).toEqual(evidence);
+  expect(belowThresholdTrial([current, { ...trial, evidence: { count: 5, rate: 0.8 } }], next)).toBeUndefined();
+  expect(belowThresholdTrial([current, { ...trial, evidence: { count: 0, rate: null } }], next)).toBeUndefined();
 });

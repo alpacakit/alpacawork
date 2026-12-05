@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { CONFIGURED_MODEL_EVIDENCE_DAYS, modelSelectionSchema, type ModelSelection, type RequestStage } from '@alpacawork/contract';
+import { CONFIGURED_MODEL_EVIDENCE_DAYS, MODEL_SELECTION, modelSelectionSchema, type ModelSelection, type RequestStage } from '@alpacawork/contract';
 import { runFolder, runRecordSchema, type RunRecord } from '@alpacawork/contract/run';
 import type { TaskLog } from '@alpacawork/raw';
 import { canJudgeAnswer } from '@alpacawork/raw/questions';
@@ -8,7 +8,7 @@ import { returnIdOf } from '../control/return-rules.js';
 import { readRunTally } from '../analysis/tally-file.js';
 import { pricedTokens, runModel, type ModelRung } from './ladder.js';
 import { modelProjectIds } from './project.js';
-import { MODEL_SELECTION, type StageEvidence, type Verdict } from './selection.js';
+import type { StageEvidence, Verdict } from './selection.js';
 import type { CatalogVersion } from './catalog.js';
 
 export const AREAS = ['ui', 'logic', 'data', 'docs', 'ops', 'other'] as const;

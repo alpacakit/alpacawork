@@ -1,6 +1,4 @@
-import type { ModelSelection, RequestStage } from '@alpacawork/contract';
-
-export const MODEL_SELECTION = { window: 10, minimum: 3, passRate: 0.8, passesBeforeTrial: 9 } as const;
+import { MODEL_SELECTION, type ModelSelection, type RequestStage } from '@alpacawork/contract';
 
 export type Verdict = { score: number; weight: number };
 export type StageEvidence = {

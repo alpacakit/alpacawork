@@ -1,4 +1,4 @@
-import { requestStageSchema } from '@alpacawork/contract';
+import { MODEL_SELECTION, requestStageSchema } from '@alpacawork/contract';
 import type { AnalysisModelsInput, AnalysisModelsView } from '@alpacawork/contract/analysis';
 import { ControlStore } from '@alpacawork/db';
 import { readAgentsSettings } from '../agents-settings.js';
@@ -7,7 +7,7 @@ import { catalogChanges, catalogVersions, checkCatalog } from './catalog.js';
 import { ModelEvidence } from './evidence.js';
 import { modelCandidates, modelLadder } from './ladder.js';
 import { modelProject, modelProjects } from './project.js';
-import { chooseModelRung, MODEL_SELECTION, passRate, type StageEvidence } from './selection.js';
+import { chooseModelRung, passRate, type StageEvidence } from './selection.js';
 
 /** Only the uninterrupted passes at the current model, newest first, count towards another trial. */
 export function consecutiveModelPasses(recent: StageEvidence['recent'], current: number) {

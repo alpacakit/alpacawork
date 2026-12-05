@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { MODEL_SELECTION } from "@alpacawork/contract";
 import type { AnalysisModelsView } from "@alpacawork/contract/analysis";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
@@ -14,6 +15,11 @@ import { ReadPart, Section, useClientWidth, useReadSet } from "./parts";
 type Project = AnalysisModelsView["projects"][number];
 type Stage = Project["stages"][number];
 type Model = NonNullable<Stage["current"]>;
+
+export function belowThresholdTrial(rungs: Stage["rungs"], next: Model) {
+  const evidence = rungs.find(rung => rung.inLadder && rung.model === next.model && rung.effort === next.effort)?.evidence;
+  if (evidence?.rate != null && evidence.count > 0 && evidence.rate < MODEL_SELECTION.passRate) return evidence;
+}
 
 export function ModelsSection() {
   const { t } = useTranslation("analysis");
@@ -68,14 +74,18 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
   const nextTrial = (stage: Stage, index: number) => {
     if (!view.enabled) return "—";
     if (stage.stage === "review") return t("models.review");
-    if (stage.pendingTrial) return stage.pendingTrialModel
-      ? t("models.pendingModel", { model: label(stage.pendingTrialModel).short }) : t("models.pending");
-    if (index < 0) return "—";
-    const next = view.ladder[index + 1];
-    if (!next) return t("models.lightest");
+    const pending = stage.pendingTrial ? (stage.pendingTrialModel
+      ? t("models.pendingModel", { model: label(stage.pendingTrialModel).short }) : t("models.pending")) : undefined;
+    const next = index < 0 ? undefined : view.ladder[index + 1];
+    if (!next) return pending ?? (index < 0 ? "—" : t("models.lightest"));
     const model = label(next).short;
     const count = Math.max(0, view.passesBeforeTrial - stage.consecutivePasses);
-    return count ? t("models.after", { count, model }) : t("models.ready", { model });
+    const previous = belowThresholdTrial(stage.rungs, next);
+    if (!previous) return pending ?? (count ? t("models.after", { count, model }) : t("models.ready", { model }));
+    return <>
+      <span className="block text-balance">{t("models.returned", { model, evidence: rate(previous) })}</span>
+      <span className="block text-soft">{pending ?? (count ? t("models.retryAfter", { count }) : t("models.retryReady"))}</span>
+    </>;
   };
   return <div ref={box}>
     <table className="w-full table-fixed border-collapse">

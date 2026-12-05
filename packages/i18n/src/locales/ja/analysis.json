@@ -424,6 +424,9 @@
     "pendingModel": "試し中：{{model}} の結果待ち",
     "after": "あと{{count}}件通れば {{model}} を試す",
     "ready": "次は {{model}} を試す",
+    "returned": "{{model}} は {{evidence}} → 戻した",
+    "retryReady": "次はもう一度試す",
+    "retryAfter": "あと{{count}}件通れば再び試す",
     "review": "点検は軽くしない",
     "lightest": "これより軽いモデルなし",
     "stages": {

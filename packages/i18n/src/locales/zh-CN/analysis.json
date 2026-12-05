@@ -424,6 +424,9 @@
     "pendingModel": "试用中：等待 {{model}} 的结果",
     "after": "再通过 {{count}} 项后试用 {{model}}",
     "ready": "下次试用 {{model}}",
+    "returned": "{{model}}（{{evidence}}）→ 已换回原模型",
+    "retryReady": "下次再试",
+    "retryAfter": "再通过 {{count}} 项后重试",
     "review": "审查沿用初始模型",
     "lightest": "没有更轻量的模型",
     "stages": {
