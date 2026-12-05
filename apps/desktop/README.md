@@ -42,7 +42,7 @@ Open connection settings to choose a connection method. **Connect to this comput
 
 **alpacawork → Reload** (⌘R on macOS, Ctrl+R on Linux) reloads the main window. If reloading could discard unsaved edits, the app asks first. On the waiting screen this action tries the connection again.
 
-A release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
+On Linux, a release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --no-bundle
@@ -76,7 +76,7 @@ On the server side, `alpacawork backend desktop status` prints the local install
 
 ### macOS app bundle
 
-Build and open the app bundle to use the Dock icon. These commands have not been tested on a Mac.
+Build and open `alpacawork.app` to use the alpacawork name and icon in the Dock. The executable inside the bundle is `alpacawork-desktop`. Launch the bundle from Finder or with `open`.
 
 ```sh
 pnpm --filter @alpacawork/desktop tauri build --bundles app
