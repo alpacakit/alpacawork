@@ -154,12 +154,12 @@
     "work": "Archivos de trabajo"
   },
   "frontMatter": {
-    "invalid": "No se pudo interpretar el YAML inicial. Su código fuente se muestra a continuación.",
+    "invalid": "No se pudo interpretar el YAML inicial. Se muestra el código fuente tal cual.",
     "label": "Metadatos YAML",
-    "limit": "El YAML inicial supera los límites para mostrarse como tabla. Su código fuente completo se muestra a continuación.",
+    "limit": "El YAML inicial supera el límite para mostrarse como tabla. Se muestra completo tal cual.",
     "source": "YAML original",
-    "unclosed": "El YAML inicial no tiene delimitador de cierre. El código fuente completo se muestra a continuación.",
-    "unsupported": "Este YAML no se puede mostrar como tabla. Su código fuente se muestra a continuación."
+    "unclosed": "El YAML inicial no está cerrado. Se muestra completo tal cual.",
+    "unsupported": "Este YAML no se puede mostrar como tabla. Se muestra el código fuente tal cual."
   },
   "gathered": {
     "position": "{{current}} / {{total}}"
@@ -454,7 +454,7 @@
   },
   "taskActions": {
     "continue": "Pedir más",
-    "continueHint": "Añade {{id}} al cuadro de entrada. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
+    "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
     "requestAnswer": "Respondió a la pregunta «{{title}}»",
@@ -470,10 +470,10 @@
       "replaced": "se pasó a otro responsable",
       "stopped": {
         "child": "Lo detuvo el responsable de la subtarea",
-        "coordinator": "Lo detuvo el Coordinador",
-        "member": "Lo detuvo un colaborador",
+        "coordinator": "Lo detuvo el coordinador",
+        "member": "Lo detuvo un miembro",
         "other": "Se detuvo desde otra tarea",
-        "parent": "Lo detuvo el responsable de la tarea padre",
+        "parent": "Lo detuvo el responsable de la tarea superior",
         "self": "Lo detuvo el responsable de esta tarea",
         "unknown": "Se detuvo a mitad",
         "you": "Lo detuviste tú"
@@ -497,7 +497,7 @@
     "asked": {
       "none": "Solicitud"
     },
-    "redoTag": "Revisión",
+    "redoTag": "Corrección",
     "askedAgain": {
       "none": "<b>Se pidió corregirlo</b>",
       "of": " (el informe de las {{at}})"
@@ -705,7 +705,7 @@
       "runsTimes_one": "{{count}} ejecución",
       "runsTimes_other": "{{count}} ejecuciones",
       "self": "Solo esta tarea",
-      "subtree": "Con las tareas de debajo",
+      "subtree": "Con las tareas inferiores",
       "times_many": "{{count}} usos",
       "times_one": "{{count}} uso",
       "times_other": "{{count}} usos",

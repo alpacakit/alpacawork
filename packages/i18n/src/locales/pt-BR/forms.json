@@ -5,7 +5,7 @@
     },
     "none": "Nenhum",
     "problem": {
-      "invalid_value": "O valor anterior de {{row}}, {{previous}}, não é mais oferecido. Escolha de novo",
+      "invalid_value": "O valor anterior de {{row}}, {{previous}}, não está mais disponível. Escolha de novo",
       "null_required": "{{row}} não pode mais ficar como Nenhum. Escolha um valor",
       "removed": "{{row}} (antes {{previous}}) saiu das configurações, por isso esta conversa não pode continuar. {{next}}",
       "unused": "{{row}} (antes {{previous}}) não é mais usado pelas opções de inicialização, por isso esta conversa não pode continuar. {{next}}"
@@ -13,7 +13,7 @@
   },
   "draft": {
     "checking": "Verificando…",
-    "closeKeep": "Fechar · manter rascunho",
+    "closeKeep": "Fechar e manter rascunho",
     "discard": "Descartar rascunho",
     "discardConfirm": "Descartar este rascunho? Essa ação não pode ser desfeita.",
     "reviewLatest": "Ver a versão mais recente e continuar editando",
@@ -58,8 +58,8 @@
   },
   "moveForm": {
     "adopt": "Usar a versão mais recente e escolher de novo",
-    "changedElsewhere": "A tarefa pai mudou em outro lugar depois que este formulário foi aberto (antes: {{opened}}, agora: {{current}}). Mover agora seria recusado.",
-    "note": "A tarefa mantém o ID, a pasta e as execuções; o trabalho em execução não é parado, e os relatórios dela passam a ir para a nova tarefa pai",
+    "changedElsewhere": "A tarefa pai mudou em outro lugar depois que este formulário foi aberto (antes: {{opened}}, agora: {{current}}). Não é possível mover assim.",
+    "note": "A tarefa mantém o ID, a pasta e as execuções, e o trabalho em andamento não para. Os próximos relatórios vão para a nova tarefa pai",
     "parent": "Nova tarefa pai",
     "refused": "Não movida: a tarefa mudou em outro lugar (tarefa pai antes: {{opened}}, agora: {{current}}). Sua escolha foi mantida.",
     "submit": "Mover",
@@ -130,6 +130,6 @@
     "unproven": "Enviar de novo poderia executar a operação duas vezes, por isso ela não será enviada. Copie o que precisar e continue em uma nova aba."
   },
   "writeResult": {
-    "confirmed": "{{subject}}: confirmamos que a operação foi concluída."
+    "confirmed": "{{subject}}: a operação foi concluída."
   }
 }

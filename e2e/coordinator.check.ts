@@ -43,7 +43,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     if (phone) await shown.tap(); else await shown.click();
     await page.locator('[data-coordinator-settings]').click();
-    const heading = page.getByRole('heading', { name: 'AI you talk to in the input (coordinator)' });
+    const heading = page.getByRole('heading', { name: 'AI for the input box (coordinator)' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });
@@ -167,7 +167,7 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   const backed = await third;
   const gone = backed.waitForEvent('close');
   // The button closes its own target during the click; Chromium may report that successful close before click returns.
-  await backed.getByRole('button', { name: 'Back into the app' }).click().catch(error => {
+  await backed.getByRole('button', { name: 'Return to app' }).click().catch(error => {
     if (!backed.isClosed() || !String(error).includes('Target page, context or browser has been closed')) throw error;
   });
   await gone;

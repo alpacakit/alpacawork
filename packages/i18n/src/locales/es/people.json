@@ -13,7 +13,7 @@
     "receiptMismatch": "El adjunto guardado no coincide con el archivo que seleccionaste",
     "remove": "Quitar {{name}}",
     "reselect": "No se encontró. Selecciona el archivo de nuevo",
-    "restored": "Entretanto se recuperaron datos, así que no se puede confirmar el resultado y no se reenviará. Quítalo con la × de la tarjeta del adjunto",
+    "restored": "Hubo una recuperación de datos, así que no se puede confirmar el resultado y no se reenviará. Quítalo con la × de la tarjeta del adjunto",
     "storageUnavailable": "No se pudo guardar el borrador",
     "tooLarge": "Supera {{size}}",
     "tooMany": "Hasta {{limit}} archivos adjuntos a la vez",
@@ -32,7 +32,7 @@
     "because": {
       "another_ai": "otra IA",
       "asked": "solicitado",
-      "handoff": "pausa del responsable",
+      "handoff": "punto de corte",
       "unresumable": "no se pudo retomar"
     },
     "change": {
@@ -153,9 +153,9 @@
       "older_one": "Mostrar {{count}} anterior (quedan {{rest}})",
       "older_many": "Mostrar {{count}} anteriores (quedan {{rest}})",
       "older_other": "Mostrar {{count}} anteriores (quedan {{rest}})",
-      "omitted_one": "Se omitió {{count}} carácter más por ser demasiado largo",
-      "omitted_many": "Se omitieron {{count}} caracteres más por ser demasiado largos",
-      "omitted_other": "Se omitieron {{count}} caracteres más por ser demasiado largos",
+      "omitted_one": "Se omitió {{count}} carácter más porque el contenido era demasiado largo",
+      "omitted_many": "Se omitieron {{count}} caracteres más porque el contenido era demasiado largo",
+      "omitted_other": "Se omitieron {{count}} caracteres más porque el contenido era demasiado largo",
       "omittedFiles_one": "y {{count}} archivo más",
       "omittedFiles_many": "y {{count}} archivos más",
       "omittedFiles_other": "y {{count}} archivos más",
@@ -165,7 +165,7 @@
         "running": "En curso",
         "unknown": "Resultado desconocido"
       },
-      "unknown": "Parte del registro no se pudo leer, así que no se sabe si este paso salió bien",
+      "unknown": "No se pudo leer el registro de finalización, así que no se sabe si este paso salió bien",
       "unreadable": "No se pudieron leer los pasos",
       "unreadableOne": "No se pudo leer lo que ejecutó este paso"
     },

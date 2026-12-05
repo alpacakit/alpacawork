@@ -1328,7 +1328,7 @@
       "action": "FACT_action",
       "task": "FACT_task"
     },
-    "en": "A run whose own task FACT_task is on hold cannot run FACT_action. The owner of the parent of FACT_task, the coordinator or a person can take that hold off."
+    "en": "A run whose own task FACT_task is on hold cannot run FACT_action. The parent task's owner, the coordinator, or the user can take FACT_task off hold."
   },
   {
     "reason": {
@@ -1401,13 +1401,13 @@
     "reason": {
       "kind": "folder_chooser_only_on_this_pc"
     },
-    "en": "This PC's folder chooser opens only for a screen opened on this PC"
+    "en": "This PC's folder chooser can only be used from a browser opened on this PC"
   },
   {
     "reason": {
       "kind": "folder_chooser_unavailable"
     },
-    "en": "This PC has no folder chooser to show"
+    "en": "The folder chooser is not available on this PC"
   },
   {
     "reason": {
@@ -1802,7 +1802,7 @@
     "reason": {
       "kind": "reviewed_result_and_placement_must_still_be_current"
     },
-    "en": "The reviewed result and placement must still be current"
+    "en": "The result or agent you were reviewing has changed. Review it again"
   },
   {
     "reason": {

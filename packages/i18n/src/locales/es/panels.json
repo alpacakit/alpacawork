@@ -285,7 +285,7 @@
     "disk": "Espacio libre",
     "episodeRuns": "Ejecuciones en ese momento",
     "episodeRunsNote": "Pico de CPU · memoria",
-    "episodes": "Periodos de mucha carga",
+    "episodes": "Períodos de mucha carga",
     "episodesNote": "Últimos 90 días",
     "error": "No se pudo medir: {{error}}",
     "facts": "{{hostname}} · núcleos: {{cores}} · {{memory}}",
@@ -303,7 +303,7 @@
     "moreRuns_many": "{{count}} ejecuciones más",
     "moreRuns_other": "{{count}} ejecuciones más",
     "noEpisodes": "Aún no hay ninguno.",
-    "noEpisodesHint": "Los periodos de mucha carga se guardan aquí junto con las ejecuciones activas en ese momento.",
+    "noEpisodesHint": "Los períodos de mucha carga se guardan aquí junto con las ejecuciones activas en ese momento.",
     "noRuns": "No hay ejecuciones en curso.",
     "ongoing": "{{from}} – en curso",
     "outside": "Fuera de alpacawork",
@@ -557,7 +557,7 @@
       "host": "Recursos",
       "notifications": "Notificaciones",
       "projects": "Proyectos",
-      "skills": "Habilidades recomendadas",
+      "skills": "Skills recomendadas",
       "snippets": "Fragmentos",
       "update": "Actualización"
     },
@@ -749,7 +749,7 @@
       "attentionBody": "Continuar retoma desde donde se detuvo.",
       "available": "Hay una nueva versión",
       "done": "Ya tienes la nueva versión",
-      "doneBody": "Recarga para llevar también esta pantalla a ella. Si pausaste agentes para la actualización, pide al coordinador que los reanude.",
+      "doneBody": "Recarga para actualizar también esta pantalla. Si pausaste agentes para la actualización, pide al coordinador que los reanude.",
       "doneHeld": "Esta página se recarga con la nueva versión. Está esperando porque hay algo escrito sin guardar: guárdalo o descártalo y recarga.",
       "failed": "La actualización no se completó",
       "fetching": "Descargando…",
@@ -764,7 +764,7 @@
       "waitingBody_many": "Cambia sola cuando terminen los {{count}} agentes en marcha.",
       "waitingBody_other": "Cambia sola cuando terminen los {{count}} agentes en marcha.",
       "withdrawn": "{{version}} se retiró, así que sigues con esta versión.",
-      "withdrawnBefore": "La {{version}} anterior se retiró.",
+      "withdrawnBefore": "La versión {{version}} anterior se retiró.",
       "failedBody": {
         "network": "La descarga falló. Comprueba la conexión a internet de este PC y reintenta. Puedes seguir usando esta versión.",
         "disk": "Falta espacio en disco en este PC. Libera espacio y reintenta. Puedes seguir usando esta versión.",
@@ -773,11 +773,11 @@
     },
     "page": {
       "app": "alpacawork (la aplicación)",
-      "appSkill": "La habilidad para usar alpacawork",
-      "handEdits": "Si editaste a mano alguna de estas habilidades, la nueva versión reemplaza tus cambios.",
-      "skill": "Habilidad",
+      "appSkill": "La skill para usar alpacawork",
+      "handEdits": "Si editaste a mano alguna de estas skills, la nueva versión reemplaza tus cambios.",
+      "skill": "Skill",
       "targets": "Lo que se actualiza",
-      "targetsNote": "alpacawork y las habilidades que trae pasan juntos a la nueva versión. No hace falta actualizar ninguna habilidad por separado."
+      "targetsNote": "alpacawork y las skills que trae pasan juntos a la nueva versión. No hace falta actualizar ninguna skill por separado."
     }
   },
   "workspaceStop": {
