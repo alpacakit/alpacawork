@@ -30,10 +30,10 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
 
 /**
  * Where each item stood when a request ended (`from`: when it was asked; `to`: the record it ended with), each item in
- * one place: passed in it, NG, still to check, or passed in an earlier request and not checked again. What was set
- * aside, or added later, is in none.
+ * one place: passed in it, NG, still to check, or passed before it and not checked again (`kept`, with the result that
+ * passed it). What was set aside, or added later, is in none.
  */
-export type TurnChecks = { ok: Result[]; ng: Result[]; unchecked: Item[]; kept: Item[] };
+export type TurnChecks = { ok: Result[]; ng: Result[]; unchecked: Item[]; kept: Result[] };
 
 /**
  * The event in effect on an item at `at` (inclusive): its last one then that counted. An event the server did not count
@@ -57,7 +57,7 @@ export function turnChecks(list: TaskChecklistView, from: string, to: string): T
     if (event.kind === "added" || event.kind === "reopened") found.unchecked.push(item);
     else if (event.kind === "ng") found.ng.push({ item, event });
     else if (Date.parse(event.at) >= start) found.ok.push({ item, event });
-    else found.kept.push(item);
+    else found.kept.push({ item, event });
   }
   return found.ok.length + found.ng.length + found.unchecked.length + found.kept.length ? found : null;
 }

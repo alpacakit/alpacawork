@@ -766,7 +766,7 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
-      "others": "Outras verificações ({{n}})",
+      "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
@@ -815,7 +815,7 @@
       "title": "Verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
-        "none": "Nenhuma verificação nova"
+        "none": "Todas aprovadas antes desta solicitação"
       },
       "unchecked": "Não verificadas {{n}}",
       "uncounted": {

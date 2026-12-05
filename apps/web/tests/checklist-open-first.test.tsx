@@ -66,21 +66,22 @@ test("a record's count opens to the checks it counts, as the checklist's rows, w
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
   // NG first, then what it left to check, then what passed in it; what passed in an earlier request is not counted.
   const top = fold.querySelector("ul")!;
-  const rows = [...top.querySelectorAll(":scope > li > button:not([data-other-checks])")].map(row => row.textContent!);
+  const rows = [...top.querySelectorAll(":scope > li > button:not([data-passed-before])")].map(row => row.textContent!);
   expect(rows.map(row => row.match(/^\D*?(sentBack|waiting|passed)/)?.[1])).toEqual(["sentBack", "waiting", "passed"]);
   expect(rows[0]).toContain("ng said at 2026-12-04T10:10:00Z");
   expect(rows[0]).not.toContain("turns.checklist.ngs");
-  // Under them, the rest of the checklist, opened in place rather than on another page.
-  const others = fold.querySelector("[data-other-checks]") as HTMLButtonElement;
-  expect(others.textContent).toBe("turns.checklist.others 1");
-  expect(others.getAttribute("aria-expanded")).toBe("false");
+  // Under them, what had passed before the request, opened in place rather than on another page.
+  const before = fold.querySelector("[data-passed-before]") as HTMLButtonElement;
+  expect(before.textContent).toBe("turns.checklist.passedBefore 1");
+  expect(before.getAttribute("aria-expanded")).toBe("false");
   const pane = useViewStore.getState().reader.pane;
-  others.click();
-  await waitFor(() => expect(others.getAttribute("aria-expanded")).toBe("true"));
+  before.click();
+  await waitFor(() => expect(before.getAttribute("aria-expanded")).toBe("true"));
   expect(useViewStore.getState().reader.pane).toBe(pane);
-  const rest = [...others.parentElement!.querySelectorAll("ul > li > button")].map(row => row.textContent!);
+  const rest = [...before.parentElement!.querySelectorAll("ul > li > button")].map(row => row.textContent!);
   expect(rest).toHaveLength(1);
   expect(rest[0]).toContain("kept");
+  expect(rest[0]).toContain("ok said at 2026-12-04T09:30:00Z");
 });
 
 test("a record whose check is still NG opens to it alone, the rest behind a row that shows them", async () => {
@@ -89,18 +90,18 @@ test("a record whose check is still NG opens to it alone, the rest behind a row 
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   const fold = container.querySelector("[data-turn-check-fold]")!;
   expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("true");
-  const rows = () => [...fold.querySelector("ul")!.querySelectorAll(":scope > li > button:not([data-other-checks]):not([data-more-checks])")]
+  const rows = () => [...fold.querySelector("ul")!.querySelectorAll(":scope > li > button:not([data-passed-before]):not([data-more-checks])")]
     .map(row => row.textContent!.match(/^\D*?(sentBack|waiting|passed)/)?.[1]);
   expect(rows()).toEqual(["sentBack"]);
   // The rest of the checklist comes with what it folded, not as a second row that opens more.
-  expect(fold.querySelector("[data-other-checks]")).toBeNull();
+  expect(fold.querySelector("[data-passed-before]")).toBeNull();
   const more = fold.querySelector("[data-more-checks]") as HTMLButtonElement;
   expect(more.textContent).toBe("turns.checklist.more 2");
   more.focus();
   more.click();
   await waitFor(() => expect(rows()).toEqual(["sentBack", "waiting", "passed"]));
   expect(fold.querySelector("[data-more-checks]")).toBeNull();
-  expect(fold.querySelector("[data-other-checks]")!.textContent).toBe("turns.checklist.others 1");
+  expect(fold.querySelector("[data-passed-before]")!.textContent).toBe("turns.checklist.passedBefore 1");
   // The keyboard's place moves to the first row it showed, not out of the record.
   expect(document.activeElement?.textContent).toMatch(/^\D*?waiting/);
 });
@@ -110,7 +111,7 @@ test("a still-NG record with nothing else counted shows the rest of the checklis
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   const fold = container.querySelector("[data-turn-check-fold]")!;
   expect(fold.querySelector("[data-more-checks]")).toBeNull();
-  expect(fold.querySelector("[data-other-checks]")).not.toBeNull();
+  expect(fold.querySelector("[data-passed-before]")).not.toBeNull();
 });
 
 test("a still-NG record with one other check counted shows it, not a row that would", () => {
@@ -139,7 +140,7 @@ test("a record whose request added no check says so, and opens straight to every
   expect(count.textContent).toBe("turns.checklist.turn.none");
   count.click();
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
-  expect(fold.querySelector("[data-other-checks]")).toBeNull();
+  expect(fold.querySelector("[data-passed-before]")).toBeNull();
   const rows = [...fold.querySelectorAll("ul > li > button")].map(row => row.textContent!);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toContain("kept");

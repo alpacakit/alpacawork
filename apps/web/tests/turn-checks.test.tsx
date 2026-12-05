@@ -16,7 +16,7 @@ const item = (id: string, events: unknown[]): Item => ({ id, text: id, pass: id,
 const list = (items: Item[]): TaskChecklistView => ({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {},
   groups: [{ path: null, summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, items }] });
 const ids = (found: ReturnType<typeof turnChecks>) => found && { ok: found.ok.map(each => each.item.id), ng: found.ng.map(each => each.item.id),
-  unchecked: found.unchecked.map(each => each.id), kept: found.kept.map(each => each.id) };
+  unchecked: found.unchecked.map(each => each.id), kept: found.kept.map(each => each.item.id) };
 
 // The request was asked at 10:00 and ended with a question at 11:00.
 const from = "2026-12-04T10:00:00Z", to = "2026-12-04T11:00:00Z";

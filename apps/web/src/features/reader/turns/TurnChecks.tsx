@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { HeldWords } from "@/components/ui/skeleton";
 import { keepPressedRow } from "../reading-position";
-import { CheckRow, CountOf, madeMarked, openFirst } from "./Checklist";
+import { CheckRow, CountOf, madeMarked } from "./Checklist";
 import { ChecklistOf, useChecklistRead, type TurnChecks } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -16,7 +16,7 @@ export function ChecklistOfTask({ taskId, last, children }: { taskId: string; la
 
 /**
  * Beside a request's time and tokens, under the record it ended with: "Checks OK 2 · NG 1 · Unchecked 1", how many
- * checks passed in it and how many it left NG or still to check; or, quiet, that it added no check.
+ * checks passed in it and how many it left NG or still to check; or, quiet, that every check had passed before it.
  */
 export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
@@ -37,7 +37,7 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
 /**
  * At the top of the record a request ended with, opened, under its title: its count, pressed to open the checks it
  * counts, each drawn and opened as the checklist draws it: what it left NG, then still to check, then what passed in it
- * with when and what was said; under them, the rest of the checklist, opened in place.
+ * with when and what was said; under them, folded, what had passed before it, so each part says when it passed.
  */
 /**
  * The count's line: its words close under the title, as the closed row says them, and the ⌄ centred on them. On a phone
@@ -73,19 +73,18 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
   // words down under the reader.
   const [open, setOpen] = useState(() => ngFirst && checks.ng.some(each => each.item.status === "ng"));
   const [folded, setFolded] = useState(open);
-  const [others, setOthers] = useState(false);
+  const [before, setBefore] = useState(false);
   const counted = checks.ng.length + checks.unchecked.length + checks.ok.length;
   // One alone is not folded: the row that would show it takes the room it takes.
   const more = checks.unchecked.length + checks.ok.length, folds = folded && more > 1;
-  // The rest of the checklist, as it is now and in the order its own page lists it: with what this request counted
-  // above it, every check is on hand without leaving the record.
-  const shown = new Set([...checks.ng.map(each => each.item.id), ...checks.unchecked.map(item => item.id), ...checks.ok.map(each => each.item.id)]);
-  const rest = list ? openFirst(list.groups).flatMap(group => group.items).filter(item => !shown.has(item.id)) : [];
+  // What had passed before this request and was not checked again, as it stood then: with what it counted above, every
+  // check it had is on hand, each with when it passed.
+  const rest = checks.kept;
   // It stands a little further from what the record says than from its title above; on a phone, past where its press
   // reaches. One with nothing to open keeps the same room, so the words under it stand where they will whatever it says.
   if (!list || !counted && !rest.length) return <p data-turn-check-fold className={`m-0 mb-3 narrow:mb-5 ${FOLD}`}><TurnCheckCount checks={checks} /></p>;
   const tagged = madeMarked(list);
-  const row = (item: (typeof rest)[number]) => <CheckRow key={item.id} item={item} senders={list.senders} tagged={tagged} inWell />;
+  const row = (each: (typeof rest)[number]) => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />;
   // The row that showed them goes; the first of the rows it showed takes its place, and the keyboard's place with it.
   const unfold = () => {
     flushSync(() => setFolded(false));
@@ -94,11 +93,11 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
   return <div data-turn-check-fold className="mb-3 narrow:mb-5">
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (!open) setFolded(false); setOpen(!open); }} className={`group/row ${FOLD} ${REACH} gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>
       <TurnCheckCount checks={checks} /><DisclosureChevron open={open} /></button>
-    {/* A request that counted none opens straight to every check; one that counted some lists them, and under them the
-        rest, opened in place below. */}
+    {/* A request that counted none opens straight to what had passed before it; one that counted some lists them, and
+        under them what had passed before, opened in place below. */}
     <DisclosureBody open={open}><ul ref={rows} className={`m-0 mt-1 list-none rounded-md bg-well px-3 pt-1 narrow:mt-4 ${counted && (folds || rest.length) ? "" : "pb-1"}`}>
       {checks.ng.map(each => <CheckRow key={each.item.id} item={each.item} senders={list.senders} tagged={tagged} sent={each} inWell />)}
-      {/* What it counted besides its NG, folded, as a row of the rows' own height. The rest of the checklist comes with
+      {/* What it counted besides its NG, folded, as a row of the rows' own height. What had passed before comes with
           them: under the folded ones it would be a second row that opens more, for fewer at hand. */}
       {folds && <li className="border-t border-rule"><button type="button" data-more-checks onClick={unfold} className={WELL_FOOT}>
         {t("turns.checklist.more", { n: more })}<DisclosureChevron open={false} /></button></li>}
@@ -107,9 +106,9 @@ export function TurnCheckFold({ checks, ngFirst = true }: { checks: TurnChecks; 
       {counted ? !folds && rest.length > 0 && <li className="border-t border-rule">
         {/* Closed, it ends the well with no padding below it, so its words stand midway between its rule and the well's
             edge; opened, the checks under it end the well as any list of them does. Its words start where the checks' do. */}
-        <button type="button" data-other-checks aria-expanded={others} onClick={event => { keepPressedRow(event.currentTarget); setOthers(!others); }} className={WELL_FOOT}>
-          {t("turns.checklist.others", { n: rest.length })}<DisclosureChevron open={others} /></button>
-        <DisclosureBody open={others}><ul className="m-0 list-none p-0 pb-1">{rest.map(row)}</ul></DisclosureBody></li>
+        <button type="button" data-passed-before aria-expanded={before} onClick={event => { keepPressedRow(event.currentTarget); setBefore(!before); }} className={WELL_FOOT}>
+          {t("turns.checklist.passedBefore", { n: rest.length })}<DisclosureChevron open={before} /></button>
+        <DisclosureBody open={before}><ul className="m-0 list-none p-0 pb-1">{rest.map(row)}</ul></DisclosureBody></li>
         : rest.map(row)}</ul></DisclosureBody>
   </div>;
 }

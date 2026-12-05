@@ -766,7 +766,7 @@
     "workUnread": "No se pudieron leer los detalles del trabajo",
     "you": "ti",
     "checklist": {
-      "others": "Otras comprobaciones ({{n}})",
+      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "clean": "sin cambios sin confirmar",
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
@@ -815,7 +815,7 @@
       "title": "Comprobaciones",
       "turn": {
         "ok": "Aprobadas {{n}}",
-        "none": "Sin comprobaciones nuevas"
+        "none": "Todas aprobadas antes de esta solicitud"
       },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {

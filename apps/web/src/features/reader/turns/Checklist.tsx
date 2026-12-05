@@ -65,7 +65,7 @@ export const TaskChecklist = memo(function TaskChecklist({ taskId, projectId, la
 /** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
 const RANK = { ng: 0, unchecked: 1, ok: 2, excluded: 3 } as const satisfies Record<CheckStatus, number>;
 /** The folders holding something left to do come first, and in every folder what is left to do leads it. */
-export function openFirst(groups: readonly Group[]): Group[] {
+function openFirst(groups: readonly Group[]): Group[] {
   const sorted = groups.map(group => ({ ...group, items: [...group.items].sort((a, b) => RANK[a.status] - RANK[b.status]) }));
   const open = (group: Group) => group.summary.ng + group.summary.unchecked > 0 ? 0 : 1;
   return sorted.sort((a, b) => open(a) - open(b));
