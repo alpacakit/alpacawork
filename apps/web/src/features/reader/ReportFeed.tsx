@@ -1537,7 +1537,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
     <span className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
         <WorkTime since={run.startedAt} />
-        <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
+        <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
           <span data-row-end="child" className="inline-flex items-baseline gap-1 font-medium text-muted">
             <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
           {model && <AgentLabel data-child-work-model label={model} agent={run.agent} />}
@@ -1680,7 +1680,7 @@ function AssignedOwner({ task }: { task: TaskDetail }) {
   return <li data-assigned-row data-motion-key="working" className="relative pl-(--gutter)"><div className="border-b border-rule py-1">
     <div className={`${RECORD_HEAD} items-baseline !py-1.5`}>
       <RailTime mark={WORKING_MARK} live><PersonTime since={owner.startedAt} /></RailTime>
-      <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
+      <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
         <span className="font-medium">{t("reportFeed.row.party.self")}</span>
         <AgentLabel label={model} agent={owner.profileKey} /><span>{t("reportFeed.row.working")}</span></span>
     </div>
