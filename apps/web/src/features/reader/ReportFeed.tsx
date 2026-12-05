@@ -734,16 +734,15 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   const shown = turn.open !== null, names = useContext(AgentNames);
   const model = agent && !shown ? agent : undefined;
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
-    {/* The whole row is its record (data-record): pointed at anywhere on it, its head words go ink. Folded, a press
-        anywhere on it opens it, so it takes the ground a closed record takes (RECORD), its work's box a step past it
-        (NESTED_ON_HOVER). Open, it keeps its ground. Under it the row keeps the room outside a ground
-        (GROUND_ROOM's), outside the ground pointed at, which so ends with its box, and the room every row has after it
-        (ROW_ROOM) under that. */}
+    {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at it takes the
+        ground a closed record takes (POINTED), around its work's box, which keeps its own. Open, it keeps its ground.
+        Under it the row keeps the room outside a ground (GROUND_ROOM's), outside the ground pointed at, which so ends
+        with its box, and the room every row has after it (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className={`group/row relative mb-(--ground-room) rounded-md data-opens:cursor-pointer data-opens:hover:bg-hover ${NESTED_ON_HOVER}`}>
+      className={`group/row relative mb-(--ground-room) rounded-md data-opens:cursor-pointer ${POINTED}`}>
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
-        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
+        <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent, names).full].filter(Boolean).join(" ") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
           <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={model ? { party: "self", agent: model } : { party: "self" }} /></span>
@@ -770,7 +769,7 @@ const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: s
   const { t, length } = useTurnWords();
   const work = useHeldTurnWork(taskId, span.turn, span.worked), tokens = work?.tokens ?? null;
   const took = length(Date.parse(end.at) - Date.parse(span.from));
-  return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums group-hover/row:text-ink group-data-lit/row:text-ink">
+  return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums">
     <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{t("turns.head.since", { time: took })}</span></span>
     {/* Until the work is read its tokens keep their room (unseen: the work is read only once it is near), so the line
         breaks where it will and nothing under it moves when they come. */}
@@ -1091,13 +1090,12 @@ function RowWays({ elsewhere, onFollow }: { /** Each other Task it names, with i
       {t("reportFeed.row.openTask", { task: way.id })}<Icon name="right" className="size-3" /></button>)}</div>;
 }
 
-/** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on.
- * Pointed at, they go ink with the rest of the row's words, whether or not the row opens: only its ground keeps still. */
-const SOFT_WORDS = "text-soft group-hover/row:text-ink group-data-lit/row:text-ink";
+/** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
+const SOFT_WORDS = "text-soft";
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
-const ROW_WORDS = "text-row-words group-hover/row:text-ink group-data-lit/row:text-ink";
+const ROW_WORDS = "text-row-words";
 /**
  * The room a record's words keep from the column's edge (RECORD). The work's box (TurnWork), the card of the work going
  * on, how a result was taken (HeldVerdicts' --gutter) and the day's name (reader.css .day-words) keep the same room
@@ -1107,25 +1105,28 @@ const INSET = "px-4 narrow:px-3";
 /** Where a row's rail mark stands from its words' edge (RailTime), the same in every grounded row. */
 const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
 /**
- * A record's box, and its ground. Pointed at anywhere, all its words go ink, whether or not it opens. Closed with more to open (data-opens), a
- * press opens it, so it takes the app's hover ground too, from one edge of the column to the other, where the work's
- * box, the working card end too; open, or with nothing to open, it keeps its ground, so what it says and the cards in it
- * read as they are. Jumped to, or its mark pointed at on the list's line, it takes that ground whatever it is. Its words stand in from that
- * edge as the work's box's do (INSET), so a ground never sits tight on them; its mark still stands on the rail
- * (--gutter, RailTime).
+ * A record's box, and its ground. Its words keep their ink whatever points at it or lights it: only its ground and its
+ * ⌄ answer the pointer, so passing the pointer down History never flashes the rows it crosses. Closed with more to open
+ * (data-opens), a press opens it, so pointed at it takes the ground a press opens on (POINTED), from one edge of the
+ * column to the other, where the work's box, the working card end too; open, or with nothing to open, it keeps its
+ * ground, so what it says and the cards in it read as they are. Jumped to, or its mark pointed at on the list's line,
+ * it takes that ground whatever it is. Its words stand in from that edge as the work's box's do (INSET), so a ground
+ * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
 const RECORD_BOX = `group/row relative rounded-md ${INSET} ${GUTTER}`;
 /* Lit from elsewhere (a jump, its mark on the list's line) is [&[data-lit]:not(:hover)]: a row lit only because the pointer
  * is on it is just pointed at. Each class is written out whole, as Tailwind makes only the classes it finds in the source. */
-/** Lit, the grounds set in a row (a slip, its box of work) take a step past its lit ground, so none melts into it. */
-const NESTED_ON_HOVER = "data-opens:hover:[--well:var(--on-hover)] data-opens:hover:[--work-frame:var(--on-hover)]";
-const NESTED_ON_LIT = `${NESTED_ON_HOVER} [&[data-lit]:not(:hover)]:[--well:var(--on-hover)] [&[data-lit]:not(:hover)]:[--work-frame:var(--on-hover)]`;
-const RECORD = `${RECORD_BOX} data-opens:hover:bg-hover [&[data-lit]:not(:hover)]:bg-hover ${NESTED_ON_LIT}`;
+/**
+ * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,
+ * its box of work), which keep theirs and so stay told from it: nothing inside a row changes as the pointer comes onto it.
+ */
+const POINTED = "data-opens:hover:bg-row-pointed";
+const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed`;
 /**
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${NESTED_ON_LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
@@ -1151,7 +1152,7 @@ function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; 
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft group-hover/row:text-ink group-data-lit/row:text-ink">
+  return <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
     <span data-row-said className="sr-only">{said}</span>
     <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}
@@ -1159,7 +1160,7 @@ function RowName({ row, kindWord, unmet }: { row: HistoryRow; kindWord: string; 
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
     <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">
       <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
-      {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted group-hover/row:text-ink group-data-lit/row:text-ink" /></TextMark>
+      {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
         <PartyTag end={name.ends[1]} pair /></>}
       {toward && <TowardTag end={toward} />}
     </span>
@@ -1235,7 +1236,7 @@ function RowEnd({ outcome }: { outcome: RowOutcome }) {
     : outcome.kind === "closed" ? t(`reportFeed.row.end.closed.${outcome.why}`)
     : t(`reportFeed.row.end.${outcome.kind as "again" | "replaced" | "resumed"}.${(outcome as { question: boolean }).question ? "question" : "review"}`);
   const yours = outcome.kind === "waiting" && outcome.on === "you";
-  return <span data-row-end-words className={`min-w-0 truncate ${yours ? "font-medium text-turn" : "text-soft group-hover/row:text-ink group-data-lit/row:text-ink"}`}>{words}</span>;
+  return <span data-row-end-words className={`min-w-0 truncate ${yours ? "font-medium text-turn" : "text-soft"}`}>{words}</span>;
 }
 
 const useTaskPeople = () => useContext(TaskPeople);
@@ -1503,7 +1504,7 @@ function ChildWorkLine({ item, mark, onRail, live, onFollow }: { item: ChildWork
   return <div data-live-person data-child-work={item.id}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}
     className={`${RECORD_HEAD} group/row w-full items-baseline !py-1.5 focus-visible:outline-2 focus-visible:outline-ink`}>
     <RailTime mark={mark && !onRail ? WORKING_MARK : undefined} live><PersonTime since={run.startedAt} /></RailTime>
-    <span className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-2 text-xs text-soft group-hover/row:text-ink">
+    <span className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-2 text-xs text-soft">
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
       <span data-row-end="child" className="party-tag inline-flex items-baseline gap-1 font-medium">
         <PartyMark party="child" />
@@ -1605,9 +1606,8 @@ const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_
  * row's one quiet colour, as what it is and who it was between, under its words.
  */
 function RailTime({ mark, live, tinted, children }: { mark?: ReportEvent["mark"]; live?: boolean; tinted?: boolean; children: ReactNode }) {
-  return <span data-rail-time className="relative min-w-[4.6ch] flex-none text-xs whitespace-nowrap tabular-nums text-soft group-hover/row:text-ink group-data-lit/row:text-ink cap-box">
-    {/* A quiet mark darkens with its row's words; one that says what you act on keeps its colour. */}
-    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} z-1 -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent ring-0" : ""} ${tinted && mark.kind === "said" && (mark.tone === "quiet" || mark.tone === "working") ? "text-(--tint)" : mark.tone === "quiet" ? "group-hover/row:text-ink group-data-lit/row:text-ink" : ""}`} />}
+  return <span data-rail-time className="relative min-w-[4.6ch] flex-none text-xs whitespace-nowrap tabular-nums text-soft cap-box">
+    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} z-1 -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent ring-0" : ""} ${tinted && mark.kind === "said" && (mark.tone === "quiet" || mark.tone === "working") ? "text-(--tint)" : ""}`} />}
     {children}</span>;
 }
 

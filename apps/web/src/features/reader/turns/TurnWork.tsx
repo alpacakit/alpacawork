@@ -104,8 +104,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
   // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at. Its
-  // ground is the well's colour laid on the page's, not see-through. Folded and pointed at with its row, it takes a step
-  // past the row's lit ground (ReportFeed's NESTED_ON_LIT), so the box stays told from the row.
+  // ground is the well's colour laid on the page's, not see-through, and stays so when its row is pointed at or lit.
   // What can be pressed in it is lit with the ink laid over its ground (--card-hover), as in the working card.
   const frame = "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>

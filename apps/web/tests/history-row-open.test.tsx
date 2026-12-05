@@ -47,7 +47,7 @@ test("a row whose closed words are all it has to show does not open: no toggle, 
     expect(row(key).querySelector("[data-disclosure-body]")?.getAttribute("data-open")).toBe("false");
     // Its ground when pointed at is the record's, as every row's: your own rows a step deeper on your ground.
     const record = row(key).querySelector<HTMLElement>("[data-record]")!;
-    expect(record.className).toContain(record.dataset.yours ? "hover:bg-you-hover" : "hover:bg-hover");
+    expect(record.className).toContain(record.dataset.yours ? "hover:bg-you-hover" : "hover:bg-row-pointed");
   }
   expect(useViewStore.getState().event).toBeNull();
   // A report with a body opens whatever its title's length.
