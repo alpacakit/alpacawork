@@ -18,3 +18,11 @@ export const modelSelectionSchema = z.strictObject({
   catalogVersion: z.number().int().positive().nullable(),
 });
 export type ModelSelection = z.infer<typeof modelSelectionSchema>;
+
+/** The reason recorded when the request started this conversation. */
+export const requestModelChoiceSchema = z.strictObject({
+  stage: requestStageSchema,
+  explicit: z.boolean(),
+  selection: modelSelectionSchema.pick({ reason: true, evidence: true }).nullable(),
+});
+export type RequestModelChoice = z.infer<typeof requestModelChoiceSchema>;

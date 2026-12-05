@@ -642,6 +642,8 @@ const catalogModel = z.strictObject({
 });
 export const analysisModelsViewSchema = z.strictObject({
   enabled: z.boolean(),
+  passesBeforeTrial: z.number().int().positive(),
+  recentWindow: z.number().int().positive(),
   catalog: z.strictObject({ version: z.number().nullable(), fetchedAt: z.string().nullable(), checking: z.boolean(),
     checkedAt: z.string().nullable(), failure: z.string().nullable() }),
   ladder: z.array(modelRung),
@@ -652,6 +654,8 @@ export const analysisModelsViewSchema = z.strictObject({
     stages: z.array(z.strictObject({
       stage: requestStageSchema, current: rungIdentity.nullable(), reason: modelSelectionSchema.shape.reason,
       recent: modelPassesSchema, startingPoint: modelPassesSchema,
+      pendingTrial: z.boolean(), consecutivePasses: z.number().int().nonnegative(),
+      pendingTrialModel: rungIdentity.nullable(),
       rungs: z.array(rungIdentity.extend({ inLadder: z.boolean(), evidence: modelPassesSchema })),
       areas: z.array(z.strictObject({ area: z.enum(['ui','logic','data','docs','ops','other']), evidence: modelPassesSchema })),
       jobs: z.number(), pending: z.number(), fixes: z.number(), redos: z.number(),

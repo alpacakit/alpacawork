@@ -790,5 +790,14 @@
   "wrapToggle": {
     "unwrap": "折り返さずに表示",
     "wrap": "行を折り返す"
+  },
+  "modelChoice": {
+    "current": "{{stage}}で直近{{count}}件の {{rate}} が通ったモデル",
+    "startingPoint": "{{stage}}はまだ軽いモデルの記録が足りないので最初のモデル",
+    "trial": "{{stage}}で続けて通ったので、1段軽いモデルを試しています",
+    "review": "点検は軽くしないので最初のモデル",
+    "unavailable": "選んだモデルが上限のため、次のモデル",
+    "configured": "設定の順",
+    "explicit": "指名どおり"
   }
 }

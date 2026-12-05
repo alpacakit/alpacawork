@@ -1,4 +1,4 @@
-import { requestStageSchema } from './model-selection.js';
+import { requestModelChoiceSchema, requestStageSchema } from './model-selection.js';
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextViewSchema } from './agent-context.js';
@@ -241,6 +241,7 @@ export const controlRunSchema = z.object({
   /** This Run's immutable admission values, not the placement creation selection. */
   launchValues: selectionSchema,
   requestId: z.string().min(1).nullable(), caller: runCallerSchema,
+  modelChoice: requestModelChoiceSchema.optional(),
   /** The Run record's launch directory, when supplied by the backend. Never derive it from Task.path. */
   cwd: z.string().startsWith('/'),
   resumes: runIdSchema.nullable(), continues: z.boolean(),
@@ -619,7 +620,7 @@ export const historyCrewSchema = z.object({
   placements: z.array(z.object({ id: z.string().min(1), profileKey: z.string().min(1), responsible: z.boolean(),
     startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }).nullable() }).strict()),
   runs: z.array(z.object({ id: runIdSchema, placementId: z.string().min(1), agent: agentNameSchema, modelId: z.string().min(1).nullable(),
-    effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }) }).strict()),
+    effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }), modelChoice: requestModelChoiceSchema.optional() }).strict()),
 }).strict();
 export type HistoryCrewDTO = z.infer<typeof historyCrewSchema>;
 /**

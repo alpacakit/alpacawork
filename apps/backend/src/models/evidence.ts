@@ -204,11 +204,13 @@ export class ModelEvidence {
     const areas = new Map<Area, Verdict[]>(AREAS.map(area => [area, []]));
     const otherSettings = new Map<string, { model: string; effort: string | null; verdicts: Verdict[] }>();
     let jobs = 0, pending = 0, fixes = 0, redos = 0, cost = 0, pricedJobs = 0, elapsedMs = 0, acceptedJobs = 0;
+    let pendingTrialModel: { model: string; effort: string | null } | null = null;
     const selections: { request: string; at: string; model: string; effort: string | null; reason: ModelSelection['reason'] }[] = [];
     const evidence = this.stage(stage, ladder, (job, result, { verdict, pending: open, setting }) => {
       jobs++;
       if (open) pending++;
       const { model, effort } = setting;
+      if (open && job.choice.reason === 'trial' && model !== null) pendingTrialModel ??= { model, effort };
       if (model !== null && !ladder.some(rung => sameSetting(setting, rung))) {
         const key = JSON.stringify([model, effort]);
         const bucket = otherSettings.get(key) ?? { model, effort, verdicts: [] };
@@ -233,7 +235,7 @@ export class ModelEvidence {
       if (!before || before.model === selection.model && before.effort === selection.effort) return [];
       return [{ before: { model: before.model, effort: before.effort }, ...selection }];
     });
-    return { evidence, areas, changes, otherSettings: [...otherSettings.values()], jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
+    return { evidence, pendingTrialModel, areas, changes, otherSettings: [...otherSettings.values()], jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
   }
 
   /** Count reviews and fixes in the same tasks and period, including reviews placed on a separate Run. */

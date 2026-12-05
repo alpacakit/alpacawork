@@ -41,6 +41,18 @@ export const cell = (kind: Exclude<Kind, "tokens">, value: number, open: () => v
  * the rest come with a press.
  */
 export const MIN_COLUMN = 88;
+
+export function TableColumnPicker({ columns, selected, onChange }: {
+  columns: readonly string[]; selected: number; onChange: (column: number) => void;
+}) {
+  return <span className="relative inline-flex max-w-full items-center">
+    <select aria-label={columns[selected]} value={selected} onChange={event => onChange(Number(event.target.value))}
+      className="max-w-full appearance-none truncate bg-transparent pe-4 text-end text-xs text-soft">
+      {columns.map((each, index) => <option key={index} value={index}>{each}</option>)}
+    </select>
+    <Icon name="down" className="pointer-events-none absolute end-0 size-3 text-soft" />
+  </span>;
+}
 /** Whether a table `width` pixels wide holds all its `count` numbers side by side (each at least MIN_COLUMN). */
 export const holdsAll = (width: number, count: number) => (width * 0.75 - 6) / Math.max(1, count) >= MIN_COLUMN;
 
@@ -70,13 +82,7 @@ export function BreakdownTable({ id, head, columns, rows, limit = 10, tone = "mu
         {columns.map((name, at) => shows(at) && <th key={name} className="px-2 pb-1.5 text-end align-bottom font-normal hyphens-auto [overflow-wrap:break-word] [word-break:auto-phrase]">
           {one
             // The column's name chooses which column shows: the arrow says it opens a choice.
-            ? <span className="relative inline-flex max-w-full items-center">
-              <select aria-label={name} value={on} onChange={event => setShown({ ...shown, [id]: Number(event.target.value) })}
-                className="max-w-full appearance-none truncate bg-transparent pe-4 text-end text-xs text-soft">
-                {columns.map((each, index) => <option key={each} value={index}>{each}</option>)}
-              </select>
-              <Icon name="down" className="pointer-events-none absolute end-0 size-3 text-soft" />
-            </span>
+            ? <TableColumnPicker columns={columns} selected={on} onChange={column => setShown({ ...shown, [id]: column })} />
             : name}
         </th>)}
       </tr></thead>

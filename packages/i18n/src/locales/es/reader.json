@@ -875,5 +875,14 @@
   "wrapToggle": {
     "unwrap": "Mostrar las líneas sin ajustar",
     "wrap": "Ajustar líneas"
+  },
+  "modelChoice": {
+    "current": "Modelo con un {{rate}} de aceptación en los últimos {{count}} trabajos de {{stage}}",
+    "startingPoint": "Se usa el modelo inicial en {{stage}} porque aún faltan resultados de modelos más ligeros",
+    "trial": "Varios trabajos de {{stage}} seguidos se aprobaron y ahora se prueba un modelo un nivel más ligero",
+    "review": "Las revisiones mantienen el modelo inicial",
+    "unavailable": "Se usa el modelo siguiente porque el elegido llegó a su límite",
+    "configured": "Orden configurado",
+    "explicit": "Modelo solicitado"
   }
 }

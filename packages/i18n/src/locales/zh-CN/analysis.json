@@ -406,5 +406,41 @@
     "more_other": "其他 {{count}} 项",
     "title": "正在调查或改进",
     "yourTurn": "轮到你"
+  },
+  "models": {
+    "title": "各阶段使用的模型",
+    "window": "最近 {{count}} 项工作",
+    "disabled": "自动选择已关闭。模型按设置的顺序启动。",
+    "stage": "阶段",
+    "current": "当前模型",
+    "recent": "近期通过率",
+    "startingPoint": "初始模型通过率",
+    "startingPointModel": "初始模型通过率（{{model}}）",
+    "next": "下次试用",
+    "project": "项目",
+    "rate": "{{rate}} · {{count}} 项",
+    "lighter": "低 {{count}} 档",
+    "pending": "试用中：等待结果",
+    "pendingModel": "试用中：等待 {{model}} 的结果",
+    "after": "再通过 {{count}} 项后试用 {{model}}",
+    "ready": "下次试用 {{model}}",
+    "review": "审查沿用初始模型",
+    "lightest": "没有更轻量的模型",
+    "stages": {
+      "research": "调研",
+      "design": "设计",
+      "build": "实现",
+      "fix": "修正",
+      "review": "审查",
+      "write": "撰写"
+    },
+    "areas": {
+      "ui": "界面",
+      "logic": "逻辑",
+      "data": "数据",
+      "docs": "文档",
+      "ops": "运维",
+      "other": "其他"
+    }
   }
 }

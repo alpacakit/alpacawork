@@ -13,7 +13,7 @@ import { bindUnheldAi } from '@alpacawork/backend/test-dist/runs/ai-fallback.js'
 import { holdFor } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { analysisModels } from '@alpacawork/backend/test-dist/models/analysis.js';
+import { analysisModels, consecutiveModelPasses } from '@alpacawork/backend/test-dist/models/analysis.js';
 import { ModelCatalog, latestCatalog, modelCatalog } from '@alpacawork/backend/test-dist/models/catalog.js';
 import { modelWorkArea, resultVerdict } from '@alpacawork/backend/test-dist/models/evidence.js';
 import { modelCandidates, modelLadder } from '@alpacawork/backend/test-dist/models/ladder.js';
@@ -31,6 +31,16 @@ const catalogEntry = (id: string, price: number) => ({ id, cost: {
 const source = (price: number) => ({
   anthropic: { id: 'anthropic', models: { 'claude-opus-5-5': catalogEntry('claude-opus-5-5', price) } },
   openai: { id: 'openai', models: { [strong]: catalogEntry(strong, price), [light]: catalogEntry(light, 1) } },
+});
+
+test('trial progress counts only consecutive passes on the current rung', () => {
+  const pass = { rung: 1, verdict: passed }, anotherRung = { rung: 0, verdict: passed };
+  const fix = { rung: 1, verdict: { score: 0.5, weight: 1 } };
+  assert.equal(consecutiveModelPasses([pass, pass, fix, pass], 1), 2);
+  assert.equal(consecutiveModelPasses([pass, anotherRung, pass], 1), 1);
+  assert.equal(consecutiveModelPasses([anotherRung, pass], 1), 0);
+  assert.equal(consecutiveModelPasses([], 1), 0);
+  assert.equal(consecutiveModelPasses([{ rung: -1, verdict: passed }], -1), 0);
 });
 
 test('a stage starts strong and moves down with sufficient recent evidence', () => {

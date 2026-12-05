@@ -23,7 +23,8 @@ import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
   type DeliveryState, type RequestMode, type RequestPurpose } from '@alpacawork/contract/control';
-import { isSeatContinuation, RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
+import { isSeatContinuation, modelSelectionSchema, requestStageSchema, RESOLUTION_REASONS, RETURN_OUTCOMES,
+  type RequestModelChoice, type ReturnOutcome } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason, type TaskActor } from '@alpacawork/raw';
 import { parseRecord, runsUnavailable, storageOperation } from './record-codec.js';
 
@@ -74,6 +75,7 @@ export interface StoredRequest {
   answersQuestion?: string | null;
   headRunId: RunId | null; aboutRunId: RunId | null; mode: RequestMode; body: string; purpose: RequestPurpose;
   reason?: RequestActionReason;
+  modelChoice?: RequestModelChoice;
   author: TaskActor; submittedAt: string; deliveryState: DeliveryState; runId: RunId | null;
 }
 /** Who holds a conversation session: a Task's Run, the coordinator conversation (its latest Run with it), or nobody. */
@@ -145,7 +147,7 @@ export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FR
   JOIN run_attempts a ON a.run_no=carrier.id JOIN run_inputs i USING(attempt_id)
   WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
-  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.body, q.purpose, q.author, q.submitted_at, q.reason`;
+  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.body, q.purpose, q.author, q.submitted_at, q.reason, q.stage, q.ai_explicit, q.model_selection`;
 const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.delivery_state,
   (${currentRequestRun('q.id')}) AS run_number`;
 const REQUEST_SELECT = `SELECT ${REQUEST_IMMUTABLE_COLUMNS}, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
@@ -164,7 +166,15 @@ type ImmutableRequest = Omit<StoredRequest, 'deliveryState' | 'runId'>;
 /** A Request's author is one of few texts, read again with every Request. */
 const storedAuthor = storedJsonDecoder(actorSchema);
 const storedRequestReason = storedJsonDecoder(requestActionReasonSchema);
+const storedModelSelection = storedJsonDecoder(modelSelectionSchema);
+function modelChoiceOf(row: Record<string, unknown>): RequestModelChoice | undefined {
+  if (row.stage == null) return;
+  const selected = row.model_selection == null ? null : storedModelSelection(row.id, String(row.model_selection));
+  return { stage: requestStageSchema.parse(row.stage), explicit: row.ai_explicit === 1,
+    selection: selected && { reason: selected.reason, evidence: selected.evidence } };
+}
 function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
+  const modelChoice = modelChoiceOf(row);
   return { id: String(row.id), taskId: String(row.task_id), placementId: String(row.placement_id),
     placementRevision: Number(row.placement_revision), taskHash: String(row.task_hash),
     waitCycleId: nullable(row.wait_cycle_id), answersQuestion: nullable(row.answers_question),
@@ -172,6 +182,7 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
     aboutRunId: row.about_run_id === null ? null : runIdSchema.parse(row.about_run_id),
     mode: requestModeSchema.parse(row.mode), body: String(row.body), purpose: requestPurposeSchema.parse(row.purpose),
     ...(row.reason == null ? {} : { reason: storedRequestReason(row.id, String(row.reason)) }),
+    ...(modelChoice ? { modelChoice } : {}),
     author: storedAuthor(String(row.author), String(row.author)), submittedAt: String(row.submitted_at) };
 }
 function invalidRequest(row: Record<string, unknown>, cause: unknown): Error {
@@ -451,6 +462,7 @@ function requestReader(db: DatabaseSync, root: string) {
         if (!kept.parsed) {
           kept.parsed = immutableRequest(kept.row);
           deepFreeze(kept.parsed.author);
+          deepFreeze(kept.parsed.modelChoice);
         }
       } catch (cause) { table.forget(); throw invalidRequest(kept.row, cause); }
       return parseRequest(row, kept.parsed);

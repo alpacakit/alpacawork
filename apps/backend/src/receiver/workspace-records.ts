@@ -13,6 +13,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
+import { runModelChoices } from '../runs/run-view.js';
 import { deepFreeze } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatContinuation, RESULT_HEAD_LENGTH, resultHead,
   type FieldCatalog, type FieldDef, type ReadRunRecord, type RunId, type RunResultState } from '@alpacawork/contract';
@@ -73,6 +74,15 @@ const asRunId = (id: string) => (id.startsWith('R') ? id : `R${id}`) as RunId;
 const rowOrder = (a: { submittedAt: string; id: string }, b: { submittedAt: string; id: string }) =>
   a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 /** Immutable Request arrays share their lookup across publications; replacement arrays get a fresh lookup. */
+const runChoices = new WeakMap<TaskBundle['runs'], { requests: TaskBundle['requests']; choices: ReturnType<typeof runModelChoices> }>();
+export function modelChoicesOf(bundle: TaskBundle) {
+  const cached = runChoices.get(bundle.runs);
+  if (cached?.requests === bundle.requests) return cached.choices;
+  const choices = runModelChoices(bundle.runs, bundle.requests);
+  runChoices.set(bundle.runs, { requests: bundle.requests, choices });
+  return choices;
+}
+
 const requestIndexes = new WeakMap<TaskBundle['requests'], ReadonlyMap<string, TaskBundle['requests'][number]>>();
 export function requestIn(requests: TaskBundle['requests'], id: string): TaskBundle['requests'][number] | undefined {
   let index = requestIndexes.get(requests);

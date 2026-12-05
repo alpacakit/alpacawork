@@ -406,5 +406,41 @@
     "more_other": "ほか {{count}}件",
     "title": "調べていること・直していること",
     "yourTurn": "あなたの番"
+  },
+  "models": {
+    "title": "工程ごとのモデル",
+    "window": "直近{{count}}件",
+    "disabled": "自動で選ぶ設定は切。今は設定の順で起動しています",
+    "stage": "工程",
+    "current": "今のモデル",
+    "recent": "直近の通過",
+    "startingPoint": "最初のモデルの通過",
+    "startingPointModel": "最初のモデルの通過（{{model}}）",
+    "next": "次の試し",
+    "project": "プロジェクト",
+    "rate": "{{rate}} · {{count}}件",
+    "lighter": "{{count}}段軽い",
+    "pending": "試し中：結果待ち",
+    "pendingModel": "試し中：{{model}} の結果待ち",
+    "after": "あと{{count}}件通れば {{model}} を試す",
+    "ready": "次は {{model}} を試す",
+    "review": "点検は軽くしない",
+    "lightest": "これより軽いモデルなし",
+    "stages": {
+      "research": "調べる",
+      "design": "設計",
+      "build": "実装",
+      "fix": "直し",
+      "review": "点検",
+      "write": "文章"
+    },
+    "areas": {
+      "ui": "画面",
+      "logic": "ロジック",
+      "data": "データ",
+      "docs": "文書",
+      "ops": "運用",
+      "other": "その他"
+    }
   }
 }

@@ -1,10 +1,31 @@
 /** The durable part of a Run's screen representation, shared by History and the live view. */
-import { runUsageSource } from '@alpacawork/contract';
-import type { ReadRunRecord } from '@alpacawork/contract/run';
+import { runUsageSource, type RequestModelChoice } from '@alpacawork/contract';
+import { compareRunIds, type ReadRunRecord } from '@alpacawork/contract/run';
 import type { ControlRunDTO } from '@alpacawork/contract/control';
 
-export function recordedRun(run: ReadRunRecord): ControlRunDTO {
+import type { StoredRequest } from '@alpacawork/runs';
+
+/** A continuation uses the choice of the conversation it resumes. A new request clears any previous choice. */
+export function runModelChoices(runs: readonly ReadRunRecord[], requests: readonly StoredRequest[]) {
+  const choices = new Map<string, RequestModelChoice>();
+  if (!requests.some(request => request.modelChoice)) return choices;
+  const byRequest = new Map(requests.map(request => [request.id, request]));
+  const byRun = new Map(runs.map(run => [run.id, run]));
+  for (const run of [...runs].sort(compareRunIds)) {
+    const request = byRequest.get(run.requestId);
+    if (!request || request.deliveryState === 'aborted') continue;
+    const previousId = run.resumes ?? request.headRunId;
+    const previous = previousId === null ? undefined : byRun.get(previousId);
+    const choice = request.mode === 'new' ? request.modelChoice :
+      previous?.placementId === run.placementId ? choices.get(previous.id) : undefined;
+    if (choice) choices.set(run.id, choice);
+  }
+  return choices;
+}
+
+export function recordedRun(run: ReadRunRecord, modelChoice?: RequestModelChoice): ControlRunDTO {
   return { id: run.id, taskId: run.task, placementId: run.placementId, requestId: run.requestId,
+    ...(modelChoice ? { modelChoice } : {}),
     agent: run.agent, modelId: run.launch.values.model?.trim() || null, effort: run.launch.values.effort?.trim() || null,
     caller: run.caller ? { ...run.caller } : null, resumes: run.resumes, continues: run.continues,
     session: run.session ? { ...run.session } : null, cwd: run.cwd, reason: run.reason, into: run.into,

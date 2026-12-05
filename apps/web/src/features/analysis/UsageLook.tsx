@@ -3,6 +3,7 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { dayLabel, daysBetween, delta, format, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
+import { ModelsSection } from "./ModelsSection";
 import { BreakdownSection, BreakdownTable, cell, head, headWithUnit } from "./BreakdownTable";
 import { useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -217,6 +218,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     <ChartHead />
     {rows}
     <UsageBreakdown span={span} root={root} days={days} open={open} />
+    <ModelsSection />
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>

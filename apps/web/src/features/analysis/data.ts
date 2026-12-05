@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { analysisModelsViewSchema } from "@alpacawork/contract/analysis";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -57,6 +58,11 @@ export function useLaunchReads(project: string | null, span: Span, bucket: Bucke
  * for offline, shown again at the next start until read anew: resources.analysisView). `enabled`: false while it is not
  * wanted yet (the other look, a breakdown not yet near the screen); what it last answered stays.
  */
+export function useModelsView() {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery(resources.analysisView(root, "models", {}, analysisModelsViewSchema));
+}
+
 export function useTasksView(project: string | null, span: Span, bucket: Bucket, by: Group | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisView(root, "tasks", { ...scope(project, span), bucket, by }, tasksViewSchema), enabled });

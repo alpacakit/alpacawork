@@ -451,5 +451,44 @@
     "more_other": "{{count}} más",
     "title": "En estudio o mejora",
     "yourTurn": "Tu turno"
+  },
+  "models": {
+    "title": "Modelos por etapa",
+    "window": "Últimos {{count}} trabajos",
+    "disabled": "La selección automática está desactivada. Los modelos se inician en el orden configurado.",
+    "stage": "Etapa",
+    "current": "Modelo actual",
+    "recent": "Tasa de aceptación reciente",
+    "startingPoint": "Tasa del modelo inicial",
+    "startingPointModel": "Tasa del modelo inicial ({{model}})",
+    "next": "Próxima prueba",
+    "project": "Proyecto",
+    "pending": "Prueba en curso",
+    "pendingModel": "Prueba en curso: a la espera de resultados de {{model}}",
+    "ready": "Próxima prueba: {{model}}",
+    "review": "Las revisiones mantienen el modelo inicial",
+    "lightest": "Sin modelos más ligeros",
+    "rate_other": "{{rate}} · {{count}} trabajos",
+    "lighter_other": "{{count}} niveles más ligero",
+    "after_other": "Probar {{model}} tras {{count}} aprobaciones más",
+    "rate_one": "{{rate}} · {{count}} trabajo",
+    "lighter_one": "{{count}} nivel más ligero",
+    "after_one": "Probar {{model}} tras {{count}} aprobación más",
+    "stages": {
+      "research": "Investigación",
+      "design": "Diseño",
+      "build": "Implementación",
+      "fix": "Correcciones",
+      "review": "Revisión",
+      "write": "Redacción"
+    },
+    "areas": {
+      "ui": "Interfaz",
+      "logic": "Lógica",
+      "data": "Datos",
+      "docs": "Documentación",
+      "ops": "Operaciones",
+      "other": "Otros"
+    }
   }
 }

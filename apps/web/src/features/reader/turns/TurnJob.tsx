@@ -18,6 +18,7 @@ import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
+import { ModelChoiceReason } from "../ModelChoiceReason";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
@@ -69,7 +70,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);
   const about = request?.again?.at || request?.answers?.title ? <RequestContext again={request.again?.at} answers={request.answers?.title} /> : undefined;
   return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} receiverVisible={namedSeats} lines={lines}
-    text={text} outcome={used ? <Usage job={row.job} /> : undefined}
+    text={text} modelChoice={report?.modelChoice} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!more || !!about} replacesPreview={!!more} expanded={more || about ? (close, settle) => <>
@@ -96,10 +97,10 @@ type Address = { job?: string; piece?: string; run?: string; record?: string; op
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
 function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
-  expanded, renderText, replacesPreview }: {
+  expanded, renderText, replacesPreview, modelChoice }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
-  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
+  text: string; modelChoice?: NonNullable<TurnJob["report"]>["modelChoice"]; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
   expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
   const { t, clock } = useTurnWords();
@@ -128,6 +129,7 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
+    <ModelChoiceReason choice={modelChoice} />
     {text && !(shown && replacesPreview) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";

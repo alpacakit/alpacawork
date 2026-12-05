@@ -109,7 +109,7 @@ function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues |
   const error = read.error, placed = read.snapshot?.placements ?? [];
   // Keep complete Run reads and runtime projection even for lists: their
   // faults (including malformed state history) have always failed the command.
-  const runs = controlRuns(root, records);
+  const runs = controlRuns(root, records, read.snapshot?.requests ?? []);
   const responsible = new Set(placed.filter(placement => placement.active && placement.responsible).map(placement => placement.taskId));
   const facts = returnFacts(snapshot.tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })),
     records, read.snapshot?.returns ?? []);

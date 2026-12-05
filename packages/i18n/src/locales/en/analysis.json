@@ -429,5 +429,44 @@
     "more_other": "{{count}} more",
     "title": "Being looked into or improved",
     "yourTurn": "Your turn"
+  },
+  "models": {
+    "title": "Models by stage",
+    "window": "Latest {{count}} jobs",
+    "disabled": "Automatic selection is off. Models start in the configured order.",
+    "stage": "Stage",
+    "current": "Current model",
+    "recent": "Recent pass rate",
+    "startingPoint": "Starting model pass rate",
+    "startingPointModel": "Starting model ({{model}}) pass rate",
+    "next": "Next trial",
+    "project": "Project",
+    "pending": "Trial running",
+    "pendingModel": "Trial running: awaiting {{model}} results",
+    "ready": "Next trial: {{model}}",
+    "review": "Reviews stay at the starting model",
+    "lightest": "No lighter model",
+    "rate_other": "{{rate}} · {{count}} jobs",
+    "lighter_other": "{{count}} rungs lighter",
+    "after_other": "Trial {{model}} after {{count}} more passes",
+    "rate_one": "{{rate}} · {{count}} job",
+    "lighter_one": "{{count}} rung lighter",
+    "after_one": "Trial {{model}} after {{count}} more pass",
+    "stages": {
+      "research": "Research",
+      "design": "Design",
+      "build": "Implementation",
+      "fix": "Fixes",
+      "review": "Review",
+      "write": "Writing"
+    },
+    "areas": {
+      "ui": "Interface",
+      "logic": "Logic",
+      "data": "Data",
+      "docs": "Documentation",
+      "ops": "Operations",
+      "other": "Other"
+    }
   }
 }

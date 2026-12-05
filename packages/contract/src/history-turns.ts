@@ -5,6 +5,7 @@
  * apart from the events, for the turns on screen alone.
  */
 import { z } from 'zod';
+import { requestModelChoiceSchema } from './model-selection.js';
 import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema, settlesResult } from '@alpacawork/raw/reasons';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
@@ -118,7 +119,7 @@ export const turnJobSchema = z.object({
   /** null while it is being worked on. `words`: the report's first sentence or heading that is not how it was looked into. */
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
     /** The time of an actual reply, even if its Run subsequently failed. */
-    receivedAt: instant.optional(),
+    receivedAt: instant.optional(), modelChoice: requestModelChoiceSchema.optional(),
     /** The reason recorded by a failed Run that had no recognized interruption. */
     failure: z.object({ reason: z.string() }).strict().nullable() }).strict().nullable(),
   /** An interruption is separate from the report and does not count as a failed result. */

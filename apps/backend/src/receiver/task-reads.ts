@@ -14,6 +14,7 @@ import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
 import { replyOf, withoutActivity } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
+import { modelChoicesOf } from './workspace-records.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauses, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
@@ -261,20 +262,23 @@ function questionViews(task: ControlTaskDTO, selected: ReturnType<typeof questio
  * begun before the page's oldest event to the first one begun after its newest, so every end of a row on the page can
  * say its agent without the reader holding finished Tasks.
  */
-const crewRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
+const crewRuns = new WeakMap<ReturnType<typeof modelChoicesOf>, ReadonlyMap<string, readonly HistoryCrewDTO['runs'][number][]>>();
 function historyCrew(bundle: TaskBundle, oldest: string, newest: string): HistoryCrewDTO {
-  let index = crewRuns.get(bundle.runs);
+  const choices = modelChoicesOf(bundle);
+  let index = crewRuns.get(choices);
   if (!index) {
     const byPlacement = new Map<string, HistoryCrewDTO['runs']>();
     for (const run of bundle.runs) {
       let list = byPlacement.get(run.placementId);
       if (!list) { list = []; byPlacement.set(run.placementId, list); }
+      const modelChoice = choices.get(run.id);
       list.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
+        ...(modelChoice ? { modelChoice } : {}),
         effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at });
     }
     for (const list of byPlacement.values()) list.sort((a, b) => a.at.localeCompare(b.at));
     index = byPlacement;
-    crewRuns.set(bundle.runs, index);
+    crewRuns.set(choices, index);
   }
   const crew: HistoryCrewDTO = { placements: [], runs: [] };
   for (const placement of bundle.placements) {
@@ -419,8 +423,9 @@ function* recordedHistorySteps(records: RecordsReader, id: string): RecordWork<R
     const raw = records.run(key);
     if (!raw) return;
     // The folder facts its owner's records captured say a failure's cause; History never rereads the folder.
-    const owner = records.runOwner(key), errorCause = runErrorCause(raw.availability, owner ? records.bundle(owner)?.runFiles?.get(key)?.errorCause : undefined);
-    runs.set(key, { ...recordedRun(raw), ...errorCause ? { errorCause } : {} });
+    const owner = records.runOwner(key), bundle = owner ? records.bundle(owner) : undefined;
+    const errorCause = runErrorCause(raw.availability, bundle?.runFiles?.get(key)?.errorCause);
+    runs.set(key, { ...recordedRun(raw, bundle && modelChoicesOf(bundle).get(raw.id)), ...errorCause ? { errorCause } : {} });
     runRoles[key] = raw.role === 'owner' ? 'owner' : 'member';
     addPlacement(raw.placementId);
     if (raw.into) addRun(raw.into);

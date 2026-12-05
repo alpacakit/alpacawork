@@ -875,5 +875,14 @@
   "wrapToggle": {
     "unwrap": "Mostrar linhas sem quebra",
     "wrap": "Quebrar linhas"
+  },
+  "modelChoice": {
+    "current": "Modelo com {{rate}} de aprovação nos últimos {{count}} trabalhos de {{stage}}",
+    "startingPoint": "O modelo inicial é usado em {{stage}} enquanto faltam resultados de modelos mais leves",
+    "trial": "Trabalhos de {{stage}} passaram em sequência, então um modelo um nível mais leve está em teste",
+    "review": "As revisões mantêm o modelo inicial",
+    "unavailable": "O próximo modelo foi usado porque o escolhido atingiu o limite",
+    "configured": "Ordem configurada",
+    "explicit": "Modelo solicitado"
   }
 }

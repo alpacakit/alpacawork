@@ -832,5 +832,14 @@
   "wrapToggle": {
     "unwrap": "Show lines unwrapped",
     "wrap": "Wrap lines"
+  },
+  "modelChoice": {
+    "current": "Model with a {{rate}} pass rate in the last {{count}} {{stage}} jobs",
+    "startingPoint": "Using the starting model for {{stage}} while lighter models have too few results",
+    "trial": "Enough {{stage}} jobs passed in a row to try one rung lighter",
+    "review": "Reviews stay at the starting model",
+    "unavailable": "Next model because the chosen model hit a limit",
+    "configured": "Configured order",
+    "explicit": "As requested"
   }
 }

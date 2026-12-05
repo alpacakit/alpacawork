@@ -17,14 +17,14 @@ export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profil
   ? agentLabel(end.modelId, end.effort, end.profileKey) : undefined;
 
 type Placed = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
-type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
+type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt' | 'modelChoice'> & { startedAt?: string | null };
 
 /**
  * The live index's placements and Runs, with those the History pages bring of the Tasks they name (`crews`, each page's
  * as it came): finished Tasks are in no live index, and the live index holds only each placement's latest Run. Every Run
  * is counted once by its ID, whichever brought it, so an older row is said by the Run of its own time.
  */
-export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
+export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []) {
   const placements = new Map<string, Placed>(people.placements);
   const runs = new Map<string, Ran>();
   for (const list of people.runsByPlacement.values()) for (const run of list) runs.set(run.id, run);
@@ -67,13 +67,19 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     }
   };
   const after = (runs: readonly Ran[], at: string) => runs.find(run => begun(run) >= at);
-  return (end, at, side) => {
-    const recorded = recordedAgent(end);
-    if (recorded || !end.taskId || end.party === 'you' || end.party === 'coordinator') return recorded;
+  const atEnd = (end: FlowEnd, at: string, side: 'from' | 'to') => {
+    if (!end.taskId || end.party === 'you' || end.party === 'coordinator') return {};
     const placement = standing(end, at);
-    if (!placement) return undefined;
+    if (!placement) return {};
     const runs = runsOf(placement.id);
     const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
-    return run ? agentLabel(run.modelId, run.effort, run.agent) : agentLabel(null, null, placement.profileKey);
+    return { placement, run };
   };
+  const label: EndAgent = (end, at, side) => {
+    const recorded = recordedAgent(end);
+    if (recorded) return recorded;
+    const { placement, run } = atEnd(end, at, side);
+    return run ? agentLabel(run.modelId, run.effort, run.agent) : placement && agentLabel(null, null, placement.profileKey);
+  };
+  return Object.assign(label, { run: (id: string) => runs.get(id) });
 }
