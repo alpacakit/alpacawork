@@ -119,13 +119,13 @@ function CheckRow({ project, check, focus, flat }: { project: string; check: Sum
   return <li className={cn("border-b border-line last:border-b-0", open && "bg-bg")} data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={ROW} style={indent(flat ? 0 : depth(check.path))}>
       <Caret open={open} />
-      {/* The words and where the check comes from give way to each other by their lengths, the project's name shortened
-          before the words are squeezed; the ID stays whole. */}
-      <span className="flex min-w-0 flex-auto flex-col">
+      {/* Where the check comes from takes at most the same share of every row, its project's name shortened past it, so
+          the names line up down the list; the ID is never shortened. */}
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className={cn("break-words", !open && "line-clamp-2")}>{check.text}</span>
         {flat && check.path && <span className="truncate text-xs text-soft">{check.path}</span>}</span>
       {check.auto && <AiAddedMark />}
-      <span className="flex min-w-0 text-xs tabular-nums text-soft">{from && <span className="mr-2 truncate">{from}</span>}<span className="flex-none">{check.id}</span></span></button>
+      <span className="flex max-w-[40%] flex-none text-xs tabular-nums text-soft">{from && <span className="mr-2 truncate">{from}</span>}<span className="flex-none">{check.id}</span></span></button>
     {open && <CheckDetail project={project} check={check} flat={flat} />}
   </li>;
 }
