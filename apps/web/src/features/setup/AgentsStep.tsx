@@ -125,12 +125,12 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     : on[row.name]).map(row => row.name);
   const signed = rows.some(canWork);
   return <div data-setup-panel="agents">
-    {!agentsReady ? <AgentsLoading rows={rows} firstChoices={firstChoices} recheck={canRecheck} /> : <>
-      {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
-      <ul className={agentList}>
-        {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
-          onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
-      </ul>
+    <span role="status" className="sr-only">{!agentsReady && t("agents.checking")}</span>
+    <ul className={agentList}>
+      {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} pending={!agentsReady}
+        onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} rechecking={status.isFetching} />)}
+    </ul>
+    {!agentsReady ? <AgentChoicesLoading firstChoices={firstChoices} recheck={canRecheck} /> : <>
       {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
       {canRecheck && <div className="pt-1">
         <Button variant="quiet" data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
@@ -158,25 +158,10 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   </div>;
 }
 
-function AgentsLoading({ rows, firstChoices, recheck }: {
-  rows: readonly StartAgent[]; firstChoices: readonly string[]; recheck: boolean;
-}) {
+function AgentChoicesLoading({ firstChoices, recheck }: { firstChoices: readonly string[]; recheck: boolean }) {
   const { t } = useTranslation("setup");
-  // Animate the list together so revealing it does not tear down an animation per row.
+  if (firstChoices.length < 2 && !recheck) return null;
   return <Loading className={loadingAnimation}>
-    <ul className={agentList}>
-      {rows.map(row => <li key={row.name} className={agentRow}>
-        <Bar className="size-10 rounded-md" />
-        <AgentRowSummary row={row} name={agentDisplayName(row.name)} loading />
-        {(canWork(row) || row.status === "checking" && row.configured) && <div className={switchLabel}>
-          <span className={switchState}><PlaceholderText>{t("agents.off")}</PlaceholderText></span>
-          <Bar className="h-5.5 w-9.5 shrink-0 rounded-full" />
-        </div>}
-        {row.status === "signedOut" && <Button variant="outline" asChild className={cn(signInButton, loadingButton)}>
-          <PlaceholderText>{t("agents.enable")}</PlaceholderText>
-        </Button>}
-      </li>)}
-    </ul>
     {recheck && <div className="pt-1">
       <Button variant="quiet" asChild className={loadingButton}><PlaceholderText>{t("agents.recheck")}</PlaceholderText></Button>
     </div>}
@@ -204,46 +189,57 @@ function ConsentLoading() {
   </Loading>;
 }
 
-function AgentRowSummary({ row, name, loading = false }: { row: StartAgent; name: string; loading?: boolean }) {
+function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string; pending: boolean }) {
   const { t } = useTranslation("setup");
-  // The check fills in the status. Reserve a short line for configured profiles and a description for the others.
-  const status = loading && row.status === "checking" ? row.configured ? "ready" : "found" : row.status;
-  const detail = status === "missing" ? t("agents.missing", { command: row.command ?? row.name })
-    : t(status === "ready" ? "agents.ready" : status === "found" ? "agents.found" : status === "checking" ? "agents.checking" : "agents.signedOut");
+  // Size the pending line with the same words that can wrap after the check.
+  const expected = row.status === "checking" ? row.configured ? "ready" : "found" : row.status;
+  const detail = expected === "missing" ? t("agents.missing", { command: row.command ?? row.name })
+    : t(expected === "ready" ? "agents.ready" : expected === "found" ? "agents.found" : "agents.signedOut");
   return <span className="min-w-0">
-    <span className="block font-semibold">{loading ? <PlaceholderText>{name}</PlaceholderText> : name}</span>
-    <span className={cn("flex items-baseline gap-1.5 text-sm text-muted", status === "ready" && "text-done", status === "missing" && "text-soft")}>
-      <TextMark>{loading ? <Bar className="size-1.5 rounded-full" /> : <i className="size-1.5 rounded-full bg-current" />}</TextMark>
-      <span className="min-w-0 [word-break:auto-phrase]">{loading ? <PlaceholderText>{detail}</PlaceholderText> : detail}</span>
+    <span className="block font-semibold">{name}</span>
+    <span className={cn("flex items-baseline gap-1.5 text-sm text-muted",
+      !pending && row.status === "ready" && "text-done", (pending || row.status === "missing") && "text-soft")}>
+      <TextMark><i className={cn("size-1.5 rounded-full bg-current", pending && "animate-pulse")} /></TextMark>
+      <span className="grid min-w-0 [word-break:auto-phrase]">
+        <span aria-hidden={pending || undefined} className={cn("col-start-1 row-start-1", pending && "invisible")}>{detail}</span>
+        {pending && <span className="col-start-1 row-start-1">{t("agents.checking")}</span>}
+      </span>
     </span>
   </span>;
 }
 
-function AgentRow({ row, on, name, onChange, onRecheck, checking }: {
-  row: StartAgent; on: boolean; name: string; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; checking: boolean;
+function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
+  row: StartAgent; on: boolean; pending: boolean; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; rechecking: boolean;
 }) {
   const { t } = useTranslation("setup");
   const [how, setHow] = useState(false);
   // A check that answered and still found it signed out says so, so the press is seen to have looked.
   const [checked, setChecked] = useState(false);
   const ready = canWork(row);
-  return <li data-setup-agent={row.name} data-setup-agent-status={row.status} className={agentRow}>
+  const name = agentDisplayName(row.name);
+  return <li data-setup-agent={row.name} data-setup-agent-status={pending ? "checking" : row.status} className={agentRow}>
     <span aria-hidden className="grid size-10 place-items-center rounded-md bg-hover">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>
-    <AgentRowSummary row={row} name={name} />
-    {/* On a phone the way to sign in goes under its state, which keeps the row's width to say it whole. */}
-    {/* The switch says in words which way it is, and the word switches it too. */}
-    {/* A phone puts the word under the switch, which leaves the row's width to the state beside it. */}
-    {ready ? <label className={cn(switchLabel, "cursor-pointer")}>
+    <AgentRowSummary row={row} name={name} pending={pending} />
+    {/* Keep the status text's width when a switch is likely to appear. */}
+    {pending && (ready || row.status === "checking") && <span aria-hidden className={cn(switchLabel, "invisible")}>
+      <span className={switchState}>{t("agents.off")}</span>
+      <span className="h-5.5 w-9.5 shrink-0" />
+    </span>}
+    {!pending && ready && <label className={cn(switchLabel, "cursor-pointer")}>
       <span aria-hidden data-setup-agent-switch-state className={cn(switchState, on ? "font-semibold text-ink" : "text-soft")}>{t(on ? "agents.on" : "agents.off")}</span>
-      <Switch checked={on} onCheckedChange={onChange} aria-label={name} /></label>
-      : row.status === "signedOut" && <Button variant="outline" className={signInButton} aria-expanded={how} onClick={() => setHow(open => !open)}>{t("agents.enable")}</Button>}
-    {!ready && how && <div className="col-[2/-1] -mt-2 rounded-md bg-bg px-4 py-3 text-sm text-muted">
+      <Switch checked={on} onCheckedChange={onChange} aria-label={name} />
+    </label>}
+    {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn(signInButton, pending && "invisible")}
+      aria-expanded={pending ? undefined : how} onClick={pending ? undefined : () => setHow(open => !open)}>
+      {pending ? <span aria-hidden>{t("agents.enable")}</span> : t("agents.enable")}
+    </Button>}
+    {!pending && !ready && how && <div className="col-[2/-1] -mt-2 rounded-md bg-bg px-4 py-3 text-sm text-muted">
       {t("agents.how")}
       {row.signIn && <div className="my-2 flex items-center gap-2 rounded-sm border-hairline border-lit-line bg-lit px-3 py-2 font-mono text-sm text-ink [overflow-wrap:anywhere]">
         {row.signIn}<CopyButton clip={() => textClip(row.signIn!)} label={t("agents.copy")} className="ml-auto" /></div>}
       <div className="mt-2">
-        <Button variant="outline" disabled={checking} onClick={() => { setChecked(false); void onRecheck().then(setChecked); }}>{t("agents.recheck")}</Button>
+        <Button variant="outline" disabled={rechecking} onClick={() => { setChecked(false); void onRecheck().then(setChecked); }}>{t("agents.recheck")}</Button>
       </div>
       {checked && row.status === "signedOut" && <p data-setup-still-signed-out role="status" className="mt-2 mb-0 text-sm text-turn [word-break:auto-phrase]">
         {t("agents.stillSignedOut", { name })}</p>}

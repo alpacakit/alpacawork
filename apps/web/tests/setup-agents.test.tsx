@@ -111,6 +111,23 @@ describe('the setup\'s agents', () => {
   });
 });
 
+it('shows the configured agent name while the inspection is still pending', () => {
+  given.settings = { data: undefined };
+  given.status = { data: undefined, isPending: true };
+  const client = new QueryClient();
+  const onBack = vi.fn(), onNext = vi.fn();
+  const step = () => <QueryClientProvider client={client}><AgentsStep onBack={onBack} onNext={onNext} /></QueryClientProvider>;
+  const screen = render(step());
+  expect(screen.getByRole('list').textContent).toContain('Claude Code');
+  expect(screen.queryByText('writing-assistant')).toBeNull();
+
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' } };
+  screen.rerender(step());
+  const configured = screen.getByText('writing-assistant').closest('li')!;
+  expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
 it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
   given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
   given.status = { data: undefined, isPending: true };

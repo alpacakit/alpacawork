@@ -62,9 +62,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     try {
       await setup.locator("[data-setup-next]").click();
       await expect(setup.locator('[data-setup-step="agents"]')).toHaveAttribute("aria-current", "step");
-      const loading = setup.getByRole("status", { name: "Loading" }).filter({ has: page.locator("li") });
-      const firstRow = loading.locator("li").first();
-      await expect(firstRow).toBeVisible();
+      const agents = setup.locator('[data-setup-panel="agents"]');
+      const firstRow = agents.getByRole("listitem").filter({ hasText: "Claude Code" });
+      await expect(firstRow.getByText("Claude Code", { exact: true })).toBeVisible();
+      await expect(firstRow.getByText("Checking…", { exact: true })).toBeVisible();
+      await expect(firstRow.locator('[data-agent-mark="claude"]')).toBeVisible();
+      await expect(agents.getByRole("switch")).toHaveCount(0);
       firstRowTop = (await firstRow.boundingBox())!.y;
       await expect(setup.getByRole("heading", { level: 1, name: "Agents for your tasks" })).toBeVisible();
       await expect(setup.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
@@ -72,7 +75,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await expect(next).toBeVisible();
       await expect(next).toBeDisabled();
       // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
-      await expect(loading.getByText("First AI to use", { exact: true })).toHaveCount(0);
+      await expect(agents.getByText("First AI to use", { exact: true })).toHaveCount(0);
     } finally {
       releaseInspection();
     }
