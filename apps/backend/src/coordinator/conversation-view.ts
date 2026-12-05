@@ -184,7 +184,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     return { ...turn,
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
-        agent: trial.agent, values: trial.launch.values, ...(trial.availability ? { availability: trial.availability } : {}),
+        agent: trial.agent, values: trial.launch.values,
+        ...(trial.agent !== trial.launch.adapter && { adapter: trial.launch.adapter }), ...(trial.availability ? { availability: trial.availability } : {}),
       })) }),
       ...(errorCause ? { errorCause } : {}), ...(failure ? { failure: { message: failure.message } } : {}),
       ...(typeof request.reply_to === 'string' ? { replyTo: replyView(db, conversation, request.reply_to) } : {}),

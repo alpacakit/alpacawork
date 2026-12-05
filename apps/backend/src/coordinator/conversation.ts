@@ -108,7 +108,8 @@ export class CoordinatorConversation {
       AND r.state IN ('succeeded','failed','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
       .get(conversation.id, coordinatorBoundary(db, conversation.id));
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
-    return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues } : null,
+    return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues,
+      ...(next.row.agent !== next.launch.adapter && { adapter: next.launch.adapter }) } : null,
       context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
       autoReset: conversationBoundaryPolicy(settings) };
   }

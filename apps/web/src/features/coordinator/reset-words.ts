@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next";
 import { i18n } from "@alpacawork/i18n";
-import type { AiRow } from "@alpacawork/contract";
 import type { CoordinatorResetReason } from "@/data/coordinator";
 import { launchName, modelLabel } from "@/domain/agent-label";
 
@@ -8,9 +7,10 @@ import { launchName, modelLabel } from "@/domain/agent-label";
 export const compactCount = (value: number) => new Intl.NumberFormat(i18n.language, { notation: "compact" }).format(value);
 
 /** Two AIs by their models; by model and effort when the models are the same. */
-function aiNames(from: AiRow, to: AiRow) {
-  const model = (row: AiRow) => modelLabel(launchName(row.agent, row.values).model).name;
-  const full = (row: AiRow) => modelLabel(launchName(row.agent, row.values).full).full;
+type Launch = Parameters<typeof launchName>[0];
+function aiNames(from: Launch, to: Launch) {
+  const model = (row: Launch) => modelLabel(launchName(row).model).name;
+  const full = (row: Launch) => modelLabel(launchName(row).full).full;
   return model(from) === model(to) ? { from: full(from), to: full(to) } : { from: model(from), to: model(to) };
 }
 

@@ -51,12 +51,12 @@ async function readNodes(db: DatabaseSync, slices: Slices, ids?: ReadonlySet<str
   return nodes;
 }
 
-/** Only what the counting reads of a Run is kept: its whole record is many times that, and there are many Runs. */
+/** Keep the launch choices and counting facts without retaining the Run's command, environment, or other metadata. */
 const runFromRow = (row: Record<string, unknown>) => {
-  const record = JSON.parse(String(row.record)) as RunRecord, { model, effort } = record.launch.values;
+  const record = JSON.parse(String(row.record)) as RunRecord;
   const run: RunEvidence = { id: record.id, task: record.task, role: record.role, agent: record.agent, state: record.state,
     created_at: record.created_at, started_at: record.started_at, ended_at: record.ended_at, session: record.session,
-    launch: { adapter: record.launch.adapter, values: { model, effort } }, pids: { agent: record.pids.agent },
+    launch: { adapter: record.launch.adapter, values: record.launch.values }, pids: { agent: record.pids.agent },
     usage: record.usage && { run: record.usage.run, includesEarlier: record.usage.includesEarlier } };
   const launch = launchOf(run);
   return { run, launch: launch && { ...launch, tallyEligible: row.tally_eligible === 1 } };

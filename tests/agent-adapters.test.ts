@@ -17,11 +17,30 @@ import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claud
 import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';
 import { codexFailure, codexUsage } from '../apps/agent-cli/test-dist/codex.js';
 import { tokenUsage } from '../apps/agent-cli/test-dist/usage.js';
+import { recordedRun } from '@alpacawork/backend/test-dist/runs/run-view.js';
+import { inertFixtureLaunch } from './helpers/agent-stub.ts';
+import { record } from './runs-fixtures.ts';
 
 const start = { mode: 'start', session: null } as const;
 const resume = { mode: 'resume', session: 'session' } as const;
 const exit = { code: 0, signal: null };
 const counters = { input: 10, cacheRead: 4, cacheWrite: 1, output: 2 };
+
+test('Run views expose each adapter’s model and effort while keeping its frozen launch choices', () => {
+  const examples = [
+    ['opencode', 'open-code-go', { model: 'opencode-go/deepseek-v4.1-flash#high' }, 'opencode-go/deepseek-v4.1-flash', 'high'],
+    ['opencode', 'open-code-go', { model: 'opencode-go/deepseek-v4.1-flash' }, 'opencode-go/deepseek-v4.1-flash', null],
+    ['claude', 'claude-chrome', { model: 'sonnet', effort: 'high' }, 'sonnet', 'high'],
+    ['codex', 'codex', { model: 'gpt-6.2-sol', effort: 'xhigh' }, 'gpt-6.2-sol', 'xhigh'],
+    ['pi', 'pi', { model: 'provider/model', effort: 'off' }, 'provider/model', 'off'],
+  ] as const;
+  for (const [adapter, agent, values, modelId, effort] of examples) {
+    const view = recordedRun(record('R1', { agent, launch: inertFixtureLaunch(adapter, values) }));
+    assert.deepEqual({ agent: view.agent, modelId: view.modelId, effort: view.effort, launchValues: view.launchValues },
+      { agent, modelId, effort, launchValues: values });
+  }
+});
+
 function fixture(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), 'adapter-unit-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
