@@ -282,12 +282,13 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   expect(row.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
   expect(said(row)).toBe("Owner: · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
-  // Folded, a press anywhere on the work's row opens it, so pointed at it takes the ground a closed record takes, on
-  // itself: no part of its own for it, no layer. Its box keeps a ground a step past it, so it never melts into the row.
+  // Folded, a press anywhere on the work's row opens it, so pointed at anywhere its box's head lights, as it does
+  // pointed at open: no ground of the row's own half behind the box, no layer. Its box keeps its own ground.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
   expect(workRecord.dataset.opens).toBe("true");
-  expect(workRecord.className).toContain("data-opens:hover:bg-hover");
-  expect(workRecord.className).toContain("data-opens:hover:[--work-frame:var(--on-hover)]");
+  expect(workRecord.className).toContain("group/work");
+  expect(row.querySelector("[data-turn-work-head]")?.className).toContain("group-data-opens/work:group-hover/work:bg-(--card-hover)");
+  expect(workRecord.className).not.toContain("bg-row-pointed");
   expect(box()!.className).not.toContain("bg-transparent");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
   expect(document.querySelector("[data-row-ground]")).toBeNull();
@@ -550,11 +551,11 @@ test("the same report in a row is one row that counts them and reads the older o
   fireEvent.click(other.querySelector("button[aria-expanded]")!);
   expect(within(other).getByText("Progress so far")).toBeTruthy();
   expect(within(other).getByText("Another body")).toBeTruthy();
-  // Every word of a row darkens on the same hover: its time, whose it is, what it says, the way it opens. Opening
-  // another row leaves this one open, so it is folded first.
+  // A row's words keep their ink while the pointer passes over it or it is lit: its time, whose it is, what it says.
+  // Opening another row leaves this one open, so it is folded first.
   fireEvent.click(row.querySelector("button[aria-expanded]")!);
   for (const part of ["[data-rail-time]", "[data-row-name]", "[data-row-words]"])
-    expect(document.querySelector<HTMLElement>(`[data-report-key="log:T1:L4"] ${part}`)?.className ?? "group-hover/row:text-ink").toContain("group-hover/row:text-ink");
+    expect(document.querySelector<HTMLElement>(`[data-report-key="log:T1:L4"] ${part}`)!.className).not.toMatch(/group-(hover|data-lit)\/row:text-/);
 });
 
 test("the same words to someone else or with another note keep a row each, each opening its own note", async () => {
@@ -1544,18 +1545,18 @@ test("a row's head says who sent it and on which model, in the same place closed
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
   // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
-  // the ground on itself: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
+  // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
   // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
   // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
-  for (const rule of ["data-opens:hover:bg-hover", "[&[data-lit]:not(:hover)]:bg-hover", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-flash:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   for (const _ of [0, 1]) {
     expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
     fireEvent.click(head(report));
   }
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
-  expect(head(report).className).not.toMatch(/hover:bg-hover|peer\/head|-mx-/);
+  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
   expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);

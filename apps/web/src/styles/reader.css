@@ -24,10 +24,10 @@
  * still be pressed, and what is brought into view keeps clear of it (--day-over). The reader's content is its
  * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
  * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
-[data-report-feed] { --day-head: 1.5rem; --day-over: 0px; }
+[data-report-feed] { --day-head: 1.5rem; --day-over: 0px; --day-clear: 0px; }
 /* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so).
  * It is twice a turn's (ReportFeed's TURN_ROOM), so the day's name stands nearer the rows it heads than those above it. */
-[data-day]:has(> .day-head) { --day-over: var(--day-head); margin-top: 1.5rem; }
+[data-day]:has(> .day-head) { --day-over: var(--day-head); --day-clear: calc(var(--day-head) + 0.5rem); margin-top: 1.5rem; }
 /* First in the column, it stands under the column's own room at the top, with none of its own. */
 [data-day]:first-child:has(> .day-head) { margin-top: 0; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
@@ -40,10 +40,11 @@
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
 }
 [data-placing] [data-report-feed] li.history-row { content-visibility: visible; }
-/* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any. */
-[data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) { scroll-margin-top: var(--day-over); }
+/* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any,
+ * and the fade under it (--day-clear), so the ring of a row jumped to stands whole under it. */
+[data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over)); }
+  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-clear)); }
 }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
@@ -133,8 +134,8 @@
  * read, 2.4s (CoordinatorThread). */
 [data-reply-flash] { border-radius: var(--radius-sm); outline: 2px solid var(--color-muted); outline-offset: 6px; }
 
-/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey that darken
- * with it. You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
+/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey.
+ * You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
  * told apart by its shape (a member's green mark stood out on nearly every row). No ground or frame of its own:
  * on every row they stood before the words a row is read for. */
 .party-tag { --party: currentColor; }

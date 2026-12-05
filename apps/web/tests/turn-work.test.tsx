@@ -63,6 +63,17 @@ test("a row opened stays open and the same when work arrives above it", () => {
   expect(row.querySelector("[data-turn-whole]")).not.toBeNull();
 });
 
+test("a closed row opens on a press anywhere on the ground it is lit on, not only on its button", () => {
+  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1)])} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const row = container.querySelector<HTMLElement>('[data-turn-job="1"]')!, open = row.querySelector('[data-turn-open="request"]')!;
+  expect(row.className).toContain("data-opens:cursor-pointer");
+  fireEvent.click(row);
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  // Open, a press on it no longer folds it: its words are being read.
+  fireEvent.click(row);
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+});
+
 test("a member's stop is drawn once and its standalone record stays when no job shows it", () => {
   const piece = job("1", 1);
   piece.ending = { run: "R1", at: at(2), outcome: { kind: "stopped", started: false, by: null, replaced: false } };

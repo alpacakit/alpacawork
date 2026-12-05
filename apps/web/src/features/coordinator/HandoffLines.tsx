@@ -20,7 +20,7 @@ import type { Handoff, HandoffSlip } from "./handoff";
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
-const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs group-hover/row:text-ink group-data-lit/row:text-ink";
+const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs";
 const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
 /** On a phone a press keeps its face and reaches a finger's height (40px) past it; slips stand apart by those reaches. */

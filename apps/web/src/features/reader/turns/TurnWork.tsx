@@ -104,9 +104,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
   // It is the body of the owner's row of work (ReportFeed's WorkRow), from the left edge its head's words start at. Its
-  // ground is the well's colour laid on the page's, not see-through. Folded and pointed at with its row, it takes a step
-  // past the row's lit ground (ReportFeed's NESTED_ON_LIT), so the box stays told from the row.
-  // What can be pressed in it is lit with the ink laid over its ground (--card-hover), as in the working card.
+  // ground is the well's colour laid on the page's, not see-through, and stays so when its row is pointed at or lit.
+  // What can be pressed in it is lit with the ink laid over its ground (--card-hover), as in the working card: its head,
+  // and folded, that head while its row is pointed at anywhere (WorkRow's group/work).
   const frame = "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={hang || undefined} className={`@container ${frame}`}>
     {read.isError ? <div className="px-4 py-3 narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div> : gone ? <p className="m-0 px-4 py-3 text-soft narrow:px-3">{t("turns.nothing")}</p>
@@ -143,6 +143,6 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
-    <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
+    <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
     <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
 });
