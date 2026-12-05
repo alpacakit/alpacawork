@@ -37,9 +37,9 @@ export function FailureLine({ text, detail }: { text: string; detail: string }) 
 }
 
 /** Announces a setup read while its decorative placeholder is on screen. */
-export function Loading({ children }: { children?: ReactNode }) {
+export function Loading({ children, className }: { children?: ReactNode; className?: string }) {
   const { t } = useTranslation("ui");
-  return <div data-setup-loading role="status" aria-label={t("loading")} aria-busy="true">
+  return <div data-setup-loading role="status" aria-label={t("loading")} aria-busy="true" className={className}>
     <div aria-hidden="true">
       {children ?? [0, 1].map(row => <div key={row} className="flex h-20 items-center gap-3 border-b border-line">
         <span className="size-10 rounded-md bg-placeholder animate-placeholder" />

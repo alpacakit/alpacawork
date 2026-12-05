@@ -171,7 +171,8 @@ function AgentsLoading({ names, firstChoices, consent, recheck }: {
   names: readonly string[]; firstChoices: number; consent: boolean; recheck: boolean;
 }) {
   const { t } = useTranslation("setup");
-  return <Loading>
+  // Animate the panel together so revealing the form does not tear down an animation per block.
+  return <Loading className="animate-placeholder [&_.animate-placeholder]:animate-none">
     <ul className={agentList}>
       {names.map((name, index) => <li key={name} className={agentRow}>
         <Bar className="size-10 rounded-md" />
