@@ -597,14 +597,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     });
   };
   /**
-   * A day's turns. Inside a turn every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of
-   * it, so a turn reads as one line in its speakers' colours; between turns the room is wider (TURN_ROOM) and only the
-   * rail's own faint line crosses it, so where one request ends and the next begins shows without a rule.
+   * A day's turns. Every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of it, so the rail
+   * reads as one line in its speakers' colours, from one turn to the next as well. Where one turn ends and the next
+   * begins shows at the older turn's foot, what asked for it (TURN_ROOM).
    */
   const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
     <DayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) =>
-      <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at > 0 ? TURN_ROOM : ""}`}>
+      <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at < day.turns.length - 1 ? TURN_ROOM : ""}`}>
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>)}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -672,14 +672,22 @@ function RailLine({ state }: { state?: string }) {
   return <span aria-hidden data-rail-line className={`${ON_RAIL} inset-y-0 w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
 }
 /**
- * The room after every row of a turn, and the wider room between turns. With the 10px every row keeps above and under
- * its words (RECORD_HEAD), rows of a turn stand 24px apart, words to words, and turns 36px.
+ * The room after every row. With the 10px every row keeps above and under its words (RECORD_HEAD), rows stand 24px
+ * apart, words to words.
  */
-const ROW_ROOM = "pb-1", TURN_ROOM = "pt-3";
+const ROW_ROOM = "pb-1";
+/**
+ * Where a turn ends, under the row that asked for it (its foot), with another turn of the day after it. Your words stand
+ * on a ground of their own, which shows where a turn begins and keeps the room any ground keeps outside it
+ * (GROUND_ROOM), so it stands evenly between the rows above and below. A turn asked by anyone else (a parent's request,
+ * the Coordinator's) has no ground to show it: its foot keeps 12px more after it than any row, inside its row, so where
+ * the turn begins shows by that room and the rail's line still runs through it.
+ */
+const TURN_ROOM = "[&>ol>li:last-child:not(:has(>article>[data-yours]))]:pb-4";
 /**
  * What stands on a ground of its own in a row (your words, a turn's box of work, the card of the work going on, a slip)
  * keeps the same 10px outside its ground that a row's words keep inside the row, so its edge stands as far from the
- * rows beside it as words do: every row of a turn is 24px from the next, grounded or not. The room is --ground-room,
+ * rows beside it as words do: every row is 24px from the next, grounded or not. The room is --ground-room,
  * set once on History's list, so what stands by it (the working card's mark) follows it.
  */
 const GROUND_ROOM = "my-(--ground-room)";
