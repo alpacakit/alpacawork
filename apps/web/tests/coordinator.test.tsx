@@ -129,7 +129,7 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: false, read: true });
   const pill = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
-  const words = (await screen.findByRole("button", { name: /Could not receive a reply/ })).textContent;
+  const words = (await screen.findByRole("button", { name: /Did not receive a reply/ })).textContent;
   expect(words).toContain("Did not receive a reply: Weekly usage limit reached");
   expect(words).not.toContain("resets");
   pill.unmount();

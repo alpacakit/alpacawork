@@ -242,7 +242,7 @@ test('a step whose outcome could not be read is not shown done, and opened says 
   fireEvent.click(await screen.findByRole('button', { name: /pnpm test/ }));
   expect(screen.getByText('Outcome unknown')).toBeTruthy();
   expect(screen.queryByText('Done')).toBeNull();
-  expect(await screen.findByText(/whether this step went well is not known/)).toBeTruthy();
+  expect(await screen.findByText(/it is unknown whether this step succeeded/)).toBeTruthy();
 });
 
 test('steps that cannot be read say so', async () => {
