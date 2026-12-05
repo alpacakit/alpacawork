@@ -68,7 +68,7 @@
     "failed": "No se pudo finalizar la configuración. Vuelve a intentarlo.",
     "finish": "Finalizar configuración",
     "gone": "El proyecto creado durante la configuración ya no existe. Finaliza la configuración y luego crea un proyecto desde el menú de proyectos.",
-    "lead": "Un proyecto reúne la carpeta en la que trabaja la IA y las reglas para trabajar ahí (la política del proyecto).",
+    "lead": "Un proyecto agrupa tus tareas. Aquí defines la carpeta donde trabaja la IA y las reglas que sigue.",
     "policyNote": "Escribe aquí las reglas de este proyecto. Puedes dejarlo vacío.",
     "reread": "Cargar lo más reciente",
     "title": "Primer proyecto"
@@ -116,7 +116,7 @@
     },
     "skip": "Continuar sin instalar",
     "title": "Skills para instalar",
-    "where": "Se instalan en {{place}}. También se aplican cuando usas Claude Code fuera de alpacawork."
+    "where": "Se instalan en {{place}} y también se aplican cuando usas Claude Code, Codex u otros agentes fuera de alpacawork."
   },
   "steps": {
     "agents": "Agentes",
