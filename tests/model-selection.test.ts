@@ -46,12 +46,13 @@ test('a stage starts strong and moves down with sufficient recent evidence', () 
   assert.equal(choose({ verdicts: [[], good] }).rows[0], 'medium');
   assert.equal(choose({ verdicts: [[], [redo, ...good]] }).rows[0], 'strong');
   assert.equal(choose({ verdicts: [[], good] }, 'review').rows[0], 'strong');
-  const recent = Array.from({ length: 9 }, () => ({ rung: 0, trial: false, verdict: passed }));
+  const recent = Array.from({ length: 9 }, () => ({ rung: 0, verdict: passed }));
   assert.deepEqual(choose({ recent }).rows, ['medium', 'strong', 'light']);
   assert.equal(choose({ recent }).reason, 'trial');
   assert.equal(choose({ recent, pendingTrial: true }).rows[0], 'strong');
   assert.equal(choose({ recent }, 'build', [true, false, true]).rows[0], 'strong');
   assert.equal(choose({}, 'build', [false, true, true]).rows[0], 'medium');
+  assert.deepEqual(choose({ recent }, 'review', [false, true, true]).rows, ['medium', 'strong', 'light']);
 });
 
 test('the ladder uses one lower effort, then cheaper priced models in configuration order', async t => {
@@ -79,6 +80,10 @@ test('the ladder uses one lower effort, then cheaper priced models in configurat
     ['claude', 'opus', 'high'], ['claude', 'opus', 'medium'], ['claude', 'sonnet', 'high'],
     ['codex', strong, 'high'], ['codex', light, 'high'],
   ]);
+  const differentStart = { ...config, aiStack: [{ agent: 'claude', values: { model: 'fable', effort: 'xhigh' } }] };
+  const differentCandidates = fixture.store(store => modelCandidates(fixture.root, store.connection, differentStart));
+  assert.deepEqual(modelLadder(differentStart, differentCandidates, models).ladder.slice(0, 2)
+    .map(rung => [rung.values.model, rung.effort]), [['fable', 'xhigh'], ['fable', 'high']]);
 });
 
 test('the catalog retains the last validated content, including when an older version returns', async t => {
@@ -88,6 +93,7 @@ test('the catalog retains the last validated content, including when an older ve
     Response.json(source(2), { headers: { ETag: 'a' } }),
     new Response(null, { status: 304 }),
     Response.json({ anthropic: { models: {} } }),
+    new Response(null, { status: 503 }),
     Response.json(source(3), { headers: { ETag: 'b' } }),
     Response.json(source(2), { headers: { ETag: 'a' } }),
   ];
@@ -123,12 +129,16 @@ test('the catalog retains the last validated content, including when an older ve
   assert.equal(requests.length, 3);
   now++;
   await check();
+  assert.equal(latest()?.version, 1);
+  assert.equal(monitor.status().failure, 'HTTP 503');
+  now += 15 * 60_000;
+  await check();
   assert.equal(latest()?.version, 2);
   now += sixHours;
   await check();
   assert.equal(latest()?.version, 3);
   assert.equal(latest()?.models[0]?.cost?.input, 2);
-  assert.deepEqual(requests, [null, 'a', 'a', 'a', 'b']);
+  assert.deepEqual(requests, [null, 'a', 'a', 'a', 'a', 'b']);
 });
 
 test('results unrelated to model quality are omitted and user redos count twice', () => {
@@ -174,9 +184,16 @@ test('admission keeps named choices and learns only from the first result of an 
   };
   const stage = { stage: 'build' } as const;
   const unnamed = await task();
-  await assert.rejects(ask(unnamed), { code: 'invalid_input' });
+  await assert.rejects(ask(unnamed), { code: 'invalid_input', reason: { kind: 'request_stage_required' } });
   const off = await ask(unnamed, stage);
   assert.equal(f.run(off).launch.values.effort, 'high');
+  f.start(off);
+  await f.report(off, 'done');
+  f.end(off);
+  await f.confirm(off.id, off.runId);
+  const disabled = analysisModels(f.root, {}, null).projects[0]!.stages.find(row => row.stage === 'build')!;
+  assert.equal(disabled.jobs, 1);
+  assert.deepEqual(disabled.rungs[0]?.evidence, { count: 1, rate: 1 });
   assert.equal(fetch.mock.callCount(), 0);
 
   settings.automaticModelSelection = true;
@@ -204,12 +221,30 @@ test('admission keeps named choices and learns only from the first result of an 
   const question = await f.ask(offered, 'user');
   f.end(offered);
   await service.answer({ task: offered.id, question, opId: randomUUID(), decision: 'adopted', body: 'Use the result.' }, human, human);
-  for (let index = 0; index < 8; index++) {
+  const { next: implicitlyAccepted, log: implicitLog } = await build();
+  f.store(store => store.write(tx => insertDecision(store.connection, {
+    id: randomUUID(), task: implicitlyAccepted.id, source: randomUUID(), at: new Date().toISOString(),
+    origin: 'own_done', actor: 'coordinator', actorTask: null, actorPlacement: null, actorRun: null, actorContext: null,
+    subjectRequest: tx.get(implicitlyAccepted.runId)!.requestId, subjectRun: implicitlyAccepted.runId, subjectLog: implicitLog,
+    question: null, taken: { code: 'adopted', cause: null, aspects: [] },
+  })));
+  for (let index = 0; index < 7; index++) {
     const { next } = await build();
     assert.equal(f.run(next).launch.values.effort, 'high');
     await f.confirm(next.id, next.runId);
   }
-  const { next: trial, log } = await build();
+  const unrelated = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: null, userRequested: null,
+    tasks: [{ title: 'Unrelated project' }] })).tasks[0]!;
+  const foreign = await ask(await task(undefined, { parentId: unrelated.id }), stage);
+  assert.equal(f.run(foreign).launch.values.effort, 'high');
+  const parallel = await ask(await task(), stage);
+  assert.equal(f.run(parallel).launch.values.effort, 'medium');
+  const heldBack = await ask(await task(), stage);
+  assert.equal(f.run(heldBack).launch.values.effort, 'high');
+  const trial = parallel;
+  f.start(trial);
+  const log = (await f.report(trial, 'done')).outcome.opId;
+  f.end(trial);
   assert.equal(f.run(trial).launch.values.effort, 'medium');
   await assert.rejects(ask(trial, stage), { code: 'invalid_input' });
   const following = await ask(trial, { decision: 'fix', cause: 'shortfall' });
@@ -239,14 +274,58 @@ test('admission keeps named choices and learns only from the first result of an 
   f.end(fallback);
   await f.confirm(fallback.id, fallback.runId);
 
-  const view = analysisModelsViewSchema.parse(analysisModels(f.root, { changes: true }, null));
-  const fix = view.stages.find(row => row.stage === 'fix')!;
+  const view = analysisModelsViewSchema.parse(analysisModels(f.root, { history: true }, f.project));
+  assert.equal(view.projects.length, 1);
+  assert.notEqual(view.projects[0]!.project, f.project);
+  const { stages } = view.projects[0]!;
+  const fix = stages.find(row => row.stage === 'fix')!;
   assert.equal(fix.jobs, 1);
   assert.ok(fix.rungs.every(rung => rung.evidence.count === 0));
-  const row = view.stages.find(row => row.stage === 'build')!;
+  const row = stages.find(row => row.stage === 'build')!;
   assert.deepEqual(row.startingPoint, { count: 9, rate: 1 });
   assert.deepEqual(row.rungs.find(rung => rung.effort === 'medium')?.evidence, { count: 2, rate: 0 });
   assert.equal(row.redos, 1);
   assert.equal(row.fixes, 1);
   assert.equal(row.acceptedJobs, 10);
+
+  const write = { stage: 'write' } as const;
+  const acceptWrite = async () => {
+    const job = await ask(await task(), write);
+    assert.equal(f.run(job).launch.values.effort, 'high');
+    f.start(job);
+    await f.report(job, 'done');
+    f.end(job);
+    await f.confirm(job.id, job.runId);
+  };
+  for (let index = 0; index < 9; index++) await acceptWrite();
+  const openTrial = await ask(await task(), write);
+  assert.equal(f.run(openTrial).launch.values.effort, 'medium');
+  f.start(openTrial);
+  await f.report(openTrial, 'done');
+  f.end(openTrial);
+  for (let index = 0; index < 9; index++) await acceptWrite();
+  const blocked = await ask(await task(), write);
+  assert.equal(f.run(blocked).launch.values.effort, 'high');
+
+  const laterResult = await ask(openTrial, { decision: 'continue' });
+  f.start(laterResult);
+  await f.report(laterResult, 'done');
+  f.end(laterResult);
+  await f.confirm(laterResult.id, laterResult.runId);
+  const afterSettlement = await ask(await task(), write);
+  assert.equal(f.run(afterSettlement).launch.values.effort, 'medium');
+  await f.person(afterSettlement.id, 'stopped');
+  const writeView = analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'write')!;
+  assert.equal(writeView.pending, 1); // Only the queued baseline request remains open.
+  assert.equal(writeView.rungs.find(rung => rung.effort === 'medium')?.evidence.count, 0);
+
+  f.store(store => store.write(() => store.connection.prepare("UPDATE model_catalog_versions SET models='[{}]'").run()));
+  const warning = t.mock.method(console, 'warn', () => {});
+  const error = await ask(await task(), { stage: 'research' });
+  const errorRun = f.run(error);
+  assert.equal(errorRun.launch.values.effort, 'high');
+  assert.ok(warning.mock.callCount() > 0);
+  const reason = f.store(store => store.connection.prepare("SELECT json_extract(model_selection,'$.reason') AS reason FROM requests WHERE id=?")
+    .get(errorRun.requestId)?.reason);
+  assert.equal(reason, 'error');
 });

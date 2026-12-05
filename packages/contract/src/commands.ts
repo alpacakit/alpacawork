@@ -361,8 +361,7 @@ const definitions = {
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
   'analysis/models': command('read', 'Read automatic model choices and their recorded results', analysisModelsInput, [
-    boolean('changes', 'Include changes in model choices and catalog versions'),
-    boolean('json', 'Write the full result as JSON'),
+    boolean('history', 'Include changes in model choices and catalog versions'),
   ], { output: analysisModelsViewSchema }),
   'analysis/turns': command('read', 'List user turns, break down their usage, or read one turn’s original words and work',
     analysisTurnsInput, [
@@ -496,7 +495,7 @@ const definitions = {
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
     text('agent', 'Member placement receiving the instruction'),
     list('review', 'Independent review item IDs for that member'),
-    text('stage', 'Work in a new conversation (research, design, build, fix, review, write). Required when AI asks without naming model or launch choices'),
+    text('stage', 'Main work of a new conversation. Required when AI asks without naming model or launch choices'),
     boolean('newConversation', 'Begin a new conversation'),
     boolean('compact', 'Compact the conversation before this instruction (it spends tokens; see below)'),
     text('compactFocus', 'What the compaction\'s summary should keep in focus (Claude, Copilot and pi)'),
@@ -508,6 +507,13 @@ const definitions = {
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
     ...decisionOptions(REQUEST_DECISIONS), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
+    'Choose --stage for the main work of a new conversation:',
+    '  research  Investigate and report findings.',
+    '  design    Choose an approach or design a solution.',
+    '  build     Implement a feature or other new work.',
+    '  fix       Correct a defect or revise a result sent back.',
+    '  review    Independently check someone else’s result.',
+    '  write     Write or edit prose, such as documentation or a report.',
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
     'Use --decision adopted to accept the previous result and send another instruction.',
     'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',

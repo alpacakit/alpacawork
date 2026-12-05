@@ -4,8 +4,10 @@ import { runFolder, runRecordSchema, type RunRecord } from '@alpacawork/contract
 import type { TaskLog } from '@alpacawork/raw';
 import { canJudgeAnswer } from '@alpacawork/raw/questions';
 import { isResultReport } from '../control/result-decisions.js';
+import { returnIdOf } from '../control/return-rules.js';
 import { readRunTally } from '../analysis/tally-file.js';
-import { observedModel, pricedTokens, type ModelRung } from './ladder.js';
+import { pricedTokens, runModel, type ModelRung } from './ladder.js';
+import { modelProjectIds } from './project.js';
 import { MODEL_SELECTION, type StageEvidence, type Verdict } from './selection.js';
 import type { CatalogVersion } from './catalog.js';
 
@@ -37,53 +39,73 @@ export function resultVerdict(code: string, cause: string | null, actor: string)
 
 type Job = {
   id: string; task: string; at: string; placement: string; row: number; next: number | null;
-  choice: ModelSelection; stage: RequestStage;
+  choice: ModelSelection; active: boolean;
 };
 type JobResult = { run: RunRecord; log: string | null; question: string | null; explicit: boolean };
-type Observation = { verdict: Verdict | null; pending: boolean };
+type Setting = Pick<ModelSelection, 'model' | 'effort'>;
+type Observation = { setting: Setting; verdict: Verdict | null; pending: boolean };
 
 const choiceModel = "json_extract(q.model_selection,'$.model')";
 const choiceEffort = "json_extract(q.model_selection,'$.effort')";
 const choiceReason = "json_extract(q.model_selection,'$.reason')";
 const userDecision = "actor_kind='user' OR (actor_kind='coordinator' AND json_type(actor_context,'$.quote')='text')";
+const settled = "d.code NOT IN ('continue','later')";
 const nextOnPlacement = `SELECT n.rowid FROM requests n WHERE n.placement_id=q.placement_id
-  AND n.rowid>q.rowid AND n.model_selection IS NOT NULL
-  AND json_extract(n.model_selection,'$.model') IS NOT NULL AND n.delivery_state<>'aborted'`;
+  AND n.rowid>q.rowid AND n.model_selection IS NOT NULL AND n.delivery_state<>'aborted'`;
+const openTask = "t.lifecycle='active' AND t.base_state NOT IN ('done','stopped') AND p.ended_at IS NULL";
+const terminalLog = `SELECT 1 FROM task_log l WHERE l.task_id=t.id AND l.at>=q.submitted_at
+  AND json_extract(l.entry,'$.toState') IN ('done','stopped')`;
+const settledWork = `SELECT 1 FROM result_decisions d JOIN runs r ON r.id=CAST(substr(d.subject_run_id,2) AS INTEGER)
+  JOIN requests work ON work.id=r.request_id
+  WHERE d.task_id=q.task_id AND d.at>=q.submitted_at AND ${settled} AND r.placement_id=q.placement_id
+    AND work.rowid>=q.rowid AND work.delivery_state<>'aborted'`;
 
 /** Jobs derive from the admitted Request, its placement interval and the first result in that interval. */
 export class ModelEvidence {
-  constructor(private readonly root: string, private readonly db: DatabaseSync, private readonly project: string | null = null) {}
+  private readonly projects: string;
+  constructor(private readonly root: string, private readonly db: DatabaseSync, project: string) {
+    this.projects = modelProjectIds(db, project);
+  }
 
-  private jobs(stage: RequestStage, options: { rung?: ModelRung; trial?: true; limit?: number } = {}): Iterable<Job> {
-    const { rung, trial, limit } = options;
-    const projectFilter = this.project === null ? '' :
-      'AND t.project_task_id=(SELECT id FROM tasks WHERE external_id=?)';
-    const rows = this.db.prepare(`SELECT q.rowid AS row,q.id,q.stage,q.placement_id,q.task_id,q.submitted_at,q.model_selection,
+  private *jobs(stage: RequestStage, options: { rung?: ModelRung; trial?: 'latest' | 'open'; judged?: true; after?: Job } = {}): Iterable<Job> {
+    const { rung, trial, judged, after } = options;
+    const select = `SELECT q.rowid AS row,q.id,q.placement_id,q.task_id,q.submitted_at,q.model_selection,
+      (${openTask}) AS active,
       (${nextOnPlacement} ORDER BY n.rowid LIMIT 1) AS next
-      FROM requests q JOIN tasks t ON t.external_id=q.task_id
-      WHERE q.stage=? AND q.model_selection IS NOT NULL AND q.delivery_state<>'aborted' ${projectFilter}
-      ${rung ? `AND ${choiceModel}=? AND ${choiceEffort}=? AND EXISTS (
+      FROM requests q JOIN tasks t ON t.external_id=q.task_id JOIN placements p ON p.id=q.placement_id
+      WHERE q.stage=? AND q.model_selection IS NOT NULL AND q.delivery_state<>'aborted'
+        AND t.project_task_id IN (SELECT value FROM json_each(?))
+      ${judged ? `AND EXISTS (
         SELECT 1 FROM result_decisions d JOIN runs r ON r.id=CAST(substr(d.subject_run_id,2) AS INTEGER)
         WHERE d.task_id=q.task_id AND d.at>=q.submitted_at AND r.placement_id=q.placement_id
-          AND d.code NOT IN ('continue','later'))` : ''}
-      ${trial ? `AND ${choiceReason}='trial' AND NOT EXISTS (${nextOnPlacement})
-        AND EXISTS (SELECT 1 FROM placements p WHERE p.id=q.placement_id AND p.ended_at IS NULL)` : ''}
-      ORDER BY q.submitted_at DESC,q.rowid DESC ${limit === undefined ? '' : 'LIMIT ?'}`).iterate(stage,
-      ...(this.project === null ? [] : [this.project]), ...(rung ? [rung.model, rung.effort] : []), ...(limit === undefined ? [] : [limit]));
-    return (function* () {
-      for (const row of rows) yield {
-        id: String(row.id), task: String(row.task_id), at: String(row.submitted_at), placement: String(row.placement_id),
-        row: Number(row.row), next: row.next === null ? null : Number(row.next), stage,
-        choice: modelSelectionSchema.parse(JSON.parse(String(row.model_selection))),
-      };
-    })();
+          AND ${settled} AND d.origin<>'own_done')` : ''}
+      ${trial ? `AND ${choiceReason}='trial'` : ''}
+      ${trial === 'open' ? `AND ${openTask} AND NOT EXISTS (${nextOnPlacement})
+        AND NOT EXISTS (${terminalLog}) AND NOT EXISTS (${settledWork})` : ''}
+      ${after ? 'AND (q.submitted_at,q.rowid)>(?,?)' : ''}`;
+    // The two arms allow SQLite to seek the stage/model/effort index for chosen rows and the null-model range
+    // for ordinary launches. A configured row already has launch values in its first Run.
+    const byRung = rung ? ` AND ${choiceModel}=? AND ${choiceEffort}=?
+      UNION ALL ${select} AND ${choiceModel} IS NULL AND EXISTS (
+        SELECT 1 FROM runs r WHERE r.request_id=q.id AND r.attempt=0
+          AND json_extract(r.record,'$.launch.values.effort')=?
+          AND json_extract(r.record,'$.launch.values.model') IN (?,?,?))` : '';
+    const bound = [stage, this.projects, ...(after ? [after.at, after.row] : [])];
+    const rows = this.db.prepare(`${select}${byRung}
+      ORDER BY submitted_at DESC,row DESC ${trial === 'latest' ? 'LIMIT 1' : ''}`).iterate(...bound,
+      ...(rung ? [rung.model, rung.effort, ...bound, rung.effort, rung.values.model ?? null, rung.model, rung.model.split('/').at(-1)!] : []));
+    for (const row of rows) yield {
+      id: String(row.id), task: String(row.task_id), at: String(row.submitted_at), placement: String(row.placement_id),
+      row: Number(row.row), next: row.next === null ? null : Number(row.next), active: row.active === 1,
+      choice: modelSelectionSchema.parse(JSON.parse(String(row.model_selection))),
+    };
   }
 
   private firstResult(job: Job): JobResult | null {
     const until = job.next ?? Number.MAX_SAFE_INTEGER;
     const candidates = this.db.prepare(`SELECT r.record,result.log,result.entry,q.ai_explicit FROM (
         SELECT v.boundary_run_id AS run,NULL AS log,v.created_at AS at,NULL AS ordinal,NULL AS entry
-          FROM returns v WHERE v.request_id=? AND v.outcome IN ('succeeded','needs_review')
+          FROM returns v WHERE v.id=? AND v.outcome IN ('succeeded','needs_review')
         UNION ALL
         SELECT 'R' || r.id,l.id,l.at,l.ordinal,l.entry FROM runs r
           JOIN requests q ON q.id=r.request_id
@@ -92,7 +114,7 @@ export class ModelEvidence {
             AND (l.kind='asked' OR (l.kind='reported' AND json_extract(l.entry,'$.toState') IN ('waiting','done')))
       ) result JOIN runs r ON r.id=CAST(substr(result.run,2) AS INTEGER) JOIN requests q ON q.id=r.request_id
       WHERE r.placement_id=? AND q.rowid>=? AND q.rowid<? ORDER BY result.at,result.ordinal IS NULL,result.ordinal`)
-      .iterate(job.id, job.placement, job.row, until, job.placement, job.row, until);
+      .iterate(returnIdOf({ requestId: job.id }), job.placement, job.row, until, job.placement, job.row, until);
     for (const row of candidates) {
       const entry = typeof row.entry === 'string' ? JSON.parse(row.entry) as TaskLog : null;
       const question = entry?.kind === 'asked' && canJudgeAnswer(entry.runId, entry.decide ?? []) ? entry.id : null;
@@ -103,86 +125,97 @@ export class ModelEvidence {
     return null;
   }
 
-  private decisions(result: JobResult) {
+  private decision(result: JobResult) {
     return this.db.prepare(`SELECT code,cause,${userDecision} AS user_decision
-      FROM result_decisions WHERE subject_request_id=? AND subject_run_id=? AND subject_log_id IS ? AND question_id IS ?
-        AND code NOT IN ('continue','later')
+      FROM result_decisions d WHERE subject_request_id=? AND subject_run_id=? AND subject_log_id IS ? AND question_id IS ?
+        AND ${settled} AND origin<>'own_done'
       ORDER BY user_decision DESC,at,id LIMIT 1`).get(result.run.requestId, result.run.id, result.log, result.question);
   }
 
-  private observation(job: Job, result: JobResult | null): Observation {
-    if (job.choice.model === null) return { verdict: null, pending: false };
-    if (!result) {
-      const open = job.next === null && this.db.prepare(`SELECT 1 FROM runs r JOIN requests q ON q.id=r.request_id
-        WHERE r.placement_id=? AND q.rowid>=? AND q.delivery_state<>'aborted'
-          AND r.state IN ('queued','running','needs_review') LIMIT 1`).get(job.placement, job.row);
-      return { verdict: null, pending: !!open };
-    }
-    const decision = this.decisions(result);
-    const { run } = result;
-    const start = this.db.prepare('SELECT record FROM runs WHERE request_id=? AND attempt=0').get(job.id);
-    if (!start || result.explicit) return { verdict: null, pending: false };
-    const launch = runRecordSchema.parse(JSON.parse(String(start.record)));
-    const configured = run.launch.values.model ?? null;
-    const actual = observedModel(this.root, Number(run.id.slice(1)), configured);
-    const expected = job.choice.model;
-    const same = run.agent === launch.agent && configured === (launch.launch.values.model ?? null) &&
-      run.launch.values.effort === job.choice.effort && run.launch.values.fast === launch.launch.values.fast &&
-      (actual === expected || actual === expected.slice(expected.indexOf('/') + 1));
-    if (!decision) return { verdict: null, pending: job.next === null };
-    return { verdict: same ? resultVerdict(String(decision.code), decision.cause as string | null, decision.user_decision === 1 ? 'user' : 'agent') : null,
-      pending: false };
+  private pending(job: Job, result: JobResult | null): boolean {
+    if (!job.active || job.next !== null) return false;
+    if (!this.db.prepare(`SELECT 1 FROM requests q JOIN tasks t ON t.external_id=q.task_id
+      WHERE q.id=? AND NOT EXISTS (${terminalLog}) AND NOT EXISTS (${settledWork})`).get(job.id)) return false;
+    if (result) return true;
+    return !!this.db.prepare(`SELECT 1 FROM runs r JOIN requests q ON q.id=r.request_id
+      WHERE r.placement_id=? AND q.rowid>=? AND q.delivery_state<>'aborted'
+        AND (r.state IN ('queued','running','needs_review') OR r.state='succeeded' AND r.result_state IN ('present','pending'))
+      LIMIT 1`).get(job.placement, job.row);
   }
 
-  stage(stage: RequestStage, ladder: readonly ModelRung[]): StageEvidence {
-    const known = new Map<string, Observation>();
-    const observe = (job: Job) => {
-      const observation = known.get(job.id) ?? this.observation(job, this.firstResult(job));
-      known.set(job.id, observation);
-      return observation;
+  private observation(job: Job, result: JobResult | null): Observation {
+    const start = this.db.prepare('SELECT record FROM runs WHERE request_id=? AND attempt=0').get(job.id);
+    const launch = start ? runRecordSchema.parse(JSON.parse(String(start.record))) : null;
+    // The actual model of an ordinary launch is learned from its Run. Until the tally supplies an alias's
+    // identity, the configured name is still useful in the report and cannot match a catalog rung.
+    const model = job.choice.model ?? (launch && ((launch.ended_at && runModel(this.root, launch)) || launch.launch.values.model || null));
+    const setting = { model, effort: job.choice.model === null ? launch?.launch.values.effort ?? null : job.choice.effort };
+    const decision = result && this.decision(result);
+    if (!result || !decision) return { setting, verdict: null, pending: this.pending(job, result) };
+    const { run } = result;
+    const same = launch && !result.explicit && model !== null && run.agent === launch.agent &&
+      run.launch.values.model === launch.launch.values.model && (run.launch.values.effort ?? null) === setting.effort &&
+      run.launch.values.fast === launch.launch.values.fast &&
+      (runModel(this.root, run) ?? run.launch.values.model) === model;
+    const verdict = same ? resultVerdict(String(decision.code), decision.cause as string | null, decision.user_decision === 1 ? 'user' : 'agent') : null;
+    return { setting, verdict, pending: false };
+  }
+
+  stage(stage: RequestStage, ladder: readonly ModelRung[], detail?: (job: Job, result: JobResult | null, observation: Observation) => void): StageEvidence {
+    const known = new Map<string, { result: JobResult | null; observation: Observation }>();
+    const observe = (job: Job, remember = true) => {
+      const prior = known.get(job.id);
+      if (prior) return prior;
+      const result = this.firstResult(job);
+      const value = { result, observation: this.observation(job, result) };
+      if (remember && known.size < 256) known.set(job.id, value);
+      return value;
     };
     const verdicts = ladder.map(rung => {
       const decisions: Verdict[] = [];
-      for (const job of this.jobs(stage, { rung })) {
-        const verdict = observe(job).verdict;
-        if (verdict) decisions.push(verdict);
+      for (const job of this.jobs(stage, { rung, judged: true })) {
+        const { verdict, setting } = observe(job).observation;
+        if (verdict && sameSetting(setting, rung)) decisions.push(verdict);
         if (decisions.length === MODEL_SELECTION.window) break;
       }
       return decisions;
     });
-    const recent = [...this.jobs(stage, { limit: MODEL_SELECTION.passesBeforeTrial })].map(job => ({
-      rung: rungOf(ladder, job.choice), trial: job.choice.reason === 'trial',
-      verdict: observe(job).verdict,
-    }));
+    const [lastTrial] = this.jobs(stage, { trial: 'latest' });
     let pendingTrial = false;
-    for (const job of this.jobs(stage, { trial: true })) {
-      if (observe(job).pending) { pendingTrial = true; break; }
+    for (const job of this.jobs(stage, { trial: 'open' })) {
+      if (observe(job).observation.pending) { pendingTrial = true; break; }
+    }
+    const recent: StageEvidence['recent'][number][] = [];
+    for (const job of this.jobs(stage, { judged: true, after: lastTrial })) {
+      const { verdict, setting } = observe(job).observation;
+      if (verdict) recent.push({ rung: ladder.findIndex(rung => sameSetting(setting, rung)), verdict });
+      if (recent.length === MODEL_SELECTION.passesBeforeTrial) break;
+    }
+    if (detail) for (const job of this.jobs(stage)) {
+      const { result, observation } = observe(job, false);
+      detail(job, result, observation);
     }
     return { verdicts, recent, pendingTrial };
   }
 
   history(stage: RequestStage, catalogs: readonly CatalogVersion[], includeChanges: boolean, ladder: readonly ModelRung[]) {
-    const latestByRung = ladder.map((): Verdict[] => []);
-    const recent: StageEvidence['recent'][number][] = [];
     const areas = new Map<Area, Verdict[]>(AREAS.map(area => [area, []]));
-    let pendingTrial = false, jobs = 0, pending = 0, fixes = 0, redos = 0, cost = 0, pricedJobs = 0, elapsedMs = 0, acceptedJobs = 0;
+    const otherSettings = new Map<string, { model: string; effort: string | null; verdicts: Verdict[] }>();
+    let jobs = 0, pending = 0, fixes = 0, redos = 0, cost = 0, pricedJobs = 0, elapsedMs = 0, acceptedJobs = 0;
     const selections: { request: string; at: string; model: string; effort: string | null; reason: ModelSelection['reason'] }[] = [];
-    for (const job of this.jobs(stage)) {
-      const result = this.firstResult(job);
-      const observation = this.observation(job, result);
-      const rung = rungOf(ladder, job.choice);
-      const { verdict } = observation;
-      if (recent.length < MODEL_SELECTION.passesBeforeTrial) recent.push({ rung, trial: job.choice.reason === 'trial', verdict });
-      if (job.choice.model === null) continue;
+    const evidence = this.stage(stage, ladder, (job, result, { verdict, pending: open, setting }) => {
       jobs++;
-      if (observation.pending) {
-        pending++;
-        pendingTrial ||= job.choice.reason === 'trial';
+      if (open) pending++;
+      const { model, effort } = setting;
+      if (model !== null && !ladder.some(rung => sameSetting(setting, rung))) {
+        const key = JSON.stringify([model, effort]);
+        const bucket = otherSettings.get(key) ?? { model, effort, verdicts: [] };
+        if (verdict && bucket.verdicts.length < MODEL_SELECTION.window) bucket.verdicts.push(verdict);
+        otherSettings.set(key, bucket);
       }
-      if (includeChanges && (job.choice.reason === 'current' || job.choice.reason === 'starting_point' || job.choice.reason === 'review'))
+      if (includeChanges && job.choice.model !== null && ['current', 'starting_point', 'review'].includes(job.choice.reason))
         selections.push({ request: job.id, at: job.at, model: job.choice.model, effort: job.choice.effort, reason: job.choice.reason });
-      if (verdict && rung >= 0 && latestByRung[rung]!.length < MODEL_SELECTION.window) latestByRung[rung]!.push(verdict);
-      if (!result) continue;
+      if (!result) return;
       const { first, accepted, price, files, counts } = this.work(job, catalogs);
       if (verdict) areas.get(modelWorkArea(files))!.push(verdict);
       if (first !== null && accepted !== null) {
@@ -192,25 +225,25 @@ export class ModelEvidence {
       }
       fixes += Number(counts.fixes);
       redos += Number(counts.redos);
-    }
+    });
     const changes = selections.reverse().flatMap((selection, index) => {
       const before = selections[index - 1];
       if (!before || before.model === selection.model && before.effort === selection.effort) return [];
       return [{ before: { model: before.model, effort: before.effort }, ...selection }];
     });
-    return { evidence: { verdicts: latestByRung, recent, pendingTrial }, areas, changes, jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
+    return { evidence, areas, changes, otherSettings: [...otherSettings.values()], jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
   }
 
   /** Count reviews and fixes in the same tasks and period, including reviews placed on a separate Run. */
   reviewChecks() {
     const row = this.db.prepare(`WITH selected AS (
       SELECT t.id,t.external_id,min(q.submitted_at) AS since FROM requests q JOIN tasks t ON t.external_id=q.task_id
-      WHERE q.model_selection IS NOT NULL AND ${choiceModel} IS NOT NULL AND q.delivery_state<>'aborted'
-        AND (? IS NULL OR t.project_task_id=(SELECT id FROM tasks WHERE external_id=?)) GROUP BY t.id
+      WHERE q.model_selection IS NOT NULL AND q.delivery_state<>'aborted'
+        AND t.project_task_id IN (SELECT value FROM json_each(?)) GROUP BY t.id
     ) SELECT min(since) AS since,
       sum((SELECT count(*) FROM checklist_events e WHERE e.task_id=selected.id AND e.kind='ng' AND e.at>=selected.since)) AS ng,
       sum((SELECT count(*) FROM result_decisions d WHERE d.task_id=selected.external_id AND d.code='fix' AND d.at>=selected.since)) AS fixes
-    FROM selected`).get(this.project, this.project)!;
+    FROM selected`).get(this.projects)!;
     return { since: row.since as string | null, checklistNg: Number(row.ng), fixes: Number(row.fixes) };
   }
 
@@ -224,7 +257,7 @@ export class ModelEvidence {
       SELECT code,at,row_number() OVER (PARTITION BY subject_run_id,subject_log_id,question_id
         ORDER BY (${userDecision}) DESC,at,id) AS priority
       FROM result_decisions WHERE task_id=? AND subject_run_id IN (SELECT value FROM json_each(?))
-        AND code NOT IN ('continue','later')
+        AND code NOT IN ('continue','later') AND origin<>'own_done'
     ) SELECT min(at) FILTER (WHERE code='adopted' AND priority=1) AS accepted,
       sum(code='fix') AS fixes,sum(code='redo') AS redos FROM decisions`)
       .get(job.task, JSON.stringify(runs.map(run => run.id)))!;
@@ -250,5 +283,4 @@ export class ModelEvidence {
   }
 }
 
-const rungOf = (ladder: readonly ModelRung[], choice: ModelSelection) =>
-  ladder.findIndex(rung => rung.model === choice.model && rung.effort === choice.effort);
+const sameSetting = (left: Setting, right: Setting) => left.model === right.model && left.effort === right.effort;

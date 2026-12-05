@@ -135,7 +135,7 @@ export function modelCatalog(root: string) {
   let monitor = monitors.get(root);
   if (!monitor) {
     monitor = new ModelCatalog(action => {
-      const store = new ControlStore(root, { busyTimeoutMs: 25 });
+      const store = new ControlStore(root, { busyTimeoutMs: 5000 });
       try { return store.write(action); } finally { store.close(); }
     });
     monitors.set(root, monitor);

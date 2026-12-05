@@ -426,6 +426,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('responsible_placement_revision_changed') }).strict(),
   z.object({ kind: z.literal('placement_does_not_belong_task') }).strict(),
   z.object({ kind: z.literal('compaction_without_conversation') }).strict(),
+  z.object({ kind: z.enum(['request_stage_required', 'request_stage_requires_new_conversation']) }).strict(),
   z.object({ kind: z.literal('compaction_unsupported') }).strict(),
   z.object({ kind: z.literal('compaction_instructions_unsupported') }).strict(),
   z.object({ kind: z.literal('compaction_needs_model') }).strict(),

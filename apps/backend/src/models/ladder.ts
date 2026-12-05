@@ -10,7 +10,7 @@ const providers: Readonly<Record<string, string>> = { claude: 'anthropic', codex
 const aliases: Readonly<Record<string, string>> = {
   opus: 'claude-opus-5-5', fable: 'claude-fable-5-2', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5',
 };
-const effortOrder = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const effortOrder = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const weights = { input: 0.007, output: 0.004, cache_read: 0.972, cache_write: 0.018 } as const;
 
 export function pricedTokens(cost: CatalogModel['cost'], tokens: Record<keyof typeof weights, number>) {
@@ -29,8 +29,27 @@ function modelKey(provider: string | undefined, model: string) {
 }
 
 export function observedModel(root: string, run: number, configured: string | null): string | null {
-  return readRunTally(runFolder(root, `R${run}`))?.model ??
-    (configured !== null && !Object.hasOwn(aliases, configured) ? configured : null);
+  return reportedModel(root, run) ?? (configured !== null && !Object.hasOwn(aliases, configured) ? configured : null);
+}
+
+// The tally worker can publish after the Run ends. Keep hits, and give a missing file a short retry window.
+const reported = new Map<string, { model: string | null; until: number }>();
+function reportedModel(root: string, run: number) {
+  const folder = runFolder(root, `R${run}`);
+  const prior = reported.get(folder), now = Date.now();
+  if (prior && now < prior.until) return prior.model;
+  const tally = readRunTally(folder);
+  const model = tally?.model ?? null;
+  reported.delete(folder);
+  reported.set(folder, { model, until: tally ? Infinity : now + 30_000 });
+  if (reported.size > 4096) reported.delete(reported.keys().next().value!);
+  return model;
+}
+
+export function runModel(root: string, run: { id: string; launch: { adapter: string; values: AiRow['values'] } }) {
+  const { adapter, values } = run.launch;
+  const observed = observedModel(root, Number(run.id.slice(1)), values.model ?? null);
+  return observed === null ? null : modelKey(providers[adapter], observed) ?? observed;
 }
 
 type Candidate = {
@@ -42,7 +61,7 @@ export function modelCandidates(root: string, db: DatabaseSync, config: AgentsSe
   const defaults = defaultAiStack(config);
   const executions = db.prepare(`SELECT id FROM runs WHERE json_extract(record,'$.agent')=?
     AND json_extract(record,'$.launch.values.model')=? AND json_extract(record,'$.ended_at') IS NOT NULL
-    AND json_extract(record,'$.started_at') IS NOT NULL ORDER BY id DESC LIMIT 10`);
+    AND json_extract(record,'$.started_at') IS NOT NULL ORDER BY id DESC LIMIT 1`);
   const seen = new Set<string>();
   return defaults.flatMap(({ agent, values }) => {
     if (seen.has(agent)) return [];
@@ -52,8 +71,8 @@ export function modelCandidates(root: string, db: DatabaseSync, config: AgentsSe
       if (model === null) return [];
       const provider = providers[compiled.adapter];
       const alias = provider === 'anthropic' && Object.hasOwn(aliases, model) ? aliases[model] : undefined;
-      const observed = alias ? executions.all(agent, model).map(row => observedModel(root, Number(row.id), null))
-        .find(id => id !== null) : undefined;
+      const latest = alias ? executions.get(agent, model) : undefined;
+      const observed = latest ? reportedModel(root, Number(latest.id)) : null;
       const resolved = alias ? observed ?? process.env[`ANTHROPIC_DEFAULT_${model.toUpperCase()}_MODEL`] ?? alias : model;
       return [{ agent, model, id: modelKey(provider, resolved), assumed: !!alias && !observed, compiled, defaults: values }];
     });
@@ -76,17 +95,6 @@ function supportsEffort(candidate: Candidate, model: CatalogModel | undefined, e
     (model?.efforts?.includes(effort) ?? true);
 }
 
-function needsNamedModel(candidate: Candidate) {
-  return /(?:^|[-/])(?:fable|astra)(?:$|[-.])/.test(candidate.id ?? candidate.model);
-}
-
-function autoEffort(candidate: Candidate, effort: string) {
-  const level = effortOrder.indexOf(effort);
-  if (level < 0 || level > effortOrder.indexOf('high')) return false;
-  return candidate.compiled.adapter !== 'claude' || candidate.model === 'opus' ||
-    candidate.id?.startsWith('anthropic/claude-opus-') || level >= effortOrder.indexOf('high');
-}
-
 export function modelLadder(config: AgentsSettings, candidates: readonly Candidate[], models: readonly CatalogModel[]) {
   const catalog = new Map(models.map(model => [model.id, model]));
   const start = defaultAiStack(config)[0];
@@ -101,20 +109,21 @@ export function modelLadder(config: AgentsSettings, candidates: readonly Candida
   const ladder: ModelRung[] = [], cheaper: ModelRung[] = [];
   const excluded: { agent: string; model: string; id: string | null; reason: string }[] = [];
   const seen = new Set<string>();
-  const hasBaseline = !!(baseline && effort && baseCost !== null && supportsEffort(baseline, baselineModel, effort) &&
-    !needsNamedModel(baseline) && autoEffort(baseline, effort));
+  const hasBaseline = !!(baseline && effort && baseCost !== null && supportsEffort(baseline, baselineModel, effort));
   if (hasBaseline) {
     ladder.push(makeRung(baseline, effort, baseCost));
     seen.add(baseline.id!);
-    const lower = effortOrder.slice(0, effortOrder.indexOf(effort)).reverse().find(value => supportsEffort(baseline, baselineModel, value));
-    if (lower && autoEffort(baseline, lower)) ladder.push(makeRung(baseline, lower, baseCost));
+    const levels = baselineModel?.efforts ?? effortOrder;
+    const lower = levels.slice(0, Math.max(0, levels.indexOf(effort))).reverse()
+      .find(value => supportsEffort(baseline, baselineModel, value));
+    if (lower) ladder.push(makeRung(baseline, lower, baseCost));
   }
   for (const candidate of candidates) {
     if (hasBaseline && candidate === baseline) continue;
     const cost = unit(candidate);
-    const reason = needsNamedModel(candidate) ? 'named_only' : cost === null ? 'unknown_price' : !hasBaseline ? 'no_starting_point' :
+    const reason = cost === null ? 'unknown_price' : !hasBaseline ? 'no_starting_point' :
       seen.has(candidate.id!) ? 'duplicate_model' : cost >= baseCost ? 'not_cheaper' :
-      !supportsEffort(candidate, catalog.get(candidate.id!), effort) || !autoEffort(candidate, effort) ? 'effort_unavailable' : null;
+      !supportsEffort(candidate, catalog.get(candidate.id!), effort) ? 'effort_unavailable' : null;
     if (reason) {
       excluded.push({ agent: candidate.agent, model: candidate.model, id: candidate.id, reason });
     } else {

@@ -310,7 +310,7 @@ export class RequestService {
             else recordResultDecision({ store: store!, runs: tx }, decisionContext,
               { origin: 'request', options: reasons ?? {}, worker: placement.responsible ? undefined : placement.id });
           }
-          const chosen = automatic && stage !== undefined ? selectRequestModel(this.root, db, settings.config, stage,
+          const chosen = automatic && stage !== undefined ? selectRequestModel(this.root, db, settings.config, task.id, stage,
             placement.responsible ? 'owner' : 'worker', path) : undefined;
           const launchPlan = chosen?.rows.length
             ? requestAiPlan(db, settings.config, placement, placedAi, input, head, runs, chosen.rows)

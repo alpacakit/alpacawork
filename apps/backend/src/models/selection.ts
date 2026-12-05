@@ -6,8 +6,8 @@ export type Verdict = { score: number; weight: number };
 export type StageEvidence = {
   /** Most recent verdict first, within each rung. */
   verdicts: readonly (readonly Verdict[])[];
-  /** Most recent jobs in this stage, including jobs without a verdict. */
-  recent: readonly { rung: number; trial: boolean; verdict: Verdict | null }[];
+  /** Most recent judged jobs in this stage after the latest trial. */
+  recent: readonly { rung: number; verdict: Verdict }[];
   pendingTrial: boolean;
 };
 
@@ -26,9 +26,9 @@ export function chooseModelRung<T>(rungs: readonly T[], stage: RequestStage, evi
   const streak = evidence.recent.slice(0, MODEL_SELECTION.passesBeforeTrial);
   const trial = !review && !evidence.pendingTrial && current + 1 < rungs.length && startable[current + 1] &&
     unheld[current + 1] && streak.length === MODEL_SELECTION.passesBeforeTrial &&
-    streak.every(job => !job.trial && job.rung === current && job.verdict?.score === 1);
+    streak.every(job => job.rung === current && job.verdict.score === 1);
   const preferred = trial ? current + 1 : current;
-  const order = review ? [0] : [
+  const order = [
     preferred,
     ...rungs.slice(0, preferred).map((_, index) => index).reverse(),
     ...rungs.slice(preferred + 1).map((_, index) => preferred + 1 + index),

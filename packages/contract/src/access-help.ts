@@ -202,7 +202,8 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
+  if (command === 'analysis.models') lines.push("  A Run reads model evidence for the top-level project containing its Task.");
+  else if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
     'A person or the coordinator lists the whole workspace, the coordinator conversation\'s Runs included unless --under is given.');

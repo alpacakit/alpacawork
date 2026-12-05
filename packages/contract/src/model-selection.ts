@@ -11,7 +11,7 @@ export const modelPassesSchema = z.strictObject({
 export const modelSelectionSchema = z.strictObject({
   model: z.string().nullable(),
   effort: z.string().nullable(),
-  reason: z.enum(['starting_point', 'current', 'trial', 'review', 'unavailable', 'no_ladder', 'disabled']),
+  reason: z.enum(['starting_point', 'current', 'trial', 'review', 'unavailable', 'no_ladder', 'disabled', 'error']),
   evidence: modelPassesSchema,
   catalogVersion: z.number().int().positive().nullable(),
 });
