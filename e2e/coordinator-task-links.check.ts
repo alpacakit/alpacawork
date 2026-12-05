@@ -124,6 +124,15 @@ for (const screen of [
     await page.goForward();
     await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
     await expect(reader(page).locator('[data-reader-entry="about"][aria-current="page"]')).toBeVisible();
+
+    if (screen.phone) {
+      // This Context link opened the reader from the list, so its Back closes the reader directly.
+      await reader(page).locator('[data-reader-back]').tap();
+      await expect(reader(page)).toHaveCount(0);
+      await page.locator('[data-read="T113"]:visible').first().tap();
+      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T113');
+      await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
+    }
   });
 
 });

@@ -69,21 +69,28 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await touch(page, [[{ x: 200, y: 280 }], [{ x: 200, y: 230 }], [{ x: 200, y: 160 }], [{ x: 200, y: 120 }]]);
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(before);
   await list.evaluate((element) => { element.scrollTop = 0; });
-  // A row pressed behind: the same sheet shows it, and the URL names it, one step on.
+  // A row pressed behind: the same sheet keeps Context, and the URL names the new task, one step on.
+  await openAbout(reader(page));
+  const tab = () => new URL(page.url()).searchParams.get("tab");
   const steps = await page.evaluate(() => history.length);
   const surface = await reader(page).elementHandle();
   await row(page, "T111").tap();
   await expect(shown(page)).toHaveText("T111");
   expect(url(page)).toBe("T111");
+  expect(tab()).toBe("about");
   expect(await page.evaluate(() => history.length)).toBe(steps + 1);
   expect(await reader(page).evaluate((element, earlier) => element === earlier, surface)).toBe(true);
   await page.goBack();
   await expect(shown(page)).toHaveText("T113");
   await page.goForward();
   await expect(shown(page)).toHaveText("T111");
-  // A press on nothing behind it takes it away.
+  // A press on nothing behind it takes it away. The next opening starts in History.
   await page.touchscreen.tap(...await emptyBehind(page));
   await expect(reader(page)).toHaveCount(0);
+  await row(page, "T114").tap();
+  await expect(shown(page)).toHaveText("T114");
+  expect(tab()).toBeNull();
+  await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });
 
 test("a task named in the sheet's text is the sheet's next step: the URL names it, Back shows the first, Forward the second", async ({ page, runtime }) => {

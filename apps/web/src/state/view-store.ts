@@ -27,10 +27,10 @@ export const isSearchShown = (state: { searchOpen: boolean; query: string }) => 
  */
 export type ReaderPane = "task" | "files" | "about" | "stats";
 
-/** A different task inherits the pane. An opening of the current task leads to its History by default. */
+/** Inherit the pane only when switching between tasks in an open reader. */
 export function openingPane({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
   from?: { task: string | null; pane: ReaderPane }): ReaderPane {
-  return pane ?? (event || image || task === from?.task ? "task" : from?.pane ?? "task");
+  return pane ?? (event || image || !from?.task || task === from.task ? "task" : from.pane);
 }
 
 /**
@@ -88,7 +88,7 @@ type ViewState = {
   /** The report row open in the task's column, as the URL's `event` names it: a time mark, a link or the row itself. */
   event: string | null;
   setEvent: (event: string | null) => void;
-  /** The full text: whether it is shown and which pane to use. The list leaves the last pane selected. */
+  /** The full text: whether it is shown and which pane it shows. */
   reader: { open: boolean; pane: ReaderPane;
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
     /** Counts the reader's openings by hand (not its moving on to the next question): each is a card of its own. */
@@ -154,7 +154,7 @@ function endReaderInput(next: string | null) {
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
   useTimeView.getState().pick("", null);
-  return { ...reader, open: false, returnTo: null, whole: false };
+  return { ...reader, open: false, pane: "task", returnTo: null, whole: false };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -324,10 +324,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        // A list entry leaves the reader's width and pane available for the next task opening.
+        // The reader keeps its width when the list comes back. The pane belongs to the entry being shown.
         project, query, analysis, readerFull: shown ? full : state.readerFull, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
-        reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane: shown ? pane : state.reader.pane, returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+        reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane, returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
