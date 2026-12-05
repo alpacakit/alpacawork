@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * Every narrow agent label gives space to effort first; only the name may be ellipsized. It is cut across only:
  * cut all round, a small step's tight line cut its g and p off below. The agent's mark stands before it (AgentMark):
  * from `agent` when the place knows who ran, else from the model the label names, centred on the name's capitals
- * (TextMark). Without `mark` (History, where a mark on every row draws the eye from what was said) the name stands alone. The name and the effort are boxed to their capitals (cap-box), so the label is as tall as its mark: a row
+ * (TextMark). Without `mark` (History's finished rows, where a mark on every row draws the eye from what was said) the name stands alone; who is at work now wears it. The name and the effort are boxed to their capitals (cap-box), so the label is as tall as its mark: a row
  * that centres it centres the letters, and one that lines it up on a baseline lines up the name's.
  */
 export function AgentLabel({ label, agent, mark = true, markClassName, className, ...props }: ComponentProps<"span"> & { label: ModelLabel; agent?: string; mark?: boolean; markClassName?: string }) {

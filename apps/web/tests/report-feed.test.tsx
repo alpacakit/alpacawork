@@ -743,7 +743,7 @@ test("the working row heads the report column with the responsible person's time
     run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
     // It has taken steps to list, so its row has more to open whatever the words measure here.
     run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 2 } }),
-    run("R2", { placementId: "P2", state: "running", endedAt: null, modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
+    run("R2", { placementId: "P2", state: "running", endedAt: null, agent: "opencode", modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
@@ -772,6 +772,8 @@ test("the working row heads the report column with the responsible person's time
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
+  // Each person's model wears the mark of the agent that runs it, not one guessed from the model's name.
+  expect(people()[1]!.querySelector("[data-working-model] [data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("opencode");
   // A person whose words are whole and who has run nothing has nothing more to open: their row is not pressable.
   expect(people()[1]!.querySelector("button[aria-expanded]")).toBeNull();
   expect(people()[1]!.className).not.toContain("cursor-pointer");

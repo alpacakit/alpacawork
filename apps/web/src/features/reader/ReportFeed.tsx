@@ -1446,9 +1446,9 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
   const toggle = (from: Element) => live.toggle(key, from.closest<HTMLElement>("[data-live-person]")!);
   const who = <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
     <WorkTime since={run.startedAt} />
-    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 text-xs text-soft">
+    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-xs text-soft">
       <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
-      <AgentLabel data-working-model label={model} mark={false} />
+      <AgentLabel data-working-model label={model} agent={run.agent} />
     </span>
   </div>;
   return <div data-live-person data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId}
@@ -1540,7 +1540,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
           <span data-row-end="child" className="inline-flex items-baseline gap-1 font-medium text-muted">
             <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
-          {model && <AgentLabel data-child-work-model label={model} mark={false} />}
+          {model && <AgentLabel data-child-work-model label={model} agent={run.agent} />}
           {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
         </span>
       </span>
@@ -1682,7 +1682,7 @@ function AssignedOwner({ task }: { task: TaskDetail }) {
       <RailTime mark={WORKING_MARK} live><PersonTime since={owner.startedAt} /></RailTime>
       <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-soft">
         <span className="font-medium">{t("reportFeed.row.party.self")}</span>
-        <AgentLabel label={model} mark={false} /><span>{t("reportFeed.row.working")}</span></span>
+        <AgentLabel label={model} agent={owner.profileKey} /><span>{t("reportFeed.row.working")}</span></span>
     </div>
   </div></li>;
 }
