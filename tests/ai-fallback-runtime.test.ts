@@ -264,9 +264,9 @@ test('a request moved off a held AI before it starts carries the conversation it
     const task = seedFixtureTask(h.root, h.taskId, title);
     return { task, placement: await assignResponsible(h.root, task, 'claude') };
   };
-  const ask = async ({ task, placement }: Awaited<ReturnType<typeof child>>, plan: object) => {
+  const ask = async ({ task, placement }: Awaited<ReturnType<typeof child>>, plan: object, aiStack?: AiStackPrefix) => {
     const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan),
-      expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
+      aiStack, ...(aiStack && { placedAs: 'policy' as const }), expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
     { kind: 'placement', placementId: h.ownerPlacementId },
     { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
     if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
@@ -281,15 +281,24 @@ test('a request moved off a held AI before it starts carries the conversation it
   await h.tick();
   await until(() => { importer.pass([limited]); return h.store.get(limited)?.state === 'failed'; }, 'another task hits the limit');
 
-  const next = await ask(report, { output: 'Used the title' });
+  const next = await ask(report, { gate: h.gate('next'), output: 'Used the title' });
+  // One more, naming Claude, waits behind it: it stays on Claude but cannot go on in the conversation that moved.
+  const after = await ask(report, { output: 'Named Claude' }, [{ agent: 'claude', values: {} }, 'stop']);
   assert.equal(h.store.get(next)?.resumes, titled);
+  assert.equal(h.store.get(after)?.resumes, next);
   await h.tick();
   const moved = h.store.get(next)!;
   assert.equal(moved.agent, 'codex');
   assert.equal(moved.resumes, null);
-  const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(next.slice(1)))?.prompt);
-  assert.match(prompt, /Earlier conversation for context/);
-  assert.match(prompt, /Report for Friday/);
+  const prompt = (id: string) => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(id.slice(1)))?.prompt);
+  assert.match(prompt(next), /Earlier conversation for context/);
+  assert.match(prompt(next), /Report for Friday/);
+  const waiting = h.store.get(after)!;
+  assert.equal(waiting.agent, 'claude');
+  assert.equal(waiting.resumes, null);
+  assert.match(prompt(after), /Report for Friday/);
+  assert.match(prompt(after), new RegExp(`alpacawork run get --run ${next}\\b`));
+  h.release('next');
   h.release('fallback');
 });
 

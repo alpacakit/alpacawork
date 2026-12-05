@@ -67,5 +67,6 @@ if (text === 'auth') {
     step(start + 3, 'checkpoint', 'DONE', checkpoint);
     done('SUCCESS', `answer ${text}`);
     if (text === 'bad-exit') process.exitCode = 1;
+    if (text === 'broken-tail') process.stdout.write('{"event":');
   }
 }

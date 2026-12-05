@@ -105,9 +105,9 @@ test('Antigravity keeps failed exits, foreign conversations and signed-out start
 });
 
 test('Antigravity hands over a spent quota as a usage limit and any other failure, but not an unfinished tool or a finished turn', async t => {
-  // bad-exit: the CLI reports SUCCESS with its reply, then exits with an error.
+  // bad-exit: the CLI reports SUCCESS with its reply, then exits with an error; broken-tail: then writes half a line.
   for (const [prompt, cause, safe] of [['rejected', 'usage_limit', true], ['rejected-mid-tool', 'usage_limit', undefined],
-    ['rejected-otherwise', undefined, true], ['bad-exit', undefined, undefined]] as const) {
+    ['rejected-otherwise', undefined, true], ['bad-exit', undefined, undefined], ['broken-tail', undefined, undefined]] as const) {
     const h = setup(t);
     h.send('one', prompt);
     h.child.stdin.end();

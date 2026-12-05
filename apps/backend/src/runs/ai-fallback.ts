@@ -113,7 +113,11 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
       if (error instanceof Problem) return undefined;
       throw error;
     }
-    const prompt = !resumes && typeof row.prompt === 'string' ? newConversationText(row.prompt) : undefined;
+    // Its conversation stays behind: it is given the earlier one, and where to read what came of the request before it.
+    const prompt = !resumes && typeof row.prompt === 'string' ? withEarlierConversation(db, run, runNumber(run.id), [
+      'This request starts a new conversation, because the request before it moved to another AI.',
+      `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`,
+    ].join('\n'), newConversationText(row.prompt)) ?? newConversationText(row.prompt) : undefined;
     bindings.push({ run: updated, rows: adoptsRow ? saved?.slice(position) : undefined, prompt });
   }
   return bindings;

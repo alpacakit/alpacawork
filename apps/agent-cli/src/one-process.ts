@@ -122,7 +122,15 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     }
   }
   private finish(turn: T, code: number | null, signal: NodeJS.Signals | null): void {
-    if (this.shape.lines && turn.buffer.trim()) throw new Error(`${this.shape.lines} ended with an incomplete JSON line`);
+    if (this.shape.lines && turn.buffer.trim()) {
+      const message = `${this.shape.lines} ended with an incomplete JSON line`;
+      // What the agent already said outlives a broken last line: a turn it reported finished must not go to another AI.
+      if (turn.purpose.kind === 'instruction') {
+        const end = this.conclude(turn, code, signal);
+        if (!('failed' in end) || end.answered) this.io.emit({ type: 'turn.failed', error: { message }, answered: true });
+      }
+      throw new Error(message);
+    }
     const end = this.conclude(turn, code, signal), { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.
