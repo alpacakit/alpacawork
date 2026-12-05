@@ -43,10 +43,10 @@ test('working words share Markdown, bounded display and file actions at PC and p
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
-    const row = page.locator('[data-working-here]');
+    const row = page.locator('[data-working-here]'), head = row.locator('[data-working-head]');
     const note = row.locator('[data-working-note]').first();
     await expect(note).toContainText('claude-fable-5-1');
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
     const shot = async (state: string) => {
       const path = info.outputPath(`${width}-${state}.png`);
       await page.screenshot({ path, animations: 'disabled' });
@@ -59,13 +59,13 @@ test('working words share Markdown, bounded display and file actions at PC and p
     expect(dimensions.height).toBeLessThanOrEqual(dimensions.line * 2.5 + 1);
     await note.getByRole('link', { name: '計画' }).focus();
     await page.keyboard.press(' ');
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
     await row.locator('[data-working-model]').first().click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
     await shot('open');
     await expect(note.locator('ul > li')).toHaveCount(2);
     await note.getByRole('button', { name: /synthetic-notes.md/ }).click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
     await note.getByRole('link', { name: '計画' }).click();
     await expect(page).toHaveURL(/view=T\d+%2Fplan\.md/);
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
@@ -103,10 +103,10 @@ test('working words share Markdown, bounded display and file actions at PC and p
       await page.screenshot({ path: info.outputPath(`${width}-${name}-folded.png`), animations: 'disabled' });
       // A row opens only where it hides some of its words; one that hides none is not pressable.
       const hides = await note.evaluate(element => element.scrollHeight > element.clientHeight + 1);
-      if (!hides) { await expect(row).not.toHaveAttribute('aria-expanded'); continue; }
-      await expect(row).toHaveAttribute('aria-expanded', 'false');
+      if (!hides) { await expect(head).toHaveCount(0); continue; }
+      await expect(head).toHaveAttribute('aria-expanded', 'false');
       await row.locator('[data-working-model]').first().click();
-      await expect(row).toHaveAttribute('aria-expanded', 'true');
+      await expect(head).toHaveAttribute('aria-expanded', 'true');
     }
   }
 });

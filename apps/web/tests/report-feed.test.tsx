@@ -741,8 +741,8 @@ test("the working row heads the report column with the responsible person's time
   const long = "Fixed the parser so a long note is read in full when the row is opened. ".repeat(4).trim();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2"), workingPlacement("P3")], runs: [
     run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
-    // It has taken a step, so its row has more to open whatever the words measure here.
-    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 1 } }),
+    // It has taken steps to list, so its row has more to open whatever the words measure here.
+    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 2 } }),
     run("R2", { placementId: "P2", state: "running", endedAt: null, modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
@@ -764,40 +764,41 @@ test("the working row heads the report column with the responsible person's time
   expect(people()[0]!.querySelectorAll("[data-work-line]")).toHaveLength(1);
   expect(row.textContent).not.toMatch(/tokens|1\.2k/);
   expect(within(row).queryByRole("button", { name: /Stop/ })).toBeNull();
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  // Its head is the press; a pointer's press on its words opens it too.
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   // Open: the words whole; nobody else's open with them.
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
   // A person whose words are whole and who has run nothing has nothing more to open: their row is not pressable.
-  expect(people()[1]!.getAttribute("aria-expanded")).toBeNull();
-  expect(people()[1]!.getAttribute("role")).toBeNull();
-  fireEvent.keyDown(toggle, { key: "Enter" });
+  expect(people()[1]!.querySelector("button[aria-expanded]")).toBeNull();
+  expect(people()[1]!.className).not.toContain("cursor-pointer");
+  fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("the working row keeps a selection of its words, opens on Space, and lists the others by person", async () => {
+test("the working row keeps a selection of its words and lists the others by person", async () => {
   await inEnglish();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2")], runs: [
-    run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), stepsStarted: 1 } }),
+    run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), stepsStarted: 2 } }),
     // Two moving Runs of one member are one person.
     run("R2", { placementId: "P2", state: "running", endedAt: null }),
     run("R3", { placementId: "P2", state: "queued", endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   expect([...row.querySelectorAll<HTMLElement>("[data-working-person]")].map(person => person.dataset.workingPerson)).toEqual(["P1", "P2"]);
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   const words = row.querySelector<HTMLElement>("[data-working-note]")!;
   const range = document.createRange();
   range.selectNodeContents(words);
   window.getSelection()!.removeAllRanges();
   window.getSelection()!.addRange(range);
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   window.getSelection()!.removeAllRanges();
-  fireEvent.keyDown(toggle, { key: " " });
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
@@ -897,7 +898,7 @@ test("each working person's steps open with their own row, read only then; the o
 test("an opened list stays while the latest steps the activity carries are none, as long as the Run has taken steps", async () => {
   await inEnglish();
   runSteps.of = async () => listedSteps([{ id: "a", tool: "Bash", kind: "command", text: "pnpm test", state: "running" }]);
-  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 1, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
+  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 2, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
     text: "pnpm test", more: 0, about: null, state: "running" as const, result: null }] : [] });
   const data = (steps: number) => screenData(tree({ placements: [workingPlacement("P1")], runs: [
     run("R1", { state: "running", endedAt: null, activity: activity(steps) })] }));
