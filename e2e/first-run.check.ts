@@ -44,12 +44,32 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(setup.locator("h1")).toHaveText("Language and theme");
     await setup.locator('[data-theme-option="dark"]').click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await setup.locator("[data-setup-next]").click();
-    await expect(setup.locator('[data-setup-step="agents"]')).toHaveAttribute("aria-current", "step");
+
+    // Hold the agent check so the first row's position can be compared across the loading handoff.
+    let releaseInspection!: () => void;
+    const inspection = new Promise<void>(resolve => { releaseInspection = resolve; });
+    await page.route("**/api/commands/config/inspect", async route => {
+      await inspection;
+      await route.continue();
+    }, { times: 1 });
+    let firstRowTop: number;
+    try {
+      await setup.locator("[data-setup-next]").click();
+      await expect(setup.locator('[data-setup-step="agents"]')).toHaveAttribute("aria-current", "step");
+      const loading = setup.getByRole("status", { name: "Loading" });
+      const firstRow = loading.locator("li").first();
+      await expect(firstRow).toBeVisible();
+      firstRowTop = (await firstRow.boundingBox())!.y;
+      await expect(setup.locator("[data-setup-next]")).toHaveCount(0);
+    } finally {
+      releaseInspection();
+    }
 
     // 2 Agents: none is enabled here (Claude Code and Codex signed out; Grok Build found, its sign-in not checkable), so
     // Next waits until one is. Usage data, where it is asked, starts ticked.
     await expect(setup.locator("[data-setup-no-agent]")).toBeVisible();
+    const firstAgent = setup.locator("[data-setup-agent]").first();
+    expect((await firstAgent.boundingBox())!.y).toBeCloseTo(firstRowTop, 0);
     await expect(setup.locator("[data-setup-next]")).toBeDisabled();
     await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
     await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
