@@ -187,11 +187,11 @@ test("a report nobody's row took up says who it went to after who said it, quiet
   expect(row("D0").querySelector("[data-row-toward]")).toBeNull();
 });
 
-test("History has no legend: the turns start right under its head", async () => {
+test("History has no legend: the turns start right at its top", async () => {
   await twoTurns();
   expect(document.querySelector("[data-rail-legend], [data-legend-hand]")).toBeNull();
   expect(document.querySelector("[data-report-feed]")?.textContent).not.toContain("Newest on top");
-  const list = document.querySelector<HTMLElement>("[data-history-head] + ol")!;
+  const list = document.querySelector<HTMLElement>("[data-report-feed] ol")!;
   expect(list.className).toContain("pt-4");
 });
 

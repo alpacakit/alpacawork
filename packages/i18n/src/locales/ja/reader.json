@@ -306,12 +306,7 @@
         "title": "まだ始まっていません"
       }
     },
-    "goAnswer": "答える",
-    "goQuestion": "答える: あなたへの質問 1件、{{title}}",
-    "goQuestionAt": "答える: {{at}} {{title}}",
     "jumpToLatest": "最新へ移る",
-    "listQuestions_other": "あなたへの質問 {{count}}件の一覧",
-    "questions_other": "あなたへの質問 {{count}}件",
     "questionsUnavailable": "質問を読み込めませんでした",
     "received": "このタスクが受け取り済み",
     "reviewsUnavailable": "確認待ちの成果を読み込めませんでした",

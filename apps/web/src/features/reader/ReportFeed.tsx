@@ -539,8 +539,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     fetchNextPage: () => history.fetchNextPage(),
   }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
-  // the reports, growing or going, a report's words growing with new facts (useListMotion). The questions bar above the
-  // list moves its own height (QuestionsBar).
+  // the reports, growing or going, a report's words growing with new facts (useListMotion).
   // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
   // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
   // sight there only fades in.
@@ -554,7 +553,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
   // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
-  // its own but stands on the head's first line, left of the ⌃ (ROW_HEAD, HeadCopy).
+  // its own but stands on the head's first line, left of the ⌃ (HeadCopy).
   // A nested group (earlier reports, waiting actions) opens 16px below the body as a line plus 12px, like a quote.
   // The rail is the list's 1px left border, its left edge a pixel left of a row's edge (--rail): what stands on it is
   // centred on the border's centre, from a row's edge or a gutter further from inside its words (RailTime).
@@ -612,9 +611,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
-      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>{/* The head of History, above the turns and off their rail: what waits on you. Every Task's turns then start the
-          same way, whether it has it or not. */}
-      <div data-history-head><QuestionsBar task={task} /></div>
+      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveTurn && workOf(liveTurn)} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
@@ -1635,16 +1632,6 @@ function RailTime({ mark, live, tinted, children }: { mark?: ReportEvent["mark"]
     {children}</span>;
 }
 
-/** A row's head: 10px above its words, and every part on the first line's baseline, so ⌄ (an icon sits on the
- * baseline) and the time line up with a title of any length. Below it, 10px to the row's foot when closed, and 12px to
- * its own body when open: wider than the title's own and the body's line gaps, so the title stands apart from
- * its body whether it takes one line or wraps (a thumbnail's -6px keeps a one-line row its height). A narrow screen
- * keeps the 44px a finger needs inside the head itself, which a one-line title with its 12px below already nearly
- * fills, so its body sits as far from it as under a wrapped title. */
-const ROW_HEAD = "flex min-w-0 items-baseline gap-2 pt-2.5";
-const headEnd = (open: boolean, least: string) => open ? "pb-3 narrow:min-h-11" : `pb-2.5 ${least}`;
-
-
 /**
  * A History with no record yet, of a task no AI owns, says it has not started and what starts it (before-work), in place
  * of a blank column.
@@ -1682,41 +1669,6 @@ function AssignedOwner({ task }: { task: TaskDetail }) {
         <AgentLabel label={model} mark={false} /><span>{t("reportFeed.row.working")}</span></span>
     </div>
   </div></li>;
-}
-
-/** A single entry point into the existing navigation/acquisition effect. Server membership owns question state: this Task's own questions to you. */
-function QuestionsBar({ task }: { task: TaskDetail }) {
-  const { t } = useTranslation('reader');
-  const clock = useFeedClock();
-  const label = useFeedClock(true);
-  const asked = [...task.userQuestions ?? []].sort((a, b) => b.askedAt.localeCompare(a.askedAt));
-  const [open, setOpen] = useState(false);
-  // It comes and goes as the questions do, its height moving as every disclosure's does, so the turns under it glide:
-  // going, it folds with the last questions it said still in it.
-  const said = useRef(asked);
-  if (asked.length) said.current = asked;
-  const questions = said.current;
-  if (!questions.length) return <DisclosureBody open={false}>{null}</DisclosureBody>;
-  const go = (question: (typeof questions)[number]) => useTimeView.getState().pick(task.id, logKey(question.taskId, question.id));
-  const one = questions.length === 1 ? questions[0]! : null;
-  // Its words start where the turns' do, and its rule runs the width the figures' line above it does.
-  return <DisclosureBody open={asked.length > 0}><div data-questions-bar={asked.length > 0 || undefined} className="border-b border-rule pl-6">
-    <button type="button" aria-expanded={one ? undefined : open} onClick={() => one ? go(one) : setOpen(!open)}
-      aria-label={one ? t('reportFeed.goQuestion', { title: one.title }) : t('reportFeed.listQuestions', { count: questions.length })}
-      className={`${ROW_HEAD} ${headEnd(false, 'min-h-11')} w-full items-center text-left text-sm`}>
-      <Icon name="question" className="size-4 flex-none text-turn" />
-      <span className="min-w-0 flex-1 font-semibold text-turn">{t('reportFeed.questions', { count: questions.length })}</span>
-      {one ? <span className="flex-none text-xs font-medium text-turn">{t('reportFeed.goAnswer')}</span> : <DisclosureChevron open={open} />}
-    </button>
-    {!one && <DisclosureBody open={open}><ol className="m-0 list-none border-l border-rule p-0 pl-3">
-      {questions.map(question => <li key={question.id} className="border-t border-rule">
-        <button type="button" onClick={() => go(question)} aria-label={t('reportFeed.goQuestionAt', { at: clock(question.askedAt), title: question.title })}
-          className="flex min-h-11 w-full items-baseline gap-2 py-2 text-left text-sm">
-          <span className="flex-none text-xs tabular-nums text-muted">{label(question.askedAt)}</span>
-          <span className="min-w-0 flex-1 line-clamp-2 text-ink">{question.title}</span>
-          <span className="flex-none text-xs font-medium text-turn">{t('reportFeed.goAnswer')}</span></button></li>)}
-    </ol></DisclosureBody>}
-  </div></DisclosureBody>;
 }
 
 /** The turns by the reader's calendar day, newest first: a turn stands under the day it started, however long it goes on. */
