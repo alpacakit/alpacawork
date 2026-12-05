@@ -471,11 +471,11 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
               <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
               {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
               {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
-                <DayHead section={section.section} day={day} count={day.rows.length} shared={shared} />
+                <DayHead section={section.section} day={day} shared={shared} />
                 <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
               </Fragment>)}
               {section.earlier && <>
-                <DayHead section={section.section} day={null} count={section.earlier.count} shared={shared} fold={section.earlier}
+                <DayHead section={section.section} shared={shared} fold={section.earlier}
                   onToggle={() => section.earlier && toggle(section.earlier.fold, section.earlier.open)} />
                 {section.earlier.parts.map(({ day, nodes }) => <Fragment key={day.key}>
                   <DayLine section={section.section} day={day} shared={shared} />
@@ -638,12 +638,14 @@ function NoneLine({ section, shared }: { section: HomeSection; shared: Shared })
  * the date where it is one day, and how many, or that it holds none. Only the days before fold: pressed, the line opens or
  * closes them.
  */
-function DayHead({ section, day, count, shared, fold, onToggle }: { section: HomeSection; day: Day<Listed> | null; count: number; shared: Shared } &
-  ({ fold?: never; onToggle?: never } | { fold: Earlier; onToggle: () => void })) {
+function DayHead(props: { section: HomeSection; shared: Shared } &
+  ({ day: Day<Listed>; fold?: never; onToggle?: never } | { day?: never; fold: Earlier; onToggle: () => void })) {
+  const { section, shared, fold, onToggle } = props;
   const { t, i18n } = useTranslation("people");
   const { t: tt } = useTranslation("tree");
   const now = useNow();
-  const key = fold ? fold.fold.key : `${section}/${day!.key}`;
+  const { day, key, count } = props.fold ? { day: null, key: props.fold.fold.key, count: props.fold.count }
+    : { day: props.day, key: `${section}/${props.day.key}`, count: props.day.rows.length };
   // The first stands right under the section's heading, which has the room above it.
   const first = day?.age === 0;
   // A line holding rows is as tall as a press on a narrow screen.
@@ -656,7 +658,7 @@ function DayHead({ section, day, count, shared, fold, onToggle }: { section: Hom
   </span>;
   return <SectionLine shared={shared} data={{ "data-list-day": key, "data-motion-key": `head:${key}` }}>
     {fold ? <button type="button" data-list-fold={key} aria-expanded={fold.open} onClick={onToggle} className={cn(line, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2")}>{words}</button>
-      : <p className={cn(line, "m-0")}>{words}</p>}
+      : <h3 className={cn(line, "m-0 font-normal")}>{words}</h3>}
   </SectionLine>;
 }
 
