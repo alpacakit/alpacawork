@@ -196,6 +196,107 @@ test("agent rows and navigation keep their place when a setup status wraps", asy
   expect(await capture("ready")).toEqual(pending);
 });
 
+test("setup switches stay aligned and rows stay still when on and off labels differ in width", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  writeFixtureConfig(runtime.root, stringify({ agents: {
+    "developer-super-assistant": fixtureAgentSetting("claude"),
+    "codex-work": { ...fixtureAgentSetting("codex"), enabled: false },
+  } }));
+  let releaseInspection!: () => void;
+  const inspection = new Promise<void>(resolve => { releaseInspection = resolve; });
+  await page.route("**/api/commands/config/inspect", async route => {
+    const response = await route.fetch();
+    const result = await response.json() as ServerSettings;
+    for (const [name, agent] of Object.entries(result.availability ?? {})) {
+      if (agent.command) agent.status = name === "developer-super-assistant" ? "ready" : "unknown";
+    }
+    for (const agent of Object.values(result.detected ?? {})) {
+      if (agent.command) agent.status = "unknown";
+    }
+    await inspection;
+    await route.fulfill({ response, json: result });
+  }, { times: 1 });
+  await page.route("**/api/telemetry/status", route => route.fulfill({
+    json: { state: "not_asked", blockedBy: null, digest: null, id: null },
+  }));
+
+  const setup = page.locator("[data-setup-screen]");
+  const panel = setup.locator('[data-setup-panel="agents"]');
+  const rows = panel.getByRole("list").getByRole("listitem");
+  const measured = panel.locator("[data-setup-agent], [data-setup-next]");
+  const geometry = () => measured.evaluateAll(elements => elements.map(element => {
+    const { y, height } = element.getBoundingClientRect();
+    const panelTop = element.closest("[data-setup-panel]")!.getBoundingClientRect().top;
+    return { agent: element.getAttribute("data-setup-agent"), y: y - panelTop, height };
+  }));
+  const controls = () => panel.locator("[data-setup-agent]").evaluateAll(items => items.map(item => {
+    const panelLeft = item.closest("[data-setup-panel]")!.getBoundingClientRect().left;
+    const toggle = item.querySelector('[role="switch"]')!.getBoundingClientRect();
+    const control = item.querySelector("label")!.getBoundingClientRect();
+    return {
+      agent: item.getAttribute("data-setup-agent"),
+      switchX: toggle.left - panelLeft,
+      switchWidth: toggle.width,
+      controlX: control.left - panelLeft,
+      controlWidth: control.width,
+    };
+  }));
+  const measure = async () => {
+    const sizes = [];
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      sizes.push(await geometry());
+    }
+    return sizes;
+  };
+  const measureControls = async () => {
+    const boxes = [];
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      boxes.push(await controls());
+    }
+    return boxes;
+  };
+
+  let pending;
+  try {
+    await page.goto(runtime.origin);
+    await setup.locator("[data-setup-language]").selectOption("es");
+    await setup.locator('[data-theme-option="dark"]').click();
+    await setup.locator("[data-setup-next]").click();
+    await expect(rows.filter({ hasText: "developer-super-assistant" }).getByText("Comprobando…", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("checkbox")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    pending = await measure();
+  } finally {
+    releaseInspection();
+  }
+
+  const assistantSwitch = panel.getByRole("switch", { name: "developer-super-assistant" });
+  const codexSwitch = panel.getByRole("switch", { name: "codex-work" });
+  await expect(assistantSwitch).toBeChecked();
+  await expect(codexSwitch).not.toBeChecked();
+  expect(await measure()).toEqual(pending);
+  const readyControls = await measureControls();
+  for (const viewportControls of readyControls) {
+    const [first] = viewportControls;
+    expect(viewportControls.map(({ switchX, switchWidth, controlX, controlWidth }) => ({ switchX, switchWidth, controlX, controlWidth })))
+      .toEqual(viewportControls.map(() => ({
+        switchX: first!.switchX,
+        switchWidth: first!.switchWidth,
+        controlX: first!.controlX,
+        controlWidth: first!.controlWidth,
+      })));
+  }
+
+  await codexSwitch.click();
+  await assistantSwitch.click();
+  await expect(codexSwitch).toBeChecked();
+  await expect(assistantSwitch).not.toBeChecked();
+  expect(await measure()).toEqual(pending);
+  expect(await measureControls()).toEqual(readyControls);
+});
+
 test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {
   await enroll(page, runtime);
   let releaseUsage!: () => void;

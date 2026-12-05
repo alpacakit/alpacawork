@@ -27,7 +27,7 @@ type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
 const agentList = "m-0 -mt-3 list-none divide-y divide-line p-0";
 const agentRow = "grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3";
 const switchLabel = "inline-flex min-h-8 items-center gap-2.5 text-sm narrow:flex-col-reverse narrow:gap-1";
-const switchState = "min-w-[3em] text-right narrow:min-w-0 narrow:text-xs";
+const switchState = "grid min-w-[3em] whitespace-nowrap text-right narrow:min-w-0 narrow:text-center narrow:text-xs";
 const signInButton = "min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start";
 const nextButton = "min-h-11 px-6 narrow:w-full";
 const loadingButton = "pointer-events-none border-transparent bg-placeholder text-transparent";
@@ -210,6 +210,17 @@ function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string
   </span>;
 }
 
+function AgentSwitchState({ on, pending }: { on: boolean; pending: boolean }) {
+  const { t } = useTranslation("setup");
+  // Keep both labels in the same cell with their own weights so checking, on and off reserve one width.
+  return <span aria-hidden className={switchState}>
+    <span data-setup-agent-switch-state={!pending && on ? "" : undefined}
+      className={cn("col-start-1 row-start-1 font-semibold", pending || !on ? "invisible" : "text-ink")}>{t("agents.on")}</span>
+    <span data-setup-agent-switch-state={!pending && !on ? "" : undefined}
+      className={cn("col-start-1 row-start-1", pending || on ? "invisible" : "text-soft")}>{t("agents.off")}</span>
+  </span>;
+}
+
 function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
   row: StartAgent; on: boolean; pending: boolean; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; rechecking: boolean;
 }) {
@@ -223,13 +234,13 @@ function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
     <span aria-hidden className="grid size-10 place-items-center rounded-md bg-hover">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>
     <AgentRowSummary row={row} name={name} pending={pending} />
-    {/* Keep the status text's width when a switch is likely to appear. */}
+    {/* Keep the control column's width when a switch is likely to appear. */}
     {pending && (ready || row.status === "checking") && <span aria-hidden className={cn(switchLabel, "invisible")}>
-      <span className={switchState}>{t("agents.off")}</span>
+      <AgentSwitchState on={on} pending />
       <span className="h-5.5 w-9.5 shrink-0" />
     </span>}
     {!pending && ready && <label className={cn(switchLabel, "cursor-pointer")}>
-      <span aria-hidden data-setup-agent-switch-state className={cn(switchState, on ? "font-semibold text-ink" : "text-soft")}>{t(on ? "agents.on" : "agents.off")}</span>
+      <AgentSwitchState on={on} pending={false} />
       <Switch checked={on} onCheckedChange={onChange} aria-label={name} />
     </label>}
     {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn(signInButton, pending && "invisible")}
