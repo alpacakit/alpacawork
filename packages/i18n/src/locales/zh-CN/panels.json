@@ -476,7 +476,7 @@
       "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。仅对此浏览器生效。"
     },
     "scope": {
-      "server": "适用于使用此服务器的所有人。"
+      "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
     },
     "server": {
       "advanced": "高级选项",
@@ -522,6 +522,9 @@
         "range": "请填写 {{min}} 到 {{max}} 之间的整数"
       },
       "readError": "无法读取 config.yaml。请手动修正。",
+      "checkSave": "确认保存结果",
+      "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
+      "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
       "reload": "加载最新内容",
       "runMinutesHint": "0 表示不限 · 默认 {{value}}",
       "save": "保存",

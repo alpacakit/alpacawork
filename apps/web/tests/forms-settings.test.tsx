@@ -196,12 +196,12 @@ test("loading server settings again leaves changes typed while the read was pend
   await waitFor(() => expect(parallel().value).toBe("6"));
 });
 
-test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and cannot resend until reopened", async (status) => {
+test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and offers a check before another save", async (status) => {
   const fetcher = serverFetch([status ? refusal(status) : new TypeError("No answer")]);
   await openServer();
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
-  await shown().findByText(/Check whether the change was saved/);
+  await shown().findByRole("button", { name: "Check save result" });
   expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "server-settings", null)]?.status).toBe("unconfirmed");
   expect(save().disabled).toBe(true);
   expect(parallel().value).toBe("3");
@@ -295,7 +295,8 @@ test('loading latest after a lost server save preserves an actual restore refusa
   const key = intentKey('/fixture', 'server-settings', null);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
   const original = useWriteIntentStore.getState().entries[key]!;
-  fireEvent.click(screen.getAllByRole('button', { name: 'Load the latest' })[0]!);
+  expect(screen.queryByRole("button", { name: "Load the latest" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('refused'));
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ operationId: original.operationId, payload: original.payload, failure: { code: 'restore_changed' } });
@@ -310,7 +311,7 @@ test('loading latest after a lost server save preserves an actual restore refusa
   expect(headers[2]!.get('X-Alpacawork-Op-Id')).not.toBe(original.operationId);
 });
 
-test('a server form check refused by storage keeps its input and original attempt and removes both ineffective reread entrances', async () => {
+test('a server form check refused by storage keeps its input and original attempt and removes the unavailable check', async () => {
   const fetcher = serverFetch([refusal(503)]);
   await openServer(); fireEvent.change(parallel(), { target: { value: '3' } }); fireEvent.click(save());
   const key = intentKey('/fixture', 'server-settings', null);
@@ -318,8 +319,8 @@ test('a server form check refused by storage keeps its input and original attemp
   const original = useWriteIntentStore.getState().entries[key]!;
   const bytes = sessionStorage.getItem('alpacawork-write-intents-v5');
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('synthetic full storage'); });
-  fireEvent.click(screen.getAllByRole('button', { name: 'Load the latest' })[0]!);
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Load the latest' })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Check save result' })).toBeNull());
   expect(saveCalls(fetcher)).toHaveLength(1); expect(useWriteIntentStore.getState().entries[key]).toBe(original);
   expect(sessionStorage.getItem('alpacawork-write-intents-v5')).toBe(bytes); expect(parallel().value).toBe('3');
 });

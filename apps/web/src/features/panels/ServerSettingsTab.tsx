@@ -26,8 +26,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useAgentStatus, useSaveServerSettings, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
-import { FormError, SubmitButton, useServerForm, type ServerForm } from "@/features/forms/server-form";
-import { SaveUnconfirmed } from "./SaveUnconfirmed";
+import { SubmitButton, useServerForm, type ServerForm } from "@/features/forms/server-form";
+import { SettingsSaveError } from "./SettingsSaveError";
 import { serverDraftActions } from "./server-draft-actions";
 import { WorkspaceFolderLine } from "./WorkspaceFolderLine";
 import { YamlTab } from "./YamlTab";
@@ -245,13 +245,15 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
 
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
   const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
-  const status = isSubmitting ? t("settings.personal.saving") : !isDirty ? t("settings.status.saved") : changed.length
+  let status = "";
+  if (isSubmitting) status = t("settings.personal.saving");
+  else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
+  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
   const hasIssues = errors.root?.server || unconfirmed || STACK_FIELDS.some(field => errors[field]);
   return <div data-settings-foot className="flex-none">
     <SettingsActions status={status} issues={hasIssues && <>
-      <FormError form={form} onReread={unproven ? undefined : reload} rereadLabel={t("settings.server.reload")} disabled={!actions.reread} />
-      {unconfirmed && <SaveUnconfirmed unproven={unproven} onReread={() => void reload()} disabled={!actions.reread} />}
+      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={unproven} disabled={!actions.reread} />
       {STACK_FIELDS.map(field => errors[field] && <FieldError key={field} data-ai-stack-refused={stackKind(field)} className="mt-type-close">
         {t('agentSettings.aiStack.saveRefused', { list: t(stackTitleKey(stackKind(field))) })}{' '}
         <Button type="button" variant="ref" onClick={() => showStack(field)}>{t('agentSettings.aiStack.showRow')}</Button></FieldError>)}

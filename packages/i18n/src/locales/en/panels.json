@@ -483,7 +483,7 @@
       "howItWorksHelp": "Shows a button at the top of the screen that explains who does what. Applies to this browser only."
     },
     "scope": {
-      "server": "Applies to everyone using this server."
+      "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
@@ -529,6 +529,9 @@
         "range": "Use a whole number from {{min}} to {{max}}"
       },
       "readError": "Cannot read config.yaml. Fix it by hand.",
+      "checkSave": "Check save result",
+      "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
+      "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
       "reload": "Load the latest",
       "runMinutesHint": "0 means no limit · default {{value}}",
       "save": "Save",

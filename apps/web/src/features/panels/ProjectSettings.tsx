@@ -20,8 +20,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
-import { FormError, SubmitButton } from "@/features/forms/server-form";
-import { SaveUnconfirmed } from "./SaveUnconfirmed";
+import { SubmitButton } from "@/features/forms/server-form";
+import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { draftValues, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
@@ -41,6 +41,10 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
+  let status = "";
+  if (isSubmitting) status = t("settings.personal.saving");
+  else if (!unconfirmed && dirty) status = t("settings.status.dirty");
+  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
   const discard = () => form.reset(undefined, { keepErrors: form.blocked });
   useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
@@ -85,11 +89,9 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         onArchived={onArchived} />
     </div>
     {actions && createPortal(<div data-project-save>
-      <SettingsActions status={isSubmitting ? t("settings.personal.saving") : dirty ? t("settings.status.dirty") : t("settings.status.saved")}
-        issues={(errors.root?.server || unconfirmed) && <>
-          <FormError form={form} onReread={unproven ? undefined : reread} rereadLabel={t("settings.server.reload")} disabled={isSubmitting || pending} />
-          {unconfirmed && <SaveUnconfirmed unproven={unproven} onReread={() => void reread()} disabled={isSubmitting || pending} />}
-        </>}>
+      <SettingsActions status={status}
+        issues={(errors.root?.server || unconfirmed) &&
+          <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
         <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
           label={t("settings.server.save")} onClick={() => void form.save()} />

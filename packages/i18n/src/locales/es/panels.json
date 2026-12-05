@@ -490,7 +490,7 @@
       "howItWorksHelp": "Muestra arriba un botón que explica quién hace qué. Solo se aplica a este navegador."
     },
     "scope": {
-      "server": "Se aplica a todos los que usan este servidor."
+      "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
     },
     "server": {
       "advanced": "Opciones avanzadas",
@@ -536,6 +536,9 @@
         "range": "Usa un número entero entre {{min}} y {{max}}"
       },
       "readError": "No se puede leer config.yaml. Corrígelo a mano.",
+      "checkSave": "Comprobar el guardado",
+      "saveUnconfirmed": "No se pudo confirmar el guardado. Al comprobarlo, se guardarán los mismos cambios si aún no se han aplicado.",
+      "saveUnproven": "No se pudo comprobar el guardado. Copia el texto que necesites antes de cerrar esta configuración.",
       "reload": "Cargar lo más reciente",
       "runMinutesHint": "0 significa sin límite · predeterminado {{value}}",
       "save": "Guardar",

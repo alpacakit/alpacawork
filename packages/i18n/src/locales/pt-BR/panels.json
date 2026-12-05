@@ -490,7 +490,7 @@
       "howItWorksHelp": "Mostra no topo da tela um botão que explica quem faz o quê. Vale só para este navegador."
     },
     "scope": {
-      "server": "Vale para todos que usam este servidor."
+      "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
     },
     "server": {
       "advanced": "Opções avançadas",
@@ -536,6 +536,9 @@
         "range": "Use um número inteiro de {{min}} a {{max}}"
       },
       "readError": "Não foi possível ler o config.yaml. Corrija-o manualmente.",
+      "checkSave": "Verificar o salvamento",
+      "saveUnconfirmed": "Não foi possível confirmar o salvamento. Ao verificar, as mesmas alterações serão salvas se ainda não tiverem sido aplicadas.",
+      "saveUnproven": "Não foi possível verificar o salvamento. Copie o texto de que precisar antes de fechar estas configurações.",
       "reload": "Carregar dados atuais",
       "runMinutesHint": "0 significa sem limite · padrão {{value}}",
       "save": "Salvar",

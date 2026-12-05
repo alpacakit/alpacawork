@@ -209,7 +209,7 @@ test("an unconfirmed save is checked by sending the same operation again", async
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
   fireEvent.click(save());
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "project-settings", PROJECT_TASK)]?.status).toBe("unconfirmed"));
-  fireEvent.click(screen.getAllByRole("button", { name: "Load the latest" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
   const posts = updateCalls(fetcher);
   expect((posts[0]![1] as RequestInit).body).toBe((posts[1]![1] as RequestInit).body);
@@ -331,7 +331,7 @@ test("confirming a location save whose answer was lost keeps the Task's fields t
   // The Task's fields wait while the location is unknown: nothing of them was sent.
   expect(updateCalls(fetcher)).toHaveLength(1);
   expect(updateBody(fetcher)).not.toHaveProperty("title");
-  fireEvent.click(screen.getAllByRole("button", { name: "Load the latest" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "project-location", PROJECT_TASK)]).toBeUndefined());
   expect(updateCalls(fetcher)).toHaveLength(2);
   expect(updateBody(fetcher, 1)).toEqual(updateBody(fetcher, 0));
@@ -386,7 +386,7 @@ test("a resent save that is refused reads the latest instead of keeping the draf
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe("unconfirmed"));
   latest = true;
   receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), goal("# Other\n", LATEST)] })), rev: 2 });
-  fireEvent.click(screen.getAllByRole("button", { name: "Load the latest" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]).toBeUndefined());
   await waitFor(() => expect(body().value).toBe("# Other"));
@@ -403,7 +403,7 @@ test("confirming a lost Task save keeps the refused location as typed, and its n
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe("unconfirmed"));
   expect(updateCalls(fetcher)).toHaveLength(2);
   expect(body().matches(":disabled")).toBe(true);
-  fireEvent.click(screen.getAllByRole("button", { name: "Load the latest" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]).toBeUndefined());
   expect(body().value).toBe("# New\n");
   expect((document.getElementById("project-location") as HTMLInputElement).value).toBe("/work/app");
@@ -446,7 +446,7 @@ test("the settings start from a read made as they open, not a view kept from bef
   expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Renamed again", expectedTaskHash: SAVED_1 });
 });
 
-test.each(['project-settings', 'project-location'] as const)('Load latest retains a %s restore refusal and input rather than consuming it as a successful read', async operation => {
+test.each(['project-settings', 'project-location'] as const)('checking the save retains a %s restore refusal and input rather than consuming it as a successful read', async operation => {
   const fetcher = serve([refusal(503), problemResponse('restore_changed'), written(goal('# My goal\n', SAVED_1))]);
   await openProject();
   const field = operation === 'project-settings' ? body() : document.getElementById('project-location') as HTMLInputElement;
@@ -455,7 +455,7 @@ test.each(['project-settings', 'project-location'] as const)('Load latest retain
   const key = intentKey('/fixture', operation, PROJECT_TASK);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
   const original = useWriteIntentStore.getState().entries[key]!;
-  fireEvent.click(screen.getAllByRole('button', { name: 'Load the latest' })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('refused'));
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ operationId: original.operationId, payload: original.payload, failure: { code: 'restore_changed' } });

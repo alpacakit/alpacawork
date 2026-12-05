@@ -184,7 +184,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
   const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
-    <FieldHint className="mb-6">{t('settings.personal.autoSave')} {t('settings.scope.server')}</FieldHint>
+    <FieldHint className="mb-6">{t('settings.scope.server')}</FieldHint>
     <div className="border-b border-line">
       <PersonalReadState />
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />
