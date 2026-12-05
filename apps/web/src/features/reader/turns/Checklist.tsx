@@ -10,7 +10,7 @@ import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { resultRuns, standingAt, useChecklistRead } from "./turn-checks";
+import { resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -127,11 +127,10 @@ const madeMarked = (list: TaskChecklistView) =>
 function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { senders: Senders; tagged: boolean; inWell: boolean }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
-  // Its log leads with what set its mark (now, or when the record ended); what came after it and what came before it
-  // wait under it, each folded and newest first.
-  const lead = standingAt(item, at) ?? item.events.at(-1);
-  const cut = lead ? item.events.indexOf(lead) : -1;
-  const later = item.events.slice(cut + 1).reverse(), earlier = item.events.slice(0, Math.max(cut, 0)).reverse();
+  // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked.
+  const [picked, pick] = useState<number | null>(null);
+  const all = tries(item);
+  const lead = all.find(each => each.event.seq === picked)?.event ?? standingAt(item, at) ?? item.events.at(-1);
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
@@ -148,45 +147,88 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
         <Runs item={item} at={at} /></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
-        line's and ends before the next line starts. Each part is named above what it says: first what set its mark, the
-        rest of its log folded under that; then what it asks and where it comes from. */}
+        line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
+        result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
     <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {lead && <Part label={t("turns.checklist.log")}>
-        {/* The times make a column of their own, one width in the lead and in the parts folded under it, so each result
-            and its words start at one edge; a time with its date folds within the column rather than narrowing every line beside it. */}
-        <ol className={LOG}><Sent event={lead} senders={senders} /></ol>
-        <LogFold events={later} words="turns.checklist.later" senders={senders} />
-        <LogFold events={earlier} words="turns.checklist.earlier" senders={senders} /></Part>}
+      {lead && <Said event={lead} n={all.find(each => each.event === lead)?.n} senders={senders} />}
+      <Tries all={all} at={at} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
-      {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
-      {/* A check that follows a global one is checked its global way, and this project's own way under it, in one part. */}
-      <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${item.how}`)}</p>
-        {global && item.howText && <p className="m-0 whitespace-pre-wrap text-ink">{t("turns.checklist.howHere", { how: item.howText })}</p>}
-        {global && item.command && <>{!item.howText && <p className="m-0 text-ink">{t("turns.checklist.howHereCommand")}</p>}
-          <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{item.command}</code></>}</Part>
-      {/* Where the check comes from, before its record runs long: a reused one by its number, opening it in the list of
-          checks, or what this task's own was made from. */}
-      <Part label={t("turns.checklist.sourceLabel")}>
-        {reused && scope
-          ? <p className="m-0"><button type="button" onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
-              className="-mx-1 rounded-sm px-1 text-left text-ink underline underline-offset-2 hover:bg-hover narrow:-my-2.5 narrow:py-2.5">{sourceWords(item.source, t)}</button></p>
-          : <p className="m-0 text-ink">{sourceWords(item.source, t)}</p>}
-        {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <p className="m-0 text-soft">{t("turns.checklist.follows", { check: global })}</p>}</Part>
-      {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}
+      {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
+        {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
+        {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}</div>}
+      {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+        {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
+        <dt className="text-soft">{t("turns.checklist.howLabel")}</dt>
+        <dd className="m-0 flex min-w-0 flex-col text-ink"><span>{t(`turns.checklist.how.${item.how}`)}</span>
+          {global && item.howText && <span className="whitespace-pre-wrap">{t("turns.checklist.howHere", { how: item.howText })}</span>}
+          {global && item.command && <>{!item.howText && <span>{t("turns.checklist.howHereCommand")}</span>}
+            <code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
+        {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
+        <dt className="text-soft">{t("turns.checklist.sourceLabel")}</dt>
+        <dd className="m-0 flex min-w-0 flex-col items-start text-ink">
+          {reused && scope
+            ? <button type="button" onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
+                className="-mx-1 rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3 narrow:py-3">{sourceWords(item.source, t)}</button>
+            : <span>{sourceWords(item.source, t)}</span>}
+          {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
+      </dl>
     </div></DisclosureBody></li>;
 }
-/** Part of a check's log, folded under what set its mark: what came after it, or before it, newest first. */
-function LogFold({ events, words, senders }: { events: Event[]; words: "turns.checklist.later" | "turns.checklist.earlier"; senders: Senders }) {
-  const { t } = useTurnWords();
-  const [open, setOpen] = useState(false);
-  if (!events.length) return null;
-  return <div><button type="button" data-log-fold={words.slice("turns.checklist.".length)} aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }}
-    className="group/row -mx-1 flex min-h-7 items-center gap-1 rounded-sm px-1 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
-    {t(words, { n: events.length })}<DisclosureChevron open={open} /></button>
-    <DisclosureBody open={open}><ol className={`${LOG} pt-1`}>{events.map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></DisclosureBody></div>;
+
+/** An event's colour where it is named: a result in its state's, what was done to the item itself plain. */
+const SAID = { ok: "text-done", ng: "text-(--sent-back)" } as const;
+/** The rule beside what was said: the colour of the result it is. */
+const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
+
+/**
+ * What a check's opened part leads with: one event, whole. A result is named by which of the item's checks it was ("NG
+ * on check 3"), then when and who sent it; what was done to the item itself (added, reopened, set aside) by what it was.
+ */
+function Said({ event, n, senders }: { event: Event; n: number | undefined; senders: Senders }) {
+  const { t, clock } = useTurnWords();
+  const who = useSender(event.run, senders);
+  const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
+  const detail = sent?.detail;
+  const trial = detail?.trial;
+  const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
+  return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-3 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
+    <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+      <span className={sent ? `font-semibold ${SAID[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
+      <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
+      {who && <span className="text-xs text-soft">{who}</span>}
+      {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
+      {event.uncounted && <span className="text-xs text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</p>
+    {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
+      <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
+      <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
+      <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
+    {detail && !trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
+    {detail?.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
+  </div>;
 }
-/** On a phone the times take a line of their own over each result, so what was said keeps the width it needs. */
-const LOG = "m-0 grid list-none grid-cols-[--spacing(18)_minmax(0,1fr)] gap-x-3 gap-y-2 p-0 narrow:grid-cols-1 narrow:gap-y-3";
+
+/**
+ * Every result a check had, oldest first, as a row of marks, "1 NG · 2 NG | 3 NG · 4 OK", a rule where it was reopened to
+ * check a new version. The one read above is filled; pressing another reads it there. In a record, the results that came
+ * after it are drawn dashed. One result alone is what the part leads with already.
+ */
+function Tries({ all, at, shown, pick }: { all: Try[]; at?: string; shown: Event | undefined; pick: (seq: number) => void }) {
+  const { t } = useTurnWords();
+  if (all.length < 2) return null;
+  const until = at === undefined ? Infinity : Date.parse(at);
+  return <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex list-none flex-wrap items-center gap-2 p-0">
+    {all.map(({ event, n, round }, index) => {
+      const chosen = event === shown, after = Date.parse(event.at) > until;
+      const what = t(`turns.checklist.status.${event.kind}`);
+      return <li key={event.seq} className="flex items-center gap-2">
+        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden className="mx-1 h-5 w-px bg-soft/60" />}
+        <button type="button" aria-pressed={chosen} aria-label={`${t("turns.checklist.nth", { n, what })}${after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
+          title={after ? t("turns.checklist.afterThis") : undefined} onClick={() => pick(event.seq)}
+          className={`relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-8 ${after ? "border-dashed" : ""} ${chosen ? `${event.kind === "ok" ? "border-done bg-done" : "border-(--sent-back) bg-(--sent-back)"} text-raised` : `${SAID_RULE[event.kind]} ${SAID[event.kind]} hover:bg-hover`}`}>
+          <span>{n}</span><span>{what}</span></button></li>;
+    })}</ol>;
+}
 
 /** The last results a check's line shows; what came before them is in its log. */
 const SHOWN_RUNS = 3;
@@ -238,34 +280,6 @@ function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
 /** The global check an item follows: the one its project check follows, or the check itself when it was taken from the global list. */
 export const globalCheck = (source: Item["source"]) =>
   source.kind !== "catalog" ? undefined : source.global?.check ?? (source.project === null ? source.check : undefined);
-
-/** One event of an item: when, who sent it, what it said, and for a test the run it was. One that did not count is shown so. */
-function Sent({ event, senders }: { event: Event; senders: Senders }) {
-  const { t, clock } = useTurnWords();
-  const who = useSender(event.run, senders);
-  const sent = event.kind === "ok" || event.kind === "ng";
-  const what = sent ? t(`turns.checklist.status.${event.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  // A result stands out in its state's colour; what was done to the item itself (added, reopened, set aside) reads as plain words.
-  const tone = event.uncounted ? "text-soft" : event.kind === "ok" ? "font-semibold text-done" : event.kind === "ng" ? "font-semibold text-(--sent-back)" : "text-soft";
-  const detail = sent ? event.detail : undefined;
-  const trial = detail?.trial;
-  const said = detail && !trial && detail.exitCode !== undefined;
-  return <li className="col-span-2 grid grid-cols-subgrid narrow:col-span-1 narrow:flex narrow:flex-col">
-    <span className="tabular-nums text-soft">{clock(event.at)}</span>
-    <div className="flex min-w-0 flex-col">
-      <span className="flex flex-wrap items-baseline gap-x-2"><span className={`${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
-        {who && <span className="text-soft">{who}</span>}
-        {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
-        {event.uncounted && <span className="text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</span>
-      {trial && <span className="flex flex-wrap gap-x-2 text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
-        <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
-        <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
-        <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
-      {said && <span className="text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</span>}
-      {detail?.note && <span className="mt-0.5 whitespace-pre-wrap text-ink">{detail.note}</span>}
-    </div>
-  </li>;
-}
 
 /** Words a shell reads as its own syntax where a command starts, so typed bare there they would not run as the test did. */
 const RESERVED = new Set(["!", "[[", "]]", "{", "}", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while"]);

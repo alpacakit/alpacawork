@@ -61,17 +61,30 @@ export function turnChecks(list: TaskChecklistView, from: string, to: string): T
   return found.ok.length + found.ng.length + found.unchecked.length + found.kept.length ? found : null;
 }
 
+/**
+ * One result that counted on an item: which it was (`n`, from 1, as the item's checks came), and which round of checking
+ * it came in (a reopen starts the next one, so each new version is checked again).
+ */
+export type Try = { event: Sent; n: number; round: number };
+/** Every result that counted on an item, oldest first. One the server did not count changed nothing and is not among them. */
+export function tries(item: Item): Try[] {
+  const found: Try[] = [];
+  let round = 0;
+  for (const event of item.events) {
+    if (event.uncounted) continue;
+    if (event.kind === "reopened") round++;
+    else if (event.kind === "ok" || event.kind === "ng") found.push({ event, n: found.length + 1, round });
+  }
+  return found;
+}
+
 /** One result sent to an item, and how many times in a row: "NG ×2". */
 export type Run = { kind: Sent["kind"]; n: number };
-/**
- * The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK
- * is NG ×2 then OK. One the server did not count changed nothing and is not among them.
- */
+/** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
 export function resultRuns(item: Item, at?: string): Run[] {
   const until = at === undefined ? Infinity : Date.parse(at), runs: Run[] = [];
-  for (const event of item.events) {
+  for (const { event } of tries(item)) {
     if (Date.parse(event.at) > until) break;
-    if (event.uncounted || event.kind !== "ok" && event.kind !== "ng") continue;
     const last = runs.at(-1);
     if (last?.kind === event.kind) last.n++;
     else runs.push({ kind: event.kind, n: 1 });

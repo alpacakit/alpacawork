@@ -120,35 +120,42 @@ test("a record whose request added no check says so, and opens straight to every
   expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "kept"]]);
 });
 
-test("a check in a record opens to what set its mark then, what came after and before it folded apart", async () => {
+const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
+const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
+
+test("a check in a record opens to the result that set its mark then, and every result can be read in its place", async () => {
   const list = { summary: summary([fixed]), senders: {}, groups: [group("Screen", [fixed])] };
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   (container.querySelector("[data-turn-check-fold] > button") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelector("[data-turn-check-fold] ul ul > li > button")).not.toBeNull());
   const row = container.querySelector("[data-turn-check-fold] ul ul > li > button") as HTMLButtonElement;
   row.click();
-  const log = () => [...row.parentElement!.querySelectorAll("ol > li")].map(each => each.textContent!.match(/said at (\S+)/)?.[1] ?? "added");
-  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:10:00Z"]));
-  const later = row.parentElement!.querySelector("[data-log-fold=later]") as HTMLButtonElement;
-  expect(later.textContent).toBe("turns.checklist.later 1");
-  later.click();
-  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:10:00Z", "2026-12-04T11:30:00Z"]));
-  expect(row.parentElement!.querySelector("[data-log-fold=earlier]")!.textContent).toBe("turns.checklist.earlier 1");
+  await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
+  expect(said(row)).toContain("turns.checklist.nth 1");
+  const marks = tryMarks(row);
+  expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  // The result that came after the request is there, told apart as after it.
+  expect(marks[1]!.getAttribute("aria-label")).toContain("turns.checklist.afterThis");
+  marks[1]!.click();
+  await waitFor(() => expect(said(row)).toContain("ok said at 2026-12-04T11:30:00Z"));
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
 });
 
-test("a check opens to the last thing said of it, what came before folded under it", async () => {
-  const list = { summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] };
+test("a check opens to the last thing said of it, numbered among its results, each earlier one a press away", async () => {
+  const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);
   const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
-  const row = container.querySelector("li li button") as HTMLButtonElement;
-  expect(row.querySelector("[data-check-runs]")).not.toBeNull();
-  row.click();
-  const log = () => [...row.parentElement!.querySelectorAll("ol > li")].map(each => each.textContent!.match(/said at (\S+)/)?.[1] ?? "added");
-  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:40:00Z"]));
-  expect(row.parentElement!.querySelector("[data-log-fold=later]")).toBeNull();
-  const earlier = row.parentElement!.querySelector("[data-log-fold=earlier]") as HTMLButtonElement;
-  expect(earlier.textContent).toBe("turns.checklist.earlier 3");
-  earlier.click();
-  await waitFor(() => expect(log()).toEqual(["2026-12-04T10:40:00Z", "2026-12-04T10:10:00Z", "2026-12-04T10:05:00Z", "added"]));
+  const [row, single] = [...container.querySelectorAll("li li > button")] as HTMLButtonElement[];
+  expect(row!.querySelector("[data-check-runs]")).not.toBeNull();
+  row!.click();
+  await waitFor(() => expect(said(row!)).toContain("ok said at 2026-12-04T10:40:00Z"));
+  expect(said(row!)).toContain("turns.checklist.nth 3");
+  expect(tryMarks(row!).map(mark => mark.textContent)).toEqual(["1turns.checklist.status.ng", "2turns.checklist.status.ng", "3turns.checklist.status.ok"]);
+  tryMarks(row!)[0]!.click();
+  await waitFor(() => expect(said(row!)).toContain("ng said at 2026-12-04T10:05:00Z"));
+  // One result alone is what the part leads with already: no row of results.
+  single!.click();
+  await waitFor(() => expect(said(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
+  expect(tryMarks(single!)).toEqual([]);
 });

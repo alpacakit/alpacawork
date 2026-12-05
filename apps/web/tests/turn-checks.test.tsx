@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskChecklistView } from "@alpacawork/contract";
-import { resultRuns, standingAt, turnChecks } from "@/features/reader/turns/turn-checks";
+import { resultRuns, standingAt, tries, turnChecks } from "@/features/reader/turns/turn-checks";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -60,6 +60,13 @@ test("an item's results come as runs of one result, up to a time, without those 
     sent("ok", "2026-12-04T10:20:00Z", "earlier"), reopened("2026-12-04T10:25:00Z"), sent("ok", "2026-12-04T10:40:00Z"), sent("ng", "2026-12-04T11:30:00Z")]);
   expect(resultRuns(retried, to)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }]);
   expect(resultRuns(retried)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }, { kind: "ng", n: 1 }]);
+});
+
+test("an item's results are numbered as they came, in the round of checking each came in, without those that did not count", () => {
+  const retried = item("retried", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:05:00Z"), sent("ok", "2026-12-04T10:20:00Z", "earlier"),
+    reopened("2026-12-04T10:25:00Z"), sent("ng", "2026-12-04T10:30:00Z"), sent("ok", "2026-12-04T10:40:00Z")]);
+  expect(tries(retried).map(({ event, n, round }) => [event.at, n, round])).toEqual([
+    ["2026-12-04T10:05:00Z", 1, 0], ["2026-12-04T10:30:00Z", 2, 1], ["2026-12-04T10:40:00Z", 3, 1]]);
 });
 
 test("times are compared as times, whatever their offset and fraction", () => {
