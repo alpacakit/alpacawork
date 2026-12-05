@@ -3,7 +3,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
-import { isRunEnded, isRunStopped } from '@alpacawork/contract/run';
+import { isRunEnded, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runFailureKind } from '@alpacawork/contract/run-failure';
 import { runErrorCause } from '../runs/error-cause.js';
@@ -563,7 +563,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const logReport = role === 'child';
     const head = run && (logReport ? log?.title : resultHeadOf(run));
     const failure = ending?.kind === 'failed' ? { reason: ending.reason } : null;
-    const receivedAt = log?.at ?? (!logReport && run?.state === 'succeeded' ? run.ended_at ?? undefined : undefined);
+    const receivedAt = log?.at ?? (!logReport && run ? runReplyAt(run.state, run.ended_at) ?? undefined : undefined);
     const hasReply = run && (failure || receivedAt);
     const decisions = own ? [] : runDecisions(index, run);
     if (run && !requests.length && !hasReply && !ending && !conversation.length && !decisions.length) {

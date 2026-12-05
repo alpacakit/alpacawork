@@ -201,13 +201,26 @@ for (const width of [1440, 390]) {
     const arrival = await watchUpdate('member starts working', async () => {
       await scene.start(memberRun);
       await expect(member).toBeVisible();
+      await expect(member).toContainText('Help');
     });
     expect(arrival.at(-1)! - arrival[0]!).toBeGreaterThan(1);
     expect(between(arrival), 'the exchanges move through intermediate positions when a member joins').toBeGreaterThan(0);
 
-    await watchUpdate('member finishes working', async () => {
-      await scene.end(memberRun);
-      await expect(member).toHaveCount(0);
+    let releaseDetails!: () => void;
+    const waitForDetails = new Promise<void>(resolve => { releaseDetails = resolve; });
+    const reply = 'The work is complete.';
+    // The roster can learn the Run ended before the separate turn read delivers the report words.
+    await page.route('**/task/turns?*', async route => { await waitForDetails; await route.continue(); });
+    const departure = await watchUpdate('member finishes working', async () => {
+      try {
+        await scene.end(memberRun, reply);
+        await expect(member).toHaveCount(0);
+        await settleMotion(page, row, true);
+      } finally { releaseDetails(); }
+      await expect(row.getByText(reply, { exact: true })).toBeVisible();
     });
+    expect(departure[0]! - departure.at(-1)!).toBeGreaterThan(1);
+    expect(Math.min(...departure), 'the exchanges do not move past their settled position in the shrinking card')
+      .toBeGreaterThanOrEqual(departure.at(-1)! - 1);
   });
 }

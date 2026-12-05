@@ -70,7 +70,7 @@ import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, 
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
-import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
@@ -1321,7 +1321,7 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
   // Runtime activity updates do not change the set, so memoized History tags only redraw when their names change.
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey, t]);
-  const view = { runs, work, unfolded, unfold };
+  const view = { runs, knownRuns: people.runs, work, unfolded, unfold };
   return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
     <TaskPeople.Provider value={status}><WorkingView.Provider value={view}><AgentNames.Provider value={agentNames}>
       {children}
@@ -1343,11 +1343,6 @@ function WorkingRow({ task, turn, asks, onFollow }: { task: TaskDetail; turn: Tu
   return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} asks={asks} onFollow={onFollow} /> : null;
 }
 
-/** A section that grows in place as the working card's contents change. */
-function WorkingSection({ children }: { children: ReactNode }) {
-  return <div data-motion-content className="flow-root overflow-clip"><div className="flow-root">{children}</div></div>;
-}
-
 /**
  * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
  * handed it on, at the top of the turn; the way to the whole work is then its details.
@@ -1356,8 +1351,8 @@ function WorkingSection({ children }: { children: ReactNode }) {
 function WorkingCard({ task, turn, asks, onFollow, inTurn = false }: { task: TaskDetail; turn: TurnWorkProps | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
   inTurn?: boolean }) {
   const { t } = useTranslation("reader");
-  const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
-  const live = useLiveTurn(turn, runs, work);
+  const { runs, knownRuns, work, unfolded, unfold } = useContext(WorkingView)!;
+  const live = useLiveTurn(turn, runs, knownRuns, work);
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, lead = runs[0];
   // The turn's first words of yours, or else whatever asked for it.

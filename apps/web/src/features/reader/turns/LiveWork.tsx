@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
+import { runReplyAt } from "@alpacawork/contract/run";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
@@ -21,6 +22,17 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
+type ReplyLine = { at: string; words: string | null };
+type DonePart = Part & ReplyLine;
+
+/** A member's Run can finish before the separate turn read brings the words of its reply. */
+function replyLine(job: TurnJob, seat: TurnSeat, runs: ReadonlyMap<string, ControlRunDTO>): ReplyLine | null {
+  if (job.report?.receivedAt) return { at: job.report.receivedAt, words: job.report.words };
+  if (seat.role !== "member") return null;
+  const id = job.runs.at(-1), run = id ? runs.get(id) : undefined;
+  const at = run && runReplyAt(run.state, run.endedAt);
+  return at ? { at, words: null } : null;
+}
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
 const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
@@ -28,14 +40,14 @@ const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work =
 export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
+export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], knownRuns: ReadonlyMap<string, ControlRunDTO>, below: readonly ChildWork[]) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;
-  // What they are at changes every few seconds; who is at work does not, and only that decides the parts.
+  // The current work and the replies that are already known decide who appears in each section.
   const whoNow = runs.map(run => `${run.id} ${run.placementId}`).join("\n"), belowNow = below.map(each => each.id).join("\n");
   const parts = useMemo(() => {
-    const now = new Map<string, Part>(), done: (Part & { at: string; words: string })[] = [];
+    const now = new Map<string, Part>(), done: DonePart[] = [];
     if (!work) return { now, done, any: false };
     const runOf = new Map(whoNow ? whoNow.split("\n").map(line => { const [id, placement] = line.split(" "); return [personKey(placement!), id!] as const; }) : []), tasksNow = new Set(belowNow.split("\n"));
     const held = new Map<string, TurnJob[]>(), seats = new Map(work.seats.map(seat => [seat.key, seat]));
@@ -52,12 +64,16 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
       const part: Part = { ...of, outcome: seatOutcome(partWork(work, of), of.seat.key) }, run = runOf.get(key);
       if (run) { now.set(run, part); continue; }
       // Done is said at the last report that came in: a Run that then ended in an error says that in its tally, not as a report.
-      const report = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1)?.report;
-      if (report) done.push({ ...part, at: report.receivedAt!, words: report.words });
+      let latest: ReplyLine | null = null;
+      for (const job of jobs) {
+        const reply = replyLine(job, seats.get(job.seat)!, knownRuns);
+        if (reply && (!latest || reply.at >= latest.at)) latest = reply;
+      }
+      if (latest) done.push({ ...part, ...latest });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
-  }, [work, whoNow, belowNow, records]);
+  }, [work, whoNow, belowNow, knownRuns, records]);
   // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them. A person
   // opens to their own words and steps; what was handed to and from them is read in the turn's work (LiveFlow), the one
   // place every hand-over of the turn stands, so no person has a part of it of their own.
@@ -125,6 +141,11 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   </div>;
 }
 
+/** The working card's sections share the same motion when people move between them. */
+export function WorkingSection({ children }: { children: ReactNode }) {
+  return <div data-motion-content className="flow-root overflow-clip"><div className="flow-root">{children}</div></div>;
+}
+
 /** Those who are done in this turn: whatever of it is not going on now. */
 export function LiveRest({ live }: { live: LiveTurn }) {
   const { t } = useTurnWords();
@@ -137,19 +158,19 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   useRowsMove(list, keys);
   if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
-  return <div className="overflow-clip text-xs">
-    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
+  return <WorkingSection>
+    <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
       <DoneRow part={each} open={people.has(each.key)} toggle={toggle} onFollow={turn.onFollow} /></li>)}
       {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={() => setMore(!more)}>
-        {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul></DisclosureBody>
-  </div>;
+        {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
+  </WorkingSection>;
 }
 
 /**
  * One who is done, said as a History row is: when they reported, who, then their report's first sentence. A Task's row
  * leads to it; a person's row opens only when their words are cut short, to the words whole. Nothing else presses.
  */
-function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFollow }: { part: Part & { at: string; words: string }; open: boolean;
+function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFollow }: { part: DonePart; open: boolean;
   toggle: (key: string, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
@@ -160,14 +181,16 @@ function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFoll
   const said = useCallback((box: HTMLSpanElement | null) => {
     if (measured && box) return watchCut(box, setCut);
   }, [measured, words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
-  const opens = !task && (cut || open);
+  const opens = !task && (open || !!words && cut);
   const inner = <>
     <span className="flex min-w-0 items-baseline gap-2">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
         <span className="whitespace-nowrap font-medium text-muted">{role(seat)}</span>{!task && <span className="whitespace-nowrap">{seatModel(seat)}</span>}</span>
       <CardEnd task={task} open={opens ? open : undefined} /></span>
     {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
+    <span ref={said} data-working-said dir="auto" aria-busy={words === null || undefined} className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>
+      {words ?? <span aria-hidden className="block h-lh" />}
+    </span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}

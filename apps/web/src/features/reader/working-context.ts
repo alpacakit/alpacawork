@@ -8,6 +8,6 @@ export const TaskPeople = createContext<PeopleIndex | null>(null);
 /** Whether History has a working card, regardless of the activity it shows. */
 export const HasWorkingRows = createContext(false);
 /** The work going on that the column's top card shows: this Task's people, and the Tasks under it. */
-export type WorkingViewValue = { runs: ControlRunDTO[]; work: ChildWork[];
+export type WorkingViewValue = { runs: ControlRunDTO[]; knownRuns: ReadonlyMap<string, ControlRunDTO>; work: ChildWork[];
   unfolded: boolean; unfold: (next: boolean) => void };
 export const WorkingView = createContext<WorkingViewValue | null>(null);

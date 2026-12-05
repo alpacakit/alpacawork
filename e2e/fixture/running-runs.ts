@@ -45,9 +45,9 @@ export async function runningRuns() {
     await reconcileLinks(root, project);
   };
   const release = (id: string) => { const fd = locks.get(id)!; unlock(fd); closeSync(fd); locks.delete(id); };
-  const end = async (id: string) => {
+  const end = async (id: string, text = 'result') => {
     release(id);
-    store.write(tx => tx.finish({ ...tx.get(id)!, state: 'succeeded', reason: null, ended_at: new Date().toISOString() }, { state: 'present', text: 'result' }));
+    store.write(tx => tx.finish({ ...tx.get(id)!, state: 'succeeded', reason: null, ended_at: new Date().toISOString() }, { state: 'present', text }));
     await reconcileLinks(root, project);
   };
   const accepted = (result: { outcome: unknown }) => {
