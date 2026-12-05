@@ -1,5 +1,6 @@
 /** An agent that takes one instruction per process: later instructions wait, then resume its conversation in a new one. */
 import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
+import type { RunAvailability } from '@alpacawork/contract/run-failure';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
@@ -13,7 +14,7 @@ export type Purpose = { kind: 'instruction'; input: Instruction }
 export type Turn = { purpose: Purpose; child: ChildProcessByStdio<Writable | null, Readable, null>; buffer: string; started: boolean };
 export const newTurn = (purpose: Purpose, child: Turn['child']): Turn => ({ purpose, child, buffer: '', started: false });
 /** What one process's exit means, once its agent has read it. */
-export type TurnEnd = { failed: string } | { output: string; events: BridgeEvent[] };
+export type TurnEnd = { failed: string; availability?: RunAvailability } | { output: string; events: BridgeEvent[] };
 export type Shape = {
   /** How messages name the agent. */
   name: string;
@@ -130,7 +131,7 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     else {
       if (turn.started) this.turnCount++;
       this.lastFailed = 'failed' in end;
-      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed } });
+      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed, ...end.availability } });
       else {
         if (this.shape.output) writeFileSync(this.shape.output, end.output);
         for (const event of end.events) this.io.emit(event);

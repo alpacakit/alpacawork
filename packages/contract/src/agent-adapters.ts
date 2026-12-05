@@ -40,6 +40,9 @@ export type AdapterDescription = {
   auth: { args: readonly string[]; ready: number; signedOut: number; nextAction: string } | null;
   /** Whether it reports its account's plan limits without a conversation (the backend adapter's `limits`; a bridge's `--limits`). */
   limits: boolean;
+  /** The model prefix of the plan those limits belong to, when they cover only its models: they hold no stack row that
+   * names another model. Absent: they cover every model. */
+  limitsModelPrefix?: string;
   /** Whether it compacts a conversation on request (with the conversation's own model), whether it takes words on what
    * the summary should keep in focus, and whether it needs a chosen model (not its automatic choice) to compact. Null: it
    * cannot, and a request to compact one of its conversations is refused. */
@@ -51,7 +54,7 @@ export type AdapterDescription = {
 };
 const bridge = <Id extends BridgeAdapterId>(id: Id, defaultParams: AdapterDescription['defaultParams'], start: string, resume: string,
   referenceUrl: string, defaultEnv: readonly string[] = [], fixedEnv: readonly string[] = [],
-  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'compaction' | 'contextDefaults'>> = {}): AdapterDescription & { id: Id } =>
+  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'limitsModelPrefix' | 'compaction' | 'contextDefaults'>> = {}): AdapterDescription & { id: Id } =>
   ({ id, command: id, auth: null, limits: false, compaction: { instructions: true, needsModel: false }, contextDefaults: {}, ...overrides, defaultParams, prefix: ['alpacawork-agent', id], options: { start, resume },
     system: { start: ['result'], resume: ['result', 'session'] }, fixedEnv, defaultEnv, referenceUrl });
 const me = '[--model {model}] [--effort {effort}]';
@@ -113,7 +116,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
     'https://opencode.ai/docs/cli/commands/#run', [],
     ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'],
-    { compaction: null }),
+    { limits: true, limitsModelPrefix: 'opencode-go/', compaction: null }),
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 for (const adapter of Object.values(AGENT_ADAPTERS)) {

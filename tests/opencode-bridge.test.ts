@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,5 +76,31 @@ test('OpenCode stops before transfer for a missing session and records failures 
     assert.equal(existsSync(h.log), session === sessionId);
     assert.equal(existsSync(h.result), false);
     assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
+  }
+});
+
+test('OpenCode reports the Go allowance of the signed-in workspace, and no figures for any other answer', { timeout: 30_000 }, t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-limits-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const binary = join(root, 'opencode'), answer = join(root, 'usage.json');
+  writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
+  const read = (data?: unknown) => {
+    if (data === undefined) rmSync(answer, { force: true });
+    else writeFileSync(answer, JSON.stringify({ location: { directory: root }, data }));
+    return spawnSync(process.execPath, [entry, 'opencode', '--command', binary, '--limits'], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  };
+  const workspace = { id: 'wrk_fixture', name: 'Synthetic workspace', usageURL: 'https://example.invalid/usage' };
+  const meter = (percent: number, limited = false) => ({ percent, limited, resetsAt: Date.parse('2026-12-08T10:00:00Z') });
+  const go = { rolling: meter(0), weekly: meter(42.5), monthly: meter(99, true) };
+  const known = read({ workspace, go, budgets: [] });
+  assert.equal(known.status, 0, known.stderr);
+  const window = (kind: string, usedPercent: number) => ({ kind, minutes: null, model: null, usedPercent, resetsAt: '2026-12-08T10:00:00.000Z' });
+  assert.deepEqual(JSON.parse(known.stdout), { account: null, windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
+  // Signed out, without Go, a damaged meter, and a CLI without the endpoint.
+  for (const data of [null, { workspace, budgets: [] }, { workspace, go: { ...go, weekly: meter(-1) }, budgets: [] }, undefined]) {
+    const unknown = read(data);
+    assert.equal(unknown.status, 2);
+    assert.equal(unknown.stdout, '');
+    assert.doesNotMatch(unknown.stderr, /wrk_fixture|Synthetic workspace/);
   }
 });

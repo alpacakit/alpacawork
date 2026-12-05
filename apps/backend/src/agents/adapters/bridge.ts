@@ -15,7 +15,7 @@ import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from 
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 
 // Non-tool items do not attest to external work. Unknown item kinds with a lifecycle require a completion.
-const codexTextItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
+const textItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
 
 function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
   const message = diagnosticMessage(error.message);
@@ -66,6 +66,8 @@ function bridgeModelOutput(value: unknown): ModelOutputEvent | null {
 }
 /** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
+  // These bridges report every tool call's start and completion, so a failed turn shows whether one was left unfinished.
+  const tracksTools = id === 'codex' || id === 'agy';
   return {
     input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => bridgeModelOutput,
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
@@ -125,9 +127,9 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
         if (!session || row.thread_id != null && row.thread_id !== session) return;
-        if (id === 'codex' && (row.type === 'item.started' || row.type === 'item.completed')) {
+        if (tracksTools && (row.type === 'item.started' || row.type === 'item.completed')) {
           const item = object(row.item);
-          if (!codexTextItems.has(String(item.type)))
+          if (!textItems.has(String(item.type)))
             tools.observe([{ kind: row.type === 'item.started' ? 'tool_start' : 'tool_end', id: item.id }]);
         }
         if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
@@ -144,7 +146,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       const sameSession = !invalid && (!invocation.session || invocation.session === session);
       const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, usageEvidence: sameSession ? evidence?.finish(rejection) : evidence ? { observations: [], issues: ['session_mismatch' as const] } : undefined, compaction,
         ...(!rejection && !invalidDiagnostic && diagnosticSession &&
-          (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure, toolsSettled: tools.complete && ended === 'failed' && id === 'codex' } : {}) };
+          (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure, toolsSettled: tools.complete && ended === 'failed' && tracksTools } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

@@ -83,6 +83,12 @@ test("an agent nothing holds (an API key, or one that reports no limits) is wher
     .toEqual({ kind: "unlimited", agent: "grok", percent: null });
 });
 
+test("a plan's limits hold no row that names a model outside it", () => {
+  const spent = agent("opencode", "ok", [week(100)]);
+  const kindOf = (model: string | null) => barLimit(response([spent], [row("opencode", model)]), NOW)?.kind;
+  expect([null, "opencode-go/glm-5.3#high", "local/model"].map(kindOf)).toEqual(["stopped", "stopped", "unlimited"]);
+});
+
 test("an agent whose limits are unknown shows none in its place, and no bar until one is known", () => {
   const codex = agent("codex", "ok", [week(9)]);
   expect(shownOf(barLimit(response([agent("claude", "unavailable"), codex], [row("claude", "opus"), row("codex")]), NOW)))

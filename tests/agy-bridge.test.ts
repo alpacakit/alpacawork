@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
+import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { test, type TestContext } from 'node:test';
@@ -100,6 +101,20 @@ test('Antigravity keeps failed exits, foreign conversations and signed-out start
     assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
     assert.equal(h.events().some(event => event.type === 'thread.started'), prompt === 'bad-exit');
     assert.equal(existsSync(join(h.area, RUN_FILES.resultTemp)), false);
+  }
+});
+
+test('Antigravity hands over a spent quota as a usage limit, but not another failure or an unfinished tool', async t => {
+  for (const [prompt, cause, safe] of [['rejected', 'usage_limit', true], ['rejected-mid-tool', 'usage_limit', undefined],
+    ['rejected-otherwise', undefined, undefined]] as const) {
+    const h = setup(t);
+    h.send('one', prompt);
+    h.child.stdin.end();
+    const exit = { code: await h.exited, signal: null };
+    writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+    const observed = AGENT_RUNTIME_ADAPTERS.agy.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
+    const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+    assert.deepEqual([end.availability, end.handoffSafe], [cause && { cause }, safe], prompt);
   }
 });
 

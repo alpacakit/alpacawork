@@ -48,6 +48,14 @@ if (text === 'auth') {
     if (text === 'first') while (!existsSync('release-turn')) await delay(10);
     const start = args.includes('--conversation') ? 4 : 0;
     step(start, 'user_input', 'DONE');
+    if (text.startsWith('rejected')) {
+      if (text === 'rejected-mid-tool') step(start + 1, 'tool', 'ACTIVE', { tool_info: { parameters: {} } });
+      step(start + 2, 'error_message', 'DONE');
+      emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', finished_reason: 'error',
+        error: text === 'rejected-otherwise' ? 'Synthetic backend failure: quota service unreachable.'
+          : 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h58m35s.' } });
+      process.exit(3);
+    }
     if (text === 'first') {
       const tool = { name: 'run_command', parameters: { CommandLine: 'false' } };
       step(start + 1, 'tool', 'ACTIVE', { tool_info: tool });

@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
 const [, , command, ...args] = process.argv;
 const sessionID = 'ses_alpacawork_fixture';
 const send = row => process.stdout.write(JSON.stringify(row) + '\n');
 
-if (command === 'api') {
+if (command === 'api' && args[1] === 'experimental.usage.limits') {
+  assert.deepEqual(args, ['--standalone', 'experimental.usage.limits']);
+  if (existsSync('usage.json')) process.stdout.write(readFileSync('usage.json', 'utf8'));
+  else {
+    process.stderr.write('Unknown operation (workspace wrk_fixture, Synthetic workspace)\n');
+    process.exitCode = 1;
+  }
+} else if (command === 'api') {
   assert.deepEqual(args.slice(0, 3), ['--standalone', 'session.get', '--param']);
   if (args[3] === `sessionID=${sessionID}`) {
     send({ data: { id: sessionID, location: { directory: process.cwd() } } });
