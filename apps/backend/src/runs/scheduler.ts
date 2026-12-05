@@ -26,6 +26,8 @@ import { dirname, join } from 'node:path';
 import { releaseForEntry } from '@alpacawork/core';
 import { settleCompaction } from './compactions.js';
 import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
+import { bindUnheldAi } from './ai-fallback.js';
+import { aiHolds, type AiHold } from './ai-holds.js';
 
 interface SettleSummary { launched: RunId[]; lost: RunId[]; closed: RunId[]; failed: RunId[]; skipped: { run: RunId; reason: string }[] }
 export interface RunLaunch { id: RunId; lockFd: number; attemptId?: string; releaseLock?: () => void }
@@ -133,6 +135,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
   // A coordinator Run answers the person at the screen: it takes no slot and never waits for one.
   let occupied = runs.filter(r => r.role !== 'coordinator' && (usesSlot(r) || blocked.has(runNumber(r.id)))).length;
   const queued = runs.filter(r => r.state === 'queued').sort(compareRequestOrder);
+  let holds: AiHold[] | undefined;
   for (let run of queued) {
     if(releaseAdmission(store.root)!=='accepting')break;
     // Uncertain input delivery retains its existing exclusion, including during scope invalidation.
@@ -187,6 +190,9 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       }
     }
     if (run.session && conversationInUse(runs, run.session.id)) continue;
+    // Decided at launch, once the predecessor has ended, so a limit it hit or a success that lifted one is known.
+    const unheld = bindUnheldAi(store, tx, settings.config, run, holds ??= aiHolds(store.connection, Date.now()));
+    if (unheld !== run) { runs = tx.forSettle(); run = unheld; }
     if (!context.prepared.has(run.id)) {
       const reason = context.folderFailures.get(run.id);
       if (reason) result.skipped.push({ run: run.id, reason });

@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
 import { contextPercent, conversationBoundary, type ContextView, type ConversationBoundaryPolicy } from '@alpacawork/contract/agent-context';
 import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
-import { compareRunIds, coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { conversationInUse, currentRequestRun, type RunTransaction } from '@alpacawork/runs';
@@ -14,6 +14,7 @@ import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, 
 import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 import { assertSkillInvocations } from './skill-invocations.js';
 import { visible } from './requests.js';
+import { aiHolds, rowsToTry, type AiHold } from '../runs/ai-holds.js';
 
 const HANDOVER_BYTES = 8 * 1024;
 
@@ -49,19 +50,16 @@ function resetReason(config: AgentsSettings, rows: readonly AiRow[], head: Coord
 
 /** The only decision about which coordinator invocation can take the next input. */
 function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecord | null,
-  limitHistory: readonly CoordinatorRunRecord[], reset: CoordinatorResetReason | null, path: string) {
+  holds: readonly AiHold[], reset: CoordinatorResetReason | null, path: string) {
   const rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
-  const available = rows.filter(row => {
-    const ai = configuredAi(config, row);
-    return limitHistory.find(run => sameCoordinatorAi(config, run, ai))?.state !== 'failed';
-  });
-  const candidates = available.length ? available : rows;
+  const candidates = rowsToTry(rows, holds);
   let refusal: Problem | undefined;
-  for (const [index, row] of candidates.entries()) {
+  for (const row of candidates) {
     try {
       const start = coordinatorLaunchSnapshot(config, row.agent, 'start', path, row.values);
       if (!start.ok) continue;
-      const following = candidates.slice(index + 1);
+      // Its reserves keep their order, held ones included: which of them is held is judged when it fails over.
+      const following = rows.slice(rows.indexOf(row) + 1);
       const same = head !== null && sameCoordinatorSessionAi(head, { agent: row.agent, launch: start.launch });
       if (!reset && head && same && head.session && (head.state === 'running' || head.state === 'succeeded' || head.reason === 'conversation_busy' && head.resumes)) {
         try {
@@ -86,23 +84,6 @@ function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecor
 
 const records = (rows: { record?: unknown }[]) => rows.map(row => coordinatorRunRecordSchema.parse(JSON.parse(String(row.record))));
 
-/** Only successes at or after the earliest outstanding provider failure can lift a limit. Launch failures have no cooldown. */
-function coordinatorLimitHistory(db: DatabaseSync, conversation: string, now: number): CoordinatorRunRecord[] {
-  const failures = records(db.prepare(`SELECT r.record FROM runs r INDEXED BY coordinator_rate_limit_runs
-    WHERE r.conversation_id=? AND r.conversation_id IS NOT NULL AND r.state='failed'
-      AND json_extract(r.record,'$.availability') IS NOT NULL AND json_extract(r.record,'$.started_at') IS NOT NULL
-      AND json_extract(r.record,'$.reason')<>'launch'
-      AND coalesce(unixepoch(json_extract(r.record,'$.availability.resetsAt'),'subsec'),
-        unixepoch(json_extract(r.record,'$.ended_at'),'subsec')+3600)>?`).all(conversation, now / 1000));
-  if (!failures.length) return [];
-  const started = (run: CoordinatorRunRecord) => Date.parse(run.started_at!);
-  const earliest = failures.reduce((at, run) => Math.min(at, started(run)), Infinity);
-  const successes = records(db.prepare(`SELECT r.record FROM runs r INDEXED BY coordinator_successful_runs
-    WHERE r.conversation_id=? AND r.conversation_id IS NOT NULL AND r.state='succeeded'
-      AND unixepoch(json_extract(r.record,'$.started_at'),'subsec')>=?`).all(conversation, earliest / 1000));
-  return [...failures, ...successes].sort((a, b) => started(b) - started(a) || compareRunIds(b, a));
-}
-
 /** Only the last non-queued invocation in the current reset segment can be a resume predecessor. */
 export function coordinatorLaunchFor(db: DatabaseSync, config: AgentsSettings, conversation: string, before: number | null = null,
   path = process.env.PATH ?? '', now = Date.now()) {
@@ -113,7 +94,7 @@ export function coordinatorLaunchFor(db: DatabaseSync, config: AgentsSettings, c
       AND q.coordinator_turn_no>=? AND q.coordinator_turn_no<?
       AND r.state NOT IN ('joined','queued','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
     .all(conversation, boundary, before ?? Number.MAX_SAFE_INTEGER))[0] ?? null;
-  return coordinatorNextLaunch(config, head, coordinatorLimitHistory(db, conversation, now), pending?.reason ?? null, path);
+  return coordinatorNextLaunch(config, head, aiHolds(db, now), pending?.reason ?? null, path);
 }
 
 /** A live invocation cannot change its choices, even when a later resume command could. */

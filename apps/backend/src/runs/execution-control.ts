@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { aiStackSchema, type Limits } from '@alpacawork/contract';
+import { aiStackSchema, type AiRow, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { inputUnsettled, launchSchema, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
 import { RUN_ENDED_STATES, runNumber, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -25,6 +25,9 @@ import { identityOf, publishCommand, publishLaunch, executionFolder } from './ex
 import { releaseForEntry, packageVersionForEntry } from '@alpacawork/core';
 import { executionObligations, executionReference } from './execution-obligations.js';
 import { claimCompaction } from './compactions.js';
+import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-holds.js';
+import { defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import type { AgentsSettings } from '../agents-settings.js';
 
 /**
  * The folder a coordinator's agent works in: empty and its own (0700, made by the scheduler before it reserves the
@@ -168,6 +171,24 @@ function compatibleFallbacks(db: DatabaseSync, working: RuntimeRunRecord, pendin
 }
 
 /**
+ * Work does not join a Run whose AI a limit now holds while another AI it may use is free: it waits and starts there
+ * instead, as a new Run would. A Task's work may move to a later AI of its stack; a coordinator message to any AI of the
+ * coordinator's.
+ */
+function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: RuntimeRunRecord, next: RuntimeRunRecord,
+  config: AgentsSettings | null): boolean {
+  if (!config || !heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
+  let rows: readonly AiRow[] = [], after = -1;
+  if (next.role === 'coordinator') rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
+  else {
+    const value = db.prepare('SELECT ai_stack FROM requests WHERE id=?').get(next.requestId)?.ai_stack;
+    if (typeof value === 'string') { rows = aiStackSchema.parse(JSON.parse(value)); after = next.attempt ?? 0; }
+  }
+  // Only an AI it could start on now counts, as at its launch.
+  return !startableAis(config, next, laterRows(rows, after, holds, true)).next().done;
+}
+
+/**
  * FeedPlanner alone decides whether queued work can join a live invocation. A Task's queued work joins its
  * placement's working Run by itself; a message to the screen's coordinator joins only when the person sends it now
  * (`joinRequested`), and a later one may go before an earlier one that waits.
@@ -176,6 +197,7 @@ export function planInputs(store: RunStore): void {
   const stops = new StopDeliveryOwner(store);
   store.write(tx => {
     const runs = tx.forSettle();
+    let holds: AiHold[] | undefined, settings: ReturnType<typeof readAgentsSettings> | undefined;
     for (const run of runs) {
       // The settle graph includes ended resume ancestors; only unfinished Runs own input delivery.
       if (RUN_ENDED_STATES.some(state => state === run.state)) continue;
@@ -202,12 +224,14 @@ export function planInputs(store: RunStore): void {
         // One the working invocation cannot take: a Task's work waits in order; a coordinator message answers on its
         // own and holds back no later one.
         let session: RuntimeRunRecord['session'];
+        settings ??= readAgentsSettings(store.root);
+        const config = settings.ok ? settings.config : null;
         if (run.role === 'coordinator' && next.role === 'coordinator') {
-          const settings = readAgentsSettings(store.root);
           if (!settings.ok) continue;
           session = coordinatorInputSession(store.connection, settings.config, run, next);
         } else session = taskInputSession(runs, next, run);
-        if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next)) { if (next.role === 'coordinator') continue; break; }
+        if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||
+          heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (next.role === 'coordinator') continue; break; }
         const promptRow = store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next.id));
         const prompt = promptRow ? String(promptRow.prompt) : null;
         if (!prompt) break;

@@ -265,8 +265,8 @@ function checkRunRecord(record: Pick<z.infer<typeof taskRunObject>, 'state' | 'r
     ctx.addIssue({ code: 'custom', path: ['into'], message: 'Only a joined run names the run it joined' });
   if ((record.attempt === undefined) !== (record.firstRunId === undefined))
     ctx.addIssue({ code: 'custom', path: ['attempt'], message: 'A retry must name its request’s first Run' });
-  if (record.supersededBy !== undefined && (record.state !== 'failed' || record.availability === undefined))
-    ctx.addIssue({ code: 'custom', path: ['supersededBy'], message: 'A superseded run requires a failed availability observation' });
+  if (record.supersededBy !== undefined && record.state !== 'failed')
+    ctx.addIssue({ code: 'custom', path: ['supersededBy'], message: 'Only a failed run can be superseded' });
   if (record.state === 'queued' && record.started_at !== null)
     ctx.addIssue({ code: 'custom', path: ['started_at'], message: 'Queued run cannot have a start time' });
 }

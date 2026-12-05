@@ -100,6 +100,85 @@ test('Codex overload cannot hand off an unfinished tool', t => {
   }
 });
 
+test('any error the AI ends with goes to the next AI, unless a tool was cut off or alpacawork ended the Run', () => {
+  const failed = { code: 1, signal: null }, error = { message: 'Something broke' };
+  const observed = (fields: object) => ({ session: 'session', usage: null, compaction: null, toolsSettled: true, turnCompleted: false,
+    outcome: { state: 'failed' as const, reason: 'exit' as const }, ...fields });
+  const cases = [
+    { name: 'an error without a known cause', observed: observed({ failure: error }), handoff: true },
+    { name: 'an exit code without an error message', observed: observed({}), handoff: true },
+    { name: 'a known limit', observed: observed({ failure: { ...error, cause: 'session_limit' } }), handoff: true, cause: 'session_limit' },
+    { name: 'a tool cut off', observed: observed({ failure: error, toolsSettled: false }), handoff: false },
+    { name: 'a crash by a signal', observed: observed({}), exit: { code: null, signal: 'SIGSEGV' }, handoff: true },
+    { name: 'a signal alpacawork sent', observed: observed({ failure: error }), exit: { code: null, signal: 'SIGKILL' }, interrupted: true,
+      handoff: false },
+    { name: 'a turn that finished its work', observed: observed({ failure: error, turnCompleted: true }), handoff: false },
+    { name: 'an adapter that cannot tell its tools', observed: observed({ failure: error, toolsSettled: undefined }), handoff: false },
+    { name: 'a lost manager', observed: observed({ failure: error }), exit: null, handoff: false },
+    { name: 'a launch failure', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'launch' }, handoff: false },
+    { name: 'the time limit', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'timeout' }, handoff: false },
+    { name: 'a clean exit without a reply or an error', observed: observed({ outcome: { state: 'failed', reason: 'output' } }),
+      exit: { code: 0, signal: null }, handoff: false },
+  ] as const;
+  for (const { name, observed, handoff, ...rest } of cases) {
+    const outcome = 'outcome' in rest ? rest.outcome : observed.outcome;
+    const end = readEnd({ observed, outcome, exit: 'exit' in rest ? rest.exit : failed, measured: true,
+      interrupted: 'interrupted' in rest });
+    assert.equal(end.handoffSafe, handoff ? true : undefined, name);
+    assert.equal(end.availability?.cause, 'cause' in rest ? rest.cause : undefined, name);
+  }
+});
+
+test('a request whose turn completed is never handed over, even when the bridge then exits with an error', t => {
+  const f = fixture(t), failed = { code: 1, signal: null }, tool = { type: 'command_execution', id: 'tool' };
+  f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+    { type: 'item.started', item: tool }, { type: 'item.completed', item: tool }, { type: 'turn.completed', usage: null });
+  f.reply('done');
+  const observed = adapters.codex.read(resume, f.folder, failed);
+  const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, undefined);
+});
+
+test('a turn a bridge reports as answered before its failure is never handed over', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  for (const id of ['agy', 'grok'] as const) {
+    f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+      { type: 'turn.failed', error: { message: 'exited after its reply' }, answered: true });
+    const observed = adapters[id].read(resume, f.folder, failed);
+    assert.equal(readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true }).handoffSafe, undefined, id);
+  }
+});
+
+test('bridges that report tool events tell a failed turn without tools from one with a tool cut off', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  for (const id of ['copilot', 'pi', 'grok', 'codex', 'agy', 'opencode'] as const) {
+    for (const running of [false, true]) {
+      f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+        ...running ? [id === 'codex' || id === 'agy' || id === 'opencode'
+          ? { type: 'item.started', item: { type: 'command_execution', id: 'tool' } }
+          : { type: 'tool.started', id: 'tool', tool: 'mcp_tool_call', name: 'shell' }] : [],
+        { type: 'turn.failed', error: { message: 'Internal server error' } });
+      const observed = adapters[id].read(resume, f.folder, failed);
+      const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true });
+      // OpenCode reports a tool only once it is done, so a failed turn cannot show that none was running.
+      assert.equal(end.handoffSafe, !running && id !== 'opencode' ? true : undefined, `${id} ${running}`);
+    }
+  }
+});
+
+test('a Claude API error without text is still the AI\'s own failure', t => {
+  const f = fixture(t);
+  f.stream({ type: 'system', subtype: 'init', session_id: 'session' },
+    { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'overloaded_error', message: { content: [] } },
+    { type: 'result', session_id: 'session', is_error: true });
+  const observed = adapters.claude.read(resume, f.folder, exit);
+  assert.match(observed.failure?.message ?? '', /overloaded_error/);
+  const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, true);
+});
+
 test('adapter receipts preserve uncertainty, delayed taken and the existing single-attempt owner', t => {
   const f = fixture(t), stdin = new PassThrough();
   const channel = new AgentInputChannel<string>(stdin, adapters.codex.input), sent: string[] = [];

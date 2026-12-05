@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -15,7 +15,8 @@ import { sourceMessage } from '@alpacawork/backend/test-dist/coordinator/message
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
-import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { coordinatorLaunchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { coordinatorLaunchFor } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { assignResponsible, currentTaskHash, currentTaskLog, seedFixtureTask } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { receipts, setup, until } from './runs-runtime.fixture.ts';
@@ -213,6 +214,132 @@ test('an exhausted owner gives the same request to another agent and the parent 
   } finally { await app.close(); }
 });
 
+test('a limit one task hits sends the coordinator and other tasks to the next AI from the start', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const parent = h.create('claude', { gate: h.gate('parent') });
+  await h.tick();
+  await h.waitState(parent, 'running');
+  const ask = async (title: string, plan: object) => {
+    const child = seedFixtureTask(h.root, h.taskId, title);
+    const placement = await assignResponsible(h.root, child, 'claude');
+    const admitted = await new TaskRequestService(h.root).request({ task: child.id, opId: randomUUID(), body: JSON.stringify(plan),
+      expectedTaskHash: currentTaskHash(h.root, child.id), expectedPlacementRevision: placement.revision },
+    { kind: 'placement', placementId: h.ownerPlacementId },
+    { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
+    return admitted.outcome.request.runId;
+  };
+  const limited = await ask('Limited work', { sessionLimit: true, fallbackGate: h.gate('fallback') });
+  await h.tick();
+  const importer = new RunEventImporter(h.store);
+  await until(() => { importer.pass([limited]); return h.store.get(limited)?.state === 'failed'; }, 'the task hits its limit');
+  assert.equal(h.store.get(limited)?.availability?.cause, 'session_limit');
+
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  assert.equal(coordinatorLaunchFor(h.store.connection, settings.config, randomUUID()).row?.agent, 'codex');
+  const other = await ask('Other work', { output: 'Other result' });
+  assert.equal(h.store.get(other)?.agent, 'claude');
+  await h.tick();
+  const started = h.store.get(other)!;
+  assert.equal(started.agent, 'codex');
+  assert.equal(started.state, 'running');
+  h.release('fallback');
+});
+
+test('a request moved off a held AI before it starts carries the conversation it would have continued', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const parent = h.create('claude', { gate: h.gate('parent') });
+  await h.tick();
+  await h.waitState(parent, 'running');
+  const child = async (title: string) => {
+    const task = seedFixtureTask(h.root, h.taskId, title);
+    return { task, placement: await assignResponsible(h.root, task, 'claude') };
+  };
+  const ask = async ({ task, placement }: Awaited<ReturnType<typeof child>>, plan: object, aiStack?: AiStackPrefix) => {
+    const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan),
+      aiStack, ...(aiStack && { placedAs: 'policy' as const }), expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
+    { kind: 'placement', placementId: h.ownerPlacementId },
+    { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
+    return admitted.outcome.request.runId;
+  };
+  const importer = new RunEventImporter(h.store);
+  const report = await child('Report');
+  const titled = await ask(report, { output: 'The title is "Report for Friday".' });
+  await h.tick();
+  await until(() => { importer.pass([titled]); return h.store.get(titled)?.state === 'succeeded'; }, 'the first request answers');
+  const limited = await ask(await child('Limited work'), { sessionLimit: true, fallbackGate: h.gate('fallback') });
+  await h.tick();
+  await until(() => { importer.pass([limited]); return h.store.get(limited)?.state === 'failed'; }, 'another task hits the limit');
+
+  const next = await ask(report, { gate: h.gate('next'), output: 'Used the title' });
+  // One more, naming Claude, waits behind it: it stays on Claude but cannot go on in the conversation that moved.
+  const after = await ask(report, { output: 'Named Claude' }, [{ agent: 'claude', values: {} }, 'stop']);
+  assert.equal(h.store.get(next)?.resumes, titled);
+  assert.equal(h.store.get(after)?.resumes, next);
+  await h.tick();
+  const moved = h.store.get(next)!;
+  assert.equal(moved.agent, 'codex');
+  assert.equal(moved.resumes, null);
+  const prompt = (id: string) => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(id.slice(1)))?.prompt);
+  assert.match(prompt(next), /Earlier conversation for context/);
+  assert.match(prompt(next), /Report for Friday/);
+  const waiting = h.store.get(after)!;
+  assert.equal(waiting.agent, 'claude');
+  assert.equal(waiting.resumes, null);
+  assert.match(prompt(after), /Report for Friday/);
+  assert.match(prompt(after), new RegExp(`alpacawork run get --run ${next}\\b`));
+  h.release('next');
+  h.release('fallback');
+});
+
+test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID();
+  conversation.ask({ id, conversationId: conversation.read().id, text: JSON.stringify({ sessionLimit: true, output: 'Reply' }),
+    attachments: [] });
+  await h.tick();
+  const importer = new RunEventImporter(h.store);
+  const first = () => h.store.read().find(run => run.requestId === id && (run.attempt ?? 0) === 0);
+  await until(() => { importer.pass(); return first()?.state === 'failed'; }, 'the first turn hits its limit');
+  const replacement = h.store.read().find(run => run.requestId === id && run.attempt === 1)!;
+  assert.equal(replacement?.agent, 'codex');
+  assert.equal(replacement.state, 'queued');
+  // Before it starts, another conversation's turn on Codex ends at its limit.
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const codex = coordinatorLaunchSnapshot(settings.config, 'codex', 'start', replacement.launch.path);
+  assert.ok(codex.ok);
+  h.store.write(tx => {
+    const conversationId = randomUUID(), requestId = randomUUID(), at = new Date().toISOString();
+    h.store.connection.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(conversationId, at, at);
+    tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'Synthetic message',
+      deliveryState: 'queued', submittedAt: at });
+    const other = tx.createCoordinatorRun({ conversationId, requestId, agent: 'codex', resumes: null, session: null,
+      cwd: replacement.cwd, launch: codex.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
+    tx.update({ ...other, state: 'running', started_at: at });
+    tx.finish({ ...other, state: 'failed', reason: 'exit', started_at: at, ended_at: at, availability: { cause: 'session_limit' } },
+      { state: 'missing', text: null });
+  });
+  await h.tick();
+  const started = h.store.runtimeGet(replacement.id)!;
+  assert.equal(started.agent, 'plain');
+  assert.equal(started.state, 'running');
+});
+
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {
   const h = await setup(t);
   h.pauseProjection();
@@ -312,21 +439,26 @@ test('a waiting worker request keeps its own stack when the preceding request na
     if (request.outcome.kind !== 'request_accepted') throw new Error('Worker request must be accepted');
     return h.store.get(request.outcome.request.runId)!;
   };
+  const first = await ask({ gate: h.gate('start'), sessionLimit: true },
+    [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'claude', values: { model: 'fable' } }, 'stop']);
+  await h.tick();
+  await h.waitState(first, 'running');
+  const pending = await ask({ output: 'Separate result' });
+  assert.equal(pending.resumes, first.id);
+  h.release('start');
+  const importer = new RunEventImporter(h.store);
+  await until(() => { importer.pass([first.id]); return h.store.get(first.id)?.state === 'failed'; }, 'the first request moves on');
+  const replacement = h.store.get(h.store.get(first.id)!.supersededBy!)!;
+  assert.equal(replacement.launch.values.model, 'fable');
+  const resumed = h.store.get(pending.id)!;
+  assert.equal(resumed.launch.values.model, 'opus');
+  assert.equal(resumed.resumes, replacement.id);
+  assert.deepEqual(resumed.session, replacement.session);
+  // The replacement meets the same five-hour limit, so the waiting request starts on the next AI of its own stack.
   const app = await startServer(h.root, 0);
   try {
-    const first = await ask({ gate: h.gate('start'), sessionLimit: true },
-      [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'claude', values: { model: 'fable' } }, 'stop']);
-    await h.waitState(first, 'running');
-    const pending = await ask({ output: 'Separate result' });
-    assert.equal(pending.resumes, first.id);
-    h.release('start');
     await h.waitState(pending, 'succeeded');
-    const replacement = h.store.get(h.store.get(first.id)!.supersededBy!)!;
-    assert.equal(replacement.launch.values.model, 'fable');
-    const resumed = h.store.get(pending.id)!;
-    assert.equal(resumed.launch.values.model, 'opus');
-    assert.equal(resumed.resumes, replacement.id);
-    assert.deepEqual(resumed.session, replacement.session);
+    assert.equal(h.store.get(pending.id)!.agent, 'codex');
   } finally { await app.close(); }
 });
 
@@ -426,4 +558,62 @@ test('a queued coordinator message follows the replacement conversation using th
     const prior = receipts(h.root).find(item => item.pid === latest.pids.agent)!.prompt;
     assert.match(prior, /An extra instruction/, 'earlier joined instructions follow their answered turn');
   } finally { await app.close(); }
+});
+
+/** Another conversation's coordinator turn on this AI ends at its session limit, which holds it for every Run. */
+function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string) {
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const launch = coordinatorLaunchSnapshot(settings.config, agent, 'start', h.path);
+  assert.ok(launch.ok);
+  h.store.write(tx => {
+    const conversationId = randomUUID(), requestId = randomUUID(), at = new Date().toISOString();
+    h.store.connection.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(conversationId, at, at);
+    tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'Synthetic message',
+      deliveryState: 'queued', submittedAt: at });
+    const run = tx.createCoordinatorRun({ conversationId, requestId, agent, resumes: null, session: null,
+      cwd: h.root, launch: launch.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
+    tx.update({ ...run, state: 'running', started_at: at });
+    tx.finish({ ...run, state: 'failed', reason: 'exit', started_at: at, ended_at: at, availability: { cause: 'session_limit' } },
+      { state: 'missing', text: null });
+  });
+}
+
+test('a coordinator turn keeps a held AI among its reserves, for a failure after its limit has passed', async t => {
+  const h = await setup(t);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  holdAi(h, 'codex');
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const next = coordinatorLaunchFor(h.store.connection, settings.config, randomUUID());
+  assert.equal(next.row?.agent, 'claude');
+  assert.deepEqual(next.kind === 'unavailable' ? null : next.following.map(row => row.agent).slice(0, 2), ['codex', 'plain']);
+});
+
+for (const reserve of ['held too', 'free but its command is missing'] as const)
+test(`a task on a held AI stays there when its reserve is ${reserve}`, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  for (const agent of Object.keys(h.config.agents)) if (reserve === 'held too' || agent !== 'codex') holdAi(h, agent);
+  // A held reserve is not even prepared, which here would fail outright; a free one must be able to launch.
+  const command = join(h.root, 'reserve');
+  if (reserve === 'held too') symlinkSync(command, command);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    agents: { ...h.config.agents, codex: { ...h.config.agents.codex, command } },
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const task = seedFixtureTask(h.root, h.taskId, 'Held work');
+  const placement = await assignResponsible(h.root, task, 'claude');
+  const person = { kind: 'human' } as const;
+  const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(),
+    body: JSON.stringify({ gate: h.gate('held') }),
+    expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+  if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+  await h.tick();
+  const started = h.store.get(admitted.outcome.request.runId)!;
+  assert.equal(started.agent, 'claude');
+  assert.equal(started.state, 'running');
+  h.release('held');
 });

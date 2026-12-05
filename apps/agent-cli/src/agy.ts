@@ -172,7 +172,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return {
       failed: failure ?? `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})`,
       // The rejection names no window, and its countdown is not taken as the time work can resume.
-      ...(result?.status === 'ERROR' && failure?.startsWith(QUOTA_SPENT) ? { availability: usageLimitAvailability() } : {}) };
+      ...(result?.status === 'ERROR' && failure?.startsWith(QUOTA_SPENT) ? { availability: usageLimitAvailability() } : {}),
+      ...(result?.status === 'SUCCESS' ? { answered: true as const } : {}) };
     if (active.purpose.kind === 'compaction') return active.compactCommand && active.checkpoint ? { output: '', events: [] } :
       { failed: 'Antigravity CLI did not report a compaction checkpoint' };
     const response = result.response as string;

@@ -17,9 +17,13 @@ export type InputProtocol = {
   receipt(value: unknown, session: string | null): { id: string; outcome: 'taken' | 'not_sent' | 'uncertain' } | null;
   turnEnded(value: unknown, session: string | null): boolean;
 };
-/** `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing. */
+/**
+ * `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing.
+ * `toolsSettled`: every tool call the agent started also ended; absent when its tool calls are not followed.
+ * `turnCompleted`: some turn of this Run finished its work, so its request must not go to another AI.
+ */
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
-  toolsSettled?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
+  toolsSettled?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
 export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the

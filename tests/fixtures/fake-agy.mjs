@@ -46,6 +46,13 @@ if (text === 'auth') {
     done('SUCCESS', '');
   } else {
     if (text === 'first') while (!existsSync('release-turn')) await delay(10);
+    if (text === 'broken-mid-tool') {
+      step(0, 'user_input', 'DONE');
+      process.stdout.write('{broken\n');
+      step(1, 'tool', 'ACTIVE', { tool_info: { parameters: {} } });
+      emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', error: 'Synthetic backend failure.' } });
+      process.exit(3);
+    }
     const start = args.includes('--conversation') ? 4 : 0;
     step(start, 'user_input', 'DONE');
     if (text.startsWith('rejected')) {
@@ -54,6 +61,7 @@ if (text === 'auth') {
       emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', finished_reason: 'error',
         error: text === 'rejected-otherwise' ? 'Synthetic backend failure: quota service unreachable.'
           : 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h58m35s.' } });
+      if (text === 'rejected-broken') process.stdout.write('{"event":');
       process.exit(3);
     }
     if (text === 'first') {
@@ -67,5 +75,7 @@ if (text === 'auth') {
     step(start + 3, 'checkpoint', 'DONE', checkpoint);
     done('SUCCESS', `answer ${text}`);
     if (text === 'bad-exit') process.exitCode = 1;
+    if (text === 'broken-tail') process.stdout.write('{"event":');
+    if (text === 'bad-json-tail') process.stdout.write('{broken\n');
   }
 }

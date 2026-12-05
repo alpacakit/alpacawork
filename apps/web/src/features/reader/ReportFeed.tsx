@@ -1273,7 +1273,7 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
 const carriedOnReason = (cause: ReportEvent["cause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
-  cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.limit");
+  cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.error");
 function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {
   const reason = carriedOnReason(report.cause, t, ui);
   const next = report.recipient;
@@ -1389,7 +1389,7 @@ function TookOver({ run }: { run: ControlRunDTO }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const people = useTaskPeople(), names = useContext(AgentNames);
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
-  // The Run contract requires availability on every superseded Run.
+  // A Run handed over for an error without a recognized cause has no availability.
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft narrow:mt-1.5">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
     reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
 }
