@@ -1574,7 +1574,7 @@
       "count": "FACT_count",
       "tasks": "FACT_tasks"
     },
-    "en": "FACT_taskId is still waiting on FACT_count requests it sent (FACT_tasks). Finish after their replies arrive, or after those tasks are done or stopped"
+    "en": "The AI on FACT_taskId is waiting for replies to work it requested (FACT_count pending: FACT_tasks). Wait for the work to finish, or take a subtask off hold or mark it Done or Stopped"
   },
   {
     "reason": {
@@ -1582,7 +1582,7 @@
       "count": "FACT_count",
       "taskId": "FACT_taskId"
     },
-    "en": "Replies to FACT_taskId not yet received: FACT_count. Receive them before finishing"
+    "en": "The AI on FACT_taskId hasn't yet received the replies that arrived (FACT_count pending). It receives them automatically, so wait a moment and mark it Done again"
   },
   {
     "reason": {
