@@ -8,7 +8,7 @@ import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTo
 import { runFailureKind } from '@alpacawork/contract/run-failure';
 import { runErrorCause } from '../runs/error-cause.js';
 import { resultHeadOf } from './workspace-records.js';
-import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
+import { excerpt, historyRequestLength, reportWords, runReportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
 import { sameInstant } from './history-turn-causes.js';
@@ -561,7 +561,6 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     });
     const log = run ? index.reportOf(run) : undefined;
     const logReport = role === 'child';
-    const head = run && (logReport ? log?.title : resultHeadOf(run));
     const failure = ending?.kind === 'failed' ? { reason: ending.reason } : null;
     const receivedAt = log?.at ?? (!logReport && run ? runReplyAt(run.state, run.ended_at) ?? undefined : undefined);
     const hasReply = run && (failure || receivedAt);
@@ -574,7 +573,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     jobs.push({ id: job.id, seat: lane.row.key, asker: inherited ? askerOf(inherited) : requests[0]?.asker ?? null, ...(holder && { placement: holder }),
       request: requests[0] ?? null, requests,
       report: hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
-        ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || logReport && !!log?.description) } : null,
+        ...(logReport ? reportWords(log?.title ?? '', log?.title?.length === RESULT_HEAD_LENGTH || !!log?.description)
+          : runReportWords(resultHeadOf(run))) } : null,
       ending: run && ending && ending.kind !== 'failed' ? { run: run.id, at: endingAt(index, run), outcome: ending } : null,
       verdicts: [...decisions].sort(inOrder).map(decision => verdictOf(decision, after(index, decision, key))), runs: run ? [run.id] : [], ...emptyUses(), conversation, placed: placedValue,
     });

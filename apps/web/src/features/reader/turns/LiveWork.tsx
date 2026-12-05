@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
-import { runReplyAt } from "@alpacawork/contract/run";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
@@ -22,16 +21,14 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
-type ReplyLine = { at: string; words: string | null };
+type ReplyLine = NonNullable<ControlRunDTO["historyReply"]>;
 type DonePart = Part & ReplyLine;
 
-/** A member's Run can finish before the separate turn read brings the words of its reply. */
+/** A member's reply arrives with the ended Run, even when the turn read is still catching up. */
 function replyLine(job: TurnJob, seat: TurnSeat, runs: ReadonlyMap<string, ControlRunDTO>): ReplyLine | null {
   if (job.report?.receivedAt) return { at: job.report.receivedAt, words: job.report.words };
-  if (seat.role !== "member") return null;
-  const id = job.runs.at(-1), run = id ? runs.get(id) : undefined;
-  const at = run && runReplyAt(run.state, run.endedAt);
-  return at ? { at, words: null } : null;
+  const id = job.runs.at(-1);
+  return seat.role === "member" && id ? runs.get(id)?.historyReply ?? null : null;
 }
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
@@ -188,9 +185,7 @@ function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFoll
         <span className="whitespace-nowrap font-medium text-muted">{role(seat)}</span>{!task && <span className="whitespace-nowrap">{seatModel(seat)}</span>}</span>
       <CardEnd task={task} open={opens ? open : undefined} /></span>
     {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-    <span ref={said} data-working-said dir="auto" aria-busy={words === null || undefined} className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>
-      {words ?? <span aria-hidden className="block h-lh" />}
-    </span>
+    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}

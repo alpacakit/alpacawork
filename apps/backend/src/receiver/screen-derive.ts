@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewPlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
-import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
+import { compareRunIds, hasContinuableSession, runFailureResolution, runReplyAt, type ReadRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
@@ -29,6 +29,8 @@ import { projectRowFacts } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
+import { resultHeadOf } from './workspace-records.js';
+import { runReportWords } from './history-turn-words.js';
 import type { AffectedSet, AggregateContribution, DeriveTask, Facet, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId } from './projection-contract.js';
 
@@ -197,7 +199,12 @@ export const deriveTask: DeriveTask = (records, id) => {
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
   const view = { ...controlTaskView(bundle.task), files: bundle.files };
-  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => runView(run, bundle.runFiles?.get(run.id))) : [];
+  const heads = new Set(bundle.headRunIds.values());
+  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => {
+    const view = runView(run, bundle.runFiles?.get(run.id));
+    const at = run.role === 'worker' && heads.has(run.id) ? runReplyAt(run.state, run.ended_at) : null;
+    return at ? { ...view, historyReply: { at, words: runReportWords(resultHeadOf(run)).words } } : view;
+  }) : [];
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
   const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,

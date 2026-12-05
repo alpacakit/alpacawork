@@ -206,18 +206,28 @@ for (const width of [1440, 390]) {
     expect(arrival.at(-1)! - arrival[0]!).toBeGreaterThan(1);
     expect(between(arrival), 'the exchanges move through intermediate positions when a member joins').toBeGreaterThan(0);
 
+    const memberOutput = output(store.folder(memberRun));
+    memberOutput({ type: 'item.completed', item: { type: 'agent_message', text: words.slice(0, 230) } });
+    const memberHead = member.locator('[data-working-head]');
+    await memberHead.click();
+    await expect(memberHead).toHaveAttribute('aria-expanded', 'true');
+    await settleMotion(page, row, true);
+    await exchanges.scrollIntoViewIfNeeded();
+
     let releaseDetails!: () => void;
     const waitForDetails = new Promise<void>(resolve => { releaseDetails = resolve; });
-    const reply = 'The work is complete.';
+    const reply = 'The work is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
+    const reported = row.getByRole('button', { name: /The work is complete/, expanded: true });
     // The roster can learn the Run ended before the separate turn read delivers the report words.
     await page.route('**/task/turns?*', async route => { await waitForDetails; await route.continue(); });
     const departure = await watchUpdate('member finishes working', async () => {
       try {
         await scene.end(memberRun, reply);
         await expect(member).toHaveCount(0);
+        await expect(reported).toBeVisible();
         await settleMotion(page, row, true);
       } finally { releaseDetails(); }
-      await expect(row.getByText(reply, { exact: true })).toBeVisible();
+      await expect(reported).toBeVisible();
     });
     expect(departure[0]! - departure.at(-1)!).toBeGreaterThan(1);
     expect(Math.min(...departure), 'the exchanges do not move past their settled position in the shrinking card')
