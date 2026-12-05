@@ -1,12 +1,12 @@
 import { OTHER_WORD } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
-import { recordedAgent, type EndAgent } from './end-agent';
+import { recordedAgent, type EndAgent, type EndAgentName } from './end-agent';
 import { reportFlow, type Flow, type FlowEnd, type OpenTask, type Party, type TaskLookup } from './flow';
 import { displayKind, reportTone, type Released, type ReportEvent } from './report-events';
 import { firstReportLine } from './report-labels';
 
 /** Who a row names, in the words of the open Task: one of its six parties, or a member of the open Task by its agent. */
-export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string; agent?: string };
+export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string; agent?: string; /** The configured agent that ran `agent`, whose mark it wears. */ by?: string };
 /**
  * `own`: a record of that end alone. Otherwise the two ends a record was between, as every row draws them: the one it
  * came from on the left, the one it went to on the right, with the arrow between them pointing right.
@@ -33,7 +33,7 @@ type Said = { report: ReportEvent; flow: Flow };
 const sameEnd = (a: FlowEnd, b: FlowEnd) => a.party === b.party && a.taskId === b.taskId && (a.party !== 'self' || (a.role === 'member') === (b.role === 'member'));
 /** An end as a row names it: its party, a member by its agent, and another Task by its ID and title as well (the open Task is the one open). */
 const nameEnd = (end: FlowEnd, agent = recordedAgent(end)): NameEnd => {
-  const said = agent ? { agent } : {};
+  const said = agent ? { agent: agent.label, by: agent.agent } : {};
   return end.party === 'self' ? end.role === 'member' ? { party: 'member', ...said } : { party: 'self', ...said }
     : { party: end.party, ...(end.taskId === undefined ? {} : { taskId: end.taskId }), ...(end.title === undefined ? {} : { title: end.title }), ...said };
 };
@@ -42,7 +42,7 @@ const nameEnd = (end: FlowEnd, agent = recordedAgent(end)): NameEnd => {
  * The one rule for what a row says of who spoke to whom: both ends, from on the left and to on the right, the open Task's
  * responsible as "this Task", each by the agent that stood there (end-agent) when `agent` can say it.
  */
-export function rowName({ from, to }: Flow, agent?: (end: FlowEnd, side: 'from' | 'to') => string | undefined): RowName {
+export function rowName({ from, to }: Flow, agent?: (end: FlowEnd, side: 'from' | 'to') => EndAgentName | undefined): RowName {
   const named = (end: FlowEnd, side: 'from' | 'to') => nameEnd(end, agent ? agent(end, side) : recordedAgent(end));
   return !to || sameEnd(from, to) ? { own: named(from, 'from') } : { ends: [named(from, 'from'), named(to, 'to')] };
 }

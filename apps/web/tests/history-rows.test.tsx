@@ -161,13 +161,13 @@ test('member names use the recorded model and effort, with honest missing values
   const member = { kind: 'member' as const, profileKey: 'claude', modelId: 'opus', effort: 'high' };
   const recorded = row({ author: member, text: 'Same words' });
   const member0 = (r: ReturnType<typeof rows>[number]) => 'ends' in r.name ? r.name.ends[0] : r.name.own;
-  expect(rows(recorded)[0]!.name).toEqual({ ends: [{ party: 'member', agent: 'opus(high)' }, { party: 'self' }] });
+  expect(rows(recorded)[0]!.name).toEqual({ ends: [{ party: 'member', agent: 'opus(high)', by: 'claude' }, { party: 'self' }] });
   expect(rows(row({ kind: 'request', author: owner, recipient: { role: 'member', profileKey: member.profileKey, modelId: member.modelId, effort: member.effort } }))[0]!.name)
-    .toEqual({ ends: [{ party: 'self' }, { party: 'member', agent: 'opus(high)' }] });
-  expect(member0(rows(row({ author: { ...member, effort: null } }))[0]!)).toEqual({ party: 'member', agent: 'opus(unknown)' });
+    .toEqual({ ends: [{ party: 'self' }, { party: 'member', agent: 'opus(high)', by: 'claude' }] });
+  expect(member0(rows(row({ author: { ...member, effort: null } }))[0]!)).toEqual({ party: 'member', agent: 'opus(unknown)', by: 'claude' });
   // No Run linked to the record: the end is named by its word alone, never by a guessed model.
   expect(member0(rows(row({ author: { kind: 'member', profileKey: 'claude' } }))[0]!)).toEqual({ party: 'member' });
-  expect(member0(rows(row({ author: { ...member, modelId: null, effort: 'low' } }))[0]!)).toEqual({ party: 'member', agent: 'claude(low)' });
+  expect(member0(rows(row({ author: { ...member, modelId: null, effort: 'low' } }))[0]!)).toEqual({ party: 'member', agent: 'claude(low)', by: 'claude' });
   expect(rows(recorded, row({ author: { ...member, modelId: 'sonnet' }, text: 'Same words' })).map(each => each.older.length)).toEqual([0, 0]);
   expect(rows(recorded, row({ author: { ...member, effort: 'low' }, text: 'Same words' })).map(each => each.older.length)).toEqual([0, 0]);
 });
@@ -178,19 +178,19 @@ test('every end but yours is named by the Run at that end: the writer, the Run t
   const ends = (fields: Partial<ReportEvent>) => { const name = rows(row(fields))[0]!.name; return 'ends' in name ? name.ends : [name.own]; };
   // A child's report, taken in by the open Task's Run: both ends by their Runs.
   expect(ends({ kind: 'report', ...child, author: { kind: 'owner', ...opus }, recipient: { role: 'owner', ...sol } }))
-    .toEqual([{ party: 'child', taskId: 'T3', title: '子の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
+    .toEqual([{ party: 'child', taskId: 'T3', title: '子の題', agent: 'opus(high)', by: 'claude' }, { party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }]);
   // The open Task's report to its parent, which no Run took in yet: the parent by its word alone.
-  expect(ends({ kind: 'report', author: { kind: 'owner', ...sol } })).toEqual([{ party: 'self', agent: 'gpt-6.1-sol(medium)' }, { party: 'parent', taskId: 'T1', title: '親の題' }]);
+  expect(ends({ kind: 'report', author: { kind: 'owner', ...sol } })).toEqual([{ party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }, { party: 'parent', taskId: 'T1', title: '親の題' }]);
   // The parent's request, accepted by the open Task's Run; the parent by the Run that sent it.
   expect(ends({ kind: 'request', author: { kind: 'parent', taskId: 'T1', ...opus }, recipient: { role: 'owner', ...sol } }))
-    .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
+    .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)', by: 'claude' }, { party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }]);
   // The Coordinator by the Run that took the screen message, at either end; without one, by its word alone.
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '答えです', mark: null, coordinator: opus });
-  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
-  expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)' });
+  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)', by: 'claude' }] });
+  expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)', by: 'claude' });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main' })[0]).toEqual({ party: 'coordinator' });
   // A record of the open Task alone, by the Run that wrote it.
-  expect(ends({ kind: 'comment', author: { kind: 'owner', ...opus } })).toEqual([{ party: 'self', agent: 'opus(high)' }]);
+  expect(ends({ kind: 'comment', author: { kind: 'owner', ...opus } })).toEqual([{ party: 'self', agent: 'opus(high)', by: 'claude' }]);
 });
 
 
