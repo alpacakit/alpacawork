@@ -42,10 +42,10 @@ const step = (step_index, step_type, state, extra) => emit({ event: 'step_update
   { conversation_id: session, step_index, step_type, state, ...extra } });
 
 if (text === 'broken-before-init') {
-  // The output stops before the conversation is known: the Run still has to hear why it was cut off, and nothing of
-  // what was said before anyone could check whose conversation it was.
+  // The output breaks before the conversation is known: the Run still has to hear why it was cut off, and nothing of
+  // what was said before anyone could check whose conversation it was, in a readable line or in the broken one.
   emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'words of an unknown conversation' } });
-  process.stdout.write('{"event":');
+  process.stdout.write('words of an unknown conversation\n');
   process.exit(1);
 }
 if (text === 'auth') {

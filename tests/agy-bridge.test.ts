@@ -142,8 +142,8 @@ test('Antigravity tells the Run why it was cut off before its conversation was k
   assert.equal(await h.exited, 1);
   assert.equal(h.events().some(event => event.type === 'thread.started'), false);
   const failure = diagnose(h, 'R-before-init', null);
-  assert.match(failure?.message ?? '', /incomplete JSON line/);
-  assert.doesNotMatch(failure?.message ?? '', /unknown conversation/);
+  assert.match(failure?.message ?? '', /not valid JSON/);
+  assert.doesNotMatch(failure?.message ?? '', /words/);
 });
 
 test('Antigravity keeps failed exits, foreign conversations and signed-out starts from succeeding', async t => {

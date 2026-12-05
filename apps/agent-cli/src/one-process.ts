@@ -135,8 +135,13 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     for (let end = turn.buffer.indexOf('\n'); end !== -1; end = turn.buffer.indexOf('\n')) {
       const line = turn.buffer.slice(0, end);
       turn.buffer = turn.buffer.slice(end + 1);
-      if (line.trim()) this.receive(turn, JSON.parse(line));
+      if (line.trim()) this.receive(turn, this.parsed(line));
     }
+  }
+  private parsed(line: string): unknown {
+    // The parser's own message quotes the line, and why reading stopped carries nothing the agent wrote.
+    try { return JSON.parse(line); }
+    catch { throw new Error(`${this.shape.lines ?? this.shape.name} sent an output line that is not valid JSON`); }
   }
   private finish(turn: T, code: number | null, signal: NodeJS.Signals | null): void {
     const broken = turn.broken ?? (this.shape.lines && turn.buffer.trim() ? `${this.shape.lines} ended with an incomplete JSON line` : null);
