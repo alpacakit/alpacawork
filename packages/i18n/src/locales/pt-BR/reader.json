@@ -766,7 +766,7 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
-      "others": "Outras verificações ({{n}})",
+      "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
@@ -788,10 +788,11 @@
       "howHere": "Neste projeto: {{how}}",
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
-      "log": "Histórico",
-      "more": "mais {{n}}",
+      "times": "{{what}} ×{{n}}",
+      "nth": "Resultado {{n}}: {{what}}",
+      "tries": "Resultados",
+      "afterThis": "Depois desta solicitação",
       "ng": "Reprovadas {{n}}",
-      "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "made": "Só para esta tarefa",
@@ -815,13 +816,9 @@
       "title": "Verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
-        "none": "Nenhuma verificação nova"
+        "none": "Todas as verificações já aprovadas"
       },
       "unchecked": "Não verificadas {{n}}",
-      "uncounted": {
-        "earlier": "Não conta: resultado de uma rodada anterior",
-        "excluded": "Não conta: enviado após excluí-la"
-      },
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Informado pela IA (API)",

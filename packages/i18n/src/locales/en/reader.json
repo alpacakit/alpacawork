@@ -723,7 +723,7 @@
     "workUnread": "Could not read the work details",
     "you": "you",
     "checklist": {
-      "others": "Other checks ({{n}})",
+      "passedBefore": "Passed before this request ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -745,10 +745,11 @@
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
-      "log": "History",
-      "more": "{{n}} more",
+      "times": "{{what}} ×{{n}}",
+      "nth": "Result {{n}}: {{what}}",
+      "tries": "Results",
+      "afterThis": "After this request",
       "ng": "Failed {{n}}",
-      "ngs": "Failed ×{{n}}",
       "noCommit": "commit unknown",
       "ok": "Passed {{ok}}/{{total}}",
       "made": "Only for this task",
@@ -772,13 +773,9 @@
       "title": "Checks",
       "turn": {
         "ok": "Passed {{n}}",
-        "none": "No new checks"
+        "none": "All checks passed before this request"
       },
       "unchecked": "Not checked yet {{n}}",
-      "uncounted": {
-        "earlier": "Not counted: a result for an earlier round",
-        "excluded": "Not counted: sent after it was excluded"
-      },
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Reported by the AI (API)",

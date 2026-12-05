@@ -6,8 +6,9 @@ import { layoutTop } from "@/lib/reading-scroll";
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
 
 /**
- * A History row a person pressed opens where it was pressed: only one report card stands open, so the press can
- * close one above it, and the row itself changes its head; the reading position holds that row, not the first one in view.
+ * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands
+ * open, so the press can close one above it, and the row itself changes its head; elsewhere what it opens or shows above
+ * it can change its length. The reading position holds that row, not the first one in view.
  */
 export function keepPressedRow(row: HTMLElement): void {
   const area = row.closest<HTMLElement>("[data-reader-content]");
@@ -31,9 +32,9 @@ export function heldReport(area: HTMLElement): Held | null {
 }
 
 /**
- * The reader's report position, scoped to its one scrollport and one task. Browser anchoring is off on the canvas;
- * retain a report instead of an absolute scrollTop when records arrive above it or a disclosure moves it: the row the
- * person last pressed, until they move the column themselves, otherwise the first visible report. Where the column's
+ * The reader's report position, scoped to its one scrollport and one task's pane (`place`). Browser anchoring is off on
+ * the canvas; retain a report instead of an absolute scrollTop when records arrive above it or a disclosure moves it: the
+ * row the person last pressed, until they move the column themselves, otherwise the first visible report (History's). Where the column's
  * end is too near to keep it (the oldest rows), room is lent under the end and taken back once it is out of view.
  * Explicit Back restoration remains the owner until it finishes. At the top a new report is allowed to appear normally.
  */
