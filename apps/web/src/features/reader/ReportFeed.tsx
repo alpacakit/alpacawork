@@ -598,13 +598,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   };
   /**
    * A day's turns. Every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of it, so the rail
-   * reads as one line in its speakers' colours with no break between turns: a turn starts with what asked for it (your
-   * words, on their ground), and room of its own there would stand only under that ground and break the line.
+   * reads as one line in its speakers' colours, from one turn to the next as well. Where one turn ends and the next
+   * begins shows at the older turn's foot, what asked for it (TURN_ROOM).
    */
   const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
     <DayHead at={day.at} motionKey={`day:${day.key}`} />
-    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map(plan =>
-      <li key={plan.turn.key} data-turn={plan.turn.key} className="relative [&_article]:border-b-0">
+    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) =>
+      <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at < day.turns.length - 1 ? TURN_ROOM : ""}`}>
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>)}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -673,9 +673,17 @@ function RailLine({ state }: { state?: string }) {
 }
 /**
  * The room after every row. With the 10px every row keeps above and under its words (RECORD_HEAD), rows stand 24px
- * apart, words to words, in a turn and from one turn to the next.
+ * apart, words to words.
  */
 const ROW_ROOM = "pb-1";
+/**
+ * Where a turn ends, under the row that asked for it (its foot), with another turn of the day after it. Your words stand
+ * on a ground of their own, which shows where a turn begins and keeps the room any ground keeps outside it
+ * (GROUND_ROOM), so it stands evenly between the rows above and below. A turn asked by anyone else (a parent's request,
+ * the Coordinator's) has no ground to show it: its foot keeps 12px more after it than any row, inside its row, so where
+ * the turn begins shows by that room and the rail's line still runs through it.
+ */
+const TURN_ROOM = "[&>ol>li:last-child:not(:has(>article>[data-yours]))]:pb-4";
 /**
  * What stands on a ground of its own in a row (your words, a turn's box of work, the card of the work going on, a slip)
  * keeps the same 10px outside its ground that a row's words keep inside the row, so its edge stands as far from the

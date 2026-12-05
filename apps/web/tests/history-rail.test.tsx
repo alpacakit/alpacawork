@@ -149,17 +149,26 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
   expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
   expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
-  // Every row keeps the same 4px after it, and a turn none of its own: your words' ground, a turn's foot, stands as far
-  // from the next turn's row as from the row above it, and the rail's line runs on from one turn to the next.
+  // Every row keeps the same 4px after it, and a turn no room outside its rows, so the rail's line runs on from one turn
+  // to the next. Where a turn ends, its foot keeps more room after it, inside its row, unless it is your words: their
+  // ground shows where the turn begins and stands as far from the next turn's row as from the row above it.
   for (const each of document.querySelectorAll<HTMLElement>("[data-turn] li.history-row")) expect(each.className).toMatch(/(^| )pb-1( |$)/);
   expect(document.querySelector("[data-turn] li.mt-3")).toBeNull();
   for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
+  const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
+  expect(end).not.toBeNull();
+  expect(turn("D0").className).not.toContain(end![0]);
   expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, and a work
   // row's box, under which its row ends that much lower, so a ground's edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
   expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
   expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
+  // The room at a turn's end goes to its foot only when that is not your words (here it is; a parent's request is not).
+  const foot = turn("D1").querySelector<HTMLElement>(":scope>ol>li:last-child")!;
+  expect(turn("D1").querySelector(`:scope${end![1]}`)).toBeNull();
+  foot.querySelector("[data-yours]")!.removeAttribute("data-yours");
+  expect(turn("D1").querySelector(`:scope${end![1]}`)).toBe(foot);
 });
 
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
