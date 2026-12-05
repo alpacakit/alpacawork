@@ -8,6 +8,7 @@ import { markRead } from "./read-store";
 import { fitReaderWidth, readerWidth } from "./screen-settings";
 import { useTimeView } from "./time-view";
 import type { AnalysisPlace } from "@/features/analysis/place";
+import { setActiveTaskReader } from "@/data/streamed-turns";
 
 /**
  * What the reader is looking at: the list's project, the search,
@@ -347,3 +348,5 @@ export function screenNavigation(): Navigation {
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
     query: view.query, analysis: view.analysis };
 }
+
+setActiveTaskReader(() => readerShows(useViewStore.getState()));

@@ -20,6 +20,7 @@ function historyChanged(pv: number) {
   const index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!;
   receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: pv as never,
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
+    workingTurns: keyed,
     counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
     requiredPv: { view: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
 }

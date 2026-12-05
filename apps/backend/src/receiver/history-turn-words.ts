@@ -1,3 +1,5 @@
+import { RESULT_HEAD_LENGTH } from '@alpacawork/contract';
+
 const listItem = /^(?:[-*+・]\s*|\d+[.．)]\s*|[①-⑳]\s*)/u;
 const LINE_MAX = 2000;
 export const historyRequestLength = 2000;
@@ -17,6 +19,11 @@ export function reportWords(text: string, truncated = false) {
   const words = said.length ? said.join('') === top.replace(listItem, '').replace(/(?<=[。！？])\s+/gu, '') ? top.replace(listItem, '') : said.join(/[。！？]/u.test(top) ? '' : ' ')
     : under ? `${plain(lines[section]!)}：${plain(under)}` : lines.slice(1).map(plain).find(line => !checked.test(line)) ?? top;
   return { words, more: truncated || text.trim() !== words };
+}
+
+/** The same summary is used by the turn and by the live card when the Run ends. */
+export function runReportWords(head: string | null) {
+  return reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH);
 }
 
 export function excerpt(text: string, max: number, more = false) {

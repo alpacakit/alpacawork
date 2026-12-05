@@ -1,11 +1,12 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
+import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import type { PeopleIndex } from "@/domain/people";
 import type { mapWorkspace } from "./map";
 import type { WorkspaceInfo } from "./types";
 import { sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 
-export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; drawing: DrawingSource };
+export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; workingTurns: ProjectedIndexDTO["workingTurns"]; drawing: DrawingSource };
 export type WorkspaceStore = StoreApi<WorkspaceData>;
 
 // The context carries a stable store, not its changing contents. The mapped workspace is
@@ -43,6 +44,12 @@ const sameInfo = (a: WorkspaceInfo, b: WorkspaceInfo) =>
   JSON.stringify(a.counts) === JSON.stringify(b.counts) && JSON.stringify(a.projects) === JSON.stringify(b.projects) &&
   JSON.stringify(a.errors) === JSON.stringify(b.errors) && JSON.stringify(a.profiles) === JSON.stringify(b.profiles);
 
+const sameWorkingTurns = (a: ProjectedIndexDTO["workingTurns"], b: ProjectedIndexDTO["workingTurns"]) => {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
+};
+
 /** Reuse equal projections so a different slice of the feed does not notify its readers. */
 export function publishWorkspace(store: WorkspaceStore, next: WorkspaceData) {
   const before = store.getState();
@@ -51,6 +58,7 @@ export function publishWorkspace(store: WorkspaceStore, next: WorkspaceData) {
     tasks: sameItems(before.tasks, next.tasks) ? before.tasks : next.tasks,
     readIds: sameSet(before.readIds, next.readIds) ? before.readIds : next.readIds,
     shelved: sameShelved(before.shelved, next.shelved) ? before.shelved : next.shelved,
+    workingTurns: sameWorkingTurns(before.workingTurns, next.workingTurns) ? before.workingTurns : next.workingTurns,
     info: sameInfo(before.info, next.info) ? before.info : next.info,
   }, true);
 }

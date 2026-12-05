@@ -2,7 +2,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
@@ -19,6 +19,7 @@ import { LANE_READ_GAP, laneBatches } from "./lane-batch";
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
 import { useConnection } from './connection';
+import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -291,8 +292,8 @@ export const resources = {
  * A whole index replaces the held one after a fresh subscription or a recovery read. What it made old is read again by
  * the one rule every patch follows (applyReadEvidence): a resource whose required version moved.
  */
-export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO): ProjectedIndexDTO {
-  applyReadEvidence(client, index);
+export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>): ProjectedIndexDTO {
+  applyReadEvidence(client, index, false, undefined, settledTurns);
   return readIndex(client)!;
 }
 
@@ -318,12 +319,13 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   };
   const home = patch.home.upsert.length || patch.home.remove.length ? placeHomeRows(index.home, patch.home) : index.home;
   if (!home) return null;
-  const { counts, requiredPv } = patch;
+  const { counts, workingTurns, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
+    workingTurns: patchRecord(index.workingTurns, workingTurns),
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), history: patchRecord(index.requiredPv.history, requiredPv.history),
       page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
@@ -335,7 +337,7 @@ export function receivePatch(client: QueryClient, patch: IndexPatchDTO): Project
   if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true);
+  applyReadEvidence(client, next, true, patch);
   return readIndex(client)!;
 }
 
@@ -590,7 +592,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false) {
+  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -609,12 +611,22 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
   if (scopeChanged) {
+    clearStreamedTurns(client);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
   }
+  const streamed = patch
+    ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
+    : [...Object.entries(index.workingTurns), ...(!scopeChanged && settledTurns
+      ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
+      : [])];
+  const flushStreamed = streamed.length
+    ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false)
+    : null;
   // Query may structurally share this publication. Scope evidence belongs to the stored
   // object, which receiveReadScope registers, rather than the transport's original object.
   index = client.setQueryData<ProjectedIndexDTO>(indexKey, index)!;
+  flushStreamed?.();
   const query = readQuery(client, indexKey)!;
   // Full publications were decoded by the transport. Patches combine that index with decoded data.
   recordIndexStructure(index);
@@ -648,6 +660,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   emitReadEvent(client, { kind: 'live', scopeChanged });
 }
 export function discardReadResources(client: QueryClient) {
+  clearStreamedTurns(client);
   useConnection.setState({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();

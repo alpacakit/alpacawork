@@ -21,6 +21,7 @@ import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames } from "../feed-context";
+import { noteExplicitScroll } from "../reading-position";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
@@ -28,7 +29,7 @@ import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
 type RowProps = {
   row: WorkRow; track: RowLanes<LaneInk>; count: number; flow: Flow; sender?: TurnSeat; receiver?: TurnSeat; home: string;
-  named: boolean; namedSeats: boolean; reading: WorkReading; jump?: (id: string) => void;
+  named: boolean; namedSeats: boolean; reading: WorkReading; open?: boolean; onOpenChange?: (rowKey: string, open: boolean) => void; jump?: (id: string) => void;
 };
 
 /** What the work's rows call a seat where its role alone does not tell it from another (TurnFlow's lane names). */
@@ -44,7 +45,7 @@ export const seatInk = (seat: TurnSeat | undefined): LaneInk => seat?.role === "
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 const mark = (icon: IconName, color: string) => <span aria-hidden className="flex size-3.5 items-center justify-center rounded-full text-lit" style={{ background: color }}><Icon name={icon} className="size-2.5" /></span>;
 
-export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, flow, sender, receiver, home, named, namedSeats, reading, jump }: RowProps) {
+export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, flow, sender, receiver, home, named, namedSeats, reading, open, onOpenChange, jump }: RowProps) {
   const { t } = useTurnWords();
   const name = useSeatName();
   const dotInk = seatInk(sender);
@@ -60,7 +61,9 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
       className="turn-row relative min-w-0 pl-(--turn-words)">{lines}<DetailNote at={row.at} note={row.note} seat={row.note.of === "used" ? sender : undefined} /></li>;
   }
 
-  if (row.kind === "record") return <RecordRow {...{ row: row.row, at: row.at, sender, receiver, named, namedSeats, reading, verdict, jump, lines, used: row.used }} />;
+  const readingAnchor = reading.turnKey ? `turn-row:${reading.turnKey}:${row.key}` : undefined;
+  const setRowOpen = useCallback((next: boolean) => { onOpenChange?.(row.key, next); }, [onOpenChange, row.key]);
+  if (row.kind === "record") return <RecordRow {...{ row: row.row, at: row.at, sender, receiver, named, namedSeats, reading, readingAnchor, verdict, jump, lines, used: row.used, open, onOpenChange: onOpenChange ? setRowOpen : undefined }} />;
   if (row.kind === "verdict") return <JudgmentRow {...{ verdict: row.verdict, at: row.at, sender, home: reading.taskId, jump, lines }} />;
   const request = row.kind === "request" ? row.request : null, report = row.kind === "report" ? row.job.report : null;
   const failed = report?.failure;
@@ -76,15 +79,15 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
     text={text} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
-    more={!!more || !!about} replacesPreview={!!more} expanded={more || about ? (close, settle) => <>
+    more={!!more || !!about} replacesPreview={!!more} readingAnchor={readingAnchor} open={open} onOpenChange={onOpenChange ? setRowOpen : undefined} expanded={more || about ? (close, settle, anchor) => <>
       {about}
-      {more && <Whole job={row.job} part={request?.id ?? null} home={home} reading={reading} close={close} say={settle} />}
+      {more && <Whole job={row.job} part={request?.id ?? null} home={home} reading={reading} readingAnchor={anchor} close={close} say={settle} />}
     </> : undefined}
     recipient={receiver ? name(receiver) : undefined} renderText={text => <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />} />;
 }, (a, b) => a.row.key === b.row.key && a.row.kind === b.row.kind && a.row.at === b.row.at && a.row.seat === b.row.seat && a.row.to === b.row.to
   && sameContent(a.row, b.row) && sameLanes(a.track, b.track) && a.count === b.count && a.flow === b.flow
   && a.sender === b.sender && a.receiver === b.receiver && a.home === b.home && a.named === b.named
-  && a.namedSeats === b.namedSeats && a.reading === b.reading && a.jump === b.jump);
+  && a.namedSeats === b.namedSeats && a.reading === b.reading && a.open === b.open && a.onOpenChange === b.onOpenChange && a.jump === b.jump);
 
 function sameContent(a: WorkRow, b: WorkRow) {
   if (a.kind === "request" && b.kind === "request") return a.job === b.job && a.request === b.request;
@@ -99,18 +102,24 @@ function sameContent(a: WorkRow, b: WorkRow) {
 type Address = { job?: string; piece?: string; run?: string; record?: string; open?: "request" | "report" };
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
-function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
-  expanded, renderText, replacesPreview }: {
+function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict, readingAnchor,
+  open: controlledOpen, onOpenChange, expanded, renderText, replacesPreview }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   senderName?: NameEnd; receiverName?: NameEnd; receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
   initialAgent?: NonNullable<TurnJob["request"]>["initialAgent"];
-  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
-  expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
+  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string; readingAnchor?: string;
+  open?: boolean; onOpenChange?: (open: boolean) => void;
+  expanded?: (close: () => void, settle: (state: string) => void, readingAnchor?: string) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
   const { t, clock, role } = useTurnWords();
   const own = useContext(SeatNames);
   const names = useContext(AgentNames);
-  const [open, setOpen] = useState(false), [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
+  const [localOpen, setLocalOpen] = useState(false), [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
+  const open = controlledOpen ?? localOpen;
+  const setOpen = useCallback((next: boolean) => {
+    if (controlledOpen !== undefined && onOpenChange) onOpenChange(next);
+    else setLocalOpen(next);
+  }, [controlledOpen, onOpenChange]);
   const button = useRef<HTMLButtonElement>(null);
   const canOpen = !!more || cut;
   const shown = canOpen && open;
@@ -123,7 +132,11 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
   const preview = useCallback((node: HTMLSpanElement | null) => {
     if (node && !more && !shown) return watchCut(node, setCut);
   }, [more, shown, text, hasTail]);
-  useEffect(() => { if (named && canOpen) setOpen(true); }, [canOpen, named]);
+  const openedNamed = useRef(false);
+  useEffect(() => {
+    if (!named) { openedNamed.current = false; return; }
+    if (canOpen && !openedNamed.current) { openedNamed.current = true; setOpen(true); }
+  }, [canOpen, named, setOpen]);
   const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
   const labelOf = (seat: TurnSeat | undefined, recorded: NameEnd | undefined, word: string | undefined) => {
     const named = seat && own(seat);
@@ -177,7 +190,8 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
       {action}
     </div>
     {canOpen && <DisclosureBody release open={shown} swap={arrival} className="mr-0 overflow-clip pr-0">
-      {expanded ? expanded(close, setArrival) : text && <DetailBody>{renderText ? renderText(text) : text}</DetailBody>}
+      {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
+        : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
   </li>;
 }
@@ -189,13 +203,15 @@ function RequestContext({ again, answers }: { again?: string | null; answers?: s
   </div>;
 }
 
-function DetailBody({ children }: { children: ReactNode }) {
-  return <div data-turn-whole className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">{children}</div>;
+function DetailBody({ readingAnchor, children }: { readingAnchor?: string; children: ReactNode }) {
+  return <div data-turn-whole className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
+    {readingAnchor ? <div data-reading-anchor={readingAnchor}>{children}</div> : children}
+  </div>;
 }
 
 /** Each row reads just its own full request or report on demand. */
-function Whole({ job, part, home, reading, close, say }: {
-  job: TurnJob; part: string | null; home: string; reading: WorkReading; close: () => void; say: (state: string) => void;
+function Whole({ job, part, home, reading, readingAnchor, close, say }: {
+  job: TurnJob; part: string | null; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say: (state: string) => void;
 }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
@@ -206,15 +222,23 @@ function Whole({ job, part, home, reading, close, say }: {
   const waiting = read.isPending || home !== reading.taskId && source.isPending;
   const file = reply.data?.files.find(each => each.kind === "result");
   const text = part === null ? file?.state === "present" ? file.text : null : words.data?.text ?? null;
-  useLayoutEffect(() => { say(waiting ? "wait" : "read"); }, [say, waiting]);
-  return <DetailBody>
-    {waiting ? <RegionSkeleton shape="text" />
-      : text === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
-      : <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
-    {(text?.length ?? 0) > 600 && <button type="button" onClick={event => {
+  // While a report's full result is still loading right after handoff from DoneRow, keep showing its known report words
+  // instead of a skeleton so the text never disappears from the DOM or collapses the reading anchor.
+  const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
+  const shownText = text ?? previewFallback;
+  useLayoutEffect(() => { say(waiting && !previewFallback ? "wait" : "read"); }, [say, waiting, previewFallback]);
+  return <DetailBody readingAnchor={readingAnchor}>
+    {waiting && !previewFallback ? <RegionSkeleton shape="text" />
+      : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
+      : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
+    {(shownText?.length ?? 0) > 600 && <button type="button" onClick={event => {
       const row = event.currentTarget.closest("li"), body = event.currentTarget.closest("[data-disclosure-body]");
       close();
-      onArrival(body, () => row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }));
+      onArrival(body, () => {
+        const area = row?.closest<HTMLElement>("[data-reader-content]");
+        if (area) noteExplicitScroll(area);
+        row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+      });
     }} className="mt-2 min-h-8 rounded-sm px-1 text-xs text-soft hover:bg-(--card-hover) hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}
   </DetailBody>;
 }
@@ -225,9 +249,9 @@ const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => (p
   return left.trimStart().startsWith(label) ? left.trimStart().slice(label.length).replace(/^[。、，．.,]?\s*/, "") : left;
 }, words);
 
-function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verdict, jump, lines, used }: {
-  row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading;
-  verdict: TurnVerdict | null; jump?: (id: string) => void; lines: ReactNode; used: TurnJob | null;
+function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, readingAnchor, verdict, jump, lines, used, open, onOpenChange }: {
+  row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading; readingAnchor?: string;
+  verdict: TurnVerdict | null; jump?: (id: string) => void; lines: ReactNode; used: TurnJob | null; open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
   const { t, clock } = useTurnWords();
   const name = useSeatName();
@@ -259,9 +283,10 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verd
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
   return <DetailRow at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} receiverVisible={namedSeats}
     recipient={recipient} lines={lines} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
-    named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))}
+    named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor}
+    open={open} onOpenChange={onOpenChange}
     verdict={verdict?.code} addressed={{ record: row.key }}
-    expanded={more || extra ? () => <DetailBody>{renderText(more ? body! : original)}
+    expanded={more || extra ? (_close, _settle, anchor) => <DetailBody readingAnchor={anchor}>{renderText(more ? body! : original)}
       {options && <div className="flex flex-wrap items-baseline gap-1.5"><AnswerPicks picks={options} /></div>}
       {detail.reason && <p>{t("turns.reason")} {detail.reason}</p>}{detail.after}{completion}</DetailBody> : undefined} renderText={renderText} />;
 }

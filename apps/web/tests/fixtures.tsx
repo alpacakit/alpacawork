@@ -223,12 +223,14 @@ export type Projection = {
   usage: Record<string, Pick<TaskRowDTO, "usage" | "usageBelow"> & Partial<Pick<TaskRowDTO, "runsBelow">>>;
   /** The server's count of Runs running on a Task and below it; the row only says it. */
   runningRuns: Record<string, number>;
+  /** Each actively working Task's canonical live turn, as sent on the index. */
+  workingTurns?: ProjectedIndexDTO["workingTurns"];
 };
 export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
 type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks"> & { tasks?: (ControlTaskDTO | TaskFixture)[] } = {}): FixtureTree => {
-  const { projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, tasks: given = [dto()], ...read } = overrides;
+  const { projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, workingTurns = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -244,7 +246,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks"> & { tasks?: 
     tasks, placements: read.placements ?? [], runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
-  home, questions, userQuestions, userReviews, history, children, usage, runningRuns };
+  home, questions, userQuestions, userReviews, history, children, usage, runningRuns, workingTurns };
 };
 
 /**
@@ -357,6 +359,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
     requiredPv: { view: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements, runs: value.runs, home: home.filter((row) => row.section !== "done"),
+    workingTurns: value.workingTurns ?? {},
     projectShelfVersion: "a".repeat(64),
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
@@ -408,7 +411,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     const connection = useConnection.getState();
     const openingLive = connection.state === 'connecting' && !connection.fresh && !connection.offline;
     const heldIndex = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
-    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
+    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, workingTurns: index.workingTurns, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
     if (JSON.stringify(heldIndex) !== JSON.stringify(nextIndex)) queryClient.setQueryData(['index'], nextIndex);
     const live = liveRead(queryClient);
     if (!live || live.root !== nextIndex.root || live.generation !== nextIndex.generation) receiveFullIndex(queryClient, nextIndex);
@@ -460,7 +463,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   fixtureHistory.set(people, Object.fromEntries(value.tasks.map(task => [task.id, value.history?.[task.id] ?? recordHistory(task.id, task.log)])));
   return { ...mapped, tasks: mapped.tasks.map(opened),
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
-    people, seed, drawing: { root: value.root, restoredAt: null as number | null },
+    people, workingTurns: index.workingTurns, seed, drawing: { root: value.root, restoredAt: null as number | null },
     info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, writable: value.writable,
       errors: value.errors, staleIds: [] as string[], runs: value.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };

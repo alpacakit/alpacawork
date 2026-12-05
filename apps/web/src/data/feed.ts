@@ -2,7 +2,7 @@ import { readIndex, serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, streamedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
@@ -117,10 +117,10 @@ export function useWorkspace() {
       if (controller.signal.aborted || !onlineManager.isOnline()) return;
       let index: ProjectedIndexDTO | null;
       if (event === "index") {
-        const parsed = projectedIndexSchema.safeParse(value);
+        const parsed = streamedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
-        index = parsed.data;
-        index = receiveFullIndex(queryClient, index);
+        const { settledTurns, ...indexData } = parsed.data;
+        index = receiveFullIndex(queryClient, indexData, settledTurns);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);
@@ -129,6 +129,7 @@ export function useWorkspace() {
         if (!index) throw new Gap();
       }
       failures = 0;
+      resume = true;
       followReceipt(Date.now());
     };
     // A reconnection asks for the changes after the index it holds; the server answers with
@@ -138,19 +139,25 @@ export function useWorkspace() {
     setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
+      // Once an event has been applied, retries resume strictly from the last applied index revision.
       const held = resume ? readIndex(queryClient) : undefined;
-      resume = true;
-      // Once an event has arrived, the library's own retries resume after it, and may get nothing.
       let resuming = !!held;
       await fetchEventSource("/api/events", {
         signal: controller.signal,
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
+        // Also overwrite `last-event-id` from the last *applied* index revision so a stream broken after an `id:` line
+        // never advances the reconnect cursor past unapplied payloads.
         async fetch(input, init) {
           askedAt = Date.now();
           unanswered = 0;
+          const headers = new Headers(init?.headers);
+          const applied = resume ? readIndex(queryClient) : undefined;
+          if (applied) headers.set("last-event-id", `${applied.generation}:${applied.rev}`);
+          else headers.delete("last-event-id");
+          resuming = !!applied;
           let response: Response;
-          try { response = await fetch(input, init); } finally { askedAt = null; }
+          try { response = await fetch(input, { ...init, headers }); } finally { askedAt = null; }
           if (!response.ok || !response.body) return response;
           heardAt = Date.now();
           const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
@@ -158,7 +165,6 @@ export function useWorkspace() {
           }));
           return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
         },
-        // The library's own retries send the latest event ID under this same (lower-case) name.
         headers: held ? { "last-event-id": `${held.generation}:${held.rev}` } : {},
         async onopen(response) {
           if (controller.signal.aborted || !onlineManager.isOnline()) return;

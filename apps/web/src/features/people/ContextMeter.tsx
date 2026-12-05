@@ -60,13 +60,15 @@ function ContextFigures({ words }: { words: ReturnType<typeof useContextWords> }
  * `conversations`, the Task's conversation changes by time (ConversationList); on a line that is itself pressed (a
  * child's), the figures are its tooltip instead.
  */
-export function ContextMeter({ context, press, conversations }: { context: ContextView; press: boolean; conversations?: TaskConversations }) {
+export function ContextMeter({ context, press, conversations }: { context: ContextView | null; press: boolean; conversations?: TaskConversations }) {
   const { t } = useTranslation("people");
   const words = useContextWords(context);
   const { figure, label } = words;
-  // Working lines stand their figures in one column: as wide as the widest, set right.
-  const face = <ContextFace words={words} figure="min-w-[4ch] text-right" />;
-  if (!press) return <span data-context-meter title={label} aria-label={label} className="inline-flex items-center gap-1 text-xs">{face}</span>;
+  // Keep room for three digits and the percent sign before the first reading as well.
+  const face = <ContextFace words={words} figure="min-w-[calc(3ch+1em)] text-right" />;
+  if (!context || !press) return <span data-context-meter={context ? true : undefined} aria-hidden={!context || undefined}
+    title={context ? label : undefined} aria-label={context ? label : undefined}
+    className={cn("inline-flex items-center gap-1 text-xs", !context && "invisible")}>{face}</span>;
   // The line under it opens and closes on a press: the meter's own press stops there. Its hover and touch room reach
   // past its face (negative margins), so the figure stands where an unpressable meter's would.
   return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")} onClick={event => event.stopPropagation()}

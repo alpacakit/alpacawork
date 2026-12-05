@@ -3,12 +3,12 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
-import { isRunEnded, isRunStopped } from '@alpacawork/contract/run';
+import { isRunEnded, isRunMoving, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runFailureKind } from '@alpacawork/contract/run-failure';
 import { runErrorCause } from '../runs/error-cause.js';
 import { resultHeadOf } from './workspace-records.js';
-import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
+import { excerpt, historyRequestLength, reportWords, runReportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
 import { sameInstant } from './history-turn-causes.js';
@@ -569,9 +569,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     });
     const log = run ? index.reportOf(run) : undefined;
     const logReport = role === 'child';
-    const head = run && (logReport ? log?.title : resultHeadOf(run));
     const failure = ending?.kind === 'failed' ? { reason: ending.reason } : null;
-    const receivedAt = log?.at ?? (!logReport && run?.state === 'succeeded' ? run.ended_at ?? undefined : undefined);
+    const receivedAt = log?.at ?? (!logReport && run ? runReplyAt(run.state, run.ended_at) ?? undefined : undefined);
     const hasReply = run && (failure || receivedAt);
     const decisions = own ? [] : runDecisions(index, run);
     if (run && !requests.length && !hasReply && !ending && !conversation.length && !decisions.length) {
@@ -582,7 +581,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     jobs.push({ id: job.id, seat: lane.row.key, asker: inherited ? askerOf(inherited) : requests[0]?.asker ?? null, ...(holder && { placement: holder }),
       request: requests[0] ?? null, requests,
       report: hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
-        ...reportWords(head ?? '', head?.length === RESULT_HEAD_LENGTH || logReport && !!log?.description) } : null,
+        ...(logReport ? reportWords(log?.title ?? '', log?.title?.length === RESULT_HEAD_LENGTH || !!log?.description)
+          : runReportWords(resultHeadOf(run))) } : null,
       ending: run && ending && ending.kind !== 'failed' ? { run: run.id, at: endingAt(index, run), outcome: ending } : null,
       verdicts: [...decisions].sort(inOrder).map(decision => verdictOf(decision, after(index, decision, key))), runs: run ? [run.id] : [], ...emptyUses(), conversation, placed: placedValue,
     });
@@ -629,6 +629,23 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       (a.report?.at ?? a.ending?.at ?? a.request?.at ?? a.at ?? '').localeCompare(b.report?.at ?? b.ending?.at ?? b.request?.at ?? b.at ?? '')),
     notes: notes.sort((a, b) => a.at.localeCompare(b.at)), working: working.sort((a, b) => a.from.localeCompare(b.from)), verdicts: facts.decisions.map(decision => verdictOf(decision, after(index, decision, key))) };
   return { work: { ...payload, version }, jobs: jobRuns, seats, facts };
+}
+
+/** Whether a Run in a turn's jobs is actively working and not ended by its placement. */
+export function isWorkingTurnJobRun(index: HistoryTurnRecords, run: TurnRun): boolean {
+  return !!run.started_at && !run.ended_at && isRunMoving(run.state) && !endedByPlacementAt(index, run);
+}
+
+/** Whether a Run in a turn's jobs has not ended and is not ended by its placement. */
+export function isLiveTurnJobRun(index: HistoryTurnRecords, run: TurnRun): boolean {
+  return !isRunEnded(run.state) && !endedByPlacementAt(index, run);
+}
+
+/** Synchronous turn work for the live working card, without async skill/MCP tally reads or usage-only jobs. */
+export function liveTurnWork(index: HistoryTurnRecords, id: string, key: string, version: string): TurnWork | undefined {
+  const inputs = turnInputs(index, id, key, version);
+  if (!inputs) return undefined;
+  return { ...inputs.work, jobs: inputs.work.jobs.filter(job => !job.at) };
 }
 
 export async function readTurnUses(inputs: Inputs, cache: RunTallyCache, records: HistoryTurnRecords['records'], screen: boolean) {
