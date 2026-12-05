@@ -76,7 +76,8 @@ export function laterRows(rows: readonly AiRow[], after: number, holds: readonly
 }
 
 /**
- * Of these candidates, in order, those that can start a new conversation now for this Run's role, with their launches.
+ * Of these candidates, in order, those that can start a new conversation now for this Run's role (configured, enabled and
+ * with their command found), with their launches.
  * Every move to another AI, and every check of whether one is possible, tries them through here.
  */
 export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role' | 'launch'>,
@@ -90,7 +91,8 @@ export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord
       if (error instanceof Problem) continue;
       throw error;
     }
-    if (prepared.ok === false || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
+    // One whose command is missing would only fail to launch.
+    if (prepared.ok === false || prepared.launch.unavailableCommand || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
     yield { attempt, row, launch: prepared.launch, session: assignedSession(prepared.launch, row.agent) };
   }
 }

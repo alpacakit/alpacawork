@@ -592,15 +592,16 @@ test('a coordinator turn keeps a held AI among its reserves, for a failure after
   assert.deepEqual(next.kind === 'unavailable' ? null : next.following.map(row => row.agent).slice(0, 2), ['codex', 'plain']);
 });
 
-test('a task on a held AI stays there without preparing a reserve that is held too', async t => {
+for (const reserve of ['held too', 'free but its command is missing'] as const)
+test(`a task on a held AI stays there when its reserve is ${reserve}`, async t => {
   const h = await setup(t);
   h.pauseProjection();
-  for (const agent of Object.keys(h.config.agents)) holdAi(h, agent);
-  // Preparing this reserve would fail outright.
-  const loop = join(h.root, 'loop');
-  symlinkSync(loop, loop);
+  for (const agent of Object.keys(h.config.agents)) if (reserve === 'held too' || agent !== 'codex') holdAi(h, agent);
+  // A held reserve is not even prepared, which here would fail outright; a free one must be able to launch.
+  const command = join(h.root, 'reserve');
+  if (reserve === 'held too') symlinkSync(command, command);
   writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    agents: { ...h.config.agents, codex: { ...h.config.agents.codex, command: loop } },
+    agents: { ...h.config.agents, codex: { ...h.config.agents.codex, command } },
     aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
   }, { aliasDuplicateObjects: false }));
   const task = seedFixtureTask(h.root, h.taskId, 'Held work');
