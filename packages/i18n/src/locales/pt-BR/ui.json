@@ -14,7 +14,7 @@
     },
     "attached": "Somente anexos",
     "attempts": {
-      "stopped": "{{agent}} — parou por {{reason}}",
+      "stopped": "{{agent}} parou por {{reason}}",
       "title": "IAs tentadas",
       "tookOver": "{{agent}} assumiu"
     },
@@ -55,11 +55,11 @@
       "config": "Não foi possível ler as configurações do agente",
       "conversationBusy": "A conversa está em uso",
       "exit": "O agente encerrou antes de terminar",
-      "internal": "Algo deu errado durante o processamento",
+      "internal": "Ocorreu um problema durante o processamento",
       "interrupted": "Interrompido",
       "launch": "Não foi possível iniciar o agente",
       "output": "Não foi possível ler a resposta",
-      "server": "Não foi possível ler a conexão com o servidor",
+      "server": "Não foi possível ler os dados de conexão do servidor",
       "timeout": "Parou ao atingir o limite de tempo",
       "tooLarge": "A resposta é grande demais",
       "unreadable": "A resposta está corrompida"
@@ -147,7 +147,7 @@
         "recovered": "voltou para a IA principal",
         "unresumable": "não foi possível continuar a conversa anterior"
       },
-      "unknown": "Não se sabe se o coordenador foi reiniciado."
+      "unknown": "Não foi possível confirmar se o coordenador foi reiniciado."
     },
     "resizeBoth": "Arraste para redimensionar",
     "resizeHeight": "Arraste para redimensionar a conversa",
