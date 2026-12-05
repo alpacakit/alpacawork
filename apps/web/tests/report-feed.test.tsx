@@ -270,7 +270,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   const show = (event: string | null) => {
     cleanup();
     act(() => useViewStore.getState().setEvent(event));
-    const base = screenData(tree({ tasks: [dto()] }));
+    const base = screenData(tree({ tasks: [dto()], placements: [idle()], runs: [run("R9", { modelId: "opus", effort: "high" })] }));
     const data = { ...base, seed: () => { base.seed();
       queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
       queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
@@ -284,8 +284,12 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   expect(box()!.closest("[data-report-key]")).toBeNull();
   expect(row.previousElementSibling?.getAttribute("data-report-key")).toBe("log:T1:E1");
   expect(row.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
-  expect(said(row)).toBe("Owner: · Work");
+  expect(said(row)).toBe("Owner opus(high): · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
+  // Its head names the owner's model folded and open alike: what it opens names each seat's model too, but the head
+  // never drops it.
+  const headModel = () => box()?.closest("li[data-work-row]")?.querySelector("[data-row-name] [data-row-end] [data-row-agent]")?.textContent ?? null;
+  expect(headModel()).toBe("opus(high)");
   // Folded, a press anywhere on the work's row opens it, so pointed at anywhere its box's head lights, as it does
   // pointed at open: no ground of the row's own half behind the box, no layer. Its box keeps its own ground.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
@@ -316,6 +320,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  expect(headModel()).toBe("opus(high)");
   // Open, the row keeps its ground when pointed at: what is in it is read, not pressed.
   expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
   // A press on the row's head words, not only on the box's head line, opens it.

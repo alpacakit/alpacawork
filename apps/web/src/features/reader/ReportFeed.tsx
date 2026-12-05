@@ -735,9 +735,8 @@ function FeedDays({ days, placed, self, firstScreen, children }: { days: readonl
 const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The owner's agent when the work started. */ agent?: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
-  // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
+  // Its head names the owner's model open as well as folded, as every row's head does.
   const shown = turn.open !== null, names = useContext(AgentNames);
-  const model = agent && !shown ? agent : undefined;
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at anywhere its
         work's box lights its head (group/work, TurnWork), as that head does pointed at once open: the one place that answers the
@@ -750,7 +749,7 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
           <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent, names).full].filter(Boolean).join(" ") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
-          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={model ? { party: "self", agent: model } : { party: "self" }} /></span>
+          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent } : { party: "self" }} /></span>
           {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
       </div>
