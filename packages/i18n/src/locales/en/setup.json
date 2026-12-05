@@ -68,7 +68,7 @@
     "failed": "Couldn't finish setup. Try again.",
     "finish": "Finish setup",
     "gone": "The project created during setup no longer exists. Finish setup, then create a project from the project menu.",
-    "lead": "A project groups your tasks. You can filter the list by project and write instructions just for it in its project policy. You can change or delete it later.",
+    "lead": "A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later.",
     "policyNote": "Write the rules for this project here. You can leave it empty.",
     "reread": "Load the latest",
     "title": "First project"
