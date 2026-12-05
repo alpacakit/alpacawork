@@ -12,6 +12,7 @@ import { useEveryTaskIndex, useHomeList, useWorkspaceInfo, useServerTasks } from
 import type { Task } from "@/data/types";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
+import { cancelWorkAfterSend } from "./work-after-send";
 
 /**
  * The one way the reader moves on after a question. When the reader answers the task it shows and the
@@ -147,7 +148,7 @@ export function onScreen(card: ReaderCard | null, taskId: string): card is Reade
 const autoSwipe = deviceValue<boolean>("alpacawork.autoSwipe", { read: (raw) => raw === "on" ? true : raw === "off" ? false : null, write: (on) => on ? "on" : "off" }, false);
 export const swipesOnSend = () => autoSwipe.get();
 export const useAutoSwipe = () => useDeviceValue(autoSwipe);
-export const setAutoSwipe = (on: boolean) => { autoSwipe.set(on); };
+export const setAutoSwipe = (on: boolean) => { if (on) cancelWorkAfterSend(); autoSwipe.set(on); };
 
 /**
  * What writes the next message on the card's turn waits for: one sent on it that serve has not admitted yet (or an
@@ -184,6 +185,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   if (!userTurn(ball ?? null) || !shown && !state.order.includes(taskId) || consumed || previous?.id === departure.id) return false;
   if (!shown && !useViewStore.getState().reader.open) return false;
   if (!shown) { useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure } })); return false; }
+  cancelWorkAfterSend();
   const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], departure.release);
   stamped = flight && { departure, flight };
   useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));

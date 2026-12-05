@@ -48,3 +48,24 @@ test("a column kept in place before the first frame does not jump at the start",
   for (let n = 1; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
   expect(area.scrollTop).toBe(340);
 });
+
+test("revealing work leaves the reading position alone when its heading and first line are visible", () => {
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  onTestFinished(() => { frame.mockRestore(); document.body.replaceChildren(); });
+  const area = document.createElement("div"), row = document.createElement("div"), line = document.createElement("div");
+  area.setAttribute("data-reader-content", "");
+  area.append(row);
+  row.append(line);
+  document.body.append(area);
+  Object.defineProperties(area, { scrollHeight: { value: 5000 }, clientHeight: { value: 400 } });
+  area.scrollTop = 300;
+  row.getBoundingClientRect = () => new DOMRect(0, 460 - area.scrollTop, 100, 320);
+  line.getBoundingClientRect = () => new DOMRect(0, 500 - area.scrollTop, 100, 20);
+  const settled = vi.fn();
+  scrollReport(row, { revealThrough: line }, settled);
+  frames.shift()!(1000);
+  expect(area.scrollTop).toBe(300);
+  expect(frames).toHaveLength(0);
+  expect(settled).toHaveBeenCalledOnce();
+});

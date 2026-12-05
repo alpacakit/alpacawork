@@ -190,12 +190,12 @@
   },
   "welcome": {
     "guideOnComputer": "The getting-started guide is shown on a wider screen, such as a computer's.",
-    "lead": "A place to hand work to a team of AIs.",
+    "lead": "Run multiple AIs from one chat",
     "picture": {
-      "listed": "They're listed. <b>What needs you</b> shows up under “{{section}}”",
-      "own": "An AI takes each task as its <b>owner</b>, splitting it into subtasks when needed",
-      "send": "Send a request",
-      "split": "<b>The front-desk AI (the coordinator)</b> turns it into tasks"
+      "listed": "Tasks are listed, and questions and reports appear under <b>“{{section}}”</b>",
+      "own": "<b>The AI on each task</b> works on it and splits it into subtasks when needed",
+      "send": "Send a <b>request</b> from the input box",
+      "split": "<b>The coordinator</b> turns it into tasks"
     },
     "title": "Welcome to alpacawork"
   }

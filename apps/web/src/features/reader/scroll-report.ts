@@ -36,16 +36,18 @@ export function glide(from: number, goal: number, now: number, instant = false) 
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0;
+type Alignment = "start" | "center" | { revealThrough: HTMLElement };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range.
  */
-function landing(area: HTMLElement, target: HTMLElement, block: "start" | "center") {
+function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first: boolean) {
   const box = target.getBoundingClientRect(), port = area.getBoundingClientRect();
   const own = getComputedStyle(target), room = getComputedStyle(area);
   const top = port.top + area.clientTop + px(room.scrollPaddingTop);
   const bottom = port.top + area.clientTop + area.clientHeight - px(room.scrollPaddingBottom);
   const from = box.top - px(own.scrollMarginTop), to = box.bottom + px(own.scrollMarginBottom);
+  if (first && typeof block === "object" && from >= top && block.revealThrough.getBoundingClientRect().bottom <= bottom) return null;
   const shift = block === "center" ? (from + to - top - bottom) / 2 : from - top;
   return Math.min(Math.max(area.scrollTop + shift, 0), area.scrollHeight - area.clientHeight);
 }
@@ -60,7 +62,7 @@ const pending = new WeakMap<HTMLElement, () => void>();
  * input takes the scroll over; a later jump replaces this one. `landed` is told once, when the jump is over in any of
  * these ways.
  */
-export function scrollReport(target: HTMLElement, block: "start" | "center", landed?: () => void) {
+export function scrollReport(target: HTMLElement, block: Alignment, landed?: () => void) {
   const area = target.closest<HTMLElement>("[data-reader-content]");
   if (!area) { landed?.(); return; }
   pending.get(area)?.();
@@ -78,7 +80,8 @@ export function scrollReport(target: HTMLElement, block: "start" | "center", lan
     // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
     const now = clock?.(time) ?? time;
     clock ??= frameClock(time);
-    const goal = landing(area, target, block);
+    const goal = landing(area, target, block, !path);
+    if (goal === null) { stop(); return; }
     // It stood on the goal last frame, and the goal stayed there: the jump is over.
     if (Math.abs(goal - stood) < 0.5 && Math.abs(area.scrollTop - goal) < 1) { stop(); return; }
     // The glide sets out from where the column is at its first frame, so what moved it before then is already in it.
@@ -97,4 +100,5 @@ export function scrollReport(target: HTMLElement, block: "start" | "center", lan
   pending.set(area, stop);
   for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) area.addEventListener(event, stop, { once: true, passive: true });
   frame = requestAnimationFrame(step);
+  return stop;
 }

@@ -17,6 +17,7 @@ import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type F
 import { departureRelease, readerActionsHeld } from '@/features/reader/departure';
 import { useViewStore } from '@/state/view-store';
 import { isOtherAnswer, type Question } from '@/domain/questions';
+import { cancelWorkAfterSend } from '@/features/reader/work-after-send';
 
 /**
  * What a press on the screen means for a Task, sent to the coordinator (sendIntent): Continue or Retry, with the versions the screen showed. Send back and a question's choices are the person's own words,
@@ -240,6 +241,7 @@ export function sendIntent(intent: SentIntent, card: ReaderCard | null, words = 
 }
 /** Local cancellation is silent; the undo frame says what happened. */
 export function cancelLocalReaderSend(requestId: string, scope: SendScope) {
+  cancelWorkAfterSend(requestId);
   for (const receipt of forMessage(requestId, scope)) {
     receipt.status = 'cancelled';
     dismissRecovery(receipt.task.id, keyOf(receipt));
@@ -289,6 +291,7 @@ export function acknowledgeReaderSend(requestId: string, scope: SendScope) {
 function terminate(receipt: Receipt, status: 'cancelled' | 'closed') {
   if (receipt.status !== 'pending' && receipt.status !== 'unconfirmed') return;
   receipt.status = status;
+  cancelWorkAfterSend(receipt.id);
   endDeliveryNotice(receipt.root, receipt.id);
   returnReaderSubmission(receipt.root, receipt.id, '', receipt.binding);
   readerSubmissionEnded(receipt.task, recoveryOf(receipt), status, keyOf(receipt), reopen(receipt));
