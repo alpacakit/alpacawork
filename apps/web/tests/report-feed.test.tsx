@@ -856,7 +856,7 @@ test("the working row goes on with the children at work, a grandchild's work on 
   expect(row.querySelector("[data-working-person]")).not.toBeNull();
   expect(lines()).toEqual(["T4"]);
   const more = row.querySelector<HTMLElement>("[data-working-more]")!;
-  expect(more.textContent).toBe("1 more below");
+  expect(more.textContent).toBe("Show 1 more subtask");
   fireEvent.click(more);
   expect(lines()).toEqual(["T4", "T2"]);
   expect(row.querySelector('[data-child-work="T2"] [data-child-work-others]')).not.toBeNull();

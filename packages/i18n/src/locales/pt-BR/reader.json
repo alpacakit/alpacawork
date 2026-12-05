@@ -328,9 +328,9 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Recolher",
-      "others_one": "Mais {{count}} abaixo",
-      "others_many": "Mais {{count}} abaixo",
-      "others_other": "Mais {{count}} abaixo"
+      "others_one": "Mostrar mais {{count}} subtarefa",
+      "others_many": "Mostrar mais {{count}} subtarefas",
+      "others_other": "Mostrar mais {{count}} subtarefas"
     },
     "copy": "Copiar",
     "empty": {

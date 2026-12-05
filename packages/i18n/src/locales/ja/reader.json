@@ -297,7 +297,7 @@
   "reportFeed": {
     "childWorking": {
       "fold": "たたむ",
-      "others_other": "ほか{{count}}件"
+      "others_other": "ほかの子タスクを表示（{{count}}件）"
     },
     "copy": "コピー",
     "empty": {

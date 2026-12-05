@@ -297,7 +297,7 @@
   "reportFeed": {
     "childWorking": {
       "fold": "收起",
-      "others_other": "下方还有 {{count}} 个"
+      "others_other": "显示其他子任务（{{count}}）"
     },
     "copy": "复制",
     "empty": {

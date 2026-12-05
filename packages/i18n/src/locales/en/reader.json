@@ -312,8 +312,8 @@
   "reportFeed": {
     "childWorking": {
       "fold": "Collapse",
-      "others_one": "{{count}} more below",
-      "others_other": "{{count}} more below"
+      "others_one": "Show {{count}} more subtask",
+      "others_other": "Show {{count}} more subtasks"
     },
     "copy": "Copy",
     "empty": {
