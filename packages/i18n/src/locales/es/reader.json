@@ -604,6 +604,8 @@
       "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
+      "asked": "Encargo",
+      "exchanges": "Intercambios de este trabajo hasta ahora",
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },

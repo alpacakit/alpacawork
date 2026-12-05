@@ -70,7 +70,6 @@ test('working words share Markdown, bounded display and file actions at PC and p
     await expect(page).toHaveURL(/view=T\d+%2Fplan\.md/);
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
     await page.locator("[data-working-here] [data-working-model]").click();
-    await page.locator("[data-working-person]:not([data-working-here]) > button").first().click();
     await expect(page.locator('[data-working-note]')).toHaveCount(2);
     for (const words of await page.locator('[data-working-note]').all()) {
       const sizes = await words.evaluate(element => [getComputedStyle(element).fontSize, getComputedStyle(element.firstElementChild!).fontSize]);

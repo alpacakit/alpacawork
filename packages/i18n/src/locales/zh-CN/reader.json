@@ -543,6 +543,8 @@
       "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
+      "asked": "受托内容",
+      "exchanges": "本轮工作的往来经过",
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },

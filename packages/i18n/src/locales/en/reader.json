@@ -573,6 +573,8 @@
       "jobs_other": " (across {{count}} requests)"
     },
     "live": {
+      "asked": "Asked",
+      "exchanges": "Exchanges in this work so far",
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"
     },

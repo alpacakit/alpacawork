@@ -543,6 +543,8 @@
       "jobs_other": "（依頼 {{count}}件分）"
     },
     "live": {
+      "asked": "頼まれたこと",
+      "exchanges": "この回のやり取りの流れ",
       "flow": "{{at}} の依頼からの作業の流れ",
       "reported": "{{at}} に報告"
     },

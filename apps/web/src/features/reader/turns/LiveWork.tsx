@@ -1,14 +1,14 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
+import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
-import { Bar, RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
-import { WorkMark } from "@/features/people/RunSteps";
 import { keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { OutcomeLines } from "./TurnAgents";
@@ -69,48 +69,16 @@ const NOBODY: ReadonlySet<string> = new Set();
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
+/** A row that presses lights as it is hovered; one that does not keeps the same room, still. */
+const ROW_STILL = "flex w-full min-w-0 flex-col gap-1 px-4 py-2.5 text-left text-xs narrow:px-3 narrow:py-3";
+const ROW_WORDS_CLASS = "text-row-words";
 const ROW = "group/row flex w-full min-w-0 flex-col gap-1 px-4 py-2.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink hover:bg-(--card-hover) narrow:min-h-11 narrow:px-3 narrow:py-3";
 
 /** As wide as the lead's, so every meter ends on one edge. */
-const CHEVRON = "flex h-4.5 w-[calc(--spacing(4)*20/24)] items-center justify-end";
-/** Under a row's head, its words start where the name does. */
-const UNDER = "pl-5.5";
-
-/**
- * Another person at work in the card: who, what for, and what they last said, on one line each. A press opens their words
- * whole and their steps.
- */
-export function LivePerson({ run, live, name, time, context, words, children }: { run: ControlRunDTO; live: LiveTurn; name: ReactNode; time: ReactNode; context: ReactNode; words: string; children: ReactNode }) {
-  const { ui } = useTurnWords();
-  const key = personKey(run.placementId), open = live.people.has(key), part = live.now.get(run.id);
-  const outcome = part?.outcome ?? null;
-  const aim = partAim(part), awaited = !part && live.waiting, asked = useRef<HTMLSpanElement>(null), said = words.replace(/\s+/g, " ").trim();
-  useFadeIn(asked, live.waiting);
-  return <div data-live-person data-working-person={run.placementId} className="overflow-clip border-t border-rule text-xs last:rounded-b-md">
-    <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)} className={ROW}>
-      <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 items-center"><WorkMark /></span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft">{name}<span className="sr-only">{ui("state.doing")}</span><span className="whitespace-nowrap tabular-nums">{time}</span></span>
-        {context}<span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
-      {(aim || awaited) && <span ref={asked} className={`flex min-w-0 flex-col ${UNDER}`}>{aim ? <span data-turn-aim className="line-clamp-1 min-w-0 text-sm text-ink">{aim}</span>
-        : <span aria-hidden className="flex h-5 items-center"><Bar className="h-3 w-3/5" /></span>}</span>}
-      {!open && said && said !== aim && <span data-working-said dir="auto" className={`line-clamp-1 min-w-0 ${UNDER} ${aim || awaited ? "text-row-words" : "text-sm text-ink"}`}>{said}</span>}
-      {outcome?.back && <span className={UNDER}><OutcomeLines outcome={outcome} seat={part!.seat} /></span>}</button>
-    <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><div className="px-4 pt-1 pb-3 pl-9.5 narrow:px-3 narrow:pl-8.5">{children}</div></DisclosureBody>
-  </div>;
-}
 
 /** What was sent back of a person's reports: said with them wherever they stand in the card. */
 export function LiveOutcome({ part: { outcome, seat } }: { part: Part }) {
   return outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={seat} /></span> : null;
-}
-
-/** The way to a Task from its row opened in the card, said as a request's slip says it: only this press leaves the page. */
-export function OpenTask({ task, onFollow }: { task: string; onFollow: (id: string) => void }) {
-  const { t } = useTurnWords();
-  return <div className="px-4 pt-0.5 pb-1.5 pl-9.5 text-xs narrow:px-3 narrow:pl-8.5"><button type="button" data-open-task={task} data-task-reference={task}
-    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))}
-    className="inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
-    {t("reportFeed.row.openTask", { task })}<Icon name="right" className="size-3" /></button></div>;
 }
 
 /**
@@ -124,18 +92,18 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   const end = useRef<HTMLDivElement>(null);
   useFadeIn(end, live.waiting);
   if (!turn || read.isError && !work) return null;
-  const foot = inTurn ? <span className="min-w-0 flex-1">{t("turns.work")}</span>
+  const foot = inTurn ? <span className="min-w-0 flex-1">{t("turns.live.exchanges")}</span>
     : <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className="min-w-0 truncate text-row-words">{ask.words}</span>}</span>;
-  return <div data-live-flow className="overflow-clip rounded-t-md text-xs">
-    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-b border-rule *:h-9.75 narrow:*:h-10.75" />
-      : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-b border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
-    <DisclosureBody release open={all} className="mr-0 overflow-clip border-b border-rule pr-0">{flow()}</DisclosureBody>
+  return <div data-live-flow className="overflow-clip rounded-b-md text-xs">
+    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />
+      : any && <button type="button" data-turn-everyone aria-expanded={all} onClick={event => pickAll(event.currentTarget)} className="group/row flex min-h-10 w-full items-center gap-2 border-t border-rule px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{foot}<DisclosureChevron open={all} /></button>}</div>
+    <DisclosureBody release open={all} className="mr-0 overflow-clip border-t border-rule pr-0">{flow()}</DisclosureBody>
   </div>;
 }
 
 /** Those who are done in this turn: whatever of it is not going on now. */
 export function LiveRest({ live }: { live: LiveTurn }) {
-  const { t, role, clock } = useTurnWords();
+  const { t } = useTurnWords();
   const [more, setMore] = useState(false);
   const { turn, read, work, done, people, toggle } = live;
   const listed = more ? done : done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
@@ -144,17 +112,45 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   useRowsMove(list, keys);
   if (!turn) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
-  return <div className="overflow-clip rounded-b-md text-xs">
-    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(({ key, seat, at, words, outcome }) => { const open = people.has(key); return <li key={key} data-moving-row={key} data-live-person className="border-t border-rule">
-      <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => toggle(key, event.currentTarget)} className={ROW}>
-        <span className="flex min-w-0 items-start gap-2"><span className="flex h-4.5 w-3.5 flex-none items-center text-muted"><Icon name="check" className="size-3.5" /></span>
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap">{role(seat)}</span><span className="whitespace-nowrap">{seatModel(seat)}</span><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span></span>
-          <span className={CHEVRON}><DisclosureChevron open={open} /></span></span>
-        {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-        <span data-working-said dir="auto" className={`min-w-0 text-row-words [overflow-wrap:anywhere] ${open ? "" : "line-clamp-1"} ${UNDER}`}>{words}</span>
-        {speaks(outcome) && <span className={UNDER}><OutcomeLines outcome={outcome!} seat={seat} /></span>}</button>
-      {/* A Task below opens to the way to it; what went to and from anyone is in the turn's work above. */}
-      {seat.role === "child" && seat.task && <DisclosureBody release open={open} className="mr-0 overflow-clip pr-0"><OpenTask task={seat.task} onFollow={turn.onFollow} /></DisclosureBody>}</li>; })}
-      {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 pl-9.5 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:pl-8.5">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
+  return <div className="overflow-clip text-xs">
+    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
+      <DoneRow part={each} open={people.has(each.key)} toggle={toggle} onFollow={turn.onFollow} /></li>)}
+      {listed.length < done.length && <li className="border-t border-rule"><button type="button" onClick={() => setMore(true)} className="min-h-9 w-full px-4 text-left text-soft hover:bg-(--card-hover) hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 narrow:px-3">{t("turns.moreSeats", { count: done.length - listed.length })}</button></li>}</ul></DisclosureBody>
   </div>;
+}
+
+/**
+ * One who is done, said as a History row is: when they reported, who, then their report's first sentence. A Task's row
+ * leads to it; a person's row opens only when their words are cut short, to the words whole. Nothing else presses.
+ */
+function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFollow }: { part: Part & { at: string; words: string }; open: boolean;
+  toggle: (key: string, row: HTMLElement) => void; onFollow: (id: string) => void }) {
+  const { t, role, clock } = useTurnWords();
+  // The row is a button or a still box by whether its words are cut, so the line is a new element when that turns: measure each one as it comes.
+  const [line, setLine] = useState<HTMLSpanElement | null>(null), [cut, setCut] = useState(false);
+  const task = seat.role === "child" ? seat.task : undefined;
+  useLayoutEffect(() => {
+    if (!line || open) return;
+    const measure = () => setCut(line.scrollHeight > line.clientHeight + 1);
+    measure();
+    // Its box keeps one line's height whatever it holds: what changes how much is cut is its width, and the fonts as they come.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(line);
+    let live = true;
+    void document.fonts?.ready.then(() => { if (live) measure(); });
+    return () => { live = false; observer?.disconnect(); };
+  }, [line, words, open]);
+  const opens = !task && (cut || open);
+  const inner = <>
+    <span className="flex min-w-0 items-baseline gap-2">
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
+        <span className="whitespace-nowrap font-medium text-muted">{role(seat)}</span>{!task && <span className="whitespace-nowrap">{seatModel(seat)}</span>}</span>
+      <CapCentred className="w-[calc(--spacing(4)*20/24)] justify-end">{task ? <><Icon name="right" className="size-3.5" /><span className="sr-only">{t("reportFeed.row.openTask", { task })}</span></> : opens && <DisclosureChevron open={open} />}</CapCentred></span>
+    {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
+    <span ref={setLine} data-working-said dir="auto" className={`min-w-0 text-sm ${ROW_WORDS_CLASS} [overflow-wrap:anywhere] ${open ? "" : "line-clamp-1"}`}>{words}</span>
+    {speaks(outcome) && <span><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
+  if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
+    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${ROW} hover:[&_[data-working-said]]:text-ink`}>{inner}</button>;
+  return opens ? <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => toggle(key, event.currentTarget)} className={ROW}>{inner}</button>
+    : <div data-turn-seat={key} className={ROW_STILL}>{inner}</div>;
 }
