@@ -43,10 +43,18 @@ function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | u
     'Check recorded progress and the current working directory before continuing. Do not repeat completed operations or retry operations whose results are unknown.',
     `Read current task records with alpacawork task get --task ${run.task}.`,
   ].join('\n');
+  return withEarlierConversation(db, run, Number(first.id), header, required);
+}
+
+/**
+ * `header`, the earlier conversation of the placement that the first Run of the Request went on from, and `required`,
+ * within the prompt limit: what an AI starting the conversation anew is given in place of the conversation itself.
+ */
+function withEarlierConversation(db: DatabaseSync, run: RunRecord, first: number, header: string, required: string): string | undefined {
   const remaining = PROTOCOL_LIMITS.prompt - Buffer.byteLength(header + '\n\n' + required);
   if (remaining < 0) return undefined;
   let history = '';
-  if (remaining > 64) for (const row of priorContext(db, run, Number(first.id))) {
+  if (remaining > 64) for (const row of priorContext(db, run, first)) {
     const context = JSON.stringify({ earlierMessage: row.body, answer: row.result });
     const link = `Earlier Run: alpacawork run get --run R${row.id} (add --kind prompt for its instructions).`;
     const text = Buffer.byteLength(context + history) + 64 < remaining ? context : link;
@@ -199,34 +207,44 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
 }
 
 /**
- * Before a queued Task Run starts, move it off an AI that another Run found at its limit, to the first AI after it in its
- * Request's order that is not held, as the coordinator's next turn chooses. Called only by the scheduler, at launch.
+ * Before a queued Run starts, move it off an AI that another Run found at its limit, to the first AI after it in its
+ * Request's order that is not held, as the coordinator's next turn chooses. Called only by the scheduler, at launch. A
+ * coordinator's first Run is chosen by its own launch binding; this moves only its replacements.
  */
-export function bindUnheldAi(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: RunRecord,
-  holds: readonly AiHold[]): RunRecord {
-  if (run.state !== 'queued' || !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
+export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: Run,
+  holds: readonly AiHold[]): Run {
+  if (run.state !== 'queued' || run.role === 'coordinator' && (run.attempt ?? 0) === 0 ||
+    !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
   const db = store.connection;
   const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(run.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
     db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id))) return run;
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = run.attempt ?? 0;
-  const lane = tx.conversationRuns(run.placementId);
+  // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
+  // coordinator's replacement already starts anew.
+  const prompt = run.role !== 'coordinator' && run.resumes ? withEarlierConversation(db, run, runNumber(run.id),
+    'This request starts a new conversation on another AI, because the AI of the conversation it continued is at its limit.',
+    newConversationText(saved.prompt)) : undefined;
+  if (run.role !== 'coordinator' && run.resumes && prompt === undefined) return run;
+  const lane = run.role === 'coordinator' ? [] : tx.conversationRuns(run.placementId);
   for (const { attempt, row } of laterRows(rows, run, holds)) {
     if (heldAi(holds, row)) return run;
     let prepared;
-    try { prepared = launchSnapshot(config, row.agent, 'start', run.launch.path, row.values); }
-    catch (error) {
+    try {
+      prepared = run.role === 'coordinator' ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
+        : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
+    } catch (error) {
       if (error instanceof Problem) continue;
       throw error;
     }
     if (prepared.ok === false || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
     const launch = prepared.launch, session = assignedSession(launch, row.agent);
-    const bindings = rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
+    const bindings = run.role === 'coordinator' ? [] :
+      rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
     if (!bindings) continue;
-    const bound: RunRecord = { ...run, agent: row.agent, launch, session, resumes: null,
-      ...run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
-    tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)],
-      prompt: run.resumes ? newConversationText(saved.prompt) : undefined });
+    const bound: Run = { ...run, agent: row.agent, launch, session, resumes: null,
+      ...run.role !== 'coordinator' && run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
+    tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)], prompt });
     for (const binding of bindings) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
     return bound;
   }

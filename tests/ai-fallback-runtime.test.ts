@@ -15,7 +15,7 @@ import { sourceMessage } from '@alpacawork/backend/test-dist/coordinator/message
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
-import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { coordinatorLaunchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { coordinatorLaunchFor } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { assignResponsible, currentTaskHash, currentTaskLog, seedFixtureTask } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
@@ -249,6 +249,86 @@ test('a limit one task hits sends the coordinator and other tasks to the next AI
   assert.equal(started.agent, 'codex');
   assert.equal(started.state, 'running');
   h.release('fallback');
+});
+
+test('a request moved off a held AI before it starts carries the conversation it would have continued', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const parent = h.create('claude', { gate: h.gate('parent') });
+  await h.tick();
+  await h.waitState(parent, 'running');
+  const child = async (title: string) => {
+    const task = seedFixtureTask(h.root, h.taskId, title);
+    return { task, placement: await assignResponsible(h.root, task, 'claude') };
+  };
+  const ask = async ({ task, placement }: Awaited<ReturnType<typeof child>>, plan: object) => {
+    const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan),
+      expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
+    { kind: 'placement', placementId: h.ownerPlacementId },
+    { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
+    return admitted.outcome.request.runId;
+  };
+  const importer = new RunEventImporter(h.store);
+  const report = await child('Report');
+  const titled = await ask(report, { output: 'The title is "Report for Friday".' });
+  await h.tick();
+  await until(() => { importer.pass([titled]); return h.store.get(titled)?.state === 'succeeded'; }, 'the first request answers');
+  const limited = await ask(await child('Limited work'), { sessionLimit: true, fallbackGate: h.gate('fallback') });
+  await h.tick();
+  await until(() => { importer.pass([limited]); return h.store.get(limited)?.state === 'failed'; }, 'another task hits the limit');
+
+  const next = await ask(report, { output: 'Used the title' });
+  assert.equal(h.store.get(next)?.resumes, titled);
+  await h.tick();
+  const moved = h.store.get(next)!;
+  assert.equal(moved.agent, 'codex');
+  assert.equal(moved.resumes, null);
+  const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(next.slice(1)))?.prompt);
+  assert.match(prompt, /Earlier conversation for context/);
+  assert.match(prompt, /Report for Friday/);
+  h.release('fallback');
+});
+
+test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID();
+  conversation.ask({ id, conversationId: conversation.read().id, text: JSON.stringify({ sessionLimit: true, output: 'Reply' }),
+    attachments: [] });
+  await h.tick();
+  const importer = new RunEventImporter(h.store);
+  const first = () => h.store.read().find(run => run.requestId === id && (run.attempt ?? 0) === 0);
+  await until(() => { importer.pass(); return first()?.state === 'failed'; }, 'the first turn hits its limit');
+  const replacement = h.store.read().find(run => run.requestId === id && run.attempt === 1)!;
+  assert.equal(replacement?.agent, 'codex');
+  assert.equal(replacement.state, 'queued');
+  // Before it starts, another conversation's turn on Codex ends at its limit.
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const codex = coordinatorLaunchSnapshot(settings.config, 'codex', 'start', replacement.launch.path);
+  assert.ok(codex.ok);
+  h.store.write(tx => {
+    const conversationId = randomUUID(), requestId = randomUUID(), at = new Date().toISOString();
+    h.store.connection.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(conversationId, at, at);
+    tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'Synthetic message',
+      deliveryState: 'queued', submittedAt: at });
+    const other = tx.createCoordinatorRun({ conversationId, requestId, agent: 'codex', resumes: null, session: null,
+      cwd: replacement.cwd, launch: codex.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
+    tx.update({ ...other, state: 'running', started_at: at });
+    tx.finish({ ...other, state: 'failed', reason: 'exit', started_at: at, ended_at: at, availability: { cause: 'session_limit' } },
+      { state: 'missing', text: null });
+  });
+  await h.tick();
+  const started = h.store.runtimeGet(replacement.id)!;
+  assert.equal(started.agent, 'plain');
+  assert.equal(started.state, 'running');
 });
 
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {

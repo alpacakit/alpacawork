@@ -191,10 +191,8 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     }
     if (run.session && conversationInUse(runs, run.session.id)) continue;
     // Decided at launch, once the predecessor has ended, so a limit it hit or a success that lifted one is known.
-    if (run.role !== 'coordinator') {
-      const bound = bindUnheldAi(store, tx, settings.config, run, holds ??= aiHolds(store.connection, Date.now()));
-      if (bound !== run) { runs = tx.forSettle(); run = bound; }
-    }
+    const unheld = bindUnheldAi(store, tx, settings.config, run, holds ??= aiHolds(store.connection, Date.now()));
+    if (unheld !== run) { runs = tx.forSettle(); run = unheld; }
     if (!context.prepared.has(run.id)) {
       const reason = context.folderFailures.get(run.id);
       if (reason) result.skipped.push({ run: run.id, reason });

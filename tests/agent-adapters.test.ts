@@ -140,6 +140,16 @@ test('a request whose turn completed is never handed over, even when the bridge 
   assert.equal(end.handoffSafe, undefined);
 });
 
+test('a turn a bridge reports as answered before its failure is never handed over', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  for (const id of ['agy', 'grok'] as const) {
+    f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+      { type: 'turn.failed', error: { message: 'exited after its reply' }, answered: true });
+    const observed = adapters[id].read(resume, f.folder, failed);
+    assert.equal(readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true }).handoffSafe, undefined, id);
+  }
+});
+
 test('bridges that report tool events tell a failed turn without tools from one with a tool cut off', t => {
   const f = fixture(t), failed = { code: 1, signal: null };
   for (const id of ['copilot', 'pi', 'grok', 'codex', 'agy', 'opencode'] as const) {

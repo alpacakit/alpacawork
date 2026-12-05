@@ -130,7 +130,8 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     if (active.purpose.kind === 'compaction') return code === 0 && active.error === null ? { output: '', events: [] }
       : { failed: active.error ?? `Grok Build compaction stopped (${signal ?? `exit ${code}`})` };
     if (code !== 0 || active.terminal?.stopReason !== 'end_turn' || active.error !== null) return { failed: active.error ??
-      `Grok Build stopped: ${active.terminal?.stopReason ?? 'missing terminal result'} (${signal ?? `exit ${code}`}). Run grok login or set XAI_API_KEY if authentication is missing.` };
+      `Grok Build stopped: ${active.terminal?.stopReason ?? 'missing terminal result'} (${signal ?? `exit ${code}`}). Run grok login or set XAI_API_KEY if authentication is missing.`,
+      ...(active.terminal?.stopReason === 'end_turn' ? { answered: true as const } : {}) };
     this.begin(active);
     return { output: active.text, events: [{ type: 'turn.completed', usage: tokenUsage(active.terminal?.usage) }] };
   }
