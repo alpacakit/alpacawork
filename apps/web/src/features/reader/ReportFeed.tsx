@@ -1468,10 +1468,7 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
       <span className="font-medium text-muted">{t("turns.live.asked")}</span>{" "}{aim}</span>
       : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs narrow:mt-1.5"><Bar className="h-3 w-2/5" /></span>}</div>
     {part && <LiveOutcome part={part} />}
-    {/* Move the height where the note arrives or changes, so the exchanges below it stay in sight. */}
-    <DisclosureBody open={!!words} swap={words} release className="mr-0 overflow-clip pr-0">
-      <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
-    </DisclosureBody>
+    <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
     <PersonSteps run={run} open={open} />
   </div>;
 }
@@ -1509,10 +1506,13 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     observer?.observe(content);
     return () => observer?.disconnect();
   }, [words, cut]);
-  return <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
-    {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}
-    <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined, overflow: "clip" } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
-      <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
+  // Resize in place as words come in or change. A folded note reaches its new size after its lines are measured.
+  return <DisclosureBody open={!!words} swap={`${least}:${words}`} release className="mr-0 overflow-clip pr-0">
+    <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
+      {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}
+      <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined, overflow: "clip" } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
+        <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
+    </DisclosureBody>
   </DisclosureBody>;
 }
 
