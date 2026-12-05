@@ -9,8 +9,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolArgumentText, toolResultText } from '@alpacawork/contract/run';
-import { LIMITS_CALL_MS, limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import type { RuntimeIO } from './run.js';
+import { readJsonRpc } from './json-rpc.js';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
@@ -33,7 +34,6 @@ export function grokContext(value: unknown): ContextUpdate | null {
   return used === null ? null : { usedTokens: used, compacted: false };
 }
 
-type JsonRpcMessage = { id?: number | string; result?: unknown; error?: { message?: string } };
 const INITIALIZE = { protocolVersion: 1, clientCapabilities: {} };
 const PERIOD_KINDS: Readonly<Record<string, LimitWindow['kind']>> = {
   USAGE_PERIOD_TYPE_WEEKLY: 'weekly', USAGE_PERIOD_TYPE_MONTHLY: 'monthly',
@@ -41,57 +41,23 @@ const PERIOD_KINDS: Readonly<Record<string, LimitWindow['kind']>> = {
 
 /**
  * The account's credit use and who it is, read over the CLI's JSON-RPC (`agent --no-leader stdio`) without a
- * conversation or a model call. An API key alone has no plan limits to read.
+ * conversation or a model call. `--no-auto-update` keeps opening the limits from updating the user's CLI. An API key
+ * alone has no plan limits to read.
  */
-export async function grokLimits(command: string): Promise<LimitsReport> {
-  const child = spawn(command, ['agent', '--no-leader', 'stdio'], { stdio: ['pipe', 'pipe', 'ignore'] });
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const [billing, auth] = await new Promise<[unknown, unknown]>((resolve, reject) => {
-      const answers = new Map<number, unknown>();
-      let buffered = '';
-      const write = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
-      // The two answers may come in either order; the billing one is the limits.
-      const settle = () => { if (answers.has(2) && answers.has(3)) resolve([answers.get(2), answers.get(3)]); };
-      timer = setTimeout(() => reject(new Error('grok did not answer')), LIMITS_CALL_MS);
-      child.once('error', reject);
-      child.stdin.once('error', reject);
-      child.once('exit', code => reject(new Error(`grok agent ended (${code})`)));
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => {
-        buffered += chunk;
-        for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
-          let message: JsonRpcMessage;
-          try { message = JSON.parse(buffered.slice(0, end)); } catch { message = {}; }
-          buffered = buffered.slice(end + 1);
-          if (message.id === 1) {
-            if (message.error) { reject(new Error(message.error.message ?? 'grok did not initialize')); return; }
-            if (usageRecord(usageRecord(message.result)._meta).defaultAuthMethodId === 'xai.api_key') {
-              resolve([null, null]);
-              return;
-            }
-            write({ jsonrpc: '2.0', id: 2, method: '_x.ai/billing', params: {} });
-            write({ jsonrpc: '2.0', id: 3, method: '_x.ai/auth/info', params: {} });
-          } else if (message.id === 2) {
-            if (message.error) { reject(new Error(message.error.message ?? 'grok did not report billing')); return; }
-            answers.set(2, message.result);
-            settle();
-          } else if (message.id === 3) {
-            // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
-            answers.set(3, message.error ? null : message.result);
-            settle();
-          }
-        }
-      });
-      write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: INITIALIZE });
-    });
-    return billing === null ? { windows: [], account: null }
-      : { windows: grokLimitWindows(billing), account: grokAccount(auth) };
-  } finally {
-    clearTimeout(timer);
-    child.stdin.end();
-    child.kill('SIGTERM');
-  }
+export function grokLimits(command: string): Promise<LimitsReport> {
+  return readJsonRpc({
+    command, args: ['--no-auto-update', 'agent', '--no-leader', 'stdio'], initialize: INITIALIZE, jsonrpc: true,
+    async exchange(peer, initialized) {
+      if (usageRecord(usageRecord(initialized)._meta).defaultAuthMethodId === 'xai.api_key')
+        return { windows: [], account: null };
+      // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
+      const [billing, auth] = await Promise.all([
+        peer.request('_x.ai/billing', {}),
+        peer.request('_x.ai/auth/info', {}).catch(() => null),
+      ]);
+      return { windows: grokLimitWindows(billing), account: grokAccount(auth) };
+    },
+  });
 }
 
 /** The one account-wide window: the current period's credit use and its end. A missing config or period is a failed
