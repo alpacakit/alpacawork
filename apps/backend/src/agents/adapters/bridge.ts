@@ -92,7 +92,8 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
     },
     read(invocation, folder, exit, collect) {
       let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false, unsettled = false;
-      let usage: AgentUsage | null = null, failure: RunFailure | undefined, invalid = false, invalidDiagnostic = false;
+      let usage: AgentUsage | null = null, failure: RunFailure | undefined, runFailure: RunFailure | undefined;
+      let invalid = false, invalidDiagnostic = false;
       let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
       const evidence = collect && (id === 'codex' || id === 'grok' || id === 'copilot' || id === 'pi') ? new UsageEvidence() : null;
@@ -111,6 +112,12 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           else if (id !== 'codex') evidence.add(parsed.data);
           else if (pending.length < MAX_USAGE_OBSERVATIONS) pending.push(parsed.data);
           else evidence.issue('limit');
+          return;
+        }
+        // A cut-off belongs to the Run, not to a conversation or a turn: keep it without waiting for either.
+        if (row.type === 'run.cut_off') {
+          const message = diagnosticMessage(row.message);
+          if (message !== undefined) runFailure ??= { message };
           return;
         }
         // A bridge says how the compaction its first instruction carried ended, before that instruction's turn.
@@ -156,11 +163,14 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       });
       settleUsage(false);
       const sameSession = !invalid && (!invocation.session || invocation.session === session);
+      const trusted = !rejection && !invalidDiagnostic;
       const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, usageEvidence: sameSession ? evidence?.finish(rejection) : evidence ? { observations: [], issues: ['session_mismatch' as const] } : undefined, compaction,
-        ...(!rejection && !invalidDiagnostic && diagnosticSession &&
-          (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure } : {}),
+        ...(trusted && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) && failure
+          ? { failure } : {}),
+        // A Run's own cut-off explains it when no conversation owns a failure. A session-less Run shows only this.
+        ...(trusted && runFailure ? { runFailure } : {}),
         // Only a bridge that reports each tool call's start can tell that none was cut off.
-        ...(!rejection && !invalidDiagnostic && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled } : {} } : {}) };
+        ...(trusted && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled } : {} } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

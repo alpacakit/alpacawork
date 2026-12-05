@@ -34,3 +34,22 @@ test('parent diagnosis excludes child events and non-object JSON records', t => 
   assert.equal(check('R7', [thread, childThread, rootError])?.cause, 'model_capacity');
   assert.equal(check('R8', [childThread, rootError]), undefined);
 });
+
+test('a session-less Run shows its own cut-off, never another conversation\'s diagnostic', t => {
+  const root = mkdtempSync(join(tmpdir(), 'runtime-cut-off-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cutOff = 'Could not read the agent\'s output: Antigravity ended with an incomplete JSON line.';
+  const thread = { type: 'thread.started', thread_id: 'other-session' };
+  const conversation = { type: 'turn.failed', error: { message: 'A different conversation failed.' } };
+  const check = (id: string, rows: unknown[], session: { provider: string; id: string } | null) => {
+    const folder = runFolder(root, id); mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, RUN_FILES.stdout), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    return readRunFailure(root, { id, state: 'failed', reason: 'exit', resumes: null, session, launch: { adapter: 'agy' } });
+  };
+  // A cut-off explains only that reading stopped: it never names an availability cause.
+  assert.deepEqual(check('R20', [thread, conversation, { type: 'run.cut_off', message: cutOff, cause: 'usage_limit' }], null),
+    { message: cutOff });
+  assert.equal(check('R21', [thread, conversation], null), undefined);
+  assert.deepEqual(check('R22', [thread, conversation, { type: 'run.cut_off', message: cutOff }],
+    { provider: 'agy', id: 'other-session' }), { message: 'A different conversation failed.' });
+});

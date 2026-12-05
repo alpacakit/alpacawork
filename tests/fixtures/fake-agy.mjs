@@ -41,6 +41,13 @@ const done = (status, response) => emit({ event: 'result', result: { conversatio
 const step = (step_index, step_type, state, extra) => emit({ event: 'step_update', step_update:
   { conversation_id: session, step_index, step_type, state, ...extra } });
 
+if (text === 'broken-before-init') {
+  // The output breaks before the conversation is known: the Run still has to hear why it was cut off, and nothing of
+  // what was said before anyone could check whose conversation it was, in a readable line or in the broken one.
+  emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'words of an unknown conversation' } });
+  process.stdout.write('words of an unknown conversation\n');
+  process.exit(1);
+}
 if (text === 'auth') {
   emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'authentication required' } });
   process.exitCode = 1;
@@ -48,6 +55,7 @@ if (text === 'auth') {
   emit({ event: 'init', conversation_id: text === 'foreign' ? 'unexpected' : session, init: { model: flag('--model'),
     expanded_commands: compacting ? [{ name: 'compact', type: 'system' }] : [] } });
   if (compacting) {
+    if (existsSync('broken-compaction')) { process.stdout.write('{"event":'); process.exit(1); }
     if (!existsSync('missing-checkpoint')) step(3, 'checkpoint', 'DONE');
     done('SUCCESS', '');
   } else {
@@ -74,6 +82,23 @@ if (text === 'auth') {
       const tool = { name: 'run_command', parameters: { CommandLine: 'false' } };
       step(start + 1, 'tool', 'ACTIVE', { tool_info: tool });
       step(start + 1, 'tool', 'DONE', { tool_info: { ...tool, output: 'Created At: 2026-12-01T10:00:00Z\nCompleted At: 2026-12-01T10:00:01Z\nCommand exited with code 1.\n\nNo output from the command.' } });
+    }
+    if (text === 'failed-tool') {
+      const tool = { name: 'read_file', parameters: { Path: '/x/no-such-file.md' } };
+      step(start + 1, 'tool', 'ACTIVE', { tool_name: 'read_file', tool_info: tool });
+      step(start + 1, 'tool', 'ERROR', { tool_name: 'read_file', tool_info: { ...tool,
+        error: { type: 'TOOL_ERROR', message: 'file does not exist' } } });
+    }
+    if (text === 'unknown-step-state') {
+      // First seen in a state this adapter does not know: still a started tool, never a completed one.
+      step(start + 1, 'tool', 'CANCELED', { tool_info: { name: 'read_file', parameters: {} } });
+    }
+    if (text === 'long-broken') {
+      // The agent's own failure fills the stored message; the reason must still survive its limit.
+      emit({ event: 'result', result: { conversation_id: session, status: 'ERROR',
+        error: 'Synthetic backend failure. '.repeat(100) } });
+      process.stdout.write('{"event":');
+      process.exit(3);
     }
     step(start + 2, 'agent_response', 'DONE', { usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens: 4 } });
     const checkpoint = { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } };

@@ -126,15 +126,19 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     this.sameConversation(step.conversation_id);
     const { step_index: index, state, step_type: type } = step;
     if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 ||
-        (state !== 'ACTIVE' && state !== 'DONE') || typeof type !== 'string')
+        typeof state !== 'string' || typeof type !== 'string')
       throw new Error('Antigravity CLI returned an invalid step update');
     if (type === 'user_input' || type === 'agent_response' || type === 'tool') this.started(active);
     if (active.completedSteps.has(index)) return;
-    if (state === 'DONE') active.completedSteps.add(index);
-    if (type === 'tool') this.tool(active, index, state, step);
-    if (state !== 'DONE') return;
-    // A checkpoint in a regular turn does not establish that the conversation compacted.
-    if (type === 'checkpoint' && active.purpose.kind === 'compaction') active.checkpoint = true;
+    // Only DONE and ERROR end a step. Every other state, ACTIVE included, leaves it unfinished: a tool first seen in a
+    // state this adapter does not know is still reported started, so a failed turn never counts its tools settled.
+    const end = state === 'DONE' || state === 'ERROR' ? state : null;
+    if (end !== null) active.completedSteps.add(index);
+    if (type === 'tool') this.tool(active, index, end, step);
+    if (end === null) return;
+    // A checkpoint in a regular turn does not establish that the conversation compacted, and one that ended in error
+    // is not a successful compaction either.
+    if (type === 'checkpoint' && end === 'DONE' && active.purpose.kind === 'compaction') active.checkpoint = true;
     const usage = usageRecord(step.usage);
     this.output.report(event => this.emit(active, event), callTokens(usage.output_tokens));
     if (type === 'agent_response') {
@@ -143,7 +147,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     }
   }
 
-  private tool(active: Active, index: number, state: 'ACTIVE' | 'DONE', step: Record<string, unknown>): void {
+  private tool(active: Active, index: number, end: 'DONE' | 'ERROR' | null, step: Record<string, unknown>): void {
     const info = usageRecord(step.tool_info), parameters = usageRecord(info.parameters);
     const given = info.name ?? step.tool_name;
     // A call without a name is still a call: whether it finished decides if another AI may take over a failed turn.
@@ -156,13 +160,13 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
       active.startedTools.add(index);
       this.emit(active, { type: 'item.started', item: identity });
     }
-    if (state === 'DONE') {
+    if (end !== null) {
       const output = info.output;
       // run_command may report a shell failure in its status header with no tool_info.error.
       const exit = command && typeof output === 'string' &&
         /^Created At: [^\r\n]+\r?\nCompleted At: [^\r\n]+\r?\nCommand exited with code (-?\d+)\./.exec(output)?.[1];
       const exitCode = typeof exit === 'string' ? Number(exit) : undefined;
-      const failed = Boolean(info.error) || (exitCode !== undefined && exitCode !== 0);
+      const failed = end === 'ERROR' || Boolean(info.error) || (exitCode !== undefined && exitCode !== 0);
       this.emit(active, { type: 'item.completed', item: { ...identity,
         ...command ? { aggregatedOutput: output, exitCode } : { result: output },
         status: failed ? 'failed' : 'completed', error: usageRecord(info.error).message } });

@@ -209,6 +209,8 @@ export function bridgeActivity(value: unknown, received: string): ActivityEvent[
   const row = object(value), at = eventAt(row, received);
   // How full the conversation is says nothing of the work: the step shown stays (runs/activity keeps the fill apart).
   if (row.type === 'context.updated' || row.type === 'model.output' || row.type === 'usage.observed') return [];
+  // The Run's own cut-off reason explains its failure; it is no step of the conversation.
+  if (row.type === 'run.cut_off') return [];
   if (row.type === 'error' || row.type === 'turn.failed') return [{ at, kind: 'error' }];
   if (row.type === 'turn.completed') return [{ at, kind: 'result' }];
   if (row.type === 'tool.started' || row.type === 'tool.completed') {

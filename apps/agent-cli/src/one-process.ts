@@ -8,6 +8,16 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
+/** Why the bridge stopped reading, in its own words only. */
+const unreadableOutput = (broken: string): string => `Could not read the agent's output: ${broken}`;
+/**
+ * A turn's failure: why reading its output stopped, then what the agent itself reported. The stored message keeps its
+ * first RUN_FAILURE_MESSAGE_LIMIT characters, so the reason comes first; the agent's words fill the rest and are cut
+ * where they no longer fit.
+ */
+const failureWithBrokenOutput = (failure: string, broken: string): string =>
+  failure === broken ? failure : `${unreadableOutput(broken)}. ${failure}`;
+
 /** What one process is for: an instruction's turn, or compacting the conversation before one, which is no turn. */
 export type Purpose = { kind: 'instruction'; input: Instruction }
   | { kind: 'compaction'; instructions: string | null; settle(result: CompactionResult): void };
@@ -125,8 +135,13 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     for (let end = turn.buffer.indexOf('\n'); end !== -1; end = turn.buffer.indexOf('\n')) {
       const line = turn.buffer.slice(0, end);
       turn.buffer = turn.buffer.slice(end + 1);
-      if (line.trim()) this.receive(turn, JSON.parse(line));
+      if (line.trim()) this.receive(turn, this.parsed(line));
     }
+  }
+  private parsed(line: string): unknown {
+    // The parser's own message quotes the line, and why reading stopped carries nothing the agent wrote.
+    try { return JSON.parse(line); }
+    catch { throw new Error(`${this.shape.lines ?? this.shape.name} sent an output line that is not valid JSON`); }
   }
   private finish(turn: T, code: number | null, signal: NodeJS.Signals | null): void {
     const broken = turn.broken ?? (this.shape.lines && turn.buffer.trim() ? `${this.shape.lines} ended with an incomplete JSON line` : null);
@@ -138,8 +153,13 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     }
     // Broken output still stops the bridge, but what the agent said before it stands: a limit it reported is shared, and
     // a turn it reported finished does not go to another AI. What it said after is lost, a tool's start included, so
-    // the turn never goes to another AI.
-    if (broken !== null) end = 'failed' in end ? { ...end, unsettled: true } : { failed: broken, answered: true };
+    // the turn never goes to another AI. Its own failure keeps its wording, joined with why reading stopped.
+    if (broken !== null) end = 'failed' in end
+      ? { ...end, failed: failureWithBrokenOutput(end.failed, broken), unsettled: true }
+      : { failed: broken, answered: true };
+    // A cut-off is the Run's own fact, not its conversation's: say it for a compaction and before the conversation is
+    // known too. It is read without checking whose conversation it is, so it carries nothing the agent reported.
+    if (broken !== null) this.io.emit({ type: 'run.cut_off', message: unreadableOutput(broken) });
     const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.

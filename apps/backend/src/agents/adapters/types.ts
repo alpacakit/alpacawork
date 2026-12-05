@@ -23,6 +23,8 @@ export type InputProtocol = {
  * `turnCompleted`: some turn of this Run finished its work, so its request must not go to another AI.
  */
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
+  /** A failure the Run itself reported, whatever its conversation: read when no conversation owns a failure. */
+  runFailure?: RunFailure;
   toolsSettled?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
 export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
