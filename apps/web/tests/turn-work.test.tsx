@@ -311,6 +311,21 @@ test("two seats on one model are told apart by their effort, in words a tap can 
   expect(to).toBe("→ reportFeed.row.party.member sol(medium)");
 });
 
+test("a row's model and a seat's model stand after the mark of the agent that ran, not one read from the model", async () => {
+  // The model names one maker and the agent another: the mark follows the agent. A seat with no agent recorded has no mark.
+  const seats = [{ ...seat("o", "owner"), agent: "codex", modelId: "anthropic/claude-opus-5" }, { ...seat("m", "member"), agent: null, modelId: "openai/gpt-6.2-sol" }];
+  const flow = render(page(client(), <TurnFlow work={{ ...work([job("1", 1)]), seats }} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />)).container;
+  expect(flow.querySelector('[data-turn-job="1"] [data-turn-model] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
+  cleanup();
+  read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
+  const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
+  const mark = (key: string) => container.querySelector(`[data-turn-seat="${key}"] [data-turn-seat-model]`);
+  expect(mark("o")?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
+  expect(mark("m")?.textContent).toContain("gpt-6.2-sol");
+  expect(mark("m")?.querySelector("[data-agent-mark]")).toBeNull();
+});
+
 test("on a phone with no lane left for the Coordinator, what it passed on names both ends and runs into no lane", () => {
   read.narrow = true;
   const children = ["c1", "c2", "c3", "c4"];

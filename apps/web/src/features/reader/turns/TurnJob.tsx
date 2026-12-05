@@ -13,7 +13,8 @@ import { turnResources } from "@/data/turns";
 import type { HistoryRow } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
 import { tokenText } from "@/domain/tokens";
-import { agentLabel } from "@/domain/agent-label";
+import { agentLabel, modelLabel } from "@/domain/agent-label";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
@@ -125,7 +126,7 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
       <span className="flex-none" style={{ color: tone }}>{kind}</span>
       {sender && <SeatLabel seat={sender} title={apart ? seatModel(sender) || undefined : undefined} />}
       {!sender && from && <span className="flex-none font-semibold text-ink">{from}</span>}
-      {model && <span className="min-w-0 truncate text-muted" title={model}>{model}</span>}
+      {model && sender && <AgentLabel data-turn-model label={modelLabel(model)} agent={sender.agent ?? undefined} mark={!!sender.agent} className="text-muted" />}
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>

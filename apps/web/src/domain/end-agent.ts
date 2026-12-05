@@ -13,8 +13,8 @@ import type { PeopleIndex } from './people';
 export type EndAgent = (end: FlowEnd, at: string, side: 'from' | 'to') => EndAgentName | undefined;
 /** The agent at an end: how a tag says it (`label`, model(effort)) and the configured agent that ran it (`agent`), whose mark it wears. */
 export type EndAgentName = { label: string; agent: string };
-const endAgentName = (model: string | null | undefined, effort: string | null | undefined, agent: string, started = true): EndAgentName =>
-  ({ label: agentLabel(model, effort, agent, started), agent });
+const endAgentName = (model: string | null | undefined, effort: string | null | undefined, agent: string): EndAgentName =>
+  ({ label: agentLabel(model, effort, agent), agent });
 
 /** The agent a record links at an end: the Run it was written by or taken in by, as the record carries it. */
 export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profileKey && end.modelId !== undefined

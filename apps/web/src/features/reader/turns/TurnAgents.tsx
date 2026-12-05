@@ -3,6 +3,8 @@ import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
+import { modelLabel } from "@/domain/agent-label";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { adopted, askedOf, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
@@ -61,7 +63,7 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total }: { rows: reado
         name's line, however many lines the rest takes. */}
     <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh flex-none items-center"><SeatMark role={seat.role} /></span>
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5"><span className="min-w-0 max-w-full truncate font-semibold text-ink">{role(seat)}</span>
-        <span className="min-w-0 max-w-full truncate text-soft">{seatModel(seat)}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
+        <span className="flex min-w-0 max-w-full items-baseline whitespace-nowrap text-soft">{seatModel(seat) && <AgentLabel data-turn-seat-model label={modelLabel(seatModel(seat))} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
         {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2.5 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
     <span className={FIGURES}><span><SeatTime ms={seat.ms} since={starts.get(seat.key)} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span>
     {/* The room the head's ∨ takes, so the figures stand under its columns' names. */}
