@@ -1,12 +1,11 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { BUILTIN_ADAPTER_IDS } from "@alpacawork/contract/agent-adapters";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { Bar } from "@/components/ui/skeleton";
+import { Bar, PlaceholderText } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { textClip } from "@/lib/clipboard";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -28,6 +27,10 @@ type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
 const agentList = "m-0 -mt-3 list-none divide-y divide-line p-0";
 const agentRow = "grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3";
 const switchLabel = "inline-flex min-h-8 items-center gap-2.5 text-sm narrow:flex-col-reverse narrow:gap-1";
+const switchState = "min-w-[3em] text-right narrow:min-w-0 narrow:text-xs";
+const signInButton = "min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start";
+const nextButton = "min-h-11 px-6 narrow:w-full";
+const loadingButton = "cursor-default border-transparent bg-placeholder text-transparent hover:bg-placeholder hover:text-transparent";
 const firstAgentSection = "border-t border-line py-3 text-sm";
 const firstAgentChoices = "flex flex-wrap items-center gap-x-4 gap-y-2 text-muted";
 const firstAgentOption = "inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11";
@@ -50,7 +53,9 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     const read = loaded ? readServerAgents(loaded.agentsText) : null;
     return read?.ok ? read.value : null;
   }, [loaded]);
-  const rows = useMemo(() => drafts ? startAgents(drafts.agents, status.data, status.isFetching) : [], [drafts, status.data, status.isFetching]);
+  const checking = status.isPending || status.isFetching;
+  const rows = useMemo(() => startAgents(drafts?.agents ?? [], status.data, checking), [drafts, status.data, checking]);
+  const configuredOn = (name: string) => drafts?.agents.find(agent => agent.name === name)?.enabled ?? true;
   // Each row's switch until the person moves it, decided once when the row is first seen usable: config.yaml's choice
   // (a kind it does not list starts on only when signed in) when the first answered check found it usable, else on, as
   // it was installed or signed in during the setup. null: first seen unusable, not decided yet.
@@ -64,7 +69,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
       for (const row of rows) {
         if (row.status === "checking" || typeof next[row.name] === "boolean") continue;
         next[row.name] = !canWork(row) ? null : row.name in next ? true
-          : row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready";
+          : row.configured ? configuredOn(row.name) : row.status === "ready";
       }
       return next;
     });
@@ -123,12 +128,13 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   if (settings.data?.error) return <ReadFailure what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
   if (readFailure) return <ReadFailure what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
   const canRecheck = rows.some(row => row.status === "missing" || row.status === "signedOut");
-  if (!prepared) return <AgentsLoading
-    names={drafts && status.data ? rows.map(row => row.name) : BUILTIN_ADAPTER_IDS}
-    firstChoices={drafts && status.data && initialized ? usable.length : 3}
-    consent={asksConsent || !telemetry.status.data}
-    recheck={canRecheck}
-  />;
+  if (!prepared) {
+    // A configured switch can reserve its place while we check whether the agent can still be used.
+    const firstChoices = rows.filter(row => row.status === "checking"
+      ? row.configured && (chosen[row.name] ?? defaults[row.name] ?? configuredOn(row.name))
+      : on[row.name]).map(row => row.name);
+    return <AgentsLoading rows={rows} firstChoices={firstChoices} consent={asksConsent || !telemetry.status.data} recheck={canRecheck} />;
+  }
   const signed = rows.some(canWork);
   return <div data-setup-panel="agents">
     {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
@@ -157,65 +163,69 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     <StepButtons back={{ onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}
       other={!usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={busy} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
-      <Button data-setup-next className="min-h-11 px-6 narrow:w-full" disabled={busy || !usable.length} onClick={() => void next()}>{t("next")}</Button>
+      <Button data-setup-next className={nextButton} disabled={busy || !usable.length} onClick={() => void next()}>{t("next")}</Button>
     </StepButtons>
   </div>;
 }
 
-/** Keep the text's line wrapping while only its shape is visible. */
-function LoadingWords({ children }: { children: ReactNode }) {
-  return <span className="animate-placeholder rounded-sm bg-placeholder text-transparent select-none box-decoration-clone">{children}</span>;
-}
-
-function AgentsLoading({ names, firstChoices, consent, recheck }: {
-  names: readonly string[]; firstChoices: number; consent: boolean; recheck: boolean;
+function AgentsLoading({ rows, firstChoices, consent, recheck }: {
+  rows: readonly StartAgent[]; firstChoices: readonly string[]; consent: boolean; recheck: boolean;
 }) {
   const { t } = useTranslation("setup");
   // Animate the panel together so revealing the form does not tear down an animation per block.
   return <Loading className="animate-placeholder [&_.animate-placeholder]:animate-none">
     <ul className={agentList}>
-      {names.map((name, index) => <li key={name} className={agentRow}>
+      {rows.map(row => <li key={row.name} className={agentRow}>
         <Bar className="size-10 rounded-md" />
-        <div className="min-w-0">
-          <span className="block font-semibold"><LoadingWords>{agentDisplayName(name)}</LoadingWords></span>
-          <div className="flex h-[1lh] items-center gap-1.5 text-sm">
-            <Bar className="size-1.5 shrink-0 rounded-full" />
-            <Bar className={cn("h-3", index % 2 ? "w-3/4" : "w-2/5")} />
-          </div>
-          {index % 2 === 1 && <div className="hidden h-[1lh] items-center pl-3 text-sm narrow:flex">
-            <Bar className="h-3 w-2/5" />
-          </div>}
-        </div>
-        <div className={switchLabel}>
-          <Bar className="h-3 w-[3em] narrow:w-6" />
-          <Bar className="h-5.5 w-9.5 rounded-full" />
-        </div>
+        <AgentRowSummary row={row} name={agentDisplayName(row.name)} loading />
+        {(canWork(row) || row.status === "checking" && row.configured) && <div className={switchLabel}>
+          <span className={switchState}><PlaceholderText>{t("agents.off")}</PlaceholderText></span>
+          <Bar className="h-5.5 w-9.5 shrink-0 rounded-full" />
+        </div>}
+        {row.status === "signedOut" && <Button variant="outline" asChild className={cn(signInButton, loadingButton)}>
+          <PlaceholderText>{t("agents.enable")}</PlaceholderText>
+        </Button>}
       </li>)}
     </ul>
-    {recheck && <div className="flex min-h-9 items-center pt-1">
-      <LoadingWords>{t("agents.recheck")}</LoadingWords>
+    {recheck && <div className="pt-1">
+      <Button variant="quiet" asChild className={loadingButton}><PlaceholderText>{t("agents.recheck")}</PlaceholderText></Button>
     </div>}
-    {firstChoices > 1 && <div className={firstAgentSection}>
+    {firstChoices.length > 1 && <div className={firstAgentSection}>
       <div className={firstAgentChoices}>
-        <LoadingWords>{t("agents.first")}</LoadingWords>
-        {Array.from({ length: firstChoices }, (_, index) => <span key={index} className={firstAgentOption}>
+        <PlaceholderText>{t("agents.first")}</PlaceholderText>
+        {firstChoices.map(name => <span key={name} className={firstAgentOption}>
           <Bar className="size-4 rounded-full" />
-          <Bar className={cn("h-3", index % 2 ? "w-12" : "w-20")} />
+          <PlaceholderText>{agentDisplayName(name)}</PlaceholderText>
         </span>)}
       </div>
-      <p className={firstAgentHint}><LoadingWords>{t("agents.firstHint")}</LoadingWords></p>
+      <p className={firstAgentHint}><PlaceholderText>{t("agents.firstHint")}</PlaceholderText></p>
     </div>}
     {consent && <ConsentLayout
       check={<Bar className="size-4.5" />}
-      label={<span className="font-semibold"><LoadingWords>{t("consent.label")}</LoadingWords></span>}
-      details={<LoadingWords>{t("consent.body")} {t("consent.detail")}</LoadingWords>}
+      label={<span className="font-semibold"><PlaceholderText>{t("consent.label")}</PlaceholderText></span>}
+      details={<PlaceholderText>{t("consent.body")} {t("consent.detail")}</PlaceholderText>}
     />}
     <StepButtonLayout back={<span className="flex min-h-8 items-center gap-1 narrow:self-start">
-      <Bar className="size-3.5" /><LoadingWords>{t("back")}</LoadingWords>
+      <Bar className="size-3.5" /><PlaceholderText>{t("back")}</PlaceholderText>
     </span>}>
-      <span className="animate-placeholder flex min-h-11 items-center rounded-sm bg-placeholder px-6 text-transparent select-none narrow:w-full">{t("next")}</span>
+      <Button asChild className={cn(nextButton, loadingButton)}><PlaceholderText>{t("next")}</PlaceholderText></Button>
     </StepButtonLayout>
   </Loading>;
+}
+
+function AgentRowSummary({ row, name, loading = false }: { row: StartAgent; name: string; loading?: boolean }) {
+  const { t } = useTranslation("setup");
+  // The check fills in the status. Reserve a short line for configured profiles and a description for the others.
+  const status = loading && row.status === "checking" ? row.configured ? "ready" : "found" : row.status;
+  const detail = status === "missing" ? t("agents.missing", { command: row.command ?? row.name })
+    : t(status === "ready" ? "agents.ready" : status === "found" ? "agents.found" : status === "checking" ? "agents.checking" : "agents.signedOut");
+  return <span className="min-w-0">
+    <span className="block font-semibold">{loading ? <PlaceholderText>{name}</PlaceholderText> : name}</span>
+    <span className={cn("flex items-baseline gap-1.5 text-sm text-muted", status === "ready" && "text-done", status === "missing" && "text-soft")}>
+      <TextMark>{loading ? <Bar className="size-1.5 rounded-full" /> : <i className="size-1.5 rounded-full bg-current" />}</TextMark>
+      <span className="min-w-0 [word-break:auto-phrase]">{loading ? <PlaceholderText>{detail}</PlaceholderText> : detail}</span>
+    </span>
+  </span>;
 }
 
 function AgentRow({ row, on, name, onChange, onRecheck, checking }: {
@@ -229,20 +239,14 @@ function AgentRow({ row, on, name, onChange, onRecheck, checking }: {
   return <li data-setup-agent={row.name} data-setup-agent-status={row.status} className={agentRow}>
     <span aria-hidden className="grid size-10 place-items-center rounded-md bg-hover">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>
-    <span className="min-w-0">
-      <span className="block font-semibold">{name}</span>
-      <span className={cn("flex items-baseline gap-1.5 text-sm text-muted", row.status === "ready" && "text-done", row.status === "missing" && "text-soft")}>
-        <TextMark><i className="size-1.5 rounded-full bg-current" /></TextMark>
-        <span className="min-w-0 [word-break:auto-phrase]">{row.status === "missing" ? t("agents.missing", { command: row.command ?? row.name })
-          : t(row.status === "ready" ? "agents.ready" : row.status === "found" ? "agents.found" : row.status === "checking" ? "agents.checking" : "agents.signedOut")}</span></span>
-    </span>
+    <AgentRowSummary row={row} name={name} />
     {/* On a phone the way to sign in goes under its state, which keeps the row's width to say it whole. */}
     {/* The switch says in words which way it is, and the word switches it too. */}
     {/* A phone puts the word under the switch, which leaves the row's width to the state beside it. */}
     {ready ? <label className={cn(switchLabel, "cursor-pointer")}>
-      <span aria-hidden data-setup-agent-switch-state className={cn("min-w-[3em] text-right narrow:min-w-0 narrow:text-xs", on ? "font-semibold text-ink" : "text-soft")}>{t(on ? "agents.on" : "agents.off")}</span>
+      <span aria-hidden data-setup-agent-switch-state className={cn(switchState, on ? "font-semibold text-ink" : "text-soft")}>{t(on ? "agents.on" : "agents.off")}</span>
       <Switch checked={on} onCheckedChange={onChange} aria-label={name} /></label>
-      : row.status === "signedOut" && <Button variant="outline" className="min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start" aria-expanded={how} onClick={() => setHow(open => !open)}>{t("agents.enable")}</Button>}
+      : row.status === "signedOut" && <Button variant="outline" className={signInButton} aria-expanded={how} onClick={() => setHow(open => !open)}>{t("agents.enable")}</Button>}
     {!ready && how && <div className="col-[2/-1] -mt-2 rounded-md bg-bg px-4 py-3 text-sm text-muted">
       {t("agents.how")}
       {row.signIn && <div className="my-2 flex items-center gap-2 rounded-sm border-hairline border-lit-line bg-lit px-3 py-2 font-mono text-sm text-ink [overflow-wrap:anywhere]">

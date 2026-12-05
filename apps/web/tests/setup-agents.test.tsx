@@ -44,11 +44,17 @@ describe('the setup\'s agents', () => {
     // Switched on, a kind config.yaml did not list is added to it; one whose CLI is missing is never written.
     const added = chosenAgents([agent('codex', true)], absent, { codex: true, grok: true, agy: true, pi: true, opencode: true }, 'codex')!;
     expect(added.map(each => [each.name, each.enabled])).toEqual([['codex', true], ['claude', false], ['agy', true], ['grok', true], ['copilot', false], ['pi', false], ['opencode', true]]);
-    expect(startAgents(agents, undefined, true).map(row => row.status)).toEqual(['checking', 'checking', 'checking']);
     // A kind with no sign-in check (or a check that did not answer) can still take work, as in Settings.
     const found = startAgents([agent('pi', true)], { availability: { pi: seen('unknown') } }, false);
     expect(found.map(row => row.status)).toEqual(['found']);
     expect(usableAgents(found, { pi: true })).toEqual(['pi']);
+  });
+
+  it('reserves a place for configured agents and supported CLIs before the first check', () => {
+    const pending = startAgents([agent('codex', true)], undefined, true);
+    expect(pending.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok', 'pi', 'opencode']);
+    expect(pending.every(row => row.status === 'checking')).toBe(true);
+    expect(startAgents([agent('copilot', true)], undefined, true).find(row => row.name === 'copilot')?.configured).toBe(true);
   });
 
   it('places a kind signed in after config.yaml was made where alpacawork\'s order puts it, so it can be the default', () => {

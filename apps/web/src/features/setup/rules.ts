@@ -39,7 +39,7 @@ function placeByKind<T>(listed: readonly T[], unlisted: readonly T[], kind: (ite
  * The agents the setup lists: config.yaml's, and each kind alpacawork supports that config.yaml does not list, as the
  * check saw it on this PC (a kind with no CLI of its own, run from alpacawork's bundle, only when the check found it
  * signed in), in the order `placeByKind` gives. Those whose CLI is missing come last, so the ones that can be enabled
- * stand together at the top.
+ * stand together at the top. Before the first check answers, reserve checking rows for the kinds that have a CLI.
  */
 export function startAgents(agents: readonly AgentDraft[], observations: AgentObservations | undefined, checking: boolean): StartAgent[] {
   const configured = agents.map((agent): StartAgent => {
@@ -51,8 +51,9 @@ export function startAgents(agents: readonly AgentDraft[], observations: AgentOb
   const listedKinds = new Set(configured.map(row => row.adapter));
   const others = BUILTIN_ADAPTER_IDS.flatMap((adapter): StartAgent[] => {
     const command = AGENT_ADAPTERS[adapter].command, seen = observations?.detected?.[adapter];
-    if (listedKinds.has(adapter) || !seen || !command && seen.status !== "ready") return [];
-    return [{ name: adapter, adapter, status: statusOf(seen, false), signIn: seen.nextAction ?? null, command, configured: false }];
+    const listedByCheck = command ? !!seen || checking && !observations : seen?.status === "ready";
+    if (listedKinds.has(adapter) || !listedByCheck) return [];
+    return [{ name: adapter, adapter, status: statusOf(seen, checking), signIn: seen?.nextAction ?? null, command, configured: false }];
   });
   const rows = placeByKind(configured, others, row => row.adapter);
   return [...rows.filter(row => row.status !== "missing"), ...rows.filter(row => row.status === "missing")];

@@ -3,8 +3,10 @@ import { writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { stringify } from "yaml";
 import { initialFirstRun, PROJECT_POLICY } from "@alpacawork/contract";
-import { archiveFixtureProject } from "./fixture-writes.ts";
+import { fixtureAgentSetting } from "../tests/helpers/agent-stub.ts";
+import { archiveFixtureProject, writeFixtureConfig } from "./fixture-writes.ts";
 import { test, expect } from "./fixtures.ts";
 import type { Runtime } from "./server.ts";
 
@@ -20,6 +22,10 @@ async function enroll(page: Page, runtime: Runtime): Promise<string> {
   expect(response.ok(), await response.text()).toBe(true);
   const sample = (await response.json()).task.id as string;
   archiveFixtureProject(runtime.root, "P1");
+  writeFixtureConfig(runtime.root, stringify({ agents: {
+    claude: { ...fixtureAgentSetting("claude"), enabled: false },
+    codex: fixtureAgentSetting("codex"),
+  } }));
   writeFileSync(join(runtime.root, ".alpacawork/first-run.json"),
     JSON.stringify({ version: 1, revision: randomUUID(), value: initialFirstRun(sample) }));
   return sample;
@@ -61,6 +67,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await expect(firstRow).toBeVisible();
       firstRowTop = (await firstRow.boundingBox())!.y;
       await expect(setup.locator("[data-setup-next]")).toHaveCount(0);
+      // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
+      await expect(loading.getByText("First AI to use", { exact: true })).toHaveCount(0);
     } finally {
       releaseInspection();
     }
