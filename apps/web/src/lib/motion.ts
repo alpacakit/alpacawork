@@ -1000,13 +1000,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // list by as much as that item moves in it, so every item is drawn from where it was seen, by that much.
     const still = held.current(root)?.closest<HTMLElement>("[data-motion-key]") ?? null;
     const stillKey = still && root.contains(still) ? keysOf(still).find(key => painting.has(key)) : undefined;
+    // Where the list's top will be on the screen once the column has moved it by that much.
+    let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
       const off = stillKey === undefined ? 0 : now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
+      screen = base - off;
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };
     let was = seenFrom(now);
     if (!sameWidth || !canAnimate(root)) return;
-    const seen = (top: number) => top + base > -120 && top + base < window.innerHeight + 120;
+    const seen = (top: number) => top + screen > -120 && top + screen < window.innerHeight + 120;
     // An item laid out only once in sight (content-visibility) stands at a stand-in height in the frame it arrives and
     // takes its own a frame later, which no change tells: one arriving in sight is laid out now, so the items under it
     // make room for what it is. It is left to the browser again once it has been drawn.
@@ -1089,10 +1092,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       if (gone.size && gone.size <= MOST_ARRIVING) {
-        for (const [item, spot] of gone) fadeOut(root, item, spot, base, fade);
-        // Drawn fixed on the screen, it is moved with the list when the column moves it to keep its item still.
-        if (still) queueMicrotask(() => {
-          const moved = root.getBoundingClientRect().top - base;
+        for (const [item, spot] of gone) fadeOut(root, item, spot, screen, fade);
+        // Putting them back in the list is no change to plan for.
+        watcher.current?.takeRecords();
+        // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
+        if (screen !== base) queueMicrotask(() => {
+          const moved = root.getBoundingClientRect().top - screen;
           if (Math.abs(moved) >= 0.5) for (const item of gone.keys()) item.style.top = `${Number.parseFloat(item.style.top) + moved}px`;
         });
         goneBy.current = { until: performance.now() + Number(fade.delay ?? 0) + Number(fade.duration) / 2,
