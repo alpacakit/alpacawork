@@ -22,7 +22,12 @@ const upload = (page: Page, files = [{ name: 'shot.png', mimeType: 'image/png', 
 
 test('coordinator attachments survive reload, open in its viewer and reach the agent with the one input’s words', async ({ page, runtime }) => {
   await begin(page, runtime); await input(page).press('End'); await page.keyboard.insertText('Please review these two');
-  await upload(page, [{ name: 'shot.png', mimeType: 'image/png', buffer: PNG }, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Note') }]);
+  await upload(page);
+  await input(page).evaluate(composer => {
+    const files = new DataTransfer();
+    files.items.add(new File(['Note'], 'notes.txt', { type: 'text/plain' }));
+    composer.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: files }));
+  });
   await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
   const picture = card(page).locator('[data-attachment=shot\\.png] button').first(); await picture.click();
   await expect(page.locator('[data-image-slider-modal]')).toBeVisible(); await page.keyboard.press('Escape');

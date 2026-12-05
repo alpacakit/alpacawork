@@ -108,8 +108,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             });
                         }
                         NewWindowResponse::Deny
-                    })
-                    .build()?;
+                    });
+            // Let WKWebView deliver Finder drops to the web composer's DOM file handler.
+            #[cfg(target_os = "macos")]
+            let main = main
+                .disable_drag_drop_handler()
+                .initialization_script(include_str!("file-drop.js"));
+            let main = main.build()?;
             #[cfg(target_os = "linux")]
             {
                 style_native_menu(&main)?;
