@@ -4,7 +4,7 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
 /**
  * How each home section starts on a device where the reader has not opened or closed it yet. `rows`: how many rows an
- * open section shows before "N more". `days`: an open section shows its rows in day folds (DAY_FOLDS), by when they have
+ * open section shows before "N more". `days`: an open section shows its rows by day (sectionDays), by when they have
  * stood there since, which its order must be by too (contract's homeRowAt).
  */
 export const SECTION_START: Readonly<Record<HomeSection, { open: boolean } & ({ rows?: number; days?: never } | { rows?: never; days?: true })>> = {
@@ -12,16 +12,18 @@ export const SECTION_START: Readonly<Record<HomeSection, { open: boolean } & ({ 
   awaited: { open: false }, todo: { open: true }, held: { open: false }, done: { open: false },
 };
 
-/** What the reader opens and closes on the list: a section, or one of its day folds. `start`: how it starts. */
+/** What the reader opens and closes on the list: a section, or its fold of the days before (earlierFoldOf). `start`: how it starts. */
 export type Fold = { readonly key: string; readonly start: boolean };
 export const foldOf = (section: HomeSection): Fold => ({ key: section, start: SECTION_START[section].open });
-/** A section's folds of its rows by day, newest first. `from`: the age in days a fold's rows start at; they run to the next fold's. One that starts open is drawn though it holds no row, so a day with none is told from one not shown. */
-export const DAY_FOLDS = [{ name: "today", from: 0, start: true }, { name: "yesterday", from: 1, start: true }, { name: "earlier", from: 2, start: false }] as const;
-export type DayFoldName = (typeof DAY_FOLDS)[number]["name"];
-export const dayFoldOf = (section: HomeSection, name: DayFoldName): Fold =>
-  ({ key: `${section}/${name}`, start: DAY_FOLDS.find((each) => each.name === name)!.start });
+/**
+ * A section of days (SECTION_START's `days`) shows its rows of today and yesterday each under its day's line, drawn though
+ * it holds no row, so a day with none is told from one not shown. Its rows from before stand together in one fold, which
+ * starts folded and is drawn only while it holds any.
+ */
+export const OWN_DAYS = 2;
+export const earlierFoldOf = (section: HomeSection): Fold => ({ key: `${section}/earlier`, start: false });
 const FOLD_KEYS: ReadonlySet<string> = new Set(HOME_SECTIONS.flatMap((section) =>
-  SECTION_START[section].days ? [section, ...DAY_FOLDS.map(({ name }) => dayFoldOf(section, name).key)] : [section]));
+  SECTION_START[section].days ? [section, earlierFoldOf(section).key] : [section]));
 
 /** A day this old or older is not told apart from the days before it. */
 export const OLD_DAYS = 7;
@@ -62,24 +64,25 @@ export function sectionFold(section: HomeSection, length: number, state: FoldSta
 /** One day, its rows latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */
 export type Day<R> = { key: string; at: number | null; age: number; rows: R[] };
 
-/** One of a section's day folds (DAY_FOLDS), its rows by day. `at`: its start where it is one day; null where it is several. */
-export type DayFold<R> = { name: DayFoldName; fold: Fold; at: number | null; age: number; days: Day<R>[]; count: number };
+/** A section's rows by day: its own days (OWN_DAYS), then the fold of the days before; null when there are none before. */
+export type SectionDays<R> = { days: Day<R>[]; earlier: { fold: Fold; count: number; days: Day<R>[] } | null };
 
 const startOf = (now: number, age: number) => { const day = new Date(now); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - age); return day.getTime(); };
 
-/** A section's rows in its day folds; null when the section is not divided, none when it holds no row. */
-export function sectionDays<R>(section: HomeSection, rows: readonly R[], at: (row: R) => number, now: number): DayFold<R>[] | null {
+/** A section's rows by day; null when the section is not divided, no days when it holds no row. */
+export function sectionDays<R>(section: HomeSection, rows: readonly R[], at: (row: R) => number, now: number): SectionDays<R> | null {
   if (!SECTION_START[section].days) return null;
-  if (!rows.length) return [];
-  const folds = DAY_FOLDS.map(({ name, from }, index): DayFold<R> => ({ name, fold: dayFoldOf(section, name),
-    at: DAY_FOLDS[index + 1]?.from === from + 1 ? startOf(now, from) : null, age: from, days: [], count: 0 }));
+  if (!rows.length) return { days: [], earlier: null };
+  // An own day's key is its age, so its line stays as the day turns.
+  const days = Array.from({ length: OWN_DAYS }, (_, age): Day<R> => ({ key: `${age}`, at: startOf(now, age), age, rows: [] }));
+  const before: Day<R>[] = [];
   // A server clock a little ahead does not make a day after today.
   for (const day of calendarDays(rows, (row) => Math.min(at(row), now))) {
-    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS;
-    const into = folds[DAY_FOLDS.filter(({ from }) => from <= age).length - 1]!, last = into.days.at(-1);
-    into.count += day.rows.length;
-    if (old && last?.at === null) last.rows.push(...day.rows);
-    else into.days.push({ key: old ? "old" : day.key, at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), age, rows: day.rows });
+    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS, last = before.at(-1);
+    if (age < OWN_DAYS) days[age]!.rows.push(...day.rows);
+    else if (old && last?.at === null) last.rows.push(...day.rows);
+    else before.push({ key: old ? "old" : day.key, at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), age, rows: day.rows });
   }
-  return folds.filter(({ count, fold }) => count > 0 || fold.start);
+  const count = before.reduce((sum, { rows }) => sum + rows.length, 0);
+  return { days, earlier: count ? { fold: earlierFoldOf(section), count, days: before } : null };
 }

@@ -66,8 +66,8 @@ beforeEach(async () => {
   useSitting.setState({ departures: {}, outcomeKey: "", sent: null, emptied: null });
   if (typeof sessionStorage !== "undefined") sessionStorage.clear();
   // The home list's open folds are kept on the device; each test starts with the rows from before yesterday open, as the fixtures' dates are.
-  const { dayFoldOf, foldsOpen } = await import("../src/features/tree/section-fold");
-  foldsOpen.set({ [dayFoldOf("review", "earlier").key]: true });
+  const { earlierFoldOf, foldsOpen } = await import("../src/features/tree/section-fold");
+  foldsOpen.set({ [earlierFoldOf("review").key]: true });
   useDraftStore.setState({ entries: {}, unavailable: false });
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
   const { reloadedWrites, reloadedWaiting } = await import('../src/data/write-intent');

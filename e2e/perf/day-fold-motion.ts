@@ -1,5 +1,5 @@
 /**
- * Opening and closing the home list's day folds (Your turn's Today, Yesterday and Earlier), on fixed data: 64 review rows,
+ * Opening and closing the home list's fold of the days before (Your turn's Earlier), on fixed data: 64 review rows,
  * 4 of today, 12 of yesterday and 48 over the 8 days before that. Each press is measured over a fixed window with the shared
  * list probe (rAF frame gaps, Long Animation Frames, CDP layout/style/script, React commits, what Element.animate drew).
  * `--counts` adds per-component renders (names need a `--mode profiling` build); keep it apart from timing runs.
@@ -62,10 +62,6 @@ try { for (const width of args.widths.split(',').map(Number)) {
         const result = await run(name + '-' + round, 900, work) as unknown as Record<string, unknown>;
         if (args.counts) result.renders = await page.evaluate(() => window.dayFoldCounts);
       };
-      await counted('today-close', press('today', false));
-      await counted('today-open', press('today', true));
-      await counted('yesterday-close', press('yesterday', false));
-      await counted('yesterday-open', press('yesterday', true));
       await counted('earlier-open', press('earlier', true));
       await counted('earlier-close', press('earlier', false));
     }
