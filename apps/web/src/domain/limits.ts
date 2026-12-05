@@ -11,10 +11,10 @@ export const limitTone = (percent: number): LimitTone => isLimitSpent(percent) ?
 const tightestWindow = (windows: readonly LimitWindow[]): LimitWindow | null =>
   windows.reduce<LimitWindow | null>((tightest, window) => !tightest || window.usedPercent > tightest.usedPercent ? window : tightest, null);
 
-/** The windows that hold a stack row back: the account's own, and its model's (the provider's "Fable" holds the row's
- *  "fable", its "Gemini" the row's "gemini-4-neon"). */
+/** The windows that hold a stack row back: the account's own, and its model's or its model family's (the provider's
+ *  "Fable" holds the row's "fable" but not "fablet", its "Gemini" the row's "gemini-4-neon"). */
 const rowWindows = (windows: readonly LimitWindow[], model: string | null): LimitWindow[] =>
-  windows.filter(window => window.model === null || model !== null && model.toLowerCase().startsWith(window.model.toLowerCase()));
+  windows.filter(window => window.model === null || model !== null && (model.toLowerCase() + '-').startsWith(window.model.toLowerCase() + '-'));
 
 /** When a spent window lets its row work again; one of no reset time, never as far as anyone knows. */
 const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(window.resetsAt) : Infinity;

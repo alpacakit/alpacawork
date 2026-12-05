@@ -5,7 +5,7 @@ import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnBridge } from './helpers/bridge-process.ts';
@@ -126,7 +126,7 @@ test('Antigravity hands over a spent quota as a usage limit and any other failur
 test('Antigravity reads the quota of its Gemini models and the account its log names, without a turn', t => {
   const { area, binary } = provider(t);
   const read = () => spawnSync(process.execPath, [entry, 'agy', '--command', binary, '--limits'], {
-    cwd: area, encoding: 'utf8', timeout: 5000, env: { ...process.env, XDG_CACHE_HOME: area },
+    cwd: area, encoding: 'utf8', timeout: 5000, env: { ...process.env, TMPDIR: area },
   });
   const result = read();
   assert.ifError(result.error);
@@ -135,7 +135,7 @@ test('Antigravity reads the quota of its Gemini models and the account its log n
     { kind: 'weekly', usedPercent: 25, resetsAt: '2026-12-08T10:00:00.000Z', minutes: null, model: 'Gemini' },
     { kind: 'session', usedPercent: 62.5, resetsAt: '2026-12-05T09:00:00.000Z', minutes: null, model: 'Gemini' },
   ] });
-  assert.equal(existsSync(join(area, 'alpacawork', 'agy-limits.log')), false);
+  assert.deepEqual(readdirSync(area).filter(name => name.startsWith('alpacawork-agy-limits-')), []);
   // Another group's quota does not stand for the Gemini models.
   writeFileSync(join(area, 'without-gemini'), '');
   assert.equal(read().status, 2);

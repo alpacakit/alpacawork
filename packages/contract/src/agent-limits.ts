@@ -11,7 +11,8 @@ export const limitWindowSchema = z.object({
   kind: z.enum(LIMIT_KINDS),
   /** The window's length when the provider says it. */
   minutes: z.number().int().positive().nullable(),
-  /** The model a window applies to alone ("Fable"); null for the whole account. */
+  /** The model a window applies to alone ("Fable"), or the family whose model IDs begin with it and a hyphen ("Gemini" for
+   *  `gemini-4-neon`); null for the whole account. */
   model: z.string().min(1).max(64).nullable(),
   usedPercent: z.number().min(0).max(100),
   resetsAt: z.iso.datetime({ offset: true }).nullable(),

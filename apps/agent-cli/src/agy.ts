@@ -1,7 +1,7 @@
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, readFile, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
@@ -188,20 +188,19 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
 
 /**
  * Ask the official CLI for quota without running a turn or reading its credentials. The CLI names the signed-in account
- * only in its log (`applyAuthResult: email=…`), so the same call writes its log to one file of the user's cache, read and
- * removed after it (a later call overwrites one left behind); without the file or that line, the quota comes alone.
+ * only in its log (`applyAuthResult: email=…`), so the same call writes its log into a folder of its own that only the
+ * user can open, read and removed after it; without the folder or that line, the quota comes alone.
  */
 export async function agyLimits(command: string): Promise<LimitsReport> {
-  const folder = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'alpacawork');
-  const log = await mkdir(folder, { recursive: true }).then(() => join(folder, 'agy-limits.log'), () => null);
-  if (log) await rm(log, { force: true });
+  const folder = await mkdtemp(join(tmpdir(), 'alpacawork-agy-limits-')).catch(() => null);
+  const log = folder && join(folder, 'agy.log');
   try {
     const { stdout } = await promisify(execFile)(command, [
       ...(log ? ['--log-file', log] : []),
       '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
     ], { timeout: 8000, maxBuffer: 256 * 1024 });
     return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
-  } finally { if (log) await rm(log, { force: true }); }
+  } finally { if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }
 
 /** A model group's display names as model IDs: "Gemini 4 Neon" is `gemini-4-neon`. */

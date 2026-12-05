@@ -93,6 +93,10 @@ test("windows of one model family hold its rows alone; a row on a model the agen
   const gemini = agent("agy", "ok", [week(100, "Gemini")]);
   const kindOf = (model: string | null) => barLimit(response([gemini], [row("agy", model)]), NOW)?.kind;
   expect(["gemini-4-hydrogen", "claude-opus-5-5", null].map(kindOf)).toEqual(["stopped", "unknown", "unknown"]);
+  // A model's name does not stand for another that only begins with it.
+  const fable = agent("claude", "ok", [week(100, "Fable")]);
+  expect(["fable", "fable-5-2", "fablet"].map(model => barLimit(response([fable], [row("claude", model)]), NOW)?.kind))
+    .toEqual(["stopped", "stopped", "unknown"]);
 });
 
 test("an agent whose limits are unknown shows none in its place, and no bar until one is known", () => {
