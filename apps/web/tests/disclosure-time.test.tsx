@@ -82,3 +82,21 @@ test("a disclosure sent on to a taller body goes on at the speed it had", () => 
   expect(speed).toBeGreaterThan(0);
   document.documentElement.style.removeProperty("--ease-unfold");
 });
+
+// Its body shrinking, on the way, to the height it is drawn at: it stops there, open, rather than going on to the old one.
+test("a disclosure whose body shrinks to where its move has got stops there", () => {
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
+  let height = 700;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 272 } as DOMRect));
+  Element.prototype.getAnimations = function (this: Element) { return this.matches("[data-disclosure-body]") ? [{ playState: "running" } as Animation] : []; };
+  const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
+  const view = render(shown(false));
+  view.rerender(shown(true));
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  expect(body.style.height).toBe("700px");
+  height = 272;
+  act(() => resized());
+  expect(body.style.height).toBe("");
+});

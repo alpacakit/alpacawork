@@ -146,7 +146,21 @@ test("a row taking in the row that stood for it moves from where that stood: not
   expect(moves.filter(({ key }) => key === "reply request").map(({ from }) => from)).toEqual(["translateY(-30px)"]);
 });
 
-test("many rows arriving at once fade in together where they stand, and none glides", () => {
+test("a row taking in two rows moves from the first, and the second fades where it stood", () => {
+  const { at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "first", "second", "c"]} />);
+  at(2000);
+  rerender(<List rows={["new", "a", "reply first second", "c"]} />);
+  expect(fades.sort()).toEqual(["gone", "new"]);
+});
+
+test("rows pushed out of sight by many arriving above glide out from where they were seen as the new ones fade in", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];
   const animate = Element.prototype.animate;
@@ -156,10 +170,13 @@ test("many rows arriving at once fade in together where they stand, and none gli
   } as Element["animate"];
   const { rerender } = render(<List rows={["a", "b"]} />);
   at(2000);
-  const many = Array.from({ length: 12 }, (_, at) => `n${at}`);
+  // More than a window's height of rows (30px each) comes in above the two that were seen.
+  const many = Array.from({ length: Math.ceil(window.innerHeight / 30) + 1 }, (_, at) => `n${at}`);
   rerender(<List rows={[...many, "a", "b"]} />);
-  expect(fades).toEqual(many);
-  expect(moves).toEqual([]);
+  const seen = many.filter((_, at) => at * 30 < window.innerHeight + 120);
+  expect(fades).toEqual(seen);
+  const by = `translateY(-${many.length * 30}px)`;
+  expect(moves.filter(({ key }) => key === "a" || key === "b").map(({ key, from }) => [key, from])).toEqual([["a", by], ["b", by]]);
 });
 
 /** A short list of a work's rows (the work going on, its seats). */

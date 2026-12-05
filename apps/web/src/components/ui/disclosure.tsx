@@ -54,7 +54,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
       if (!shown.current || !moves(box)) return;
       const to = whole();
       if (Math.abs(to - Number.parseFloat(box.style.height)) < 1) return;
-      glide(box, box.getBoundingClientRect().height, to);
+      // Already drawn at it (its body shrank to where the move had got), it stops there, open.
+      if (!glide(box, box.getBoundingClientRect().height, to)) box.style.height = "";
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(inside);
