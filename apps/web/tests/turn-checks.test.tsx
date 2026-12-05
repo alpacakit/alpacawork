@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskChecklistView } from "@alpacawork/contract";
-import { turnChecks } from "@/features/reader/turns/turn-checks";
+import { resultRuns, standingAt, tries, turnChecks } from "@/features/reader/turns/turn-checks";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -15,7 +15,7 @@ const item = (id: string, events: unknown[]): Item => ({ id, text: id, pass: id,
   status: "unchecked", ngs: 0, events } as unknown as Item);
 const list = (items: Item[]): TaskChecklistView => ({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {},
   groups: [{ path: null, summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, items }] });
-const ids = (found: ReturnType<typeof turnChecks>) => found && { ok: found.ok.map(each => each.item.id), ng: found.ng.map(each => each.item.id),
+const ids = (found: ReturnType<typeof turnChecks>) => found && { ok: found.ok.map(each => each.id), ng: found.ng.map(each => each.id),
   unchecked: found.unchecked.map(each => each.id), kept: found.kept.map(each => each.id) };
 
 // The request was asked at 10:00 and ended with a question at 11:00.
@@ -34,7 +34,6 @@ test("each item is counted once, where it stood when the request ended", () => {
     item("checkedLater", [added("2026-12-04T09:00:00Z"), sent("ok", "2026-12-04T11:30:00Z")]),
   ]), from, to);
   expect(ids(found)).toEqual({ ok: ["passed", "fixed"], ng: ["stillNg"], unchecked: ["sentBackThenReopened", "redoneByTheChange", "checkedLater"], kept: ["earlier"] });
-  expect(found!.ok[1]!.event.detail.note).toBe("ok at 2026-12-04T10:50:00Z");
 });
 
 test("a result that did not count changes nothing, and a result sent with the record's own time belongs to it", () => {
@@ -49,9 +48,25 @@ test("a request before the checklist had any item says nothing", () => {
   expect(turnChecks(list([item("later", [added("2026-12-04T12:00:00Z")])]), from, to)).toBeNull();
 });
 
-test("an NG the request left says what was sent with it, not with a later NG", () => {
-  const found = turnChecks(list([item("sentBack", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z"), sent("ng", "2026-12-04T11:30:00Z")])]), from, to);
-  expect(found!.ng.map(each => each.event.detail.note)).toEqual(["ng at 2026-12-04T10:10:00Z"]);
+test("what set an item's state then is its last counted event by then, not a later one or one that did not count", () => {
+  const sentBack = item("sentBack", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:10:00Z"), sent("ok", "2026-12-04T10:40:00Z", "earlier"), sent("ng", "2026-12-04T11:30:00Z")]);
+  expect(standingAt(sentBack, to)).toBe(sentBack.events[1]);
+  expect(standingAt(sentBack)).toBe(sentBack.events[3]);
+  expect(standingAt(sentBack, "2026-12-04T08:00:00Z")).toBeNull();
+});
+
+test("an item's results come as runs of one result, up to a time, without those that did not count", () => {
+  const retried = item("retried", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:05:00Z"), sent("ng", "2026-12-04T10:10:00Z"),
+    sent("ok", "2026-12-04T10:20:00Z", "earlier"), reopened("2026-12-04T10:25:00Z"), sent("ok", "2026-12-04T10:40:00Z"), sent("ng", "2026-12-04T11:30:00Z")]);
+  expect(resultRuns(retried, to)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }]);
+  expect(resultRuns(retried)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }, { kind: "ng", n: 1 }]);
+});
+
+test("an item's results are numbered as they came, in the round of checking each came in, without those that did not count", () => {
+  const retried = item("retried", [added("2026-12-04T09:00:00Z"), sent("ng", "2026-12-04T10:05:00Z"), sent("ok", "2026-12-04T10:20:00Z", "earlier"),
+    reopened("2026-12-04T10:25:00Z"), sent("ng", "2026-12-04T10:30:00Z"), sent("ok", "2026-12-04T10:40:00Z")]);
+  expect(tries(retried).map(({ event, n, round }) => [event.at, n, round])).toEqual([
+    ["2026-12-04T10:05:00Z", 1, 0], ["2026-12-04T10:30:00Z", 2, 1], ["2026-12-04T10:40:00Z", 3, 1]]);
 });
 
 test("times are compared as times, whatever their offset and fraction", () => {

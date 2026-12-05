@@ -127,12 +127,12 @@
     "work": "工作文件"
   },
   "frontMatter": {
-    "invalid": "无法解析开头的 YAML。下面显示其原文。",
+    "invalid": "无法解析开头的 YAML，将直接显示原文。",
     "label": "YAML 元数据",
-    "limit": "开头的 YAML 超出了表格的显示上限。下面显示其完整原文。",
+    "limit": "开头的 YAML 超出了表格的显示上限，将直接显示完整原文。",
     "source": "YAML 原文",
-    "unclosed": "开头的 YAML 没有结束分隔符。下面显示完整原文。",
-    "unsupported": "此 YAML 无法以表格显示。下面显示其原文。"
+    "unclosed": "开头的 YAML 没有结束分隔符，将直接显示完整原文。",
+    "unsupported": "此 YAML 无法以表格显示，将直接显示原文。"
   },
   "gathered": {
     "position": "{{current}} / {{total}}"
@@ -141,7 +141,7 @@
     "approved": "已完成",
     "reasons": {
       "conversation_busy": "此对话已在使用中，因此工作未能开始。",
-      "exit": "智能体程序提前结束。工作尚未完成。",
+      "exit": "智能体程序在中途退出。工作尚未完成。",
       "launch": "智能体未能启动。",
       "manager_lost": "负责监视这项工作的进程已消失。结果不明。",
       "no_report": "工作结束时没有留下报告、提问或委托。",
@@ -159,11 +159,11 @@
     }
   },
   "image": {
-    "audioUnavailable": "音频不可用：{{name}}",
+    "audioUnavailable": "无法播放音频：{{name}}",
     "openFile": "打开文件",
     "saveFile": "保存文件",
-    "unavailable": "图片不可用：{{name}}",
-    "videoUnavailable": "视频不可用：{{name}}"
+    "unavailable": "无法显示图片：{{name}}",
+    "videoUnavailable": "无法显示视频：{{name}}"
   },
   "imageSlider": {
     "closeImage": "关闭图片",
@@ -392,7 +392,7 @@
     "sentBody": "发给智能体的正文",
     "working": {
       "others_other": "还有 {{count}} 个",
-      "tookOver": "因 {{agent}} 达到{{reason}}而接手"
+      "tookOver": "{{agent}} 因{{reason}}而停止，已接手"
     }
   },
   "ruleTab": {
@@ -433,14 +433,14 @@
       "unconfirmed": "无法确认智能体是否收到",
       "replaced": "已更换负责人",
       "stopped": {
-        "child": "子任务的负责人停止了它",
-        "coordinator": "协调者停止了它",
-        "member": "协作者停止了它",
+        "child": "由子任务的负责人停止",
+        "coordinator": "由协调员停止",
+        "member": "由成员停止",
         "other": "从其他任务停止",
-        "parent": "父任务的负责人停止了它",
-        "self": "本任务的负责人停止了它",
+        "parent": "由父任务的负责人停止",
+        "self": "由本任务的负责人停止",
         "unknown": "中途停止",
-        "you": "你停止了它"
+        "you": "由你停止"
       },
       "stoppedBeforeStart": "开始前已停止"
     },
@@ -497,7 +497,7 @@
       "conditions": "完成条件",
       "forbidden": "禁止事项",
       "goal": "目标",
-      "policy": "方针"
+      "policy": "准则"
     },
     "fill": "{{fill}} 令牌",
     "filter": {
@@ -547,7 +547,7 @@
       "flow": "自 {{at}} 的请求以来的全部工作",
       "reported": "{{at}} 已报告"
     },
-    "moreSeats_other": "显示其他负责者（{{count}}）",
+    "moreSeats_other": "显示其他智能体（{{count}}）",
     "noted": "：{{note}}",
     "nothing": "没有工作记录",
     "order": {
@@ -566,7 +566,7 @@
       "default": "按设置",
       "exception": "常规选择的例外",
       "lighter": "尝试更轻的模型",
-      "policy": "按指定或方针"
+      "policy": "按指定或准则"
     },
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
@@ -630,7 +630,7 @@
       "output": "输出",
       "outputOf": "输出令牌 {{tokens}}",
       "parts": "令牌构成",
-      "roleRuns_other": "{{role}}・运行 {{count}} 次",
+      "roleRuns_other": "{{role}} · 运行 {{count}} 次",
       "runsTimes_other": "运行 {{count}} 次",
       "self": "仅此任务",
       "subtree": "包括下级任务",
@@ -669,7 +669,7 @@
     "untilResult": "从请求到结果 {{time}}",
     "verdict": {
       "question": "问题“{{title}}”",
-      "onCompletion": "在完工报告中"
+      "onCompletion": "在完成报告中"
     },
     "whole": {
       "report": "报告全文",
@@ -680,7 +680,7 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
-      "others": "其他检查（{{n}} 项）",
+      "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
@@ -702,10 +702,12 @@
       "howHere": "在本项目中：{{how}}",
       "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
-      "log": "历史",
-      "more": "还有 {{n}} 项",
+      "made": "本任务专用的检查",
+      "times": "{{what}} {{n}} 次",
+      "nth": "第 {{n}} 次检查：{{what}}",
+      "tries": "检查结果",
+      "afterThis": "此请求之后",
       "ng": "未通过 {{n}}",
-      "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
@@ -715,7 +717,7 @@
         "global": "检查列表中的 {{check}}（全局）",
         "migration": "之前的完成条件",
         "instruction": "你的指示",
-        "policy": "项目方针",
+        "policy": "项目准则",
         "none": "为本任务新建"
       },
       "sourceLabel": "来源",
@@ -728,13 +730,9 @@
       "title": "检查",
       "turn": {
         "ok": "通过 {{n}}",
-        "none": "没有新增检查"
+        "none": "所有检查在本次请求之前均已通过"
       },
       "unchecked": "未检查 {{n}}",
-      "uncounted": {
-        "earlier": "不计入：之前一轮的结果",
-        "excluded": "不计入：设为不适用之后发送的结果"
-      },
       "unread": "无法加载检查清单",
       "via": {
         "api": "AI 报告（API）",
@@ -772,7 +770,7 @@
     "again": "重试",
     "connecting": "正在连接麦克风…",
     "failure": {
-      "audio": "无法启动麦克风音频",
+      "audio": "无法启动麦克风录音",
       "lost": "语音识别中途停止",
       "noSpeech": "没有听到语音",
       "permission": "麦克风访问被阻止。请在浏览器设置中允许",

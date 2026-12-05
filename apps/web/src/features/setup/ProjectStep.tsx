@@ -7,9 +7,8 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
-import { FormError } from "@/features/forms/server-form";
 import { ProjectLocationRow, ProjectNameRow, ProjectPolicySection } from "@/features/panels/ProjectSettings";
-import { SaveUnconfirmed } from "@/features/panels/SaveUnconfirmed";
+import { SettingsSaveError } from "@/features/panels/SettingsSaveError";
 import { useProjectSave, type Project } from "@/features/panels/use-project-save";
 import { FailureLine, Loading, StepButtons } from "./parts";
 
@@ -64,8 +63,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
         <div className="mt-8" />
         <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")} />
       </fieldset>
-      <FormError form={form} onReread={unproven ? undefined : reread} rereadLabel={t("project.reread")} />
-      {unconfirmed && <SaveUnconfirmed unproven={unproven} onReread={() => void reread()} />}
+      <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />
       <StepButtons back={{ onClick: onBack, disabled: working }} failure={failed}>
         <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={working || !title.trim() || blocked || writeDisabled}
           onClick={() => void onFinish(isDirty ? form.save : undefined)}>{t("project.finish")}</Button>

@@ -408,7 +408,7 @@
         "self": "Responsável",
         "you": "Você"
       },
-      "sameTitle": "Mesmo título de cima, conteúdo diferente",
+      "sameTitle": "Mesmo título acima, conteúdo diferente",
       "tag": {
         "child": "Subtarefa",
         "coordinator": "Coordenador",
@@ -453,7 +453,7 @@
   },
   "taskActions": {
     "continue": "Pedir mais",
-    "continueHint": "Adiciona {{id}} à caixa de entrada. Escreva e envie instruções, e esta tarefa continua de onde parou"
+    "continueHint": "Adiciona {{id}} ao campo de mensagem. Escreva e envie instruções para continuar esta tarefa de onde parou"
   },
   "turns": {
     "requestAnswer": "Respondeu à pergunta “{{title}}”",
@@ -469,8 +469,8 @@
       "replaced": "passado a outro responsável",
       "stopped": {
         "child": "O responsável da subtarefa parou",
-        "coordinator": "O Coordenador parou",
-        "member": "Um colaborador parou",
+        "coordinator": "O coordenador parou",
+        "member": "Um membro parou",
         "other": "Foi parado a partir de outra tarefa",
         "parent": "O responsável da tarefa pai parou",
         "self": "O responsável desta tarefa parou",
@@ -496,7 +496,7 @@
     "asked": {
       "none": "Solicitação"
     },
-    "redoTag": "Revisão",
+    "redoTag": "Correção",
     "askedAgain": {
       "none": "<b>Correção solicitada</b>",
       "of": " (o relatório das {{at}})"
@@ -506,7 +506,7 @@
       "another_ai": " (outra IA assumiu)",
       "asked": " (a pedido)",
       "askedBy": " (pedido de {{who}})",
-      "handoff": " (em um ponto de corte)",
+      "handoff": " (mudança de etapa)",
       "unresumable": " (a anterior não podia continuar)"
     },
     "close": "Fechar",
@@ -545,7 +545,7 @@
     "head": {
       "since": "Desde a solicitação: {{time}}",
       "toQuestion": "Da solicitação à pergunta: {{time}}",
-      "toReport": "Da solicitação ao relato: {{time}}",
+      "toReport": "Da solicitação ao relatório: {{time}}",
       "working": "Trabalhando"
     },
     "list": {
@@ -743,7 +743,7 @@
     },
     "total": "{{tokens}} tokens no total",
     "trigger": {
-      "found": "Pelo que se descobriu",
+      "found": "Pelo que foi descoberto",
       "instruction": "Por uma orientação",
       "misjudged": "Por uma falha ou um erro de estimativa",
       "refine": "Só a redação"
@@ -765,7 +765,7 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
-      "others": "Outras verificações ({{n}})",
+      "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
@@ -787,10 +787,11 @@
       "howHere": "Neste projeto: {{how}}",
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
-      "log": "Histórico",
-      "more": "mais {{n}}",
+      "times": "{{what}} ×{{n}}",
+      "nth": "Resultado {{n}}: {{what}}",
+      "tries": "Resultados",
+      "afterThis": "Depois desta solicitação",
       "ng": "Reprovadas {{n}}",
-      "ngs": "Reprovou ×{{n}}",
       "noCommit": "commit desconhecido",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "made": "Só para esta tarefa",
@@ -814,13 +815,9 @@
       "title": "Verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
-        "none": "Nenhuma verificação nova"
+        "none": "Todas as verificações já aprovadas"
       },
       "unchecked": "Não verificadas {{n}}",
-      "uncounted": {
-        "earlier": "Não conta: resultado de uma rodada anterior",
-        "excluded": "Não conta: enviado após excluí-la"
-      },
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Informado pela IA (API)",

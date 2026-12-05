@@ -44,7 +44,7 @@ test('the review and History share one key; questions remain separate', () => {
 test('unreadable reviews are a failure', () => {
   const value = fixture(); value.userReviews.T1 = null;
   render(feed(value).node);
-  expect(screen.getByRole('alert').textContent).toContain('Could not read the items awaiting review');
+  expect(screen.getByRole('alert').textContent).toContain('Could not load items awaiting review');
 });
 
 for (const state of ['waiting', 'held'] as const) test(`the ${state} current Task review has exactly one confirmation in its existing slot and no projected inline controls`, async () => {

@@ -39,8 +39,8 @@
     "postCopied": "已将图片复制到剪贴板。请在 {{name}} 的发帖页面粘贴",
     "postFinished_other": "最近 {{days}} 天，我交给 AI 的工作完成了 {{value}} 件",
     "postFinishedAll_other": "到目前为止，我交给 AI 的工作完成了 {{value}} 件",
-    "postHintCopy": "图片会复制到剪贴板。请在发帖页面粘贴后再发布。",
-    "postHintSave": "图片会被保存。请在发帖页面添加后再发布。",
+    "postHintCopy": "会将图片复制到剪贴板。请在发帖页面粘贴。",
+    "postHintSave": "会保存图片。请在发帖页面添加。",
     "postPreparing": "正在准备图片…",
     "postOpensIn": "{{count}} 秒后打开 {{name}}",
     "postOpenNow": "立即打开",
@@ -51,8 +51,8 @@
     "postShare": "最近 {{days}} 天，我交给 AI 的工作有 {{value}} 无需返工即完成",
     "postShareAll": "到目前为止，我交给 AI 的工作有 {{value}} 无需返工即完成",
     "postTo": "发布到 {{name}}",
-    "postTokens": "最近 {{days}} 天，我交给 AI 的工作用了 {{value}}令牌",
-    "postTokensAll": "到目前为止，我交给 AI 的工作用了 {{value}}令牌",
+    "postTokens": "最近 {{days}} 天，我交给 AI 的工作用了 {{value}} 令牌",
+    "postTokensAll": "到目前为止，我交给 AI 的工作用了 {{value}} 令牌",
     "prs": "PR",
     "resize": "调整卡片高度（向下轻扫关闭）",
     "runMs": "AI 运行时间",
@@ -73,11 +73,11 @@
     "aspects": "受影响的方面：{{items}}",
     "choice": "用选项回答",
     "firstRound": "首轮工作",
-    "firstRoundTip": "各任务首次审阅及其回答之前使用的 Token",
+    "firstRoundTip": "各任务首次验收及其回答之前使用的令牌",
     "laterRound": "修改轮次",
-    "laterRoundTip": "各任务首次审阅之后使用的 Token（返工部分）",
-    "laterTime": "{{total}} 中，首次审阅后的修改轮次占 {{time}}（{{share}}）",
-    "laterTip": "各任务首次审阅之后返工和等待的部分",
+    "laterRoundTip": "各任务首次验收之后使用的令牌（返工部分）",
+    "laterTime": "{{total}} 中，首次验收后的修改轮次占 {{time}}（{{share}}）",
+    "laterTip": "各任务首次验收之后返工和等待的部分",
     "meant": "是否符合预期",
     "noFixes": "此期间没有已分类的修改。",
     "noQuestions": "无提问即直接采用",
@@ -90,15 +90,15 @@
     "ofQuestions_other": "给你的 {{count}} 个提问中",
     "ofRecommendable_one": "有推荐项的 {{count}} 项中",
     "ofRecommendable_other": "有推荐项的 {{count}} 项中",
-    "ofTasks_one": "除审阅外无提问的 {{count}} 项任务中",
-    "ofTasks_other": "除审阅外无提问的 {{count}} 项任务中",
-    "ofTime": "从请求到接受的 {{time}} 中",
-    "ofTokens": "已接受任务所用 {{tokens}} Token 中",
+    "ofTasks_one": "除验收外无提问的 {{count}} 个任务中",
+    "ofTasks_other": "除验收外无提问的 {{count}} 个任务中",
+    "ofTime": "从请求到验收的 {{time}} 中",
+    "ofTokens": "已验收任务所用 {{tokens}} 令牌中",
     "recommended": "选择了推荐项",
     "replaced": "未回答而以指示撤回",
     "time": "时间",
     "title": "主要原因",
-    "tokens": "Token"
+    "tokens": "令牌"
   },
   "change": {
     "added": "新增{{what}} {{name}}",
@@ -111,15 +111,15 @@
     "version": "alpacawork"
   },
   "chart": {
-    "binLabel": "{{day}}・{{name}} {{value}}",
+    "binLabel": "{{day}} · {{name}} {{value}}",
     "fewShare": "{{accepted}} 个中 {{passed}} 个",
     "finished": "结束的任务",
-    "finishedTip": "{{total}} 个：无需返工 {{passed}}・有返工 {{reworked}}・中止 {{stopped}}",
+    "finishedTip": "{{total}} 个：无需返工 {{passed}} · 有返工 {{reworked}} · 中止 {{stopped}}",
     "keys": "左右方向键切换列，Enter 打开该列的任务列表",
     "none": "无验收",
     "notCounted": "开始统计之前",
     "share": "无需返工的比例",
-    "sharePercentTip": "验收的 {{accepted}} 个中 {{passed}} 个・{{share}}",
+    "sharePercentTip": "验收的 {{accepted}} 个中 {{passed}} 个 · {{share}}",
     "shareTip": "验收的 {{accepted}} 个中 {{passed}} 个",
     "shareTipFew": "验收的 {{accepted}} 个中 {{passed}} 个（验收满 10 个后显示比例）"
   },
@@ -145,7 +145,7 @@
     "lead": "验收的任务中，满足以下三项的任务",
     "leadName": "耗时",
     "leadText": "从请求到首次验收",
-    "mcpText": "MCP 服务器的工具。不含子代理内的调用",
+    "mcpText": "MCP 服务器的工具。不含子智能体内的调用",
     "modelName": "模型",
     "modelText": "首次委托的模型",
     "one": "提交确认最多 1 次",
@@ -170,7 +170,7 @@
     "tokensText": "输出＋输入＋缓存的读写，包括进行中的任务",
     "tokensUnknown_other": "没有令牌记录的 {{count}} 次启动不计入令牌",
     "toolName": "工具",
-    "toolText": "执行命令、读写文件等。不含子代理内的调用",
+    "toolText": "执行命令、读写文件等。不含子智能体内的调用",
     "two": "确认中没有退回也没有追加指示",
     "usedTasksText": "该 AI 运行过的任务。一个任务由多个模型运行时各计一次，所以合计可能多于已结束的任务",
     "youText": "等待确认（等你确认的时间）和等待回答（等你回答问题的时间）"
@@ -178,11 +178,11 @@
   "face": {
     "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "analysis": "分析",
-    "label": "画面",
+    "label": "界面",
     "use": "使用"
   },
   "history": {
-    "accepted": "已接受",
+    "accepted": "已验收",
     "created": "任务创建",
     "linked": "状态变更"
   },
@@ -207,7 +207,7 @@
     "more_other": "显示其余 {{count}} 个",
     "outcome": "结果",
     "task": "任务",
-    "usedTitle": "{{name}}的任务",
+    "usedTitle": "{{name}} 的任务",
     "resize": "宽度（左右方向键）"
   },
   "look": {
@@ -229,7 +229,7 @@
     "owner-working": "负责人工作中",
     "queued": "排队等待",
     "waiting-answer": "等待回答",
-    "waiting-review": "等待审阅"
+    "waiting-review": "等待验收"
   },
   "period": {
     "28d": "最近 28 天",
@@ -264,10 +264,10 @@
     "large-output": "较大的工具输出",
     "same-test-same-commit": "在同一工作树上重复测试",
     "outputChars": "{{count, number}} 个字符",
-    "same-result": "重复读取相同结果"
+    "same-result": "重复执行结果相同的操作"
   },
   "same": "±0",
-  "sep": "・",
+  "sep": " · ",
   "state": {
     "doing": "进行中",
     "done": "完成",
@@ -275,7 +275,7 @@
     "held": "搁置",
     "stopped": "中止",
     "todo": "未开始",
-    "waiting": "等待审阅"
+    "waiting": "待验收"
   },
   "table": {
     "head": "{{name}}（{{unit}}）"

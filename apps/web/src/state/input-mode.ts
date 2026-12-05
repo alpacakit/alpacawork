@@ -3,7 +3,7 @@ import { useEffect } from "react";
 const KEYS = ["Tab", "Enter", " ", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 /** Keys that move the focus or leave from anywhere; in a field the others are writing (a line, a space, the caret). */
 const LEAVING = ["Tab", "Escape"];
-const writing = (target: EventTarget | null) =>
+export const writing = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("textarea, [contenteditable]:not([contenteditable=false]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])");
 
 export function markKeyboardInput() {

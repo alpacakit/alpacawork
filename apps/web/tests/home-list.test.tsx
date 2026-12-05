@@ -1,11 +1,13 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
 import { TimeTree } from "../src/features/tree/TimeTree";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, at, dto, homeFixture, narrowScreen, project, screenData, taskFixture, tree, userBall } from "./fixtures";
+import { TestWorkspace, at, dto, homeFixture, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { problemResponse } from "./problem";
 
 /**
@@ -53,6 +55,33 @@ test("a row's summary is the server's: its children finished of all", () => {
     const narrow = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
     expect(narrow.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
   } finally { phone.restore(); }
+});
+
+test("the In progress heading counts every running agent by its logo with the rows shown or hidden", () => {
+  const profiles = ["claude", "claude-chrome", "claude", "codex", "codex"];
+  const ids = profiles.map((_, i) => `T${i + 1}`);
+  const data = screenData(tree({
+    tasks: ids.map(id => dto({ id, state: "doing" })),
+    home: homeFixture(ids.map(taskId => ({ taskId, section: "doing" }))),
+    runningRuns: Object.fromEntries(ids.map(id => [id, 1])),
+    runs: ids.map((taskId, i) => run(`R${i + 1}`, { taskId, agent: profiles[i], state: "running", endedAt: null })),
+  }));
+  const settings = resources.serverSettings(data.info.root).queryKey;
+  queryClient.setQueryData(settings, before => before && { ...before,
+    agents: { ...before.agents, "claude-chrome": resolveAgentSetting("claude", { adapter: "claude" }) } });
+  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].map(mark =>
+    [mark.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"), mark.textContent]);
+  const expected = [["claude", "3"], ["codex", "2"]];
+
+  expect(rowsIn(container, "doing")).toHaveLength(4);
+  expect.soft(counts()).toEqual(expected);
+  fireEvent.click(container.querySelector('[data-group-more="doing"] button')!);
+  expect(rowsIn(container, "doing")).toHaveLength(5);
+  expect.soft(counts()).toEqual(expected);
+  fireEvent.click(container.querySelector('[data-section="doing"] button')!);
+  expect(rowsIn(container, "doing")).toEqual([]);
+  expect(counts()).toEqual(expected);
 });
 
 test("home rows omit the request caption on phone and computer", () => {

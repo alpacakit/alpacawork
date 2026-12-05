@@ -87,7 +87,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
-import { keepPressedRow } from "./reading-position";
+import { heldReport, keepPressedRow } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
@@ -540,14 +540,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion).
-  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
-  // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
-  // sight there only fades in.
+  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader keeps a row
+  // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
+  // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => feedNews(item, stayed),
-    list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
+    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
@@ -810,7 +810,9 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
-  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
+  // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
+  // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
+  return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
     <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />
@@ -876,8 +878,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
-  // Where the checklist stood when the request it ended was over: counted beside its figures, and opened, under its
-  // title, the count opens to the checks it counts.
+  // Where the checklist stood when the request it ended was over: counted beside its figures, and opened, after what it
+  // says, the count opens to the checks it counts.
   const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
   // While History's checklist is read, a record that ended a request keeps the room its count will take.
   const checksHeld = !checks && checklist === null && !!figures;
@@ -944,7 +946,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{!open && checks && <TurnCheckCount checks={checks} />}{!open && checksHeld && <HeldCheckCount />}</span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{checks && <TurnCheckCount checks={checks} />}{checksHeld && <HeldCheckCount />}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -958,8 +960,6 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {open && copy && <HeadCopy text={copy} />}
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
-      {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
-      {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
@@ -969,6 +969,9 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
         : <RecordBody report={report} {...context}>
           {report.question && <FeedWaitingActions question={report.question} onFollow={onFollow} />}
         </RecordBody>}
+      {/* Open, the count stands again after what the record says, a press of its own away from the head, which is the
+          row's: what was checked is read after what was done. */}
+      {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
       {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
         {elsewhere.length > 0 && <RowWays elsewhere={elsewhere} onFollow={onFollow} />}</div>}
@@ -1478,7 +1481,7 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   const clip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open || shut) return;
-    return onArrival(clip.current?.parentElement, () => setShut(true));
+    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
   }, [open, shut, clip]);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
@@ -1559,7 +1562,10 @@ export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (i
  * the line is never gone from the row: the body's own copy stands under who it was between, and its unfolding reaches
  * it only after them. Taken away at once, the line left an empty band for that time and then came back lower, which
  * read as the words blinking. The row only grows as it opens and only shrinks as it closes: the line and the
- * body move on the same curve, and the body is taller than the line.
+ * body move on the same curve, and the body is taller than the line. The fold moves the words' height and margin, which
+ * lays the row out on every frame, as the body's own height does (DisclosureBody): measured opening and closing an
+ * instruction at 4× CPU (e2e/perf/history-flow.ts), each lays out about 15 times in 6–11ms and misses at most 1 frame,
+ * as it did before the rows around it moved this way.
  * `still`: the change is no move of the row (its first measure came, RecordRow), and is taken at once.
  * Returns `leaving`: the words are still drawn, folding, though the body already says them.
  */

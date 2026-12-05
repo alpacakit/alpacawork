@@ -17,7 +17,7 @@
     },
     "attached": "Somente anexos",
     "attempts": {
-      "stopped": "{{agent}} — parou por {{reason}}",
+      "stopped": "{{agent}} parou por {{reason}}",
       "title": "IAs tentadas",
       "tookOver": "{{agent}} assumiu"
     },
@@ -58,11 +58,11 @@
       "config": "Não foi possível ler as configurações do agente",
       "conversationBusy": "A conversa está em uso",
       "exit": "O agente encerrou antes de terminar",
-      "internal": "Algo deu errado durante o processamento",
+      "internal": "Ocorreu um problema durante o processamento",
       "interrupted": "Interrompido",
       "launch": "Não foi possível iniciar o agente",
       "output": "Não foi possível ler a resposta",
-      "server": "Não foi possível ler a conexão com o servidor",
+      "server": "Não foi possível ler os dados de conexão do servidor",
       "timeout": "Parou ao atingir o limite de tempo",
       "tooLarge": "A resposta é grande demais",
       "unreadable": "A resposta está corrompida"
@@ -150,7 +150,7 @@
         "recovered": "voltou para a IA principal",
         "unresumable": "não foi possível continuar a conversa anterior"
       },
-      "unknown": "Não se sabe se o coordenador foi reiniciado."
+      "unknown": "Não foi possível confirmar se o coordenador foi reiniciado."
     },
     "resizeBoth": "Arraste para redimensionar",
     "resizeHeight": "Arraste para redimensionar a conversa",
@@ -194,7 +194,7 @@
           "words": "Me diga o que está aguardando minha resposta ou revisão agora."
         }
       },
-      "greeting": "Olá. Como posso ajudar?"
+      "greeting": "Como posso ajudar?"
     },
     "takeBack": "Voltar ao campo",
     "takeBackHint": "Esvazie o campo de mensagem para trazê-la de volta",
@@ -404,11 +404,11 @@
     "causeWithReset": "{{reason}} ({{reset}}). Continue com a mesma IA depois que o limite for renovado, continue com outra IA, ou pare",
     "limitName": {
       "agentUnavailable": "falha na inicialização",
-      "modelCapacity": "a capacidade do modelo",
-      "modelLimit": "o limite de uso do modelo",
-      "sessionLimit": "o limite de uso de 5 horas",
-      "usageLimit": "o limite de uso",
-      "weeklyLimit": "o limite semanal de uso"
+      "modelCapacity": "capacidade do modelo",
+      "modelLimit": "limite de uso do modelo",
+      "sessionLimit": "limite de uso de 5 horas",
+      "usageLimit": "limite de uso",
+      "weeklyLimit": "limite semanal de uso"
     }
   },
   "state": {

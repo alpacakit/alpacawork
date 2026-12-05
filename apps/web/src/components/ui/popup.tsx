@@ -195,7 +195,7 @@ function Sheet({
           ref={setSurface}
           data-slot="sheet"
           aria-label={label}
-          className="fixed inset-x-0 bottom-0 z-(--layer-dialog) flex max-h-[80dvh] animate-sheet flex-col border-t border-lit-line bg-raised text-ink outline-none"
+          className="fixed inset-x-0 bottom-0 z-(--layer-dialog) flex max-h-[80dvh] animate-sheet flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none"
           onOpenAutoFocus={takeFocus}
           onCloseAutoFocus={(event) => returnFocus(event, returnTo)}
         >

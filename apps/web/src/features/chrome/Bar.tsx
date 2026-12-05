@@ -15,7 +15,7 @@ export function Bar({ children, inert, away }: { children: ReactNode; inert?: bo
   const hidden = useBar((state) => state.hidden);
   useLayoutEffect(() => watchLayerHeight(box.current!, useBar.getState().setHeight), []);
   return <div ref={box} data-bar={hidden ? "hidden" : "shown"} inert={inert || hidden}
-    className={cn("fixed inset-x-0 top-0 z-(--layer-bar) bg-bg transition-transform duration-(--motion-base) ease-(--bar-ease) motion-reduce:transition-none",
+    className={cn("fixed inset-x-0 top-0 z-(--layer-bar) bg-bg pt-(--screen-top) pr-(--screen-right) pl-(--screen-left) transition-transform duration-(--motion-base) ease-(--bar-ease) motion-reduce:transition-none",
       hidden && "-translate-y-full", away && AWAY)}>{children}</div>;
 }
 
