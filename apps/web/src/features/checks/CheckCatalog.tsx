@@ -150,7 +150,9 @@ function CheckDetail({ project, check, when }: { project: string; check: Summary
     {(from || full.global || full.sourceTasks.length > 0) && <Part label={t("turns.checklist.sourceLabel")}>
       {from && <p className="m-0 text-ink">{from}</p>}
       {full.global && <p className="m-0 text-ink">{t("checkCatalog.follows", { check: full.global.check })}</p>}
-      {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:gap-x-4"><span className="text-soft">{t("checkCatalog.sources")}</span>
+      {/* On a phone each number is 44px to press, standing in the flow so wrapped lines keep apart; the list's own lines
+          keep the room of one line of words above and below, as a row of checks does (CHECK_LINE). */}
+      {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4"><span className="text-soft">{t("checkCatalog.sources")}</span>
         {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
           className="-mx-1 inline-flex items-center rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:min-h-11"><TaskId id={task} /></button>)}</p>}</Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
