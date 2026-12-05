@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
+import { AiAddedMark } from '@/components/ui/ai-added-mark';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -97,7 +98,7 @@ function Rows({ list, open, shown }: { list: Snippet[]; open: (snippet: Snippet)
       className="relative -mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
       <NewMark snippet={each} className="-left-1" shown={shown} />
       <SnippetFace snippet={each} />
-      <Icon name="right" aria-hidden className="size-4 flex-none text-soft" />
+      <span className="flex items-center gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>
     </button>
   </li>)}</ul>;
 }
@@ -143,7 +144,8 @@ function SnippetPage({ draft, list }: { draft: Draft; list: Snippet[] }) {
   };
   const erase = (held: Snippet) => remove.mutateAsync(held).then(() => {
     write(null);
-    const { id: _, ...again } = held, name = held.key ?? snippetLine(held.text);
+    // Put back as the person's own: what the lists counted and marked is not part of what is written.
+    const { key, text, category } = held, again = { key, text, category }, name = key ?? snippetLine(text);
     offerBack(DELETED, 'success', t('settings.snippets.deleted', { name: name.length > 30 ? `${name.slice(0, 29)}…` : name }), t('settings.snippets.undo'), () => {
       save.mutateAsync({ before: null, change: again }).catch(error => notify.failure(error, { about: 'restore snippet' }));
     });

@@ -5,6 +5,7 @@ import { serverText } from '@alpacawork/i18n/server';
 import { now, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
+import { addedByAi } from './added-by-ai.js';
 import type { Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, storedCheck, visibleFolders,
@@ -16,7 +17,7 @@ type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRev
 type PromotionSource = Entry & { definition: Definition };
 export type CatalogWrite =
   | { kind: 'folder'; path: string; when: string }
-  | { kind: 'added'; definition: Definition }
+  | { kind: 'added'; definition: Definition; source?: 'instruction' }
   | { kind: 'changed'; check: string; definition: Partial<Definition> }
   | { kind: 'deleted' | 'unfollowed'; check: string }
   | { kind: 'promoted'; input: Promote }
@@ -27,8 +28,8 @@ const pathParts = (path: string) => path.split('/').map((_part, index, parts) =>
 const wording = (text: string) => foldSnippet(text).replace(/\s+/gu, ' ');
 const snippetOf = (check: CatalogCheck) => ({ id: check.id, text: check.text, key: check.id, category: check.path });
 const confirmationOf = ({ text, when, pass }: Definition) => ({ text, when, pass });
-const catalogLine = ({ id, path, text, when, project, global, howText, pass }: CatalogCheck) =>
-  ({ id, path, text, when, project, ...(global && { global, pass }), ...(howText && { howText }) });
+const catalogLine = ({ id, path, text, when, project, global, howText, pass, auto }: CatalogCheck) =>
+  ({ id, path, text, when, project, ...(global && { global, pass }), ...(howText && { howText }), ...(auto && { auto }) });
 const suggestionOf = (check: CatalogCheck) => ({ ...catalogLine(check), revision: check.revision, pass: check.pass, how: check.how });
 
 export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string }) {
@@ -323,7 +324,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         const similar = similarTo(definition, visible.checks).map(suggestionOf);
         const candidates = promotionCandidates(db, scopes, definition);
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
-        entry = change.append(scope, { kind: 'added', detail: definition });
+        entry = change.append(scope, { kind: 'added', detail: { ...definition, ...addedByAi(caller, input.source) && { auto: true as const } } });
         suggestions = { checks: listChecks(db, projectId, { under: definition.path }).checks.slice(0, 15),
           similar, promotionCandidates: candidates };
         break;

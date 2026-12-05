@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "r
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
+import { AiAddedMark } from "@/components/ui/ai-added-mark";
 import { Caret } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -121,6 +122,7 @@ function CheckRow({ project, check, focus, flat }: { project: string; check: Sum
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={cn("break-words", !open && "line-clamp-2")}>{check.text}</span>
         {flat && check.path && <span className="truncate text-xs text-soft">{check.path}</span>}</span>
+      {check.auto && <AiAddedMark />}
       <span className="flex-none text-xs tabular-nums text-soft">{from && <span className="mr-2">{from}</span>}{check.id}</span></button>
     {open && <CheckDetail project={project} check={check} flat={flat} />}
   </li>;

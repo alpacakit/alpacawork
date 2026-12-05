@@ -237,9 +237,9 @@ export function createSnippets(root: string) {
       return { snippets: snippets.flatMap(each => {
         const match = matchSnippet(each, query);
         if (!match) return [];
-        const { id, key, category } = each;
+        const { id, key, category, auto } = each;
         const index = match.index === 0 ? 0 : originalTextIndex(match.line, match.index, foldSnippet);
-        return [{ id, key, category, excerpt: textExcerpt(match.line, index) }];
+        return [{ id, key, category, ...auto && { auto }, excerpt: textExcerpt(match.line, index) }];
       }), revision };
     },
     get: (id?: string): SnippetsResponse => {
@@ -249,9 +249,9 @@ export function createSnippets(root: string) {
       if (!snippet) throw rejected({ kind: 'snippet_not_found' });
       return { snippets: [snippet], revision: current.revision };
     },
-    /** `unseen`: added by an AI, so new to the person until a list shows it. */
-    set: (input: SnippetChange, expectedRevision: string, unseen: boolean) =>
-      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), unseen })),
+    /** `added`: how a new snippet came: `unseen` new to the person until a list shows it, `auto` an AI's own judgment. */
+    set: (input: SnippetChange, expectedRevision: string, added: { unseen: boolean; auto: boolean }) =>
+      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), ...added })),
     /** Counted and seen as they happen, so no earlier read is compared. */
     mark: (input: SnippetMark) => change(null, list => markSnippets(list, input)),
     delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),

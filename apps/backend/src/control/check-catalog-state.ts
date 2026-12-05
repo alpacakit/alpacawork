@@ -10,13 +10,15 @@ export type Definition = Folder & Confirmation & Method & { from: string[] };
 export type Link = Method & { global: string; original?: Confirmation; promoted: Confirmation };
 export type CatalogEvent =
   | { kind: 'folder'; detail: Folder }
-  | { kind: 'added' | 'changed'; detail: Definition }
+  | { kind: 'added'; detail: Definition & { auto?: true } }
+  | { kind: 'changed'; detail: Definition }
   | { kind: 'promoted'; detail: Definition & { sources: { check: string; revision: number }[] } }
   | { kind: 'followed'; detail: Link }
   | { kind: 'overridden'; detail: Method & { global: string } }
   | { kind: 'deleted'; detail: null }
   | { kind: 'unfollowed'; detail: { global: string } };
-export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method };
+/** `auto`: kept from the `added` event alone, so later changes do not touch it. */
+export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method; auto?: true };
 
 export const globalScope: Scope = { uuid: null, id: null, name: 'Global' };
 const scopeOf = (row: Record<string, unknown>): Scope => ({ uuid: String(row.id), id: String(row.external_id), name: String(row.title) });
@@ -59,7 +61,13 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
     const entry = entries.get(id) ?? { id, scope, revision };
     entry.revision = revision;
     switch (kind) {
-      case 'added': case 'changed': entry.definition = detail; break;
+      case 'added': {
+        const { auto, ...definition } = detail;
+        entry.definition = definition;
+        if (auto) entry.auto = auto;
+        break;
+      }
+      case 'changed': entry.definition = detail; break;
       case 'promoted': {
         const { sources: _sources, ...definition } = detail;
         entry.definition = definition; break;
@@ -84,7 +92,8 @@ export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typ
 
 export function storedCheck(entry: Entry, definition: Definition, catalogRevision: number): CatalogCheck {
   const { from, ...rest } = definition;
-  return { ...rest, sourceTasks: from, id: entry.id, project: entry.scope.id, revision: entry.revision, catalogRevision };
+  return { ...rest, sourceTasks: from, id: entry.id, project: entry.scope.id, revision: entry.revision, catalogRevision,
+    ...entry.auto && { auto: entry.auto } };
 }
 
 export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {

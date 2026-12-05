@@ -1,4 +1,8 @@
 {
+  "aiAdded": {
+    "label": "AI 添加",
+    "title": "AI 自行判断后添加"
+  },
   "allRead": {
     "done": "已全部标为已读",
     "failed": "无法标为已读。请重新加载后确认。",

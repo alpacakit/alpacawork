@@ -26,11 +26,15 @@ const expectedRevision = revision;
 export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
 export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
-/** Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given. */
+/**
+ * Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given.
+ * `source: 'instruction'` says the person's words asked for the new check, so it is not marked as an AI's own (`auto`).
+ */
 export const checkSetInput = z.strictObject({ project, check: checkIdSchema.optional(),
-  ...z.object(catalog).partial().shape, expectedRevision }).superRefine((value, ctx) => {
+  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision }).superRefine((value, ctx) => {
   if (value.check === undefined && Object.keys(catalog).some(key => key !== 'command' && value[key as keyof typeof catalog] === undefined))
     ctx.addIssue({ code: 'custom', message: 'Supply --path, --text, --pass, --how, --when and --source-tasks to register a check, or --check to change one' });
+  if (value.check !== undefined && value.source !== undefined) ctx.addIssue({ code: 'custom', message: 'Use --source only when registering a check' });
 });
 export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision });
 export const checkUnfollowInput = checkDeleteInput;
@@ -80,8 +84,9 @@ export const checklistTestInput = z.strictObject({ ...item, ...pinned, exitCode:
 const storedDefinition = { text: z.string(), pass: z.string(), how, command: z.string().optional() };
 const catalogScope = taskIdSchema.nullable();
 const globalCheck = z.strictObject({ check: checkIdSchema, revision: version });
+/** `auto`: an AI registered it on its own judgment, not because the person's words asked for it. */
 const catalogSummary = z.strictObject({ id: checkIdSchema, project: catalogScope, path: checkPathSchema, text: line, when: line,
-  global: globalCheck.optional(), howText: line.optional(), pass: text.optional() });
+  global: globalCheck.optional(), howText: line.optional(), pass: text.optional(), auto: z.literal(true).optional() });
 const catalogFolder = z.strictObject({ path: checkPathSchema, when: line, project: catalogScope, count: revision });
 export const checkListResultSchema = z.strictObject({
   projects: z.array(z.strictObject({ project: catalogScope, revision })), folders: z.array(catalogFolder),

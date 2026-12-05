@@ -53,7 +53,7 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, add a snippet for it, or update an existing one where that serves better, without asking, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked.
+A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, add a snippet for it, or update an existing one where that serves better, without asking, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked. Add one the user asked for with `--source instruction`; one you add by the third-time rule goes without it, and the lists mark it as added by an AI.
 
 - **What to save**: how to do, check or report work. Leave out:
   - what holds for one task only

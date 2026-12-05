@@ -25,7 +25,7 @@ Build it before the work it judges: at the start of the task, and, when a new re
 Register a check when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through. A check needed once stays task-only, and items already added stay as they are.
 
 - Search first, and reuse an existing ID with the same meaning.
-- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone.
+- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone. Add `--source instruction` when the user's words asked for the check; without it, the lists mark the check as one an AI added on its own judgment.
 
 ### Global checks
 

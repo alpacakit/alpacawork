@@ -1,4 +1,8 @@
 {
+  "aiAdded": {
+    "label": "Added by AI",
+    "title": "An AI added this on its own judgment"
+  },
   "allRead": {
     "done": "Marked all as read",
     "failed": "Could not mark as read. Reload to check.",

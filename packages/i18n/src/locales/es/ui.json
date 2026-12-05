@@ -1,4 +1,8 @@
 {
+  "aiAdded": {
+    "label": "Añadido por IA",
+    "title": "Una IA lo añadió por decisión propia"
+  },
   "allRead": {
     "done": "Todo marcado como leído",
     "failed": "No se pudo marcar como leído. Recarga para comprobarlo.",
