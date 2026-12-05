@@ -25,6 +25,14 @@ const MARK = { ok: "done", ng: "failed", unchecked: "todo", excluded: "setAside"
 /** What is to be checked: everything but what was set aside. */
 const counted = (summary: ChecklistSummary) => summary.ok + summary.ng + summary.unchecked;
 const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
+/**
+ * A line of a list of checks (a Task's, or the list of checks to reuse), pressed whole to unfold: each part sits on the
+ * first line of the words, so a line that unfolds to its whole text keeps its marks where they were; the padding centres
+ * one line in the row's height.
+ */
+export const CHECK_LINE = `${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`;
+/** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
+export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
 /** The task a checklist is drawn for and its project, whose list of checks its items open. */
 const CatalogScope = createContext<{ task: string; project: string } | null>(null);
@@ -121,9 +129,7 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   return <li>
-    {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
-        its count where they were; the padding centres one line in the row's height. */}
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={CHECK_LINE}>
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
@@ -135,7 +141,7 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. Each part is named above what it says. */}
-    <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open}><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
       {/* A check that follows a global one is checked its global way, and this project's own way under it, in one part. */}
@@ -191,7 +197,7 @@ function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>[
 }
 
 /** One part of an unfolded line: its name, then what it says. */
-function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-1"><p className="m-0 text-soft">{label}</p>{children}</div>;
 }
 
