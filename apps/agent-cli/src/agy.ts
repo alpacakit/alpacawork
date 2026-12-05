@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { usageLimitAvailability } from '@alpacawork/contract/run-failure';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
@@ -18,6 +19,8 @@ type Active = Turn & {
   startedTools: Set<number>;
   completedSteps: Set<number>;
 };
+/** How the CLI's rejection of a turn for a spent quota begins. */
+const QUOTA_SPENT = 'Individual quota reached.';
 const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT]';
 
 function parseOptions(args: string[]): Options {
@@ -139,8 +142,9 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
 
   private tool(active: Active, index: number, state: 'ACTIVE' | 'DONE', step: Record<string, unknown>): void {
     const info = usageRecord(step.tool_info), parameters = usageRecord(info.parameters);
-    const name = info.name ?? step.tool_name;
-    if (typeof name !== 'string') return;
+    const given = info.name ?? step.tool_name;
+    // A call without a name is still a call: whether it finished decides if another AI may take over a failed turn.
+    const name = typeof given === 'string' ? given : 'tool';
     const command = name === 'run_command';
     const item = command ? { type: 'command_execution', command: parameters.CommandLine, cwd: parameters.Cwd } :
       { type: 'dynamic_tool_call', arguments: info.parameters };
@@ -165,8 +169,10 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
   protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
     const result = active.result;
     const failure = diagnosticMessage(result?.error);
-    if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return { failed: failure ??
-      `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})` };
+    if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return {
+      failed: failure ?? `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})`,
+      // The rejection names no window, and its countdown is not taken as the time work can resume.
+      ...(result?.status === 'ERROR' && failure?.startsWith(QUOTA_SPENT) ? { availability: usageLimitAvailability() } : {}) };
     if (active.purpose.kind === 'compaction') return active.compactCommand && active.checkpoint ? { output: '', events: [] } :
       { failed: 'Antigravity CLI did not report a compaction checkpoint' };
     const response = result.response as string;

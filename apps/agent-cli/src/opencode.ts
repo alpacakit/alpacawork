@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
+import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
@@ -32,6 +33,28 @@ function options(args: string[]): Options {
 
 const helpForPermission = (message: string): string =>
   message.includes(permissionRejected) ? `${message} ${PERMISSION_HELP}` : message;
+
+const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'monthly']] as const;
+
+/** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
+ * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
+ * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. */
+export async function openCodeLimits(command: string): Promise<LimitsReport> {
+  let go: Record<string, unknown>;
+  try {
+    const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
+      { timeout: 8000, maxBuffer: 256 * 1024 });
+    go = record(record(record(JSON.parse(stdout)).data).go);
+  } catch { throw new Error('Cannot read OpenCode usage limits'); }
+  const windows = GO_WINDOWS.map(([name, kind]) => {
+    const { percent, limited, resetsAt } = record(go[name]);
+    const window = typeof percent === 'number' && percent >= 0 && percent <= 100 && typeof limited === 'boolean' &&
+      typeof resetsAt === 'number' ? limitWindow({ kind, usedPercent: limited ? 100 : percent, resetsAt: resetsAt / 1000 }) : null;
+    if (!window) throw new Error('OpenCode did not report the Go usage limits');
+    return window;
+  });
+  return { windows, account: null };
+}
 
 export class OpenCodeRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();

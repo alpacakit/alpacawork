@@ -1,4 +1,5 @@
 /** How the bar and its menu say an agent's plan limits (contract: agent-limits). */
+import { AGENT_ADAPTERS } from "@alpacawork/contract/agent-adapters";
 import { futureLimitResetAt, isLimitSpent, isLimitWindowCurrent, isLimitWindowHolding, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 
 /** From here a window is close to its limit, and at 100 it is spent. */
@@ -22,7 +23,8 @@ const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(win
  * - `limited`: the row's fullest current window.
  * - `reset`: every window that holds the row has reset since it was read: it works, and its new usage is not read yet.
  * - `unknown`: its limits could not be read.
- * - `unlimited`: nothing holds it (an agent used with an API key, or one that reports no limits): work goes on there.
+ * - `unlimited`: nothing holds it (an agent used with an API key, one that reports no limits, or a model outside the plan
+ *   whose limits it reports): work goes on there.
  * - `stopped`: every row is held; the row that works again first, by when its windows that hold it have all reset (the
  *   latest of them). A row with a holding window of no reset time has no known return: a known one comes first, and
  *   with none known the first row stands, its window saying no time.
@@ -37,6 +39,8 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
   for (const row of stack) {
     const agent = agents.find(entry => entry.adapter === row.adapter);
     if (!agent) continue;
+    const plan = AGENT_ADAPTERS[row.adapter].limitsModelPrefix;
+    if (plan && row.model && !row.model.startsWith(plan)) return { kind: "unlimited", agent };
     if (agent.state === "unavailable") return { kind: "unknown", agent };
     const windows = rowWindows(agent.windows, row.model);
     if (agent.state === "unsupported" || windows.length === 0) return { kind: "unlimited", agent };
