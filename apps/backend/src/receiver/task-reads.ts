@@ -26,13 +26,16 @@ import type { RunTallyCache } from './history-turn-tallies.js';
 import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
 import { checklistVersion } from '../control/checklist-events.js';
 
-/** Keep each head/latest moving representative and every running execution, without queued or ended history. */
+/** Keep each head, its live executions, and the latest member reply the working card can show for the placement. */
 export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): Set<string | null> {
   const ids = new Set(placements.map(placement => placement.headRunId));
   const placementIds = new Set(placements.map(placement => placement.id));
   const latestMoving = new Map<string, ControlRunDTO>();
   const running = new Set<string>();
-  for (const run of runs) if (placementIds.has(run.placementId) && isRunMoving(run.state)) {
+  for (const run of runs) {
+    if (!placementIds.has(run.placementId)) continue;
+    if (run.historyReply) ids.add(run.id);
+    if (!isRunMoving(run.state)) continue;
     if (run.state === 'running') { ids.add(run.id); running.add(run.id); }
     const prior = latestMoving.get(run.placementId);
     if (!prior || run.createdAt.localeCompare(prior.createdAt) > 0) latestMoving.set(run.placementId, run);

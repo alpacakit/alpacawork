@@ -241,6 +241,53 @@ test('a patch carries what changed among the candidates, the Tasks it no longer 
   assert.deepEqual(next.meta, {}, 'the small fields went once');
 });
 
+test('deriveTask keeps each member placement’s latest reply live across queued, running, failed and subsequent Runs', () => {
+  const member = placement('PL-m', 'T2', { responsible: false });
+  const base = world();
+  const deriveRuns = (runs: TaskBundle['runs'], head: string) => {
+    const t2 = base.find(item => item.task.id === 'T2')!;
+    const withMember = replace(base, {
+      ...t2,
+      placements: [...t2.placements, member],
+      runs: [...t2.runs, ...runs],
+      headRunIds: new Map([['PL2', 'R2' as never], ['PL-m', head as never]]),
+    });
+    return deriveTask(records(withMember), 'T2');
+  };
+  const r1 = { ...run('R10', 'T2', 'PL-m', { role: 'worker', state: 'succeeded', created_at: time(1), started_at: time(1), ended_at: time(2) }), resultHead: 'First reply.\nMore detail' };
+  const r2Queued = run('R11', 'T2', 'PL-m', { role: 'worker', state: 'queued', created_at: time(2), started_at: null, ended_at: null });
+  const r2Running = run('R11', 'T2', 'PL-m', { role: 'worker', state: 'running', created_at: time(2), started_at: time(3), ended_at: null });
+  const r2Done = { ...run('R11', 'T2', 'PL-m', { role: 'worker', state: 'succeeded', created_at: time(2), started_at: time(3), ended_at: time(4) }), resultHead: 'Second reply.' };
+  const r2Failed = run('R11', 'T2', 'PL-m', { role: 'worker', state: 'failed', reason: 'exit', created_at: time(2), started_at: time(3), ended_at: time(4) });
+
+  // No follow-up Run: the finished Run carries its reply.
+  const alone = deriveRuns([r1], 'R10');
+  assert.deepEqual(alone.runs.find(item => item.id === 'R10')?.historyReply, { at: time(2), words: 'First reply.' });
+  assert.ok(alone.live.runs.has('R10'));
+
+  // Follow-up queued (even if input order is reversed): the earlier reply stays live alongside the queued head.
+  const queued = deriveRuns([r2Queued, r1], 'R11');
+  assert.deepEqual(queued.runs.find(item => item.id === 'R10')?.historyReply, { at: time(2), words: 'First reply.' });
+  assert.equal(queued.runs.find(item => item.id === 'R11')?.historyReply, undefined);
+  assert.ok(queued.live.runs.has('R10') && queued.live.runs.has('R11'));
+
+  // Follow-up running or failed: the placement's latest reply remains on R10 until a newer Run succeeds.
+  const running = deriveRuns([r1, r2Running], 'R11');
+  assert.deepEqual(running.runs.find(item => item.id === 'R10')?.historyReply, { at: time(2), words: 'First reply.' });
+  assert.ok(running.live.runs.has('R10') && running.live.runs.has('R11'));
+
+  const failed = deriveRuns([r1, r2Failed], 'R11');
+  assert.deepEqual(failed.runs.find(item => item.id === 'R10')?.historyReply, { at: time(2), words: 'First reply.' });
+  assert.equal(failed.runs.find(item => item.id === 'R11')?.historyReply, undefined);
+  assert.ok(failed.live.runs.has('R10') && failed.live.runs.has('R11'));
+
+  // Follow-up succeeded: historyReply advances to R11 and R10 leaves live.runs.
+  const nextDone = deriveRuns([r1, r2Done], 'R11');
+  assert.equal(nextDone.runs.find(item => item.id === 'R10')?.historyReply, undefined);
+  assert.deepEqual(nextDone.runs.find(item => item.id === 'R11')?.historyReply, { at: time(4), words: 'Second reply.' });
+  assert.ok(!nextDone.live.runs.has('R10') && nextDone.live.runs.has('R11'));
+});
+
 // The records reader the tests build stands for the real one; keep the type honest.
 const _reader: RecordsReader = records([]);
 void _reader;

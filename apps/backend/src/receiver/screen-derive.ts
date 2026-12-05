@@ -199,12 +199,18 @@ export const deriveTask: DeriveTask = (records, id) => {
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
   const view = { ...controlTaskView(bundle.task), files: bundle.files };
-  const heads = new Set(bundle.headRunIds.values());
-  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => {
+  const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
+  // The working card shows each member's latest reply, even while a follow-up Run is queued or later fails.
+  const latestReplies = new Map<string, { id: RunId; at: string }>();
+  for (const run of ordered) {
+    const at = run.role === 'worker' ? runReplyAt(run.state, run.ended_at) : null;
+    if (at && at >= (latestReplies.get(run.placementId)?.at ?? '')) latestReplies.set(run.placementId, { id: run.id, at });
+  }
+  const runs = ordered.map(run => {
     const view = runView(run, bundle.runFiles?.get(run.id));
-    const at = run.role === 'worker' && heads.has(run.id) ? runReplyAt(run.state, run.ended_at) : null;
-    return at ? { ...view, historyReply: { at, words: runReportWords(resultHeadOf(run)).words } } : view;
-  }) : [];
+    const reply = latestReplies.get(run.placementId);
+    return reply?.id === run.id ? { ...view, historyReply: { at: reply.at, words: runReportWords(resultHeadOf(run)).words } } : view;
+  });
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
   const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,
@@ -237,7 +243,7 @@ export const deriveTask: DeriveTask = (records, id) => {
       Date.parse(view.log.at(-1)?.at ?? '') || 0),
   };
   // The live index carries its active placements and its latest ended one, and of its Runs the current heads, every
-  // running one, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).
+  // running one, each placement's latest member reply, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).
   const ended = placements.filter(placement => !placement.active)
     .reduce<PlacementDTO | undefined>((latest, placement) => !latest || (placement.endedAt ?? '').localeCompare(latest.endedAt ?? '') > 0 ? placement : latest, undefined);
   const shown = placements.filter(placement => placement.active || placement === ended);

@@ -262,7 +262,7 @@ export const controlRunSchema = z.object({
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   /** Whether the agent process start was recorded after reservation. */
   processStarted: z.boolean(),
-  /** The current member Run's reply as shown in History, read with its final state. */
+  /** The placement's latest member reply as shown in History, carried on the Run that supplied it. */
   historyReply: z.strictObject({ at: z.iso.datetime({ offset: true }), words: z.string() }).optional(),
   usage: z.object({ run: tokenCountersSchema.nullable(), includesEarlier: z.boolean() }).strict().nullable(),
 }).strict();

@@ -213,24 +213,66 @@ for (const width of [1440, 390]) {
     await expect(memberHead).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page, row, true);
     await exchanges.scrollIntoViewIfNeeded();
+    const followUpRun = await scene.queueMemberFollowUp(memberRun);
 
-    let releaseDetails!: () => void;
-    const waitForDetails = new Promise<void>(resolve => { releaseDetails = resolve; });
-    const reply = 'The work is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
-    const reported = row.getByRole('button', { name: /The work is complete/, expanded: true });
-    // The roster can learn the Run ended before the separate turn read delivers the report words.
-    await page.route('**/task/turns?*', async route => { await waitForDetails; await route.continue(); });
-    const departure = await watchUpdate('member finishes working', async () => {
-      try {
-        await scene.end(memberRun, reply);
-        await expect(member).toHaveCount(0);
+    const endWithHeldTurns = async (label: string, runId: string, active: ReturnType<typeof row.locator>, replyText: string, match: RegExp) => {
+      let releaseDetails!: () => void;
+      const waitForDetails = new Promise<void>(resolve => { releaseDetails = resolve; });
+      const pending: Promise<void>[] = [];
+      const reported = row.getByRole('button', { name: match, expanded: true });
+      const hold = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+        const done = waitForDetails.then(() => route.continue());
+        pending.push(done);
+        await done;
+      };
+      await page.route('**/task/turns?*', hold);
+      let settledBeforeDetails = 0;
+      let turnsResponse: Promise<unknown> | null = null;
+      const positions = await watchUpdate(label, async () => {
+        try {
+          await scene.end(runId, replyText);
+          await expect(active).toHaveCount(0);
+          await expect(reported).toBeVisible();
+          await settleMotion(page, row, true);
+          settledBeforeDetails = (await exchanges.boundingBox())!.y - (await row.boundingBox())!.y;
+          await expect.poll(() => pending.length).toBeGreaterThan(0);
+          turnsResponse = page.waitForResponse(res => res.url().includes('/task/turns?') && res.ok());
+        } finally {
+          releaseDetails();
+          await Promise.all(pending);
+          await page.unroute('**/task/turns?*', hold);
+        }
+        await turnsResponse;
         await expect(reported).toBeVisible();
-        await settleMotion(page, row, true);
-      } finally { releaseDetails(); }
-      await expect(reported).toBeVisible();
+      });
+      expect(positions[0]! - positions.at(-1)!).toBeGreaterThan(1);
+      expect(Math.min(...positions), `${label}: the exchanges do not move past their settled position in the shrinking card`)
+        .toBeGreaterThanOrEqual(positions.at(-1)! - 1);
+      expect(Math.abs(positions.at(-1)! - settledBeforeDetails), `${label}: reading turn details later leaves the exchanges in place`)
+        .toBeLessThanOrEqual(1);
+      return reported;
+    };
+
+    const reply = 'The work is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
+    // The earlier reply is visible while the follow-up is queued and the turn read has yet to deliver it.
+    const reported = await endWithHeldTurns('member finishes working with follow-up queued', memberRun, member, reply, /The work is complete/);
+
+    const followUp = row.locator(`[data-working-run="${followUpRun}"]`);
+    await watchUpdate('member starts queued follow-up', async () => {
+      await scene.start(followUpRun);
+      await expect(followUp).toBeVisible();
+      await expect(followUp.locator('[data-working-head]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(reported).toHaveCount(0);
     });
-    expect(departure[0]! - departure.at(-1)!).toBeGreaterThan(1);
-    expect(Math.min(...departure), 'the exchanges do not move past their settled position in the shrinking card')
-      .toBeGreaterThanOrEqual(departure.at(-1)! - 1);
+
+    const followUpOutput = output(store.folder(followUpRun));
+    followUpOutput({ type: 'item.completed', item: { type: 'agent_message', text: words.slice(0, 230) } });
+    await expect(followUp.locator('[data-working-note]')).toHaveText(words.slice(0, 230));
+    await settleMotion(page, row, true);
+    await exchanges.scrollIntoViewIfNeeded();
+
+    const followUpReply = 'The follow-up check is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
+    // Without another follow-up queued, the newer reply replaces the earlier one before the turn read arrives.
+    await endWithHeldTurns('member finishes follow-up without another queued request', followUpRun, followUp, followUpReply, /The follow-up check is complete/);
   });
 }

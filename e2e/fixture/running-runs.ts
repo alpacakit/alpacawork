@@ -67,13 +67,15 @@ export async function runningRuns() {
   };
   const report = async (on: Owned, fields: { state: 'doing' | 'waiting' | 'done'; title: string; description: string; estimateMinutes?: number; askTo?: 'user' }) =>
     reports.report({ task: on.id, ...fields, opId: randomUUID(), expectedTaskHash: (await current(on.id)).hash }, { kind: 'placement', placementId: on.placementId }, on.run);
+  const askMember = async (on: Owned, placement: { id: string; revision: number }, body: string) =>
+    accepted(await requests.request({ task: on.id, agent: placement.id, body, opId: randomUUID(),
+      expectedTaskHash: (await current(on.id)).hash, expectedPlacementRevision: placement.revision }, { kind: 'placement', placementId: on.placementId }, on.run));
   /** A member on `on`, asked by its owner, with a Run of its own. */
   const member = async (on: Owned, go = true) => {
     const expectedResponsibleRevision = store.write(tx => tx.getPlacement(on.placementId)!.revision);
     const placement = (await new PlacementCommands(root).placeMember({ taskId: on.id, profileKey: 'fake', placedAs: 'default', expectedTaskHash: (await current(on.id)).hash, expectedResponsibleRevision },
       { kind: 'placement', placementId: on.placementId })).placement;
-    const runId = accepted(await requests.request({ task: on.id, agent: placement.id, body: 'Help', opId: randomUUID(),
-      expectedTaskHash: (await current(on.id)).hash, expectedPlacementRevision: placement.revision }, { kind: 'placement', placementId: on.placementId }, on.run));
+    const runId = await askMember(on, placement, 'Help');
     if (go) await start(runId);
     return runId;
   };
@@ -97,6 +99,7 @@ export async function runningRuns() {
     root, project, busy: busy.id, single: single.id, queuedOnly: queuedOnly.id, asked: asked.id, crowded: crowded.id,
     busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
     queueBusyMember: () => member(busy, false),
+    queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
     close: () => { for (const id of [...locks.keys()]) release(id); store.close(); rmSync(root, { recursive: true, force: true }); },
