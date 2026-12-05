@@ -35,9 +35,9 @@ const subscription = (endpoint = FCM) => ({ endpoint, expirationTime: null, keys
 const noticeCases = [
   { reason: 'review', ja: '要確認', en: 'Please review', shortJa: '確認待ち', shortEn: 'Review' },
   { reason: 'question', ja: '要回答', en: 'Please answer', shortJa: '回答待ち', shortEn: 'Question' },
-  { reason: 'limit', ja: '上限で停止・続けるか決めてください', en: 'Stopped at the wake limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
+  { reason: 'limit', ja: '上限で停止・続けるか決めてください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
   { reason: 'unconfirmed', ja: '届いたか不明・確かめてください', en: 'A request may not have arrived. Please check', shortJa: '届いたか不明', shortEn: 'Unconfirmed' },
-  { reason: 'blocked', ja: '起動失敗・理由を確認してください', en: "Couldn't wake the agent. Please check why", shortJa: '起動失敗', shortEn: "Couldn't wake" },
+  { reason: 'blocked', ja: '起動失敗・理由を確認してください', en: 'Could not start the agent. Check why', shortJa: '起動失敗', shortEn: 'Launch failed' },
   { reason: 'failed', ja: 'エラーで停止・やり直すか決めてください', en: 'Stopped by an error. Decide whether to retry', shortJa: 'エラー', shortEn: 'Error' },
   { reason: 'done', ja: '完了', en: 'Completed', shortJa: '完了', shortEn: 'Completed' },
   { reason: 'stopped', ja: '中止', en: 'Stopped', shortJa: '中止', shortEn: 'Stopped' },
@@ -59,9 +59,9 @@ describe('Task notices', () => {
       { ...record('LQ', at, null, 'Which one?'), kind: 'asked', actor: { kind: 'placement', placementId: 'P1' },
         description: 'Pick one', askedTo: null, decide: [{ decide_kind: 'choose', decide_question: 'Which one?' }] }]);
     const cases: [UserBall, string][] = [[userBall('review', 'L2', at), 'Please review: Please review'], [userBall('question', 'LQ', at), 'Please answer: Which one?'],
-      [userBall('limit', 'limit:RET1', at), 'Stopped at the wake limit. Decide whether to continue'],
+      [userBall('limit', 'limit:RET1', at), 'Stopped at the limit. Decide whether to continue'],
       [userBall('unconfirmed', 'uncertain:RET2', at), 'A request may not have arrived. Please check'],
-      [userBall('blocked', 'too_deep:RET3', at), "Couldn't wake the agent. Please check why"],
+      [userBall('blocked', 'too_deep:RET3', at), 'Could not start the agent. Check why'],
       [userBall('failed', 'L2', at), 'Stopped by an error. Decide whether to retry: Please review']];
     for (const [ball, body] of cases) {
       const balls = { T2: ball };

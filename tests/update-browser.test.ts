@@ -33,7 +33,7 @@ test('browser confirms after a manual skill edit, retries the same operation and
   try {
     await page.goto(origin + '/?agent=1');
     await expect(page.locator('[data-update-mark="available"]')).toBeVisible({ timeout: 30000 });
-    await page.getByRole('button', { name: /^Settings — .+ is available$/ }).click();
+    await page.getByRole('button', { name: /^Settings \(.+ available\)$/ }).click();
     await page.locator('[data-update-action]').click();
     await expect(page.locator('[data-update-confirm]')).toBeVisible();
     await expect(page.locator('[data-update-overwrite]')).toContainText('The alpacawork skill');

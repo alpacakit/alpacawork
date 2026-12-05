@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); queryClient.clear(); });
 
 type Closure = NonNullable<HistoryEvent['closure']>;
 const CASES: { kind: 'question' | 'review'; closure: Closure; words: string | null }[] = [
-  { kind: 'question', closure: 'withdrawn', words: 'Withdrawn without an answer' }, { kind: 'question', closure: 'expired', words: 'Expired when the addressee changed' },
+  { kind: 'question', closure: 'withdrawn', words: 'Withdrawn without an answer' }, { kind: 'question', closure: 'expired', words: 'Expired because the recipient changed' },
   { kind: 'review', closure: 'invalidated', words: 'Back to work' }, { kind: 'review', closure: 'stopped', words: 'Closed when the task was stopped' },
   { kind: 'question', closure: 'answered', words: null }, { kind: 'review', closure: 'confirmed', words: null }];
 
@@ -59,5 +59,5 @@ for (const closure of ['withdrawn', 'expired'] as const) test(`a question ${clos
   expect(document.body.textContent).not.toMatch(/Question withdrawn|Question expired/);
   const card = document.querySelector<HTMLElement>('[data-report-key="log:T1:W"] article')!;
   expect(card.dataset.released).toBe(closure);
-  expect(card.querySelector('[data-row-end-words]')?.textContent).toBe(closure === 'withdrawn' ? 'Withdrawn without an answer' : 'Expired when the addressee changed');
+  expect(card.querySelector('[data-row-end-words]')?.textContent).toBe(closure === 'withdrawn' ? 'Withdrawn without an answer' : 'Expired because the recipient changed');
 });
