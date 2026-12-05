@@ -35,7 +35,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     task: { kind: 'project', id: 'T1', parentId: null, project: 'T1' } }],
   'task.file-get': readUp,
   'analysis.tasks': readTree, 'analysis.usage': readTree,
-  'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
+  'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree, 'analysis.models': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
@@ -202,7 +202,8 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
+  if (command === 'analysis.models') lines.push("  A Run reads model evidence for the top-level project containing its Task.");
+  else if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
     'A person or the coordinator lists the whole workspace, the coordinator conversation\'s Runs included unless --under is given.');

@@ -4,17 +4,24 @@
 
 A rule with a trial mark is a lighter setting the user approved for observation. For a standalone rule, look for `[AI trial YYMMDD]` in English or `[AI試 YYMMDD]` in Japanese. Inside an AI group, look for `[trial YYMMDD]` or `[試 YYMMDD]` on the rule itself. A plain `[AI YYMMDD]` mark or a group header on its own records provenance. Use the agent, model and effort in the applicable rule.
 
-Keep the ordinary review for this work. The trial reviewer is for the experiment before the user agrees to a lighter rule.
+Before placing the work, [choose the trial reviewer](#choose-the-trial-reviewer). In addition to the usual review, have that reviewer check each result under a marked rule in a conversation separate from the builder's before you accept it. Ask the reviewer whether the result needs a change of approach, a large part redone, or a missed requirement addressed. The trial reviewer may also do the usual review in the same request.
 
-1. Pass those settings in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
+1. Pass the rule's agent, model and effort in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
 2. Pass the same `--ai-stack` on the first `task request` to that placement, with `--placed-as lighter`. The request records the mark on the job.
 3. For follow-up requests to the same placement, use its stored settings. Record what you did with the previous result using `--decision` as usual.
+4. When you take a result and have no further requests for that placement, use `agent release --decision <verdict>` to release it and record the verdict for the [policy review](#review-the-recorded-work). See `agent release -h` for the verdicts and required arguments.
 
-If a result under the marked rule needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the rule, task and concrete problem. This applies to follow-up requests as well.
+If a result under the marked rule needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the marked rule as written, the task and the concrete problem. This applies to follow-up requests as well.
 
-> Proposal to restore the previous rule “Small UI fixes” (Opus low) for <task ID>. The layout had to be rebuilt to meet the mobile requirements.
+> Proposal to restore the rule from before the trial for <task ID>. The marked rule was “Small UI fixes: claude sonnet high [AI trial 251205]”. The layout had to be rebuilt to meet the mobile requirements.
 
 Carry any such line from your children's reports into your own report so it reaches the user. The coordinator asks the user directly about proposals they receive or raise, using the policy history to find the rule from before the mark. After the user agrees, restore the previous wording or remove the rule if the trial introduced it.
+
+## Choose the trial reviewer
+
+Use the reviewer named by the user for this work, then the reviewer named in project policy if the user left it open. If neither names a reviewer, use the first available setting in [Default trial reviewers](trial-reviewers.md). Place the reviewer as a member with its agent, model and effort in `--ai-stack` and `--placed-as policy`.
+
+If no trial reviewer is available (the named reviewer is unconfigured or at a usage limit, or all default reviewers are unavailable), accept the result after the usual review and record in your task report that the trial review was unavailable.
 
 ## Review the recorded work
 

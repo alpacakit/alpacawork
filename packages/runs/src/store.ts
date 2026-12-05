@@ -1,3 +1,4 @@
+import { modelSelectionSchema, type ModelSelection, type RequestStage } from '@alpacawork/contract';
 import { runUsageEvidenceSchema, type RunUsageEvidence } from '@alpacawork/contract/usage-observations';
 import { constants } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,6 +27,8 @@ export type NewRequest = Omit<StoredRequest, 'runId' | 'aboutRunId'> & {
   aiStack?: readonly AiRow[];
   aiExplicit?: boolean;
   aiPrefix?: AiStackPrefix;
+  stage?: RequestStage;
+  modelSelection?: ModelSelection;
 };
 /** A person's message to the coordinator conversation: a Request with no Task or placement, always the person's own. */
 interface StoredConversationRequest {
@@ -244,13 +247,20 @@ export class RunStore {
           // Invalid input is the caller's error; CHECK constraints also refuse the enumerated columns.
           const author = JSON.stringify(actorSchema.parse(request.author));
           const reason = request.reason === undefined ? null : JSON.stringify(requestActionReasonSchema.parse(request.reason));
+          const choices = request.modelSelection === undefined ? null : JSON.stringify(modelSelectionSchema.parse(request.modelSelection));
           const changes = storageOperation(() => this.db.prepare(`INSERT INTO requests
             (id, task_id, placement_id, placement_revision, task_hash, wait_cycle_id, head_run_id, about_run_id, mode, body, purpose, author,
-              submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason)
-            SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks
-              WHERE external_id = ? AND kind = 'task'`).run(request.id, request.placementId,
-            request.placementRevision, request.taskHash, request.waitCycleId, request.headRunId, request.aboutRunId ?? null, request.mode, request.body,
-            request.purpose, author, request.submittedAt, request.deliveryState, request.answersQuestion ?? null, request.aiStack ? JSON.stringify(request.aiStack) : null, Number(request.aiExplicit ?? false), request.aiPrefix ? JSON.stringify(request.aiPrefix) : null, reason, request.taskId).changes);
+              submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason, stage, model_selection)
+            SELECT :id, external_id, :placement, :revision, :hash, :cycle, :head, :about, :mode, :body, :purpose, :author,
+              :submitted, :delivery, :answer, :stack, :explicit, :prefix, :reason, :stage, :choices
+            FROM tasks WHERE external_id=:task AND kind='task'`).run({
+            id: request.id, task: request.taskId, placement: request.placementId, revision: request.placementRevision,
+            hash: request.taskHash, cycle: request.waitCycleId, head: request.headRunId, about: request.aboutRunId ?? null,
+            mode: request.mode, body: request.body, purpose: request.purpose, author, submitted: request.submittedAt,
+            delivery: request.deliveryState, answer: request.answersQuestion ?? null,
+            stack: request.aiStack ? JSON.stringify(request.aiStack) : null, explicit: Number(request.aiExplicit ?? false),
+            prefix: request.aiPrefix ? JSON.stringify(request.aiPrefix) : null, reason, stage: request.stage ?? null, choices,
+          }).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Request Task does not exist', undefined, { reason: { kind: 'request_task_does_not_exist' } });
           touch(this.db, { kind: 'request', id: request.id });
         },

@@ -17,6 +17,7 @@ const sections = z.object({
   agents: z.unknown().optional(),
   aiStack: z.unknown().optional(),
   coordinatorAiStack: z.unknown().optional(),
+  automaticModelSelection: z.boolean().optional(),
   limits: z.unknown().optional(),
   projects: projectLocationsSchema.optional(),
   voice: z.unknown().optional(),

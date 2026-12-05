@@ -1,3 +1,4 @@
+import { analysisModels } from '../models/analysis.js';
 import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
@@ -400,6 +401,12 @@ const implementations = {
     : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
+  'analysis/models': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return analysisModels(root, input, readScope);
+    },
+  },
   'analysis/turns': {
     run: async (root, input, context) => {
       const frame = await requireReadFrame(context);

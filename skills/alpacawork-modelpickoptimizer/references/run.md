@@ -1,6 +1,6 @@
 # Optimization run
 
-A run the user starts: survey past turns, state hypotheses, replay only the turns they need, report, and propose rules as the skill's section 4 says. Its trials are replays only; work in progress is placed as sections 1 and 2 of the skill say.
+When the user starts an optimization run, survey past turns, state hypotheses, replay the turns needed to test them, and report. [Propose rule changes](../SKILL.md#rewrite-the-model-rules) from the results.
 
 ## Survey: where the effect is
 
@@ -25,7 +25,7 @@ Read the records first; trials are paid for after. If the records alone settle a
   4. Saving per month, counted on the kind as described and not on the larger work around it, and what the trial costs: replays, judging, and the owner's own work.
   5. What a failure in daily use costs and who would catch it; from that, the cases (below).
   6. What ends it: the result at which it is dropped.
-- **The setting follows from the reason; it is not one step down for every kind.** Use what "Which to lower" in the skill's section 2 says each change suits, applied to why the hypothesis thinks the current setting is wrong. Start from the cheapest setting that reason supports; when it fails, let how it failed choose the next. At most two settings per kind. A heavier setting is in scope where the records point to it (Survey); propose it as an ordinary rule change, without a trial mark. Weigh the price per token as well when the model changes: tokens alone do not compare two models.
+- **Choose the setting from the work and the evidence.** Try lower effort when the work relies little on reasoning, such as a specified search or extraction. Keep the effort for work with many dependent reasoning steps, such as design or debugging. Try a cheaper model for routine work with clear instructions. Start with the cheapest setting the evidence supports. If it fails, use the fault to choose the next setting. Try at most two settings per kind. Where the survey supports a heavier setting, propose it as an ordinary rule change without a trial mark. Include the price per token when comparing models.
 - **The cases follow from the risk.** A replay cannot prove a failure rate: three passes of three still allow a true rate of up to 63%, five of five 45% (95% bound). It shuts out settings that fail often. The rest is checked by the rule's first ten real cases after the user agrees, as [Review the recorded work](marked-rule.md#review-the-recorded-work) says.
 
   | If the kind fails in daily use | Cases |
@@ -48,7 +48,7 @@ Read the records first; trials are paid for after. If the records alone settle a
 
 ## Compare
 
-- **The current setting judges** (not the daily trial reviewer: the question is whether the lighter result matches what today's setting accepts), in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
+- **The current setting judges**, in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
   - Neither author, model nor effort is told, and paths, links and commit names that give the source away are rewritten. A build goes in as two clones of the starting commit, each with one diff applied. The file that says which is A stays outside what the judge can open.
   - It lists every difference the user would notice, situation by situation, and for each result the faults that would need a large fix (change of approach, rework of a large part, missed requirement) and the small ones. It says whether the results differ in the operations the instruction covers, and lists the differences outside them apart.
   - For a review it checks every required finding, and the list of findings acted on (which comes from one of the two), against the code, and whether either wrongly passed the work.

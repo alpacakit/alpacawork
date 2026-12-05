@@ -33,6 +33,7 @@ const settingsSchema = z.object({
 }).strict();
 export type AgentsSettings = z.infer<typeof settingsSchema> & {
   agents: Record<string, ResolvedAgentSetting>;
+  automaticModelSelection?: boolean;
   aiStack?: AiRow[];
   coordinatorAiStack?: AiRow[];
 };
@@ -74,7 +75,7 @@ export function parseAgentsSettings(text: string): AgentsSettings {
             issues: [{ code: error.code, path, diagnostic: redactSecrets(error.message) }] } });
       }
     });
-    return { ...settingsSchema.parse({ limits: values.limits }), agents: checked.agents,
+    return { ...settingsSchema.parse({ limits: values.limits }), agents: checked.agents, automaticModelSelection: values.automaticModelSelection,
       aiStack: stack('aiStack'), coordinatorAiStack: stack('coordinatorAiStack') };
   } catch (error) { throw invalid(error); }
 }

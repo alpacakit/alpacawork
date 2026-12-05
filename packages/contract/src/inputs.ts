@@ -1,3 +1,4 @@
+import { requestStageSchema } from './model-selection.js';
 import { checklistIdSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
@@ -214,7 +215,7 @@ export { ANSWER_DECISIONS };
 export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
   agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
-  compactFocus: compactFocusSchema.optional(),
+  compactFocus: compactFocusSchema.optional(), stage: requestStageSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
   expectedTaskHash: digestSchema, expectedPlacementRevision: revision,
   expectedHeadRun: runIdSchema.optional(), ...decisionFields, decision: z.enum(REQUEST_DECISIONS).optional(), ...placementFields });
@@ -222,6 +223,7 @@ type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiSta
 export const taskRequestRules: readonly InputRule<RequestChecks>[] = [
   { kind: 'forbidden', scope: 'With {newConversation}', applies: value => value.newConversation === true, keys: ['compact'] },
   { kind: 'forbidden', scope: 'Without {compact}', applies: value => value.compact !== true, keys: ['compactFocus'] },
+  { kind: 'forbidden', scope: 'With {compact}', applies: value => value.compact === true, keys: ['stage'] },
   { kind: 'required', scope: 'With {compact}', applies: value => value.compact === true, keys: ['expectedHeadRun'] },
 ];
 const checkTaskRequest = (value: RequestChecks, context: z.RefinementCtx) => { checkRules(value, context, taskRequestRules); checkReasonOptions(value, context); };

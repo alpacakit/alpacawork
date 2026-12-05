@@ -69,9 +69,9 @@ export class TaskRequestService {
       expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
       targetPlacementId: input.agent, review: input.review, mode: input.newConversation ? 'new' : undefined,
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
-      selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
+      selected: input.selected, aiStack: input.aiStack, stage: input.stage, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
-      reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
+      aiRequest: caller.kind !== 'human', reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
         placedAs: input.placedAs, placedNote: input.placedNote } });
     const task = await new ControlTaskStore(this.root).get(input.task);
     return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),

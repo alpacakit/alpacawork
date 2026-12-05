@@ -1,0 +1,20 @@
+import { z } from 'zod';
+
+export const CONFIGURED_MODEL_EVIDENCE_DAYS = 30;
+
+export const requestStageSchema = z.enum(['research', 'design', 'build', 'fix', 'review', 'write']);
+export type RequestStage = z.infer<typeof requestStageSchema>;
+
+export const modelPassesSchema = z.strictObject({
+  count: z.number().int().nonnegative(),
+  rate: z.number().min(0).max(1).nullable(),
+});
+
+export const modelSelectionSchema = z.strictObject({
+  model: z.string().nullable(),
+  effort: z.string().nullable(),
+  reason: z.enum(['starting_point', 'current', 'trial', 'review', 'unavailable', 'no_ladder', 'disabled', 'error']),
+  evidence: modelPassesSchema,
+  catalogVersion: z.number().int().positive().nullable(),
+});
+export type ModelSelection = z.infer<typeof modelSelectionSchema>;

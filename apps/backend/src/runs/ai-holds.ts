@@ -80,7 +80,7 @@ export function laterRows(rows: readonly AiRow[], after: number, holds: readonly
  * with their command found), with their launches.
  * Every move to another AI, and every check of whether one is possible, tries them through here.
  */
-export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role' | 'launch'>,
+export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role'> & { launch: Pick<RuntimeRunRecord['launch'], 'path'> },
   candidates: readonly Candidate[]): Generator<Candidate & { launch: RuntimeRunRecord['launch']; session: RuntimeRunRecord['session'] }> {
   for (const { attempt, row } of candidates) {
     let prepared;
