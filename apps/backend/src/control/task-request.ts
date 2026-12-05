@@ -86,8 +86,9 @@ export class TaskRequestService {
  */
 function screenAnswer(db: DatabaseSync, actor: TaskActor, task: string, question: string): string | null {
   if (actor.kind !== 'main' || !actor.message) return null;
+  // The first Run holds the message's admission metadata.
   const row = db.prepare(`SELECT q.body AS body, json_extract(r.record, '$.message.answers') AS answers FROM requests q
-    JOIN runs r ON json_extract(r.record, '$.requestId') = q.id WHERE q.id = ? AND q.conversation_id IS NOT NULL`).get(actor.message);
+    JOIN runs r ON r.request_id = q.id AND r.attempt = 0 WHERE q.id = ? AND q.conversation_id IS NOT NULL`).get(actor.message);
   if (!row || typeof row.answers !== 'string') return null;
   const answers = JSON.parse(row.answers) as { task: string; question: string }[];
   return answers.length === 1 && answers[0]!.task === task && answers[0]!.question === question ? String(row.body) : null;
