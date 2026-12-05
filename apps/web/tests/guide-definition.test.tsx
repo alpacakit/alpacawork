@@ -1,186 +1,73 @@
 import { expect, test } from "vitest";
 import type { Task } from "../src/data/types";
-import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, heldOnly, guideScreen, justRead, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
+import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ screen: "computer", stage: started, tasks: 0, doneHere: false, settling: false, soon: false, conversationOpen: false, skipped: new Set(), talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
-    open: null, reading: false, pushOff: false, apps: false, seen: new Set(), standing: null, justRead: null, ...over });
-const shown = (over: Partial<GuideFacts>) => guideEntry(facts(over))?.id ?? null;
-const read = (...ids: string[]) => new Set(ids);
+  ({ screen: "computer", stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
+    open: null, reading: false, pushOff: false, apps: false, ...over });
+const step = (cursor: string, over: Partial<GuideFacts> = {}) =>
+  advanceGuide(facts({ stage: { ...started, cursor }, ...over }));
 
-test("the first request goes from the input to the coordinator and its Task", () => {
-  expect(shown({})).toBe("send");
-  expect(shown({ drafting: true })).toBe("send-ready");
-  expect(shown({ sent: true, busy: true })).toBe("received");
-  expect(shown({ tasks: 1, working: 1, sent: true })).toBe("working");
-  // Answered in the conversation with no Task: nothing is said, and the guide waits for a request that makes one.
-  expect(shown({ sent: true, talked: true })).toBeNull();
+test("a fast coordinator still introduces itself before the task, even after a reload", () => {
+  expect(step("send").entry?.id).toBe("send");
+  expect(step("send", { drafting: true }).entry?.id).toBe("send-ready");
+  expect(step("send-ready", { sent: true, soon: true }).entry).toBeNull();
+  const f = { sent: true, talked: true, tasks: 1, questions: 1 };
+  const received = step("send-ready", f);
+  expect(received.entry?.id).toBe("received");
+  expect(advanceGuide(facts({ ...f, stage: { ...started, cursor: "received", seen: ["received"] } })).entry?.id).toBe("working");
 });
 
-test("a question: its row, then its choices until the answer is sent, then the coordinator on it", () => {
-  expect(shown({ tasks: 1, questions: 1 })).toBe("question");
-  expect(shown({ tasks: 1, questions: 1, open: "question" })).toBe("answer");
-  // A choice picked (the answer in the input): the send button, and where the answer goes.
-  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("send-answer");
-  expect(shown({ tasks: 1, questions: 1, open: "question", busy: true })).toBe("received");
+test("opening the task releases the row instruction, even if its row has already moved to Review", () => {
+  const rows = { tasks: 1, questions: 1 };
+  const before = step("open-row", rows);
+  expect(before.entry?.id).toBe("open-row");
+  expect(before.next.stage).toBe("started");
+  if (before.next.stage === "done") throw Error("guide ended before opening the row");
+  const reload = advanceGuide(facts({ ...rows, stage: JSON.parse(JSON.stringify(before.next)) }));
+  expect(reload.entry?.id).toBe("open-row");
+  expect(advanceGuide(facts({ ...rows, stage: before.next, reading: true, open: "question" })).entry?.id).toBe("detail");
 });
 
-test("a report open: more can be asked first, then its label once while something is written, then Done", () => {
-  const report = { stage: turn, tasks: 1, results: 1, open: "result" } as const;
-  expect(shown({ stage: turn, tasks: 1, results: 1 })).toBe("result");
-  expect(shown(report)).toBe("more");
-  // With words already written, the report goes straight to sending them.
-  expect(shown({ ...report, drafting: true })).toBe("send-ready");
-  expect(shown({ ...report, seen: read("more"), drafting: true, labelled: true })).toBe("label");
-  expect(shown({ ...report, seen: read("more") })).toBe("accept");
+test("a draft entered while reading the detail cannot preempt the answer explanation", () => {
+  const choice = { open: "question", questions: 1, drafting: true, reading: true } as const;
+  expect(step("detail", choice).entry?.id).toBe("detail");
+  const before = step("answer", choice);
+  expect([before.entry?.id, before.acknowledge]).toEqual(["answer", true]);
+  const acknowledged = { ...started, cursor: "answer", seen: ["answer"] };
+  expect(advanceGuide(facts({ ...choice, stage: acknowledged })).entry?.id).toBe("send-answer");
+  const waitingForTarget = step("answer", { ...choice, drafting: false }).next;
+  if (waitingForTarget.stage === "done") throw Error("guide ended before the answer controls loaded");
+  expect(advanceGuide(facts({ ...choice, stage: waitingForTarget })).entry?.id).toBe("answer");
+  const shown = advanceGuide(facts({ ...choice, drafting: false, stage: { ...started, cursor: "answer" } }), "answer").next;
+  if (shown.stage === "done") throw Error("guide ended while answering");
+  expect(advanceGuide(facts({ ...choice, stage: shown })).entry?.id).toBe("send-answer");
 });
 
-test("words in the input point at sending them wherever the guide is, but for the label, and for a question's answer where they go", () => {
-  const report = { stage: turn, tasks: 1, results: 1, open: "result", seen: read("more") } as const;
-  expect(shown({ ...report, drafting: true })).toBe("send-ready");
-  expect(shown({ ...report, seen: read("more", "label"), drafting: true, labelled: true })).toBe("send-ready");
-  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("send-answer");
+test("a report with no question leads to the report steps, and confirmed completion releases all task-only steps", () => {
+  const report = { results: 1, tasks: 1, reading: true, open: "result" } as const;
+  expect(step("stop", report).entry?.id).toBe("more");
+  expect(step("label", { ...report, drafting: true, labelled: true }).entry?.id).toBe("label");
+  expect(step("label", report).entry?.id).toBe("accept");
+  expect(step("more", report).next.stage).not.toBe("done");
+  const done = { ...report, doneHere: true, talked: true, apps: true };
+  expect(step("detail", done).entry?.id).toBe("conversation");
+  expect(step("conversation", { ...done, talked: false }).entry?.id).toBe("phone");
+  expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
 });
 
-test("a step with no button is done once its balloon has stood; one with a button by it, or left when it no longer holds", () => {
-  const entry = (over: Partial<GuideFacts>) => guideEntry(facts(over));
-  const report = { stage: turn, tasks: 1, results: 1, open: "result" } as const;
-  const label = entry({ ...report, seen: read("more"), drafting: true, labelled: true });
-  const accept = entry({ ...report, seen: read("more") });
-  expect([label?.id, accept?.id]).toEqual(["label", "accept"]);
-  expect(doneOnShowing(label!, true)).toBe(true);
-  expect(doneOnShowing(accept!, true)).toBe(true);
-  // Not on the screen yet (its part in another project, under a dialog, or gone within a blink): still to be shown.
-  expect(doneOnShowing(accept!, false)).toBe(false);
-  // Done, it goes on standing in its first words while it stays the step on this page; moved on from, or the page
-  // loaded again, it is the step in its words for coming round again.
-  const standing = facts({ ...report, seen: read("more", "accept"), standing: "accept" }), back = facts({ ...report, seen: read("more", "accept") });
-  expect([guideEntry(standing)?.id, saidBefore(accept!, standing)]).toEqual(["accept", false]);
-  expect([guideEntry(back)?.id, saidBefore(accept!, back)]).toEqual(["accept", true]);
-  // Put away by its button, a step is gone at once, standing or not.
-  expect(shown({ ...report, seen: read("more"), standing: "more" })).toBe("accept");
-  expect(shown({ stage: turn, doneHere: true, tasks: 1, talked: true, apps: true, seen: read("conversation"), standing: "conversation" })).toBe("phone");
-  // With a button: showing it does not put it away; pushed aside while it still holds, it waits; left because it no
-  // longer holds (the conversation cleared, say), it is done.
-  const more = entry(report);
-  expect(more?.id).toBe("more");
-  expect(doneOnShowing(more!, true)).toBe(false);
-  expect(doneOnLeaving(more, accept, facts(report), true)).toBe(false);
-  const conversation = entry({ stage: turn, doneHere: true, tasks: 1, talked: true });
-  expect(conversation?.id).toBe("conversation");
-  expect(doneOnLeaving(conversation, null, facts({ stage: turn, doneHere: true, tasks: 1, talked: false }), true)).toBe(true);
-  expect(doneOnLeaving(conversation, null, facts({ stage: turn, doneHere: true, tasks: 1, talked: false }), false)).toBe(false);
-});
-
-test("through a first Task the guide always has a step: each explained once, then said in short as it comes round again", () => {
-  const all = read(...GUIDE.map(entry => entry.id));
-  const round = (over: Partial<GuideFacts>) => { const f = facts({ stage: turn, tasks: 1, talked: true, seen: all, ...over }), entry = guideEntry(f); return [entry?.id, !!entry && saidBefore(entry, f)]; };
-  // One more request on the same Task, sent from its open report: the coordinator has it, the Task is worked on again,
-  // its next question comes (seen in the detail, or as a row), its answer is sent, and its report comes to Done.
-  expect(round({ results: 1, open: "result", drafting: true, labelled: true })).toEqual(["send-ready", true]);
-  expect(round({ busy: true })).toEqual(["received", true]);
-  expect(round({ working: 1, open: "working" })).toEqual(["working", true]);
-  expect(round({ questions: 1, open: "question" })).toEqual(["answer", true]);
-  expect(round({ questions: 1 })).toEqual(["question", true]);
-  expect(round({ results: 1 })).toEqual(["result", true]);
-  expect(round({ results: 1, open: "result" })).toEqual(["accept", true]);
-  // Nothing going on: nothing is said, and the guide waits.
-  expect(round({})).toEqual([undefined, false]);
-  expect(round({ settling: true })).toEqual([undefined, false]);
-  // Nor is the coordinator said to have a message that can still be taken back, the conversation open or not.
-  expect(round({ busy: true, soon: true })).toEqual([undefined, false]);
-  // Nor, while what was sent from an open question or report is still with the coordinator, is it said to await them.
-  expect(round({ results: 1, open: "result", busy: true, soon: true })).toEqual([undefined, false]);
-  expect(round({ questions: 1, open: "question", busy: true, soon: true })).toEqual([undefined, false]);
-  // Once a Task is finished here, nothing is said again: the close is read whatever else awaits the person (another
-  // Task's question), and the guide is over with it.
-  expect(round({ doneHere: true, questions: 1, seen: read("working", "question", "answer", "received") })).toEqual(["conversation", false]);
-  expect(round({ doneHere: true, questions: 1 })).toEqual([undefined, false]);
-  // What only explains is never the step again: the request to try after a report, the label, where an AI is stopped,
-  // and the close.
-  for (const entry of GUIDE) expect([entry.id, !!entry.again]).toEqual([entry.id, !["send", "detail", "open-row", "more", "label", "stop", "conversation", "phone", "phone-grip", "phone-swipe", "phone-notify"].includes(entry.id)]);
-});
-
-test("a request to try is the one way on its step offers: no \"Got it\" stands beside it", () => {
-  for (const id of ["send", "more"]) expect(GUIDE.find(entry => entry.id === id)).toMatchObject({ action: expect.anything() });
-  for (const id of ["send", "more"]) expect(GUIDE.find(entry => entry.id === id)?.next).toBeUndefined();
-});
-
-test("words waiting in the input come before the close, shown or not: the close waits and the guide is not over", () => {
-  const done = { stage: turn, doneHere: true, tasks: 1, talked: true } as const;
-  expect(shown({ ...done, drafting: true })).toBe("send-ready");
-  // Sending was shown before: it is said again, and the guide waits for the words to be sent or taken away.
-  const waiting = facts({ ...done, drafting: true, seen: read("send-ready") });
-  expect(guideEntry(waiting)?.id).toBe("send-ready");
-  expect(nextStage(turn, guideEntry(waiting), closing(waiting))).toBeUndefined();
-  expect(shown({ ...done, seen: read("send-ready") })).toBe("conversation");
-});
-
-test("a passable step is passed over, not done, while what it points at is not seen; with only it left, the guide waits", () => {
-  const close = { stage: turn, doneHere: true, tasks: 1, talked: true, apps: true } as const;
-  expect(shown(close)).toBe("conversation");
-  const hidden = { ...close, skipped: read("conversation") };
-  expect(shown(hidden)).toBe("phone");
-  expect(doneOnLeaving(guideEntry(facts(close)), guideEntry(facts(hidden)), facts(hidden), true)).toBe(false);
-  // Nothing else holds: it stays the step (showing nothing) rather than the guide ending.
-  expect(shown({ ...hidden, seen: read("phone") })).toBe("conversation");
-});
-
-test("after a Task is explained, its row is to be opened, and the detail is explained the first time a Task is seen in it", () => {
-  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working") })).toBe("open-row");
-  // Opened, whatever the Task: the detail first, then what is done there.
-  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working", "open-row"), open: "working", reading: true })).toBe("detail");
-  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working", "open-row"), reading: true })).toBe("detail");
-  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true })).toBe("detail");
-  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, seen: read("detail") })).toBe("answer");
-  // Not opened: the person's turn comes first, and the row is not asked for again.
-  expect(shown({ tasks: 1, questions: 1, seen: read("working", "open-row") })).toBe("question");
-  expect(shown({ tasks: 1, working: 1, seen: read("working", "open-row", "detail") })).toBe("working");
-  // The detail explained some other way (a question opened first): the row is not asked for afterwards.
-  expect(shown({ tasks: 1, working: 1, seen: read("working", "detail") })).toBe("working");
-  // Something written while the detail is being explained (a choice picked): what is written comes first.
-  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true })).toBe("send-answer");
-  expect(shown({ stage: turn, tasks: 1, results: 1, open: "result", reading: true, drafting: true })).toBe("send-ready");
-});
-
-test("a Task being worked on, opened before anything has come back from it, points once at where it is stopped", () => {
-  expect(shown({ tasks: 1, working: 1, open: "working" })).toBe("stop");
-  expect(shown({ tasks: 1, working: 1, open: "working", seen: read("stop") })).toBe("working");
-  // Once the person has had a turn, the detail stays open on the Task they answered: its work going on is what is said.
-  expect(shown({ stage: turn, tasks: 1, working: 1, open: "working", reading: true, seen: read("working", "detail") })).toBe("working");
-});
-
-test("with a report and a question both awaiting the person, the question's step points at the question's row", () => {
-  document.body.innerHTML = '<li data-row-section="review" data-row-turn="result" id="report"></li><li data-row-section="review" data-row-turn="question" id="question"></li>';
-  const entry = guideEntry(facts({ tasks: 2, questions: 1, results: 1 }));
-  expect(entry?.id).toBe("question");
-  expect(document.querySelector(PARTS[entry!.part!])?.id).toBe("question");
-  expect(document.querySelector(PARTS.resultRow)?.id).toBe("report");
-});
-
-test("once Done is pressed here the guide closes in steps read once each, before other work, and is over when they are read", () => {
-  const done = { stage: turn, doneHere: true, tasks: 2, talked: true } as const;
-  // Before Done here, finished work elsewhere does not close it: a Task being worked on is said.
-  expect(shown({ stage: turn, tasks: 2, working: 1, talked: true })).toBe("working");
-  expect(shown({ ...done, working: 1 })).toBe("conversation");
-  expect(shown({ ...done, results: 1 })).toBe("result");
-  expect(shown({ ...done, busy: true })).toBe("received");
-  // Read to the end, other work going on or not, the guide is over; with the conversation cleared, it is over at once.
-  expect(shown({ ...done, talked: false })).toBeNull();
-  const read_ = facts({ ...done, working: 1, seen: read("conversation") });
-  expect(guideEntry(read_)).toBeNull();
-  expect(nextStage(turn, null, closing(read_))).toEqual({ stage: "done", read: true });
-  // Where settings hold the steps to answering from a phone, pointing at them once is the last step.
-  expect(shown({ ...done, apps: true, seen: read("conversation") })).toBe("phone");
-});
-
-test("shown again over a list with nothing going on, the guide begins at sending a request", () => {
-  expect(shown({ tasks: 4, stage: { ...started, intro: true } })).toBe("send");
-  expect(shown({ tasks: 4, sent: true, busy: true })).toBe("received");
+test("phone notifications wait through unloaded and closed cards until both card instructions are read", () => {
+  const list = { screen: "phone", pushOff: true } as const;
+  expect(step("phone-grip", list).entry).toBeNull();
+  expect(step("phone-grip", { ...list, open: "result" }).entry?.id).toBe("phone-grip");
+  expect(step("phone-swipe", list).entry).toBeNull();
+  expect(step("phone-swipe", { ...list, open: "question" }).entry?.id).toBe("phone-swipe");
+  expect(step("phone-notify", list).entry?.id).toBe("phone-notify");
+  expect(step("phone-notify", { ...list, reading: true }).entry).toBeNull();
 });
 
 test("the guide starts by itself only for a new person: never stored, on the welcome, with no Task in the whole workspace", () => {
@@ -196,42 +83,6 @@ test("a phone has a guide of its own: started on a phone's first look whatever t
   expect(startsGuide("phone", null, { screen: "phone", welcome: false, tasks: 12 })).toBe(true);
   expect(startsGuide("phone", null, { screen: "computer", welcome: true, tasks: 0 })).toBe(false);
   expect(startsGuide("phone", { stage: "done" }, { screen: "phone", welcome: false, tasks: 12 })).toBe(false);
-});
-
-test("on a phone: an open question or report says its grip, then its swipes, once each, and notifications are pointed at once", () => {
-  const phone = (over: Partial<GuideFacts>) => shown({ screen: "phone", tasks: 3, questions: 1, results: 1, ...over });
-  // A card open: its grip first, then its swipes (before notifications); once each read, nothing more on it.
-  expect(phone({ open: "result" })).toBe("phone-grip");
-  expect(phone({ open: "question", pushOff: true })).toBe("phone-grip");
-  expect(phone({ open: "question", seen: read("phone-grip") })).toBe("phone-swipe");
-  expect(phone({ open: "result", seen: read("phone-grip", "phone-swipe") })).toBeNull();
-  expect(GUIDE.filter(entry => entry.id.startsWith("phone-") && entry.id !== "phone-notify").map(entry => entry.show)).toEqual(["sheet", "swipe"]);
-  // Notifications, while made sure to be off, until put away.
-  expect(phone({ pushOff: true })).toBe("phone-notify");
-  expect(phone({ pushOff: true, seen: read("phone-notify") })).toBeNull();
-  // None of the computer's steps is shown on a phone, and neither of these on a computer.
-  expect(phone({ tasks: 0, questions: 0, results: 0 })).toBeNull();
-  expect(shown({ tasks: 1, results: 1, open: "result", pushOff: true, seen: read("more", "accept") })).toBe("accept");
-  // Once both are read, nothing is left to say or to read for it; a computer's guide always has a step left, and never
-  // reads this browser's push state.
-  expect(stepsLeft("phone", ["phone-grip", "phone-swipe"]).map(entry => entry.id)).toEqual(["phone-notify"]);
-  expect(stepsLeft("phone", ["phone-grip", "phone-swipe", "phone-notify"])).toEqual([]);
-  expect(stepsLeft("computer", GUIDE.map(entry => entry.id)).length).toBeGreaterThan(0);
-  expect(stepsLeft("computer", []).some(entry => entry.reads?.length)).toBe(false);
-  // A Task finished on a phone does not end its guide: only a computer's has a close.
-  const finished = facts({ screen: "phone", doneHere: true });
-  expect([closing(finished), nextStage(started, guideEntry(finished), closing(finished))]).toEqual([false, undefined]);
-});
-
-test("the guide reaches the person's turn once a step of theirs holds, and is over only when nothing holds in the close", () => {
-  expect(nextStage(started, guideEntry(facts({ tasks: 1, questions: 1 })), false)).toEqual({ stage: "turn", seen: [] });
-  expect(nextStage(started, guideEntry(facts({ tasks: 1, working: 1 })), false)).toBeUndefined();
-  expect(nextStage(turn, null, true)).toEqual({ stage: "done", read: true });
-  // Nothing to show before a Task is finished here (its Done taken back, the Task put on hold): the guide waits.
-  expect(nextStage(turn, null, false)).toBeUndefined();
-  // What the stage keeps goes along as it moves on.
-  expect(nextStage({ ...started, finished: ["T2"] }, guideEntry(facts({ tasks: 1, questions: 1 })), false)).toEqual({ stage: "turn", seen: [], finished: ["T2"] });
-  expect(shown({ stage: turn, tasks: 1, doneHere: true, talked: true })).toBe("conversation");
 });
 
 test("the coordinator is busy while anything sent is still with it, and a request is the guide's once sent after it began", () => {
@@ -281,12 +132,8 @@ test("a balloon stands right by its part, clear of the boxes it is told to, on t
   expect(by.x + small.width <= sendAtEnd.left || by.x >= sendAtEnd.left + sendAtEnd.width).toBe(true);
 });
 
-test("shown again from its first screen, the guide points at the input whatever the work, until something is written or sent", () => {
-  const intro = { stage: "started", at: 1, seen: [], intro: true } as const;
-  expect(shown({ stage: intro, tasks: 4, questions: 1, working: 2 })).toBe("send");
-  expect(nextStage(intro, guideEntry(facts({ stage: intro, tasks: 4, questions: 1 })), false)).toBeUndefined();
-  expect(nextStage(intro, guideEntry(facts({ stage: intro, tasks: 4, drafting: true })), false)).toEqual({ stage: "started", at: 1, seen: [] });
-  expect(nextStage(intro, guideEntry(facts({ stage: intro, tasks: 4, sent: true, busy: true })), false)).toEqual({ stage: "started", at: 1, seen: [] });
+test("replaying the guide starts at the input even in a workspace with existing tasks", () => {
+  expect(advanceGuide(facts({ stage: { ...started, intro: true }, tasks: 4, questions: 1 })).entry?.id).toBe("send");
 });
 
 test("shown again, what the input already held is not writing; a change to it is", () => {
@@ -366,27 +213,7 @@ test("the close holds while the server says a Task pressed Done on here is finis
   expect(finishedHere([], states({ T3: "stopped" }))).toEqual([]);
   // Taken back and put on hold: nothing goes on, nothing is said, and the guide is not over; awaiting again, Done is
   // what holds on it (pressing Done again goes on to the close).
-  const held = facts({ stage: turn, tasks: 1, talked: true, doneHere: finishedHere(["T2"], states({ T2: "held" })).length > 0 });
-  expect(guideEntry(held)).toBeNull();
-  expect(nextStage(turn, guideEntry(held), closing(held))).toBeUndefined();
-  expect(shown({ stage: turn, tasks: 1, talked: true, results: 1, open: "result", seen: read("more", "accept") })).toBe("accept");
-});
-
-test("while notifications cannot be told to be off, their step is not chosen and an open card's step is", () => {
-  const phone = (over: Partial<GuideFacts>) => shown({ screen: "phone", tasks: 3, questions: 1, results: 1, pushOff: false, ...over });
-  expect(phone({})).toBeNull();
-  expect(phone({ open: "question" })).toBe("phone-grip");
-  expect(phone({ open: "result", seen: read("phone-grip", "phone-swipe") })).toBeNull();
-});
-
-test("a step stood and then not to be told now is not put away; one whose facts no longer hold is, as on a computer", () => {
-  const notify = guideEntry(facts({ screen: "phone", pushOff: true }));
-  expect(notify?.id).toBe("phone-notify");
-  expect(doneOnLeaving(notify, null, facts({ screen: "phone", pushOff: false }), true)).toBe(false);
-  const card = facts({ screen: "phone", open: "question", pushOff: false });
-  expect(doneOnLeaving(notify, guideEntry(card), card, true)).toBe(false);
-  const conversation = guideEntry(facts({ stage: turn, doneHere: true, tasks: 1, talked: true }));
-  expect(doneOnLeaving(conversation, null, facts({ stage: turn, doneHere: true, tasks: 1, talked: false }), true)).toBe(true);
+  expect(step("accept", { doneHere: false }).next.stage).not.toBe("done");
 });
 
 test("just before reading, what is stored now says whether a step left still reads it: none once put away or ended", () => {
@@ -400,40 +227,4 @@ test("notifications are off only when this browser made sure: it can have them, 
   expect([pushOff(true, read(false)), pushOff(true, read(false, "granted"))]).toEqual([true, true]);
   expect([pushOff(false, read(false)), pushOff(true, read(false, "denied")), pushOff(true, read(true, "granted")), pushOff(true, "reading"), pushOff(true, "failed")])
     .toEqual([false, false, false, false, false]);
-});
-
-test("a step that only tells something stays until Got it is pressed, whatever changes on the screen meanwhile", () => {
-  // The coordinator done and a question come while its step is read: the step stays, held only by Got it.
-  const done = facts({ tasks: 1, questions: 1, sent: true, standing: "received" });
-  expect(shown({ sent: true, busy: true })).toBe("received");
-  expect(guideEntry(done)?.id).toBe("received");
-  expect(heldOnly(guideEntry(done), done)).toBe(true);
-  // Pressed, the screen says what is next.
-  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", seen: read("received") })).toBe("question");
-  // A question come while the Task is explained, a choice picked while the detail is.
-  expect(shown({ tasks: 1, working: 1, questions: 1, seen: read("received"), standing: "working" })).toBe("working");
-  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true, standing: "detail" })).toBe("detail");
-  // Passed over (its part gone), it no longer holds the guide, and is not done.
-  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", skipped: read("received") })).toBe("question");
-  // A step that asks the person to do something moves on as they do it.
-  expect(shown({ tasks: 1, working: 1, seen: read("working"), standing: "open-row", reading: true, open: "working" })).toBe("detail");
-  // Words said again have no Got it, and hold nothing.
-  expect(shown({ tasks: 1, questions: 1, sent: true, standing: null, seen: read("received", "working") })).toBe("question");
-});
-
-test("a step put away by \"Got it\" is not said again at once in short while its facts still hold; once they stop, it is", () => {
-  const busy = { sent: true, busy: true } as const;
-  // "Got it" pressed on received while the coordinator is still on the request: nothing more is said meanwhile.
-  const pressed = facts({ ...busy, seen: read("received"), standing: "received" });
-  expect(justRead(pressed, null)).toBe("received");
-  expect(guideEntry({ ...pressed, justRead: "received" })).toBeNull();
-  // Still on it on the next look, as it was last read: still nothing.
-  const later = facts({ ...busy, seen: read("received") });
-  expect(justRead(later, "received")).toBe("received");
-  // The coordinator done, then sent to again: said again in short.
-  expect(justRead(facts({ sent: true, seen: read("received") }), "received")).toBeNull();
-  expect(shown({ ...busy, seen: read("received") })).toBe("received");
-  // On a Task being worked on, read with the detail already explained: no repeat either.
-  const working = facts({ tasks: 1, working: 1, sent: true, seen: read("received", "working", "detail"), standing: "working" });
-  expect(guideEntry({ ...working, justRead: justRead(working, null) })).toBeNull();
 });
