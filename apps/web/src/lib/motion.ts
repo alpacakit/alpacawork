@@ -822,6 +822,8 @@ const endInside = (items: HTMLElement[]) => {
 /**
  * The id of a reveal: an item's new part shown from its foot down as the item under it makes room. It moves a clip, not
  * a height: nothing is laid out again on the way, though each frame is drawn on the main thread, not by the compositor.
+ * A frame the main thread is late with shows the glides (on the compositor) ahead of the clip, and the room they made
+ * drawn empty for that frame. Opening the clip a frame early instead draws the new rows over the old ones' words.
  */
 const REVEAL = "list-reveal";
 /** How much of an item's foot its reveal hides now, as drawn (its clip is `inset(top sides foot)`). */
@@ -830,17 +832,17 @@ const clipped = (item: HTMLElement) => {
   return inset ? Number.parseFloat(inset[inset.length >= 3 ? 2 : 0]!) || 0 : 0;
 };
 /**
- * A reveal's frames, or none when nothing is hidden. Over a move's progress p (the glides' step and curve), the item's
- * foot is drawn `closing * (1 - p) - gap` past the top of the item under it: `closing` is how much further the item is
- * drawn down than that one at the start, and `gap` how far apart the two stand once still. That much of its new part
- * (`grown`, at most) is hidden, and the rest shows.
- */
-/**
  * How far past an item's top and sides its reveal still draws it: what a row draws past its edges (a rail above it, a
  * ring, a shadow; History's rows clip at 1rem). The clip is drawn as large as it reaches on every frame: reaching a
  * screen past the item, twelve rows arriving at once missed 16 frames instead of 3 at 4× CPU.
  */
 const REVEAL_ROOM = 24;
+/**
+ * A reveal's frames, or none when nothing is hidden. Over a move's progress p (the glides' step and curve), the item's
+ * foot is drawn `closing * (1 - p) - gap` past the top of the item under it: `closing` is how much further the item is
+ * drawn down than that one at the start, and `gap` how far apart the two stand once still. That much of its new part
+ * (`grown`, at most) is hidden, and the rest shows.
+ */
 function revealFrames(closing: number, gap: number, grown: number): Keyframe[] | null {
   const hidden = (p: number) => Math.min(grown, Math.max(0, closing * (1 - p) - gap));
   if (hidden(0) < 1) return null;
@@ -880,8 +882,12 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
   return starts;
 }
 
-/** The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it. */
-export type Held = { row: Element; shift: number };
+/**
+ * The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it.
+ * `key` names the row it was held as, where that row has since been taken into another (a reply taking in the request
+ * it passed on): the item taking it in stands where that row stood.
+ */
+export type Held = { row: Element; shift: number; key?: string };
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
@@ -1030,8 +1036,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!painting) { drawnAt.current = performance.now(); return; }
     // The item the column keeps where it stands on the screen (`holds`), if any, stands still: the column moves the
     // list by as much as that item moves in it, so every item is drawn from where it was seen, by that much.
-    const still = held.current(root)?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
-    const stillKey = still && root.contains(still) ? keysOf(still).find(key => painting.has(key)) : undefined;
+    const holding = held.current(root), still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
+    const stillKey = still && root.contains(still)
+      ? [holding!.key, ...keysOf(still)].find(key => key !== undefined && keysOf(still).includes(key) && painting.has(key)) : undefined;
     // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
@@ -1058,7 +1065,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (reducedMotion()) return;
     // An item standing for several comes from where the first of them that was there was drawn (keys go top down): a
     // group's first row, the first of what a reply takes in, an item React drew anew. The others it took in have gone.
-    const cameFrom = (item: HTMLElement) => keysOf(item).find(key => was.has(key));
+    // The item the column holds comes from the row it was held as, which is where the column keeps it.
+    const cameFrom = (item: HTMLElement) => item === still && stillKey !== undefined ? stillKey : keysOf(item).find(key => was.has(key));
     const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => cameFrom(item) !== undefined) };
     const plan = () => {
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];

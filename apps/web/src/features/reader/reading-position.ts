@@ -129,7 +129,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     heldIn.set(area, () => {
       const anchor = holding();
-      return anchor && { row: anchor.row, shift: topIn(anchor.row) - area.scrollTop - anchor.offset };
+      return anchor && { row: anchor.row, shift: topIn(anchor.row) - area.scrollTop - anchor.offset, key: anchor.key };
     });
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;

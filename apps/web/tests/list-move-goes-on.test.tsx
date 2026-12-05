@@ -160,6 +160,29 @@ test("a row taking in two rows moves from the first, and the second fades where 
   expect(fades.sort()).toEqual(["gone", "new"]);
 });
 
+/** A list read below its top, its column holding the row that stood for `key` (by then perhaps taken into another). */
+function ReadAs({ rows, held }: { rows: string[]; held: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], () => true, root => ({
+    row: [...root.querySelectorAll<HTMLElement>("[data-motion-key]")].find(row => row.dataset.motionKey!.split(" ").includes(held))!, shift: 0, key: held }));
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("a row taking in two, held as the second it took in, stands where that one stood: the rows under it do not move", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<ReadAs rows={["a", "first", "second", "c", "d"]} held="second" />);
+  at(2000);
+  rerender(<ReadAs rows={["a", "reply first second", "c", "d"]} held="second" />);
+  expect(moves.filter(({ key }) => key !== "a")).toEqual([]);
+  expect(fades).toEqual(["gone"]);
+});
+
 test("an arriving row's reveal reaches only a little past its top and sides: a clip as large as a screen is drawn so", () => {
   const { at } = stubMotion();
   const clips: string[] = [];
