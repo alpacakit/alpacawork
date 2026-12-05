@@ -33,7 +33,7 @@ import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { TimeTree } from "@/features/tree/TimeTree";
 import { useDeviceValue } from "@/lib/device-storage";
-import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, windowMargin } from "@/state/screen-settings";
+import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, besideMargins } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "@/features/reader/viewer/viewer-layout";
 import { Reader, readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { DialogHost } from "./DialogHost";
@@ -68,7 +68,7 @@ const dockedWidth = (width: number | null, viewport: number, viewing: boolean) =
   const fit = fitReaderWidth(width, viewport);
   return viewing ? Math.min(fit, readerWidthBeside(viewport, VIEW_BESIDE_WIDTH)) : fit;
 };
-const viewFitsBeside = () => innerWidth - READER_MIN_WIDTH - 3 * windowMargin() >= VIEW_BESIDE_WIDTH;
+const viewFitsBeside = () => innerWidth - READER_MIN_WIDTH - besideMargins() >= VIEW_BESIDE_WIDTH;
 
 /**
  * The page: its parts in order. Only layout lives here; every part

@@ -67,6 +67,6 @@ export function WindowWidthHandle({ label, taskId = null, widest }: {
       }
       // The window owns the width; the handle can sit inside a display:contents surface.
       const next = edge.closest<HTMLElement>("[data-window]")!.offsetWidth + (right() ? sign : -sign) * 24;
-      once(draggedReaderWidth(innerWidth - windowMargin() - next, innerWidth));
+      once(draggedReaderWidth(innerWidth - windowMargin("right") - next, innerWidth));
     }} />;
 }

@@ -190,7 +190,7 @@ function ViewerDialog({ target, reading }: { target: ViewerTarget; reading: Read
         // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
         // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
         // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
-        className="flex animate-none! flex-col overflow-hidden narrow:h-dvh narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
+        className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
       <div ref={inside} className="contents" />
       <ViewerBody doc={doc} failure={failure} range={range} takes={takes} target={target} desktop={null} address={null} />
     </DialogContent>

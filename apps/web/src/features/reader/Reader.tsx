@@ -377,8 +377,7 @@ function ReaderMoves({ box, mode }: { box: RefObject<HTMLElement | null>; mode: 
     stood.current = { beside: viewingBeside, mode };
     if (!element || mode !== "docked" || was.mode !== "docked" || was.beside === viewingBeside) return;
     // From the other side it stood on: its right edge at the screen's (opening), its left edge at the screen's (closing).
-    const margin = windowMargin();
-    moveAcross(element, viewingBeside ? innerWidth - margin - element.offsetWidth : margin);
+    moveAcross(element, viewingBeside ? innerWidth - windowMargin("right") - element.offsetWidth : windowMargin("left"));
   }, [viewingBeside, mode, box]);
   return null;
 }
