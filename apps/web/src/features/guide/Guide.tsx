@@ -507,7 +507,10 @@ function BalloonBody({ screen, entry, facts, again, placed }: { screen: GuideScr
     {entry.picture === "phone-swipe" && !again && <PhoneSwipePicture />}
     {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
     {(next || entry.action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {entry.action && <Button variant="default" data-guide-action className="pointer-events-auto border-bg bg-bg font-medium text-ink hover:border-bg/85 hover:bg-bg/85 hover:text-ink"
+      {entry.action && <Button variant={next ? "outline" : "default"} data-guide-action
+        className={next
+          ? "pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15"
+          : "pointer-events-auto border-bg bg-bg font-medium text-ink hover:border-bg/85 hover:bg-bg/85 hover:text-ink"}
         onClick={() => { read(); entry.action!.run(t as TFunction); }}>{entry.action.label(t as TFunction)}</Button>}
       {next && <Button variant="outline" data-guide-next className="pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15" onClick={read}>{t("guide.next")}</Button>}
     </div>}

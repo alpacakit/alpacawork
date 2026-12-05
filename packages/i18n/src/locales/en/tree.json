@@ -40,14 +40,14 @@
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
       "received": "<b>The front-desk AI (the coordinator)</b> received it. It's the AI you talk to here. When it's a job, it turns it into a task and hands it to the AI that will own it (the owner).",
       "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
-      "send": "This is the only input box, where every request goes to the front-desk AI (the coordinator). <b>Start by pressing the button below to insert a demo prompt, then send it to try the flow.</b>",
+      "send": "This is the only input box, where every request and instruction goes to the front-desk AI (the coordinator). <b>Start by pressing the button below to insert a demo prompt, then send it to try the flow.</b>",
       "sendAgain": "Write <b>what you want done</b> here and send it.",
       "sendReady": "Send it with this button.",
       "stop": "To stop the AI, choose <b>“{{stop}}”</b> here, or ask in the input box. You can ask there to change settings, too.",
       "unassigned": "No AI is assigned to this task yet. Open the row and <b>ask to start it in the input box</b>, and an AI will take it on.",
       "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>"
     },
-    "tryExample": "Insert demo prompt"
+    "tryExample": "Insert a demo prompt"
   },
   "home": {
     "awaited": "Waiting",
