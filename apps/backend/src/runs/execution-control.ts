@@ -25,7 +25,7 @@ import { identityOf, publishCommand, publishLaunch, executionFolder } from './ex
 import { releaseForEntry, packageVersionForEntry } from '@alpacawork/core';
 import { executionObligations, executionReference } from './execution-obligations.js';
 import { claimCompaction } from './compactions.js';
-import { aiHolds, heldAi, type AiHold } from './ai-holds.js';
+import { aiHolds, heldAi, laterRows, type AiHold } from './ai-holds.js';
 import { defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
 import type { AgentsSettings } from '../agents-settings.js';
 
@@ -178,11 +178,11 @@ function compatibleFallbacks(db: DatabaseSync, working: RuntimeRunRecord, pendin
 function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: RuntimeRunRecord, next: RuntimeRunRecord,
   config: AgentsSettings | null): boolean {
   if (!heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
-  let rows: AiRow[];
+  let rows: readonly AiRow[];
   if (next.role === 'coordinator') rows = config ? distinctAiRows(config, defaultCoordinatorAiStack(config)) : [];
   else {
     const value = db.prepare('SELECT ai_stack FROM requests WHERE id=?').get(next.requestId)?.ai_stack;
-    rows = typeof value === 'string' ? aiStackSchema.parse(JSON.parse(value)).slice((next.attempt ?? 0) + 1) : [];
+    rows = typeof value === 'string' ? laterRows(aiStackSchema.parse(JSON.parse(value)), next.attempt ?? 0, holds).map(({ row }) => row) : [];
   }
   return rows.some(row => !heldAi(holds, row));
 }

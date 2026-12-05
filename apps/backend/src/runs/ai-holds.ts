@@ -59,3 +59,9 @@ export function rowsToTry<Row extends AiRow>(rows: readonly Row[], holds: readon
   const free = rows.filter(row => !heldAi(holds, row));
   return free.length ? free : [...rows];
 }
+
+/** The rows after the given position in a Request's order, with their positions, as `rowsToTry` leaves them. */
+export function laterRows(rows: readonly AiRow[], after: number, holds: readonly AiHold[]): { attempt: number; row: AiRow }[] {
+  const later = rows.map((row, attempt) => ({ attempt, row, agent: row.agent, values: row.values })).slice(after + 1);
+  return rowsToTry(later, holds).map(({ attempt, row }) => ({ attempt, row }));
+}
