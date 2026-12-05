@@ -6,6 +6,11 @@ export function Bar({ className }: { className?: string }) {
   return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
 }
 
+/** A placeholder that fits the text's own width and follows its line breaks. */
+export function PlaceholderText({ children, className }: { children: ReactNode; className?: string }) {
+  return <span aria-hidden className={cn("animate-placeholder rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
+}
+
 /**
  * The room of words still being read, among words already drawn: as wide as `words` (a stand-in of the same kind and
  * font), so the words that come take the room kept for them and nothing beside or under them moves. `shown`: a pale
@@ -16,7 +21,7 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
   const [at] = useState(() => shown && inside !== undefined
     ? { "--placeholder-at": `${Math.round(inside + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties : undefined);
   return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className="select-none whitespace-nowrap text-transparent">
-    <span className={shown ? "animate-placeholder rounded-sm bg-placeholder" : undefined}>{words}</span></span>;
+    {shown ? <PlaceholderText>{words}</PlaceholderText> : <span>{words}</span>}</span>;
 }
 
 /** Lengths the bars take row by row, fixed, so the blocks read as different lines without reading any data. */

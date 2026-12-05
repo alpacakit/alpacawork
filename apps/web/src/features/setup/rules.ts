@@ -39,7 +39,7 @@ function placeByKind<T>(listed: readonly T[], unlisted: readonly T[], kind: (ite
  * The agents the setup lists: config.yaml's, and each kind alpacawork supports that config.yaml does not list, as the
  * check saw it on this PC (a kind with no CLI of its own, run from alpacawork's bundle, only when the check found it
  * signed in), in the order `placeByKind` gives. Those whose CLI is missing come last, so the ones that can be enabled
- * stand together at the top.
+ * stand together at the top. Before the first check answers, reserve checking rows for the kinds that have a CLI.
  */
 export function startAgents(agents: readonly AgentDraft[], observations: AgentObservations | undefined, checking: boolean): StartAgent[] {
   const configured = agents.map((agent): StartAgent => {
@@ -51,8 +51,9 @@ export function startAgents(agents: readonly AgentDraft[], observations: AgentOb
   const listedKinds = new Set(configured.map(row => row.adapter));
   const others = BUILTIN_ADAPTER_IDS.flatMap((adapter): StartAgent[] => {
     const command = AGENT_ADAPTERS[adapter].command, seen = observations?.detected?.[adapter];
-    if (listedKinds.has(adapter) || !seen || !command && seen.status !== "ready") return [];
-    return [{ name: adapter, adapter, status: statusOf(seen, false), signIn: seen.nextAction ?? null, command, configured: false }];
+    const listedByCheck = command ? !!seen || checking && !observations : seen?.status === "ready";
+    if (listedKinds.has(adapter) || !listedByCheck) return [];
+    return [{ name: adapter, adapter, status: statusOf(seen, checking), signIn: seen?.nextAction ?? null, command, configured: false }];
   });
   const rows = placeByKind(configured, others, row => row.adapter);
   return [...rows.filter(row => row.status !== "missing"), ...rows.filter(row => row.status === "missing")];
@@ -63,6 +64,25 @@ export type AgentSwitches = Record<string, boolean>;
 
 /** Whether a listed agent can take work once switched on. */
 export const canWork = (row: Pick<StartAgent, "status">) => row.status === "ready" || row.status === "found";
+
+/**
+ * A switch keeps the default assigned when first usable. On the first check, use the configured choice or enable a
+ * newly discovered agent only if signed in. An agent that becomes usable during setup starts on. Null records that
+ * a check saw the agent but it could not take work yet.
+ */
+export function agentDefaults(rows: readonly StartAgent[], configuredOn: (name: string) => boolean, previous: Record<string, boolean | null>) {
+  let defaults = previous;
+  for (const row of rows) {
+    const before = Object.hasOwn(previous, row.name) ? previous[row.name] : undefined;
+    if (row.status === "checking" || typeof before === "boolean") continue;
+    const enabled = canWork(row) ? before === null || (row.configured ? configuredOn(row.name) : row.status === "ready") : null;
+    if (before === enabled) continue;
+    if (defaults === previous) defaults = { ...previous };
+    defaults[row.name] = enabled;
+  }
+  return defaults;
+}
+
 /** The agents that would take work: listed, able to and switched on, in config order. */
 export const usableAgents = (rows: readonly StartAgent[], on: AgentSwitches) =>
   rows.filter(row => canWork(row) && on[row.name]).map(row => row.name);

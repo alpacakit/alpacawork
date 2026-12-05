@@ -30,13 +30,15 @@ export function FailureLine({ text, detail }: { text: string; detail: string }) 
   return <Message tone="error" size="line" className="mb-3" title={text} description={detail || undefined} />;
 }
 
-/** A step's settings while they are read: rows in the shape they will take. */
-export function Loading() {
+/** Announces a setup read while its decorative placeholder is on screen. */
+export function Loading({ children, className }: { children?: ReactNode; className?: string }) {
   const { t } = useTranslation("ui");
-  return <div data-setup-loading role="status" aria-label={t("loading")} aria-busy="true">
-    {[0, 1].map(row => <div key={row} className="flex h-20 items-center gap-3 border-b border-line" aria-hidden="true">
-      <span className="size-10 rounded-md bg-placeholder animate-placeholder" />
-      <span className="flex-1 space-y-2"><span className="block h-4 w-28 rounded-sm bg-placeholder animate-placeholder" /><span className="block h-3 w-40 rounded-sm bg-placeholder animate-placeholder" /></span>
-    </div>)}
+  return <div data-setup-loading role="status" aria-label={t("loading")} aria-busy="true" className={className}>
+    <div aria-hidden="true">
+      {children ?? [0, 1].map(row => <div key={row} className="flex h-20 items-center gap-3 border-b border-line">
+        <span className="size-10 rounded-md bg-placeholder animate-placeholder" />
+        <span className="flex-1 space-y-2"><span className="block h-4 w-28 rounded-sm bg-placeholder animate-placeholder" /><span className="block h-3 w-40 rounded-sm bg-placeholder animate-placeholder" /></span>
+      </div>)}
+    </div>
   </div>;
 }

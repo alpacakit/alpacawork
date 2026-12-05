@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
+import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { parse } from 'yaml';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
@@ -9,7 +10,7 @@ import { chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/fe
 import type { AgentDraft } from '../src/features/panels/agent-settings-draft';
 
 // The step's reads, as the server answers them: each read is the same object from render to render, as a query's is.
-const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown }, saved: [] as { agents: string }[] }));
+const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown; isPending?: boolean }, saved: [] as { agents: string }[] }));
 vi.mock('../src/data/queries', () => ({
   useServerSettings: () => given.settings,
   useAgentStatus: () => given.status,
@@ -44,11 +45,17 @@ describe('the setup\'s agents', () => {
     // Switched on, a kind config.yaml did not list is added to it; one whose CLI is missing is never written.
     const added = chosenAgents([agent('codex', true)], absent, { codex: true, grok: true, agy: true, pi: true, opencode: true }, 'codex')!;
     expect(added.map(each => [each.name, each.enabled])).toEqual([['codex', true], ['claude', false], ['agy', true], ['grok', true], ['copilot', false], ['pi', false], ['opencode', true]]);
-    expect(startAgents(agents, undefined, true).map(row => row.status)).toEqual(['checking', 'checking', 'checking']);
     // A kind with no sign-in check (or a check that did not answer) can still take work, as in Settings.
     const found = startAgents([agent('pi', true)], { availability: { pi: seen('unknown') } }, false);
     expect(found.map(row => row.status)).toEqual(['found']);
     expect(usableAgents(found, { pi: true })).toEqual(['pi']);
+  });
+
+  it('reserves a place for configured agents and supported CLIs before the first check', () => {
+    const pending = startAgents([agent('codex', true)], undefined, true);
+    expect(pending.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok', 'pi', 'opencode']);
+    expect(pending.every(row => row.status === 'checking')).toBe(true);
+    expect(startAgents([agent('copilot', true)], undefined, true).find(row => row.name === 'copilot')?.configured).toBe(true);
   });
 
   it('places a kind signed in after config.yaml was made where alpacawork\'s order puts it, so it can be the default', () => {
@@ -102,6 +109,44 @@ describe('the setup\'s agents', () => {
     const rows = startAgents([agent('codex', true), agent('pi', true)], { availability: { codex: seen('signed_out') } }, false);
     expect(rows.map(row => [row.name, row.status])).toEqual([['codex', 'signedOut'], ['pi', 'found']]);
   });
+});
+
+it('shows the configured agent name while the inspection is still pending', () => {
+  given.settings = { data: undefined };
+  given.status = { data: undefined, isPending: true };
+  const client = new QueryClient();
+  const onBack = vi.fn(), onNext = vi.fn();
+  const step = () => <QueryClientProvider client={client}><AgentsStep onBack={onBack} onNext={onNext} /></QueryClientProvider>;
+  const screen = render(step());
+  expect(screen.getByRole('list').textContent).toContain('Claude Code');
+  expect(screen.queryByText('writing-assistant')).toBeNull();
+
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' } };
+  screen.rerender(step());
+  const configured = screen.getByText('writing-assistant').closest('li')!;
+  expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
+  given.status = { data: undefined, isPending: true };
+  const container = document.createElement('div');
+  const client = new QueryClient();
+  const firstChoice = () => within(container).queryByText('agents.first', { exact: true }) !== null;
+  const commits: boolean[] = [];
+  const step = () => <QueryClientProvider client={client}>
+    <Profiler id="agents" onRender={() => { commits.push(firstChoice()); }}>
+      <AgentsStep onBack={vi.fn()} onNext={vi.fn()} />
+    </Profiler>
+  </QueryClientProvider>;
+  const screen = render(step(), { container });
+  expect(firstChoice()).toBe(true);
+  given.status = { data: { availability: { claude: seen('ready'), codex: seen('ready'), copilot: seen('ready') } } };
+  screen.rerender(step());
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  expect(commits).toContain(true);
+  expect(commits).not.toContain(false);
 });
 
 describe('leaving the agents step', () => {
