@@ -997,13 +997,15 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
  * A reply's slips: the records passed on to each Task (a repeat folded under one with it), newest first, on one slip, so
  * a request and the answer it carried read as the one thing handed over, as the conversation's slip says it. The slip
  * is where each of its records lands (`data-slip-records`); open, it is the place of its newest record, and each other
- * record's words the place of their own (`data-folded-report`).
+ * record's words the place of their own (`data-folded-report`). They are the last thing in the reply's row, so the room
+ * under them is the row's own (padding, inside its ground), as deep as under a row's last line of words: a margin there
+ * left the row, and its ground, pointed at, ended on the slip's edge.
  */
 function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = new Set(open.split(" "));
   const slips = new Map<string, HistoryRow[]>();
   for (const each of handed) slips.set(each.report.taskId, [...slips.get(each.report.taskId) ?? [], each]);
-  return <div data-row-slips className="pb-(--ground-room) flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="pb-3 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = rows.some(each => shown.has(each.key)), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
@@ -1167,8 +1169,9 @@ function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: s
     <span data-row-said className="sr-only">{said}</span>
     <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}
-    {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it. */}
-    {taken && <span data-row-taken className="ml-1 flex-none font-semibold text-done">{t("turns.took.adopted")}</span>}
+    {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
+        set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
+    {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
     {/* The whole head is one size of text at every width: where two ends do not fit, their agents' names are cut (PartyTag). */}
     {/* Cut across only: cut all round, a phone's tight small line cut the agents' g and p off below. */}
     <span data-row-ends className="-my-px ml-1.5 flex min-w-0 items-baseline overflow-x-clip gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">
