@@ -937,7 +937,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
     {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
       <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading || mine && !faint ? "text-ink" : faint || dialogue || passed ? SOFT_WORDS : strong ? "text-ink" : ROW_WORDS}`}>{words}</span></span>}
+        heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -957,7 +957,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className="min-w-0 pb-2.5 font-normal text-ink">
+    <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {/* Open, the count stands first under the title, a press of its own: the head above is the row's. */}
       {checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen} />}{checksHeld && <HeldCheckFold />}
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
@@ -1049,7 +1049,7 @@ function recordCopy(report: ReportEvent): (() => string) | null {
 function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: ReadGallery; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
   const openTaskFile = useViewStore(state => state.openTaskFile);
   // A dialogue's body is your words whole, then the reply.
-  const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap text-soft last:mb-0">{report.text}</p> : null;
+  const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap last:mb-0">{report.text}</p> : null;
   const copied = copy ? recordCopy(report) : null;
   if (!report.description) return <>{yours}{children}{copied && <BodyCopy text={copied} />}</>;
   const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
@@ -1101,8 +1101,15 @@ function RowWays({ elsewhere, onFollow }: { /** Each other Task it names, with i
       {t("reportFeed.row.openTask", { task: way.id })}<Icon name="right" className="size-3" /></button>)}</div>;
 }
 
-/** Words read as what a row holds rather than what it is: your words to the Coordinator, its reply, an instruction it passed on. */
-const SOFT_WORDS = "text-soft";
+/**
+ * A History row's words take one of three colours, by what they are, whatever the row's kind (the work's own rows,
+ * TurnJob, keep the same rule): the words read first, in ink (LEADING_WORDS: what an opened row says, its head and its
+ * body, which holds this colour for all it says, and at rest your own words and what waits on you); what any other row
+ * says at rest (ROW_WORDS below); and a row that no longer stands or only repeats the one above it, a step lighter
+ * (FAINT_WORDS). Who and when, and the figures, are said apart from the words, in soft.
+ */
+const LEADING_WORDS = "text-ink";
+const FAINT_WORDS = "text-soft";
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
