@@ -83,14 +83,14 @@ test("changes drawn before a frame is painted move the rows from where the paint
   expect(moves.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
 });
 
-/** A list read below its top: the reader holds the reading position, so nothing glides. */
+/** A list read below its top, in a column that keeps row "b" where it stands on the screen. */
 function ReadBelow({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()], () => true, () => false);
+  useListMotion(box, [rows.join()], () => true, root => root.querySelector('[data-motion-key="b"]'));
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 
-test("read below its top, a row arriving in sight still fades in where it lands, and nothing moves", () => {
+test("read below its top, rows move from where they were seen around the row the column keeps still", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];
   const animate = Element.prototype.animate;
@@ -98,11 +98,20 @@ test("read below its top, a row arriving in sight still fades in where it lands,
     if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
     return animate.call(this, frames, timing);
   } as Element["animate"];
-  const { rerender } = render(<ReadBelow rows={["b", "c"]} />);
+  const { rerender } = render(<ReadBelow rows={["a", "b", "c", "d"]} />);
   at(2000);
-  rerender(<ReadBelow rows={["a", "b", "c"]} />);
-  expect(fades).toEqual(["a"]);
-  expect(moves).toEqual([]);
+  // Under the row kept still, a row arrives: the rows under it glide down from where they were seen.
+  rerender(<ReadBelow rows={["a", "b", "y", "c", "d"]} />);
+  expect(fades).toEqual(["y"]);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]))
+    .toEqual([["c", "translateY(-30px)"], ["d", "translateY(-30px)"]]);
+  moves.splice(0); fades.splice(0);
+  // Above it, one arrives: the column moves the list by as much, so none of the rows seen moves.
+  const above = render(<ReadBelow rows={["a", "b", "c", "d"]} />);
+  at(4000);
+  above.rerender(<ReadBelow rows={["x", "a", "b", "c", "d"]} />);
+  expect(fades).toEqual(["x"]);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)")).toEqual([]);
 });
 
 test("a row arriving where a row went appears once that has faded; one arriving elsewhere appears at once", () => {

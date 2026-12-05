@@ -87,7 +87,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
-import { keepPressedRow } from "./reading-position";
+import { heldReport, keepPressedRow } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
@@ -540,14 +540,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion).
-  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader retains the
-  // position instead and nothing glides (a second reflow animation would move the same rows twice); what arrives in
-  // sight there only fades in.
+  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader keeps a row
+  // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
+  // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     (item, { stayed }) => feedNews(item, stayed),
-    list => (list.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) === 0,
+    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     { watchesDrawing: true });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and

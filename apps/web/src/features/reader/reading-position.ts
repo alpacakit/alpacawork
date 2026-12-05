@@ -13,6 +13,17 @@ export function keepPressedRow(row: HTMLElement): void {
   if (area) pressedIn.get(area)?.(row);
 }
 
+/** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
+const heldIn = new WeakMap<HTMLElement, () => HTMLElement | null>();
+
+/**
+ * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any: read below its
+ * top, the first report in view or the one a person pressed. At the top none is held, and rows reflow from there.
+ */
+export function heldReport(area: HTMLElement): HTMLElement | null {
+  return heldIn.get(area)?.() ?? null;
+}
+
 /**
  * The reader's report position, scoped to its one scrollport and one task. Browser anchoring is off on the canvas;
  * retain a report instead of an absolute scrollTop when records arrive above it or a disclosure moves it: the row the
@@ -80,6 +91,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         rebaseDirection();
       }
     };
+    // The anchor that settle() holds as the change now drawn is settled: not one a move it has not yet heard of replaces.
+    heldIn.set(area, () => !placing.current && anchor && area.contains(anchor.row) && area.scrollTop === rememberedTop
+      && (area.scrollTop > 0 || !!pressed) ? anchor.row : null);
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
       pressed = row;
@@ -128,7 +142,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); lend(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }
