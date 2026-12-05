@@ -310,15 +310,18 @@ export function copilotUsage(calls: readonly unknown[]): AgentUsage | null {
 }
 
 /** The monthly allowance a limit applies to: premium requests when the plan has them, otherwise chat. Completions are the editor's. */
-export function copilotLimitWindows(value: unknown, now = Date.now()): LimitWindow[] {
+export function copilotLimitWindows(value: unknown, resetsAt: unknown): LimitWindow[] {
   const snapshots = usageRecord(usageRecord(value).quotaSnapshots);
   const limited = ['premium_interactions', 'chat'].map(key => usageRecord(snapshots[key]))
     .find(quota => quota.isUnlimitedEntitlement === false && typeof quota.entitlementRequests === 'number' && quota.entitlementRequests > 0);
   if (!limited || typeof limited.remainingPercentage !== 'number') return [];
-  // A plan without a monthly cycle reports the moment of the read as its reset: that is no reset.
-  const reset = typeof limited.resetDate === 'string' && Date.parse(limited.resetDate) > now ? limited.resetDate : null;
-  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt: reset });
+  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt });
   return read ? [read] : [];
+}
+
+/** The account's next quota reset from the auth answer, which also carries its token: only this field is read. */
+export function copilotQuotaReset(value: unknown): unknown {
+  return usageRecord(usageRecord(usageRecord(value).authInfo).copilotUser).quota_reset_date_utc;
 }
 
 /** No conversation/session is created by these model-free checks. Exit 2 means uncheckable. */
@@ -342,9 +345,15 @@ export async function copilotLimits(): Promise<LimitsReport> {
   const client = new CopilotClient({ workingDirectory: process.cwd() });
   try {
     await client.start();
-    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
-    const [quota, auth] = await Promise.all([client.rpc.account.getQuota({}), client.getAuthStatus().catch(() => null)]);
-    return { windows: copilotLimitWindows(quota), account: auth?.login || null };
+    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread. The quota
+    // snapshots' resetDate is the moment GitHub made the answer; the account's own next reset comes from the auth
+    // answer, and its failure leaves only the reset unread.
+    const [quota, auth, resetsAt] = await Promise.all([
+      client.rpc.account.getQuota({}),
+      client.getAuthStatus().catch(() => null),
+      client.rpc.account.getCurrentAuth().then(copilotQuotaReset).catch(() => null),
+    ]);
+    return { windows: copilotLimitWindows(quota, resetsAt), account: auth?.login || null };
   } finally { await client.stop().catch(() => {}); }
 }
 
