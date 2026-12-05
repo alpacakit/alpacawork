@@ -3,11 +3,11 @@
     "menu": "Menu",
     "settings": "Settings",
     "settingsUpdate": {
-      "attention": "Settings — the update needs attention",
-      "available": "Settings — {{version}} is available",
-      "busy": "Settings — updating",
-      "done": "Settings — reload to use the new version",
-      "failed": "Settings — the update failed"
+      "attention": "Settings: update needs attention",
+      "available": "Settings ({{version}} available)",
+      "busy": "Settings (updating)",
+      "done": "Settings: reload to use the new version",
+      "failed": "Settings: update failed"
     }
   },
   "documentTitle": {
@@ -21,10 +21,10 @@
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
-    "barReset": "AI plan limits: {{agent}}'s limit has reset; its new usage is not read yet",
+    "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage hasn't been read yet",
     "barStopped": "AI plan limits: {{agent}}: {{state}}",
     "barUnknown": "AI plan limits: {{agent}}'s limits could not be read",
-    "barUnlimited": "AI plan limits: no limit holds {{agent}} now",
+    "barUnlimited": "AI plan limits: no limits apply to {{agent}} now",
     "none": "No limits apply now",
     "openStack": "Open “{{title}}” in settings",
     "place": {
@@ -34,18 +34,18 @@
     "readAgo_one": "Updated {{count}} min ago",
     "readAgo_other": "Updated {{count}} min ago",
     "readNow": "Updated just now",
-    "refresh": "Read again now",
-    "refreshFailed": "Could not read the AI plan limits again",
-    "refreshing": "Reading…",
+    "refresh": "Refresh now",
+    "refreshFailed": "Could not refresh AI plan limits",
+    "refreshing": "Refreshing…",
     "reset": {
       "at": "Resets {{when}}",
-      "done": "Reset · the new usage is not read yet",
+      "done": "Reset · new usage hasn't been read yet",
       "inHours": "Resets in {{hours}}h {{minutes}}m",
       "inMinutes_one": "Resets in {{count}} min",
       "inMinutes_other": "Resets in {{count}} min",
       "inWholeHours": "Resets in {{hours}}h"
     },
-    "stale": "Could not read again: these are from {{time}}",
+    "stale": "Could not refresh; showing values from {{time}}",
     "stopped": "Stopped",
     "stoppedUntil": "Stopped until {{when}}",
     "stoppedUntilShort": "Until {{when}}",
@@ -122,7 +122,7 @@
     "empty": "No matching tasks.",
     "emptyHint": "Change a condition or clear all.",
     "failedFirst": "Could not search.",
-    "failedWhat": "Could not read more search results.",
+    "failedWhat": "Could not load more search results.",
     "loading": "Searching…",
     "more": "Show more",
     "queryCondition": "“{{query}}”",
